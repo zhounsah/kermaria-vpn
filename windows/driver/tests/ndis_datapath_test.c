@@ -32,6 +32,8 @@ int main(void) {
     assert(ready && indications == 1);
     assert(KvpDatapathReceive(&lifecycle, &oid, &adapter, &pool, mac, frame, 60, &ready) == NDIS_STATUS_PAUSED);
     assert(!ready && indications == 1);
+    assert(KvpLifecycleHalt(&lifecycle) == NDIS_STATUS_FAILURE);
+    assert(KvpLifecycleAcknowledgePause(&lifecycle) == NDIS_STATUS_SUCCESS);
     assert(KvpLifecycleHalt(&lifecycle) == NDIS_STATUS_SUCCESS);
     KvpOidStateDestroy(&oid); KvpLifecycleDestroy(&lifecycle);
     puts("LAB_ONLY: filtrage RX et pause simulés"); return 0;

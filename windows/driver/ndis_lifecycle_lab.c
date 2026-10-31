@@ -31,9 +31,17 @@ int KvpLifecycleRelease(KVP_LIFECYCLE *state) {
     NdisAcquireSpinLock(&state->lock);
     if (state->active != 0) {
         --state->active;
-        if (state->active == 0 && state->phase == KVP_PAUSING) { state->phase = KVP_PAUSED; complete = 1; }
+        if (state->active == 0 && state->phase == KVP_PAUSING) { state->phase = KVP_PAUSE_COMPLETING; complete = 1; }
     }
     NdisReleaseSpinLock(&state->lock); return complete;
+}
+NDIS_STATUS KvpLifecycleAcknowledgePause(KVP_LIFECYCLE *state) {
+    NDIS_STATUS status = NDIS_STATUS_FAILURE;
+    NdisAcquireSpinLock(&state->lock);
+    if (state->phase == KVP_PAUSE_COMPLETING && state->active == 0) {
+        state->phase = KVP_PAUSED; status = NDIS_STATUS_SUCCESS;
+    }
+    NdisReleaseSpinLock(&state->lock); return status;
 }
 NDIS_STATUS KvpLifecycleHalt(KVP_LIFECYCLE *state) {
     NDIS_STATUS status = NDIS_STATUS_FAILURE;

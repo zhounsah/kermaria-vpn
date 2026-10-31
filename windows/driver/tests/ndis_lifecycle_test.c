@@ -12,6 +12,10 @@ int main(void) {
     assert(!KvpLifecycleRelease(&s));
     assert(KvpLifecycleRelease(&s));
     assert(!KvpLifecycleRelease(&s));
+    assert(KvpLifecycleHalt(&s) == NDIS_STATUS_FAILURE);
+    assert(KvpLifecycleRestart(&s) == NDIS_STATUS_FAILURE);
+    assert(KvpLifecycleAcknowledgePause(&s) == NDIS_STATUS_SUCCESS);
+    assert(KvpLifecycleAcknowledgePause(&s) == NDIS_STATUS_FAILURE);
     assert(KvpLifecycleRestart(&s) == NDIS_STATUS_SUCCESS);
     assert(KvpLifecyclePause(&s) == NDIS_STATUS_SUCCESS);
     assert(KvpLifecycleHalt(&s) == NDIS_STATUS_SUCCESS);
