@@ -1,0 +1,32 @@
+#ifndef KVP_NDIS_QUEUE_LAB_H
+#define KVP_NDIS_QUEUE_LAB_H
+
+/* LAB_ONLY: unvalidated kernel prototype. Not wired to the miniport. */
+#include <ndis.h>
+
+#define KVP_NDIS_FRAME_MIN 60u
+#define KVP_NDIS_FRAME_MAX 1518u
+#define KVP_NDIS_QUEUE_CAPACITY 8u
+
+typedef struct _KVP_NDIS_SLOT {
+    ULONG length;
+    UCHAR bytes[KVP_NDIS_FRAME_MAX];
+} KVP_NDIS_SLOT;
+
+typedef struct _KVP_NDIS_QUEUE {
+    NDIS_SPIN_LOCK lock;
+    ULONG head;
+    ULONG count;
+    KVP_NDIS_SLOT slots[KVP_NDIS_QUEUE_CAPACITY];
+} KVP_NDIS_QUEUE;
+
+KVP_NDIS_QUEUE *KvpNdisQueueCreate(VOID);
+/* Caller must first quiesce all users; no reference may remain. */
+VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue);
+/* NET_BUFFER and queue must remain valid for the duration of the call. */
+NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer);
+/* Destination is trusted nonpaged kernel storage, never a user-mode pointer. */
+NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+                            ULONG capacity, ULONG *length);
+VOID KvpNdisQueueClear(KVP_NDIS_QUEUE *queue);
+#endif

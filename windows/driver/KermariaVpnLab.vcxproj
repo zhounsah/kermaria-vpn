@@ -30,6 +30,10 @@
     </ClCompile>
     <Link><AdditionalDependencies>ndis.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
-  <ItemGroup><ClCompile Include="ndis_skeleton.c" /></ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="ndis_skeleton.c" />
+    <ClCompile Include="ndis_queue_lab.c" />
+    <ClInclude Include="ndis_queue_lab.h" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

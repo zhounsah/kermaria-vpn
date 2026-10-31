@@ -2,10 +2,14 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 dir=$(mktemp -d)
-trap 'rm -f "$dir/adapter_model" "$dir/ipc_frame"; rmdir "$dir"' EXIT
+trap 'rm -f "$dir/adapter_model" "$dir/ipc_frame" "$dir/ndis_queue"; rmdir "$dir"' EXIT
 for test in adapter_model ipc_frame; do
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
         -I "$root/prototype" "$root/prototype/frame_queue.c" \
         "$root/prototype/$test.c" "$root/tests/${test}_test.c" -o "$dir/$test"
     "$dir/$test"
 done
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wno-multichar -fsanitize=address,undefined -pthread \
+    -I "$root/tests/stubs" -I "$root" "$root/ndis_queue_lab.c" \
+    "$root/tests/ndis_queue_test.c" -o "$dir/ndis_queue"
+"$dir/ndis_queue"
