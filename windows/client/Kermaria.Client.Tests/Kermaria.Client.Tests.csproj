@@ -10,5 +10,6 @@
 
   <ItemGroup><Compile Include="../Kermaria.Agent/ServiceLifecycle.cs" Link="ServiceLifecycle.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/AdapterProvider.cs" Link="AdapterProvider.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Kermaria.Client/Kermaria.Client.csproj" /></ItemGroup>
 </Project>

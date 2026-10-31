@@ -198,3 +198,5 @@ Console.WriteLine("OK: adapter provider refuses unavailable driver and engine, i
 ServiceShutdownTests.Run();
 
 await ServicePipeAclTests.RunAsync();
+
+DriverProtocolLabTests.Run();
