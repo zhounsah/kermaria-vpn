@@ -1,11 +1,12 @@
 /*
- * LAB_ONLY: experimental NDIS lifecycle, no IPC or active data path.
+ * LAB_ONLY: experimental NDIS lifecycle, no active data path.
  * Uninstalled, unsigned and not runtime validated. No production use.
  */
 #include "kvp_ndis.h"
 #include "ndis_resources_lab.h"
 #include "ndis_send_lab.h"
 #include "ndis_attributes_lab.h"
+#include "ndis_identity_lab.h"
 
 #define KVP_ADAPTER_TAG 'aPvK'
 
@@ -26,6 +27,8 @@ MINIPORT_SHUTDOWN KvpShutdown;
 static NDIS_HANDLE g_driver_handle;
 static NDIS_SPIN_LOCK g_adapter_lock;
 static LIST_ENTRY g_adapters;
+/* Serializes a whole read/generate/reserve/write cycle for two initializers. */
+static FAST_MUTEX g_identity_mutex;
 
 typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle;
@@ -39,32 +42,6 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     BOOLEAN stopping;
     BOOLEAN removed;
 } KVP_ADAPTER_CONTEXT;
-
-/* NDIS owns the address buffer only until NdisCloseConfiguration. */
-static NDIS_STATUS KvpReadConfiguredMac(NDIS_HANDLE handle, UCHAR mac[6])
-{
-    NDIS_CONFIGURATION_OBJECT configuration;
-    NDIS_HANDLE config_handle = NULL;
-    NDIS_STATUS status;
-    PVOID address = NULL;
-    UINT length = 0;
-    NdisZeroMemory(&configuration, sizeof(configuration));
-    configuration.Header.Type = NDIS_OBJECT_TYPE_CONFIGURATION_OBJECT;
-    configuration.Header.Revision = NDIS_CONFIGURATION_OBJECT_REVISION_1;
-    configuration.Header.Size = NDIS_SIZEOF_CONFIGURATION_OBJECT_REVISION_1;
-    configuration.NdisHandle = handle;
-    status = NdisOpenConfigurationEx(&configuration, &config_handle);
-    if (status != NDIS_STATUS_SUCCESS) return status;
-    NdisReadNetworkAddress(&status, &address, &length, config_handle);
-    if (status == NDIS_STATUS_SUCCESS) {
-        if (!KvpIsValidLabMac((const UCHAR *)address, length))
-            status = NDIS_STATUS_INVALID_DATA;
-        else
-            NdisMoveMemory(mac, address, 6);
-    }
-    NdisCloseConfiguration(config_handle);
-    return status;
-}
 
 static NDIS_STATUS KvpReserveMac(KVP_ADAPTER_CONTEXT *adapter)
 {
@@ -94,6 +71,22 @@ static VOID KvpReleaseMac(KVP_ADAPTER_CONTEXT *adapter)
         adapter->mac_reserved = FALSE;
     }
     NdisReleaseSpinLock(&g_adapter_lock);
+}
+
+static NDIS_STATUS KvpReserveIdentity(PVOID context, const UCHAR mac[6])
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    if (!KvpIsValidLabMac(mac, 6)) return NDIS_STATUS_INVALID_DATA;
+    NdisMoveMemory(adapter->current_mac, mac, 6);
+    return KvpReserveMac(adapter);
+}
+
+static VOID KvpReleaseIdentity(PVOID context, const UCHAR mac[6])
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    UNREFERENCED_PARAMETER(mac);
+    KvpReleaseMac(adapter);
+    NdisZeroMemory(adapter->current_mac, sizeof(adapter->current_mac));
 }
 
 /* No RX or IPC is connected. Wait for synchronous send completions only. */
@@ -134,6 +127,7 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
     characteristics.ShutdownHandlerEx = KvpShutdown;
     NdisAllocateSpinLock(&g_adapter_lock);
     InitializeListHead(&g_adapters);
+    ExInitializeFastMutex(&g_identity_mutex);
     {
         NDIS_STATUS status = NdisMRegisterMiniportDriver(driver, registry_path, NULL,
                                                          &characteristics, &g_driver_handle);
@@ -158,8 +152,12 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     NdisAllocateSpinLock(&adapter->send_lock);
     KeInitializeEvent(&adapter->sends_drained, NotificationEvent, TRUE);
     adapter->stopping = TRUE; /* Successful initialization starts paused. */
-    status = KvpReadConfiguredMac(handle, adapter->current_mac);
-    if (status == NDIS_STATUS_SUCCESS) status = KvpReserveMac(adapter);
+    /* MiniportInitializeEx runs at PASSIVE_LEVEL. Never hold the spin lock
+     * while querying the per-device registry or calling the system RNG. */
+    ExAcquireFastMutex(&g_identity_mutex);
+    status = KvpAcquirePersistentIdentity(handle, adapter, KvpReserveIdentity,
+                                          KvpReleaseIdentity, adapter->current_mac);
+    ExReleaseFastMutex(&g_identity_mutex);
     if (status == NDIS_STATUS_SUCCESS) status = KvpResourcesInitialize(&adapter->resources, handle);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
