@@ -482,3 +482,6 @@ mod tests {
         assert_ne!(checksum(&header), 0);
     }
 }
+
+/// Bounded LAB_ONLY neighbor cache; ARP parsing and request validation remain external.
+pub mod neighbors;

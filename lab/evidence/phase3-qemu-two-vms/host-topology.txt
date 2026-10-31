@@ -1,0 +1,10 @@
+LAB_ONLY : namespace hôte sans interface physique
+interfaces:
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+kvpctlA          UP             198.18.0.1/30 fe80::c6b:90ff:fe22:b8d2/64
+kvpctlB          UP             198.18.0.5/30 fe80::94dc:82ff:fec0:cf80/64
+routes:
+198.18.0.0/30 dev kvpctlA proto kernel scope link src 198.18.0.1
+198.18.0.4/30 dev kvpctlB proto kernel scope link src 198.18.0.5
+namespaces:
+kvpvmhost

@@ -2,18 +2,24 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     future::Future,
+    net::IpAddr,
     sync::{Arc, Mutex},
     time::Instant,
 };
 
 use kvp_switch::{Fabric, Limits, Port, PortKind};
-use kvp_transport_quic::{accept_with_identity, Grant, Session};
+use kvp_transport_quic::{
+    accept_with_identity, accept_with_identity_isolated_lab, is_isolated_lab_ip, Grant, Session,
+};
 use quinn::Endpoint;
 use ring::signature::{UnparsedPublicKey, ED25519};
 use rustls::pki_types::CertificateDer;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::mpsc;
+
+mod status;
+pub use status::{StatusConfig, StatusService};
 
 #[derive(Debug, Error)]
 pub enum ServerError {
@@ -138,10 +144,10 @@ fn validate_policy(p: &Policy) -> Result<(), ServerError> {
 }
 
 type Key = (String, String, u32);
-struct State {
-    fabric: Fabric,
-    sessions: BTreeMap<Key, mpsc::Sender<Vec<u8>>>,
-    start: Instant,
+pub(crate) struct State {
+    pub(crate) fabric: Fabric,
+    pub(crate) sessions: BTreeMap<Key, mpsc::Sender<Vec<u8>>>,
+    pub(crate) start: Instant,
 }
 
 pub struct Server {
@@ -149,6 +155,7 @@ pub struct Server {
     policy: Policy,
     grants: Vec<Grant>,
     state: Arc<Mutex<State>>,
+    allowed_lab_peers: Option<Vec<IpAddr>>,
 }
 
 fn event(name: &str, org: &str, hub: &str, port: u32) {
@@ -159,13 +166,42 @@ fn event(name: &str, org: &str, hub: &str, port: u32) {
 }
 
 impl Server {
+    /// Vue de supervision en lecture seule, liée à une seule organisation du labo.
+    pub fn status_service(&self, config: StatusConfig) -> Result<StatusService, ServerError> {
+        StatusService::new(config, self.policy.clone(), self.state.clone())
+    }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
-        if !endpoint
+        Self::new_inner(endpoint, verified, None)
+    }
+
+    /// Uniquement dans un namespace/VM isolé, avec des pairs exacts 198.18/15.
+    pub fn new_isolated_lab(
+        endpoint: Endpoint,
+        verified: VerifiedPolicy,
+        allowed_peers: Vec<IpAddr>,
+    ) -> Result<Self, ServerError> {
+        if allowed_peers.is_empty()
+            || allowed_peers.len() > 32
+            || !allowed_peers.iter().all(|ip| is_isolated_lab_ip(*ip))
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        Self::new_inner(endpoint, verified, Some(allowed_peers))
+    }
+
+    fn new_inner(
+        endpoint: Endpoint,
+        verified: VerifiedPolicy,
+        allowed_lab_peers: Option<Vec<IpAddr>>,
+    ) -> Result<Self, ServerError> {
+        let local_ip = endpoint
             .local_addr()
             .map_err(|_| ServerError::InvalidPolicy)?
-            .ip()
-            .is_loopback()
-        {
+            .ip();
+        if !match &allowed_lab_peers {
+            Some(_) => is_isolated_lab_ip(local_ip),
+            None => local_ip.is_loopback(),
+        } {
             return Err(ServerError::InvalidPolicy);
         }
         let policy = verified.0;
@@ -217,6 +253,7 @@ impl Server {
                 sessions: BTreeMap::new(),
                 start: Instant::now(),
             })),
+            allowed_lab_peers,
         })
     }
 
@@ -225,7 +262,13 @@ impl Server {
         loop {
             let mut authenticated = tokio::select! {
                 _ = &mut shutdown => break,
-                result = accept_with_identity(&self.endpoint, &self.grants) => match result {
+                result = async {
+                    if let Some(peers) = &self.allowed_lab_peers {
+                        accept_with_identity_isolated_lab(&self.endpoint, &self.grants, peers).await
+                    } else {
+                        accept_with_identity(&self.endpoint, &self.grants).await
+                    }
+                } => match result {
                     Ok(session) => session,
                     Err(kvp_transport_quic::Error::Timeout) => continue,
                     Err(_) => { event("session_refused", "", "", 0); continue; }

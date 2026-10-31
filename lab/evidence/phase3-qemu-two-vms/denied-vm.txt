@@ -1,0 +1,4 @@
+{"event":"tap_client_failed","mode":"LAB_ONLY","reason":"association certificat/organisation/hub refusée"}
+exit=1
+ip: can't find device 'kvplabdeny'
+tap-lookup-exit=2

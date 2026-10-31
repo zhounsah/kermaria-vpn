@@ -8,6 +8,8 @@ members = [
     "crates/kvp-lab",
     "crates/kvp-router",
     "crates/kvp-server",
+    "crates/kvp-tap-linux",
+    "crates/kvp-policy",
 ]
 
 [workspace.package]

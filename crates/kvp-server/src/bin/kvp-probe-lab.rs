@@ -52,7 +52,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("FRAME {hex}");
             }
             Some("CLOSE") => {
-                session.close();
+                session.close_and_wait().await;
                 println!("CLOSED");
                 break;
             }

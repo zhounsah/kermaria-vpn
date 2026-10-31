@@ -8,7 +8,7 @@ use ring::{
     signature::{Ed25519KeyPair, KeyPair as _},
 };
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::Path,
     process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc::{self, Receiver},
@@ -24,8 +24,12 @@ struct Process {
 }
 impl Process {
     fn spawn(exe: &str, args: &[String]) -> Self {
+        Self::spawn_with_env(exe, args, &[])
+    }
+    fn spawn_with_env(exe: &str, args: &[String], variables: &[(&str, &str)]) -> Self {
         let mut child = Command::new(exe)
             .args(args)
+            .envs(variables.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -197,6 +201,22 @@ impl Fixture {
         args.extend(self.paths[..6].iter().cloned());
         Process::spawn(env!("CARGO_BIN_EXE_kvp-server-lab"), &args)
     }
+    fn server_with_status(&self) -> Process {
+        let mut args = vec!["127.0.0.1:0".into()];
+        args.extend(self.paths[..6].iter().cloned());
+        Process::spawn_with_env(
+            env!("CARGO_BIN_EXE_kvp-server-lab"),
+            &args,
+            &[
+                (
+                    "KVPN_LAB_ENGINE_TOKEN",
+                    "status-token-for-lab-only-1234567890",
+                ),
+                ("KVPN_LAB_ENGINE_ORGANIZATION", "org-a"),
+                ("KVPN_LAB_ENGINE_PORT", "0"),
+            ],
+        )
+    }
     fn client(&self, addr: &str, index: usize, org: &str) -> Process {
         let args = vec![
             addr.into(),
@@ -266,8 +286,8 @@ fn two_clients_exchange_and_reconnect_with_signed_server_bindings() {
     a.send(&format!("SEND {}", hex(&spoof)));
     assert_eq!(a.line(), "SENT");
     server.event("frame_refused");
-    // Une session inactive ne doit pas être fermée après le délai de cadrage.
-    thread::sleep(Duration::from_secs(6));
+    // Une session inactive doit survivre au délai d'inactivité QUIC habituel.
+    thread::sleep(Duration::from_secs(35));
     let arp = ethernet(1, [255; 6], 0x0806);
     a.send(&format!("SEND {}", hex(&arp)));
     assert_eq!(a.line(), "SENT");
@@ -301,4 +321,72 @@ fn two_clients_exchange_and_reconnect_with_signed_server_bindings() {
     };
     assert!(!status.success());
     server.event("session_refused");
+}
+
+fn status_request(address: &str, token: &str, organization: &str) -> String {
+    let mut socket = std::net::TcpStream::connect(address).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    write!(
+        socket,
+        "GET /internal/v1/status?organization={organization} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = String::new();
+    socket.read_to_string(&mut response).unwrap();
+    response
+}
+
+#[test]
+fn real_server_status_tracks_real_session_without_cross_organization_access() {
+    let fixture = Fixture::new();
+    let server = fixture.server_with_status();
+    let ready = server.line();
+    let quic_address = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let status = server.line();
+    let status_address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    assert!(status_request(status_address, "wrong", "org-a").starts_with("HTTP/1.1 401"));
+    assert!(status_request(
+        status_address,
+        "status-token-for-lab-only-1234567890",
+        "org-b"
+    )
+    .starts_with("HTTP/1.1 403"));
+    let before = status_request(
+        status_address,
+        "status-token-for-lab-only-1234567890",
+        "org-a",
+    );
+    assert!(before.starts_with("HTTP/1.1 200"));
+    assert!(before.contains("\"sessions\":[]"));
+    let mut client = fixture.client(quic_address, 6, "org-a");
+    assert_eq!(client.line(), "LAB_ONLY CONNECTED");
+    server.event("session_open");
+    let active = status_request(
+        status_address,
+        "status-token-for-lab-only-1234567890",
+        "org-a",
+    );
+    assert!(active.contains("\"portId\":1"));
+    assert!(active.contains("\"state\":\"connected\""));
+    assert!(!active.contains("org-b"));
+    client.send("CLOSE");
+    assert_eq!(client.line(), "CLOSED");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let after = status_request(
+            status_address,
+            "status-token-for-lab-only-1234567890",
+            "org-a",
+        );
+        if after.contains("\"sessions\":[]") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "déconnexion non reflétée par le statut"
+        );
+        thread::sleep(Duration::from_millis(100));
+    }
 }

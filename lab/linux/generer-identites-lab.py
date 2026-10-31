@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""LAB_ONLY : certificats et politique éphémères, exclusivement sous /tmp."""
+
+import json
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+
+def write(directory: Path, name: str, data: bytes) -> None:
+    path = directory / name
+    path.write_bytes(data)
+    path.chmod(0o600)
+
+
+def certificate(name: str, key, issuer: x509.Certificate, issuer_key, usage, now):
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(hours=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([usage]), critical=False)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=True,
+                content_commitment=False,
+                key_encipherment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=False,
+                crl_sign=False,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+    )
+    if usage == ExtendedKeyUsageOID.SERVER_AUTH:
+        builder = builder.add_extension(
+            x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False
+        )
+    return builder.sign(issuer_key, hashes.SHA256())
+
+
+def main() -> None:
+    directory = Path(tempfile.mkdtemp(prefix="kvplab-"))
+    directory.chmod(0o700)
+    now = datetime.now(timezone.utc)
+    ca_key = ec.generate_private_key(ec.SECP256R1())
+    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Kermaria LAB CA")])
+    ca = (
+        x509.CertificateBuilder()
+        .subject_name(ca_name)
+        .issuer_name(ca_name)
+        .public_key(ca_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(hours=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=True,
+                content_commitment=False,
+                key_encipherment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=True,
+                crl_sign=True,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+        .sign(ca_key, hashes.SHA256())
+    )
+    write(directory, "ca.der", ca.public_bytes(serialization.Encoding.DER))
+    identities = {}
+    for name, usage in [
+        ("server", ExtendedKeyUsageOID.SERVER_AUTH),
+        ("client-a", ExtendedKeyUsageOID.CLIENT_AUTH),
+        ("client-b", ExtendedKeyUsageOID.CLIENT_AUTH),
+    ]:
+        key = ec.generate_private_key(ec.SECP256R1())
+        cert = certificate(
+            "localhost" if name == "server" else name, key, ca, ca_key, usage, now
+        )
+        der = cert.public_bytes(serialization.Encoding.DER)
+        write(directory, f"{name}.der", der)
+        write(
+            directory,
+            f"{name}-key.der",
+            key.private_bytes(
+                serialization.Encoding.DER,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ),
+        )
+        identities[name] = der
+    bindings = []
+    for number, name in [(1, "client-a"), (2, "client-b")]:
+        bindings.append(
+            {
+                "certificate_der": list(identities[name]),
+                "organization_id": "org-lab",
+                "hub_id": "l2",
+                "port_id": number,
+                "vlan_id": 10,
+                "source_mac": [2, 0, 0, 0, 0, number],
+            }
+        )
+    policy = {
+        "version": 1,
+        "lab_only": True,
+        "max_sessions": 2,
+        "queue_capacity": 16,
+        "bindings": bindings,
+        "rules": [
+            {"organization_id": "org-lab", "hub_id": "l2", "from_port": 1, "to_port": 2},
+            {"organization_id": "org-lab", "hub_id": "l2", "from_port": 2, "to_port": 1},
+        ],
+    }
+    document = json.dumps(policy, separators=(",", ":")).encode("utf-8")
+    signing_key = ed25519.Ed25519PrivateKey.generate()
+    write(directory, "policy.json", document)
+    write(directory, "policy.sig", signing_key.sign(document))
+    write(
+        directory,
+        "policy-public.bin",
+        signing_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        ),
+    )
+    print(directory)
+
+
+if __name__ == "__main__":
+    main()

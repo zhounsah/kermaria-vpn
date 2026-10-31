@@ -1,8 +1,12 @@
-//! LAB_ONLY: liaison QUIC expérimentale, limitée à la boucle locale.
+//! LAB_ONLY: liaison QUIC expérimentale sur loopback ou réseau d'essai isolé explicite.
 //!
 //! L'authentification mutuelle TLS et l'association certificat/organisation/hub sont
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Duration,
+};
 
 use quinn::{
     crypto::rustls::{QuicClientConfig, QuicServerConfig},
@@ -26,6 +30,8 @@ const DEADLINE: Duration = Duration::from_secs(5);
 pub enum Error {
     #[error("LAB_ONLY : seule la boucle locale est autorisée")]
     NotLoopback,
+    #[error("LAB_ONLY : adresse hors du réseau d'essai isolé ou pair non autorisé")]
+    LabAddressDenied,
     #[error("configuration TLS invalide")]
     TlsConfiguration,
     #[error("erreur du transport ou certificat refusé")]
@@ -97,6 +103,20 @@ fn check_addr(addr: SocketAddr) -> Result<(), Error> {
     }
 }
 
+/// 198.18.0.0/15 est réservé aux essais ; cette vérification ne prouve pas
+/// l'isolation de l'OS. Le lanceur doit utiliser un namespace/VM sans NIC réelle.
+pub fn is_isolated_lab_ip(ip: IpAddr) -> bool {
+    matches!(ip, IpAddr::V4(v4) if v4.octets()[0] == 198 && (v4.octets()[1] == 18 || v4.octets()[1] == 19))
+}
+
+fn check_lab_addr(addr: SocketAddr) -> Result<(), Error> {
+    if is_isolated_lab_ip(addr.ip()) && addr.port() != 0 {
+        Ok(())
+    } else {
+        Err(Error::LabAddressDenied)
+    }
+}
+
 fn roots(ca: CertificateDer<'static>) -> Result<RootCertStore, Error> {
     let mut roots = RootCertStore::empty();
     roots.add(ca).map_err(|_| Error::TlsConfiguration)?;
@@ -111,6 +131,26 @@ pub fn server_endpoint(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
+    build_server_endpoint(addr, server_chain, server_key, client_ca)
+}
+
+/// Ouverture explicite sur 198.18.0.0/15, uniquement dans un réseau isolé.
+pub fn server_endpoint_isolated_lab(
+    addr: SocketAddr,
+    server_chain: Vec<CertificateDer<'static>>,
+    server_key: PrivateKeyDer<'static>,
+    client_ca: CertificateDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_lab_addr(addr)?;
+    build_server_endpoint(addr, server_chain, server_key, client_ca)
+}
+
+fn build_server_endpoint(
+    addr: SocketAddr,
+    server_chain: Vec<CertificateDer<'static>>,
+    server_key: PrivateKeyDer<'static>,
+    client_ca: CertificateDer<'static>,
+) -> Result<Endpoint, Error> {
     let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?))
         .build()
         .map_err(|_| Error::TlsConfiguration)?;
@@ -125,6 +165,7 @@ pub fn server_endpoint(
     let mut transport = quinn::TransportConfig::default();
     transport.max_concurrent_bidi_streams(1u8.into());
     transport.max_concurrent_uni_streams(0u8.into());
+    transport.keep_alive_interval(Some(Duration::from_secs(5)));
     config.transport_config(Arc::new(transport));
     Endpoint::server(config, addr).map_err(|_| Error::Transport)
 }
@@ -147,6 +188,29 @@ pub async fn accept_with_identity(
     endpoint: &Endpoint,
     grants: &[Grant],
 ) -> Result<AuthenticatedSession, Error> {
+    accept_with_identity_allowed(endpoint, grants, None).await
+}
+
+/// Refuse toute source non explicitement listée, même avec un certificat valide.
+pub async fn accept_with_identity_isolated_lab(
+    endpoint: &Endpoint,
+    grants: &[Grant],
+    allowed_peers: &[IpAddr],
+) -> Result<AuthenticatedSession, Error> {
+    if allowed_peers.is_empty()
+        || allowed_peers.len() > 32
+        || !allowed_peers.iter().all(|ip| is_isolated_lab_ip(*ip))
+    {
+        return Err(Error::LabAddressDenied);
+    }
+    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers)).await
+}
+
+async fn accept_with_identity_allowed(
+    endpoint: &Endpoint,
+    grants: &[Grant],
+    allowed_peers: Option<&[IpAddr]>,
+) -> Result<AuthenticatedSession, Error> {
     let incoming = tokio::time::timeout(DEADLINE, endpoint.accept())
         .await
         .map_err(|_| Error::Timeout)?
@@ -155,7 +219,15 @@ pub async fn accept_with_identity(
         .await
         .map_err(|_| Error::Timeout)?
         .map_err(|_| Error::Transport)?;
-    check_addr(connection.remote_address())?;
+    let remote = connection.remote_address();
+    if let Some(peers) = allowed_peers {
+        if !is_isolated_lab_ip(remote.ip()) || !peers.contains(&remote.ip()) {
+            connection.close(1u8.into(), b"lab peer denied");
+            return Err(Error::LabAddressDenied);
+        }
+    } else {
+        check_addr(remote)?;
+    }
     let peer = connection
         .peer_identity()
         .and_then(|identity| identity.downcast::<Vec<CertificateDer<'static>>>().ok())
@@ -221,6 +293,69 @@ pub async fn connect(
     hub_id: &str,
 ) -> Result<Session, Error> {
     check_addr(addr)?;
+    let local = if addr.is_ipv4() {
+        "127.0.0.1:0"
+    } else {
+        "[::1]:0"
+    }
+    .parse()
+    .map_err(|_| Error::Transport)?;
+    connect_from(
+        local,
+        addr,
+        server_name,
+        server_ca,
+        client_chain,
+        client_key,
+        organization_id,
+        hub_id,
+    )
+    .await
+}
+
+/// Le TAP LAB_ONLY peut utiliser une paire d'adresses explicites 198.18.0.0/15.
+pub struct IsolatedLabAddresses {
+    pub local: SocketAddr,
+    pub server: SocketAddr,
+}
+
+pub async fn connect_isolated_lab(
+    addresses: IsolatedLabAddresses,
+    server_name: &str,
+    server_ca: CertificateDer<'static>,
+    client_chain: Vec<CertificateDer<'static>>,
+    client_key: PrivateKeyDer<'static>,
+    organization_id: &str,
+    hub_id: &str,
+) -> Result<Session, Error> {
+    if !is_isolated_lab_ip(addresses.local.ip()) || addresses.local.port() != 0 {
+        return Err(Error::LabAddressDenied);
+    }
+    check_lab_addr(addresses.server)?;
+    connect_from(
+        addresses.local,
+        addresses.server,
+        server_name,
+        server_ca,
+        client_chain,
+        client_key,
+        organization_id,
+        hub_id,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn connect_from(
+    local: SocketAddr,
+    addr: SocketAddr,
+    server_name: &str,
+    server_ca: CertificateDer<'static>,
+    client_chain: Vec<CertificateDer<'static>>,
+    client_key: PrivateKeyDer<'static>,
+    organization_id: &str,
+    hub_id: &str,
+) -> Result<Session, Error> {
     validate_id(organization_id)?;
     validate_id(hub_id)?;
     let mut tls = rustls::ClientConfig::builder()
@@ -230,15 +365,12 @@ pub async fn connect(
     tls.alpn_protocols = vec![ALPN.to_vec()];
     tls.enable_early_data = false;
     let crypto = QuicClientConfig::try_from(tls).map_err(|_| Error::TlsConfiguration)?;
-    let local = if addr.is_ipv4() {
-        "127.0.0.1:0"
-    } else {
-        "[::1]:0"
-    }
-    .parse()
-    .map_err(|_| Error::Transport)?;
     let mut endpoint = Endpoint::client(local).map_err(|_| Error::Transport)?;
-    endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(crypto)));
+    let mut config = quinn::ClientConfig::new(Arc::new(crypto));
+    let mut transport = quinn::TransportConfig::default();
+    transport.keep_alive_interval(Some(Duration::from_secs(5)));
+    config.transport_config(Arc::new(transport));
+    endpoint.set_default_client_config(config);
     let connecting = endpoint
         .connect(addr, server_name)
         .map_err(|_| Error::Transport)?;
@@ -334,6 +466,14 @@ impl Session {
     pub fn close(&self) {
         self.connection.close(0u8.into(), b"closed");
     }
+
+    /// Laisse à QUIC le temps d'émettre la fermeture avant l'arrêt du processus.
+    pub async fn close_and_wait(&self) {
+        self.close();
+        if let Some(endpoint) = &self._endpoint {
+            let _ = tokio::time::timeout(DEADLINE, endpoint.wait_idle()).await;
+        }
+    }
 }
 
 impl FrameSender {
@@ -400,4 +540,22 @@ async fn receive_frame_parts(
         return Err(error);
     }
     Ok(frame)
+}
+
+#[cfg(test)]
+mod lab_address_tests {
+    use super::*;
+
+    #[test]
+    fn only_explicit_benchmark_network_can_use_isolated_mode() {
+        for address in ["198.18.0.1", "198.19.255.254"] {
+            assert!(is_isolated_lab_ip(address.parse().unwrap()));
+        }
+        for address in ["127.0.0.1", "10.0.0.1", "198.20.0.1", "::1"] {
+            assert!(!is_isolated_lab_ip(address.parse().unwrap()));
+        }
+        assert!(check_lab_addr("198.18.0.1:4443".parse().unwrap()).is_ok());
+        assert!(check_lab_addr("198.18.0.1:0".parse().unwrap()).is_err());
+        assert!(check_addr("198.18.0.1:4443".parse().unwrap()).is_err());
+    }
 }
