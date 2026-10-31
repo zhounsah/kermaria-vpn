@@ -7,19 +7,23 @@ using System.Text.Json.Serialization;
 var settings = LabSettings.FromEnvironment();
 await ControlApi.Build(args, settings).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port)
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "")
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_AUDITOR_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_ORGANIZATION") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_AUDIT_PATH") ?? "",
-        int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_PORT"), out var port) ? port : 5088);
+        int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_PORT"), out var port) ? port : 5088,
+        int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_PORT"), out var enginePort) ? enginePort : null,
+        Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_TOKEN") ?? "");
 
     public void Validate()
     {
         if (AdminToken.Length < 32 || AuditorToken.Length < 32 || AdminToken == AuditorToken ||
-            !ValidId(Organization) || string.IsNullOrWhiteSpace(AuditPath) || Port is < 0 or > 65535)
+            !ValidId(Organization) || string.IsNullOrWhiteSpace(AuditPath) || Port is < 0 or > 65535 ||
+            (EnginePort is not null && (EnginePort is < 1 or > 65535 || EngineToken.Length < 32 || EngineToken == AdminToken || EngineToken == AuditorToken)) ||
+            (EnginePort is null && EngineToken.Length != 0))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
     }
 
@@ -167,6 +171,8 @@ public static class ControlApi
         });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
+        var engine = new EngineStatusClient(settings);
+        app.Lifetime.ApplicationStopped.Register(engine.Dispose);
         var state = new LabState(settings.AuditPath);
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         app.Use(async (context, next) =>
@@ -186,13 +192,19 @@ public static class ControlApi
                 return;
             }
             context.Items["principal"] = principal;
+            if (!state.Audit(principal, "api.request.start", context.Request.Path, "accepted", correlation))
+            {
+                context.Response.StatusCode = 503;
+                return;
+            }
             await next(context);
             state.Audit(principal, "api.request", context.Request.Path, context.Response.StatusCode.ToString(), correlation);
         });
 
-        app.MapGet("/api/v1/health", () => Results.Ok(new { mode = "LAB_ONLY", engineState = "unavailable", apiState = "available" }));
+        app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
+        app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
         app.MapGet("/api/v1/cluster", () => Results.Ok(new { mode = "LAB_ONLY", state = "unknown", nodes = Array.Empty<object>() }));
-        app.MapGet("/api/v1/sessions", () => Results.Ok(new { mode = "LAB_ONLY", engineState = "unavailable", sessions = Array.Empty<object>() }));
+        app.MapGet("/api/v1/sessions", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", engineState = "available", sessions = snapshot.Sessions }); });
         app.MapGet("/api/v1/hubs", (HttpContext c) =>
         {
             var p = (Principal)c.Items["principal"]!;
@@ -258,5 +270,50 @@ public static class ControlApi
             201 => Results.Created("/api/v1/hubs/" + Uri.EscapeDataString(hub!.Id), hub),
             _ => Results.StatusCode(status)
         };
+    }
+}
+
+// LAB_ONLY : canal local authentifié, borné et fail-closed. Le serveur reste la source des observations.
+public sealed record EnginePort(uint Id, string State);
+public sealed record EngineHub(string Id, EnginePort[] Ports);
+public sealed record EngineSession(string HubId, uint PortId, string State);
+public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
+
+public sealed class EngineStatusClient : IDisposable
+{
+    private readonly LabSettings settings;
+    private readonly HttpClient client = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
+    public EngineStatusClient(LabSettings settings) => this.settings = settings;
+    public void Dispose() => client.Dispose();
+    public async Task<EngineSnapshot?> Read(string organization, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null) return null;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            var token = deadline.Token;
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/status?organization={Uri.EscapeDataString(organization)}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.EngineToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 262144) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[4096];
+            int count;
+            while ((count = await stream.ReadAsync(chunk, token)) != 0)
+            {
+                if (buffer.Length + count > 262144) return null;
+                buffer.Write(chunk, 0, count);
+            }
+            var snapshot = JsonSerializer.Deserialize<EngineSnapshot>(buffer.ToArray(), JsonOptions);
+            if (snapshot is null || snapshot.Version != 1 || snapshot.Mode != "LAB_ONLY" || snapshot.Organization != organization || snapshot.EngineState != "available" || snapshot.Hubs is null || snapshot.Sessions is null || snapshot.Hubs.Length > 256 || snapshot.Sessions.Length > 256) return null;
+            if (snapshot.Hubs.Any(h => h is null || !LabSettings.ValidId(h.Id ?? "") || h.Ports is null || h.Ports.Length > 256 || h.Ports.Any(p => p is null || p.Id <= 0 || p.State is not ("connected" or "disconnected" or "unknown"))) || snapshot.Hubs.Select(h => h.Id).Distinct().Count() != snapshot.Hubs.Length) return null;
+            if (snapshot.Hubs.Any(h => h.Ports.Select(p => p.Id).Distinct().Count() != h.Ports.Length)) return null;
+            if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
+            return snapshot;
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
     }
 }

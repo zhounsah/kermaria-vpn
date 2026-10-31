@@ -12,7 +12,7 @@ test("lit uniquement un état moteur indisponible et des hubs simulés", async t
     if (url.endsWith("/hubs")) return json({ organization: "org-lab", hubs: [] });
     return json({ entries: [] });
   };
-  assert.deepEqual(await loadDashboard("test-token"), { organization: "org-lab", hubs: [], audit: [] });
+  assert.deepEqual(await loadDashboard("test-token"), { organization: "org-lab", hubs: [], audit: [], engine: null });
   globalThis.fetch = async () => json({ mode: "LAB_ONLY", engineState: "connected" });
   await assert.rejects(loadDashboard("test-token"), /unexpected/);
 });
@@ -34,4 +34,13 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
   assert.deepEqual(JSON.parse(request.body), { id: "hub-a", name: "Hub A" });
   assert.match(request.headers["Idempotency-Key"], /^[0-9a-f-]{36}$/);
   assert.equal(request.headers["X-Action-Reason"], "test lab");
+});
+
+ test("affiche seulement les observations du moteur de la même organisation", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const snapshot = {version:1, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[], sessions:[]};
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : json(snapshot);
+  assert.deepEqual((await loadDashboard("token")).engine, snapshot);
+  snapshot.organization = "autre";
+  await assert.rejects(loadDashboard("token"), /unexpected/);
 });

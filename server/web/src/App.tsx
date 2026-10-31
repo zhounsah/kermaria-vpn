@@ -1,107 +1,215 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
-import { createHub, loadDashboard, type Audit, type Hub } from "./api";
+
+import { createHub, loadDashboard, type Audit, type Hub, type EngineSnapshot } from "./api";
+
+
 
 const dictionaries = {
+
   fr: {
+
     dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
+
     title: "Console d’administration", subtitle: "Supervision et configuration de Kermaria VPN en laboratoire.", lab: "LAB uniquement", simulated: "Données simulées",
-    engine: "Moteur indisponible", engineText: "L’API de laboratoire n’est pas reliée au moteur VPN.", organization: "Organisation", api: "API d’administration", apiOnline: "Disponible", apiOffline: "Non authentifiée", sessions: "Sessions actives", connected: "Clients connectés", notMeasured: "Non mesuré",
+
+    engineAvailable: "Moteur disponible", engineAvailableText: "État observé du moteur de laboratoire.", realHubs: "Hubs observés", ports: "Ports", portConnected: "Connecté", portDisconnected: "Déconnecté", portUnknown: "Inconnu", engine: "Moteur indisponible", engineText: "Le moteur ne répond pas ou son état ne peut pas être vérifié.", organization: "Organisation", api: "API d’administration", apiOnline: "Disponible", apiOffline: "Non authentifiée", sessions: "Sessions actives", connected: "Clients connectés", notMeasured: "Non mesuré",
+
     login: "Accéder à l’API de laboratoire", token: "Jeton d’accès", tokenHint: "Le jeton reste uniquement dans la mémoire de cet onglet.", connect: "Ouvrir la session", disconnect: "Fermer la session", refresh: "Actualiser",
+
     hubList: "Hubs simulés", addHub: "Ajouter un hub", id: "Identifiant", name: "Nom", status: "État", action: "Action", actor: "Utilisateur", date: "Date et heure", result: "Résultat", noHubs: "Aucun hub simulé", noHubsDetail: "Les hubs créés ici existent uniquement dans le backend de laboratoire.", noAudit: "Aucun événement pour cette organisation.", unauth: "Renseignez un jeton de laboratoire pour lire l’API.",
+
     unavailable: "L’API ne répond pas ou sa réponse est inattendue.", unauthorized: "Jeton refusé.", forbidden: "Cette action n’est pas autorisée pour votre rôle.", conflict: "Cet identifiant existe déjà ou la demande est en conflit.", retry: "Réessayez après vérification.",
+
     newHub: "Nouveau hub simulé", reason: "Motif de l’action", cancel: "Annuler", create: "Créer", creating: "Création…", created: "Hub simulé créé.", notAvailable: "Cette section n’est pas encore développée.", pending: "Chargement…", close: "Fermer", language: "Langue"
+
   },
+
   en: {
+
     dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
+
     title: "Administration console", subtitle: "Monitor and configure Kermaria VPN in a laboratory.", lab: "LAB only", simulated: "Simulated data",
-    engine: "Engine unavailable", engineText: "The laboratory API is not connected to the VPN engine.", organization: "Organization", api: "Administration API", apiOnline: "Available", apiOffline: "Not authenticated", sessions: "Active sessions", connected: "Connected clients", notMeasured: "Not measured",
+
+    engineAvailable: "Engine available", engineAvailableText: "Observed laboratory engine state.", realHubs: "Observed hubs", ports: "Ports", portConnected: "Connected", portDisconnected: "Disconnected", portUnknown: "Unknown", engine: "Engine unavailable", engineText: "The engine is not responding or its state cannot be verified.", organization: "Organization", api: "Administration API", apiOnline: "Available", apiOffline: "Not authenticated", sessions: "Active sessions", connected: "Connected clients", notMeasured: "Not measured",
+
     login: "Access the laboratory API", token: "Access token", tokenHint: "The token stays in this tab’s memory only.", connect: "Open session", disconnect: "Close session", refresh: "Refresh",
+
     hubList: "Simulated hubs", addHub: "Add a hub", id: "Identifier", name: "Name", status: "State", action: "Action", actor: "User", date: "Date and time", result: "Result", noHubs: "No simulated hubs", noHubsDetail: "Hubs created here exist only in the laboratory backend.", noAudit: "No events for this organization.", unauth: "Enter a laboratory token to access the API.",
+
     unavailable: "The API is unavailable or returned an unexpected response.", unauthorized: "Token rejected.", forbidden: "Your role does not permit this action.", conflict: "This identifier already exists or the request conflicts.", retry: "Check the details and try again.",
+
     newHub: "New simulated hub", reason: "Reason for action", cancel: "Cancel", create: "Create", creating: "Creating…", created: "Simulated hub created.", notAvailable: "This section is not implemented yet.", pending: "Loading…", close: "Close", language: "Language"
+
   }
+
 } as const;
+
 type Lang = keyof typeof dictionaries;
+
 type Page = "dashboard" | "servers" | "hubs" | "clients" | "identities" | "policies" | "audit" | "settings";
-type Data = { organization: string; hubs: Hub[]; audit: Audit[] };
+
+type Data = { organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null };
+
 const nav: { id: Page; icon: typeof Server }[] = [
+
   { id: "dashboard", icon: LayoutDashboard }, { id: "servers", icon: Server }, { id: "hubs", icon: Boxes }, { id: "clients", icon: Monitor },
+
   { id: "identities", icon: KeyRound }, { id: "policies", icon: ShieldCheck }, { id: "audit", icon: ClipboardList }, { id: "settings", icon: Settings }
+
 ];
 
+
+
 function Panel({ title, icon, actions, children }: { title: string; icon: ReactNode; actions?: ReactNode; children: ReactNode }) {
+
   return <section className="panel"><div className="panel-heading"><h2>{icon}{title}</h2>{actions}</div>{children}</section>;
+
 }
 
+
+
 export default function App() {
+
   const [language, setLanguage] = useState<Lang>("fr");
+
   const [page, setPage] = useState<Page>("dashboard");
+
   const [tokenInput, setTokenInput] = useState("");
+
   const [token, setToken] = useState("");
+
   const [data, setData] = useState<Data | null>(null);
+
   const [error, setError] = useState("");
+
   const [notice, setNotice] = useState("");
+
   const [busy, setBusy] = useState(false);
+
   const [showForm, setShowForm] = useState(false);
+
   const modalRef = useRef<HTMLElement>(null);
+
   const t = dictionaries[language];
+
   const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : t.unavailable;
 
+
+
   useEffect(() => {
+
     if (!showForm) return;
+
     const previous = document.activeElement as HTMLElement | null;
+
     const modal = modalRef.current;
+
     const focusable = () => Array.from(modal?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])") ?? []);
+
     modal?.querySelector<HTMLInputElement>("input")?.focus();
+
     function onKey(event: KeyboardEvent) {
+
       if (event.key === "Escape") { setShowForm(false); return; }
+
       if (event.key !== "Tab") return;
+
       const items = focusable();
+
       if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1)?.focus(); }
+
       else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0]?.focus(); }
+
     }
+
     document.addEventListener("keydown", onKey);
+
     return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
+
   }, [showForm]);
 
+
+
   async function refresh(activeToken: string) {
+
     setBusy(true); setError("");
+
     try { const next = await loadDashboard(activeToken); setData(next); setToken(activeToken); setTokenInput(""); }
+
     catch (e) { setError(e instanceof Error ? e.message : "unavailable"); setData(null); setToken(""); }
+
     finally { setBusy(false); }
+
   }
+
   async function submitHub(event: FormEvent<HTMLFormElement>) {
+
     event.preventDefault();
+
     const values = new FormData(event.currentTarget);
+
     setBusy(true); setError(""); setNotice("");
+
     try {
+
       await createHub(token, String(values.get("id")), String(values.get("name")), String(values.get("reason")));
+
       setShowForm(false); setNotice("created");
+
       const next = await loadDashboard(token); setData(next);
+
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
+
     finally { setBusy(false); }
+
   }
+
   function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setShowForm(false); }
+
   const heading = page === "dashboard" ? t.title : t[page];
 
+
+
   return <div className="app">
+
     <header className="topbar"><div className="brand-mark"><ShieldCheck size={24} strokeWidth={2.6}/></div><strong>Kermaria VPN</strong><span className="lab-pill">{t.lab}</span></header>
+
     <div className="shell"><aside className="sidebar"><nav aria-label={t.title}>{nav.map(({ id, icon: Icon }) => <button key={id} className={page === id ? "nav-item active" : "nav-item"} onClick={() => setPage(id)} aria-label={t[id]} aria-current={page === id ? "page" : undefined}><Icon size={20} aria-hidden="true"/><span>{t[id]}</span></button>)}</nav><div className="sidebar-foot">Kermaria VPN<br/><span>LAB_ONLY · 0.1</span></div></aside>
+
       <div className="workspace"><div className="utility"><label>{t.language} <select value={language} onChange={e => { const next = e.target.value as Lang; setLanguage(next); document.documentElement.lang = next; }}><option value="fr">Français</option><option value="en">English</option></select></label><span className="utility-divider"/><span>{t.organization} : <strong>{data?.organization ?? "—"}</strong></span>{token && <button className="link-button" onClick={disconnect}><LogOut size={16}/>{t.disconnect}</button>}</div>
-        <main><div className="page-title"><div><h1>{heading}</h1><p>{t.subtitle}</p></div><span className="mode-label">{t.simulated}</span></div>
+
+        <main><div className="page-title"><div><h1>{heading}</h1><p>{t.subtitle}</p></div><span className="mode-label">{t.lab}</span></div>
+
           {error && <div className="message error" role="alert"><CircleAlert size={18}/><span>{formatError(error)} {t.retry}</span><button aria-label={t.close} onClick={() => setError("")}><X size={16}/></button></div>}
+
           {notice && <div className="message success" role="status">{t.created}</div>}
+
           {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void refresh(tokenInput); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></form>}
-          {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon"><CloudOff size={31}/></div><div><h2>{t.engine}</h2><p>{t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>—</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
+
+          {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "—"}</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
+
+          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td></tr>)}</tbody></table></div></Panel>}
+
           {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={!token || busy} onClick={() => setShowForm(true)}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
+
             {!token ? <div className="empty">{t.unauth}</div> : data && data.hubs.length === 0 ? <div className="empty"><Boxes size={28}/><strong>{t.noHubs}</strong><span>{t.noHubsDetail}</span></div> : <div className="table-wrap"><table><thead><tr><th>{t.name}</th><th>{t.id}</th><th>{t.organization}</th><th>{t.status}</th></tr></thead><tbody>{data?.hubs.map(hub => <tr key={hub.id}><td>{hub.name}</td><td>{hub.id}</td><td>{hub.organization}</td><td>{t.simulated}</td></tr>)}</tbody></table></div>}
+
           </Panel>}
+
           {(page === "dashboard" || page === "audit") && <Panel title={t.audit} icon={<ClipboardList size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
+
             {!token ? <div className="empty">{t.unauth}</div> : !data?.audit.length ? <div className="empty"><ClipboardList size={28}/><span>{t.noAudit}</span></div> : <div className="table-wrap"><table><thead><tr><th>{t.date}</th><th>{t.actor}</th><th>{t.action}</th><th>{t.result}</th></tr></thead><tbody>{data.audit.slice(0, 12).map((entry, index) => <tr key={entry.At + index}><td>{new Date(entry.At).toLocaleString(language)}</td><td>{entry.Actor}</td><td>{entry.Action}</td><td>{entry.Result}</td></tr>)}</tbody></table></div>}
+
           </Panel>}
+
           {!["dashboard", "hubs", "audit"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
+
         </main></div></div>
+
     {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}<form onSubmit={e => void submitHub(e)}><label>{t.id}<input name="id" required pattern="[A-Za-z0-9_-]{1,64}" maxLength={64}/></label><label>{t.name}<input name="name" required maxLength={128}/></label><label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.creating : t.create}</button></div></form></section></div>}
+
   </div>;
+
 }

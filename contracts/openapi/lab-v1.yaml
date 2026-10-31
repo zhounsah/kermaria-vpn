@@ -4,7 +4,7 @@ info:
   version: 1.0.0-lab
   description: >-
     LAB_ONLY. Backend simulé, écoute sur boucle locale, données persistées
-    uniquement dans un journal local de test. Le moteur VPN n'est pas connecté.
+    uniquement dans un journal local de test. Les observations du moteur sont disponibles seulement si son interface locale répond.
 servers:
   - url: http://127.0.0.1:5088
 security:
@@ -24,8 +24,19 @@ paths:
                 properties:
                   mode: { const: LAB_ONLY }
                   apiState: { const: available }
-                  engineState: { const: unavailable }
+                  engineState: { enum: [available, unavailable] }
         '401': { description: Jeton absent ou invalide }
+  /api/v1/engine/status:
+    get:
+      summary: Instantané observé et filtré par organisation
+      responses:
+        '200':
+          description: Instantané v1 du moteur LAB_ONLY
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineSnapshot' }
+        '401': { description: Jeton absent ou invalide }
+        '503': { description: Moteur indisponible ou réponse invalide }
   /api/v1/cluster:
     get:
       summary: État de cluster non connecté
@@ -34,9 +45,10 @@ paths:
         '401': { description: Jeton absent ou invalide }
   /api/v1/sessions:
     get:
-      summary: Sessions du moteur non disponible
+      summary: Sessions observées du moteur pour l’organisation autorisée
       responses:
-        '200': { description: État moteur indisponible et liste vide }
+        '200': { description: Sessions observées }
+        '503': { description: Moteur indisponible ou réponse invalide }
         '401': { description: Jeton absent ou invalide }
   /api/v1/hubs:
     get:
@@ -121,6 +133,38 @@ components:
   securitySchemes:
     labBearer: { type: http, scheme: bearer, bearerFormat: opaque }
   schemas:
+    EngineSnapshot:
+      type: object
+      required: [version, mode, organization, engineState, hubs, sessions]
+      properties:
+        version: { const: 1 }
+        mode: { const: LAB_ONLY }
+        organization: { type: string }
+        engineState: { const: available }
+        hubs:
+          type: array
+          items:
+            type: object
+            required: [id, ports]
+            properties:
+              id: { type: string }
+              ports:
+                type: array
+                items:
+                  type: object
+                  required: [id, state]
+                  properties:
+                    id: { type: integer, minimum: 1, maximum: 4294967295 }
+                    state: { enum: [connected, disconnected, unknown] }
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [hubId, portId, state]
+            properties:
+              hubId: { type: string }
+              portId: { type: integer, minimum: 1, maximum: 4294967295 }
+              state: { const: connected }
     Hub:
       type: object
       required: [id, name, organization, state]

@@ -1,6 +1,6 @@
 # API d'administration — LAB_ONLY
 
-Ce prototype ASP.NET Core écoute uniquement sur la boucle IPv4 locale. Il est séparé du moteur VPN et manipule des hubs **simulés**. L'état du moteur est toujours `unavailable` ; aucune connexion VPN réelle n'est revendiquée. Le contrat est [OpenAPI v1](../../contracts/openapi/lab-v1.yaml).
+Ce prototype ASP.NET Core écoute uniquement sur la boucle IPv4 locale. Il manipule des hubs **simulés** distincts des observations du moteur VPN. Un canal local optionnel permet de lire l’état du moteur ; sans réponse valide, il indique `unavailable`. Le contrat est [OpenAPI v1](../../contracts/openapi/lab-v1.yaml).
 
 ## Démarrage en laboratoire
 
@@ -36,8 +36,14 @@ Le programme d'intégration démarre deux instances successives sur des ports lo
 - Les jetons sont comparés côté serveur, sans valeur par défaut ; l'organisation est fixée par la configuration de l'API. Toutes les routes exigent un jeton. Le seul changement disponible est la création d'un hub fictif, soumise au rôle admin, à un motif et à une clé d'idempotence UUID.
 - Un journal JSONL local est ouvert avec un seul écrivain ; l'enregistrement de l'opération et de son empreinte est vidé sur disque avant mutation. Il permet la reconstruction de l'idempotence après redémarrage et refuse un fichier corrompu. Les quotas sont de 1 024 hubs et 10 000 clés. L'audit ne contient pas les jetons ni le motif en clair.
 - L'audit est append-only **dans cette API**, sans protection cryptographique contre l'altération par un administrateur du système. Il n'y a ni rotation, ni protection contre remplissage du disque, ni serveur d'identité, MFA, révocation, TLS, gestion de clés, multi-instance ou RBAC complet. Le transport HTTP est réservé à loopback et ne convient pas à un réseau réel.
-- L'API et le serveur QUIC ne sont pas encore intégrés ; aucune action de cette console ne modifie le moteur ou les interfaces réseau. La persistance, les droits et les garanties multi-organisations d'un futur plan de contrôle restent à concevoir et tester indépendamment.
+- Aucune action de cette console ne modifie le moteur ou les interfaces réseau. La persistance, les droits et les garanties multi-organisations d'un futur plan de contrôle restent à concevoir et tester indépendamment.
 
 ## Dépendances et distribution
 
 L'API cible `Microsoft.NET.Sdk.Web` / ASP.NET Core 10, sans paquet NuGet direct supplémentaire ; le programme de tests référence le projet API. La console utilise directement React, React DOM, Lucide React, Vite, TypeScript, le plugin React de Vite et leurs types. Les versions exactes du frontend sont verrouillées dans `server/web/package-lock.json`. Les déclarations de licence des paquets npm sont relevées dans `docs/DEPENDANCES_LICENCES.md` ; les dépendances du runtime .NET, les notices et les obligations de redistribution restent à examiner. Aucune conclusion sur la distribuabilité commerciale n'est tirée de ce prototype.
+
+## Observation du moteur LAB_ONLY
+
+L'API accepte en option `KVPN_LAB_ENGINE_PORT` et `KVPN_LAB_ENGINE_TOKEN` (au moins 32 caractères, distinct des jetons administrateur et auditeur). Les deux doivent être fournis ensemble. L'API interroge uniquement `127.0.0.1` avec un délai de deux secondes, sans proxy ni redirection, et refuse les réponses supérieures à 256 Kio, les versions inconnues, les réponses mal formées ou d'une autre organisation. Le moteur doit filtrer lui-même l'organisation autorisée. Un échec devient `unavailable` ; les routes de sessions et d'instantané renvoient alors 503, jamais une liste vide présentée comme observation. Les hubs créés dans l'API restent fictifs et ne modifient pas le moteur.
+
+Le transport HTTP et les secrets d'environnement sont réservés au laboratoire : l'isolation des comptes locaux, TLS, gestion et rotation des secrets, permissions d'organisation et audit résistant aux altérations restent à qualifier avant tout emploi réel. Le jeton partagé n'établit pas à lui seul une isolation forte entre processus locaux.
