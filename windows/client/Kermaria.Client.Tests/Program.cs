@@ -62,3 +62,29 @@ try { await Agent.ReadSnapshotAsync(); throw new Exception("unavailable agent ac
 catch (OperationCanceledException) { }
 Console.WriteLine("OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent");
 
+
+var testDir = Path.Combine(Path.GetTempPath(), "kvp-profiles-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var path = Path.Combine(testDir, "profiles.json");
+    var store = new ProfileStore(path);
+    Assert(store.Load().Count == 0, "missing profiles should be empty");
+    store.Save(new[] { new VpnProfile("Bureau", "vpn.example.invalid", "backup.example.invalid", true) });
+    var loaded = store.Load();
+    Assert(loaded.Count == 1 && loaded[0].AutoConnect && loaded[0].SecondaryEndpoint == "backup.example.invalid", "profile roundtrip");
+    foreach (var invalid in new[] {
+        new[] { new VpnProfile("", "vpn.example.invalid", "", false) },
+        new[] { new VpnProfile("x", "https://bad/", "", false) },
+        new[] { new VpnProfile("x", "one.invalid", "", false), new VpnProfile("X", "two.invalid", "", false) }
+    })
+    {
+        try { store.Save(invalid); throw new Exception("invalid profile accepted"); } catch (InvalidDataException) { }
+        Assert(store.Load().Single().Name == "Bureau", "invalid update must preserve existing profiles");
+    }
+    File.WriteAllText(path, "{");
+    try { store.Load(); throw new Exception("corrupt store accepted"); } catch (JsonException) { }
+    store.Save(Array.Empty<VpnProfile>());
+    Assert(store.Load().Count == 0, "profile removal");
+}
+finally { if (Directory.Exists(testDir)) Directory.Delete(testDir, true); }
+Console.WriteLine("OK: profile persistence, validation, corruption and removal");

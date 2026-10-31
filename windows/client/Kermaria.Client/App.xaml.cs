@@ -1,6 +1,6 @@
 using System.Windows;
 namespace Kermaria.Client;
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -16,3 +16,4 @@ public partial class App : Application
         new MainWindow().Show();
     }
 }
+
