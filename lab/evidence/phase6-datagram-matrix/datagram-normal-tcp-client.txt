@@ -1,0 +1,3 @@
+localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.414669 mbps=40.4593 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100
+charge_exit=0
+localhost:~#

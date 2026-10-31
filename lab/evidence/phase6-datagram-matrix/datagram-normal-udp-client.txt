@@ -1,0 +1,3 @@
+localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.068943 mbps=3.8318 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100
+charge_exit=0
+localhost:~#

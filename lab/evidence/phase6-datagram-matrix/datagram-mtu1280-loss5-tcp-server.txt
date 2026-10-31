@@ -1,0 +1,4 @@
+localhost:~# server_exit=0
+role=server proto=tcp bytes=2097152 packets=2610 elapsed_s=2.028429 mbps=8.2710 active_receive_s=2.028426 active_receive_mbps=8.2711 clk_tck=100
+[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)
+localhost:~#

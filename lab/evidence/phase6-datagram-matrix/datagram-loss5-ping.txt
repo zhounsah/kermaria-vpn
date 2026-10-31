@@ -1,0 +1,27 @@
+localhost:~# PING 192.0.2.1 (192.0.2.1): 56 data bytes
+64 bytes from 192.0.2.1: seq=0 ttl=64 time=2.036 ms
+64 bytes from 192.0.2.1: seq=1 ttl=64 time=1.393 ms
+64 bytes from 192.0.2.1: seq=2 ttl=64 time=1.785 ms
+64 bytes from 192.0.2.1: seq=3 ttl=64 time=1.518 ms
+64 bytes from 192.0.2.1: seq=4 ttl=64 time=1.683 ms
+64 bytes from 192.0.2.1: seq=5 ttl=64 time=1.732 ms
+64 bytes from 192.0.2.1: seq=6 ttl=64 time=1.458 ms
+64 bytes from 192.0.2.1: seq=7 ttl=64 time=1.569 ms
+64 bytes from 192.0.2.1: seq=8 ttl=64 time=3.215 ms
+64 bytes from 192.0.2.1: seq=9 ttl=64 time=1.641 ms
+64 bytes from 192.0.2.1: seq=10 ttl=64 time=1.674 ms
+64 bytes from 192.0.2.1: seq=11 ttl=64 time=1.832 ms
+64 bytes from 192.0.2.1: seq=12 ttl=64 time=1.800 ms
+64 bytes from 192.0.2.1: seq=13 ttl=64 time=2.370 ms
+64 bytes from 192.0.2.1: seq=14 ttl=64 time=1.550 ms
+64 bytes from 192.0.2.1: seq=15 ttl=64 time=1.814 ms
+64 bytes from 192.0.2.1: seq=16 ttl=64 time=1.521 ms
+64 bytes from 192.0.2.1: seq=17 ttl=64 time=1.457 ms
+64 bytes from 192.0.2.1: seq=18 ttl=64 time=2.576 ms
+64 bytes from 192.0.2.1: seq=19 ttl=64 time=1.752 ms
+
+--- 192.0.2.1 ping statistics ---
+20 packets transmitted, 20 packets received, 0% packet loss
+round-trip min/avg/max = 1.393/1.818/3.215 ms
+ping_exit=0
+localhost:~#

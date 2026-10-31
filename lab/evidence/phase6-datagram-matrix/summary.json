@@ -1,0 +1,230 @@
+[
+  {
+    "mode": "stream",
+    "profile": "normal",
+    "rtt_ms": {
+      "p50": 1.751,
+      "p95": 3.159,
+      "p99": 3.159
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.381055 mbps=44.0283 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2481 elapsed_s=0.514498 mbps=32.6089 active_receive_s=0.514495 active_receive_mbps=32.6091 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.115680 mbps=3.6713 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.464697 mbps=0.9174 active_receive_s=1.112879 active_receive_mbps=3.6805 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "stream",
+    "profile": "loss1",
+    "rtt_ms": {
+      "p50": 4.82,
+      "p95": 36.853,
+      "p99": 36.853
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.545439 mbps=30.7591 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2436 elapsed_s=0.637459 mbps=26.3189 active_receive_s=0.637447 active_receive_mbps=26.3194 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.084616 mbps=3.7765 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.423009 mbps=0.9261 active_receive_s=1.081364 active_receive_mbps=3.7878 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "stream",
+    "profile": "loss5",
+    "rtt_ms": {
+      "p50": 7.781,
+      "p95": 21.327,
+      "p99": 21.327
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.472469 mbps=35.5097 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2427 elapsed_s=0.620636 mbps=27.0323 active_receive_s=0.620500 active_receive_mbps=27.0382 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.087805 mbps=3.7654 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.430492 mbps=0.9245 active_receive_s=1.085478 active_receive_mbps=3.7735 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "stream",
+    "profile": "mtu1280",
+    "rtt_ms": {
+      "p50": 3.765,
+      "p95": 6.053,
+      "p99": 6.053
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.687538 mbps=24.4019 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2458 elapsed_s=0.722797 mbps=23.2115 active_receive_s=0.722677 active_receive_mbps=23.2154 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.126962 mbps=3.6346 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.480916 mbps=0.9141 active_receive_s=1.122691 active_receive_mbps=3.6484 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "stream",
+    "profile": "mtu1280-loss1",
+    "rtt_ms": {
+      "p50": 3.176,
+      "p95": 34.645,
+      "p99": 34.645
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.351802 mbps=47.6893 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2480 elapsed_s=0.516106 mbps=32.5073 active_receive_s=0.516103 active_receive_mbps=32.5075 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.088950 mbps=3.7614 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.414002 mbps=0.9280 active_receive_s=1.085252 active_receive_mbps=3.7742 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "stream",
+    "profile": "mtu1280-loss5",
+    "rtt_ms": {
+      "p50": 3.675,
+      "p95": 35.754,
+      "p99": 35.754
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.421072 mbps=39.8441 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2484 elapsed_s=0.631061 mbps=26.5857 active_receive_s=0.631057 active_receive_mbps=26.5859 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.089389 mbps=3.7599 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.424159 mbps=0.9258 active_receive_s=1.085432 active_receive_mbps=3.7736 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "datagram",
+    "profile": "normal",
+    "rtt_ms": {
+      "p50": 1.698,
+      "p95": 2.816,
+      "p99": 2.816
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.414669 mbps=40.4593 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2698 elapsed_s=0.653278 mbps=25.6816 active_receive_s=0.653275 active_receive_mbps=25.6817 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.068943 mbps=3.8318 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.407784 mbps=0.9293 active_receive_s=1.065476 active_receive_mbps=3.8443 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "datagram",
+    "profile": "loss1",
+    "rtt_ms": {
+      "p50": 1.656,
+      "p95": 3.045,
+      "p99": 3.045
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.726568 mbps=23.0910 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2658 elapsed_s=0.856672 mbps=19.5842 active_receive_s=0.855967 active_receive_mbps=19.6003 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.073368 mbps=3.8160 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=504832 packets=493 elapsed_s=4.381167 mbps=0.9218 active_receive_s=1.068312 active_receive_mbps=3.7804 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "datagram",
+    "profile": "loss5",
+    "rtt_ms": {
+      "p50": 1.683,
+      "p95": 2.576,
+      "p99": 2.576
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=2.588203 mbps=6.4822 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2629 elapsed_s=2.836675 mbps=5.9144 active_receive_s=2.836665 active_receive_mbps=5.9144 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.070713 mbps=3.8255 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=494592 packets=483 elapsed_s=4.397246 mbps=0.8998 active_receive_s=1.067261 active_receive_mbps=3.7074 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "datagram",
+    "profile": "mtu1280",
+    "rtt_ms": {
+      "p50": 1.713,
+      "p95": 2.302,
+      "p99": 2.302
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.562233 mbps=29.8403 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2728 elapsed_s=0.707231 mbps=23.7224 active_receive_s=0.707228 active_receive_mbps=23.7225 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.137607 mbps=3.6005 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.501865 mbps=0.9098 active_receive_s=1.133436 active_receive_mbps=3.6138 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "datagram",
+    "profile": "mtu1280-loss1",
+    "rtt_ms": {
+      "p50": 1.681,
+      "p95": 2.553,
+      "p99": 2.553
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.482004 mbps=34.8072 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2619 elapsed_s=0.738628 mbps=22.7140 active_receive_s=0.738625 active_receive_mbps=22.7141 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.065636 mbps=3.8437 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=504832 packets=493 elapsed_s=4.393282 mbps=0.9193 active_receive_s=1.062580 active_receive_mbps=3.8008 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  },
+  {
+    "mode": "datagram",
+    "profile": "mtu1280-loss5",
+    "rtt_ms": {
+      "p50": 1.618,
+      "p95": 2.651,
+      "p99": 2.651
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=1.949848 mbps=8.6044 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2610 elapsed_s=2.028429 mbps=8.2710 active_receive_s=2.028426 active_receive_mbps=8.2711 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.074544 mbps=3.8119 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=498688 packets=487 elapsed_s=4.405329 mbps=0.9056 active_receive_s=1.071053 active_receive_mbps=3.7248 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  }
+]
