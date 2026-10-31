@@ -83,6 +83,8 @@ try
     }
     File.WriteAllText(path, "{");
     try { store.Load(); throw new Exception("corrupt store accepted"); } catch (JsonException) { }
+    File.WriteAllText(path, new string('x', 65537));
+    try { store.Load(); throw new Exception("oversized store accepted"); } catch (InvalidDataException) { }
     store.Save(Array.Empty<VpnProfile>());
     Assert(store.Load().Count == 0, "profile removal");
 }

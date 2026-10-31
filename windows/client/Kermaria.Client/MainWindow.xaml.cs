@@ -16,8 +16,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         tray.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); };
         Closed += (_, _) => tray.Dispose();
-        try { localProfiles = store.Load().ToList(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { profilesReadable = false; profileMessage.Text = "Lecture des profils impossible : " + ex.Message; }
-        saveProfile.IsEnabled = deleteProfile.IsEnabled = profilesReadable;
+        try { localProfiles = store.Load().ToList(); } catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { profilesReadable = false; profileMessage.Text = "Lecture des profils impossible : " + ex.Message; }
+        newProfile.IsEnabled = saveProfile.IsEnabled = deleteProfile.IsEnabled = profilesReadable;
         Render(); Loaded += async (_, _) => await LoadAsync();
     }
     string T(string fr, string en) => english ? en : fr;
@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         var next = localProfiles.ToList(); if (profileList.SelectedItem is VpnProfile old) next.Remove(old);
         next.Add(new(profileName.Text.Trim(), primaryEndpoint.Text.Trim(), secondaryEndpoint.Text.Trim(), autoConnect.IsChecked == true));
         try { store.Save(next); localProfiles = next; Render(); profileMessage.Text = T("Profil enregistré localement. Connexion indisponible.", "Profile saved locally. Connection unavailable."); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { profileMessage.Text = T("Enregistrement impossible : ", "Save failed: ") + ex.Message; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { profileMessage.Text = T("Enregistrement impossible : ", "Save failed: ") + ex.Message; }
     }
     void DeleteProfile(object s, RoutedEventArgs e)
     {
@@ -61,4 +61,6 @@ public partial class MainWindow : Window
     async void Refresh(object sender, RoutedEventArgs e) => await LoadAsync();
     void ChangeLanguage(object sender, RoutedEventArgs e) { english = !english; Render(); }
 }
+
+
 
