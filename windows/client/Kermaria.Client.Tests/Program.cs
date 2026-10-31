@@ -202,3 +202,4 @@ await ServicePipeAclTests.RunAsync();
 DriverProtocolLabTests.Run();
 await FrameBridgeLabTests.RunAsync();
 
+await QuicFrameCodecLabTests.RunAsync();

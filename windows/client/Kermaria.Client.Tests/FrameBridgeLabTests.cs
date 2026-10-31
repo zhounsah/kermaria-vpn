@@ -59,7 +59,7 @@ internal static class FrameBridgeLabTests
         run = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token);
         await adapter.Input.Writer.WriteAsync(new byte[60]);
         await adapter.Input.Writer.WriteAsync(new byte[60]);
-        await Task.Yield();
+        while (Volatile.Read(ref adapter.Reads) == 0) await Task.Delay(1, timeout.Token);
         Check(adapter.Reads == 1, "backpressure allowed a second read");
         stop.Cancel();
         await ExpectFailure<OperationCanceledException>(run);
@@ -73,4 +73,5 @@ internal static class FrameBridgeLabTests
         throw new Exception("Expected " + typeof(T).Name);
     }
 }
+
 
