@@ -66,7 +66,7 @@ listener.Start();
 
 var enginePort = ((IPEndPoint)listener.LocalEndpoint).Port;
 
-string engineBody = """{"version":1,"mode":"LAB_ONLY","organization":"org-lab","engineState":"available","hubs":[{"id":"hub-a","ports":[{"id":1,"state":"connected"}]}],"sessions":[{"hubId":"hub-a","portId":1,"state":"connected"}]}""";
+string engineBody = """{"version":2,"mode":"LAB_ONLY","organization":"org-lab","engineState":"available","hubs":[{"id":"hub-a","ports":[{"id":1,"state":"connected"}],"counters":{"received":"2","receivedBytes":"120","forwarded":"1","forwardedBytes":"60","dropped":"1","rateLimited":"0","macFlaps":"0"}}],"sessions":[{"hubId":"hub-a","portId":1,"state":"connected"}]}""";
 
 var engineStatus = "200 OK";
 
@@ -139,7 +139,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         using var linkedClient = new HttpClient { BaseAddress = new Uri(address) };
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var observed = await linkedClient.GetStringAsync("/api/v1/engine/status");
-        Check(observed.Contains("hub-a") && observed.Contains("connected"), "restitution de l'observation via API");
+        Check(observed.Contains("hub-a") && observed.Contains("connected") && observed.Contains("\"received\":\"2\""), "restitution de l'observation via API");
         Check((await linkedClient.GetStringAsync("/api/v1/sessions")).Contains("hub-a"), "sessions observées via API");
         var hubsObserved = await linkedClient.GetStringAsync("/api/v1/engine/hubs");
         var portsObserved = await linkedClient.GetStringAsync("/api/v1/engine/ports");
@@ -151,6 +151,10 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         engineBody = engineBody.Replace("org-lab", "org-other");
         foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
             Check((await linkedClient.GetAsync(route)).StatusCode == HttpStatusCode.ServiceUnavailable, "réponse inter-organisation: " + route);
+        engineBody = originalBody.Replace("\"received\":\"2\"", "\"received\":\"02\"");
+        Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "compteur non canonique refusé");
+        engineBody = originalBody.Replace("\"version\":2", "\"version\":1");
+        Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "ancienne version refusée");
         engineBody = originalBody;
         engineStatus = "403 Forbidden";
         foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
@@ -172,7 +176,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
 
     Check(await engine.Read("org-lab", default) is null, "réponse inter-organisation refusée");
 
-    engineBody = engineBody.Replace("autre", "org-lab").Replace("\"version\":1", "\"version\":2");
+    engineBody = engineBody.Replace("autre", "org-lab").Replace("\"version\":2", "\"version\":3");
 
     Check(await engine.Read("org-lab", default) is null, "version inconnue refusée");
 

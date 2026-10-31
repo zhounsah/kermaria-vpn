@@ -336,7 +336,8 @@ public static class ControlApi
 // LAB_ONLY : canal local authentifié, borné et fail-closed. Le serveur reste la source des observations.
 public sealed record EngineCreateResult(string Mode, string Organization, string Id, string Result);
 public sealed record EnginePort(uint Id, string State);
-public sealed record EngineHub(string Id, EnginePort[] Ports);
+public sealed record EngineCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
+public sealed record EngineHub(string Id, EnginePort[] Ports, EngineCounters Counters);
 public sealed record EngineSession(string HubId, uint PortId, string State);
 public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
 
@@ -391,9 +392,12 @@ public sealed class EngineStatusClient : IDisposable
                 buffer.Write(chunk, 0, count);
             }
             var snapshot = JsonSerializer.Deserialize<EngineSnapshot>(buffer.ToArray(), JsonOptions);
-            if (snapshot is null || snapshot.Version != 1 || snapshot.Mode != "LAB_ONLY" || snapshot.Organization != organization || snapshot.EngineState != "available" || snapshot.Hubs is null || snapshot.Sessions is null || snapshot.Hubs.Length > 256 || snapshot.Sessions.Length > 256) return null;
+            if (snapshot is null || snapshot.Version != 2 || snapshot.Mode != "LAB_ONLY" || snapshot.Organization != organization || snapshot.EngineState != "available" || snapshot.Hubs is null || snapshot.Sessions is null || snapshot.Hubs.Length > 256 || snapshot.Sessions.Length > 256) return null;
             if (snapshot.Hubs.Any(h => h is null || !LabSettings.ValidId(h.Id ?? "") || h.Ports is null || h.Ports.Length > 256 || h.Ports.Any(p => p is null || p.Id <= 0 || p.State is not ("connected" or "disconnected" or "unknown"))) || snapshot.Hubs.Select(h => h.Id).Distinct().Count() != snapshot.Hubs.Length) return null;
             if (snapshot.Hubs.Any(h => h.Ports.Select(p => p.Id).Distinct().Count() != h.Ports.Length)) return null;
+            // Compteurs décimaux canoniques u64 : aucun arrondi côté navigateur.
+            static bool Counter(string? value) => value is not null && ulong.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed.ToString(System.Globalization.CultureInfo.InvariantCulture) == value;
+            if (snapshot.Hubs.Any(h => h.Counters is null || !Counter(h.Counters.Received) || !Counter(h.Counters.ReceivedBytes) || !Counter(h.Counters.Forwarded) || !Counter(h.Counters.ForwardedBytes) || !Counter(h.Counters.Dropped) || !Counter(h.Counters.RateLimited) || !Counter(h.Counters.MacFlaps))) return null;
             if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
             // Chaque port connecté doit correspondre à une session unique dans le même instantané.
             if (snapshot.Hubs.Sum(h => h.Ports.Count(p => p.State == "connected")) != snapshot.Sessions.Length) return null;

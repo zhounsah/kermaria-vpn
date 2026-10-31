@@ -46,14 +46,36 @@ fn unix_now() -> Option<u64> {
 }
 
 type Key = (String, String, u32);
+struct ActiveSession {
+    sender: mpsc::Sender<Vec<u8>>,
+    // Identifiant aléatoire distinct à chaque admission, y compris après redémarrage.
+    generation: [u8; 16],
+}
 pub(crate) struct State {
     pub(crate) fabric: Fabric,
-    pub(crate) sessions: BTreeMap<Key, mpsc::Sender<Vec<u8>>>,
+    sessions: BTreeMap<Key, ActiveSession>,
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
     pub(crate) control: Option<control::ControlStore>,
     pub(crate) router: Option<router::RouterEngine>,
+}
+
+// Doit être appelé sous le verrou moteur ; un ordre ancien ne retire jamais une nouvelle admission.
+fn remove_session_generation(
+    sessions: &mut BTreeMap<Key, ActiveSession>,
+    key: &Key,
+    generation: [u8; 16],
+) -> bool {
+    if sessions
+        .get(key)
+        .is_some_and(|entry| entry.generation == generation)
+    {
+        sessions.remove(key);
+        true
+    } else {
+        false
+    }
 }
 
 pub struct Server {
@@ -442,28 +464,44 @@ impl Server {
                     binding.port_id,
                 );
                 let (tx, rx) = mpsc::channel(self.policy.policy().queue_capacity);
-                let admitted = {
+                let mut generation = [0u8; 16];
+                use ring::rand::SecureRandom;
+                if ring::rand::SystemRandom::new()
+                    .fill(&mut generation)
+                    .is_err()
+                {
+                    authenticated.session.close();
+                    continue;
+                }
+                let admitted_epoch = {
                     let mut state = self.state.lock().expect("state lock");
                     if state.sessions.len() >= self.policy.policy().max_sessions
                         || state.sessions.contains_key(&key)
                     {
-                        false
+                        None
                     } else {
-                        state.sessions.insert(key.clone(), tx);
-                        true
+                        state.sessions.insert(
+                            key.clone(),
+                            ActiveSession {
+                                sender: tx,
+                                generation,
+                            },
+                        );
+                        Some(state.epoch)
                     }
                 };
-                if admitted {
+                if let Some(epoch) = admitted_epoch {
                     if authenticated.session.send_admission(true).await.is_err() {
-                        self.state.lock().expect("state lock").sessions.remove(&key);
+                        let mut state = self.state.lock().expect("state lock");
+                        remove_session_generation(&mut state.sessions, &key, generation);
                         authenticated.session.close();
                         continue;
                     }
                     event("session_open", &key.0, &key.1, key.2);
-                    let epoch = self.state.lock().expect("state lock").epoch;
                     tokio::spawn(serve_session(
                         authenticated.session,
                         epoch,
+                        generation,
                         key,
                         self.state.clone(),
                         rx,
@@ -518,7 +556,7 @@ fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Ve
                     .sessions
                     .get(&(org.to_owned(), hub.clone(), delivery.port))
             {
-                if tx.try_send(delivery.frame).is_err() {
+                if tx.sender.try_send(delivery.frame).is_err() {
                     event("delivery_queue_full", org, &hub, delivery.port);
                 }
             }
@@ -529,6 +567,7 @@ fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Ve
 async fn serve_session(
     session: Session,
     epoch: u64,
+    generation: [u8; 16],
     key: Key,
     state: Arc<Mutex<State>>,
     mut outgoing: mpsc::Receiver<Vec<u8>>,
@@ -542,7 +581,12 @@ async fn serve_session(
                     Err(_) => break,
                 };
                 let mut shared = state.lock().expect("state lock");
-                if shared.epoch != epoch {
+                if shared.epoch != epoch
+                    || !shared
+                        .sessions
+                        .get(&key)
+                        .is_some_and(|entry| entry.generation == generation)
+                {
                     break;
                 }
                 let now = shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
@@ -561,10 +605,11 @@ async fn serve_session(
     sender.close();
     {
         let mut shared = state.lock().expect("state lock");
-        if shared.epoch != epoch {
+        if shared.epoch != epoch
+            || !remove_session_generation(&mut shared.sessions, &key, generation)
+        {
             return;
         }
-        shared.sessions.remove(&key);
         if let Ok(hub) = shared.fabric.hub_mut(&key.0, &key.0, &key.1) {
             let purged = hub.forget_port(key.2).unwrap_or(0);
             eprintln!(
@@ -574,4 +619,45 @@ async fn serve_session(
         }
     }
     event("session_closed", &key.0, &key.1, key.2);
+}
+
+#[cfg(test)]
+mod generation_tests {
+    use super::*;
+    #[test]
+    fn stale_generation_cannot_remove_reconnected_session() {
+        let key = ("org".into(), "hub".into(), 1);
+        let mut sessions = BTreeMap::new();
+        let (old_sender, mut old_rx) = mpsc::channel(1);
+        sessions.insert(
+            key.clone(),
+            ActiveSession {
+                sender: old_sender,
+                generation: [1; 16],
+            },
+        );
+        assert!(remove_session_generation(&mut sessions, &key, [1; 16]));
+        assert!(matches!(
+            old_rx.try_recv(),
+            Err(mpsc::error::TryRecvError::Disconnected)
+        ));
+        let (new_sender, mut new_rx) = mpsc::channel(1);
+        sessions.insert(
+            key.clone(),
+            ActiveSession {
+                sender: new_sender,
+                generation: [2; 16],
+            },
+        );
+        assert!(!remove_session_generation(&mut sessions, &key, [1; 16]));
+        assert!(matches!(
+            new_rx.try_recv(),
+            Err(mpsc::error::TryRecvError::Empty)
+        ));
+        assert!(remove_session_generation(&mut sessions, &key, [2; 16]));
+        assert!(matches!(
+            new_rx.try_recv(),
+            Err(mpsc::error::TryRecvError::Disconnected)
+        ));
+    }
 }

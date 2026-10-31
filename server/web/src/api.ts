@@ -2,7 +2,7 @@ export type Hub = { id: string; name: string; organization: string; state: strin
 export type Audit = { At: string; Actor: string; Action: string; Target: string; Result: string };
 type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
-export type EngineSnapshot = { version: 1; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[] }[]; sessions: { hubId: string; portId: number; state: string }[] };
+export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
 export async function loadDashboard(token: string): Promise<{ organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null }> {
   const headers = { Authorization: "Bearer " + token };
   const responses = await Promise.all(["/api/v1/health", "/api/v1/hubs", "/api/v1/audit"].map(url => fetch(url, { headers, cache: "no-store" })));
@@ -14,7 +14,9 @@ export async function loadDashboard(token: string): Promise<{ organization: stri
     const response = await fetch("/api/v1/engine/status", { headers, cache: "no-store" });
     if (response.ok) {
       const value = await response.json() as EngineSnapshot;
-      if (value.version !== 1 || value.mode !== "LAB_ONLY" || value.engineState !== "available" || value.organization !== hubs.organization || !Array.isArray(value.hubs) || !Array.isArray(value.sessions)) throw new Error("unexpected");
+      if (value.version !== 2 || value.mode !== "LAB_ONLY" || value.engineState !== "available" || value.organization !== hubs.organization || !Array.isArray(value.hubs) || !Array.isArray(value.sessions)) throw new Error("unexpected");
+      const validCounter = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,19})$/.test(v) && BigInt(v) <= 18446744073709551615n;
+      if (!value.hubs.every(h => h && h.counters && Object.values(h.counters).length === 7 && [h.counters.received, h.counters.receivedBytes, h.counters.forwarded, h.counters.forwardedBytes, h.counters.dropped, h.counters.rateLimited, h.counters.macFlaps].every(validCounter))) throw new Error("unexpected");
       engine = value;
     } else if (response.status !== 503) throw new Error("unavailable");
   }

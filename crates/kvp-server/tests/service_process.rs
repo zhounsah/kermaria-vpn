@@ -534,6 +534,29 @@ fn real_server_status_tracks_real_session_without_cross_organization_access() {
     assert!(active.contains("\"portId\":1"));
     assert!(active.contains("\"state\":\"connected\""));
     assert!(!active.contains("org-b"));
+    let mut peer = fixture.client(quic_address, 8, "org-a");
+    assert_eq!(peer.line(), "LAB_ONLY CONNECTED");
+    let frame = arp_frame(
+        [2, 0, 0, 0, 0, 1],
+        [192, 0, 2, 2],
+        [0; 6],
+        [192, 0, 2, 3],
+        false,
+    );
+    client.send(&format!("SEND {}", hex(&frame)));
+    assert_eq!(client.line(), "SENT");
+    assert_eq!(recv_frame(&mut peer), frame);
+    let traffic = status_request(
+        status_address,
+        "status-token-for-lab-only-1234567890",
+        "org-a",
+    );
+    assert!(traffic.contains("\"received\":\"1\""));
+    assert!(traffic.contains("\"forwarded\":\"1\""));
+    assert!(traffic.contains(&format!("\"receivedBytes\":\"{}\"", frame.len())));
+    assert!(traffic.contains(&format!("\"forwardedBytes\":\"{}\"", frame.len())));
+    peer.send("CLOSE");
+    assert_eq!(peer.line(), "CLOSED");
     client.send("CLOSE");
     assert_eq!(client.line(), "CLOSED");
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -552,6 +575,16 @@ fn real_server_status_tracks_real_session_without_cross_organization_access() {
         );
         thread::sleep(Duration::from_millis(100));
     }
+    drop(peer);
+    drop(client);
+    drop(server);
+    let restarted = fixture.server_with_status();
+    assert!(restarted.line().starts_with("LAB_ONLY READY "));
+    let status = restarted.line();
+    let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    let reset = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
+    assert!(reset.contains("\"received\":\"0\""));
+    assert!(reset.contains("\"receivedBytes\":\"0\""));
 }
 
 #[test]

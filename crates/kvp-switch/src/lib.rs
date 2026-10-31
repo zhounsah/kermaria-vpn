@@ -129,7 +129,9 @@ impl Port {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stats {
     pub received: u64,
+    pub received_bytes: u64,
     pub forwarded: u64,
+    pub forwarded_bytes: u64,
     pub dropped: u64,
     pub rate_limited: u64,
     pub mac_flaps: u64,
@@ -246,17 +248,26 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.stats.received += 1;
+        self.stats.received = self.stats.received.saturating_add(1);
+        self.stats.received_bytes = self.stats.received_bytes.saturating_add(frame.len() as u64);
         let result = self.forward_inner(ingress, frame, now_ms);
         match &result {
-            Ok(deliveries) => self.stats.forwarded += deliveries.len() as u64,
+            Ok(deliveries) => {
+                self.stats.forwarded = self.stats.forwarded.saturating_add(deliveries.len() as u64);
+                for delivery in deliveries {
+                    self.stats.forwarded_bytes = self
+                        .stats
+                        .forwarded_bytes
+                        .saturating_add(delivery.frame.len() as u64);
+                }
+            }
             Err(error) => {
-                self.stats.dropped += 1;
+                self.stats.dropped = self.stats.dropped.saturating_add(1);
                 if *error == Error::RateLimited {
-                    self.stats.rate_limited += 1;
+                    self.stats.rate_limited = self.stats.rate_limited.saturating_add(1);
                 }
                 if *error == Error::MacFlap {
-                    self.stats.mac_flaps += 1;
+                    self.stats.mac_flaps = self.stats.mac_flaps.saturating_add(1);
                 }
             }
         }

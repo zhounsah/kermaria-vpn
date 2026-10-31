@@ -38,9 +38,12 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
 
  test("affiche seulement les observations du moteur de la même organisation", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
-  const snapshot = {version:1, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[], sessions:[]};
+  const snapshot = {version:2, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[{id:"lab",ports:[],counters:{received:"18446744073709551615",receivedBytes:"120",forwarded:"1",forwardedBytes:"60",dropped:"0",rateLimited:"0",macFlaps:"0"}}], sessions:[]};
   globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : json(snapshot);
   assert.deepEqual((await loadDashboard("token")).engine, snapshot);
+  snapshot.hubs[0].counters.received = "18446744073709551616";
+  await assert.rejects(loadDashboard("token"), /unexpected/);
+  snapshot.hubs[0].counters.received = "1";
   snapshot.organization = "autre";
   await assert.rejects(loadDashboard("token"), /unexpected/);
 });

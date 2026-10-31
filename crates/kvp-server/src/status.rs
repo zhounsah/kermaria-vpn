@@ -37,6 +37,20 @@ struct PortStatus {
 struct HubStatus {
     id: String,
     ports: Vec<PortStatus>,
+    counters: HubCounters,
+}
+
+// Chaînes décimales : aucune perte de précision JavaScript pour les compteurs u64.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HubCounters {
+    received: String,
+    received_bytes: String,
+    forwarded: String,
+    forwarded_bytes: String,
+    dropped: String,
+    rate_limited: String,
+    mac_flaps: String,
 }
 
 #[derive(Serialize)]
@@ -197,9 +211,27 @@ async fn status(
         .into_iter()
         .map(|(id, mut ports)| {
             ports.sort_by_key(|port| port.id);
-            HubStatus { id, ports }
+            let stats = engine
+                .fabric
+                .hub(&source.organization_id, &source.organization_id, &id)
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                .stats();
+            let counters = HubCounters {
+                received: stats.received.to_string(),
+                received_bytes: stats.received_bytes.to_string(),
+                forwarded: stats.forwarded.to_string(),
+                forwarded_bytes: stats.forwarded_bytes.to_string(),
+                dropped: stats.dropped.to_string(),
+                rate_limited: stats.rate_limited.to_string(),
+                mac_flaps: stats.mac_flaps.to_string(),
+            };
+            Ok(HubStatus {
+                id,
+                ports,
+                counters,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, StatusCode>>()?;
     let sessions = engine
         .sessions
         .keys()
@@ -211,7 +243,7 @@ async fn status(
         })
         .collect();
     Ok(Json(Snapshot {
-        version: 1,
+        version: 2,
         mode: "LAB_ONLY",
         organization: source.organization_id.clone(),
         engine_state: "available",
@@ -408,9 +440,25 @@ mod tests {
         };
         let mut sessions = BTreeMap::new();
         let (sender, _receiver) = mpsc::channel(1);
-        sessions.insert(("org-a".into(), "hub".into(), 1), sender);
+        sessions.insert(
+            ("org-a".into(), "hub".into(), 1),
+            crate::ActiveSession {
+                sender,
+                generation: [1; 16],
+            },
+        );
+        let mut fabric = crate::Fabric::new(2);
+        fabric
+            .create_hub("org-a", "org-a", "hub", kvp_switch::Limits::default())
+            .unwrap();
+        // Une trame invalide est réellement traitée et refusée par le commutateur.
+        assert!(fabric
+            .hub_mut("org-a", "org-a", "hub")
+            .unwrap()
+            .forward(1, &[], 0)
+            .is_err());
         let engine = Arc::new(Mutex::new(State {
-            fabric: crate::Fabric::new(2),
+            fabric,
             sessions,
             start: Instant::now(),
             epoch: 0,
@@ -449,10 +497,13 @@ mod tests {
         assert!(response.starts_with("HTTP/1.1 200"));
         let body = response.split("\r\n\r\n").nth(1).unwrap();
         let snapshot: serde_json::Value = serde_json::from_str(body).unwrap();
-        assert_eq!(snapshot["version"], 1);
+        assert_eq!(snapshot["version"], 2);
         assert_eq!(snapshot["organization"], "org-a");
         assert_eq!(snapshot["sessions"][0]["portId"], 1);
         assert_eq!(snapshot["hubs"][0]["ports"][0]["state"], "connected");
+        assert_eq!(snapshot["hubs"][0]["counters"]["received"], "1");
+        assert_eq!(snapshot["hubs"][0]["counters"]["dropped"], "1");
+        assert_eq!(snapshot["hubs"][0]["counters"]["forwarded"], "0");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
         async fn call(
