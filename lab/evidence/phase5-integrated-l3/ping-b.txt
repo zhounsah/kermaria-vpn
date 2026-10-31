@@ -1,0 +1,9 @@
+localhost:~# PING 192.0.2.2 (192.0.2.2): 56 data bytes
+64 bytes from 192.0.2.2: seq=0 ttl=63 time=2.088 ms
+64 bytes from 192.0.2.2: seq=1 ttl=63 time=3.774 ms
+64 bytes from 192.0.2.2: seq=2 ttl=63 time=2.395 ms
+
+--- 192.0.2.2 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 2.088/2.752/3.774 ms
+localhost:~#

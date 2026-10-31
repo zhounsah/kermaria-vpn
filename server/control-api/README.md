@@ -1,6 +1,6 @@
 # API d'administration — LAB_ONLY
 
-Ce prototype ASP.NET Core écoute uniquement sur la boucle IPv4 locale. Il manipule des hubs **simulés** distincts des observations du moteur VPN. Un canal local optionnel permet de lire l’état du moteur ; sans réponse valide, il indique `unavailable`. Le contrat est [OpenAPI v1](../../contracts/openapi/lab-v1.yaml).
+Ce prototype ASP.NET Core écoute uniquement sur la boucle IPv4 locale. Il garde des hubs **simulés** distincts des observations du moteur VPN. Un canal local optionnel lit l’état réel du moteur et, en phase 5, peut commander la création bornée d'un hub L2 vide. Sans réponse moteur valide, l'état est `unavailable`. Le contrat est [OpenAPI v1](../../contracts/openapi/lab-v1.yaml).
 
 ## Démarrage en laboratoire
 
@@ -17,7 +17,7 @@ dotnet run --project server/control-api/Kermaria.ControlApi --no-launch-profile
 
 Le serveur refuse de démarrer si les deux jetons sont absents, identiques ou trop courts, si l'identifiant d'organisation ou le chemin d'audit est absent. Il ne faut pas copier les jetons dans le dépôt ou les journaux ; la console permet leur saisie dans l'onglet et ne les stocke pas sur disque. L'opérateur doit choisir un chemin de laboratoire dont il contrôle les permissions et sauvegardes. Les clés sont configurées uniquement dans l'environnement du processus ; elles ne sont pas une solution de gestion de secrets de production.
 
-Le frontend de développement demande Node.js 24 ou ultérieur. Dans un autre terminal : `cd server/web`, `npm ci`, `npm run dev`, puis ouvrir `http://127.0.0.1:5173/`. Le proxy Vite est limité à l'API locale sur le port 5088. Saisir le jeton de laboratoire dans la console. Le rôle `admin` lit et crée des hubs fictifs ; `auditor` lit les données et le journal et ne peut pas créer de hub. Les autres sections sont indiquées comme non développées. La sélection de l'organisation provient du serveur, pas du navigateur.
+Le frontend de développement demande Node.js 24 ou ultérieur. Dans un autre terminal : `cd server/web`, `npm ci`, `npm run dev`, puis ouvrir `http://127.0.0.1:5173/`. Le proxy Vite est limité à l'API locale sur le port 5088. Saisir le jeton de laboratoire dans la console. Le rôle `admin` peut créer un hub fictif et, si le contrôle moteur est configuré, un hub moteur vide ; `auditor` lit les données et le journal sans droit de création. Les autres sections sont indiquées comme non développées. La sélection de l'organisation provient du serveur, pas du navigateur.
 
 ## Tests
 
@@ -33,10 +33,10 @@ Le programme d'intégration démarre deux instances successives sur des ports lo
 
 ## Modèle et limites
 
-- Les jetons sont comparés côté serveur, sans valeur par défaut ; l'organisation est fixée par la configuration de l'API. Toutes les routes exigent un jeton. Le seul changement disponible est la création d'un hub fictif, soumise au rôle admin, à un motif et à une clé d'idempotence UUID.
+- Les jetons sont comparés côté serveur, sans valeur par défaut ; l'organisation est fixée par la configuration de l'API. Toutes les routes exigent un jeton. Les créations de hub fictif et de hub moteur vide sont deux commandes distinctes, soumises au rôle admin, à un motif et à une clé d'idempotence UUID.
 - Un journal JSONL local est ouvert avec un seul écrivain ; l'enregistrement de l'opération et de son empreinte est vidé sur disque avant mutation. Il permet la reconstruction de l'idempotence après redémarrage et refuse un fichier corrompu. Les quotas sont de 1 024 hubs et 10 000 clés. L'audit ne contient pas les jetons ni le motif en clair.
 - L'audit est append-only **dans cette API**, sans protection cryptographique contre l'altération par un administrateur du système. Il n'y a ni rotation, ni protection contre remplissage du disque, ni serveur d'identité, MFA, révocation, TLS, gestion de clés, multi-instance ou RBAC complet. Le transport HTTP est réservé à loopback et ne convient pas à un réseau réel.
-- Aucune action de cette console ne modifie le moteur ou les interfaces réseau. La persistance, les droits et les garanties multi-organisations d'un futur plan de contrôle restent à concevoir et tester indépendamment.
+- La seule action qui modifie le moteur crée un hub L2 vide dans son Fabric en mémoire, reconstruit depuis le journal local au redémarrage. Elle ne crée ni port, ni interface réseau, ni bridge. La persistance multi-instance et les garanties d'un plan de contrôle produit restent à concevoir et tester.
 
 ## Dépendances et distribution
 
@@ -44,7 +44,7 @@ L'API cible `Microsoft.NET.Sdk.Web` / ASP.NET Core 10, sans paquet NuGet direct 
 
 ## Observation du moteur LAB_ONLY
 
-L'API accepte en option `KVPN_LAB_ENGINE_PORT` et `KVPN_LAB_ENGINE_TOKEN` (au moins 32 caractères, distinct des jetons administrateur et auditeur). Les deux doivent être fournis ensemble. L'API interroge uniquement `127.0.0.1` avec un délai de deux secondes, sans proxy ni redirection, et refuse les réponses supérieures à 256 Kio, les versions inconnues, les réponses mal formées ou d'une autre organisation. Le moteur doit filtrer lui-même l'organisation autorisée. Un échec devient `unavailable` ; les routes de sessions et d'instantané renvoient alors 503, jamais une liste vide présentée comme observation. Les hubs créés dans l'API restent fictifs et ne modifient pas le moteur.
+L'API accepte en option `KVPN_LAB_ENGINE_PORT` et `KVPN_LAB_ENGINE_TOKEN` (au moins 32 caractères, distinct des jetons administrateur et auditeur). Les deux doivent être fournis ensemble. L'API interroge uniquement `127.0.0.1` avec un délai de deux secondes, sans proxy ni redirection, et refuse les réponses supérieures à 256 Kio, les versions inconnues, les réponses mal formées ou d'une autre organisation. Le moteur doit filtrer lui-même l'organisation autorisée. Un échec devient `unavailable` ; les routes de sessions et d'instantané renvoient alors 503, jamais une liste vide présentée comme observation. Les hubs de la route de simulation restent fictifs ; la commande moteur de phase 5 possède une route et un journal distincts.
 
 Le transport HTTP et les secrets d'environnement sont réservés au laboratoire : l'isolation des comptes locaux, TLS, gestion et rotation des secrets, permissions d'organisation et audit résistant aux altérations restent à qualifier avant tout emploi réel. Le jeton partagé n'établit pas à lui seul une isolation forte entre processus locaux.
 
@@ -52,7 +52,7 @@ Le transport HTTP et les secrets d'environnement sont réservés au laboratoire 
 
 `GET /api/v1/engine/hubs`, `/api/v1/engine/ports`, `/api/v1/sessions` et `/api/v1/engine/statistics` lisent l'instantané courant authentifié du moteur. La réponse indique l'organisation choisie par le serveur et sa source. Les comptes sont des valeurs instantanées calculées sur un seul instantané : ils ne mesurent ni trames, ni débit, ni erreurs. Les appels séparés peuvent observer des instants différents ; pour une vue cohérente complète, utiliser `/api/v1/engine/status`. Un port connecté sans session correspondante invalide l'instantané. Un moteur indisponible, un refus, une réponse incohérente ou d'une autre organisation renvoie 503 et aucune liste vide fictive.
 
-La matrice locale autorise `admin` et `auditor` à observer ; seul `admin` dispose de `simulate.hub.create`. Tout rôle ou permission inconnu est refusé. Les demandes sont auditées et les changements simulés conservent motif, idempotence persistante et refus des replays modifiés. L'identité, la permission et l'organisation proviennent du serveur, jamais du corps de la requête. Cette matrice de jetons fixes reste un prototype LAB_ONLY, non un système d'identités multi-organisations de production.
+La matrice locale autorise `admin` et `auditor` à observer ; seul `admin` dispose de `simulate.hub.create` et `engine.hub.create`. Tout rôle ou permission inconnu est refusé. Les demandes sont auditées et les changements simulés conservent motif, idempotence persistante et refus des replays modifiés. L'identité, la permission et l'organisation proviennent du serveur, jamais du corps de la requête. Cette matrice de jetons fixes reste un prototype LAB_ONLY, non un système d'identités multi-organisations de production.
 
 ## Création réelle d’un hub vide — LAB_ONLY
 
@@ -60,4 +60,4 @@ La console propose désormais « Créer un hub moteur vide ». `POST /api/v1/eng
 
 Le moteur exige `KVPN_LAB_CONTROL_TOKEN`, `KVPN_LAB_CONTROL_ORGANIZATION`, `KVPN_LAB_CONTROL_JOURNAL` ; l’API reçoit le même jeton via `KVPN_LAB_CONTROL_TOKEN`, distinct des jetons de lecture et d’administration. Le contrôle utilise la même écoute loopback que l’observation ; sans configuration complète, la commande est indisponible. Au démarrage, le moteur verrouille, vérifie et rejoue le journal avant READY ; un journal tronqué ou incohérent bloque le démarrage. Les noms et motifs ne sont pas écrits en clair dans ce journal ; seul un condensat de la demande y est conservé. Le journal local chaîné détecte les corruptions accidentelles mais n’empêche pas une modification, suppression ou restauration par un administrateur privilégié ; prévoir permissions et sauvegardes. Il est limité à 256 hubs et 10 000 opérations. Son stockage n’est implémenté que sous Unix. L’audit et les jetons restent locaux et ne constituent pas un RBAC ou une authentification de production.
 
-Le journal de contrôle est la source des hubs créés par l’administrateur ; la politique Ed25519 demeure la source exclusive des certificats, ports et ACL. Un hub créé est vide : il ne donne aucun accès, ne crée aucune interface physique ni bridge. Lorsqu’une politique signée associe ultérieurement un port au même hub, seule cette politique autorise son utilisation. La création simulée précédente reste disponible sous son libellé explicite et n’agit pas sur le moteur. La suppression et les changements de ports ou d’ACL par l’API restent non développés.
+Le journal de contrôle est la source des hubs créés par l’administrateur ; la politique Ed25519 demeure la source exclusive des certificats, ports et ACL. Un hub créé est vide : il ne donne aucun accès, ne crée aucune interface physique ni bridge. Une révision signée qui revendique son identifiant est refusée avant persistance ; une migration ou promotion explicite reste à concevoir. La création simulée précédente reste disponible sous son libellé explicite et n’agit pas sur le moteur. La suppression et les changements de ports ou d’ACL par l’API restent non développés.

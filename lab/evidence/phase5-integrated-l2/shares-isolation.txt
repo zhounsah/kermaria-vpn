@@ -1,0 +1,2 @@
+VM A: ca.der, capturer-tap, client-a-key.der, client-a.der, kvp-tap-linux ; vérification réussie
+VM B: ca.der, capturer-tap, client-b-key.der, client-b.der, kvp-tap-linux ; vérification réussie

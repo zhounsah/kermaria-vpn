@@ -1,0 +1,2 @@
+localhost:~# 192.0.2.1 lladdr 02:00:00:00:01:01 ref 1 used 0/0/0 probes 4 REACHABLE
+localhost:~#

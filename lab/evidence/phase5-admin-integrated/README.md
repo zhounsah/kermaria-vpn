@@ -15,4 +15,4 @@ La fixture générée par `generer-identites-lab.py --routed` comprenait une pol
 
 Les [résultats structurés](results.json) proviennent du [script de campagne](../../tester-admin-web.cjs), avec un identifiant de hub de laboratoire nouveau. La capture et les résultats ne contiennent ni jeton ni clé privée. Le serveur, l’API et Vite ont été arrêtés après l’essai ; les ports de test étaient fermés au contrôle final et la fixture temporaire contenant les clés a été supprimée.
 
-Le hub demeure vide jusqu’à une politique signée qui autorise explicitement ses ports et ACL. Cette preuve ne qualifie ni la production ni Windows Server ; le stockage de contrôle Windows et la suppression de hub restent non développés.
+Le hub demeure vide : la politique signée est seule autorité pour les ports et ACL, et l'intégration refuse désormais qu'une révision de politique revendique l'identifiant d'un hub administratif persistant. La promotion ou suppression de ce hub nécessite un contrat de migration encore non développé. Cette preuve ne qualifie ni la production ni Windows Server ; le stockage de contrôle Windows reste non développé.

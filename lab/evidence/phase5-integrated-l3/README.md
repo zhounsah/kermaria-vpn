@@ -1,0 +1,7 @@
+# Routage L3 après intégration — LAB_ONLY
+
+Campagne exécutée le 31 octobre 2026 avec les **mêmes binaires intégrés** que l'essai L2, identifiés dans [build.json](build.json). Deux QEMU Alpine distincts utilisaient `192.0.2.2/24` sur le hub `l2-a` et `192.0.3.2/24` sur `l2-b`. Les [routes A](route-a.txt) et [B](route-b.txt) désignaient les passerelles virtuelles signées `192.0.2.1` et `192.0.3.1`. Les interfaces du routeur et les ACL directionnelles provenaient de la politique Ed25519 v2 de laboratoire ; aucun bridge physique n'a été activé.
+
+Les [pings A→B](ping-a.txt) et [B→A](ping-b.txt) ont réussi **3/3 dans chaque sens**, avec TTL reçu `63`. Les [voisins ARP A](neigh-a.txt) et [B](neigh-b.txt) sont les MAC des passerelles. Les captures [TAP A](tap-a.pcap) et [B](tap-b.pcap) ont été analysées pour les MAC du routeur et le TTL décrémenté ; les captures [QUIC A](quic-a.pcap) et [B](quic-b.pcap) confirment le transport de contrôle. Le [rapport analysé](validation.json) conclut `routed=true` et distingue ainsi ce trafic de la commutation L2 de l'autre campagne.
+
+Le [refus inter-organisation](denied-vm.txt), l'[isolation des partages invités](shares-isolation.txt), la [topologie sans route par défaut](host-topology.txt) et le [contrôle après arrêt](post-cleanup.txt) complètent la preuve. Les tests Rust couvrent séparément ARP usurpé ou tardif, ACL, TTL et MTU. Cette campagne valide un chemin IPv4 routé de laboratoire entre les deux hubs ; elle ne valide pas IPv6, les routes indirectes, Windows ou un réseau de production.

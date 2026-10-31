@@ -1,5 +1,11 @@
 # D02 — Adaptateurs Windows et paquet de laboratoire `LAB_ONLY`
 
+## Phase 5 — dépendance de construction non levée
+
+L'hôte de travail identifié est `RDC-07` ; aucun compilateur MSVC, MSBuild ou WDK n'y a été détecté. Le [protocole de construction en VM isolée](../windows/driver/EWDK-VM-LAB.md) retient EWDK 26100.6584 et VS 2022 Build Tools 17.14, avec vérification des versions et empreintes. Microsoft place le téléchargement EWDK derrière l'acceptation de ses conditions ; aucun média accepté ni VM Windows de construction isolée n'ont été fournis à ce stade. Les scripts refusent RDC-07 et l'absence de la chaîne. **Aucune compilation WDK réelle n'est revendiquée.**
+
+Les sources phase 5 préparent des ressources par instance, une partie des OID, l'admission TX, une indication RX expérimentale, des attributs Ethernet, un modèle de cycle et un candidat INX ; les [tests C avec faux NDIS](../windows/driver/tests/RESULTATS.md) passent sous GCC avec ASan/UBSan. L'initialisation du miniport échoue encore volontairement : callbacks de cycle de vie et datapath complets, OID obligatoires, IPC noyau, INF vérifié, CAT/SYS et signature restent à réaliser. Un test de stub n'est pas une compilation du pilote. Le [script de vérification EWDK](../windows/driver/verify-ewdk-vm.ps1) est préparé mais n'a pas été exécuté avec un WDK. Toute installation de pilote dans une VM de laboratoire demandera une autorisation explicite distincte et un retour arrière précis ; aucune installation sur RDC-07 ou HOME.BZH.
+
 ## Complément phase 4 — état au 31 octobre 2026
 
 Les [tests de file et modèles utilisateur](../windows/driver/tests/RESULTATS.md) passent sous Clang Windows. Une file expérimentale avec mémoire non paginée et copie de `NET_BUFFER` est présente dans le projet WDK et a été testée contre un faux `ndis.h` sous WSL avec ASan/UBSan, y compris 20 000 trames concurrentes. Ces stubs ne vérifient ni les véritables verrous/MDL/IRQL, ni le cycle PnP. Le [contrat IPC exploratoire](../windows/driver/IPC-LAB.md) reste du code utilisateur ; aucun chemin IPC noyau n'est branché.
