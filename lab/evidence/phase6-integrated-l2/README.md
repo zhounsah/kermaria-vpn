@@ -1,0 +1,7 @@
+# Phase 6 — non-régression L2 sur les sources intégrées
+
+Campagne LAB_ONLY exécutée le 31 octobre 2026 avec les binaires Linux statiques issus du commit `9303ffb2d2ee631e3c0e1c34baee478345ab4784`, après intégration des quatre chantiers de phase 6. [build.json](build.json) donne leurs empreintes et celles de la politique v2 éphémère et de l'ISO Alpine vérifiée. Deux QEMU indépendants ont utilisé chacun un TAP et un partage en lecture seule ne contenant que sa propre clé cliente de test ; voir [isolation des partages](shares-isolation.txt).
+
+Les [pings A](ping-a.txt) et [B](ping-b.txt) ont reçu **3/3** réponses chacun. Les [voisins ARP A](neigh-a.txt) et [B](neigh-b.txt), les captures [TAP A](tap-a.pcap) et [B](tap-b.pcap), puis [QUIC A](quic-a.pcap) et [B](quic-b.pcap) ont été vérifiés par l'[analyseur](validation.json). Une demande inter-organisation a été [refusée](denied-vm.txt) avant création d'un TAP. Les [tests du chemin de contrôle A](control-isolation-a.txt) et [B](control-isolation-b.txt) échouent comme attendu entre invités.
+
+La [topologie](host-topology.txt) ne contient ni interface physique dans le namespace, ni route par défaut. Les [processus QEMU](vm-processes.txt) sont distincts ; le [contrôle final](post-cleanup.txt) indique `namespace_absent=True` et `qemu_remaining=0`. Le moteur utilisé conserve QUIC Streams. Cette preuve concerne Linux en laboratoire, sans pilote Windows, bridge physique ni production.

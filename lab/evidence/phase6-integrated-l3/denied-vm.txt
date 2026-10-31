@@ -1,0 +1,2 @@
+localhost:~# exit=1 tap-lookup-exit=2
+localhost:~#

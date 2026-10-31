@@ -1,5 +1,11 @@
 # D02 — Adaptateurs Windows et paquet de laboratoire `LAB_ONLY`
 
+## Phase 6 — blocage externe maintenu
+
+La recherche ciblée n'a trouvé ni média EWDK 26100.6584 officiellement obtenu, ni VM Windows de construction isolée, ni MSVC/WDK sur l'hôte de travail RDC-07. La chaîne proposée et le garde-fou interdisant l'exécution sur RDC-07 restent dans [EWDK-VM-LAB.md](../windows/driver/EWDK-VM-LAB.md). **Aucune compilation WDK réelle n'a eu lieu** ; aucun SYS/INF/CAT validé, signature ou adaptateur n'existe. La mise à disposition par l'utilisateur du média accepté et de la VM est une dépendance externe. Toute installation ultérieure du pilote demanderait une autorisation explicite distincte et un plan de retour arrière vérifié.
+
+Le chantier a composé en code expérimental RX à copie, filtre OID et état pause, et ajouté un dixième banc avec faux NDIS ; [RESULTATS.md](../windows/driver/tests/RESULTATS.md) consigne GCC/ASan/UBSan au vert. La complétion de pause en course avec une réception, les callbacks réels, OID obligatoires, TX/RX et IPC noyau doivent encore être reliés et validés sous WDK. L'initialisation reste volontairement fermée : aucun résultat de ces stubs ne démontre un miniport fonctionnel.
+
 ## Phase 5 — dépendance de construction non levée
 
 L'hôte de travail identifié est `RDC-07` ; aucun compilateur MSVC, MSBuild ou WDK n'y a été détecté. Le [protocole de construction en VM isolée](../windows/driver/EWDK-VM-LAB.md) retient EWDK 26100.6584 et VS 2022 Build Tools 17.14, avec vérification des versions et empreintes. Microsoft place le téléchargement EWDK derrière l'acceptation de ses conditions ; aucun média accepté ni VM Windows de construction isolée n'ont été fournis à ce stade. Les scripts refusent RDC-07 et l'absence de la chaîne. **Aucune compilation WDK réelle n'est revendiquée.**
