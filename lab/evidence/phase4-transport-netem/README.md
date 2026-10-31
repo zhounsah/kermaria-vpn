@@ -1,0 +1,7 @@
+# Profils netem — LAB_ONLY
+
+Mesures dans des namespaces réseau Linux éphémères, sur leur loopback uniquement : 50 allers-retours par taille et mode, binaire debug, seed 42 pour les profils aléatoires. `environment.txt` donne les versions et empreintes ; chaque répertoire contient les paramètres de l'interface, compteurs netem avant/après, sortie, ressources et code de retour. Les pertes affichées par netem concernent tous les paquets, y compris handshake, retransmissions et acquittements QUIC ; elles ne sont pas des pertes de trames Ethernet.
+
+La colonne `lost_or_failed` DATAGRAM compte les réponses non reçues en 300 ms ou les échecs d'envoi ; le RTT ne porte que sur les réponses reçues. Un mode silencieux ou une poignée de main échouée peut faire échouer tout le test ; le code de retour et les journaux doivent toujours être consultés. Les paquets ne subissent pas une séquence d'aléas parfaitement identique entre deux modes. Le profil de réordonnancement configure netem mais ne capture pas l'ordre effectif des paquets. Un MTU loopback n'est pas un PMTU de chemin. Un seul passage ne permet pas de conclure à une supériorité.
+
+Reproduction depuis la racine : `KVP_BENCH_ROUNDS=50 bash lab/linux/benchmark-transport-netem.sh <repertoire>` avec cargo, `/usr/bin/time`, `ip`, `tc`, `unshare` et les privilèges nécessaires pour un namespace réseau et son interface. Le programme ne modifie pas les interfaces de l'hôte.

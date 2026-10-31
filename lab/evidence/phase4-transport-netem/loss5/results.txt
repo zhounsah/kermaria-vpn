@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.28s
+     Running tests/loopback.rs (/root/kvp-p4-transport-target/debug/deps/loopback-4e73b8e2442a80cd)
+
+running 1 test
+{"lab_only":true,"mode":"stream","frame_bytes":64,"rounds":50,"success":50,"lost_or_failed":0,"rtt_us_p50":114,"rtt_us_p95":27774,"rtt_us_p99":28788,"elapsed_ms":176,"useful_mbps_roundtrip":0.2904}
+{"lab_only":true,"mode":"datagram","frame_bytes":64,"rounds":50,"success":47,"lost_or_failed":3,"rtt_us_p50":116,"rtt_us_p95":306,"rtt_us_p99":332,"elapsed_ms":912,"useful_mbps_roundtrip":0.0528}
+{"lab_only":true,"mode":"stream","frame_bytes":512,"rounds":50,"success":50,"lost_or_failed":0,"rtt_us_p50":124,"rtt_us_p95":26920,"rtt_us_p99":27949,"elapsed_ms":118,"useful_mbps_roundtrip":3.4618}
+{"lab_only":true,"mode":"datagram","frame_bytes":512,"rounds":50,"success":44,"lost_or_failed":6,"rtt_us_p50":154,"rtt_us_p95":450,"rtt_us_p99":629,"elapsed_ms":1816,"useful_mbps_roundtrip":0.1985}
+{"lab_only":true,"mode":"stream","frame_bytes":1200,"rounds":50,"success":50,"lost_or_failed":0,"rtt_us_p50":115,"rtt_us_p95":1724,"rtt_us_p99":28096,"elapsed_ms":92,"useful_mbps_roundtrip":10.3246}
+{"lab_only":true,"mode":"datagram","frame_bytes":1200,"rounds":50,"success":48,"lost_or_failed":2,"rtt_us_p50":200,"rtt_us_p95":478,"rtt_us_p99":488,"elapsed_ms":614,"useful_mbps_roundtrip":1.5006}
+{"lab_only":true,"mode":"stream","frame_bytes":1518,"rounds":50,"success":50,"lost_or_failed":0,"rtt_us_p50":220,"rtt_us_p95":27789,"rtt_us_p99":27921,"elapsed_ms":257,"useful_mbps_roundtrip":4.7089}
+{"lab_only":true,"mode":"datagram","frame_bytes":1518,"rounds":50,"success":46,"lost_or_failed":4,"rtt_us_p50":368,"rtt_us_p95":592,"rtt_us_p99":783,"elapsed_ms":1222,"useful_mbps_roundtrip":0.9138}
+test benchmark_loopback_stop_and_wait ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 7.77s

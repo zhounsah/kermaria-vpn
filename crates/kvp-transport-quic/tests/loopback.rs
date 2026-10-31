@@ -443,17 +443,27 @@ async fn benchmark_loopback_stop_and_wait() {
                 if mode == "stream" {
                     let mut session = session;
                     for _ in 0..rounds {
-                        let frame = session.receive_frame().await.unwrap();
-                        session.send_frame(&frame).await.unwrap();
+                        let frame = match session.receive_frame().await {
+                            Ok(f) => f,
+                            Err(_) => break,
+                        };
+                        if session.send_frame(&frame).await.is_err() {
+                            break;
+                        }
                     }
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    tokio::time::sleep(Duration::from_millis(200)).await;
                 } else {
                     let mut session = session.into_datagram_lab().await.unwrap();
-                    for _ in 0..rounds {
-                        let frame = session.receive_frame(Duration::from_secs(5)).await.unwrap();
-                        session.send_frame(&frame).unwrap();
+                    loop {
+                        match session.receive_frame(Duration::from_secs(2)).await {
+                            Ok(frame) => {
+                                if session.send_frame(&frame).is_err() {
+                                    break;
+                                }
+                            }
+                            Err(_) => break,
+                        }
                     }
-                    tokio::time::sleep(Duration::from_millis(100)).await;
                 }
             };
             let client = async {
@@ -468,35 +478,66 @@ async fn benchmark_loopback_stop_and_wait() {
                 )
                 .await
                 .unwrap();
-                let frame = vec![0x5a; size];
                 let mut samples = Vec::with_capacity(rounds);
+                let mut lost = 0usize;
                 let started;
                 if mode == "stream" {
                     let mut session = session;
                     started = Instant::now();
-                    for _ in 0..rounds {
+                    for id in 0..rounds {
+                        let mut frame = vec![0x5a; size];
+                        frame[..8].copy_from_slice(&(id as u64).to_be_bytes());
                         let t = Instant::now();
-                        session.send_frame(&frame).await.unwrap();
-                        assert_eq!(session.receive_frame().await.unwrap(), frame);
+                        if session.send_frame(&frame).await.is_err()
+                            || session.receive_frame().await.ok().as_ref() != Some(&frame)
+                        {
+                            lost += rounds - id;
+                            break;
+                        }
                         samples.push(t.elapsed().as_micros());
                     }
                 } else {
                     let mut session = session.into_datagram_lab().await.unwrap();
                     started = Instant::now();
-                    for _ in 0..rounds {
+                    for id in 0..rounds {
+                        let mut frame = vec![0x5a; size];
+                        frame[..8].copy_from_slice(&(id as u64).to_be_bytes());
                         let t = Instant::now();
-                        session.send_frame(&frame).unwrap();
-                        assert_eq!(
-                            session.receive_frame(Duration::from_secs(5)).await.unwrap(),
-                            frame
-                        );
-                        samples.push(t.elapsed().as_micros());
+                        if session.send_frame(&frame).is_err() {
+                            lost += 1;
+                            continue;
+                        }
+                        let until = tokio::time::Instant::now() + Duration::from_millis(300);
+                        loop {
+                            let remaining =
+                                until.saturating_duration_since(tokio::time::Instant::now());
+                            if remaining.is_zero() {
+                                lost += 1;
+                                break;
+                            }
+                            match session.receive_frame(remaining).await {
+                                Ok(reply) if reply == frame => {
+                                    samples.push(t.elapsed().as_micros());
+                                    break;
+                                }
+                                Ok(_) => continue,
+                                Err(_) => {
+                                    lost += 1;
+                                    break;
+                                }
+                            }
+                        }
                     }
                 }
                 let elapsed = started.elapsed();
                 samples.sort_unstable();
-                let pct = |p: usize| samples[(samples.len() - 1) * p / 100];
-                println!("{{\"lab_only\":true,\"mode\":\"{mode}\",\"frame_bytes\":{size},\"rounds\":{rounds},\"rtt_us_p50\":{},\"rtt_us_p95\":{},\"rtt_us_p99\":{},\"elapsed_ms\":{},\"useful_mbps_roundtrip\":{:.4}}}", pct(50), pct(95), pct(99), elapsed.as_millis(), (rounds * size * 2 * 8) as f64 / elapsed.as_secs_f64() / 1_000_000.0);
+                let pct = |p: usize| {
+                    samples
+                        .get(samples.len().saturating_sub(1) * p / 100)
+                        .copied()
+                        .unwrap_or(0)
+                };
+                println!("{{\"lab_only\":true,\"mode\":\"{mode}\",\"frame_bytes\":{size},\"rounds\":{rounds},\"success\":{},\"lost_or_failed\":{lost},\"rtt_us_p50\":{},\"rtt_us_p95\":{},\"rtt_us_p99\":{},\"elapsed_ms\":{},\"useful_mbps_roundtrip\":{:.4}}}", samples.len(), pct(50), pct(95), pct(99), elapsed.as_millis(), (samples.len() * size * 2 * 8) as f64 / elapsed.as_secs_f64() / 1_000_000.0);
             };
             tokio::join!(server, client);
         }

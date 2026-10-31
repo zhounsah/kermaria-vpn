@@ -1,0 +1,11 @@
+LAB_ONLY ; namespace réseau éphémère ; netem sur lo uniquement
+UTC 2026-10-31T17:50:31Z
+Linux RDC-07 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)
+cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)
+tc utility, iproute2-6.19.0, libbpf 1.6.3
+rounds=50
+3414b2f062bbcb55b892fc28f7091cee98e72e1199199a22721f0547dd84d1cc  Cargo.lock
+3dd3b8d5e23a3e78e9eeefae30a369ecddbde359a232f48b19137bfb5a9ed221  crates/kvp-transport-quic/src/lib.rs
+154c17a012f99957313e820a1c0b86025fb1020f62c1c4dcbec9bf3a86474ac1  crates/kvp-transport-quic/src/datagram.rs
+ef884f0a15bdc2bfce62444630df4bc7950a1e0c2591fa8064768f9027e8947b  crates/kvp-transport-quic/tests/loopback.rs
