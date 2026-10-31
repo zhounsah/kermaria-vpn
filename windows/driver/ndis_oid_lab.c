@@ -4,6 +4,39 @@
 #define KVP_SUPPORTED_FILTERS (NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_MULTICAST | \
     NDIS_PACKET_TYPE_ALL_MULTICAST | NDIS_PACKET_TYPE_BROADCAST | NDIS_PACKET_TYPE_PROMISCUOUS)
 
+NDIS_STATUS KvpOidQuery(NDIS_OID oid, VOID *buffer, ULONG capacity,
+                        ULONG *written, ULONG *needed)
+{
+    static const char vendor[] = "Kermaria VPN LAB_ONLY";
+    ULONG value;
+    const VOID *source = &value;
+    ULONG size = sizeof(value);
+    if (written == NULL || needed == NULL) return NDIS_STATUS_INVALID_DATA;
+    *written = 0;
+    *needed = 0;
+    switch (oid) {
+    case OID_GEN_MAXIMUM_TOTAL_SIZE:
+    case OID_GEN_RECEIVE_BLOCK_SIZE:
+    case OID_GEN_TRANSMIT_BLOCK_SIZE:
+        value = 1514; break;
+    case OID_GEN_RECEIVE_BUFFER_SPACE:
+    case OID_GEN_TRANSMIT_BUFFER_SPACE:
+        value = 1514 * 8; break;
+    case OID_GEN_VENDOR_DESCRIPTION:
+        source = vendor; size = sizeof(vendor); break;
+    case OID_GEN_VENDOR_DRIVER_VERSION:
+        value = 0x00010000; break;
+    case OID_GEN_VENDOR_ID:
+        value = 0x00ffffff; break;
+    default: return NDIS_STATUS_NOT_SUPPORTED;
+    }
+    if (capacity < size) { *needed = size; return NDIS_STATUS_BUFFER_TOO_SHORT; }
+    if (buffer == NULL) return NDIS_STATUS_INVALID_DATA;
+    NdisMoveMemory(buffer, source, size);
+    *written = size;
+    return NDIS_STATUS_SUCCESS;
+}
+
 VOID KvpOidStateInitialize(KVP_OID_STATE *state)
 {
     NdisZeroMemory(state, sizeof(*state));

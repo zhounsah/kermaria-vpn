@@ -121,6 +121,13 @@ NDIS_STATUS KvpOidRequest(NDIS_HANDLE context, PNDIS_OID_REQUEST request)
                          &request->DATA.SET_INFORMATION.BytesRead,
                          &request->DATA.SET_INFORMATION.BytesNeeded);
     }
+    if (request->RequestType == NdisRequestQueryInformation) {
+        return KvpOidQuery(request->DATA.QUERY_INFORMATION.Oid,
+                           request->DATA.QUERY_INFORMATION.InformationBuffer,
+                           request->DATA.QUERY_INFORMATION.InformationBufferLength,
+                           &request->DATA.QUERY_INFORMATION.BytesWritten,
+                           &request->DATA.QUERY_INFORMATION.BytesNeeded);
+    }
     return NDIS_STATUS_NOT_SUPPORTED;
 }
 

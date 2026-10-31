@@ -5,10 +5,17 @@
 int main(void) {
     KVP_OID_STATE a, b;
     ULONG read, needed, filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
+    ULONG result = 0;
     ULONG bad = 0x80000000u, lookahead = 1501;
     UCHAR multicast[6] = {1, 0, 0, 0, 0, 1};
     UCHAR mac[6] = {2, 0, 0, 0, 0, 1}, broadcast[6] = {255,255,255,255,255,255};
     KvpOidStateInitialize(&a); KvpOidStateInitialize(&b);
+    assert(KvpOidQuery(OID_GEN_MAXIMUM_TOTAL_SIZE, &result, 1, &read, &needed) == NDIS_STATUS_BUFFER_TOO_SHORT);
+    assert(read == 0 && needed == sizeof(result));
+    assert(KvpOidQuery(OID_GEN_MAXIMUM_TOTAL_SIZE, &result, sizeof(result), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(result == 1514 && read == sizeof(result));
+    assert(KvpOidQuery(OID_GEN_MAXIMUM_TOTAL_SIZE, NULL, sizeof(result), &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    assert(KvpOidQuery(0xffffffffu, &result, sizeof(result), &read, &needed) == NDIS_STATUS_NOT_SUPPORTED);
     assert(a.packet_filter == 0 && b.packet_filter == 0);
     assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, 3, &read, &needed) == NDIS_STATUS_INVALID_LENGTH);
     assert(read == 0 && needed == sizeof(ULONG));
