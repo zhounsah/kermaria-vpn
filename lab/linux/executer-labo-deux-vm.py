@@ -37,6 +37,20 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def source_commit():
+    # Windows-created Git worktrees may contain an absolute Windows gitdir,
+    # which native WSL Git cannot resolve. Git for Windows can resolve it.
+    for executable in ("git", "git.exe"):
+        if shutil.which(executable):
+            try:
+                commit = run(executable, "rev-parse", "HEAD").strip()
+                if re.fullmatch(r"[0-9a-f]{40}", commit):
+                    return commit
+            except subprocess.CalledProcessError:
+                continue
+    raise RuntimeError("impossible de vérifier le commit source du worktree")
+
+
 class SerialShell:
     def __init__(self, path):
         self.path = path
@@ -269,7 +283,7 @@ def main():
 
         (args.evidence / "server.log").write_text((temporary / "server.log").read_text())
         (args.evidence / "build.json").write_text(json.dumps({
-            "mode": "LAB_ONLY", "routing": args.routed, "source_commit": run("git", "rev-parse", "HEAD").strip(),
+            "mode": "LAB_ONLY", "routing": args.routed, "source_commit": source_commit(),
             "server_sha256": sha256(args.server), "tap_sha256": sha256(args.tap), "iso_sha256": sha256(args.iso),
             "policy_sha256": sha256(fixture / "policy.json"), "server_static": True, "tap_static": True,
         }, indent=2))
