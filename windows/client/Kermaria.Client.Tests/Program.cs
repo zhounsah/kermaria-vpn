@@ -4,6 +4,12 @@ using System.Text;
 using System.Text.Json;
 using Kermaria.Client;
 
+if (args.Contains("--probe"))
+{
+    var value = await Agent.ReadSnapshotAsync();
+    if (value.Mode != "LAB_ONLY" || value.VpnState != "disconnected") throw new Exception("invalid process snapshot");
+    return;
+}
 static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
 Assert(MainWindow.TranslateState("Down", false) == "Inactif", "French adapter state");
 Assert(MainWindow.TranslateState("NotPresent", true) == "Not present", "English adapter state");
@@ -90,3 +96,14 @@ try
 }
 finally { if (Directory.Exists(testDir)) Directory.Delete(testDir, true); }
 Console.WriteLine("OK: profile persistence, validation, corruption and removal");
+
+// A non-SYSTEM server cannot impersonate the LAB_ONLY service to the WPF client.
+using (var fakeStop = new CancellationTokenSource())
+{
+    var fake = Agent.RunAsync(fakeStop.Token, service: true);
+    try { await Agent.ReadSnapshotAsync(service: true); throw new Exception("non-SYSTEM server accepted"); }
+    catch (IOException) { }
+    fakeStop.Cancel();
+    try { await fake; } catch (OperationCanceledException) { }
+}
+Console.WriteLine("OK: untrusted service identity rejected");

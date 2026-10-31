@@ -1,0 +1,76 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Kermaria.Client;
+
+// LAB_ONLY: no adapter, route, DNS, or VPN mutations.
+if (args.SequenceEqual(new[] { "--process-lab" }))
+{
+    using var stop = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+    var task = Agent.RunAsync(stop.Token);
+    Console.WriteLine("LAB_ONLY process ready");
+    await Console.In.ReadLineAsync();
+    stop.Cancel();
+    try { await task; } catch (OperationCanceledException) { }
+    return;
+}
+if (!args.SequenceEqual(new[] { "--service-lab" })) throw new ArgumentException("LAB_ONLY mode required");
+Scm.Run();
+
+static class Scm
+{
+    const string Name = "KermariaVpnLabAgent";
+    const uint OwnProcess = 0x10, StartPending = 2, StopPending = 3, Running = 4, Stopped = 1;
+    static readonly CancellationTokenSource Stop = new();
+    static readonly ServiceMain MainDelegate = ServiceMainCallback;
+    static readonly Handler HandlerDelegate = Control;
+    static IntPtr statusHandle;
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Entry { public string? name; public ServiceMain? callback; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Status { public uint type, state, accepted, win32Exit, serviceExit, checkpoint, waitHint; }
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate void ServiceMain(uint argc, IntPtr argv);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint Handler(uint control, uint eventType, IntPtr eventData, IntPtr context);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool StartServiceCtrlDispatcher(Entry[] table);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr RegisterServiceCtrlHandlerEx(string name, Handler callback, IntPtr context);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetServiceStatus(IntPtr handle, ref Status status);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr RegisterEventSource(string? server, string source);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ReportEvent(IntPtr source, ushort type, ushort category, uint id, IntPtr sid, ushort count, uint size, string[] strings, IntPtr data);
+    [DllImport("advapi32.dll")] static extern bool DeregisterEventSource(IntPtr source);
+    static void Log(string name, string result) => WriteEvent(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = name, result }));
+    static void WriteEvent(string text)
+    {
+        var source = RegisterEventSource(null, "Application");
+        if (source != IntPtr.Zero) { ReportEvent(source, 4, 0, 0, IntPtr.Zero, 1, 0, new[] { text }, IntPtr.Zero); DeregisterEventSource(source); }
+    }
+    static void Set(uint state, uint error = 0)
+    {
+        var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0, win32Exit = error, waitHint = state is StartPending or StopPending ? 5000u : 0 };
+        if (!SetServiceStatus(statusHandle, ref status)) throw new System.ComponentModel.Win32Exception();
+    }
+    public static void Run()
+    {
+        if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
+    }
+    static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)
+    {
+        if (control is 1 or 5) { try { Set(StopPending); Stop.Cancel(); } catch { return 1; } }
+        return 0;
+    }
+    static void ServiceMainCallback(uint argc, IntPtr argv)
+    {
+        statusHandle = RegisterServiceCtrlHandlerEx(Name, HandlerDelegate, IntPtr.Zero);
+        if (statusHandle == IntPtr.Zero) return;
+        uint error = 0;
+        try
+        {
+            Set(StartPending); Agent.AuditSink = WriteEvent; Log("service_start", "starting");
+            var task = Agent.RunAsync(Stop.Token, service: true);
+            if (task.IsFaulted) task.GetAwaiter().GetResult();
+            Set(Running); Log("service_start", "running");
+            try { task.GetAwaiter().GetResult(); } catch (OperationCanceledException) when (Stop.IsCancellationRequested) { }
+        }
+        catch (Exception) { error = 1064; Log("service_failure", "failed"); }
+        finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Set(Stopped, error); } catch { } }
+    }
+}

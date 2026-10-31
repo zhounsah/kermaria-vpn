@@ -4,6 +4,10 @@ using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Kermaria.Client;
 
@@ -13,8 +17,14 @@ public record Request(int Version, string Challenge, string Operation);
 public static class Agent
 {
     const string PipeName = "KermariaVpnLabReadOnlyV1";
+    const string ServicePipe = "KermariaVpnLabServiceReadOnlyV1";
     const int MaxLine = 16384;
-    static void Audit(string result) => Console.Error.WriteLine(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, event_name = "inventory_read", result }));
+    public static Action<string>? AuditSink { get; set; }
+    static void Audit(string result)
+    {
+        var entry = JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "inventory_read", result });
+        if (AuditSink is null) Console.Error.WriteLine(entry); else AuditSink(entry);
+    }
     static async Task<string> ReadLineAsync(Stream stream, CancellationToken token)
     {
         var bytes = new List<byte>();
@@ -30,11 +40,11 @@ public static class Agent
     static Task WriteLineAsync(Stream stream, string value, CancellationToken token) =>
         stream.WriteAsync(Encoding.UTF8.GetBytes(value + "\n"), token).AsTask();
 
-    public static async Task RunAsync(CancellationToken stop)
+    public static async Task RunAsync(CancellationToken stop, bool service = false)
     {
         while (!stop.IsCancellationRequested)
         {
-            await using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1,
+            await using var pipe = service ? CreateServicePipe() : new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1,
                 PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await pipe.WaitForConnectionAsync(stop);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -57,12 +67,52 @@ public static class Agent
             { Audit("failed"); }
         }
     }
-    public static async Task<AgentSnapshot> ReadSnapshotAsync()
+    const PipeAccessRights ClientRights = PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
+    static NamedPipeServerStream CreateServicePipe()
+    {
+        var security = new PipeSecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.InteractiveSid, null), ClientRights, AccessControlType.Allow));
+        return NamedPipeServerStreamAcl.Create(ServicePipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 0, security);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    static void VerifySystemServer(NamedPipeClientStream pipe)
+    {
+        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid)) throw new IOException("Server identity unavailable");
+        var process = OpenProcess(0x1000, false, pid);
+        if (process == IntPtr.Zero) throw new IOException("Server process unavailable");
+        try
+        {
+            if (!OpenProcessToken(process, 0x0008, out var token)) throw new IOException("Server token unavailable");
+            try
+            {
+                using var identity = new WindowsIdentity(token);
+                if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true)
+                    throw new IOException("Untrusted server identity");
+            }
+            finally { CloseHandle(token); }
+        }
+        finally { CloseHandle(process); }
+    }
+    public static async Task<AgentSnapshot> ReadSnapshotAsync(bool service = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await using var pipe = service
+            ? new NamedPipeClientStream(".", ServicePipe, ClientRights, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification, HandleInheritability.None)
+            : new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await pipe.ConnectAsync(deadline.Token);
+        if (service) VerifySystemServer(pipe);
         var challenge = await ReadLineAsync(pipe, deadline.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Invalid challenge");
         await WriteLineAsync(pipe, JsonSerializer.Serialize(new Request(1, challenge, "inventory")), deadline.Token);
