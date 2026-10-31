@@ -6,15 +6,26 @@ int main(void) {
     NET_BUFFER second = {sizeof(bytes), bytes, NULL};
     NET_BUFFER first = {sizeof(bytes), bytes, NULL};
     NET_BUFFER_LIST list = {&first, NULL, 0};
+    NET_BUFFER_LIST next_list = {&second, NULL, 0};
     KVP_NDIS_QUEUE *queue = KvpNdisQueueCreate();
     ULONG size, i;
     assert(queue != NULL);
+    list.next = &next_list;
+    KvpNdisRejectSendChain(&list);
+    assert(list.status == NDIS_STATUS_PAUSED && next_list.status == NDIS_STATUS_PAUSED);
+    assert(list.next == &next_list && next_list.next == NULL);
+    KvpNdisRejectSendChain(NULL);
+    list.next = NULL;
     assert(KvpNdisEnqueueSingleNbl(queue, &list, 0) == NDIS_STATUS_PAUSED);
     assert(queue->count == 0);
     first.next = &second;
     assert(KvpNdisEnqueueSingleNbl(queue, &list, 1) == NDIS_STATUS_NOT_SUPPORTED);
     assert(queue->count == 0);
     first.next = NULL;
+    list.next = &next_list;
+    assert(KvpNdisEnqueueSingleNbl(queue, &list, 1) == NDIS_STATUS_NOT_SUPPORTED);
+    assert(queue->count == 0);
+    list.next = NULL;
     for (i = 0; i < KVP_NDIS_QUEUE_CAPACITY; ++i)
         assert(KvpNdisEnqueueSingleNbl(queue, &list, 1) == NDIS_STATUS_SUCCESS);
     assert(KvpNdisEnqueueSingleNbl(queue, &list, 1) == NDIS_STATUS_RESOURCES);

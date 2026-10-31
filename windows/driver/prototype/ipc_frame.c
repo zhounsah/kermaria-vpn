@@ -26,3 +26,14 @@ int kvp_ipc_parse_frame(const uint8_t *bytes, size_t length, kvp_ipc_frame *resu
     result->frame_length = n;
     return 1;
 }
+
+int kvp_ipc_parse_bound_frame(const uint8_t *bytes, size_t length,
+                              const uint8_t bound_instance[16], kvp_ipc_frame *result) {
+    kvp_ipc_frame parsed;
+    if (result == NULL) return 0;
+    memset(result, 0, sizeof(*result));
+    if (bound_instance == NULL || !kvp_ipc_parse_frame(bytes, length, &parsed) ||
+        memcmp(parsed.instance, bound_instance, sizeof(parsed.instance)) != 0) return 0;
+    *result = parsed;
+    return 1;
+}

@@ -13,4 +13,8 @@ typedef struct {
     size_t frame_length;
 } kvp_ipc_frame;
 int kvp_ipc_parse_frame(const uint8_t *bytes, size_t length, kvp_ipc_frame *result);
+/* The caller supplies a trusted, independently authorized handle binding.
+ * This checks association only; it does not authenticate the caller. */
+int kvp_ipc_parse_bound_frame(const uint8_t *bytes, size_t length,
+                              const uint8_t bound_instance[16], kvp_ipc_frame *result);
 #endif

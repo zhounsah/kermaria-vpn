@@ -33,7 +33,8 @@ Start-Transcript -LiteralPath $transcript | Out-Null
 try {
     Write-Host 'LAB_ONLY : compilation et analyse INF ; aucune signature ou installation.'
     Write-Host ("Machine : {0}; Windows : {1}; commit : {2}" -f $env:COMPUTERNAME, [Environment]::OSVersion.VersionString, $head)
-    Write-Host ("ISO SHA-256 : {0}" -f (Get-FileHash -LiteralPath $EwdkIso -Algorithm SHA256).Hash)
+    $iso = Get-Item -LiteralPath $EwdkIso
+    Write-Host ("ISO : {0}; taille : {1} octets; modification : {2:o}; empreinte non recalculée" -f $iso.FullName, $iso.Length, $iso.LastWriteTime)
     foreach ($tool in @($msbuild.Source, $compiler.Source, $verifierPath)) {
         $item = Get-Item -LiteralPath $tool
         Write-Host ("Outil : {0}; version : {1}; SHA-256 : {2}" -f $tool, $item.VersionInfo.FileVersion, (Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash)

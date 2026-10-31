@@ -87,6 +87,8 @@ void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST li
 #define NET_BUFFER_DATA_LENGTH(x) ((x)->length)
 #define NET_BUFFER_NEXT_NB(x) ((x)->next)
 #define NET_BUFFER_LIST_FIRST_NB(x) ((x)->first)
+#define NET_BUFFER_LIST_NEXT_NBL(x) ((x)->next)
+#define NET_BUFFER_LIST_STATUS(x) ((x)->status)
 #define NdisZeroMemory(p,n) memset((p),0,(n))
 #define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
 #ifdef KVP_STUB_FAILURE_INJECTION

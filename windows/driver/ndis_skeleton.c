@@ -135,13 +135,11 @@ _Use_decl_annotations_
 VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port, ULONG flags)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
-    PNET_BUFFER_LIST entry;
     ULONG complete_flags = 0;
     UNREFERENCED_PARAMETER(port);
-    /* No IPC consumer or transport binding exists: always report paused. */
-    for (entry = lists; entry != NULL; entry = NET_BUFFER_LIST_NEXT_NBL(entry)) {
-        NET_BUFFER_LIST_STATUS(entry) = KvpNdisEnqueueSingleNbl(adapter->resources.tx, entry, 0);
-    }
+    /* No IPC consumer or transport binding exists.  Complete every NBL in
+     * the chain without touching the experimental queue or retaining NBLs. */
+    KvpNdisRejectSendChain(lists);
     if ((flags & NDIS_SEND_FLAGS_DISPATCH_LEVEL) != 0)
         complete_flags |= NDIS_SEND_COMPLETE_FLAGS_DISPATCH_LEVEL;
     NdisMSendNetBufferListsComplete(adapter->miniport_handle, lists, complete_flags);
