@@ -145,11 +145,15 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var address = linkedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var linkedClient = new HttpClient { BaseAddress = new Uri(address) };
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+        var auditorCapabilities = await linkedClient.GetStringAsync("/api/v1/capabilities");
+        Check(auditorCapabilities.Contains("\"role\":\"auditor\"") && auditorCapabilities.Contains("\"observe\"") && !auditorCapabilities.Contains("engine.session.disconnect") && auditorCapabilities.Contains("\"engineControlConfigured\":true"), "permissions auditeur et configuration distinctes");
         Check((await linkedClient.GetAsync("/api/v1/engine/session-targets")).StatusCode == HttpStatusCode.Forbidden, "cibles refusées à l'auditeur");
         var deny = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/sessions/disconnect") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, generation = new string('a', 32) }) };
         deny.Headers.Add("Idempotency-Key", "391a568f-bec0-4924-badd-94c5fa0b8caa"); deny.Headers.Add("X-Action-Reason", "test lab");
         Check((await linkedClient.SendAsync(deny)).StatusCode == HttpStatusCode.Forbidden, "déconnexion refusée à l'auditeur");
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+        var adminCapabilities = await linkedClient.GetStringAsync("/api/v1/capabilities");
+        Check(adminCapabilities.Contains("\"role\":\"admin\"") && adminCapabilities.Contains("engine.session.disconnect") && adminCapabilities.Contains("\"organization\":\"org-lab\""), "permissions administrateur liées à son organisation");
         Check((await linkedClient.GetStringAsync("/api/v1/engine/session-targets")).Contains(new string('a', 32)), "cibles visibles à l'administrateur");
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/sessions/disconnect") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, generation = new string('a', 32) }) };
         request.Headers.Add("Idempotency-Key", "391a568f-bec0-4924-badd-94c5fa0b8caa"); request.Headers.Add("X-Action-Reason", "test lab");
@@ -170,6 +174,10 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             Check((await linkedClient.GetAsync(route)).StatusCode == HttpStatusCode.ServiceUnavailable, "réponse inter-organisation: " + route);
         engineBody = originalBody.Replace("\"received\":\"2\"", "\"received\":\"02\"");
         Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "compteur non canonique refusé");
+        engineBody = originalBody.Replace("\"rateLimited\":\"0\"", "\"rateLimited\":\"2\"");
+        Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "sous-compteur incohérent refusé");
+        engineBody = originalBody.Replace("\"macFlaps\":\"0\"", "\"macFlaps\":\"2\"");
+        Check((await linkedClient.GetAsync("/api/v1/engine/statistics")).StatusCode == HttpStatusCode.ServiceUnavailable, "flapping incohérent refusé");
         engineBody = originalBody.Replace("\"version\":2", "\"version\":1");
         Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "ancienne version refusée");
         engineBody = originalBody;
@@ -220,10 +228,13 @@ try
     using var client = new HttpClient { BaseAddress = new Uri(addresses.Addresses.Single()) };
 
     Check((await client.GetAsync("/api/v1/health")).StatusCode == HttpStatusCode.Unauthorized, "accès anonyme");
+    Check((await client.GetAsync("/api/v1/capabilities")).StatusCode == HttpStatusCode.Unauthorized, "permissions non accessibles anonymement");
     foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
         Check((await client.GetAsync(route)).StatusCode == HttpStatusCode.Unauthorized, "observation anonyme refusée: " + route);
 
     client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+    var noEngineCapabilities = await client.GetStringAsync("/api/v1/capabilities");
+    Check(noEngineCapabilities.Contains("\"engineReadConfigured\":false") && noEngineCapabilities.Contains("\"engineControlConfigured\":false") && noEngineCapabilities.Contains("engine.hub.create"), "droit et absence de configuration distincts");
 
     var health = await (await client.GetAsync("/api/v1/health")).Content.ReadAsStringAsync();
 

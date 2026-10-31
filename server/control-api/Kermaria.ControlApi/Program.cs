@@ -38,6 +38,7 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
         ("admin" or "auditor", "observe") => true,
@@ -225,6 +226,15 @@ public static class ControlApi
         });
 
         app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
+        // Des droits calculés côté serveur, sans les confondre avec la disponibilité réelle du moteur.
+        app.MapGet("/api/v1/capabilities", (HttpContext c) =>
+        {
+            var p = (Principal)c.Items["principal"]!;
+            return Results.Ok(new { mode = "LAB_ONLY", organization = p.Organization, role = p.Role,
+                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)),
+                engineReadConfigured = settings.EnginePort is not null,
+                engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });
+        });
         app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
         app.MapGet("/api/v1/engine/hubs", async (HttpContext c) =>
         {
@@ -467,6 +477,8 @@ public sealed class EngineStatusClient : IDisposable
             // Compteurs décimaux canoniques u64 : aucun arrondi côté navigateur.
             static bool Counter(string? value) => value is not null && ulong.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed.ToString(System.Globalization.CultureInfo.InvariantCulture) == value;
             if (snapshot.Hubs.Any(h => h.Counters is null || !Counter(h.Counters.Received) || !Counter(h.Counters.ReceivedBytes) || !Counter(h.Counters.Forwarded) || !Counter(h.Counters.ForwardedBytes) || !Counter(h.Counters.Dropped) || !Counter(h.Counters.RateLimited) || !Counter(h.Counters.MacFlaps))) return null;
+            // Ces deux compteurs sont des sous-ensembles des rejets du switch.
+            if (snapshot.Hubs.Any(h => ulong.Parse(h.Counters.RateLimited, System.Globalization.CultureInfo.InvariantCulture) > ulong.Parse(h.Counters.Dropped, System.Globalization.CultureInfo.InvariantCulture) || ulong.Parse(h.Counters.MacFlaps, System.Globalization.CultureInfo.InvariantCulture) > ulong.Parse(h.Counters.Dropped, System.Globalization.CultureInfo.InvariantCulture))) return null;
             if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
             // Chaque port connecté doit correspondre à une session unique dans le même instantané.
             if (snapshot.Hubs.Sum(h => h.Ports.Count(p => p.State == "connected")) != snapshot.Sessions.Length) return null;

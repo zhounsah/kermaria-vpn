@@ -10,6 +10,29 @@ servers:
 security:
   - labBearer: []
 paths:
+  /api/v1/capabilities:
+    get:
+      summary: Permissions effectives du principal de laboratoire
+      description: Les indicateurs signalent une configuration présente, pas la disponibilité du moteur ni une autorisation supplémentaire.
+      responses:
+        '200':
+          description: Permissions calculées côté serveur pour l'organisation associée au jeton
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, organization, role, permissions, engineReadConfigured, engineControlConfigured]
+                properties:
+                  mode: { const: LAB_ONLY }
+                  organization: { type: string }
+                  role: { enum: [admin, auditor] }
+                  permissions:
+                    type: array
+                    items: { enum: [observe, simulate.hub.create, engine.hub.create, engine.hub.delete, engine.session.disconnect] }
+                  engineReadConfigured: { type: boolean }
+                  engineControlConfigured: { type: boolean }
+        '401': { description: Jeton absent ou invalide }
+        '503': { description: Audit indisponible }
   /api/v1/health:
     get:
       summary: État de l'API et du moteur
