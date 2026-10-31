@@ -105,3 +105,22 @@ test("les droits affichés viennent du serveur et restent fermés sans configura
   globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"unavailable"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : json({...capabilities, organization:"other"});
   await assert.rejects(loadDashboard("token"), /unexpected/);
 });
+
+
+test("refuse les sessions et ports moteur incohérents avant affichage", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const counters = {received:"1",receivedBytes:"60",forwarded:"1",forwardedBytes:"60",dropped:"0",rateLimited:"0",macFlaps:"0"};
+  const snapshot = {version:2, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[{id:"hub-a",ports:[{id:1,state:"connected"}],counters}], sessions:[{hubId:"hub-a",portId:1,state:"connected"}]};
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : json(snapshot);
+  assert.deepEqual((await loadDashboard("token")).engine, snapshot);
+  snapshot.sessions[0].state = "disconnected";
+  await assert.rejects(loadDashboard("token"), /unexpected/);
+  snapshot.sessions[0].state = "connected"; snapshot.sessions[0].hubId = "other";
+  await assert.rejects(loadDashboard("token"), /unexpected/);
+  snapshot.sessions[0].hubId = "hub-a"; snapshot.sessions.push({...snapshot.sessions[0]});
+  await assert.rejects(loadDashboard("token"), /unexpected/);
+  snapshot.sessions.length = 0;
+  await assert.rejects(loadDashboard("token"), /unexpected/);
+  snapshot.hubs[0].ports = null;
+  await assert.rejects(loadDashboard("token"), /unexpected/);
+});

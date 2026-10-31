@@ -22,6 +22,31 @@ export async function loadDashboard(token: string): Promise<{ organization: stri
       if (value.version !== 2 || value.mode !== "LAB_ONLY" || value.engineState !== "available" || value.organization !== hubs.organization || !Array.isArray(value.hubs) || !Array.isArray(value.sessions)) throw new Error("unexpected");
       const validCounter = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,19})$/.test(v) && BigInt(v) <= 18446744073709551615n;
       if (!value.hubs.every(h => h && h.counters && Object.values(h.counters).length === 7 && [h.counters.received, h.counters.receivedBytes, h.counters.forwarded, h.counters.forwardedBytes, h.counters.dropped, h.counters.rateLimited, h.counters.macFlaps].every(validCounter))) throw new Error("unexpected");
+      // Fail closed before rendering: sessions must refer to a unique connected port
+      // in the same snapshot. The server independently validates this contract.
+      const ids = new Set<string>();
+      const connected = new Set<string>();
+      const validId = (id: unknown) => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+      const validPort = (id: unknown) => Number.isInteger(id) && (id as number) > 0 && (id as number) <= 4294967295;
+      if (value.hubs.length > 256 || value.sessions.length > 256) throw new Error("unexpected");
+      for (const hub of value.hubs) {
+        if (!validId(hub.id) || ids.has(hub.id) || !Array.isArray(hub.ports) || hub.ports.length > 256) throw new Error("unexpected");
+        ids.add(hub.id);
+        const ports = new Set<number>();
+        for (const port of hub.ports) {
+          if (!port || !validPort(port.id) || ports.has(port.id) || !["connected", "disconnected", "unknown"].includes(port.state)) throw new Error("unexpected");
+          ports.add(port.id);
+          if (port.state === "connected") connected.add(`${hub.id}/${port.id}`);
+        }
+      }
+      const seen = new Set<string>();
+      for (const session of value.sessions) {
+        if (!session || !validId(session.hubId) || !validPort(session.portId) || session.state !== "connected") throw new Error("unexpected");
+        const key = `${session.hubId}/${session.portId}`;
+        if (!connected.has(key) || seen.has(key)) throw new Error("unexpected");
+        seen.add(key);
+      }
+      if (connected.size !== seen.size) throw new Error("unexpected");
       engine = value;
     } else if (response.status !== 503) throw new Error("unavailable");
   }
