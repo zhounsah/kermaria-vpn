@@ -1,0 +1,10 @@
+    Checking kvp-switch v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-switch)
+    Checking kvp-transport-quic v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-transport-quic)
+    Checking kvp-router v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-router)
+    Checking kvp-policy v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-policy)
+    Checking kvp-protocol v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-protocol)
+    Checking kvp-lab v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-lab)
+    Checking kvp-tap-linux v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-tap-linux)
+    Checking kvp-core v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-core)
+    Checking kvp-server v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.09s

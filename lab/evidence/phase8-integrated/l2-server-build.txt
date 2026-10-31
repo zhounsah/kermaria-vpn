@@ -1,0 +1,2 @@
+   Compiling kvp-server v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.66s

@@ -1,0 +1,27 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling kvp-ha-lab v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-ha-lab)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.90s
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_ha_lab-daba0e086bf7a8eb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/scenarios.rs (/root/kvp-native-target/debug/deps/scenarios-3fccc9b775f2b3a1)
+
+running 6 tests
+test failure_fence_failover_address_and_old_restart ... ok
+test all_partition_and_fence_combinations_remain_exclusive ... ok
+test ownership_returns_only_after_new_fence_and_new_election ... ok
+test partition_frozen_owner_requires_external_effect ... ok
+test quorum_loss_stops_responsive_owner_and_minorities_cannot_acquire ... ok
+test witness_loss_and_total_quorum_loss ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_ha_lab
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,13 @@
+OK: invalid IPC response and availability text
+{"timestamp":"2026-10-31T20:39:48.4322137+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+{"timestamp":"2026-10-31T20:39:48.4400191+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-10-31T20:39:48.4418578+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-10-31T20:39:48.4463522+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-10-31T20:39:48.6273302+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-10-31T20:39:48.7910254+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent
+OK: profile persistence, validation, corruption and removal
+{"timestamp":"2026-10-31T20:39:51.8173352+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+OK: untrusted service identity rejected
+OK: serialized SCM state transitions and initial failure propagation (no SCM installation)
+OK: oversized request recovery and occupied service pipe fails closed

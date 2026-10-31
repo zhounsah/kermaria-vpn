@@ -1,0 +1,2 @@
+LAB_ONLY preuves : /tmp/kvp-proof-2bsb05t4
+{"result": "réussi", "cleanup_complete": true}

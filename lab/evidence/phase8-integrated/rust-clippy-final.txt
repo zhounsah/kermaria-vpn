@@ -1,0 +1,2 @@
+    Checking kvp-ha-lab v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-ha-lab)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.53s

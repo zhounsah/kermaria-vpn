@@ -1,6 +1,6 @@
 # ADR-010 — HA et propriété exclusive d'un bridge physique
 
-**Statut : proposition, non implémentée ni validée.** Un hub L2 et un routeur L3 sont distincts. Aucun bridge physique n'est activé au démarrage.
+**Statut : proposition produit ; prototype de fencing simulé testé en LAB_ONLY, aucune HA réelle validée.** Un hub L2 et un routeur L3 sont distincts. Aucun bridge physique n'est activé au démarrage.
 
 ## Décision proposée
 
@@ -19,4 +19,12 @@ Une liste d'endpoints versionnée, signée et bornée doit inclure identité du 
 ## Validation préalable
 
 Tests isolés : arrêt brutal actif, partition asymétrique, témoin perdu, panne du fencing, rétablissement d'un ancien nœud, horloge décalée, stockage restauré, changement IP et absence de double bridge observée à l'extérieur des nœuds. Contrôler également l'indépendance réelle du témoin et du fencing. Tant que ces essais et le protocole de contrôle ne sont pas validés, aucune HA physique n'est autorisée.
+
+## Prototype de phase 8
+
+La crate `kvp-ha-lab` modélise deux nœuds, un témoin à disponibilité indépendante et un point d’accès qui n’accepte qu’un propriétaire et une époque. L’oracle central vérifie le quorum de deux voix, refuse l’acquisition sans quorum et exige une observation de l’effet du fencing avant de transférer la propriété. Six scénarios déterministes couvrent arrêt, gel, partition, témoin indisponible, fencing inefficace, retour de l’ancien propriétaire et changement d’adresse de documentation `192.0.2.10` vers `.11`.
+
+Un [banc multiprocessus](../lab/evidence/phase8-ha-multiprocess/README.md) lance deux nœuds, le témoin et le point d’accès simulé dans quatre processus séparés. Après arrêt du premier nœud et partition orchestrée, le point d’accès refuse l’ancienne époque avant de permettre la bascule ; il la refuse encore après redémarrage de l’ancien nœud. Sept tests de la crate, dont ce parcours, passent dans le workspace. Les messages du banc et les événements du modèle ne contiennent pas de secret.
+
+La décision reste centralisée par le banc et en mémoire : aucun consensus distribué, identité mutuelle de cluster, stockage durable de terme, bail, NIC, bridge, trafic Ethernet ou mécanisme indépendant de fencing matériel n’est implémenté. Les quatre processus ne prouvent donc ni tolérance réelle aux partitions, ni basculement VPN, ni continuité de sessions. Avant toute activation physique, choisir et qualifier un consensus éprouvé et un fencing vérifié sur l’infrastructure cible ; une simple simulation ne satisfait pas cette exigence.
 

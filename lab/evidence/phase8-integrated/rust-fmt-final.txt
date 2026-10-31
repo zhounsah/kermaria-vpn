@@ -1,0 +1,4 @@
+Commande : cargo fmt --all -- --check
+Environnement : WSL2, sources Rust du commit 5484f47
+Code de sortie observé : 0
+Sortie standard et erreur : vides

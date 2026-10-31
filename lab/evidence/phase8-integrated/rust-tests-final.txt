@@ -1,0 +1,290 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.87s
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_core-50b1b35e893270a2)
+
+running 2 tests
+test tests::default_policy_denies_every_request ... ok
+test tests::organization_and_hub_boundaries_are_checked ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_ha_lab-daba0e086bf7a8eb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/ha-lab-worker.rs (/root/kvp-native-target/debug/deps/ha_lab_worker-368d2998be6bd086)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/multiprocess.rs (/root/kvp-native-target/debug/deps/multiprocess-6720b9a3bc57067c)
+
+running 1 test
+test independent_processes_fence_stale_epoch_after_failure_partition_and_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/scenarios.rs (/root/kvp-native-target/debug/deps/scenarios-ce506e381f288fe6)
+
+running 6 tests
+test failure_fence_failover_address_and_old_restart ... ok
+test all_partition_and_fence_combinations_remain_exclusive ... ok
+test partition_frozen_owner_requires_external_effect ... ok
+test ownership_returns_only_after_new_fence_and_new_election ... ok
+test quorum_loss_stops_responsive_owner_and_minorities_cannot_acquire ... ok
+test witness_loss_and_total_quorum_loss ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (/root/kvp-native-target/debug/deps/kermaria_lab-7d89fd75788e7511)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_policy-15ff0e00888c91e7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_protocol-5ba4352861b01740)
+
+running 4 tests
+test tests::reject_unknown_and_invalid_values ... ok
+test tests::round_trip_v1_and_reject_future_version ... ok
+test v2::tests::missing_or_invalid_org_is_rejected ... ok
+test v2::tests::v2_roundtrip_and_validate_organization ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_router-1755a2b52a8d25c3)
+
+running 3 tests
+test neighbors::tests::scope_capacity_expiry_and_clock_fail_closed ... ok
+test tests::checksum_detects_corruption_without_mutating_input ... ok
+test tests::prefixes_are_canonical_and_handle_boundary_lengths ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/routing.rs (/root/kvp-native-target/debug/deps/routing-18bea759c8cd2830)
+
+running 7 tests
+test longest_prefix_and_gateway_are_explicit ... ok
+test organization_hub_and_missing_route_fail_closed ... ok
+test configuration_and_event_limits_are_enforced ... ok
+test return_route_and_reverse_acl_are_required ... ok
+test routed_frame_stays_in_authenticated_organization_fabric ... ok
+test two_hubs_route_ipv4_only_with_explicit_acl ... ok
+test validates_checksum_ttl_fragments_lengths_and_mtu ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_server-cf329521eeb485f1)
+
+running 7 tests
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test control::tests::changed_valid_record_is_rejected ... ok
+test control::tests::delete_is_durable_and_keys_are_action_bound ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test control::tests::durable_replay_scoping_lock_and_corruption ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-probe-lab.rs (/root/kvp-native-target/debug/deps/kvp_probe_lab-6c28645a7136c640)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-server-lab.rs (/root/kvp-native-target/debug/deps/kvp_server_lab-db10fda5e3b3c88c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/service_process.rs (/root/kvp-native-target/debug/deps/service_process-1ea9848e1f2bd5ad)
+
+running 13 tests
+test journal_authentication_rejects_tampering_wrong_key_and_middle_deletion ... ok
+test policy_store_rejects_replay_conflicts_corruption_and_cross_organization ... ok
+test signature_is_required_and_invalid_topologies_fail_closed ... ok
+test routed_two_hubs_solicited_arp_and_ttl_error_in_real_service ... ok
+test signer_rotation_preserves_revision_floor_and_revokes_retired_key ... ok
+test disconnect_is_generation_bound_durable_and_closes_real_quic ... ok
+test real_server_status_tracks_real_session_without_cross_organization_access ... ok
+test invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected ... ok
+test live_revocation_and_persistent_rollback_guard ... ok
+test control_hub_collision_does_not_commit_policy_revision ... ok
+test signed_acl_validation_preserves_revision_for_corrected_document ... ok
+test expiration_closes_a_live_session ... ok
+test two_clients_exchange_and_reconnect_with_signed_server_bindings ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.22s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_switch-5da6cf289ca530d8)
+
+running 8 tests
+test guard_tests::guards_reject_rogue_servers_router_ads_and_fragment_bypasses ... ok
+test tests::acl_default_deny_learning_and_unicast ... ok
+test tests::forgetting_a_port_preserves_other_entries_ports_and_acl ... ok
+test tests::arp_icmp_broadcast_multicast_and_isolation ... ok
+test tests::limits_aging_flap_and_clock ... ok
+test tests::vlan_access_trunk_prevents_tag_injection_and_rewrites ... ok
+test tests::rate_guard_and_source_allowlist ... ok
+test tests::parser_bounds_tags_and_fuzz_inputs ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/fabric_isolation.rs (/root/kvp-native-target/debug/deps/fabric_isolation-cee0cec181a49e4e)
+
+running 3 tests
+test ids_are_bounded_and_registry_has_capacity ... ok
+test remove_empty_hub_checks_organization_and_attached_ports ... ok
+test separate_organizations_can_reuse_names_ports_and_macs_without_leaks ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hub_integration.rs (/root/kvp-native-target/debug/deps/hub_integration-81eea91342464407)
+
+running 1 test
+test two_independent_hubs_have_separate_learning_and_acl ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/quic_switch.rs (/root/kvp-native-target/debug/deps/quic_switch-f1d8cbcd22ed4686)
+
+running 1 test
+test authenticated_ethernet_reaches_only_authorized_simulated_port ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_tap_linux-265e83a42dc67096)
+
+running 2 tests
+test tests::noms_reserves_au_laboratoire ... ok
+test tests::trame_arp_completee_sans_changer_son_contenu ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (/root/kvp-native-target/debug/deps/kvp_tap_linux-4089be5a14f63a9e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-transport-tap-lab.rs (/root/kvp-native-target/debug/deps/kvp_transport_tap_lab-1a34089ed8412ae3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/root/kvp-native-target/debug/deps/kvp_transport_quic-8a70c0edb68aa936)
+
+running 5 tests
+test datagram::tests::reversed_duplicate_missing_and_expiry ... ok
+test lab_path_mtu_tests::validates_declared_path_and_ipv6_overhead ... ok
+test datagram::tests::changing_datagram_ceiling_preserves_offsets_and_reassembles ... ok
+test lab_address_tests::only_explicit_benchmark_network_can_use_isolated_mode ... ok
+test datagram::tests::rejects_quota_collision_and_bad_headers ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-quic-lab.rs (/root/kvp-native-target/debug/deps/kvp_quic_lab-9bfe6f23300a84f9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/datagram_negative.rs (/root/kvp-native-target/debug/deps/datagram_negative-ca73f377ffed6b2d)
+
+running 2 tests
+test malformed_offsets_and_inconsistent_sizes_do_not_complete_or_corrupt_a_frame ... ok
+test missing_fragment_expires_independently_and_frees_saturated_slots ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/loopback.rs (/root/kvp-native-target/debug/deps/loopback-bb2c5edaaa5c7101)
+
+running 12 tests
+test benchmark_loopback_stop_and_wait ... ignored
+test non_loopback_is_rejected_before_binding ... ok
+test hub_must_be_authorized_by_server ... ok
+test incompatible_version_is_rejected ... ok
+test wrong_server_name_is_rejected ... ok
+test wrong_server_ca_is_rejected ... ok
+test same_certificate_and_hub_do_not_authorize_another_organization ... ok
+test unknown_client_ca_is_rejected ... ok
+échange LAB_ONLY réussi
+test authenticated_bidirectional_frames ... ok
+test datagram_mode_rejects_stream_peer_without_fallback ... ok
+test experimental_datagram_bidirectional_fragmented ... ok
+test separate_processes_exchange_frames_on_loopback ... ok
+
+test result: ok. 11 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/saturation.rs (/root/kvp-native-target/debug/deps/saturation-62ae65cd7d113433)
+
+running 2 tests
+test benchmark_burst ... ignored
+test explicit_reconnection_after_forced_close ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests kvp_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_ha_lab
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_policy
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_protocol
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_router
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_switch
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_tap_linux
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_transport_quic
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

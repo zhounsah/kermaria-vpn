@@ -1,0 +1,7 @@
+PING 192.0.2.2 (192.0.2.2) from 192.0.2.1 kvplaba: 56(84) bytes of data.
+64 bytes from 192.0.2.2: icmp_seq=1 ttl=64 time=4.35 ms
+64 bytes from 192.0.2.2: icmp_seq=2 ttl=64 time=2.08 ms
+
+--- 192.0.2.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1002ms
+rtt min/avg/max/mdev = 2.084/3.214/4.345/1.130 ms

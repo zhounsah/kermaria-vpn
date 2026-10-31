@@ -1,0 +1,4 @@
+Commande en lecture seule : service-lab.ps1 -Action Status -ExpectedVmUuid 00000000-0000-0000-0000-000000000001 -Scope LAB_ONLY -WhatIf
+Hôte : RDC-07
+Résultat attendu et observé : « RDC-07 interdit : VM de laboratoire autorisée obligatoire. »
+Aucun service créé, démarré, arrêté ou supprimé.

@@ -1,0 +1,12 @@
+{"timestamp":"2026-10-31T20:36:32.2848519+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+{"timestamp":"2026-10-31T20:36:32.295686+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-10-31T20:36:32.2974909+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-10-31T20:36:32.3014361+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-10-31T20:36:32.5447563+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-10-31T20:36:32.7052994+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent
+OK: profile persistence, validation, corruption and removal
+OK: untrusted service identity rejected
+{"timestamp":"2026-10-31T20:36:35.7298614+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+OK: serialized SCM state transitions and initial failure propagation (no SCM installation)
+OK: oversized request recovery and occupied service pipe fails closed

@@ -1,0 +1,23 @@
+# Validation intégrée de la phase 8 — LAB_ONLY
+
+Campagne du 31 octobre 2026 sur Windows local RDC-07 et WSL2, après intégration des chantiers service, politique et HA. Le code Rust final testé correspond au commit `5484f47` ; les commits ultérieurs de documentation ne changent pas les binaires. Aucun pilote, service SCM, adaptateur, route, DNS, bridge physique, VLAN ou équipement HOME.BZH n’a été modifié.
+
+Les versions d’outils et empreintes des binaires Linux figurent dans [environment.txt](environment.txt).
+
+| Vérification | Résultat et preuve |
+|---|---|
+| `cargo fmt --all -- --check` | Réussi sous WSL ; [contrôle final](rust-fmt-final.txt). |
+| `cargo clippy --workspace --all-targets --offline --locked -- -D warnings` | Réussi avec Rust 1.93.1 et cache Cargo local ; [sortie finale](rust-clippy-final.txt). |
+| `cargo test --workspace --offline --locked` | **77 tests réussis, 2 bancs de mesure ignorés, 0 échec** ; [sortie finale](rust-tests-final.txt). Ils incluent politiques signées, moteur L2/L3, transport Streams et sept scénarios HA, dont un parcours multiprocessus. |
+| Pilote C expérimental | [Douze bancs](c-models.txt) réussis avec GCC, ASan/UBSan et faux NDIS depuis une archive Git LF du commit `17f28d0` sous WSL. Le code pilote est inchangé en phase 8 ; cette preuve n’est pas une compilation WDK. |
+| Client et agent Windows | [Build agent Release](agent-build-restored.txt), [build WPF Release](client-build-final.txt), [tests .NET](client-tests-final.txt) et [deux cycles de processus IPC](service-process-lab-final.txt) réussis. Le [garde-fou du script d’installation](service-guard.txt) refuse RDC-07. Aucun test d’installation ni de cycle SCM n’a été exécuté. |
+| API .NET et Web | [Tests HTTP API](admin-api-tests.txt), [7 tests Web](web-tests.txt) et [build TypeScript/Vite](web-build.txt) réussis. Les [clics navigateur](../phase8-admin-web/README.md) et leur [trace](../phase8-admin-web-trace/README.md) sont des campagnes distinctes sur moteur réel LAB_ONLY. |
+| L2 et L3 OS | `kvp-server-lab` et `kvp-tap-linux` recompilés en Linux `static-pie` ([serveur](l2-server-build.txt), [TAP](l2-tap-build.txt)). [L2](l2-netns/summary.json) : ARP, QUIC, ping **2/2 dans les deux sens**, refus inter-organisation. [L3](l3-netns/summary.json) : passerelles et MAC routeur distinctes, ping **2/2 dans les deux sens avec TTL 63**, captures TAP/QUIC et refus inter-organisation. Les deux campagnes indiquent `cleanup_complete=true`. |
+
+Les essais réseau utilisent trois namespaces sous un seul noyau WSL, sans NIC physique ni route par défaut vers l’hôte ; ils ne remplacent pas les preuves antérieures à deux VM et ne qualifient pas Windows. Les politiques et certificats éphémères ont été créés sous `/tmp` puis supprimés après copie des seules captures et journaux. L’ISO Alpine vérifiée n’était pas disponible pour une nouvelle campagne QEMU. Le serveur principal conserve QUIC Streams ; DATAGRAM n’a pas été modifié ni activé.
+
+Le banc HA multiprocessus lance deux nœuds, un témoin et un point d’accès simulés dans quatre processus, mais l’orchestrateur pilote les votes et la partition ; voir [sa transcription](../phase8-ha-multiprocess/README.md). Il ne prouve aucun consensus distribué ni fencing sur une infrastructure cible. La [migration d’un hub vers une politique signée](../../../docs/CONTRAT_MIGRATION_HUB_SIGNE.md) est un contrat non implémenté. Le nouveau validateur refuse des ACL dupliquées ou inter-VLAN autrefois acceptées ; les documents concernés devront être corrigés et signés dans une nouvelle révision.
+
+Pour le navigateur, le contrôle intégré Work était désactivé ; Chrome headless et Playwright provenant du cache npm ont été utilisés temporairement hors dépôt. Les clics administrateur/auditeur ont produit 201/403 et les états moteur attendus. Un `net::ERR_ABORTED` après la réponse auditeur 403 a été isolé au chemin via Vite, sans mécanisme interne établi ; il reste documenté dans la trace. La revue automatique a refusé le nettoyage récursif du répertoire d’outils Playwright temporaire et la suppression de journaux de test redondants, avec le seul motif « blocked by policy » ; ces fichiers temporaires restent hors dépôt ou dans ce dossier de preuve.
+
+L’inventaire indicatif des licences a été régénéré hors ligne après ajout de la crate HA : 111 paquets Cargo externes, sans nouvelle dépendance externe résolue ; le fichier [DEPENDANCES_LICENCES.md](../../../docs/DEPENDANCES_LICENCES.md) reste sémantiquement identique. Les notices, dépendances du runtime .NET, SBOM et obligations de distribution exigent toujours une revue humaine et juridique avant commercialisation.

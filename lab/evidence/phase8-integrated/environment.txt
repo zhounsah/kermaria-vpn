@@ -1,0 +1,13 @@
+Mode : LAB_ONLY
+Date : 31 octobre 2026
+Commit de code intégré pour les tests Rust finaux : 5484f47
+Hôte Windows : RDC-07 ; aucune installation SCM ou WDK
+WSL2 : noyau 6.18.33.2-microsoft-standard-WSL2
+Rust/Cargo WSL : 1.93.1
+GCC WSL : Ubuntu 15.2.0-16ubuntu1
+.NET SDK Windows : 10.0.403
+Node.js Windows : v24.19.0
+npm Windows : 11.17.0
+Serveur L2/L3 Linux static-pie SHA-256 : c7476a1a770a0fb7db156968a2eba7c4888f3be92656ee0542f53b62f0eaa48c
+Client TAP Linux static-pie SHA-256 : a7d84e5bfbd91fdeda9853caae594efe92e4fced123b0d1cdac123adba593fe8
+Navigateur de validation Web : Chrome headless local via Playwright 1.64.1 installé temporairement hors dépôt

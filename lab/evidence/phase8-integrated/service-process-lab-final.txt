@@ -1,0 +1,1 @@
+OK : deux démarrages, lectures interprocessus et arrêts propres LAB_ONLY
