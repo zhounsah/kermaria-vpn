@@ -33,6 +33,8 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="kvp_ndis.h" />
+    <ClInclude Include="kvp_ipc_contract_lab.h" />
+    <ClCompile Include="kvp_ipc_contract_lab.c" />
     <ClCompile Include="ndis_skeleton.c" />
     <ClCompile Include="ndis_queue_lab.c" />
     <ClCompile Include="ndis_oid_lab.c" />
