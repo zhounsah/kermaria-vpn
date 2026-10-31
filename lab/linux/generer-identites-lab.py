@@ -2,6 +2,7 @@
 """LAB_ONLY : certificats et politique éphémères, exclusivement sous /tmp."""
 
 import json
+import secrets
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -135,6 +136,7 @@ def main() -> None:
         ],
     }
     document = json.dumps(policy, separators=(",", ":")).encode("utf-8")
+    write(directory, "journal-key.bin", secrets.token_bytes(32))
     signing_key = ed25519.Ed25519PrivateKey.generate()
     write(directory, "policy.json", document)
     write(directory, "policy.sig", signing_key.sign(document))

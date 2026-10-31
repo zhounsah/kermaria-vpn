@@ -129,8 +129,14 @@ impl PolicySource {
         public_key: Vec<u8>,
         organization: String,
         state_path: PathBuf,
+        journal_secret: &[u8],
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
-        let mut store = kvp_policy::RevisionStore::open(&state_path, &organization, &public_key)?;
+        let mut store = kvp_policy::RevisionStore::open(
+            &state_path,
+            &organization,
+            &public_key,
+            journal_secret,
+        )?;
         let bytes = std::fs::read(&document).map_err(|_| kvp_policy::Error::Store)?;
         let sig = std::fs::read(&signature).map_err(|_| kvp_policy::Error::Store)?;
         let now = unix_now().ok_or(kvp_policy::Error::Time)?;

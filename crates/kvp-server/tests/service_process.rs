@@ -189,6 +189,7 @@ impl Fixture {
                 },
             ],
         };
+        write(dir.path(), "journal-key", &[7u8; 32]);
         let json = serde_json::to_vec(&policy).unwrap();
         let sig = signing.sign(&json);
         let paths = vec![
@@ -227,6 +228,10 @@ impl Fixture {
             &[
                 ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
                 ("KVPN_LAB_POLICY_STATE", &state),
+                (
+                    "KVPN_LAB_POLICY_JOURNAL_KEY",
+                    &self._dir.path().join("journal-key").to_string_lossy(),
+                ),
             ],
         )
     }
@@ -245,6 +250,10 @@ impl Fixture {
             &[
                 ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
                 ("KVPN_LAB_POLICY_STATE", &state),
+                (
+                    "KVPN_LAB_POLICY_JOURNAL_KEY",
+                    &self._dir.path().join("journal-key").to_string_lossy(),
+                ),
                 (
                     "KVPN_LAB_ENGINE_TOKEN",
                     "status-token-for-lab-only-1234567890",
@@ -282,7 +291,8 @@ fn signature_is_required_and_invalid_topologies_fail_closed() {
     let verify = |document: &[u8], signature: &[u8], key: &[u8]| {
         let tmp = tempfile::tempdir().unwrap();
         let mut store =
-            kvp_policy::RevisionStore::open(&tmp.path().join("state"), "org-a", key).unwrap();
+            kvp_policy::RevisionStore::open(&tmp.path().join("state"), "org-a", key, &[7; 32])
+                .unwrap();
         VerifiedPolicy::verify_and_commit(
             document,
             signature,
@@ -537,8 +547,8 @@ fn policy_store_rejects_replay_conflicts_corruption_and_cross_organization() {
     let f = Fixture::new();
     let key = f.signing.public_key().as_ref();
     let path = f._dir.path().join("guard-test");
-    let mut store = RevisionStore::open(&path, "org-a", key).unwrap();
-    assert!(RevisionStore::open(&path, "org-a", key).is_err());
+    let mut store = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
+    assert!(RevisionStore::open(&path, "org-a", key, &[7; 32]).is_err());
     let check = |p: &Policy, store: &mut RevisionStore, org: &str, now: u64| {
         let bytes = serde_json::to_vec(p).unwrap();
         VerifiedPolicy::verify_and_commit(
@@ -586,9 +596,115 @@ fn policy_store_rejects_replay_conflicts_corruption_and_cross_organization() {
         Err(Error::Time)
     ));
     drop(store);
-    let mut reopened = RevisionStore::open(&path, "org-a", key).unwrap();
+    let mut reopened = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
     assert!(check(&p, &mut reopened, "org-a", now).is_ok());
     drop(reopened);
     std::fs::write(&path, b"partial").unwrap();
-    assert!(RevisionStore::open(&path, "org-a", key).is_err());
+    assert!(RevisionStore::open(&path, "org-a", key, &[7; 32]).is_err());
+}
+
+#[test]
+fn journal_authentication_rejects_tampering_wrong_key_and_middle_deletion() {
+    use kvp_policy::RevisionStore;
+    let f = Fixture::new();
+    let key = f.signing.public_key().as_ref();
+    let path = f._dir.path().join("integrity-test");
+    let mut store = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
+    let mut p = f.policy.clone();
+    let now = p.issued_at + 1;
+    for revision in 1..=3 {
+        p.revision = revision;
+        let bytes = serde_json::to_vec(&p).unwrap();
+        VerifiedPolicy::verify_and_commit(
+            &bytes,
+            f.signing.sign(&bytes).as_ref(),
+            key,
+            "org-a",
+            now,
+            &mut store,
+        )
+        .unwrap();
+    }
+    drop(store);
+    let original = std::fs::read_to_string(&path).unwrap();
+    assert!(RevisionStore::open(&path, "org-a", key, &[8; 32]).is_err());
+    let mut edited = original.clone().into_bytes();
+    let offset = edited.iter().position(|b| *b == b'1').unwrap();
+    edited[offset] = b'2';
+    std::fs::write(&path, edited).unwrap();
+    assert!(RevisionStore::open(&path, "org-a", key, &[7; 32]).is_err());
+    let lines: Vec<_> = original.lines().collect();
+    std::fs::write(&path, format!("{}\n{}\n", lines[0], lines[2])).unwrap();
+    assert!(RevisionStore::open(&path, "org-a", key, &[7; 32]).is_err());
+}
+
+#[test]
+fn signer_rotation_preserves_revision_floor_and_revokes_retired_key() {
+    use kvp_policy::{Error, RevisionStore};
+    let f = Fixture::new();
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let next_key = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+    let old = f.signing.public_key().as_ref();
+    let new = next_key.public_key().as_ref();
+    let both = [old, new].concat();
+    let path = f._dir.path().join("rotation");
+    let mut store = RevisionStore::open(&path, "org-a", &both, &[7; 32]).unwrap();
+    let mut p = f.policy.clone();
+    let now = p.issued_at + 1;
+    let doc = serde_json::to_vec(&p).unwrap();
+    VerifiedPolicy::verify_and_commit(
+        &doc,
+        f.signing.sign(&doc).as_ref(),
+        &both,
+        "org-a",
+        now,
+        &mut store,
+    )
+    .unwrap();
+    p.revision = 2;
+    let doc2 = serde_json::to_vec(&p).unwrap();
+    VerifiedPolicy::verify_and_commit(
+        &doc2,
+        next_key.sign(&doc2).as_ref(),
+        &both,
+        "org-a",
+        now,
+        &mut store,
+    )
+    .unwrap();
+    drop(store);
+    let mut store = RevisionStore::open(&path, "org-a", new, &[7; 32]).unwrap();
+    assert!(VerifiedPolicy::verify_and_commit(
+        &doc2,
+        next_key.sign(&doc2).as_ref(),
+        new,
+        "org-a",
+        now,
+        &mut store
+    )
+    .is_ok());
+    p.revision = 3;
+    let doc3 = serde_json::to_vec(&p).unwrap();
+    assert!(matches!(
+        VerifiedPolicy::verify_and_commit(
+            &doc3,
+            f.signing.sign(&doc3).as_ref(),
+            new,
+            "org-a",
+            now,
+            &mut store
+        ),
+        Err(Error::Signature)
+    ));
+    assert!(matches!(
+        VerifiedPolicy::verify_and_commit(
+            &doc,
+            f.signing.sign(&doc).as_ref(),
+            &both,
+            "org-a",
+            now,
+            &mut store
+        ),
+        Err(Error::Replay)
+    ));
 }

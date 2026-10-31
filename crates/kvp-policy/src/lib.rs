@@ -1,6 +1,6 @@
 //! LAB_ONLY : politique signée et journal anti-rejeu local.
 use ring::{
-    digest,
+    digest, hmac,
     signature::{UnparsedPublicKey, ED25519},
 };
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,20 @@ pub fn fingerprint(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
+fn is_hex_digest(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+fn decode_hex(s: &str) -> Option<Vec<u8>> {
+    if !is_hex_digest(s) {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
+}
 fn valid_id(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
@@ -86,12 +100,24 @@ pub struct RevisionStore {
     scope: String,
     revision: u64,
     hash: String,
+    journal_key: hmac::Key,
+    last_tag: String,
 }
 impl RevisionStore {
     #[cfg(unix)]
-    pub fn open(path: &Path, organization: &str, key: &[u8]) -> Result<Self, Error> {
+    pub fn open(
+        path: &Path,
+        organization: &str,
+        key: &[u8],
+        journal_secret: &[u8],
+    ) -> Result<Self, Error> {
         use std::os::fd::AsRawFd;
-        if !valid_id(organization) || key.len() != 32 {
+        if !valid_id(organization)
+            || key.is_empty()
+            || key.len() > 256
+            || key.len() % 32 != 0
+            || journal_secret.len() != 32
+        {
             return Err(Error::Store);
         }
         let mut file = OpenOptions::new()
@@ -112,7 +138,7 @@ impl RevisionStore {
         File::open(parent)
             .and_then(|dir| dir.sync_all())
             .map_err(|_| Error::Store)?;
-        let scope = format!("{}:{}", organization, fingerprint(key));
+        let scope = organization.to_owned();
         if file.metadata().map_err(|_| Error::Store)?.len() > 16 * 1024 * 1024 {
             return Err(Error::Store);
         }
@@ -123,21 +149,28 @@ impl RevisionStore {
         }
         let mut revision = 0;
         let mut hash = String::new();
+        let journal_key = hmac::Key::new(hmac::HMAC_SHA256, journal_secret);
+        let mut last_tag = "0".repeat(64);
         for line in data.lines() {
-            let (s, rest) = line.split_once(' ').ok_or(Error::Store)?;
-            let (r, h) = rest.split_once(' ').ok_or(Error::Store)?;
-            let n: u64 = r.parse().map_err(|_| Error::Store)?;
-            if s != scope
-                || n <= revision
-                || h.len() != 64
-                || !h
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            let (message, tag) = line.rsplit_once(' ').ok_or(Error::Store)?;
+            let fields: Vec<_> = message.split(' ').collect();
+            if fields.len() != 6 || fields[0] != "v2" || fields[1] != scope || fields[5] != last_tag
             {
                 return Err(Error::Store);
             }
+            let n: u64 = fields[2].parse().map_err(|_| Error::Store)?;
+            if n <= revision
+                || !is_hex_digest(fields[3])
+                || !is_hex_digest(fields[4])
+                || !is_hex_digest(tag)
+            {
+                return Err(Error::Store);
+            }
+            let tag_bytes = decode_hex(tag).ok_or(Error::Store)?;
+            hmac::verify(&journal_key, message.as_bytes(), &tag_bytes).map_err(|_| Error::Store)?;
             revision = n;
-            hash = h.to_owned();
+            hash = fields[3].to_owned();
+            last_tag = tag.to_owned();
         }
         file.seek(SeekFrom::End(0)).map_err(|_| Error::Store)?;
         Ok(Self {
@@ -145,13 +178,20 @@ impl RevisionStore {
             scope,
             revision,
             hash,
+            journal_key,
+            last_tag,
         })
     }
     #[cfg(not(unix))]
-    pub fn open(_path: &Path, _organization: &str, _key: &[u8]) -> Result<Self, Error> {
+    pub fn open(
+        _path: &Path,
+        _organization: &str,
+        _key: &[u8],
+        _journal_secret: &[u8],
+    ) -> Result<Self, Error> {
         Err(Error::Store)
     }
-    fn commit(&mut self, revision: u64, bytes: &[u8]) -> Result<(), Error> {
+    fn commit(&mut self, revision: u64, bytes: &[u8], signer: &[u8]) -> Result<(), Error> {
         let hash = fingerprint(bytes);
         if revision == self.revision && hash == self.hash {
             return Ok(());
@@ -159,7 +199,20 @@ impl RevisionStore {
         if revision <= self.revision {
             return Err(Error::Replay);
         }
-        let entry = format!("{} {} {}\n", self.scope, revision, hash);
+        let message = format!(
+            "v2 {} {} {} {} {}",
+            self.scope,
+            revision,
+            hash,
+            fingerprint(signer),
+            self.last_tag
+        );
+        let tag: String = hmac::sign(&self.journal_key, message.as_bytes())
+            .as_ref()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let entry = format!("{message} {tag}\n");
         if self.file.metadata().map_err(|_| Error::Store)?.len() + entry.len() as u64
             > 16 * 1024 * 1024
         {
@@ -171,6 +224,7 @@ impl RevisionStore {
         self.file.sync_all().map_err(|_| Error::Store)?;
         self.revision = revision;
         self.hash = hash;
+        self.last_tag = tag;
         Ok(())
     }
 }
@@ -189,9 +243,17 @@ impl VerifiedPolicy {
         if document.len() > 1_048_576 {
             return Err(Error::Invalid);
         }
-        UnparsedPublicKey::new(&ED25519, key)
-            .verify(document, signature)
-            .map_err(|_| Error::Signature)?;
+        if key.is_empty() || key.len() > 256 || key.len() % 32 != 0 {
+            return Err(Error::Signature);
+        }
+        let signer = key
+            .chunks_exact(32)
+            .find(|candidate| {
+                UnparsedPublicKey::new(&ED25519, candidate)
+                    .verify(document, signature)
+                    .is_ok()
+            })
+            .ok_or(Error::Signature)?;
         let p: Policy = serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
         if p.version != 2
             || !p.lab_only
@@ -251,7 +313,7 @@ impl VerifiedPolicy {
                 return Err(Error::Invalid);
             }
         }
-        store.commit(p.revision, document)?;
+        store.commit(p.revision, document, signer)?;
         Ok(Self(p))
     }
     pub fn authorize(

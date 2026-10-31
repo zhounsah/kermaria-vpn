@@ -21,12 +21,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let organization = std::env::var("KVPN_LAB_POLICY_ORGANIZATION")?;
     let state_path = std::env::var("KVPN_LAB_POLICY_STATE")?;
+    let journal_key = std::fs::read(std::env::var("KVPN_LAB_POLICY_JOURNAL_KEY")?)?;
     let (source, policy) = PolicySource::open(
         args[5].clone().into(),
         args[6].clone().into(),
         std::fs::read(&args[7])?,
         organization,
         state_path.into(),
+        &journal_key,
     )?;
     let allowed_peers = std::env::var("KVPN_LAB_ALLOWED_PEERS")
         .ok()
