@@ -1,5 +1,5 @@
 //! Service autonome LAB_ONLY. Toutes les entrées proviennent de fichiers explicites.
-use kvp_server::{Server, StatusConfig, VerifiedPolicy};
+use kvp_server::{PolicySource, Server, StatusConfig};
 use kvp_transport_quic::{server_endpoint, server_endpoint_isolated_lab};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 
@@ -19,10 +19,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.len() != 8 {
         return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519".into());
     }
-    let policy = VerifiedPolicy::verify(
-        &std::fs::read(&args[5])?,
-        &std::fs::read(&args[6])?,
-        &std::fs::read(&args[7])?,
+    let organization = std::env::var("KVPN_LAB_POLICY_ORGANIZATION")?;
+    let state_path = std::env::var("KVPN_LAB_POLICY_STATE")?;
+    let (source, policy) = PolicySource::open(
+        args[5].clone().into(),
+        args[6].clone().into(),
+        std::fs::read(&args[7])?,
+        organization,
+        state_path.into(),
     )?;
     let allowed_peers = std::env::var("KVPN_LAB_ALLOWED_PEERS")
         .ok()
@@ -43,11 +47,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         server_endpoint(address_arg, chain, key, ca)?
     };
     let address = endpoint.local_addr()?;
-    let server = if let Some(peers) = allowed_peers {
+    let mut server = if let Some(peers) = allowed_peers {
         Server::new_isolated_lab(endpoint, policy, peers)?
     } else {
         Server::new(endpoint, policy)?
     };
+    server.set_policy_source(source);
     let status = match (
         std::env::var("KVPN_LAB_ENGINE_TOKEN").ok(),
         std::env::var("KVPN_LAB_ENGINE_ORGANIZATION").ok(),

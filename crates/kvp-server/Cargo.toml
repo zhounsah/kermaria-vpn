@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 kvp-switch = { path = "../kvp-switch" }
+kvp-policy = { path = "../kvp-policy" }
 kvp-transport-quic = { path = "../kvp-transport-quic" }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 ring = "0.17"

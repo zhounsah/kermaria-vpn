@@ -136,7 +136,7 @@ def main() -> None:
         server = start(
             "server",
             ["ip", "netns", "exec", namespaces["srv"], str(arguments.server), "198.18.0.1:44555", *common],
-            {"KVPN_LAB_ALLOWED_PEERS": "198.18.0.2,198.18.0.6"},
+            {"KVPN_LAB_ALLOWED_PEERS": "198.18.0.2,198.18.0.6", "KVPN_LAB_POLICY_ORGANIZATION": "org-lab", "KVPN_LAB_POLICY_STATE": str(arguments.fixture / "policy-revisions.log")},
         )
         wait_for(
             lambda: "LAB_ONLY READY" in (evidence / "server.stdout").read_text(encoding="utf-8") or server.poll() is not None,

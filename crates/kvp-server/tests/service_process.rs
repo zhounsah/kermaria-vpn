@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! LAB_ONLY : trois processus sur loopback, trames Ethernet simulées.
 use kvp_server::{Binding, Policy, Rule, VerifiedPolicy};
 use rcgen::{
@@ -103,6 +104,7 @@ struct Fixture {
     _dir: tempfile::TempDir,
     paths: Vec<String>,
     policy: Policy,
+    signing: Ed25519KeyPair,
 }
 impl Fixture {
     fn new() -> Self {
@@ -129,8 +131,21 @@ impl Fixture {
         let signing = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
         let signing = Ed25519KeyPair::from_pkcs8(signing.as_ref()).unwrap();
         let policy = Policy {
-            version: 1,
+            version: 2,
             lab_only: true,
+            organization_id: "org-a".into(),
+            revision: 1,
+            issued_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                - 1,
+            expires_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                + 3600,
+            revoked_subjects: vec![],
             max_sessions: 2,
             queue_capacity: 4,
             bindings: vec![
@@ -194,20 +209,42 @@ impl Fixture {
             _dir: dir,
             paths,
             policy,
+            signing,
         }
     }
     fn server(&self) -> Process {
         let mut args = vec!["127.0.0.1:0".into()];
         args.extend(self.paths[..6].iter().cloned());
-        Process::spawn(env!("CARGO_BIN_EXE_kvp-server-lab"), &args)
-    }
-    fn server_with_status(&self) -> Process {
-        let mut args = vec!["127.0.0.1:0".into()];
-        args.extend(self.paths[..6].iter().cloned());
+        let state = self
+            ._dir
+            .path()
+            .join("revisions.log")
+            .to_string_lossy()
+            .into_owned();
         Process::spawn_with_env(
             env!("CARGO_BIN_EXE_kvp-server-lab"),
             &args,
             &[
+                ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
+                ("KVPN_LAB_POLICY_STATE", &state),
+            ],
+        )
+    }
+    fn server_with_status(&self) -> Process {
+        let mut args = vec!["127.0.0.1:0".into()];
+        args.extend(self.paths[..6].iter().cloned());
+        let state = self
+            ._dir
+            .path()
+            .join("revisions.log")
+            .to_string_lossy()
+            .into_owned();
+        Process::spawn_with_env(
+            env!("CARGO_BIN_EXE_kvp-server-lab"),
+            &args,
+            &[
+                ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
+                ("KVPN_LAB_POLICY_STATE", &state),
                 (
                     "KVPN_LAB_ENGINE_TOKEN",
                     "status-token-for-lab-only-1234567890",
@@ -216,6 +253,11 @@ impl Fixture {
                 ("KVPN_LAB_ENGINE_PORT", "0"),
             ],
         )
+    }
+    fn publish(&self, policy: &Policy) {
+        let document = serde_json::to_vec(policy).unwrap();
+        std::fs::write(&self.paths[4], self.signing.sign(&document).as_ref()).unwrap();
+        std::fs::write(&self.paths[3], document).unwrap();
     }
     fn client(&self, addr: &str, index: usize, org: &str) -> Process {
         let args = vec![
@@ -237,18 +279,34 @@ fn signature_is_required_and_invalid_topologies_fail_closed() {
     let doc = std::fs::read(&f.paths[3]).unwrap();
     let sig = std::fs::read(&f.paths[4]).unwrap();
     let key = std::fs::read(&f.paths[5]).unwrap();
-    assert!(VerifiedPolicy::verify(&doc, &sig, &key).is_ok());
+    let verify = |document: &[u8], signature: &[u8], key: &[u8]| {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut store =
+            kvp_policy::RevisionStore::open(&tmp.path().join("state"), "org-a", key).unwrap();
+        VerifiedPolicy::verify_and_commit(
+            document,
+            signature,
+            key,
+            "org-a",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+            &mut store,
+        )
+    };
+    assert!(verify(&doc, &sig, &key).is_ok());
     let mut changed = doc.clone();
     changed.push(b' ');
-    assert!(VerifiedPolicy::verify(&changed, &sig, &key).is_err());
-    assert!(VerifiedPolicy::verify(&doc, &[0; 64], &key).is_err());
+    assert!(verify(&changed, &sig, &key).is_err());
+    assert!(verify(&doc, &[0; 64], &key).is_err());
     assert_eq!(f.policy.max_sessions, 2);
     let signing = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let signing = Ed25519KeyPair::from_pkcs8(signing.as_ref()).unwrap();
     let mut invalid = f.policy.clone();
     invalid.bindings[1].port_id = invalid.bindings[0].port_id;
     let invalid = serde_json::to_vec(&invalid).unwrap();
-    assert!(VerifiedPolicy::verify(
+    assert!(verify(
         &invalid,
         signing.sign(&invalid).as_ref(),
         signing.public_key().as_ref()
@@ -389,4 +447,148 @@ fn real_server_status_tracks_real_session_without_cross_organization_access() {
         );
         thread::sleep(Duration::from_millis(100));
     }
+}
+
+#[test]
+fn live_revocation_and_persistent_rollback_guard() {
+    let f = Fixture::new();
+    let server = f.server();
+    let ready = server.line();
+    let addr = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let mut client = f.client(addr, 6, "org-a");
+    assert_eq!(client.line(), "LAB_ONLY CONNECTED");
+    server.event("session_open");
+    let mut next = f.policy.clone();
+    next.revision = 2;
+    next.revoked_subjects
+        .push(kvp_policy::fingerprint(&next.bindings[0].certificate_der));
+    f.publish(&next);
+    server.event("policy_applied");
+    client.send("RECV");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while client.child.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "la session revoquee doit se fermer"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    let mut denied = f.client(addr, 6, "org-a");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while denied.child.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "le client revoque doit etre refuse"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    f.publish(&f.policy);
+    server.event("policy_update_refused");
+    drop(server);
+    let mut old = f.server();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let status = loop {
+        if let Some(status) = old.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "le redemarrage avec ancienne politique doit echouer"
+        );
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert!(!status.success());
+    f.publish(&next);
+    let restarted = f.server();
+    assert!(restarted.line().starts_with("LAB_ONLY READY "));
+}
+
+#[test]
+fn expiration_closes_a_live_session() {
+    let f = Fixture::new();
+    let mut p = f.policy.clone();
+    p.expires_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 4;
+    f.publish(&p);
+    let server = f.server();
+    let ready = server.line();
+    let addr = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let mut client = f.client(addr, 6, "org-a");
+    assert_eq!(client.line(), "LAB_ONLY CONNECTED");
+    server.event("session_open");
+    server.event("policy_expired");
+    client.send("RECV");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while client.child.try_wait().unwrap().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "la session expiree doit se fermer"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn policy_store_rejects_replay_conflicts_corruption_and_cross_organization() {
+    use kvp_policy::{Error, RevisionStore};
+    let f = Fixture::new();
+    let key = f.signing.public_key().as_ref();
+    let path = f._dir.path().join("guard-test");
+    let mut store = RevisionStore::open(&path, "org-a", key).unwrap();
+    assert!(RevisionStore::open(&path, "org-a", key).is_err());
+    let check = |p: &Policy, store: &mut RevisionStore, org: &str, now: u64| {
+        let bytes = serde_json::to_vec(p).unwrap();
+        VerifiedPolicy::verify_and_commit(
+            &bytes,
+            f.signing.sign(&bytes).as_ref(),
+            key,
+            org,
+            now,
+            store,
+        )
+    };
+    let p = f.policy.clone();
+    let now = p.issued_at + 1;
+    let verified = check(&p, &mut store, "org-a", now).unwrap();
+    assert!(verified
+        .authorize("org-a", "lab", &p.bindings[0].certificate_der, now)
+        .is_ok());
+    assert!(verified
+        .authorize("org-b", "lab", &p.bindings[0].certificate_der, now)
+        .is_err());
+    assert!(verified
+        .authorize("org-a", "other", &p.bindings[0].certificate_der, now)
+        .is_err());
+    assert!(verified
+        .authorize("org-a", "lab", &p.bindings[0].certificate_der, p.expires_at)
+        .is_err());
+    let mut changed = p.clone();
+    changed.queue_capacity += 1;
+    assert!(matches!(
+        check(&changed, &mut store, "org-a", now),
+        Err(Error::Replay)
+    ));
+    changed.revision = 2;
+    changed.bindings[0].organization_id = "org-b".into();
+    assert!(matches!(
+        check(&changed, &mut store, "org-a", now),
+        Err(Error::Invalid)
+    ));
+    assert!(matches!(
+        check(&p, &mut store, "org-b", now),
+        Err(Error::Invalid)
+    ));
+    assert!(matches!(
+        check(&p, &mut store, "org-a", p.expires_at),
+        Err(Error::Time)
+    ));
+    drop(store);
+    let mut reopened = RevisionStore::open(&path, "org-a", key).unwrap();
+    assert!(check(&p, &mut reopened, "org-a", now).is_ok());
+    drop(reopened);
+    std::fs::write(&path, b"partial").unwrap();
+    assert!(RevisionStore::open(&path, "org-a", key).is_err());
 }

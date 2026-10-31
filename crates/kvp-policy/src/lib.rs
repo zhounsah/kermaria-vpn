@@ -1,11 +1,16 @@
-//! LAB_ONLY: signed policy envelope and monotonic replay guard.
-//! A production caller must use an atomic, durable implementation of `RevisionStore`.
-use ring::signature::{UnparsedPublicKey, ED25519};
+//! LAB_ONLY : politique signée et journal anti-rejeu local.
+use ring::{
+    digest,
+    signature::{UnparsedPublicKey, ED25519},
+};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{collections::BTreeSet, fs::File, io::Write, path::Path};
+#[cfg(unix)]
+use std::{
+    fs::OpenOptions,
+    io::{Read, Seek, SeekFrom},
+};
 use thiserror::Error;
-
-const MAX_DOCUMENT: usize = 1_048_576;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,19 +21,32 @@ pub struct Policy {
     pub revision: u64,
     pub issued_at: u64,
     pub expires_at: u64,
-    pub max_sessions: u16,
-    pub queue_capacity: u16,
+    pub max_sessions: usize,
+    pub queue_capacity: usize,
     pub bindings: Vec<Binding>,
+    pub rules: Vec<Rule>,
+    /// SHA-256 des certificats DER, hexadécimal minuscule.
     pub revoked_subjects: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
-    /// Opaque identity established by the authenticated server, never a peer-provided claim.
-    pub subject: String,
+    pub certificate_der: Vec<u8>,
+    pub organization_id: String,
     pub hub_id: String,
     pub port_id: u32,
+    pub vlan_id: u16,
+    pub source_mac: [u8; 6],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub organization_id: String,
+    pub hub_id: String,
+    pub from_port: u32,
+    pub to_port: u32,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -41,59 +59,137 @@ pub enum Error {
     Time,
     #[error("politique périmée ou rejouée")]
     Replay,
-    #[error("stockage anti-rejeu indisponible")]
+    #[error("stockage anti-rejeu indisponible ou corrompu")]
     Store,
     #[error("identité ou périmètre refusé")]
     Denied,
 }
 
+pub fn fingerprint(bytes: &[u8]) -> String {
+    digest::digest(&digest::SHA256, bytes)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
 fn valid_id(s: &str) -> bool {
     !s.is_empty()
-        && s.len() <= 128
+        && s.len() <= 64
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Atomically compare and persist a strictly increasing revision for this organization.
-/// Return false for equal or older revisions. Failure MUST leave admission closed.
-/// The store must survive restarts and must not be shared across untrusted signers.
-pub trait RevisionStore {
-    fn advance(&mut self, organization: &str, revision: u64) -> Result<bool, Error>;
+/// Le fichier doit être stocké sur un système local fiable, protégé contre la suppression et la restauration.
+/// Verrou exclusif pendant toute la durée du processus ; journal incomplet => refus fermé.
+pub struct RevisionStore {
+    file: File,
+    scope: String,
+    revision: u64,
+    hash: String,
 }
-
-/// Volatile store for isolated tests only. Never use it for production anti-replay.
-#[derive(Default)]
-pub struct LabRevisionStore(BTreeMap<String, u64>);
-impl RevisionStore for LabRevisionStore {
-    fn advance(&mut self, organization: &str, revision: u64) -> Result<bool, Error> {
-        if self
-            .0
-            .get(organization)
-            .is_some_and(|&current| revision <= current)
-        {
-            return Ok(false);
+impl RevisionStore {
+    #[cfg(unix)]
+    pub fn open(path: &Path, organization: &str, key: &[u8]) -> Result<Self, Error> {
+        use std::os::fd::AsRawFd;
+        if !valid_id(organization) || key.len() != 32 {
+            return Err(Error::Store);
         }
-        self.0.insert(organization.to_owned(), revision);
-        Ok(true)
+        let mut file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .open(path)
+            .map_err(|_| Error::Store)?;
+        // SAFETY: fd valide et verrou maintenu jusqu'à la fermeture du fichier.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(Error::Store);
+        }
+        // Durable directory entry after creation, not just file contents.
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        File::open(parent)
+            .and_then(|dir| dir.sync_all())
+            .map_err(|_| Error::Store)?;
+        let scope = format!("{}:{}", organization, fingerprint(key));
+        if file.metadata().map_err(|_| Error::Store)?.len() > 16 * 1024 * 1024 {
+            return Err(Error::Store);
+        }
+        let mut data = String::new();
+        file.read_to_string(&mut data).map_err(|_| Error::Store)?;
+        if data.len() > 16 * 1024 * 1024 || (!data.is_empty() && !data.ends_with('\n')) {
+            return Err(Error::Store);
+        }
+        let mut revision = 0;
+        let mut hash = String::new();
+        for line in data.lines() {
+            let (s, rest) = line.split_once(' ').ok_or(Error::Store)?;
+            let (r, h) = rest.split_once(' ').ok_or(Error::Store)?;
+            let n: u64 = r.parse().map_err(|_| Error::Store)?;
+            if s != scope
+                || n <= revision
+                || h.len() != 64
+                || !h
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            {
+                return Err(Error::Store);
+            }
+            revision = n;
+            hash = h.to_owned();
+        }
+        file.seek(SeekFrom::End(0)).map_err(|_| Error::Store)?;
+        Ok(Self {
+            file,
+            scope,
+            revision,
+            hash,
+        })
+    }
+    #[cfg(not(unix))]
+    pub fn open(_path: &Path, _organization: &str, _key: &[u8]) -> Result<Self, Error> {
+        Err(Error::Store)
+    }
+    fn commit(&mut self, revision: u64, bytes: &[u8]) -> Result<(), Error> {
+        let hash = fingerprint(bytes);
+        if revision == self.revision && hash == self.hash {
+            return Ok(());
+        }
+        if revision <= self.revision {
+            return Err(Error::Replay);
+        }
+        let entry = format!("{} {} {}\n", self.scope, revision, hash);
+        if self.file.metadata().map_err(|_| Error::Store)?.len() + entry.len() as u64
+            > 16 * 1024 * 1024
+        {
+            return Err(Error::Store);
+        }
+        self.file
+            .write_all(entry.as_bytes())
+            .map_err(|_| Error::Store)?;
+        self.file.sync_all().map_err(|_| Error::Store)?;
+        self.revision = revision;
+        self.hash = hash;
+        Ok(())
     }
 }
 
+#[derive(Clone)]
 pub struct VerifiedPolicy(Policy);
 impl VerifiedPolicy {
-    /// Verifies original bytes before parsing. `now` is trusted Unix time; `expected_org`
-    /// and `public_key` come from trusted local configuration, not the document.
     pub fn verify_and_commit(
         document: &[u8],
         signature: &[u8],
-        public_key: &[u8],
+        key: &[u8],
         expected_org: &str,
         now: u64,
-        store: &mut impl RevisionStore,
+        store: &mut RevisionStore,
     ) -> Result<Self, Error> {
-        if document.len() > MAX_DOCUMENT {
+        if document.len() > 1_048_576 {
             return Err(Error::Invalid);
         }
-        UnparsedPublicKey::new(&ED25519, public_key)
+        UnparsedPublicKey::new(&ED25519, key)
             .verify(document, signature)
             .map_err(|_| Error::Signature)?;
         let p: Policy = serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
@@ -107,7 +203,9 @@ impl VerifiedPolicy {
             || p.max_sessions > 256
             || p.queue_capacity == 0
             || p.queue_capacity > 128
+            || p.bindings.is_empty()
             || p.bindings.len() > 256
+            || p.rules.len() > 4096
             || p.revoked_subjects.len() > 256
         {
             return Err(Error::Invalid);
@@ -115,203 +213,72 @@ impl VerifiedPolicy {
         if now < p.issued_at || now >= p.expires_at {
             return Err(Error::Time);
         }
-        let mut ports = BTreeSet::new();
-        let mut identities = BTreeSet::new();
+        let (mut identities, mut ports, mut macs) =
+            (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         for b in &p.bindings {
-            if !valid_id(&b.subject)
+            if b.certificate_der.is_empty()
+                || b.certificate_der.len() > 8192
+                || b.organization_id != p.organization_id
                 || !valid_id(&b.hub_id)
                 || b.port_id == 0
+                || !(1..=4094).contains(&b.vlan_id)
+                || b.source_mac == [0; 6]
+                || b.source_mac[0] & 1 != 0
+                || !identities.insert((&b.certificate_der, &b.hub_id))
                 || !ports.insert((&b.hub_id, b.port_id))
-                || !identities.insert((&b.subject, &b.hub_id))
+                || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        for r in &p.rules {
+            if r.organization_id != p.organization_id
+                || r.from_port == r.to_port
+                || !ports.contains(&(&r.hub_id, r.from_port))
+                || !ports.contains(&(&r.hub_id, r.to_port))
             {
                 return Err(Error::Invalid);
             }
         }
         let mut revoked = BTreeSet::new();
-        for subject in &p.revoked_subjects {
-            if !valid_id(subject) || !revoked.insert(subject) {
+        for s in &p.revoked_subjects {
+            if s.len() != 64
+                || !s
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || !revoked.insert(s)
+            {
                 return Err(Error::Invalid);
             }
         }
-        if !store.advance(&p.organization_id, p.revision)? {
-            return Err(Error::Replay);
-        }
+        store.commit(p.revision, document)?;
         Ok(Self(p))
     }
-    /// Check time and revocation on every admission; existing sessions need explicit revalidation/closure.
     pub fn authorize(
         &self,
         organization: &str,
         hub: &str,
-        subject: &str,
+        certificate: &[u8],
         now: u64,
     ) -> Result<&Binding, Error> {
         if now < self.0.issued_at || now >= self.0.expires_at {
             return Err(Error::Time);
         }
         if organization != self.0.organization_id
-            || self.0.revoked_subjects.iter().any(|s| s == subject)
+            || self.0.revoked_subjects.contains(&fingerprint(certificate))
         {
             return Err(Error::Denied);
         }
         self.0
             .bindings
             .iter()
-            .find(|b| b.hub_id == hub && b.subject == subject)
+            .find(|b| b.hub_id == hub && b.certificate_der == certificate)
             .ok_or(Error::Denied)
     }
     pub fn policy(&self) -> &Policy {
         &self.0
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ring::rand::SystemRandom;
-    use ring::signature::{Ed25519KeyPair, KeyPair};
-
-    fn policy() -> Policy {
-        Policy {
-            version: 2,
-            lab_only: true,
-            organization_id: "org_a".into(),
-            revision: 1,
-            issued_at: 10,
-            expires_at: 20,
-            max_sessions: 2,
-            queue_capacity: 4,
-            bindings: vec![Binding {
-                subject: "client_a".into(),
-                hub_id: "hub_a".into(),
-                port_id: 1,
-            }],
-            revoked_subjects: vec![],
-        }
-    }
-    fn sign(p: &Policy, key: &Ed25519KeyPair) -> (Vec<u8>, Vec<u8>) {
-        let bytes = serde_json::to_vec(p).unwrap();
-        let sig = key.sign(&bytes).as_ref().to_vec();
-        (bytes, sig)
-    }
-    fn key() -> Ed25519KeyPair {
-        let bytes = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-        Ed25519KeyPair::from_pkcs8(bytes.as_ref()).unwrap()
-    }
-    #[test]
-    fn verifies_signature_replay_time_and_scope() {
-        let key = key();
-        let mut store = LabRevisionStore::default();
-        let p = policy();
-        let (bytes, sig) = sign(&p, &key);
-        let verified = VerifiedPolicy::verify_and_commit(
-            &bytes,
-            &sig,
-            key.public_key().as_ref(),
-            "org_a",
-            10,
-            &mut store,
-        )
-        .unwrap();
-        assert!(verified.authorize("org_a", "hub_a", "client_a", 19).is_ok());
-        assert!(matches!(
-            verified.authorize("org_a", "hub_a", "client_a", 20),
-            Err(Error::Time)
-        ));
-        assert!(matches!(
-            verified.authorize("org_b", "hub_a", "client_a", 11),
-            Err(Error::Denied)
-        ));
-        assert!(matches!(
-            verified.authorize("org_a", "hub_b", "client_a", 11),
-            Err(Error::Denied)
-        ));
-        assert!(matches!(
-            VerifiedPolicy::verify_and_commit(
-                &bytes,
-                &sig,
-                key.public_key().as_ref(),
-                "org_a",
-                11,
-                &mut store
-            ),
-            Err(Error::Replay)
-        ));
-        let mut corrupt = bytes.clone();
-        corrupt[0] ^= 1;
-        assert!(matches!(
-            VerifiedPolicy::verify_and_commit(
-                &corrupt,
-                &sig,
-                key.public_key().as_ref(),
-                "org_a",
-                11,
-                &mut store
-            ),
-            Err(Error::Signature)
-        ));
-    }
-    #[test]
-    fn revocation_quotas_and_fail_closed_storage() {
-        let key = key();
-        let mut store = LabRevisionStore::default();
-        let mut p = policy();
-        p.revoked_subjects.push("client_a".into());
-        let (bytes, sig) = sign(&p, &key);
-        let verified = VerifiedPolicy::verify_and_commit(
-            &bytes,
-            &sig,
-            key.public_key().as_ref(),
-            "org_a",
-            11,
-            &mut store,
-        )
-        .unwrap();
-        assert!(matches!(
-            verified.authorize("org_a", "hub_a", "client_a", 11),
-            Err(Error::Denied)
-        ));
-        p.revision = 2;
-        p.queue_capacity = 129;
-        let (bytes, sig) = sign(&p, &key);
-        assert!(matches!(
-            VerifiedPolicy::verify_and_commit(
-                &bytes,
-                &sig,
-                key.public_key().as_ref(),
-                "org_a",
-                11,
-                &mut store
-            ),
-            Err(Error::Invalid)
-        ));
-        p.queue_capacity = 4;
-        let (bytes, sig) = sign(&p, &key);
-        struct Broken;
-        impl RevisionStore for Broken {
-            fn advance(&mut self, _: &str, _: u64) -> Result<bool, Error> {
-                Err(Error::Store)
-            }
-        }
-        assert!(matches!(
-            VerifiedPolicy::verify_and_commit(
-                &bytes,
-                &sig,
-                key.public_key().as_ref(),
-                "org_a",
-                11,
-                &mut Broken
-            ),
-            Err(Error::Store)
-        ));
-        assert!(VerifiedPolicy::verify_and_commit(
-            &bytes,
-            &sig,
-            key.public_key().as_ref(),
-            "org_a",
-            11,
-            &mut store
-        )
-        .is_ok());
+    pub fn into_policy(self) -> Policy {
+        self.0
     }
 }

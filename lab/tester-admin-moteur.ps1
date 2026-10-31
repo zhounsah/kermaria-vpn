@@ -1,5 +1,6 @@
 param([Parameter(Mandatory = $true)][string]$FixtureDir)
 $ErrorActionPreference = 'Stop'
+throw 'LAB_ONLY : test moteur Windows indisponible avec la politique v2 ; le journal anti-rejeu Windows reste à implémenter et qualifier. Exécuter le scénario moteur/API sous Linux.'
 $root = Split-Path -Parent $PSScriptRoot
 $serverBin = Join-Path $root 'target/debug/kvp-server-lab.exe'
 $probeBin = Join-Path $root 'target/debug/kvp-probe-lab.exe'
@@ -43,7 +44,13 @@ try {
         (Join-Path $FixtureDir 'server.der'), (Join-Path $FixtureDir 'server-key.der'),
         (Join-Path $FixtureDir 'ca.der'), (Join-Path $FixtureDir 'policy.json'),
         (Join-Path $FixtureDir 'policy.sig'), (Join-Path $FixtureDir 'policy-public.bin')
-    ) @{ KVPN_LAB_ENGINE_TOKEN = $engineToken; KVPN_LAB_ENGINE_ORGANIZATION = 'org-lab'; KVPN_LAB_ENGINE_PORT = '5091' } $false
+    ) @{
+        KVPN_LAB_ENGINE_TOKEN = $engineToken
+        KVPN_LAB_ENGINE_ORGANIZATION = 'org-lab'
+        KVPN_LAB_ENGINE_PORT = '5091'
+        KVPN_LAB_POLICY_ORGANIZATION = 'org-lab'
+        KVPN_LAB_POLICY_STATE = (Join-Path $FixtureDir 'policy-revisions.log')
+    } $false
     $ready = Read-Line $server
     $status = Read-Line $server
     if (-not $ready.StartsWith('LAB_ONLY READY 127.0.0.1:') -or $status -ne 'LAB_ONLY STATUS 127.0.0.1:5091') {

@@ -6,7 +6,7 @@ Ce protocole a été exécuté le 31 octobre 2026 avec QEMU/KVM `10.2.1`, deux V
 
 Compiler `kvp-server-lab` et `kvp-tap-linux` pour Linux x86_64 depuis le workspace Rust 1.88 ou plus récent. Pour la campagne enregistrée, Rust 1.88 sous Windows a produit des exécutables statiques `x86_64-unknown-linux-musl` à l'aide de clang/Zig dans une copie temporaire **sans espace dans son chemin** ; les empreintes exactes figurent dans le rapport de preuves. Une compilation native Linux avec les mêmes sources et `Cargo.lock` est la voie à privilégier pour une nouvelle campagne.
 
-Télécharger l'[ISO Alpine virt x86_64 officielle](https://www.alpinelinux.org/downloads/) et vérifier son SHA-256. Préparer un dossier de partage temporaire avec `kvp-server-lab`, `kvp-tap-linux`, `ca.der`, `server.der`, `server-key.der`, `client-a.der`, `client-a-key.der`, `client-b.der`, `client-b-key.der`, `policy.json`, `policy.sig` et `policy-public.bin`. `generer-identites-lab.py` produit des certificats éphémères et une politique v1 signée pour `org-lab/l2`, ports 1/2, MAC `02:00:00:00:00:01/02` et ACL bidirectionnelle. Ce dossier contient des **clés privées temporaires** : accès restreint, aucun commit ni stockage durable.
+Télécharger l'[ISO Alpine virt x86_64 officielle](https://www.alpinelinux.org/downloads/) et vérifier son SHA-256. Préparer un dossier de partage temporaire avec `kvp-server-lab`, `kvp-tap-linux`, `ca.der`, `server.der`, `server-key.der`, `client-a.der`, `client-a-key.der`, `client-b.der`, `client-b-key.der`, `policy.json`, `policy.sig` et `policy-public.bin`. `generer-identites-lab.py` produit des certificats éphémères et une politique v2 signée pour `org-lab/l2`, ports 1/2, MAC `02:00:00:00:00:01/02` et ACL bidirectionnelle. Ce dossier contient des **clés privées temporaires** : accès restreint, aucun commit ni stockage durable.
 
 ## Topologie de contrôle, dans WSL uniquement
 
@@ -46,7 +46,7 @@ Dans chaque console Alpine isolée, ouvrir le compte `root` de l'ISO live, puis 
 
 ## Démarrer Kermaria et prouver le trafic
 
-Dans le namespace hôte, démarrer le serveur avec `KVPN_LAB_ALLOWED_PEERS=198.18.0.2,198.18.0.6`, le binaire du partage, `198.18.0.1:44555`, puis les six fichiers serveur/CA/politique indiqués dans l'usage de `kvp-server-lab`. La politique signée est vérifiée au démarrage ; TLS 1.3 authentifie chaque VM et le serveur attribue organisation, hub, port et MAC. Aucun bridge physique n'est créé.
+Dans le namespace hôte, définir `KVPN_LAB_POLICY_ORGANIZATION=org-lab` et `KVPN_LAB_POLICY_STATE` vers un fichier local persistant du laboratoire, puis démarrer le serveur avec `KVPN_LAB_ALLOWED_PEERS=198.18.0.2,198.18.0.6`, le binaire du partage, `198.18.0.1:44555`, puis les six fichiers serveur/CA/politique indiqués dans l'usage de `kvp-server-lab`. La politique signée est vérifiée au démarrage ; TLS 1.3 authentifie chaque VM et le serveur attribue organisation, hub, port et MAC. Aucun bridge physique n'est créé.
 
 Dans A, lancer `kvp-tap-linux` avec `KVPN_LAB_LOCAL_IP=198.18.0.2`, TAP `kvplaba`, serveur `198.18.0.1:44555`, nom TLS `localhost`, CA, certificat/clé A et `org-lab l2`. Dans B, utiliser `.6`, `kvplabb` et certificat/clé B. Après le journal `tap_open`, configurer les TAP **dans leurs VM** :
 

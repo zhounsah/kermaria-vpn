@@ -66,7 +66,6 @@ struct StatusQuery {
 struct StatusState {
     organization_id: String,
     token: String,
-    policy: Policy,
     engine: Arc<Mutex<State>>,
 }
 
@@ -95,7 +94,6 @@ impl StatusService {
             state: Arc::new(StatusState {
                 organization_id: config.organization_id,
                 token: config.token,
-                policy,
                 engine,
             }),
             port: config.port,
@@ -145,8 +143,13 @@ async fn status(
         .engine
         .lock()
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if super::unix_now()
+        .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
     let mut hubs: BTreeMap<String, Vec<PortStatus>> = BTreeMap::new();
-    for binding in &source.policy.bindings {
+    for binding in &engine.policy.bindings {
         if binding.organization_id == source.organization_id {
             let connected = engine.sessions.contains_key(&(
                 binding.organization_id.clone(),
@@ -222,8 +225,13 @@ mod tests {
     #[tokio::test]
     async fn status_is_authenticated_and_scoped_to_one_organization() {
         let policy = Policy {
-            version: 1,
+            version: 2,
             lab_only: true,
+            organization_id: "org-a".into(),
+            revision: 1,
+            issued_at: 1,
+            expires_at: u64::MAX,
+            revoked_subjects: vec![],
             max_sessions: 2,
             queue_capacity: 2,
             bindings: vec![
@@ -253,6 +261,8 @@ mod tests {
             fabric: crate::Fabric::new(2),
             sessions,
             start: Instant::now(),
+            epoch: 0,
+            policy: policy.clone(),
         }));
         let service = StatusService::new(
             StatusConfig {

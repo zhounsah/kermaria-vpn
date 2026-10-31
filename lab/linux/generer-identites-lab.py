@@ -119,8 +119,13 @@ def main() -> None:
             }
         )
     policy = {
-        "version": 1,
+        "version": 2,
         "lab_only": True,
+        "organization_id": "org-lab",
+        "revision": 1,
+        "issued_at": int(now.timestamp()) - 60,
+        "expires_at": int(now.timestamp()) + 86400,
+        "revoked_subjects": [],
         "max_sessions": 2,
         "queue_capacity": 16,
         "bindings": bindings,
