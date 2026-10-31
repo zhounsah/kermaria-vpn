@@ -12,7 +12,7 @@ session soit exposée à l'appelant. La version 1 est incompatible et refusée.
 Une session utilise un flux QUIC bidirectionnel fiable et ordonné : un entier
 16 bits en ordre réseau précède chaque trame Ethernet de 14 à 1522 octets sans
 FCS. Aucun accès à une interface réseau ou bridge n'est prévu. Les délais de
-lecture et écriture valent cinq secondes ; une erreur de cadrage ou un délai
+écriture et de lecture d'une trame déjà commencée valent cinq secondes ; l'attente du premier octet d'une nouvelle trame n'utilise pas ce délai, sous réserve du timeout QUIC. Une erreur de cadrage ou un délai
 ferme la connexion pour éviter toute désynchronisation du flux. La limite de
 14 octets valide uniquement l'entête Ethernet ; le switch applique sa propre
 politique de taille. QUIC assure le transport, mais ce prototype ne fournit ni
@@ -31,6 +31,7 @@ certificats, révocation, rotation, identité utilisateur/appareil distincte,
 politiques signées, anti-DoS global, heartbeat/reconnexion, métriques, service
 associant transport et switch, audit, tests de charge et validation de sécurité
 indépendante. Un test d'intégration relie le transport au switch en mémoire. La
-liste d'associations est fournie en mémoire par l'appelant et doit provenir à
-terme d'une politique authentifiée côté serveur. Ne pas ouvrir ce prototype à
+liste d'associations est fournie en mémoire par l'appelant. Le service de laboratoire
+`kvp-server` la construit à partir d'une politique signée, mais la gestion de ses
+clés, son expiration et l'anti-rejeu restent à développer. Ne pas ouvrir ce prototype à
 un réseau réel ni l'utiliser avec des identités de production.

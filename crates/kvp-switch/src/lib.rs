@@ -224,6 +224,15 @@ impl Hub {
     pub fn clear_fdb(&mut self) {
         self.fdb.clear();
     }
+    /// Supprime uniquement les adresses apprises sur ce port, sans toucher aux ACL.
+    pub fn forget_port(&mut self, id: PortId) -> Result<usize, Error> {
+        if !self.ports.contains_key(&id) {
+            return Err(Error::UnknownPort);
+        }
+        let before = self.fdb.len();
+        self.fdb.retain(|_, entry| entry.port != id);
+        Ok(before - self.fdb.len())
+    }
     pub fn port(&self, id: PortId) -> Option<&Port> {
         self.ports.get(&id)
     }
@@ -524,6 +533,21 @@ mod tests {
             .forward(1, &frame(1, mac(2), 0x0800), 4)
             .unwrap()
             .is_empty());
+    }
+    #[test]
+    fn forgetting_a_port_preserves_other_entries_ports_and_acl() {
+        let mut h = hub();
+        h.forward(1, &frame(1, [255; 6], 0x0806), 1).unwrap();
+        h.forward(2, &frame(2, mac(1), 0x0806), 2).unwrap();
+        assert_eq!(h.forget_port(2), Ok(1));
+        assert_eq!(h.fdb().len(), 1);
+        assert_eq!(h.fdb()[0].port, 1);
+        assert!(h.port(2).is_some());
+        assert_eq!(
+            h.forward(2, &frame(2, mac(1), 0x0806), 3).unwrap()[0].port,
+            1
+        );
+        assert_eq!(h.forget_port(99), Err(Error::UnknownPort));
     }
     #[test]
     fn arp_icmp_broadcast_multicast_and_isolation() {

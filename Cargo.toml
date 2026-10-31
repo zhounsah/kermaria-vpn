@@ -6,6 +6,8 @@ members = [
     "crates/kvp-switch",
     "crates/kvp-transport-quic",
     "crates/kvp-lab",
+    "crates/kvp-router",
+    "crates/kvp-server",
 ]
 
 [workspace.package]

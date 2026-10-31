@@ -57,6 +57,26 @@ pub struct Session {
     _endpoint: Option<Endpoint>,
 }
 
+/// Identité et périmètre effectivement validés pendant la négociation TLS.
+pub struct AuthenticatedSession {
+    pub organization_id: String,
+    pub hub_id: String,
+    pub certificate: CertificateDer<'static>,
+    pub session: Session,
+}
+
+/// Moitiés indépendantes : aucune lecture partielle n'est annulée par une écriture.
+pub struct FrameSender {
+    connection: Connection,
+    send: SendStream,
+    _endpoint: Option<Endpoint>,
+}
+pub struct FrameReceiver {
+    connection: Connection,
+    recv: RecvStream,
+    _endpoint: Option<Endpoint>,
+}
+
 fn validate_id(id: &str) -> Result<(), Error> {
     if id.is_empty()
         || id.len() > MAX_ID
@@ -114,6 +134,19 @@ pub async fn accept(
     endpoint: &Endpoint,
     grants: &[Grant],
 ) -> Result<(String, String, Session), Error> {
+    let authenticated = accept_with_identity(endpoint, grants).await?;
+    Ok((
+        authenticated.organization_id,
+        authenticated.hub_id,
+        authenticated.session,
+    ))
+}
+
+/// Retourne le certificat feuille authentifié afin de lier le port côté serveur.
+pub async fn accept_with_identity(
+    endpoint: &Endpoint,
+    grants: &[Grant],
+) -> Result<AuthenticatedSession, Error> {
     let incoming = tokio::time::timeout(DEADLINE, endpoint.accept())
         .await
         .map_err(|_| Error::Timeout)?
@@ -164,16 +197,17 @@ pub async fn accept(
         .await
         .map_err(|_| Error::Timeout)?
         .map_err(|_| Error::Transport)?;
-    Ok((
+    Ok(AuthenticatedSession {
         organization_id,
         hub_id,
-        Session {
+        certificate: leaf.clone(),
+        session: Session {
             connection,
             send,
             recv,
             _endpoint: None,
         },
-    ))
+    })
 }
 
 /// Connexion de laboratoire avec authentification mutuelle et validation DNS.
@@ -249,51 +283,121 @@ async fn read_exact(recv: &mut RecvStream, data: &mut [u8]) -> Result<(), Error>
 }
 
 impl Session {
+    /// Contrôle applicatif distinct du handshake : appelé après réservation du port.
+    pub async fn send_admission(&mut self, admitted: bool) -> Result<(), Error> {
+        tokio::time::timeout(DEADLINE, self.send.write_all(&[u8::from(admitted)]))
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(|_| Error::Transport)
+    }
+
+    /// Le client de service attend ce contrôle avant d'annoncer une session ouverte.
+    pub async fn await_admission(&mut self) -> Result<(), Error> {
+        let mut result = [0u8; 1];
+        read_exact(&mut self.recv, &mut result).await?;
+        if result == [1] {
+            Ok(())
+        } else {
+            Err(Error::Unauthorized)
+        }
+    }
+
+    pub fn split(self) -> (FrameSender, FrameReceiver) {
+        let Session {
+            connection,
+            send,
+            recv,
+            _endpoint,
+        } = self;
+        (
+            FrameSender {
+                connection: connection.clone(),
+                send,
+                _endpoint: _endpoint.clone(),
+            },
+            FrameReceiver {
+                connection,
+                recv,
+                _endpoint,
+            },
+        )
+    }
     /// Flux fiable ordonné : longueur 16 bits puis trame Ethernet entière.
     pub async fn send_frame(&mut self, frame: &[u8]) -> Result<(), Error> {
-        if !(MIN_FRAME..=MAX_FRAME).contains(&frame.len()) {
-            return Err(Error::FrameSize);
-        }
-        let len = (frame.len() as u16).to_be_bytes();
-        let result = tokio::time::timeout(DEADLINE, async {
-            self.send
-                .write_all(&len)
-                .await
-                .map_err(|_| Error::Transport)?;
-            self.send
-                .write_all(frame)
-                .await
-                .map_err(|_| Error::Transport)
-        })
-        .await
-        .map_err(|_| Error::Timeout)
-        .and_then(|result| result);
-        if result.is_err() {
-            self.connection.close(1u8.into(), b"stream error");
-        }
-        result
+        send_frame_parts(&self.connection, &mut self.send, frame).await
     }
 
     pub async fn receive_frame(&mut self) -> Result<Vec<u8>, Error> {
-        let mut len = [0u8; 2];
-        if let Err(error) = read_exact(&mut self.recv, &mut len).await {
-            self.connection.close(1u8.into(), b"stream error");
-            return Err(error);
-        }
-        let len = usize::from(u16::from_be_bytes(len));
-        if !(MIN_FRAME..=MAX_FRAME).contains(&len) {
-            self.connection.close(1u8.into(), b"invalid frame");
-            return Err(Error::FrameSize);
-        }
-        let mut frame = vec![0u8; len];
-        if let Err(error) = read_exact(&mut self.recv, &mut frame).await {
-            self.connection.close(1u8.into(), b"stream error");
-            return Err(error);
-        }
-        Ok(frame)
+        receive_frame_parts(&self.connection, &mut self.recv).await
     }
 
     pub fn close(&self) {
         self.connection.close(0u8.into(), b"closed");
     }
+}
+
+impl FrameSender {
+    pub async fn send_frame(&mut self, frame: &[u8]) -> Result<(), Error> {
+        send_frame_parts(&self.connection, &mut self.send, frame).await
+    }
+    pub fn close(&self) {
+        self.connection.close(0u8.into(), b"closed");
+    }
+}
+
+impl FrameReceiver {
+    pub async fn receive_frame(&mut self) -> Result<Vec<u8>, Error> {
+        receive_frame_parts(&self.connection, &mut self.recv).await
+    }
+    pub fn close(&self) {
+        self.connection.close(0u8.into(), b"closed");
+    }
+}
+
+async fn send_frame_parts(
+    connection: &Connection,
+    send: &mut SendStream,
+    frame: &[u8],
+) -> Result<(), Error> {
+    if !(MIN_FRAME..=MAX_FRAME).contains(&frame.len()) {
+        return Err(Error::FrameSize);
+    }
+    let len = (frame.len() as u16).to_be_bytes();
+    let result = tokio::time::timeout(DEADLINE, async {
+        send.write_all(&len).await.map_err(|_| Error::Transport)?;
+        send.write_all(frame).await.map_err(|_| Error::Transport)
+    })
+    .await
+    .map_err(|_| Error::Timeout)
+    .and_then(|r| r);
+    if result.is_err() {
+        connection.close(1u8.into(), b"stream error");
+    }
+    result
+}
+
+async fn receive_frame_parts(
+    connection: &Connection,
+    recv: &mut RecvStream,
+) -> Result<Vec<u8>, Error> {
+    let mut len = [0u8; 2];
+    if recv.read_exact(&mut len[..1]).await.is_err() {
+        connection.close(1u8.into(), b"stream error");
+        return Err(Error::Transport);
+    }
+    if let Err(error) = read_exact(recv, &mut len[1..]).await {
+        connection.close(1u8.into(), b"stream error");
+        return Err(error);
+    }
+    let len = usize::from(u16::from_be_bytes(len));
+    if !(MIN_FRAME..=MAX_FRAME).contains(&len) {
+        connection.close(1u8.into(), b"invalid frame");
+        return Err(Error::FrameSize);
+    }
+    let mut frame = vec![0u8; len];
+    if let Err(error) = read_exact(recv, &mut frame).await {
+        connection.close(1u8.into(), b"stream error");
+        return Err(error);
+    }
+    Ok(frame)
 }
