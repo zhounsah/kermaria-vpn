@@ -16,6 +16,7 @@
 *.pem
 *.key
 *.log
+*.binlog
 .env
 .env.*
 **/artifacts/
