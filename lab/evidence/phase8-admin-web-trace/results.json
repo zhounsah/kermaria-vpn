@@ -1,0 +1,20 @@
+{
+  "mode": "LAB_ONLY",
+  "page_title": "Kermaria VPN — Administration LAB",
+  "viewport": "1280x800",
+  "admin_ui_create_http": 201,
+  "engine_hub_present": true,
+  "engine_hub_ports": 0,
+  "auditor_ui_create_http": 403,
+  "auditor_hub_absent": true,
+  "cross_organization_engine_http": 403,
+  "browser_page_errors": 0,
+  "browser_console_errors": 1,
+  "browser_console_error_details": [
+    "console.error : réponse HTTP 403 (texte expurgé)"
+  ],
+  "browser_failed_requests": 1,
+  "browser_failed_request_details": [
+    "POST /api/v1/engine/hubs : net::ERR_ABORTED"
+  ]
+}

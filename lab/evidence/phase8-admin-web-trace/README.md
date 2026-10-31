@@ -1,0 +1,12 @@
+# Diagnostic du POST interrompu — LAB_ONLY
+
+Le 31 octobre 2026, nouvelle exécution Chrome headless/Playwright sur le code `d272c19`, avec Vite `127.0.0.1:5173`, API .NET `127.0.0.1:5088` et moteur WSL `127.0.0.1:15910`. Politique, certificats et jetons temporaires ; aucune donnée de production. Le [journal chronologique](trace.json) enregistre uniquement les URL locales sans paramètres, les méthodes, identifiants de requête, codes, événements navigateur et temps relatifs. Il ne contient ni en-tête, corps, jeton ni identifiant de session.
+
+- Clic administrateur : requête 1 à 1 855 ms, réponse 201 à 1 888 ms, `requestfinished` à 1 889 ms. Le hub créé est visible dans la [capture](admin-created.png) et vérifié présent avec zéro port dans le statut moteur.
+- Clic auditeur : requête 2 à 2 258 ms, réponse 403 à 2 271 ms, `requestfailed` avec `net::ERR_ABORTED` à 2 272 ms. Le refus est affiché dans la [capture](auditor-denied.png) et le hub refusé est absent du statut moteur. Aucune navigation ni rechargement de la page de console n’est intervenu entre ces clics.
+- Contrôle direct : une seconde page du même navigateur a reçu une page HTML factice strictement locale pour établir l’origine `127.0.0.1:5088`, puis a émis le même type de POST auditeur vers l’API réelle, sans proxy Vite. Requête 3 à 2 532 ms, réponse 403 et `requestfinished` à 2 540 ms. La page factice ne simule pas l’API et n’intercepte pas ce POST.
+- Organisation étrangère : le client HTTP de Playwright reçoit 403 du statut moteur ; ce contrôle est distinct des clics UI.
+
+L’événement est reproduit sur la requête auditeur **après réception de la réponse 403**, via le proxy Vite, alors que le contrôle direct reçoit 403 et se termine normalement. Le refus, l’affichage et l’absence de mutation ont été observés ; aucun défaut fonctionnel de commande n’est démontré ici. L’essai attribue la différence au chemin passant par Vite, mais ne démontre pas le mécanisme interne ni une annulation volontaire par le code de la console. Aucune modification applicative n’a été faite sur cette base. L’erreur console 403 et l’événement réseau sont conservés dans [les résultats](results.json).
+
+Le [script de diagnostic](../../tester-admin-phase8-trace.cjs) exécute les deux clics et le contrôle direct, puis attend une seconde avant d’enregistrer la trace. Processus arrêtés et fixtures supprimées après l’essai ; cela ne qualifie ni l’administration de production ni la migration encore non implémentée.

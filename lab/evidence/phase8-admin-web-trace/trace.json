@@ -1,0 +1,87 @@
+{
+  "mode": "LAB_ONLY",
+  "clock": "millisecondes depuis création de page",
+  "events": [
+    {
+      "ms": 983,
+      "event": "navigation",
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "ms": 1813,
+      "event": "clic_admin"
+    },
+    {
+      "ms": 1855,
+      "event": "request",
+      "id": 1,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/engine/hubs"
+    },
+    {
+      "ms": 1888,
+      "event": "response",
+      "id": 1,
+      "status": 201
+    },
+    {
+      "ms": 1889,
+      "event": "finished",
+      "id": 1
+    },
+    {
+      "ms": 2221,
+      "event": "clic_auditeur"
+    },
+    {
+      "ms": 2258,
+      "event": "request",
+      "id": 2,
+      "method": "POST",
+      "url": "http://127.0.0.1:5173/api/v1/engine/hubs"
+    },
+    {
+      "ms": 2271,
+      "event": "response",
+      "id": 2,
+      "status": 403
+    },
+    {
+      "ms": 2272,
+      "event": "failed",
+      "id": 2,
+      "error": "net::ERR_ABORTED"
+    },
+    {
+      "ms": 2516,
+      "event": "navigation_directe",
+      "url": "http://127.0.0.1:5088/"
+    },
+    {
+      "ms": 2523,
+      "event": "controle_direct_auditeur"
+    },
+    {
+      "ms": 2532,
+      "event": "request_directe",
+      "id": 3,
+      "method": "POST",
+      "url": "http://127.0.0.1:5088/api/v1/engine/hubs"
+    },
+    {
+      "ms": 2540,
+      "event": "response_directe",
+      "id": 3,
+      "status": 403
+    },
+    {
+      "ms": 2540,
+      "event": "finished_directe",
+      "id": 3
+    },
+    {
+      "ms": 3542,
+      "event": "fin_observation"
+    }
+  ]
+}
