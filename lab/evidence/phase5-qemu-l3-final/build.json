@@ -1,0 +1,11 @@
+{
+  "mode": "LAB_ONLY",
+  "routing": true,
+  "source_commit": "03c9591b137310094923d28ec7657b67f741532f",
+  "server_sha256": "02d250e6553c0c6a8b8376ee0a5e2f0ad05e211c728c9878577ead211fda30fe",
+  "tap_sha256": "e4c8102f62d14291037230b4b78f3c70d475e94abb2cf6ee877f6f44a058f6ee",
+  "iso_sha256": "cdc1bc0efc64d8d611bf3733f54868172a545888dfd726f518bf279bcb0ff1af",
+  "policy_sha256": "7ae360de8ebfcdbe17a3be723de918df1b4c160e40f5ec15b33e5d2f1fc25196",
+  "server_static": true,
+  "tap_static": true
+}
