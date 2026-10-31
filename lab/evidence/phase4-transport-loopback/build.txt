@@ -1,0 +1,2 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.32s
+  Executable tests/loopback.rs (/root/kvp-p4-transport-target/debug/deps/loopback-4e73b8e2442a80cd)

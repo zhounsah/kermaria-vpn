@@ -357,3 +357,189 @@ fn separate_processes_exchange_frames_on_loopback() {
     assert!(client_status.success());
     assert!(server_process.wait().unwrap().success());
 }
+
+#[tokio::test]
+async fn experimental_datagram_bidirectional_fragmented() {
+    use std::time::Duration;
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = [Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = async {
+        let (_, _, session) = accept(&endpoint, &grants).await.unwrap();
+        let mut datagrams = session.into_datagram_lab().await.unwrap();
+        assert_eq!(
+            datagrams
+                .receive_frame(Duration::from_secs(3))
+                .await
+                .unwrap(),
+            vec![42; 1518]
+        );
+        datagrams.send_frame(&[43; 1518]).unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    let client = async {
+        let session = connect(
+            endpoint.local_addr().unwrap(),
+            "localhost",
+            m.ca,
+            vec![m.client],
+            key(&m.client_key),
+            "lab-org",
+            "lab",
+        )
+        .await
+        .unwrap();
+        let mut datagrams = session.into_datagram_lab().await.unwrap();
+        datagrams.send_frame(&[42; 1518]).unwrap();
+        assert_eq!(
+            datagrams
+                .receive_frame(Duration::from_secs(3))
+                .await
+                .unwrap(),
+            vec![43; 1518]
+        );
+    };
+    tokio::join!(server, client);
+}
+
+// Banc de référence loopback : exécuter explicitement avec --ignored --nocapture.
+// Ce n'est ni une mesure de débit saturé, ni un essai inter-VM.
+#[tokio::test]
+#[ignore]
+async fn benchmark_loopback_stop_and_wait() {
+    use std::time::{Duration, Instant};
+    let rounds: usize = std::env::var("KVP_BENCH_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(500);
+    assert!((10..=100_000).contains(&rounds));
+    for size in [64, 512, 1200, 1518] {
+        for mode in ["stream", "datagram"] {
+            let m = material();
+            let endpoint = server_endpoint(
+                "127.0.0.1:0".parse().unwrap(),
+                vec![m.server],
+                key(&m.server_key),
+                m.ca.clone(),
+            )
+            .unwrap();
+            let grants = [Grant {
+                certificate: m.client.clone(),
+                organization_id: "bench-org".into(),
+                hub_id: "bench".into(),
+            }];
+            let server = async {
+                let (_, _, session) = accept(&endpoint, &grants).await.unwrap();
+                if mode == "stream" {
+                    let mut session = session;
+                    for _ in 0..rounds {
+                        let frame = session.receive_frame().await.unwrap();
+                        session.send_frame(&frame).await.unwrap();
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                } else {
+                    let mut session = session.into_datagram_lab().await.unwrap();
+                    for _ in 0..rounds {
+                        let frame = session.receive_frame(Duration::from_secs(5)).await.unwrap();
+                        session.send_frame(&frame).unwrap();
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            };
+            let client = async {
+                let session = connect(
+                    endpoint.local_addr().unwrap(),
+                    "localhost",
+                    m.ca,
+                    vec![m.client],
+                    key(&m.client_key),
+                    "bench-org",
+                    "bench",
+                )
+                .await
+                .unwrap();
+                let frame = vec![0x5a; size];
+                let mut samples = Vec::with_capacity(rounds);
+                let started;
+                if mode == "stream" {
+                    let mut session = session;
+                    started = Instant::now();
+                    for _ in 0..rounds {
+                        let t = Instant::now();
+                        session.send_frame(&frame).await.unwrap();
+                        assert_eq!(session.receive_frame().await.unwrap(), frame);
+                        samples.push(t.elapsed().as_micros());
+                    }
+                } else {
+                    let mut session = session.into_datagram_lab().await.unwrap();
+                    started = Instant::now();
+                    for _ in 0..rounds {
+                        let t = Instant::now();
+                        session.send_frame(&frame).unwrap();
+                        assert_eq!(
+                            session.receive_frame(Duration::from_secs(5)).await.unwrap(),
+                            frame
+                        );
+                        samples.push(t.elapsed().as_micros());
+                    }
+                }
+                let elapsed = started.elapsed();
+                samples.sort_unstable();
+                let pct = |p: usize| samples[(samples.len() - 1) * p / 100];
+                println!("{{\"lab_only\":true,\"mode\":\"{mode}\",\"frame_bytes\":{size},\"rounds\":{rounds},\"rtt_us_p50\":{},\"rtt_us_p95\":{},\"rtt_us_p99\":{},\"elapsed_ms\":{},\"useful_mbps_roundtrip\":{:.4}}}", pct(50), pct(95), pct(99), elapsed.as_millis(), (rounds * size * 2 * 8) as f64 / elapsed.as_secs_f64() / 1_000_000.0);
+            };
+            tokio::join!(server, client);
+        }
+    }
+}
+
+#[tokio::test]
+async fn datagram_mode_rejects_stream_peer_without_fallback() {
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = [Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = async {
+        let (_, _, session) = accept(&endpoint, &grants).await.unwrap();
+        assert!(matches!(
+            session.into_datagram_lab().await,
+            Err(Error::Protocol)
+        ));
+    };
+    let client = async {
+        let mut session = connect(
+            endpoint.local_addr().unwrap(),
+            "localhost",
+            m.ca,
+            vec![m.client],
+            key(&m.client_key),
+            "lab-org",
+            "lab",
+        )
+        .await
+        .unwrap();
+        session.send_frame(&[42; 64]).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(session.receive_frame().await.is_err());
+    };
+    tokio::join!(server, client);
+}

@@ -2,6 +2,8 @@
 //!
 //! L'authentification mutuelle TLS et l'association certificat/organisation/hub sont
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
+pub mod datagram;
+
 use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
@@ -44,6 +46,10 @@ pub enum Error {
     Unauthorized,
     #[error("taille de trame invalide")]
     FrameSize,
+    #[error("DATAGRAM indisponible ou MTU insuffisant")]
+    DatagramUnavailable,
+    #[error("quota de réassemblage DATAGRAM atteint")]
+    DatagramQuota,
 }
 
 /// Une autorisation explicite lie un certificat à une organisation et un hub.

@@ -26,3 +26,21 @@ Un passage aux datagrammes exigerait un nouveau protocole de données versionné
 ## Décision provisoire
 
 Conserver le flux fiable pour le service `LAB_ONLY` de cette phase. Préparer une interface interne de transport de trames qui permettra un mode datagramme ultérieur, sans confondre le résultat multiprocessus sur loopback avec un VPN Ethernet entre deux machines. Aucun changement de MTU d'une interface système n'est effectué par cette étude.
+
+## Phase 4 — prototype distinct et mesure locale
+
+Le module expérimental `datagram` n'est pas branché au serveur ni au client TAP. Il utilise la même connexion QUIC mTLS déjà autorisée et négocie explicitement le marqueur `KVD1` sur le flux ; un pair qui parle le flux Ethernet ordinaire est refusé, sans repli. Le format de chaque datagramme comporte `KVD1`, un identifiant 64 bits par session, une longueur de trame et un offset. La limite `max_datagram_size` annoncée par Quinn pilote la découpe. Une modification de limite ou un échec d'envoi peut faire perdre une trame complète : aucune retransmission applicative n'est effectuée.
+
+Le réassemblage limite chaque session à 32 trames incomplètes de 1 522 octets et expire une trame deux secondes après son premier fragment. Il valide tailles, offset et chevauchements, accepte les doublons identiques, refuse les collisions, et garde les 64 derniers identifiants complets pour éviter une duplication récente. Ce cache borné n'est pas une protection anti-rejeu durable ; les quotas globaux par organisation, compteurs opérationnels, gestion de saturation et résistance à un trafic hostile restent à construire avant intégration. Les délais sont évalués à la réception d'un fragment ou par un appel explicite ; l'allocation reste bornée en l'absence de trafic. Aucun mécanisme cryptographique n'est ajouté à QUIC.
+
+Les tests couvrent la négociation refusée avec un pair Streams, un échange QUIC bidirectionnel fragmenté, les fragments inversés, doublons, conflit, saturation et expiration d'un fragment manquant. Il ne s'agit pas d'un essai de perte UDP sur un lien QUIC réel.
+
+Le script [benchmark-transport-loopback.sh](../lab/linux/benchmark-transport-loopback.sh) exécute 500 allers-retours séquentiels de trames 64, 512, 1200 et 1518 octets, pour chaque mode sur 127.0.0.1. Il écrit RTT p50/p95/p99 et débit utile de ce scénario ; `/usr/bin/time -v` rapporte CPU et mémoire de l'ensemble `cargo test`, pas par mode. La compilation debug est réalisée avant chronométrage. Exemple :
+
+```sh
+KVP_BENCH_ROUNDS=500 bash lab/linux/benchmark-transport-loopback.sh lab/evidence/mon-essai
+```
+
+Les [résultats WSL](../lab/evidence/phase4-transport-loopback/results.txt), [versions et empreintes](../lab/evidence/phase4-transport-loopback/environment.txt), et [ressources](../lab/evidence/phase4-transport-loopback/resources.txt) constituent une mesure locale unique et sans perte induite. Le débit observé en attente séquentielle n'est pas un débit maximal ; l'ordre fixe des modes, la charge de l'hôte et le binaire debug limitent toute comparaison. Aucun verdict de performance n'en découle.
+
+Restent à réaliser : tests dans deux VM, génération de charge concurrente et saturation, CPU/mémoire séparés par processus, relais UDP isolé avec pertes et réordonnancement, MTU de chemin réduit, reconnexion après coupure, captures et répétitions avec intervalles de confiance, puis comparaison dans des conditions identiques. Le transport de service reste Streams.

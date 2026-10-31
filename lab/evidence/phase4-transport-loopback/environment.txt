@@ -1,0 +1,10 @@
+LAB_ONLY, échanges QUIC sur 127.0.0.1, binaire de test debug
+UTC 2026-10-31T17:49:29Z
+Linux RDC-07 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)
+cargo 1.93.1 (083ac5135 2025-12-15) (built from a source tarball)
+rounds=500
+3414b2f062bbcb55b892fc28f7091cee98e72e1199199a22721f0547dd84d1cc  Cargo.lock
+3dd3b8d5e23a3e78e9eeefae30a369ecddbde359a232f48b19137bfb5a9ed221  crates/kvp-transport-quic/src/lib.rs
+154c17a012f99957313e820a1c0b86025fb1020f62c1c4dcbec9bf3a86474ac1  crates/kvp-transport-quic/src/datagram.rs
+52f32eb3f4727b8baa2d7bd4b8e0f989de7af43f74e713ae53b8e89dc85c08cc  crates/kvp-transport-quic/tests/loopback.rs
