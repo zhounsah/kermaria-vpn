@@ -264,6 +264,46 @@ impl Fixture {
             ],
         )
     }
+    fn server_with_control_status(&self) -> Process {
+        let mut args = vec!["127.0.0.1:0".into()];
+        args.extend(self.paths[..6].iter().cloned());
+        let state = self
+            ._dir
+            .path()
+            .join("revisions.log")
+            .to_string_lossy()
+            .into_owned();
+        let control = self
+            ._dir
+            .path()
+            .join("control.log")
+            .to_string_lossy()
+            .into_owned();
+        Process::spawn_with_env(
+            env!("CARGO_BIN_EXE_kvp-server-lab"),
+            &args,
+            &[
+                ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
+                ("KVPN_LAB_POLICY_STATE", &state),
+                (
+                    "KVPN_LAB_POLICY_JOURNAL_KEY",
+                    &self._dir.path().join("journal-key").to_string_lossy(),
+                ),
+                (
+                    "KVPN_LAB_ENGINE_TOKEN",
+                    "status-token-for-lab-only-1234567890",
+                ),
+                ("KVPN_LAB_ENGINE_ORGANIZATION", "org-a"),
+                ("KVPN_LAB_ENGINE_PORT", "0"),
+                (
+                    "KVPN_LAB_CONTROL_TOKEN",
+                    "control-token-for-lab-only-123456789",
+                ),
+                ("KVPN_LAB_CONTROL_ORGANIZATION", "org-a"),
+                ("KVPN_LAB_CONTROL_JOURNAL", &control),
+            ],
+        )
+    }
     fn publish(&self, policy: &Policy) {
         let document = serde_json::to_vec(policy).unwrap();
         std::fs::write(&self.paths[4], self.signing.sign(&document).as_ref()).unwrap();
@@ -408,6 +448,57 @@ fn status_request(address: &str, token: &str, organization: &str) -> String {
     let mut response = String::new();
     socket.read_to_string(&mut response).unwrap();
     response
+}
+
+fn control_create_request(address: &str, id: &str) -> String {
+    let body = format!(
+        "{{\"organization\":\"org-a\",\"id\":\"{id}\",\"name\":\"Lab\",\"reasonHash\":\"{}\",\"key\":\"391a568f-bec0-4924-badd-94c5fa0b8caa\"}}",
+        "a".repeat(64)
+    );
+    let mut socket = std::net::TcpStream::connect(address).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    write!(
+        socket,
+        "POST /internal/v1/hubs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer control-token-for-lab-only-123456789\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    ).unwrap();
+    let mut response = String::new();
+    socket.read_to_string(&mut response).unwrap();
+    response
+}
+
+#[test]
+fn control_hub_collision_does_not_commit_policy_revision() {
+    let fixture = Fixture::new();
+    let server = fixture.server_with_control_status();
+    assert!(server.line().starts_with("LAB_ONLY READY "));
+    let status = server.line();
+    let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    assert!(control_create_request(address, "empty-hub").starts_with("HTTP/1.1 201"));
+    let mut next = fixture.policy.clone();
+    next.revision = 2;
+    next.bindings[2].hub_id = "empty-hub".into();
+    fixture.publish(&next);
+    server.event("policy_update_refused");
+    thread::sleep(Duration::from_millis(1100));
+    let observed = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
+    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[]"));
+    next.bindings[2].hub_id = "lab".into();
+    fixture.publish(&next);
+    server.event("policy_applied");
+    let observed = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
+    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[]"));
+    drop(server);
+    let restarted = fixture.server_with_control_status();
+    assert!(restarted.line().starts_with("LAB_ONLY READY "));
+    let status = restarted.line();
+    let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    assert!(
+        status_request(address, "status-token-for-lab-only-1234567890", "org-a")
+            .contains("\"id\":\"empty-hub\",\"ports\":[]")
+    );
 }
 
 #[test]

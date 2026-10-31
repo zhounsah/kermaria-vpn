@@ -131,8 +131,27 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
 }
 
 fn prepare_policy(policy: &Policy) -> Result<(), kvp_policy::Error> {
-    build_fabric(policy).map_err(|_| kvp_policy::Error::Invalid)?;
+    prepare_policy_with_control_hubs(policy, None)
+}
+
+fn prepare_policy_with_control_hubs(
+    policy: &Policy,
+    control_hubs: Option<&BTreeSet<String>>,
+) -> Result<(), kvp_policy::Error> {
+    let (mut fabric, _) = build_fabric(policy).map_err(|_| kvp_policy::Error::Invalid)?;
     router::RouterEngine::new(policy).map_err(|_| kvp_policy::Error::Invalid)?;
+    if let Some(control_hubs) = control_hubs {
+        for id in control_hubs {
+            fabric
+                .create_hub(
+                    &policy.organization_id,
+                    &policy.organization_id,
+                    id,
+                    Limits::default(),
+                )
+                .map_err(|_| kvp_policy::Error::Invalid)?;
+        }
+    }
     Ok(())
 }
 
@@ -189,7 +208,10 @@ impl PolicySource {
             verified,
         ))
     }
-    fn reload(&mut self) -> Result<Option<VerifiedPolicy>, kvp_policy::Error> {
+    fn reload(
+        &mut self,
+        control_hubs: Option<&BTreeSet<String>>,
+    ) -> Result<Option<VerifiedPolicy>, kvp_policy::Error> {
         let bytes = match std::fs::read(&self.document) {
             Ok(v) => v,
             Err(_) => return Ok(None),
@@ -214,7 +236,7 @@ impl PolicySource {
             &self.organization,
             unix_now().ok_or(kvp_policy::Error::Time)?,
             &mut self.store,
-            prepare_policy,
+            |policy| prepare_policy_with_control_hubs(policy, control_hubs),
         );
         match result {
             Ok(p) => Ok(Some(p)),
@@ -316,22 +338,18 @@ impl Server {
         if store.organization != state.policy.organization_id || state.control.is_some() {
             return Err(std::io::Error::other("organisation contrôle invalide"));
         }
+        prepare_policy_with_control_hubs(&state.policy, Some(&store.hubs))
+            .map_err(|_| std::io::Error::other("hubs du contrôle incompatibles"))?;
         for id in &store.hubs {
-            if state
+            state
                 .fabric
-                .hub(&store.organization, &store.organization, id)
-                .is_err()
-            {
-                state
-                    .fabric
-                    .create_hub(
-                        &store.organization,
-                        &store.organization,
-                        id,
-                        Limits::default(),
-                    )
-                    .map_err(|_| std::io::Error::other("limite hubs"))?;
-            }
+                .create_hub(
+                    &store.organization,
+                    &store.organization,
+                    id,
+                    Limits::default(),
+                )
+                .map_err(|_| std::io::Error::other("limite hubs"))?;
         }
         state.control = Some(store);
         Ok(())
@@ -350,17 +368,27 @@ impl Server {
                 _ = &mut shutdown => break,
                 _ = timer.tick() => {
                     if let Some(source) = &mut self.source {
-                        let next = match source.reload() {
+                        // Garde le même verrou du contrôle jusqu'à l'application : une commande
+                        // de création ne peut pas introduire une collision après validation.
+                        let mut state = self.state.lock().expect("state lock");
+                        let next = match source.reload(state.control.as_ref().map(|c| &c.hubs)) {
                             Ok(value) => value,
                             Err(_) => { event("policy_store_failed", "", "", 0); break; }
                         };
                         if let Some(next) = next {
                             match (build_fabric(next.policy()), router::RouterEngine::new(next.policy())) {
                                 (Ok((mut fabric, grants)), Ok(router)) => {
-                                    let mut state = self.state.lock().expect("state lock");
                                     if let Some(control) = &state.control {
                                         for id in &control.hubs {
-                                            if fabric.hub(&control.organization, &control.organization, id).is_err() && fabric.create_hub(&control.organization, &control.organization, id, Limits::default()).is_err() {
+                                            if fabric
+                                                .create_hub(
+                                                    &control.organization,
+                                                    &control.organization,
+                                                    id,
+                                                    Limits::default(),
+                                                )
+                                                .is_err()
+                                            {
                                                 event("control_restore_failed", "", "", 0);
                                                 return;
                                             }

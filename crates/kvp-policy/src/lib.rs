@@ -153,7 +153,7 @@ impl RevisionStore {
         if !valid_id(organization)
             || key.is_empty()
             || key.len() > 256
-            || key.len() % 32 != 0
+            || !key.len().is_multiple_of(32)
             || journal_secret.len() != 32
         {
             return Err(Error::Store);
@@ -296,7 +296,7 @@ impl VerifiedPolicy {
         if document.len() > 1_048_576 {
             return Err(Error::Invalid);
         }
-        if key.is_empty() || key.len() > 256 || key.len() % 32 != 0 {
+        if key.is_empty() || key.len() > 256 || !key.len().is_multiple_of(32) {
             return Err(Error::Signature);
         }
         let signer = key
