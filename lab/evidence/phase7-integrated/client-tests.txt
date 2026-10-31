@@ -1,0 +1,7 @@
+{"timestamp":"2026-10-31T20:12:31.0259561+00:00","event_name":"inventory_read","result":"allowed"}
+{"timestamp":"2026-10-31T20:12:31.0352331+00:00","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-10-31T20:12:31.0374208+00:00","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-10-31T20:12:31.0413289+00:00","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-10-31T20:12:31.2623493+00:00","event_name":"inventory_read","result":"allowed"}
+OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent
+OK: profile persistence, validation, corruption and removal

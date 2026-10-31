@@ -1,0 +1,4 @@
+Commande : cargo fmt --all -- --check
+Environnement : WSL2, sources du commit moteur 1b639ae
+Code de sortie observé : 0
+Sortie standard et erreur : vides

@@ -1,0 +1,47 @@
+    Checking kvp-transport-quic v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-transport-quic)
+    Checking kvp-switch v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-switch)
+    Checking kvp-router v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-router)
+    Checking kvp-lab v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-lab)
+    Checking kvp-server v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-server)
+    Checking kvp-tap-linux v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-tap-linux)
+error: this boolean expression can be simplified
+   --> crates/kvp-server/src/status.rs:372:12
+    |
+372 |           if !engine
+    |  ____________^
+373 | |             .sessions
+374 | |             .get(&key)
+375 | |             .is_some_and(|session| session.generation == generation)
+    | |____________________________________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#nonminimal_bool
+    = note: `-D clippy::nonminimal-bool` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::nonminimal_bool)]`
+help: try
+    |
+372 ~         if engine
+373 +             .sessions
+374 +             .get(&key).is_none_or(|session| session.generation != generation)
+    |
+
+error: this boolean expression can be simplified
+   --> crates/kvp-server/src/lib.rs:594:24
+    |
+594 |                       || !shared
+    |  ________________________^
+595 | |                         .sessions
+596 | |                         .get(&key)
+597 | |                         .is_some_and(|entry| entry.generation == generation)
+    | |____________________________________________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.93.0/index.html#nonminimal_bool
+help: try
+    |
+594 ~                     || shared
+595 +                         .sessions
+596 +                         .get(&key).is_none_or(|entry| entry.generation != generation)
+    |
+
+error: could not compile `kvp-server` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `kvp-server` (lib test) due to 2 previous errors

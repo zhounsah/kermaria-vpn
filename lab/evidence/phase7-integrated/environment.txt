@@ -1,0 +1,12 @@
+LAB_ONLY — validation intégrée, 31 octobre 2026
+Commit moteur exécuté : 1b639ae69668662746d519f0a64a088a65f20964
+Hôte Windows : RDC-07 ; aucun WDK/MSVC ni pilote installé par cette campagne
+WSL2 : noyau 6.18.33.2-microsoft-standard-WSL2
+Rust/Cargo WSL : 1.93.1
+GCC WSL : Ubuntu 15.2.0-16ubuntu1
+Python WSL : 3.14.4
+.NET SDK Windows : 10.0.403
+Node.js Windows : v24.19.0
+npm Windows : 11.17.0
+Serveur L2 Linux static-pie SHA-256 : 2dc4b6f88ae5bcb9928b4f895f287378df844cb351d9bb9a1b4026ed2fbd1d0e
+Client TAP Linux static-pie SHA-256 : a7d84e5bfbd91fdeda9853caae594efe92e4fced123b0d1cdac123adba593fe8

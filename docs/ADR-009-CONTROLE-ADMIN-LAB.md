@@ -1,6 +1,6 @@
 # ADR-009 — Première commande administrative du moteur LAB_ONLY
 
-Statut : **création et suppression limitée testées sous Linux**, mise à jour phase 6 le 31 octobre 2026. Cette ADR ne qualifie ni un plan de contrôle produit, ni une interface physique.
+Statut : **création/suppression bornées de hubs et déconnexion ciblée testées en LAB_ONLY**, mise à jour phase 7 le 31 octobre 2026. Cette ADR ne qualifie ni un plan de contrôle produit, ni une interface physique.
 
 ## Répartition des autorités
 

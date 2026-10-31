@@ -1,0 +1,3 @@
+   Compiling kvp-transport-quic v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-transport-quic)
+   Compiling kvp-tap-linux v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-tap-linux)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.02s
