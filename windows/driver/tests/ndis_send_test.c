@@ -20,6 +20,10 @@ int main(void) {
     assert(KvpNdisEnqueueSingleNbl(queue, &list, 1) == NDIS_STATUS_RESOURCES);
     assert(KvpNdisQueuePop(queue, out, sizeof(out), &size) == NDIS_STATUS_SUCCESS);
     assert(size == sizeof(bytes) && out[0] == 1);
+    KvpNdisQueueClose(queue);
+    assert(KvpNdisEnqueueSingleNbl(queue, &list, 1) == NDIS_STATUS_PAUSED);
+    assert(KvpNdisQueuePop(queue, out, sizeof(out), &size) == NDIS_STATUS_PAUSED);
+    assert(size == 0);
     KvpNdisQueueDestroy(queue);
     puts("LAB_ONLY: admission TX simulée testée");
     return 0;

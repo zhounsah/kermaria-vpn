@@ -17,10 +17,14 @@ typedef struct _KVP_NDIS_QUEUE {
     NDIS_SPIN_LOCK lock;
     ULONG head;
     ULONG count;
+    int closed;
     KVP_NDIS_SLOT slots[KVP_NDIS_QUEUE_CAPACITY];
 } KVP_NDIS_QUEUE;
 
 KVP_NDIS_QUEUE *KvpNdisQueueCreate(VOID);
+/* Irreversibly closes admission and purges copies under the queue lock.
+ * Callers must still keep the queue alive until all users have exited. */
+VOID KvpNdisQueueClose(KVP_NDIS_QUEUE *queue);
 /* Caller must first quiesce all users; no reference may remain. */
 VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue);
 /* NET_BUFFER and queue must remain valid for the duration of the call. */
