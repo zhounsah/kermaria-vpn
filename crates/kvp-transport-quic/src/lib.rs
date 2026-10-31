@@ -34,6 +34,8 @@ pub enum Error {
     NotLoopback,
     #[error("LAB_ONLY : adresse hors du réseau d'essai isolé ou pair non autorisé")]
     LabAddressDenied,
+    #[error("LAB_ONLY : MTU déclaré hors de 1280..=1500")]
+    LabMtuInvalid,
     #[error("configuration TLS invalide")]
     TlsConfiguration,
     #[error("erreur du transport ou certificat refusé")]
@@ -137,7 +139,7 @@ pub fn server_endpoint(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca)
+    build_server_endpoint(addr, server_chain, server_key, client_ca, None)
 }
 
 /// Ouverture explicite sur 198.18.0.0/15, uniquement dans un réseau isolé.
@@ -148,7 +150,41 @@ pub fn server_endpoint_isolated_lab(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca)
+    build_server_endpoint(addr, server_chain, server_key, client_ca, None)
+}
+
+/// MTU de chemin déclaré par l'opérateur du banc isolé, non détecté automatiquement.
+#[derive(Clone, Copy)]
+pub struct LabPathMtu(u16);
+impl LabPathMtu {
+    pub fn new(mtu: u16) -> Result<Self, Error> {
+        if !(1280..=1500).contains(&mtu) {
+            return Err(Error::LabMtuInvalid);
+        }
+        Ok(Self(mtu))
+    }
+    fn udp_payload(self) -> u16 {
+        self.0 - 48
+    }
+}
+
+/// Écoute isolée avec plafond de chemin déclaré ; la découverte PMTU est désactivée.
+pub fn server_endpoint_isolated_lab_fixed_mtu(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+    mtu: LabPathMtu,
+) -> Result<Endpoint, Error> {
+    check_lab_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, Some(mtu))
+}
+
+fn configure_lab_mtu(transport: &mut quinn::TransportConfig, mtu: Option<LabPathMtu>) {
+    if let Some(mtu) = mtu {
+        transport.initial_mtu(mtu.udp_payload());
+        transport.mtu_discovery_config(None);
+    }
 }
 
 fn build_server_endpoint(
@@ -156,6 +192,7 @@ fn build_server_endpoint(
     server_chain: Vec<CertificateDer<'static>>,
     server_key: PrivateKeyDer<'static>,
     client_ca: CertificateDer<'static>,
+    lab_mtu: Option<LabPathMtu>,
 ) -> Result<Endpoint, Error> {
     let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?))
         .build()
@@ -169,6 +206,7 @@ fn build_server_endpoint(
     let crypto = QuicServerConfig::try_from(tls).map_err(|_| Error::TlsConfiguration)?;
     let mut config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
     let mut transport = quinn::TransportConfig::default();
+    configure_lab_mtu(&mut transport, lab_mtu);
     transport.max_concurrent_bidi_streams(1u8.into());
     transport.max_concurrent_uni_streams(0u8.into());
     transport.keep_alive_interval(Some(Duration::from_secs(5)));
@@ -315,6 +353,7 @@ pub async fn connect(
         client_key,
         organization_id,
         hub_id,
+        None,
     )
     .await
 }
@@ -347,6 +386,37 @@ pub async fn connect_isolated_lab(
         client_key,
         organization_id,
         hub_id,
+        None,
+    )
+    .await
+}
+
+/// Connexion isolée avec le même MTU de chemin déclaré que l'écoute de laboratoire.
+#[allow(clippy::too_many_arguments)]
+pub async fn connect_isolated_lab_fixed_mtu(
+    addresses: IsolatedLabAddresses,
+    server_name: &str,
+    server_ca: CertificateDer<'static>,
+    client_chain: Vec<CertificateDer<'static>>,
+    client_key: PrivateKeyDer<'static>,
+    organization_id: &str,
+    hub_id: &str,
+    mtu: LabPathMtu,
+) -> Result<Session, Error> {
+    if !is_isolated_lab_ip(addresses.local.ip()) || addresses.local.port() != 0 {
+        return Err(Error::LabAddressDenied);
+    }
+    check_lab_addr(addresses.server)?;
+    connect_from(
+        addresses.local,
+        addresses.server,
+        server_name,
+        server_ca,
+        client_chain,
+        client_key,
+        organization_id,
+        hub_id,
+        Some(mtu),
     )
     .await
 }
@@ -361,6 +431,7 @@ async fn connect_from(
     client_key: PrivateKeyDer<'static>,
     organization_id: &str,
     hub_id: &str,
+    lab_mtu: Option<LabPathMtu>,
 ) -> Result<Session, Error> {
     validate_id(organization_id)?;
     validate_id(hub_id)?;
@@ -374,6 +445,7 @@ async fn connect_from(
     let mut endpoint = Endpoint::client(local).map_err(|_| Error::Transport)?;
     let mut config = quinn::ClientConfig::new(Arc::new(crypto));
     let mut transport = quinn::TransportConfig::default();
+    configure_lab_mtu(&mut transport, lab_mtu);
     transport.keep_alive_interval(Some(Duration::from_secs(5)));
     config.transport_config(Arc::new(transport));
     endpoint.set_default_client_config(config);
@@ -563,5 +635,17 @@ mod lab_address_tests {
         assert!(check_lab_addr("198.18.0.1:4443".parse().unwrap()).is_ok());
         assert!(check_lab_addr("198.18.0.1:0".parse().unwrap()).is_err());
         assert!(check_addr("198.18.0.1:4443".parse().unwrap()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod lab_path_mtu_tests {
+    use super::*;
+    #[test]
+    fn validates_declared_path_and_ipv6_overhead() {
+        assert!(LabPathMtu::new(1279).is_err());
+        assert!(LabPathMtu::new(1501).is_err());
+        assert_eq!(LabPathMtu::new(1280).unwrap().udp_payload(), 1232);
+        assert_eq!(LabPathMtu::new(1500).unwrap().udp_payload(), 1452);
     }
 }

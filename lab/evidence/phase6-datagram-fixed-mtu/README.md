@@ -1,0 +1,9 @@
+# MTU explicitement déclaré — LAB_ONLY
+
+Deux VM QEMU Alpine et un namespace isolé ; 1500 au démarrage, puis réduction à 1280 après établissement. Les deux processus du banc ont reçu `KVP_LAB_PATH_MTU=1280` avant la connexion : Quinn utilise une charge UDP de 1232 octets (1280 moins 48 pour IPv6 et UDP), sa découverte PMTU est explicitement désactivée. Cette configuration suppose que tout le chemin et ses encapsulations respectent la borne déclarée ; elle ne détecte pas une baisse sous 1280 et ne s'applique pas au service Kermaria. Aucun réseau HOME.BZH utilisé.
+
+Sans perte netem : ICMP 20/20, RTT p50/p95/p99 1.645/2.33/2.33 ms ; TCP 2097152 octets sur 2 097 152, client et serveur sortie 0, réception active 28.6821 Mbit/s ; UDP 500/500 reçus, sans identifiants uniques. CPU moyen A/B 9.47/9.04 % d'un cœur, RSS 7800/7664 Kio. Série unique, 20 RTT et captures limités, pas une qualification statistique.
+
+Journaux `datagram-bench-*.log` : `fixed_path_mtu`, `udp_payload_mtu=1232`, `max_datagram=1194`, `probes_sent=0`. Les tailles capturées sur TAP peuvent refléter des unités agrégées par offload et ne prouvent pas chacune une taille réelle sur le fil. Les PCAP, l'analyse, la charge et les ressources brutes sont archivés. `cleanup.txt` confirme le namespace supprimé et les VM arrêtées ; aucune clé éphémère archivée.
+
+Reproduction : compiler les binaires suivant la preuve phase 5, puis lancer le script mesuré avec `TMPDIR=/var/tmp KVP_BENCH_MODES=datagram KVP_BENCH_PROFILES=mtu1280 KVP_BENCH_PATH_MTU=1280 KVP_BENCH_CAPTURE=1` . Le script mesuré a le SHA présent dans `build.json`. L'empreinte du binaire et des sources TAP/DATAGRAM est conservée, mais celle de `lib.rs` n'a pas été enregistrée lors du lancement ; le test unitaire de validation du MTU et l’erreur typée pour valeur invalide ont été ajoutés après compilation du binaire ; le comportement du profil valide est inchangé.

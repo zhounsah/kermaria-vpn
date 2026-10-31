@@ -1,0 +1,5 @@
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+kvpctlA          DOWN           198.18.0.1/30
+kvpctlB          DOWN           198.18.0.5/30
+198.18.0.0/30 dev kvpctlA proto kernel scope link src 198.18.0.1 linkdown
+198.18.0.4/30 dev kvpctlB proto kernel scope link src 198.18.0.5 linkdown

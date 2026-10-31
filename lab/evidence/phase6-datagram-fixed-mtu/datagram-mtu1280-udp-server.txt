@@ -1,0 +1,4 @@
+localhost:~# server_exit=0
+role=server proto=udp bytes=512000 packets=500 elapsed_s=4.490911 mbps=0.9121 active_receive_s=1.127583 active_receive_mbps=3.6325 clk_tck=100
+[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)
+localhost:~#

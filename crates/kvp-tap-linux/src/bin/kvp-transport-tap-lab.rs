@@ -22,8 +22,9 @@ async fn main() {
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     use kvp_tap_linux::{normalize_frame, TapProvider};
     use kvp_transport_quic::{
-        accept_with_identity_isolated_lab, connect_isolated_lab, server_endpoint_isolated_lab,
-        Grant, IsolatedLabAddresses,
+        accept_with_identity_isolated_lab, connect_isolated_lab, connect_isolated_lab_fixed_mtu,
+        server_endpoint_isolated_lab, server_endpoint_isolated_lab_fixed_mtu, Grant,
+        IsolatedLabAddresses, LabPathMtu,
     };
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
     use std::{
@@ -47,10 +48,24 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let ca = CertificateDer::from(std::fs::read(&a[6])?);
     let cert = CertificateDer::from(std::fs::read(&a[7])?);
     let key: PrivateKeyDer<'static> = PrivatePkcs8KeyDer::from(std::fs::read(&a[8])?).into();
+    let path_mtu = match std::env::var("KVP_LAB_PATH_MTU") {
+        Ok(value) => {
+            let mtu = value.parse::<u16>()?;
+            let valid = LabPathMtu::new(mtu)?;
+            eprintln!("{{\"event\":\"fixed_path_mtu\",\"mode\":\"LAB_ONLY\",\"declared_ip_mtu\":{},\"quinn_udp_payload_ceiling\":{},\"pmtud\":false}}", mtu, mtu - 48);
+            Some(valid)
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(e) => return Err(e.into()),
+    };
     let endpoint;
     let session = if a[1] == "server" {
         let client = CertificateDer::from(std::fs::read(&a[9])?);
-        endpoint = Some(server_endpoint_isolated_lab(local, vec![cert], key, ca)?);
+        endpoint = Some(if let Some(mtu) = path_mtu {
+            server_endpoint_isolated_lab_fixed_mtu(local, vec![cert], key, ca, mtu)?
+        } else {
+            server_endpoint_isolated_lab(local, vec![cert], key, ca)?
+        });
         let grant = [Grant {
             certificate: client,
             organization_id: "bench-org".into(),
@@ -62,19 +77,34 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .session
     } else {
         endpoint = None;
-        connect_isolated_lab(
-            IsolatedLabAddresses {
-                local,
-                server: remote,
-            },
-            "localhost",
-            ca,
-            vec![cert],
-            key,
-            "bench-org",
-            "bench-hub",
-        )
-        .await?
+        let addresses = IsolatedLabAddresses {
+            local,
+            server: remote,
+        };
+        if let Some(mtu) = path_mtu {
+            connect_isolated_lab_fixed_mtu(
+                addresses,
+                "localhost",
+                ca,
+                vec![cert],
+                key,
+                "bench-org",
+                "bench-hub",
+                mtu,
+            )
+            .await?
+        } else {
+            connect_isolated_lab(
+                addresses,
+                "localhost",
+                ca,
+                vec![cert],
+                key,
+                "bench-org",
+                "bench-hub",
+            )
+            .await?
+        }
     };
     let _keep_endpoint = endpoint;
     let tap = TapProvider::create(&a[3])?;

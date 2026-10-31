@@ -53,10 +53,13 @@ def main():
         shutil.copy2(a.binary, share / 'bench'); shutil.copy2(a.charge, share / 'charge')
         run('ip', 'netns', 'add', namespace)
         run('ip', '-n', namespace, 'link', 'set', 'lo', 'up')
+        initial_mtu = os.environ.get('KVP_BENCH_INITIAL_MTU', '1500')
+        if initial_mtu not in ('1280', '1500'): raise RuntimeError('MTU initial LAB_ONLY invalide')
         for label, addr in [('A', '198.18.0.1/30'), ('B', '198.18.0.5/30')]:
             dev = 'kvpctl' + label
             run('ip', 'netns', 'exec', namespace, 'ip', 'tuntap', 'add', 'dev', dev, 'mode', 'tap')
             run('ip', '-n', namespace, 'addr', 'add', addr, 'dev', dev)
+            run('ip', '-n', namespace, 'link', 'set', dev, 'mtu', initial_mtu)
             run('ip', '-n', namespace, 'link', 'set', dev, 'up')
         run('ip', 'netns', 'exec', namespace, 'sysctl', '-w', 'net.ipv4.ip_forward=1')
         topology = run('ip', '-n', namespace, '-br', 'addr') + run('ip', '-n', namespace, 'route')
@@ -84,14 +87,17 @@ def main():
         results(a.evidence, 'build.json', json.dumps({'mode':'LAB_ONLY', 'binary_sha256':sha256(a.binary), 'charge_sha256':sha256(a.charge), 'iso_sha256':sha256(a.iso), 'source_sha256':sha256(ROOT / 'crates/kvp-tap-linux/src/bin/kvp-transport-tap-lab.rs'), 'datagram_source_sha256':sha256(ROOT / 'crates/kvp-transport-quic/src/datagram.rs'), 'lock_sha256':sha256(ROOT / 'Cargo.lock'), 'charge_source_sha256':sha256(LAB / 'charge-transport-vm.c'), 'harness_sha256':sha256(Path(__file__))}, indent=2))
         server, client = consoles
         summary = []
+        path_mtu = os.environ.get('KVP_BENCH_PATH_MTU')
+        if path_mtu is not None and (not path_mtu.isascii() or not path_mtu.isdigit() or not 1280 <= int(path_mtu) <= 1500): raise RuntimeError('MTU LAB_ONLY invalide')
+        bench_env = f'KVP_LAB_PATH_MTU={int(path_mtu)} ' if path_mtu else ''
         modes = os.environ.get('KVP_BENCH_MODES', 'stream,datagram').split(',')
         profiles = os.environ.get('KVP_BENCH_PROFILES', 'normal,loss1,loss5,mtu1280,mtu1280-loss1,mtu1280-loss5').split(',')
         if not modes or not set(modes) <= {'stream','datagram'} or not profiles or not set(profiles) <= {'normal','loss1','loss5','mtu1280','mtu1280-loss1','mtu1280-loss5'}: raise RuntimeError('sélection LAB_ONLY invalide')
         for mode in modes:
             print('LAB_ONLY mode', mode, flush=True)
-            server.command(f'/mnt/lab/bench server {mode} kvplaba 198.18.0.2:44555 198.18.0.6:44555 /mnt/lab/ca.der /mnt/lab/server.der /mnt/lab/server-key.der /mnt/lab/client-b.der >/tmp/bench-a.log 2>&1 & echo $! >/tmp/bench.pid')
+            server.command(f'{bench_env}/mnt/lab/bench server {mode} kvplaba 198.18.0.2:44555 198.18.0.6:44555 /mnt/lab/ca.der /mnt/lab/server.der /mnt/lab/server-key.der /mnt/lab/client-b.der >/tmp/bench-a.log 2>&1 & echo $! >/tmp/bench.pid')
             time.sleep(0.5)
-            client.command(f'/mnt/lab/bench client {mode} kvplabb 198.18.0.6:0 198.18.0.2:44555 /mnt/lab/ca.der /mnt/lab/client-b.der /mnt/lab/client-b-key.der /mnt/lab/client-b.der >/tmp/bench-b.log 2>&1 & echo $! >/tmp/bench.pid')
+            client.command(f'{bench_env}/mnt/lab/bench client {mode} kvplabb 198.18.0.6:0 198.18.0.2:44555 /mnt/lab/ca.der /mnt/lab/client-b.der /mnt/lab/client-b-key.der /mnt/lab/client-b.der >/tmp/bench-b.log 2>&1 & echo $! >/tmp/bench.pid')
             for label, shell in (('a', server), ('b', client)):
                 vm.wait_for_tap(shell, 'kvplab'+label)
                 ip = '192.0.2.1' if label == 'a' else '192.0.2.2'
@@ -149,9 +155,9 @@ def main():
             results(a.evidence, mode+'-bench-a.log', server.command('cat /tmp/bench-a.log'))
             results(a.evidence, mode+'-bench-b.log', client.command('cat /tmp/bench-b.log'))
             # Reconnexion explicite après arrêt des deux processus.
-            server.command(f'/mnt/lab/bench server {mode} kvplaba 198.18.0.2:44555 198.18.0.6:44555 /mnt/lab/ca.der /mnt/lab/server.der /mnt/lab/server-key.der /mnt/lab/client-b.der >/tmp/reconnect-a.log 2>&1 & echo $! >/tmp/bench.pid')
+            server.command(f'{bench_env}/mnt/lab/bench server {mode} kvplaba 198.18.0.2:44555 198.18.0.6:44555 /mnt/lab/ca.der /mnt/lab/server.der /mnt/lab/server-key.der /mnt/lab/client-b.der >/tmp/reconnect-a.log 2>&1 & echo $! >/tmp/bench.pid')
             time.sleep(.5)
-            client.command(f'/mnt/lab/bench client {mode} kvplabb 198.18.0.6:0 198.18.0.2:44555 /mnt/lab/ca.der /mnt/lab/client-b.der /mnt/lab/client-b-key.der /mnt/lab/client-b.der >/tmp/reconnect-b.log 2>&1 & echo $! >/tmp/bench.pid')
+            client.command(f'{bench_env}/mnt/lab/bench client {mode} kvplabb 198.18.0.6:0 198.18.0.2:44555 /mnt/lab/ca.der /mnt/lab/client-b.der /mnt/lab/client-b-key.der /mnt/lab/client-b.der >/tmp/reconnect-b.log 2>&1 & echo $! >/tmp/bench.pid')
             for label, shell in (('a',server),('b',client)):
                 vm.wait_for_tap(shell, 'kvplab'+label)
                 ip = '192.0.2.1' if label == 'a' else '192.0.2.2'

@@ -1,0 +1,11 @@
+{
+  "mode": "LAB_ONLY",
+  "binary_sha256": "3fa5eca331acda21cbb723dd811be8ffc5bfe38d196c5b4a3adcec86299c0af5",
+  "charge_sha256": "69c6df01c30cfbc942783e795dc677283070216e6c5082d99f3c932d52d7b66d",
+  "iso_sha256": "cdc1bc0efc64d8d611bf3733f54868172a545888dfd726f518bf279bcb0ff1af",
+  "source_sha256": "5cd79432dcc29dc30bb83d3b64d2cbe3cd3f4bbbe88b0311f45abf192852969d",
+  "datagram_source_sha256": "8c8b27d2ed549b7ac5fd10828093bd7edb5feb8e65d0eb518ce28072064c34c7",
+  "lock_sha256": "1851c2c5819104b034ad95554e619832d381ecc4a0848ccdfc9acef3ae8000bd",
+  "charge_source_sha256": "e236358635fa575877355e072c5d3ca59fd28c0205f0335556e3ca2fdba81eea",
+  "harness_sha256": "5994cafb7f33bb675468e3b9a94dbd19a009e0afc298f0bd99a7fd004983186d"
+}
