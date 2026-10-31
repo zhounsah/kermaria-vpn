@@ -1,0 +1,21 @@
+[
+  {
+    "mode": "datagram",
+    "profile": "mtu1280",
+    "rtt_ms": {
+      "p50": 1.677,
+      "p95": 2.675,
+      "p99": 2.675
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# send: Resource temporarily unavailable\nrole=client proto=tcp bytes=79216 packets=77 elapsed_s=9.062470 mbps=0.0699 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=1\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~# server_exit=1\nrole=server proto=tcp bytes=1024 packets=1 elapsed_s=3.037106 mbps=0.0027 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.068943 mbps=3.8318 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.378462 mbps=0.9355 active_receive_s=1.065395 active_receive_mbps=3.8446 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    }
+  }
+]

@@ -1,0 +1,35 @@
+{
+  "file": "datagram-mtu1280-tcp-b.pcap",
+  "counts": {
+    "frames": 82,
+    "ipv4_udp_packets": 59,
+    "ipv4_udp_over_1280": 18,
+    "ipv4_udp_over_1280_df": 18,
+    "icmp_fragmentation_needed": 18,
+    "icmp_reported_mtu_1280": 18
+  },
+  "ipv4_udp_packet_sizes": {
+    "174": 1,
+    "63": 3,
+    "156": 4,
+    "1256": 1,
+    "1632": 10,
+    "147": 1,
+    "1471": 5,
+    "197": 1,
+    "189": 1,
+    "65": 4,
+    "64": 8,
+    "58": 5,
+    "1643": 2,
+    "66": 3,
+    "200": 3,
+    "152": 2,
+    "148": 1,
+    "1480": 1,
+    "199": 1,
+    "154": 1,
+    "62": 1
+  },
+  "payload_inspected": false
+}

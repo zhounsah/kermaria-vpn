@@ -81,12 +81,12 @@ def main():
             if 'default' in info: raise RuntimeError('route invitée par défaut interdite')
             results(a.evidence, f'vm-{label}-topology.txt', info)
         results(a.evidence, 'processes.txt', '\n'.join(line for line in run('ps', '-eo', 'pid,ppid,cmd').splitlines() if 'qemu-system-x86_64 -name KVP-P5-BENCH-' in line).replace(str(tmp), '<temp>').replace(str(a.iso), '<iso>'))
-        results(a.evidence, 'build.json', json.dumps({'mode':'LAB_ONLY', 'binary_sha256':sha256(a.binary), 'charge_sha256':sha256(a.charge), 'iso_sha256':sha256(a.iso), 'source_sha256':sha256(ROOT / 'crates/kvp-tap-linux/src/bin/kvp-transport-tap-lab.rs'), 'lock_sha256':sha256(ROOT / 'Cargo.lock'), 'charge_source_sha256':sha256(LAB / 'charge-transport-vm.c'), 'harness_sha256':sha256(Path(__file__))}, indent=2))
+        results(a.evidence, 'build.json', json.dumps({'mode':'LAB_ONLY', 'binary_sha256':sha256(a.binary), 'charge_sha256':sha256(a.charge), 'iso_sha256':sha256(a.iso), 'source_sha256':sha256(ROOT / 'crates/kvp-tap-linux/src/bin/kvp-transport-tap-lab.rs'), 'datagram_source_sha256':sha256(ROOT / 'crates/kvp-transport-quic/src/datagram.rs'), 'lock_sha256':sha256(ROOT / 'Cargo.lock'), 'charge_source_sha256':sha256(LAB / 'charge-transport-vm.c'), 'harness_sha256':sha256(Path(__file__))}, indent=2))
         server, client = consoles
         summary = []
         modes = os.environ.get('KVP_BENCH_MODES', 'stream,datagram').split(',')
-        profiles = os.environ.get('KVP_BENCH_PROFILES', 'normal,loss1,loss5,mtu1280').split(',')
-        if not modes or not set(modes) <= {'stream','datagram'} or not profiles or not set(profiles) <= {'normal','loss1','loss5','mtu1280'}: raise RuntimeError('sélection LAB_ONLY invalide')
+        profiles = os.environ.get('KVP_BENCH_PROFILES', 'normal,loss1,loss5,mtu1280,mtu1280-loss1,mtu1280-loss5').split(',')
+        if not modes or not set(modes) <= {'stream','datagram'} or not profiles or not set(profiles) <= {'normal','loss1','loss5','mtu1280','mtu1280-loss1','mtu1280-loss5'}: raise RuntimeError('sélection LAB_ONLY invalide')
         for mode in modes:
             print('LAB_ONLY mode', mode, flush=True)
             server.command(f'/mnt/lab/bench server {mode} kvplaba 198.18.0.2:44555 198.18.0.6:44555 /mnt/lab/ca.der /mnt/lab/server.der /mnt/lab/server-key.der /mnt/lab/client-b.der >/tmp/bench-a.log 2>&1 & echo $! >/tmp/bench.pid')
@@ -96,11 +96,11 @@ def main():
                 vm.wait_for_tap(shell, 'kvplab'+label)
                 ip = '192.0.2.1' if label == 'a' else '192.0.2.2'
                 shell.command(f'ip addr add {ip}/24 dev kvplab{label}; ip link set kvplab{label} up')
-            for profile, q in [('normal', ['delay','0ms']), ('loss1',['loss','1%','seed','42']), ('loss5',['loss','5%','seed','42']), ('mtu1280',['delay','0ms'])]:
+            for profile, q in [('normal', ['delay','0ms']), ('loss1',['loss','1%','seed','42']), ('loss5',['loss','5%','seed','42']), ('mtu1280',['delay','0ms']), ('mtu1280-loss1',['loss','1%','seed','42']), ('mtu1280-loss5',['loss','5%','seed','42'])]:
                 if profile not in profiles: continue
                 print('LAB_ONLY profil', mode, profile, flush=True)
                 for dev in ('kvpctlA', 'kvpctlB'):
-                    run('ip', '-n', namespace, 'link', 'set', dev, 'mtu', '1280' if profile == 'mtu1280' else '1500')
+                    run('ip', '-n', namespace, 'link', 'set', dev, 'mtu', '1280' if profile.startswith('mtu1280') else '1500')
                     run('ip', 'netns', 'exec', namespace, 'tc', 'qdisc', 'replace', 'dev', dev, 'root', 'netem', *q)
                 prefix = f'{mode}-{profile}'
                 results(a.evidence,prefix+'-netem-before.txt', ''.join(run('ip','netns','exec',namespace,'tc','-s','qdisc','show','dev',d) for d in ('kvpctlA','kvpctlB')))

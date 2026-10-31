@@ -110,8 +110,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         tokio::select! { r = send => r?, r = receive => r? }
     } else {
         let mut d = session.into_datagram_lab().await?;
+        let mut diagnostics = tokio::time::interval(Duration::from_secs(2));
         loop {
             tokio::select! {
+                _ = diagnostics.tick() => eprintln!("{}", d.diagnostics()),
                 r = tap.read_frame() => {
                     let mut f = r?;
                     if normalize_frame(&mut f).is_ok() { d.send_frame(&f)?; }

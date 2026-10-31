@@ -120,6 +120,12 @@ pub struct DatagramSession {
     session: Session,
     reassembly: Reassembler,
     next_id: u64,
+    sent_frames: u64,
+    sent_fragments: u64,
+    received_fragments: u64,
+    send_errors: u64,
+    largest_accepted_fragment: usize,
+    received_frames: u64,
 }
 impl Session {
     pub async fn into_datagram_lab(mut self) -> Result<DatagramSession, Error> {
@@ -147,6 +153,12 @@ impl Session {
                 session: self,
                 reassembly: Reassembler::default(),
                 next_id: 0,
+                sent_frames: 0,
+                sent_fragments: 0,
+                received_fragments: 0,
+                send_errors: 0,
+                largest_accepted_fragment: 0,
+                received_frames: 0,
             }),
             Ok(Err(e)) => {
                 self.close();
@@ -169,11 +181,20 @@ impl DatagramSession {
         let packets = fragment(frame, self.next_id, max)?;
         self.next_id = self.next_id.checked_add(1).ok_or(Error::Protocol)?;
         for packet in packets {
-            self.session
+            let len = packet.len();
+            if self
+                .session
                 .connection
                 .send_datagram(packet.into())
-                .map_err(|_| Error::Transport)?;
+                .is_err()
+            {
+                self.send_errors += 1;
+                return Err(Error::Transport);
+            }
+            self.sent_fragments += 1;
+            self.largest_accepted_fragment = self.largest_accepted_fragment.max(len);
         }
+        self.sent_frames += 1;
         Ok(())
     }
     pub async fn receive_frame(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
@@ -183,10 +204,17 @@ impl DatagramSession {
                 .await
                 .map_err(|_| Error::Timeout)?
                 .map_err(|_| Error::Transport)?;
+            self.received_fragments += 1;
             if let Some(frame) = self.reassembly.push(&packet, Instant::now())? {
+                self.received_frames += 1;
                 return Ok(frame);
             }
         }
+    }
+    /// Instantané local LAB_ONLY sans contenu de trame ni identité.
+    pub fn diagnostics(&self) -> String {
+        let s = self.session.connection.stats();
+        format!("{{\"event\":\"datagram_stats\",\"mode\":\"LAB_ONLY\",\"udp_payload_mtu\":{},\"max_datagram\":{},\"sent_frames\":{},\"sent_fragments\":{},\"send_errors\":{},\"largest_accepted_fragment\":{},\"received_frames\":{},\"received_fragments\":{},\"pending_frames\":{},\"lost_packets\":{},\"black_holes\":{},\"probes_sent\":{},\"probes_lost\":{}}}", s.path.current_mtu, self.session.connection.max_datagram_size().unwrap_or(0), self.sent_frames, self.sent_fragments, self.send_errors, self.largest_accepted_fragment, self.received_frames, self.received_fragments, self.reassembly.partial.len(), s.path.lost_packets, s.path.black_holes_detected, s.path.sent_plpmtud_probes, s.path.lost_plpmtud_probes)
     }
     pub fn close(&self) {
         self.session.close();
