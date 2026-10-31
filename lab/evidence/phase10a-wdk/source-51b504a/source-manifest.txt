@@ -1,0 +1,8 @@
+LAB_ONLY — phase 10A, types IPC WDK
+Commit: 51b504ad23d98ffd0f76f0094b10849f489918bb
+Archive: sources-driver-51b504a.zip
+Archive SHA-256: 63910635894D2ABD97F0BF1DB66D8304F63646D68BD613BCFE25269AC4170F1D
+Archive files: 57 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-51b504a-5468fc4c92984620b63ca2d244776ada
+Parseur IPC utilise les types WDK dans le build noyau et stdint dans les tests GCC.
+Aucun ISO, secret, signature, CAT ou installation.

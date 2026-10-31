@@ -1,0 +1,12 @@
+LAB_ONLY: modèle de deux adaptateurs testé
+LAB_ONLY: validation des trames IPC testée
+LAB_ONLY: file NDIS simulée, saturation et accès concurrents testés
+LAB_ONLY: OID simulés validés
+LAB_ONLY: ressources d'instances simulées testées
+LAB_ONLY: admission TX simulée testée
+LAB_ONLY: attributs simulés et refus MAC testés
+LAB_ONLY: indication RX simulée et libération testées
+LAB_ONLY: cycle NDIS simulé testé
+LAB_ONLY: filtrage RX et pause simulés
+LAB_ONLY: concurrence des libérations de pause testée
+LAB_ONLY: fermeture concurrente de la file testee

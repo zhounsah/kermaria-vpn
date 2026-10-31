@@ -1,0 +1,1 @@
+LAB_ONLY : 10 sources projet présentes ; cohérence littérale INX/projet vérifiée. Aucun paquet ni signature validé.

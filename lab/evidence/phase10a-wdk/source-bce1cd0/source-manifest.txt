@@ -1,0 +1,8 @@
+LAB_ONLY — phase 10A, SourceHandle RX
+Commit: bce1cd00dacaa28e5b9bc52b22811c9e7e15614f
+Archive: sources-driver-bce1cd0.zip
+Archive SHA-256: 0B4F8CD61A05653EE0A71C07B5A709F97951823336C12AC49F9CA1E9FF0805BC
+Archive files: 54 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-bce1cd0-84a77fc9de1b4a9e99472d72c049a888
+NBL RX SourceHandle renseigne avant indication, mais injection RX non raccordee.
+Aucun ISO, secret, signature, CAT ou installation.

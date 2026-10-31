@@ -1,0 +1,1 @@
+OK: bounded IPC contract, binding, malformed inputs and generation (no kernel)

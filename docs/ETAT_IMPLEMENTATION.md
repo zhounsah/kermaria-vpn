@@ -1,4 +1,19 @@
-# État d'implémentation — reprise des phases 9/10, 31 octobre 2026
+# État d'implémentation — phase 10A, 1er novembre 2026
+
+## Phase 10A — miniport NDIS : code compilé, exécution non validée
+
+Le dernier [build Microsoft EWDK](../lab/evidence/phase10a-wdk/README.md) porte sur les sources `51b504a` dans la VM Windows 11 isolée `KVP-WDK-BUILD-LAB` (build 26200, vSwitch `Private`, Secure Boot et vTPM conservés). **Debug x64 = 0 et Release x64 = 0, chacun avec 0 avertissement et 0 erreur ; InfVerif `/w /v` = 0, `INF is VALID`.** Les six essais de 10A distinguent quatre builds réussis et deux diagnostics corrigés (`SourceHandle` inexistant dans le WDK réel, puis en-têtes CRT incompatibles avec le noyau). EWDK `26100.6584`, SDK/WDK `10.0.26100.0`, MSVC `19.44.35209`, MSBuild `17.14.10.27608` restent les versions mesurées. Les deux SYS finaux de 12 800 octets et les PDB du pilote de 495 616 octets sont dans la VM ; leurs chemins et SHA-256 sont dans le [résumé final](../lab/evidence/phase9-wdk-runs/p10a-wdk-06/summary.json). Les SYS sont `NotSigned` ; aucun CAT ni installation.
+
+| Composant | État réellement implémenté/compilé | Limite avant essai Windows |
+|---|---|---|
+| Initialisation/PnP | `MiniportInitializeEx` n'échoue plus systématiquement : MAC LAA unicast de six octets exigée via `NdisReadNetworkAddress`, refus des doublons entre instances actives, contexte et attributs NDIS, pool NBL RX par instance, nettoyage des échecs. Pause, restart, halt, shutdown et retrait surprise sont codés. | Aucun pilote chargé ni carte initialisée en exécution ; le [pré-provisionnement `NetworkAddress` avant première initialisation](../lab/evidence/phase10-prep/NETWORKADDRESS-BLOCAGE.md) n'est pas prouvé pour les instances racines. Les courses PnP/rundown restent non qualifiées. |
+| OID et Ethernet | OID MAC/MTU, filtres, statistiques et modération d'interruption non prise en charge dans le vrai module WDK ; compteurs de succès non inventés. Le callback TX rejette et complète chaque NBL quand le moteur manque. File TX multi-NB bornée avec copie atomique et padding Ethernet ; pool et helper RX NBL avec `SourceHandle` correct. | Aucun handoff TX au service, aucune indication RX depuis un service, aucun état de lien actif, aucun ARP/ICMP/TCP/UDP de la pile Windows. Le helper RX n'est pas appelé : son gate ne suffit pas à protéger l'adaptateur après Halt ou à gérer Pause/Restart. |
+| IPC/service | Parseur `KVK1` versionné, borné et compilé dans le projet WDK ; encodeur .NET et tests de contrat en espace utilisateur. L'agent refuse toujours l'ouverture du pilote indisponible ; WPF ne montre aucun faux état connecté. | Aucun objet de périphérique, IOCTL, ACL noyau ou authentification de l'application/service ; aucune liaison au transport QUIC Windows. Le contrat ne confère aucun droit à partir d'identifiants fournis dans une requête. |
+| Paquet/phase 10 | INF candidat validé par InfVerif ; [contrôle statique du paquet](../lab/evidence/phase10a-integrated/README.md) et [recette](../lab/evidence/phase10-prep/QUALIFICATION-PAQUET-RECETTE.md) préparés. | Aucun CAT/signature acceptée sous Secure Boot/HVCI, aucune VM de test créée, aucune preuve PnP ou tunnel. Toute installation demande l'autorisation distincte avec cibles et retour arrière exacts. |
+
+La [non-régression intégrée](../lab/evidence/phase10a-integrated/README.md) réussit : 12 bancs C/stubs, contrat IPC C, builds et tests .NET, tests API, 9 tests Web/build, **77 tests Rust réussis, zéro échec et 2 ignorés**. Ces tests ne remplacent pas Driver Verifier/HLK ni un essai de carte Windows. Aucun pilote n'a été installé ou chargé sur RDC-07, SRV-01 ou la VM de construction ; aucun réseau de production n'a été modifié.
+
+## Historique : phase 9 validée
 
 ## Phase 9 — première compilation WDK réelle
 

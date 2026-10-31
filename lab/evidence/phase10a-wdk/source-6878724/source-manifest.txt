@@ -1,0 +1,8 @@
+LAB_ONLY — phase 10A, parseur IPC dans WDK
+Commit: 6878724f4e8aef6aadeaf48200f307a726c66912
+Archive: sources-driver-6878724.zip
+Archive SHA-256: 85E48F86BF7971F11C292FF2ED18FB6CE020F6089D72B15EDE9863307608D8E1
+Archive files: 57 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-6878724-435cfea1a3134f8e970006c625922e8f
+Parseur IPC pur compile dans le projet, aucun objet de peripherique ou IOCTL.
+Aucun ISO, secret, signature, CAT ou installation.

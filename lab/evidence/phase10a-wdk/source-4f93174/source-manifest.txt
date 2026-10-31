@@ -1,0 +1,8 @@
+LAB_ONLY — phase 10A, correction SourceHandle WDK
+Commit: 4f93174ee3ee7dbf4e391b716520e7551d4a4f12
+Archive: sources-driver-4f93174.zip
+Archive SHA-256: 95E09A1D8CFDD529724A810DA36514F8E6E781D5DB20C668E6D578C77BA47F21
+Archive files: 54 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-4f93174-a1374757cb37420fafa9796a6907fe16
+SourceHandle direct dans NET_BUFFER_LIST ; injection RX non raccordee.
+Aucun ISO, secret, signature, CAT ou installation.

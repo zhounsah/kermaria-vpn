@@ -1,0 +1,29 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "bce1cd00dacaa28e5b9bc52b22811c9e7e15614f",
+    "SourceArchiveSHA256":  "0B4F8CD61A05653EE0A71C07B5A709F97951823336C12AC49F9CA1E9FF0805BC",
+    "ComputerName":  "DESKTOP-SU5F9BA",
+    "OSVersion":  "Microsoft Windows NT 10.0.26200.0",
+    "EvidenceDirectory":  "C:\\LAB_ONLY\\wdk-p10a-wdk-03",
+    "BatchExitCode":  0,
+    "SetupBuildEnvExitCode":  0,
+    "SetupVsExitCode":  0,
+    "DebugExitCode":  1,
+    "ReleaseExitCode":  1,
+    "InfVerifWExitCode":  0,
+    "SignMode":  "Off",
+    "CandidateInf":  "C:\\LAB_ONLY\\wdk-p10a-wdk-03\\KermariaVpnLab-candidate.inf",
+    "Artifacts":  [
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10a-wdk-03\\source\\windows\\driver\\x64\\Debug\\vc143.pdb",
+                          "Length":  217088,
+                          "SHA256":  "6A99497C926655739A711C7405DEA98222197668B94ABC751F6DDEADD0BACC22"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10a-wdk-03\\source\\windows\\driver\\x64\\Release\\vc143.pdb",
+                          "Length":  217088,
+                          "SHA256":  "BC57E04A5BC40396B7C218730137C466BE717BD62B1867DD7CB1E84023742F02"
+                      }
+                  ],
+    "DriverInstallAttempted":  false
+}

@@ -1,0 +1,8 @@
+LAB_ONLY — phase 10A, pool NBL par instance
+Commit: 52e95048dbbd7b81eec4dc958537eefb077fe0a2
+Archive: sources-driver-52e9504.zip
+Archive SHA-256: 526C4274BEB9FF5A0109A28A0B9EE5FF2D4FDE6AE41AC2FD644F395678590240
+Archive files: 54 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-52e9504-fccbac0dba8d4b8d9c97e453803ddea6
+Pool NBL RX alloue et libere par instance ; aucune indication RX active.
+Aucun ISO, secret, signature, CAT ou installation.

@@ -1,0 +1,7 @@
+LAB_ONLY — phase 10A, source miniport provisionne
+Commit: 8c3baf7ec45e8d1c74231f0b4044b8daa43c8ce8
+Archive: sources-driver-8c3baf7.zip
+Archive SHA-256: 78AF5C0DDF7D4F09751167662F810E7844CF4BF27BA6CD0C0708FCD330DCED4A
+Archive files: 54 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-8c3baf7-3ee52fafdb9d4b3b92930a855577128c
+Aucun ISO, secret, signature, CAT ou installation.

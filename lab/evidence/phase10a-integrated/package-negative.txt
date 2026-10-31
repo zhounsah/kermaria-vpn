@@ -1,0 +1,1 @@
+LAB_ONLY : fixture SYS incohérente refusée (Contrôle statique échoué : BinaryPath), aucune installation.
