@@ -1,0 +1,27 @@
+{
+  "mode": "LAB_ONLY",
+  "two_qemu_vms": true,
+  "results": {
+    "a": {
+      "ping": "3/3",
+      "tap": {
+        "arp_request": 2,
+        "arp_reply": 2,
+        "icmp_echo_request": 6,
+        "icmp_echo_reply": 6
+      },
+      "quic_udp": 50
+    },
+    "b": {
+      "ping": "3/3",
+      "tap": {
+        "arp_request": 2,
+        "arp_reply": 2,
+        "icmp_echo_request": 6,
+        "icmp_echo_reply": 6
+      },
+      "quic_udp": 51
+    }
+  },
+  "cross_organization_denied": true
+}

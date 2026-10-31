@@ -1,5 +1,24 @@
 # Reproduire le laboratoire à deux VM — LAB_ONLY
 
+## Campagne automatisée de la phase 4
+
+Sous WSL Linux avec `root`, QEMU/KVM, TUN, GCC et Python `cryptography`, compiler les deux exécutables à partir des sources finales. La commande `cargo rustc` applique la liaison statique au **binaire final seulement**, sans imposer `crt-static` aux proc-macros :
+
+```sh
+CARGO_HOME=/mnt/c/Users/zhounsah/.cargo CARGO_TARGET_DIR=/root/kvp-native-target \
+  cargo rustc --offline --locked -p kvp-server --bin kvp-server-lab -- -C target-feature=+crt-static
+CARGO_HOME=/mnt/c/Users/zhounsah/.cargo CARGO_TARGET_DIR=/root/kvp-native-target \
+  cargo rustc --offline --locked -p kvp-tap-linux --bin kvp-tap-linux -- -C target-feature=+crt-static
+file /root/kvp-native-target/debug/kvp-server-lab /root/kvp-native-target/debug/kvp-tap-linux
+python3 lab/linux/executer-labo-deux-vm.py \
+  --server /root/kvp-native-target/debug/kvp-server-lab \
+  --tap /root/kvp-native-target/debug/kvp-tap-linux \
+  --iso /chemin/vers/alpine-virt-3.24.3-x86_64.iso \
+  --evidence lab/evidence/phase4-qemu-nouvel-essai
+```
+
+Le script vérifie l'empreinte connue de l'ISO Alpine 3.24.3, impose des binaires statiques, crée deux QEMU et un namespace sans route par défaut, génère la politique v2, capture TAP et QUIC, vérifie les pings, le refus inter-organisations et l'absence de chemin de contrôle direct, puis arrête le laboratoire. Le dossier de preuve doit être neuf ou dépourvu de `validation.json`. La [preuve exécutée](../evidence/phase4-qemu-final-full/README.md) contient les empreintes et les PCAP. Les chemins `CARGO_HOME` et `CARGO_TARGET_DIR` ci-dessus reflètent l'hôte de cet essai : les remplacer selon l'installation locale ; ne jamais copier de clefs de test dans le dépôt.
+
 Ce protocole a été exécuté le 31 octobre 2026 avec QEMU/KVM `10.2.1`, deux VM Alpine `3.24.3` démarrées depuis la même ISO **en lecture seule** et un serveur Kermaria dans un namespace réseau WSL sans interface physique. Il ne configure ni Hyper-V, ni VLAN, ni carte Windows. Voir [les captures et résultats](../evidence/phase3-qemu-two-vms/README.md).
 
 ## Préparer les fichiers

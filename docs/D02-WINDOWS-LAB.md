@@ -1,5 +1,11 @@
 # D02 — Adaptateurs Windows et paquet de laboratoire `LAB_ONLY`
 
+## Complément phase 4 — état au 31 octobre 2026
+
+Les [tests de file et modèles utilisateur](../windows/driver/tests/RESULTATS.md) passent sous Clang Windows. Une file expérimentale avec mémoire non paginée et copie de `NET_BUFFER` est présente dans le projet WDK et a été testée contre un faux `ndis.h` sous WSL avec ASan/UBSan, y compris 20 000 trames concurrentes. Ces stubs ne vérifient ni les véritables verrous/MDL/IRQL, ni le cycle PnP. Le [contrat IPC exploratoire](../windows/driver/IPC-LAB.md) reste du code utilisateur ; aucun chemin IPC noyau n'est branché.
+
+Le script de construction diagnostique les outils locaux, mais **MSVC et WDK n'ont pas été trouvés**. Le squelette refuse toujours l'initialisation ; TX/RX NDIS, OID, paquet INF/CAT/SYS, signature et deux adaptateurs dans Windows restent non développés ou non compilés. Le livrable « paquet compilable et tests statiques WDK » n'est pas atteint. Aucune installation de pilote n'a été tentée. La procédure de VM et de retour arrière ci-dessous reste une proposition, soumise à l'autorisation explicite avant exécution.
+
 **31 octobre 2026 — état : conception et script de construction préparés ; aucun pilote NDIS compilé, signé, installé ou chargé ; aucune carte créée.** Le squelette échoue volontairement à l'initialisation. Les fonctions D02/D03, le transfert de trames et le provisionnement multi-instance ne sont pas développés. Ce document décrit une cible, pas une preuve de fonctionnement.
 
 ## Environnement et construction

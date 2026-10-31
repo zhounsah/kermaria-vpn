@@ -1,0 +1,4 @@
+localhost:~# PING 198.18.0.2 (198.18.0.2): 56 data bytes
+ping: sendto: Network unreachable
+exit=1
+localhost:~#
