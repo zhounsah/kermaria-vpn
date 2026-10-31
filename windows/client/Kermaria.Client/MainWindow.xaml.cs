@@ -18,13 +18,13 @@ public partial class MainWindow : Window
         Closed += (_, _) => tray.Dispose();
         try { localProfiles = store.Load().ToList(); } catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { profilesReadable = false; profileMessage.Text = "Lecture des profils impossible : " + ex.Message; }
         newProfile.IsEnabled = saveProfile.IsEnabled = deleteProfile.IsEnabled = profilesReadable;
-        Render(); Loaded += async (_, _) => await LoadAsync();
+        Render(); Navigate(overviewPanel); Loaded += async (_, _) => await LoadAsync();
     }
     string T(string fr, string en) => english ? en : fr;
     void Render()
     {
-        navOverview.Content = T("Vue d’ensemble", "Overview"); navProfiles.Content = profilesTitle.Text = T("Profils VPN", "VPN profiles");
-        navAdapters.Content = adaptersTitle.Text = T("Adaptateurs réseau", "Network adapters"); navAdmin.Content = adminTitle.Text = T("Administration locale", "Local administration");
+        navOverview.Content = T("⌂   Vue d’ensemble", "⌂   Overview"); navProfiles.Content = T("▤   Profils VPN", "▤   VPN profiles"); profilesTitle.Text = T("Profils VPN", "VPN profiles");
+        navAdapters.Content = T("▣   Adaptateurs réseau", "▣   Network adapters"); adaptersTitle.Text = T("Adaptateurs réseau", "Network adapters"); navAdmin.Content = T("⚙   Administration", "⚙   Administration"); adminTitle.Text = T("Administration locale", "Local administration");
         language.Content = english ? "Français" : "English"; refresh.Content = T("Actualiser", "Refresh");
         status.Text = snapshot is null ? T("Agent indisponible", "Agent unavailable") : T("VPN non connecté", "VPN not connected");
         detail.Text = snapshot is null ? T("Démarrez l’agent LAB_ONLY avec le même utilisateur.", "Start the LAB_ONLY agent under the same user.") : T("Moteur VPN absent ; aucune connexion n’est établie.", "VPN engine unavailable; no connection is established.");
@@ -33,10 +33,22 @@ public partial class MainWindow : Window
         nameLabel.Text = T("Nom du profil", "Profile name"); primaryLabel.Text = T("Serveur principal (nom DNS)", "Primary server (DNS name)"); secondaryLabel.Text = T("Serveur secondaire facultatif (nom DNS)", "Optional secondary server (DNS name)");
         autoConnect.Content = T("Prévoir la connexion automatique (inactive)", "Plan automatic connection (inactive)"); newProfile.Content = T("Nouveau", "New"); saveProfile.Content = T("Enregistrer", "Save"); deleteProfile.Content = T("Supprimer", "Delete");
         adapters.Text = snapshot is null ? T("Inventaire indisponible", "Inventory unavailable") : snapshot.Adapters.Length == 0 ? T("Aucun adaptateur détecté", "No adapters detected") : string.Join("\n", snapshot.Adapters.Select(a => $"{a.Name} — {TranslateState(a.State, english)}"));
+        overviewProfilesTitle.Text = T("Profils VPN", "VPN profiles"); overviewAdaptersTitle.Text = T("Inventaire des interfaces", "Interface inventory");
+        manageProfiles.Content = T("Gérer les profils", "Manage profiles"); viewAdapters.Content = T("Voir l’inventaire", "View inventory");
+        colProfileName.Header = T("Nom", "Name"); colProfileServer.Header = T("Serveur principal", "Primary server"); colProfileBackup.Header = T("Serveur secondaire", "Secondary server");
+        colAdapterName.Header = T("Interface", "Interface"); colAdapterState.Header = T("État", "Status");
+        profilesEmpty.Text = !profilesReadable ? T("Profils illisibles : consultez l’écran Profils.", "Profiles unreadable: see the Profiles screen.") : localProfiles.Count == 0 ? T("Aucun profil local configuré.", "No local profiles configured.") : T("Paramètres enregistrés localement ; connexion indisponible.", "Settings saved locally; connection unavailable.");
+        adaptersEmpty.Text = snapshot is null ? T("Inventaire indisponible : agent arrêté ou inaccessible.", "Inventory unavailable: agent stopped or unreachable.") : snapshot.Adapters.Length == 0 ? T("Aucune interface détectée.", "No interfaces detected.") : T("Interfaces de l’OS en lecture seule ; elles ne sont pas nécessairement des adaptateurs VPN.", "Read-only OS interfaces; these are not necessarily VPN adapters.");
+        overviewProfiles.ItemsSource = localProfiles;
+        overviewAdapters.ItemsSource = snapshot?.Adapters.Select(a => new AdapterInfo(a.Name, TranslateState(a.State, english))).ToArray();
         profileList.ItemsSource = null; profileList.ItemsSource = localProfiles;
     }
     internal static string TranslateState(string value, bool english) => value switch { "Up" => english ? "Up" : "Actif", "Down" => english ? "Down" : "Inactif", "NotPresent" => english ? "Not present" : "Absent", "Dormant" => english ? "Dormant" : "En veille", "LowerLayerDown" => english ? "Lower layer down" : "Couche inférieure inactive", "Testing" => english ? "Testing" : "En test", _ => english ? "Unknown" : "Inconnu" };
-    void Navigate(StackPanel panel) { foreach (var p in new[] { overviewPanel, profilesPanel, adaptersPanel, adminPanel }) p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed; }
+    void Navigate(StackPanel panel) {
+        foreach (var p in new[] { overviewPanel, profilesPanel, adaptersPanel, adminPanel }) p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
+        var selected = panel == overviewPanel ? navOverview : panel == profilesPanel ? navProfiles : panel == adaptersPanel ? navAdapters : navAdmin;
+        foreach (var button in new[] { navOverview, navProfiles, navAdapters, navAdmin }) { button.Background = button == selected ? System.Windows.Media.Brushes.LightSkyBlue : System.Windows.Media.Brushes.Transparent; button.FontWeight = button == selected ? FontWeights.SemiBold : FontWeights.Normal; }
+    }
     void ShowOverview(object s, RoutedEventArgs e) => Navigate(overviewPanel);
     void ShowProfiles(object s, RoutedEventArgs e) => Navigate(profilesPanel);
     void ShowAdapters(object s, RoutedEventArgs e) => Navigate(adaptersPanel);
