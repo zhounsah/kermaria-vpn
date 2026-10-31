@@ -1,33 +1,33 @@
 #include "kvp_ipc_contract_lab.h"
 
-static uint32_t Read32(const uint8_t *p)
+static KvpIpcU32 Read32(const KvpIpcByte *p)
 {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    return (KvpIpcU32)p[0] | (KvpIpcU32)p[1] << 8 | (KvpIpcU32)p[2] << 16 | (KvpIpcU32)p[3] << 24;
 }
 
-static uint64_t Read64(const uint8_t *p)
+static KvpIpcU64 Read64(const KvpIpcByte *p)
 {
-    return (uint64_t)Read32(p) | (uint64_t)Read32(p + 4) << 32;
+    return (KvpIpcU64)Read32(p) | (KvpIpcU64)Read32(p + 4) << 32;
 }
 
-static int Nonzero(const uint8_t *p)
+static int Nonzero(const KvpIpcByte *p)
 {
-    size_t i;
+    KvpIpcSize i;
     for (i = 0; i < 16; ++i) if (p[i] != 0) return 1;
     return 0;
 }
 
-static int Equal16(const uint8_t *a, const uint8_t *b)
+static int Equal16(const KvpIpcByte *a, const KvpIpcByte *b)
 {
-    size_t i;
+    KvpIpcSize i;
     for (i = 0; i < 16; ++i) if (a[i] != b[i]) return 0;
     return 1;
 }
 
-int KvpIpcParseLab(const uint8_t *input, size_t length,
+int KvpIpcParseLab(const KvpIpcByte *input, KvpIpcSize length,
                    const KvpIpcBindingLab *binding, KvpIpcRequestLab *result)
 {
-    uint32_t payload;
+    KvpIpcU32 payload;
     if (result == NULL) return 0;
     result->operation = 0;
     result->frame = NULL;
