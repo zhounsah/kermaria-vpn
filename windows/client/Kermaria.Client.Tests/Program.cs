@@ -200,3 +200,5 @@ ServiceShutdownTests.Run();
 await ServicePipeAclTests.RunAsync();
 
 DriverProtocolLabTests.Run();
+await FrameBridgeLabTests.RunAsync();
+
