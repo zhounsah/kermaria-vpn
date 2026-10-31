@@ -107,3 +107,31 @@ using (var fakeStop = new CancellationTokenSource())
     try { await fake; } catch (OperationCanceledException) { }
 }
 Console.WriteLine("OK: untrusted service identity rejected");
+
+// SCM transition logic tested without installing or starting a Windows service.
+var lifecycle = new ServiceLifecycle();
+var states = new List<string>();
+lifecycle.Stop(() => states.Add("STOP_PENDING"), () => states.Add("cancel"));
+Assert(!lifecycle.Start(new TaskCompletionSource().Task, () => states.Add("RUNNING")), "stop before running");
+Assert(states.SequenceEqual(new[] { "STOP_PENDING", "cancel" }), "running after stop");
+var failedLifecycle = new ServiceLifecycle();
+var reported = false;
+try { failedLifecycle.Start(Task.FromException(new IOException("initial failure")), () => reported = true); throw new Exception("initial failure swallowed"); }
+catch (IOException) { }
+Assert(!reported, "failed agent reported running");
+var finishedLifecycle = new ServiceLifecycle();
+var finishedStates = new List<string>();
+finishedLifecycle.Finish(() => finishedStates.Add("STOPPED"));
+finishedLifecycle.Stop(() => finishedStates.Add("STOP_PENDING"), () => { });
+Assert(finishedStates.SequenceEqual(new[] { "STOPPED" }), "stop after stopped");
+Assert(new ServiceLifecycle().Run(Task.FromException(new IOException("initial failure")), () => throw new Exception("unexpected RUNNING"), CancellationToken.None) == 1064, "initial failure must produce a nonzero SCM exit code");
+for (var iteration = 0; iteration < 1000; iteration++)
+{
+    var concurrent = new ServiceLifecycle();
+    var observed = new List<string>();
+    var start = Task.Run(() => concurrent.Start(new TaskCompletionSource().Task, () => observed.Add("RUNNING")));
+    var halt = Task.Run(() => concurrent.Stop(() => observed.Add("STOP_PENDING"), () => { }));
+    await Task.WhenAll(start, halt);
+    Assert(observed.Last() == "STOP_PENDING", "concurrent RUNNING after STOP_PENDING");
+}
+Console.WriteLine("OK: serialized SCM state transitions and initial failure propagation (no SCM installation)");

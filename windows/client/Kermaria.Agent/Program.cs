@@ -22,6 +22,7 @@ static class Scm
     const string Name = "KermariaVpnLabAgent";
     const uint OwnProcess = 0x10, StartPending = 2, StopPending = 3, Running = 4, Stopped = 1;
     static readonly CancellationTokenSource Stop = new();
+    static readonly ServiceLifecycle Lifecycle = new();
     static readonly ServiceMain MainDelegate = ServiceMainCallback;
     static readonly Handler HandlerDelegate = Control;
     static IntPtr statusHandle;
@@ -54,7 +55,7 @@ static class Scm
     }
     static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)
     {
-        if (control is 1 or 5) { try { Set(StopPending); Stop.Cancel(); } catch { return 1; } }
+        if (control is 1 or 5) { try { Lifecycle.Stop(() => Set(StopPending), Stop.Cancel); } catch { return 1; } }
         return 0;
     }
     static void ServiceMainCallback(uint argc, IntPtr argv)
@@ -66,11 +67,10 @@ static class Scm
         {
             Set(StartPending); Agent.AuditSink = WriteEvent; Log("service_start", "starting");
             var task = Agent.RunAsync(Stop.Token, service: true);
-            if (task.IsFaulted) task.GetAwaiter().GetResult();
-            Set(Running); Log("service_start", "running");
-            try { task.GetAwaiter().GetResult(); } catch (OperationCanceledException) when (Stop.IsCancellationRequested) { }
+            error = Lifecycle.Run(task, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
+            if (error != 0) Log("service_failure", "failed");
         }
         catch (Exception) { error = 1064; Log("service_failure", "failed"); }
-        finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Set(Stopped, error); } catch { } }
+        finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Lifecycle.Finish(() => Set(Stopped, error)); } catch { } }
     }
 }

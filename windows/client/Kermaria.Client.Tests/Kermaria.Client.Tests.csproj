@@ -8,5 +8,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup><Compile Include="../Kermaria.Agent/ServiceLifecycle.cs" Link="ServiceLifecycle.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Kermaria.Client/Kermaria.Client.csproj" /></ItemGroup>
 </Project>

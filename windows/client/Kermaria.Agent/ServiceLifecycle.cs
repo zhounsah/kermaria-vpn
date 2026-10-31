@@ -1,0 +1,54 @@
+namespace Kermaria.Client;
+
+// Serializes SCM state transitions so a stop during startup cannot be followed by RUNNING.
+public sealed class ServiceLifecycle
+{
+    private readonly object gate = new();
+    private bool stopping;
+    private bool finished;
+
+    public bool Start(Task agent, Action reportRunning)
+    {
+        lock (gate)
+        {
+            if (stopping || finished) return false;
+            // Propagate an initial failure before reporting RUNNING.
+            if (agent.IsCompleted) agent.GetAwaiter().GetResult();
+            reportRunning();
+            return true;
+        }
+    }
+
+    public uint Run(Task agent, Action reportRunning, CancellationToken stop)
+    {
+        try
+        {
+            Start(agent, reportRunning);
+            agent.GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
+        catch (Exception) { return 1064; }
+    }
+
+    public void Finish(Action reportStopped)
+    {
+        lock (gate)
+        {
+            if (finished) return;
+            finished = true;
+            reportStopped();
+        }
+    }
+
+    public void Stop(Action reportPending, Action cancel)
+    {
+        lock (gate)
+        {
+            if (stopping || finished) return;
+            stopping = true;
+            try { reportPending(); }
+            finally { cancel(); }
+        }
+    }
+}
