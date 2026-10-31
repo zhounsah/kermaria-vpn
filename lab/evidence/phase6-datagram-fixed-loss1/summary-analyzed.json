@@ -1,0 +1,51 @@
+[
+  {
+    "mode": "datagram",
+    "profile": "mtu1280-loss1",
+    "rtt_ms": {
+      "p50": 1.702,
+      "p95": 2.717,
+      "p99": 2.717
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.454505 mbps=36.9131 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2533 elapsed_s=0.676022 mbps=24.8176 active_receive_s=0.676019 active_receive_mbps=24.8177 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1; echo ${?} 1>/tmp/charge-tcp.status)\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.059359 mbps=3.8665 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=504832 packets=493 elapsed_s=4.367968 mbps=0.9246 active_receive_s=1.056760 active_receive_mbps=3.8217 clk_tck=100\n[2]+  Done                       (/mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1; echo ${?} 1>/tmp/charge-udp.status)\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 8.53,
+        "cpu_percent_one_core": 9.61,
+        "rss_kib_after": 7628,
+        "peak_rss_kib": 7628
+      },
+      "b": {
+        "elapsed_s": 8.53,
+        "cpu_percent_one_core": 8.56,
+        "rss_kib_after": 7620,
+        "peak_rss_kib": 7620
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2533,
+      "active_receive_s": 0.676019,
+      "active_receive_mbps": 24.8177
+    },
+    "udp_received": {
+      "bytes": 504832,
+      "read_calls_or_datagrams": 493,
+      "active_receive_s": 1.05676,
+      "active_receive_mbps": 3.8217
+    },
+    "netem_drops": [
+      19,
+      4
+    ]
+  }
+]
