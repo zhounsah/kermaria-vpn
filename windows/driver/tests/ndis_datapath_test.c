@@ -14,7 +14,8 @@ int main(void) {
     KVP_LIFECYCLE lifecycle;
     KVP_OID_STATE oid;
     UCHAR mac[6] = {2,0,0,0,0,1}, frame[60] = {0};
-    ULONG filter = NDIS_PACKET_TYPE_DIRECTED, read, needed;
+    ULONG filter = NDIS_PACKET_TYPE_DIRECTED;
+    UINT read, needed;
     int adapter, pool, ready = -1;
     KvpLifecycleInitialize(&lifecycle); KvpOidStateInitialize(&oid);
     memcpy(frame, mac, sizeof(mac));

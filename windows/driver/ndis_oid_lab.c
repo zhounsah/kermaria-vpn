@@ -5,7 +5,7 @@
     NDIS_PACKET_TYPE_ALL_MULTICAST | NDIS_PACKET_TYPE_BROADCAST | NDIS_PACKET_TYPE_PROMISCUOUS)
 
 NDIS_STATUS KvpOidQuery(NDIS_OID oid, VOID *buffer, ULONG capacity,
-                        ULONG *written, ULONG *needed)
+                        UINT *written, UINT *needed)
 {
     static const char vendor[] = "Kermaria VPN LAB_ONLY";
     ULONG value;
@@ -51,7 +51,7 @@ VOID KvpOidStateDestroy(KVP_OID_STATE *state)
 }
 
 NDIS_STATUS KvpOidSet(KVP_OID_STATE *state, NDIS_OID oid, const VOID *buffer,
-                      ULONG length, ULONG *read, ULONG *needed)
+                      ULONG length, UINT *read, UINT *needed)
 {
     ULONG value, count, i;
     const UCHAR *addresses = (const UCHAR *)buffer;

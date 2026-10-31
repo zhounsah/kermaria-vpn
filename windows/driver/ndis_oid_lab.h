@@ -17,9 +17,9 @@ VOID KvpOidStateInitialize(KVP_OID_STATE *state);
 /* Caller must quiesce requests before destroying. */
 VOID KvpOidStateDestroy(KVP_OID_STATE *state);
 NDIS_STATUS KvpOidSet(KVP_OID_STATE *state, NDIS_OID oid, const VOID *buffer,
-                      ULONG length, ULONG *read, ULONG *needed);
+                      ULONG length, UINT *read, UINT *needed);
 NDIS_STATUS KvpOidQuery(NDIS_OID oid, VOID *buffer, ULONG capacity,
-                        ULONG *written, ULONG *needed);
+                        UINT *written, UINT *needed);
 /* Classifies destination only; does not validate or indicate an NDIS receive. */
 int KvpOidAcceptDestination(KVP_OID_STATE *state, const UCHAR *destination,
                             const UCHAR *current_mac);

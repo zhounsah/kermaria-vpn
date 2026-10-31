@@ -4,7 +4,8 @@
 
 int main(void) {
     KVP_OID_STATE a, b;
-    ULONG read, needed, filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
+    UINT read, needed;
+    ULONG filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
     ULONG result = 0;
     ULONG bad = 0x80000000u, lookahead = 1501;
     UCHAR multicast[6] = {1, 0, 0, 0, 0, 1};

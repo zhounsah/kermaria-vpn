@@ -9,6 +9,7 @@ typedef void VOID;
 typedef void *PVOID;
 typedef unsigned char UCHAR;
 typedef uint32_t ULONG;
+typedef unsigned int UINT;
 typedef int NDIS_STATUS;
 typedef uint32_t NDIS_OID;
 typedef void *NDIS_HANDLE;
