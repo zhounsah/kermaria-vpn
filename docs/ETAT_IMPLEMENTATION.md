@@ -19,7 +19,7 @@ Les SYS/PDB originaux sont conservés **dans la VM**. L'export des fichiers `.sy
 
 **Phase 10 : préparation seulement.** Le [dossier de recette](../lab/evidence/phase10-prep/MATRICE-RECETTE.md) et le [plan d'artefacts](PHASE10-TOPOLOGIE-RECETTE-WINDOWS.md) détaillent deux segments Private distincts sans chemin A↔B, inventaires invités, capacité/licences, signature et retour arrière. Deux VM de test, leur serveur isolé, la méthode de signature acceptée et les CAT restent à établir. L'installation d'un pilote nécessite l'autorisation distincte de l'utilisateur après présentation des cibles et du retour arrière ; Secure Boot, HVCI et vTPM ne sont pas contournés.
 
-Les tests C avec stubs, .NET agent/API et Web ont été relancés après les changements de leurs périmètres. La précédente preuve de 77 tests Rust et des échanges L2/L3 Linux demeure applicable aux sources Rust inchangées ; elle ne démontre aucun échange Windows. Aucun script de build ou test n'a installé de pilote sur RDC-07, SRV-01 ou la VM.
+Les tests C avec stubs, .NET agent/API et Web ont été relancés après les changements de leurs périmètres. Une [nouvelle exécution Rust sur les sources intégrées](../lab/evidence/phase9-wdk-runs/rust-tests-final.txt), le 1er novembre, confirme **77 tests réussis, zéro échec et 2 bancs ignorés** ; les échanges L2/L3 Linux antérieurs demeurent la preuve réseau, sans démontrer un échange Windows. Aucun script de build ou test n'a installé de pilote sur RDC-07, SRV-01 ou la VM.
 
 ## Historique : état avant accès PowerShell Direct
 
