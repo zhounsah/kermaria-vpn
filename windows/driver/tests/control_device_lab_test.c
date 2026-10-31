@@ -1,7 +1,6 @@
 #include "../kvp_control_device_lab.h"
 #include <assert.h>
 #include <stdio.h>
-#include <string.h>
 #include <wchar.h>
 static PDRIVER_DISPATCH *dispatch;
 static int registrations, deregistrations;
@@ -15,37 +14,35 @@ NDIS_STATUS NdisRegisterDeviceEx(NDIS_HANDLE driver, NDIS_DEVICE_OBJECT_ATTRIBUT
     return NDIS_STATUS_SUCCESS;
 }
 VOID NdisDeregisterDeviceEx(NDIS_HANDLE handle) { assert(handle == &fake); ++deregistrations; }
-static int issue(IRP *irp, int major, FILE_OBJECT *file)
+static int issue(int major, ULONG code)
 {
-    irp->stack.MajorFunction = (unsigned char)major; irp->stack.FileObject = file;
-    return dispatch[major](&fake, irp);
+    IRP irp = {0}; irp.stack.MajorFunction = (unsigned char)major;
+    irp.stack.Parameters.DeviceIoControl.IoControlCode = code;
+    irp.IoStatus.Information = 10;
+    int status = dispatch[major](&fake, &irp);
+    assert(irp.IoStatus.Status == status && irp.IoStatus.Information == 0 && irp.complete == 1);
+    return status;
 }
 int main(void)
 {
-    KVP_CONTROL_DEVICE_LAB control = {0}; FILE_OBJECT file = {0}; IRP irp = {0};
-    UCHAR data[16] = {'K','V','Q','1',1,0,0,0};
+    static KVP_CONTROL_DEVICE_LAB control;
     assert(KvpControlRegisterLab(NULL, &control) == NDIS_STATUS_INVALID_DATA);
     assert(KvpControlRegisterLab(&fake, &control) == NDIS_STATUS_SUCCESS);
     assert(KvpControlRegisterLab(&fake, &control) == NDIS_STATUS_INVALID_DATA);
-    assert(issue(&irp, IRP_MJ_CREATE, &file) == STATUS_SUCCESS && control.handles.active == 1);
-    memset(&irp, 0, sizeof(irp)); irp.AssociatedIrp.SystemBuffer = data;
-    irp.stack.Parameters.DeviceIoControl.IoControlCode = KVP_IOCTL_CAPS_LAB;
-    irp.stack.Parameters.DeviceIoControl.InputBufferLength = 8;
-    irp.stack.Parameters.DeviceIoControl.OutputBufferLength = 16;
-    assert(issue(&irp, IRP_MJ_DEVICE_CONTROL, &file) == STATUS_SUCCESS && irp.IoStatus.Information == 16 && memcmp(data,"KVC1",4)==0);
-    assert(issue(&irp, IRP_MJ_DEVICE_CONTROL, &file) == STATUS_INVALID_PARAMETER && irp.IoStatus.Information == 0);
-    memcpy(data,"KVQ1\1\0\0\0",8); irp.stack.Parameters.DeviceIoControl.OutputBufferLength = 15;
-    assert(issue(&irp, IRP_MJ_DEVICE_CONTROL, &file) == STATUS_BUFFER_TOO_SMALL);
-    irp.stack.Parameters.DeviceIoControl.IoControlCode = KVP_IOCTL_TX_PULL_LAB;
-    assert(issue(&irp, IRP_MJ_DEVICE_CONTROL, &file) == STATUS_ACCESS_DENIED);
-    irp.stack.Parameters.DeviceIoControl.IoControlCode = KVP_IOCTL_RX_PUSH_LAB;
-    assert(issue(&irp, IRP_MJ_DEVICE_CONTROL, &file) == STATUS_ACCESS_DENIED);
-    irp.stack.Parameters.DeviceIoControl.IoControlCode = 0;
-    assert(issue(&irp, IRP_MJ_DEVICE_CONTROL, &file) == STATUS_INVALID_DEVICE_REQUEST);
-    assert(issue(&irp, IRP_MJ_CLEANUP, &file) == STATUS_SUCCESS);
-    assert(issue(&irp, IRP_MJ_CLOSE, &file) == STATUS_SUCCESS && control.handles.active == 0);
+    assert(issue(IRP_MJ_CREATE, 0) == STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL, KVP_IOCTL_CAPS_LAB) == STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL, KVP_IOCTL_TX_PULL_LAB) == STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL, KVP_IOCTL_RX_PUSH_LAB) == STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL, 0) == STATUS_INVALID_DEVICE_REQUEST);
+    assert(issue(IRP_MJ_CLEANUP, 0) == STATUS_SUCCESS);
+    assert(issue(IRP_MJ_CLOSE, 0) == STATUS_SUCCESS);
+    assert(control.dispatches.active == 0);
     KvpControlDeregisterLab(&control); KvpControlDeregisterLab(&control);
     assert(registrations == 1 && deregistrations == 1);
-    puts("OK: diagnostic dispatch with simplified stubs; no WDK or concurrency proof");
+    assert(issue(IRP_MJ_CREATE, 0) == STATUS_DELETE_PENDING);
+    assert(issue(IRP_MJ_DEVICE_CONTROL, KVP_IOCTL_CAPS_LAB) == STATUS_DELETE_PENDING);
+    assert(issue(IRP_MJ_CLOSE, 0) == STATUS_SUCCESS);
+    assert(KvpControlRegisterLab(&fake, &control) == NDIS_STATUS_INVALID_DATA);
+    puts("OK: fail-closed dispatch and stopping with simplified stubs; no concurrency proof");
     return 0;
 }

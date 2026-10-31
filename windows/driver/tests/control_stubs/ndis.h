@@ -22,6 +22,7 @@
 #define STATUS_SUCCESS 0
 #define STATUS_INVALID_PARAMETER (-4)
 #define STATUS_BUFFER_TOO_SMALL (-5)
+#define STATUS_DELETE_PENDING (-6)
 #define NDIS_STATUS_INVALID_DATA (-3)
 #define NDIS_STATUS_SUCCESS 0
 #define IO_NO_INCREMENT 0
@@ -35,6 +36,7 @@ typedef int NDIS_STATUS;
 typedef unsigned long ULONG;
 typedef uintptr_t ULONG_PTR;
 typedef unsigned char UCHAR;
+typedef unsigned char BOOLEAN;
 typedef struct { int active; int closing; } EX_RUNDOWN_REF;
 #define ExInitializeRundownProtection(r) ((r)->active=0,(r)->closing=0)
 #define ExAcquireRundownProtection(r) ((r)->closing ? 0 : (++(r)->active,1))
@@ -56,4 +58,5 @@ typedef struct { struct { unsigned char Type, Revision; unsigned short Size; } H
 NDIS_STATUS NdisRegisterDeviceEx(NDIS_HANDLE, NDIS_DEVICE_OBJECT_ATTRIBUTES *, PDEVICE_OBJECT *, NDIS_HANDLE *);
 VOID NdisDeregisterDeviceEx(NDIS_HANDLE);
 #endif
+
 
