@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LAB_ONLY : trois namespaces sans NIC physique ; ping OS via deux TAP et QUIC."""
+"""LAB_ONLY : trois namespaces sans NIC physique ; ping OS L2 ou L3 via TAP et QUIC."""
 
 import argparse
 import json
@@ -29,7 +29,7 @@ def wait_for(predicate, description: str, timeout: float = 12) -> None:
 
 
 def pcap_counts(path: Path) -> dict[str, int]:
-    counts = {"frames": 0, "arp": 0, "ipv4": 0, "quic_udp": 0}
+    counts = {"frames": 0, "arp": 0, "ipv4": 0, "ttl_63": 0, "quic_udp": 0}
     with path.open("rb") as capture:
         if len(capture.read(24)) != 24:
             return counts
@@ -49,6 +49,8 @@ def pcap_counts(path: Path) -> dict[str, int]:
             if ethertype == 0x0800:
                 counts["ipv4"] += 1
                 ip = frame[14:]
+                if len(ip) >= 20 and ip[0] >> 4 == 4 and ip[8] == 63:
+                    counts["ttl_63"] += 1
                 if len(ip) >= 28 and ip[0] >> 4 == 4 and ip[9] == 17:
                     offset = (ip[0] & 15) * 4
                     if len(ip) >= offset + 4:
@@ -64,6 +66,7 @@ def main() -> None:
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--tap", type=Path, required=True)
     parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--routed", action="store_true", help="politique L3 signée et ping entre deux sous-réseaux LAB_ONLY")
     arguments = parser.parse_args()
     if os.geteuid() != 0 or not Path("/dev/net/tun").exists():
         raise SystemExit("LAB_ONLY : root et /dev/net/tun requis")
@@ -85,7 +88,7 @@ def main() -> None:
     created = []
     processes = []
     handles = []
-    summary: dict[str, object] = {"mode": "LAB_ONLY", "namespaces": namespaces, "evidence": str(evidence)}
+    summary: dict[str, object] = {"mode": "LAB_ONLY", "routing": arguments.routed, "namespaces": namespaces, "evidence": str(evidence)}
 
     def start(label: str, argv: list[str], environment: dict[str, str] | None = None):
         stdout = (evidence / f"{label}.stdout").open("w", encoding="utf-8")
@@ -154,7 +157,8 @@ def main() -> None:
                     "ip", "netns", "exec", namespaces[label], str(arguments.tap), interface,
                     "198.18.0.1:44555", "localhost", str(arguments.fixture / "ca.der"),
                     str(arguments.fixture / f"client-{label}.der"),
-                    str(arguments.fixture / f"client-{label}-key.der"), "org-lab", "l2",
+                    str(arguments.fixture / f"client-{label}-key.der"), "org-lab",
+                    f"l2-{label}" if arguments.routed else "l2",
                 ],
                 {"KVPN_LAB_LOCAL_IP": local},
             )
@@ -169,8 +173,13 @@ def main() -> None:
                 raise RuntimeError(f"client {label} arrêté : voir client-{label}.stderr")
             number = 1 if label == "a" else 2
             command("ip", "-n", namespaces[label], "link", "set", "dev", interface, "address", f"02:00:00:00:00:0{number}")
-            command("ip", "-n", namespaces[label], "addr", "add", f"192.0.2.{number}/24", "dev", interface)
+            address = ("192.0.2.2" if label == "a" else "192.0.3.2") if arguments.routed else f"192.0.2.{number}"
+            command("ip", "-n", namespaces[label], "addr", "add", f"{address}/24", "dev", interface)
             command("ip", "-n", namespaces[label], "link", "set", "dev", interface, "up")
+            if arguments.routed:
+                remote = "192.0.3.0/24" if label == "a" else "192.0.2.0/24"
+                gateway = "192.0.2.1" if label == "a" else "192.0.3.1"
+                command("ip", "-n", namespaces[label], "route", "add", remote, "via", gateway, "dev", interface)
             summary[f"interface_{label}"] = command("ip", "-n", namespaces[label], "-br", "addr", "show", "dev", interface).strip()
         capture = Path(__file__).with_name("capturer-ethernet.py")
         captures = {}
@@ -183,7 +192,8 @@ def main() -> None:
             captures[label] = start(label, ["ip", "netns", "exec", namespace, sys.executable, str(capture), interface, str(evidence / f"{label}.pcap"), "8"])
         wait_for(lambda: all((evidence / f"{label}.pcap").exists() for label in ("tap-a", "tap-b", "quic-a", "quic-b")), "captures")
         time.sleep(0.2)
-        for label, destination in [("a", "192.0.2.2"), ("b", "192.0.2.1")]:
+        destinations = [("a", "192.0.3.2"), ("b", "192.0.2.2")] if arguments.routed else [("a", "192.0.2.2"), ("b", "192.0.2.1")]
+        for label, destination in destinations:
             output = command(
                 "ip", "netns", "exec", namespaces[label], "ping", "-n", "-c", "2", "-W", "2",
                 "-I", f"kvplab{label}", destination, timeout=12,
@@ -198,7 +208,7 @@ def main() -> None:
                 "ip", "netns", "exec", namespaces["a"], str(arguments.tap), "kvplabdeny",
                 "198.18.0.1:44555", "localhost", str(arguments.fixture / "ca.der"),
                 str(arguments.fixture / "client-a.der"), str(arguments.fixture / "client-a-key.der"),
-                "org-other", "l2",
+                "org-other", "l2-a" if arguments.routed else "l2",
             ],
             env={**os.environ, "KVPN_LAB_LOCAL_IP": "198.18.0.2"},
             capture_output=True,
@@ -221,6 +231,8 @@ def main() -> None:
             counts = summary[f"capture_{label}"]
             if counts["arp"] == 0 or counts["ipv4"] == 0:
                 raise RuntimeError(f"capture {label} sans ARP ou IPv4")
+            if arguments.routed and counts["ttl_63"] == 0:
+                raise RuntimeError(f"capture {label} sans IPv4 routé TTL 63")
         for label in ("quic-a", "quic-b"):
             if summary[f"capture_{label}"]["quic_udp"] == 0:
                 raise RuntimeError(f"capture {label} sans UDP QUIC")
