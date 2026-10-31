@@ -1,0 +1,4 @@
+Campagne LAB_ONLY du 31 octobre 2026
+RDC-07 : .NET SDK 10.0.403 ; Node.js v24.19.0 ; npm 11.17.0.
+WSL2 : cargo 1.93.1 (083ac5135 2025-12-15) ; rustc 1.93.1 (01f6ddf75 2026-02-11) ; GCC Ubuntu 15.2.0-16ubuntu1.
+EWDK/MSVC/MSBuild/InfVerif : non exécutés, aucune version réelle mesurée dans la VM de construction.

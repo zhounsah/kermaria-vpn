@@ -1,0 +1,41 @@
+{
+  "ObservedAt": "2026-10-31T22:21:09.1784493+01:00",
+  "HostName": "KERMARIA-SRV-01",
+  "TotalPhysicalBytes": 274478002176,
+  "FreePhysicalBytes": 94005538816,
+  "DSizeBytes": 1913389051904,
+  "DFreeBytes": 517981753344,
+  "VirtualMachines": [
+    {
+      "Name": "KVP-WDK-BUILD-LAB",
+      "State": "Off",
+      "MemoryAssigned": 0,
+      "MemoryDemand": 0,
+      "MemoryStartup": 4294967296,
+      "ProcessorCount": 4
+    }
+  ],
+  "Windows11Media": [
+    {
+      "Name": "26300.9725.261024-1929.26H2_GE_RELEASE_SVC_IM_CLIENTMULTI_X64FRE_FR-FR.ISO",
+      "Length": 11096901632,
+      "LastWriteTime": "2026-10-27T00:12:00.1675164+01:00"
+    },
+    {
+      "Name": "fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+      "Length": 8730361856,
+      "LastWriteTime": "2026-08-12T14:27:59.6061959+02:00"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01",
+  "VirtualMachineCounts": [
+    {
+      "State": "Off",
+      "Count": 11
+    },
+    {
+      "State": "Running",
+      "Count": 32
+    }
+  ]
+}

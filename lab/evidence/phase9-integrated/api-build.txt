@@ -1,0 +1,7 @@
+  Kermaria.ControlApi -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\server\control-api\Kermaria.ControlApi\bin\Release\net10.0\Kermaria.ControlApi.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:00.82

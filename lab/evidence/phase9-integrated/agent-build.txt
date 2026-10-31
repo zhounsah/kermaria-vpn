@@ -1,0 +1,7 @@
+  Kermaria.Agent -> C:\Users\zhounsah\Documents\Dev\Kermaria VPN\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\Kermaria.Agent.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:00.80

@@ -1,0 +1,30 @@
+{
+  "ObservedAt": "2026-10-31T22:20:06.6937703+01:00",
+  "HostName": "KERMARIA-SRV-01",
+  "VMName": "KVP-WDK-BUILD-LAB",
+  "VMId": "e44d8b9f-0649-47e4-be63-065f9a761631",
+  "State": "Off",
+  "Generation": 2,
+  "ProcessorCount": 4,
+  "MemoryStartupBytes": 4294967296,
+  "MemoryMinimumBytes": 2147483648,
+  "MemoryMaximumBytes": 8589934592,
+  "SwitchName": "vSwitch-KVP-WDK-LAB",
+  "SwitchType": "Private",
+  "VhdPath": "D:\\VMs\\KVP-WDK-BUILD-LAB\\KVP-WDK-BUILD-LAB.vhdx",
+  "VhdSizeBytes": 107374182400,
+  "VhdFileSizeBytes": 4194304,
+  "SecureBoot": "On",
+  "DvdPaths": [
+    "C:\\ISO\\EWDK_ge_release_svc_prod1_26100_250904-1728.iso",
+    null
+  ],
+  "EwdkPath": "C:\\ISO\\EWDK_ge_release_svc_prod1_26100_250904-1728.iso",
+  "EwdkLengthBytes": 20002537472,
+  "EwdkLastWriteTime": "2026-10-31T22:08:46.2418559+01:00",
+  "Windows11MediaNames": [
+    "26300.9725.261024-1929.26H2_GE_RELEASE_SVC_IM_CLIENTMULTI_X64FRE_FR-FR.ISO",
+    "fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso"
+  ],
+  "PSComputerName": "KERMARIA-SRV-01"
+}

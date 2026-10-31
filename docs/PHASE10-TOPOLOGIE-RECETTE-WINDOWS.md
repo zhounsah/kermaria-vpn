@@ -1,0 +1,26 @@
+# Phase 10 — topologie et recette Windows `LAB_ONLY`
+
+**État : préparation, sans installation de pilote ni essai réseau Windows.** La preuve Linux L2/L3 ne démontre pas le fonctionnement d'une carte Windows. Les VM, adresses, UUID, contrôles de signature et captures ci-dessous doivent être renseignés avec les valeurs observées avant l'essai.
+
+## Topologie requise
+
+Une preuve de tunnel exige trois rôles logiques : Windows A, serveur Kermaria et Windows B. Les deux clients ne doivent partager **aucun chemin Ethernet ou IP direct**. Les placer tous les deux sur le même vSwitch Private rendrait le ping ambigu : le commutateur Hyper-V pourrait acheminer les trames sans Kermaria.
+
+Préparer deux segments de contrôle Private distincts, un pour A↔serveur et un pour B↔serveur, et un serveur de laboratoire relié aux deux segments. Les interfaces de contrôle servent uniquement à joindre les endpoints QUIC. Les adaptateurs Ethernet virtuels Kermaria portent seuls les adresses du réseau VPN de test. Aucune interface de ces segments ne rejoint un VLAN physique, un vSwitch externe, HOME.BZH ou SoftEther. Les noms, plages IP, règles pare-feu et attaches Hyper-V restent **à définir et vérifier** après contrôle de capacité de SRV-01 et des droits Windows. Ne pas utiliser la VM de construction pour installer le pilote.
+
+Avant le premier paquet, vérifier et archiver : inventaire de chaque VM avec UUID et carte par vSwitch, `Get-VMSwitch` avec type `Private`, tables de routes et d'ARP initiales, absence de route ou de bridge entre les deux segments clients, versions Windows, Secure Boot, HVCI et état des autres adaptateurs. Un ping direct entre les adresses de contrôle A et B doit échouer ; vérifier la cause par la topologie et les routes, pas par le seul résultat du ping. Aucun bridge physique n'est activé.
+
+## Gates de qualification
+
+1. **Build** — conserver commande, versions `cl`, MSBuild, SDK/WDK, journaux Debug/Release, diagnostics corrigés, sorties SYS/INF/PDB et résultat `InfVerif`. Un CAT n'est revendiqué que s'il est effectivement produit. Un build réussi n'établit ni l'initialisation NDIS ni la charge du pilote.
+2. **Paquet et signature** — vérifier la méthode de signature acceptée par la build Windows cible avec Secure Boot et HVCI conservés. Tester sur les deux cibles concernées. Aucun contournement des protections n'est autorisé.
+3. **Autorisation distincte** — présenter à l'utilisateur les UUID des deux VM de test, les chemins et identifiants exacts du paquet, l'inventaire initial et le plan de retour arrière ci-dessous. Attendre son accord explicite pour **l'installation du pilote** ; l'accord de développement ou de compilation ne vaut pas installation.
+4. **Fonctionnement local** — relever deux instances indépendantes par VM : InstanceId PnP, GUID `InterfaceGuid`, MAC, MTU, état `Get-NetAdapter`, démarrage/arrêt et persistance après redémarrage. Vérifier le retrait d'une seule instance sans toucher aux autres adaptateurs.
+5. **Chemin de données** — lier TX/RX NBL à une instance autorisée du service, puis à QUIC Streams, à l'admission mTLS et à la politique Ed25519 v2 du serveur. Contrôler organisation, hub, port, MAC, VLAN, ACL, expiration, révocation et révision monotone côté serveur. Les compteurs de chaque frontière doivent distinguer accepté, rejeté, file pleine et déconnexion sans journaliser les trames ni secrets.
+6. **Preuve OS** — capturer ARP Windows et QUIC sur les interfaces appropriées ; obtenir `ping -n 3` A→B et B→A avec 3/3 réponses, puis TCP et UDP bidirectionnels. Mesurer RTT, débit et pertes en laboratoire. Refuser une identité d'autre organisation et répéter après déconnexion/reconnexion et arrêt brutal du service. Une trame injectée par un test logiciel n'est pas un ping de la pile Windows.
+
+## Retour arrière à préparer avant autorisation
+
+Créer un checkpoint cohérent de **chaque VM de test nommée**, puis relever UUID, disque, interfaces et état réseau de départ. Après l'essai, arrêter le service Kermaria dans les seules VM de test ; retirer uniquement les instances dont les PnP InstanceId et InterfaceGuid ont été enregistrés ; retirer le seul paquet dont le PublishedName et l'empreinte du catalogue correspondent au journal de pose. Comparer l'inventaire des autres adaptateurs avant/après. En cas d'échec du retrait ou de démarrage, restaurer les checkpoints des VM de test concernées et vérifier leur connectivité de contrôle isolée. La commande exacte de retrait dépendra du paquet réellement généré et des identifiants observés ; elle ne doit pas être devinée par nom partiel.
+
+La VM de construction, RDC-07, l'hôte SRV-01 et les VM existantes ne sont **jamais** des cibles d'installation. La haute disponibilité physique, les bridges VLAN, IKEv2 et la qualification Windows Server 2025 restent des campagnes séparées.

@@ -1,35 +1,19 @@
-﻿# Phase 10 - Premier tunnel Ethernet entre Windows
-Statut: PLANIFI├ëE et non autoris├®e ├á charger un pilote.
-Pr├®requis: phase 9, WDK r├®el, paquet v├®rifi├® et signature acceptable, deux VM Windows de test distinctes, approbation dÔÇÖinstallation explicite et rollback document├®.
+# Phase 10 — premier tunnel Ethernet entre Windows
 
-## Objectifs
-- Deux cartes Ethernet Kermaria virtuelles Windows, GUID et MAC distincts, visibles avec Get-NetAdapter.
-- Service Windows s├®curis├® reli├® au pilote puis au transport QUIC Streams et au Virtual Hub L2.
-- ARP de la pile OS, ping IPv4 A vers B et B vers A (au moins 3/3), puis TCP et UDP bidirectionnels.
-- Contre-tests inter-organisation, MAC forg├®e, r├®vocation et panne/reconnexion.
+**Statut : préparation `LAB_ONLY`.** Aucun pilote n'est autorisé à être installé pour l'instant. Voir [la topologie, les gates, la recette et le retour arrière](../PHASE10-TOPOLOGIE-RECETTE-WINDOWS.md).
 
-## Isolation obligatoire
-- VM de compilation sans installation pilote. Deux VM de test d├®di├®es sur vSwitch Private, non jointes au domaine.
-- Aucune liaison aux VLAN physiques, au r├®seau HOME.BZH ou ├á SoftEther.
-- Aucun contournement Secure Boot, HVCI ou de la signature Windows.
+## Prérequis
 
-## Lot 10A - Miniport r├®el
-- Impl├®menter et tester init/pause/restart/halt, TX/RX NBL, OID, annulation s├®lective, files born├®es, suppression PnP.
-- Valider le pilote avec les outils officiels MSVC/WDK et la signature requise.
-- Avant installation en VM, enregistrer identifiants de p├®riph├®riques, checkpoints et plan de retrait des seules instances Kermaria.
+- Phase 9 : build WDK réel, diagnostics corrigés, INF vérifié, paquet et méthode de signature acceptables avec Secure Boot et HVCI conservés.
+- Deux VM Windows de test distinctes de la VM de construction, identifiées par UUID, sans domaine ni accès au réseau de production. Vérifier la capacité disponible de l'hôte avant création et démarrage.
+- Deux chemins de contrôle privés distincts, sans chemin L2/IP direct entre A et B. Un vSwitch Private **commun** à A et B permettrait un ping direct et invaliderait la preuve du tunnel.
+- Autorisation d'installation du pilote **explicite et distincte** de la part de l'utilisateur, après présentation des VM précises, des identifiants du paquet et du plan de retour arrière. La compilation ne vaut pas cette autorisation.
 
-## Lot 10B - Agent, transport et permissions
-- Relier le service Windows au pilote via une API versionn├®e avec DACL/ACL de p├®riph├®rique et longueurs born├®es.
-- Lier chaque session ├á certificat, organisation, hub, port et MAC c├┤t├® serveur.
-- Les op├®rations administratives sensibles exigent RBAC, audit, anti-rejeu et confirmation moteur.
+## Lots
 
-## Lot 10C - Recette
-- Captures ARP/ICMP/QUIC, Get-NetAdapter, routes, OS/build, identifiants et SHA-256 ; ping 3/3 bidirectionnel.
-- Tests de saturation, arr├¬t/r├®installation, plusieurs instances, s├®paration inter-organisations et rollback.
-- Apr├¿s la preuve L2, test de routage L3 IPv4 entre deux hubs sous Windows.
-- Garder HA physique, IKEv2, IPv6, WAN, compatibilit├® Server 2025 et bridgage VLAN hors preuve tant que non test├®s.
+1. **Miniport et instances** — initialisation, attributs Ethernet, OID, TX/RX NBL, pause/restart/halt, annulation et files bornées ; plusieurs instances avec GUID/MAC distincts, persistance et suppression ciblée. Tests de saturation et retrait PnP.
+2. **Service et transport** — IPC service↔pilote versionné et borné, DACL et vérification des droits, séparation des profils machine/utilisateur ; liaison réelle à QUIC Streams, à l'orchestrateur serveur et au Virtual Hub L2. L'admission reste liée au certificat, à l'organisation, au hub, au port, au VLAN, à la MAC et aux ACL sous politique Ed25519 v2 à révision monotone.
+3. **Recette Windows** — `Get-NetAdapter`, ARP issu de la pile Windows, ping IPv4 3/3 A→B et B→A, puis TCP/UDP, captures Ethernet/QUIC, refus inter-organisations, déconnexion, redémarrage, latence/débit/pertes et rollback des seules instances Kermaria.
+4. **Client et suite** — afficher « connecté » seulement après confirmation du moteur et de l'interface ; afficher VPN/hub/serveur observés, puis préparer connexion automatique, principal/secours, routage L3 entre hubs Windows et bridges physiques explicitement contrôlés.
 
-## Arr├¬ts obligatoires
-- Pas de signature acceptable, pas de VM de test isol├®e ou pas dÔÇÖautorisation distincte : STOP installation.
-- Aucune mutation du LAN, de SRV-24/25, dÔÇÖun vSwitch de production ou des postes actifs.
-- Livrer preuves exactes, non-r├®gression et statut test/prototype/non d├®velopp├®.
+HA physique, IKEv2, IPv6, WAN, bridge VLAN de production et qualification Windows Server 2025 ne sont pas déduits de cette campagne. Aucun changement de SRV-24/25, SoftEther, UCG-Fiber, VLAN, RDC-07 ou de l'hôte SRV-01 n'est autorisé par cette feuille de route.

@@ -1,4 +1,21 @@
-# État d'implémentation — phase 8, 31 octobre 2026
+# État d'implémentation — phase 9 en cours, 31 octobre 2026
+
+## Phase 9 — intégration Windows : état vérifié
+
+Le développement se poursuit sur `main` en laboratoire. La VM `KVP-WDK-BUILD-LAB` (UUID `e44d8b9f-0649-47e4-be63-065f9a761631`) est **éteinte**, sur le vSwitch `Private` `vSwitch-KVP-WDK-LAB`, avec Secure Boot actif. Son disque virtuel dynamique de 100 Gio occupe 4 Mio. L'EWDK annoncé est présent sur SRV-01 (20 002 537 472 octets) et attaché à la VM ; son empreinte SHA-256 n'a pas été recalculée. Les ISO Windows 11 25H2 Business de RDC-07 et SRV-01 portent le même nom et la même taille, sans preuve de contenu identique ou de méthode de transfert. Le droit d'utilisation de Windows 11 pour cette VM reste **à confirmer**. Voir [le relevé en lecture seule](../lab/evidence/phase9-wdk/README.md).
+
+**Compilation WDK : non tentée.** Aucun Windows n'est installé dans la VM de construction. Il n'y a donc aucune version réelle de `cl.exe`, MSBuild ou WDK exécutée, aucun diagnostic MSVC/WDK, aucun SYS/PDB/CAT produit, aucun INF validé par InfVerif, et aucun pilote installé. Le script de vérification ne recalcule plus l'empreinte ISO EWDK ; sa syntaxe PowerShell a été analysée, mais il n'a pas été exécuté avec l'EWDK. La capacité instantanée de l'hôte (87,55 Gio RAM et 482,41 Gio sur D: libres ; 32 VM actives) est documentée, sans valoir réservation ni qualification CPU/I/O pour les futures VM de test.
+
+| Composant | Travail exécuté | Limite actuelle |
+|---|---|---|
+| Pilote NDIS | Le squelette complète explicitement toutes les NBL d'une chaîne avec `PAUSED` tant qu'aucun consommateur n'est relié. Le modèle de file refuse une chaîne multi-NBL au lieu d'ignorer silencieusement des éléments. Le contrat KVP1 expérimental vérifie que l'identifiant d'instance correspond à une poignée déjà liée ; les 12 bancs C GCC/ASan/UBSan avec faux NDIS passent. | Initialisation volontairement refusée ; OID/identité MAC/PnP, IPC noyau, ACL de périphérique et TX/RX réels non implémentés ni validés WDK. Aucun adaptateur Windows fonctionnel. |
+| Agent et WPF | Cycle du service durci contre l'arrêt prématuré, sérialisation d'inventaire bornée et validation des entrées reçues ; fournisseur d'adaptateur typé qui refuse toute ouverture faute de pilote et de moteur. Builds et tests .NET, puis deux cycles IPC **en processus** réussis. | Aucun essai SCM, LocalSystem↔utilisateur standard ou pilote. Le fournisseur n'est pas raccordé à l'IPC/NDIS, et WPF n'annonce aucune connexion VPN. |
+| API et console | Route authentifiée et auditée `/api/v1/capabilities` : permissions serveur distinctes de la seule configuration moteur ; compteurs incohérents refusés. Tests HTTP .NET et 7 tests Web réussis. | Pas de commande de carte virtuelle ni de lien avec un moteur Windows ; les contrôles sensibles demeurent côté serveur. |
+| Phase 10 | [Topologie et recette `LAB_ONLY`](PHASE10-TOPOLOGIE-RECETTE-WINDOWS.md) préparées avec deux chemins de contrôle privés distincts, sans chemin direct A↔B, gates de signature et retour arrière par identifiants exacts. | Aucune VM de test créée, aucune installation autorisée, aucun ARP ou ping Windows testé. L'autorisation distincte de l'utilisateur sera nécessaire avant tout chargement du pilote. |
+
+La [validation intégrée phase 9](../lab/evidence/phase9-integrated/README.md) conserve les journaux : **77 tests Rust réussis, 2 ignorés, zéro échec**, formatage et Clippy strict réussis, 12 bancs C simulés réussis, compilations et tests .NET ainsi que 7 tests Web réussis. Elle distingue explicitement les essais préparatoires Rust empêchés par le cache et le réseau des tests finaux. La preuve Linux L2/L3 des phases précédentes reste une preuve Linux ; elle n'est pas transférée à Windows. Le produit reste `LAB_ONLY`, sans dépendance obligatoire à HOME.BZH.
+
+## Historique : phase 8
 
 ## Synthèse vérifiée de la phase 8
 
