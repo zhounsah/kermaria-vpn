@@ -63,7 +63,7 @@ public static class Agent
                 await WriteLineAsync(pipe, JsonSerializer.Serialize(snapshot), deadline.Token);
                 Audit("allowed");
             }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException or JsonException or NetworkInformationException)
+            catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException or JsonException or NetworkInformationException)
             { Audit("failed"); }
         }
     }

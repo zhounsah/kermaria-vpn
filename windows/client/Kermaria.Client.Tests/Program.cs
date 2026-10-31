@@ -44,7 +44,7 @@ var server = Agent.RunAsync(stop.Token);
 var snapshot = await Agent.ReadSnapshotAsync();
 Assert(snapshot.Mode == "LAB_ONLY" && snapshot.VpnState == "disconnected", "state must be disconnected");
 string? oldChallenge = null;
-foreach (var requestKind in new[] { "replay", "unknown", "malformed" })
+foreach (var requestKind in new[] { "replay", "unknown", "malformed", "oversized" })
 {
     await using var pipe = new NamedPipeClientStream(".", "KermariaVpnLabReadOnlyV1", PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
     await pipe.ConnectAsync(3000);
@@ -53,12 +53,17 @@ foreach (var requestKind in new[] { "replay", "unknown", "malformed" })
     var request = requestKind switch {
         "replay" => JsonSerializer.Serialize(new Request(1, new string('0', 64), "inventory")),
         "unknown" => JsonSerializer.Serialize(new Request(1, challenge, "connect")),
+        "oversized" => new string('x', 16384),
         _ => "{"
     };
     if (oldChallenge is not null) Assert(challenge != oldChallenge, "challenge reused");
     oldChallenge = challenge;
-    await pipe.WriteAsync(Encoding.UTF8.GetBytes(request + "\n"));
-    Assert(await reader.ReadLineAsync() is null, requestKind + " was not rejected");
+    try
+    {
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(request + "\n"));
+        Assert(await reader.ReadLineAsync() is null, requestKind + " was not rejected");
+    }
+    catch (IOException) when (requestKind == "oversized") { }
 }
 snapshot = await Agent.ReadSnapshotAsync();
 Assert(snapshot.VpnState == "disconnected", "agent must survive invalid requests");
@@ -135,3 +140,14 @@ for (var iteration = 0; iteration < 1000; iteration++)
     Assert(observed.Last() == "STOP_PENDING", "concurrent RUNNING after STOP_PENDING");
 }
 Console.WriteLine("OK: serialized SCM state transitions and initial failure propagation (no SCM installation)");
+
+// The service pipe uses FirstPipeInstance: collision must fault startup, not claim RUNNING.
+await using (var occupied = new NamedPipeServerStream("KermariaVpnLabServiceReadOnlyV1", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous))
+{
+    using var collisionStop = new CancellationTokenSource();
+    var collision = Agent.RunAsync(collisionStop.Token, service: true);
+    var collisionRunning = false;
+    var exit = new ServiceLifecycle().Run(collision, () => collisionRunning = true, CancellationToken.None);
+    Assert(exit != 0 && !collisionRunning, "pipe creation failure must fail startup");
+}
+Console.WriteLine("OK: oversized request recovery and occupied service pipe fails closed");
