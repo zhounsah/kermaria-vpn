@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kvp-protocol",
+    "crates/kvp-core",
+    "crates/kvp-switch",
+    "crates/kvp-transport-quic",
+    "crates/kvp-lab",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "UNLICENSED"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"

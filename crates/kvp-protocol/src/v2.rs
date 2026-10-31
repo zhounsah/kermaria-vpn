@@ -1,0 +1,222 @@
+//! Contrats multiorganisations v2 : les identifiants doivent être contrôlés côté serveur.
+use crate::{
+    validate_identifier, ContractError, Decision, HubMode, PortKind, SessionState, Validate,
+};
+use serde::{Deserialize, Serialize};
+
+pub const CONTRACT_VERSION: u16 = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Envelope<T> {
+    pub version: u16,
+    pub data: T,
+}
+impl<T: Validate> Validate for Envelope<T> {
+    fn validate(&self) -> Result<(), ContractError> {
+        if self.version != CONTRACT_VERSION {
+            return Err(ContractError::UnsupportedVersion(self.version));
+        }
+        self.data.validate()
+    }
+}
+
+fn valid_name(value: &str) -> Result<(), ContractError> {
+    if value.trim().is_empty() || value.len() > 128 {
+        return Err(ContractError::OutOfRange("name"));
+    }
+    Ok(())
+}
+fn valid_org(value: &str) -> Result<(), ContractError> {
+    validate_identifier(value, "organization_id")
+}
+
+/// Périmètre commercial ou administratif générique, sans configuration secrète.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+impl Validate for Organization {
+    fn validate(&self) -> Result<(), ContractError> {
+        validate_identifier(&self.id, "id")?;
+        valid_name(&self.name)
+    }
+}
+
+/// Permet de comparer des objets chargés d'une source serveur de confiance.
+pub trait OrganizationScoped {
+    fn organization_id(&self) -> &str;
+}
+
+macro_rules! scoped {
+    ($type:ty) => {
+        impl OrganizationScoped for $type {
+            fn organization_id(&self) -> &str {
+                &self.organization_id
+            }
+        }
+    };
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hub {
+    pub id: String,
+    pub organization_id: String,
+    pub name: String,
+    pub mode: HubMode,
+    pub enabled: bool,
+    pub policy_version: u64,
+}
+scoped!(Hub);
+impl Validate for Hub {
+    fn validate(&self) -> Result<(), ContractError> {
+        validate_identifier(&self.id, "id")?;
+        valid_org(&self.organization_id)?;
+        valid_name(&self.name)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Port {
+    pub id: String,
+    pub organization_id: String,
+    pub hub_id: String,
+    pub kind: PortKind,
+    pub enabled: bool,
+}
+scoped!(Port);
+impl Validate for Port {
+    fn validate(&self) -> Result<(), ContractError> {
+        validate_identifier(&self.id, "id")?;
+        valid_org(&self.organization_id)?;
+        validate_identifier(&self.hub_id, "hub_id")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Session {
+    pub id: String,
+    pub organization_id: String,
+    pub principal_id: String,
+    pub device_id: String,
+    pub hub_id: String,
+    pub node_id: String,
+    pub state: SessionState,
+}
+scoped!(Session);
+impl Validate for Session {
+    fn validate(&self) -> Result<(), ContractError> {
+        valid_org(&self.organization_id)?;
+        for (v, n) in [
+            (&self.id, "id"),
+            (&self.principal_id, "principal_id"),
+            (&self.device_id, "device_id"),
+            (&self.hub_id, "hub_id"),
+            (&self.node_id, "node_id"),
+        ] {
+            validate_identifier(v, n)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Adapter {
+    pub id: String,
+    pub organization_id: String,
+    pub name: String,
+    pub profile_id: String,
+    pub mtu: u16,
+    pub enabled: bool,
+}
+scoped!(Adapter);
+impl Validate for Adapter {
+    fn validate(&self) -> Result<(), ContractError> {
+        valid_org(&self.organization_id)?;
+        validate_identifier(&self.id, "id")?;
+        validate_identifier(&self.profile_id, "profile_id")?;
+        valid_name(&self.name)?;
+        if !(576..=1500).contains(&self.mtu) {
+            return Err(ContractError::OutOfRange("mtu"));
+        }
+        Ok(())
+    }
+}
+
+/// Déclaration descriptive, sa signature et sa validité ne sont pas vérifiées ici.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Policy {
+    pub id: String,
+    pub organization_id: String,
+    pub policy_version: u64,
+    pub role: String,
+    pub scope: String,
+    pub action: String,
+    pub decision: Decision,
+}
+scoped!(Policy);
+impl Validate for Policy {
+    fn validate(&self) -> Result<(), ContractError> {
+        valid_org(&self.organization_id)?;
+        for (v, n) in [
+            (&self.id, "id"),
+            (&self.role, "role"),
+            (&self.scope, "scope"),
+            (&self.action, "action"),
+        ] {
+            validate_identifier(v, n)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn v2_roundtrip_and_validate_organization() {
+        let hub = Envelope {
+            version: 2,
+            data: Hub {
+                id: "hub".into(),
+                organization_id: "org-1".into(),
+                name: "Lab".into(),
+                mode: HubMode::L2,
+                enabled: true,
+                policy_version: 1,
+            },
+        };
+        let json = serde_json::to_string(&hub).unwrap();
+        let result: Envelope<Hub> = serde_json::from_str(&json).unwrap();
+        assert_eq!(result, hub);
+        assert_eq!(result.validate(), Ok(()));
+        assert!(Envelope {
+            version: 1,
+            ..result
+        }
+        .validate()
+        .is_err());
+    }
+    #[test]
+    fn missing_or_invalid_org_is_rejected() {
+        let missing = r#"{"version":2,"data":{"id":"hub","name":"lab","mode":"L2","enabled":true,"policy_version":1}}"#;
+        assert!(serde_json::from_str::<Envelope<Hub>>(missing).is_err());
+        let invalid = Hub {
+            id: "hub".into(),
+            organization_id: "../other".into(),
+            name: "lab".into(),
+            mode: HubMode::L2,
+            enabled: true,
+            policy_version: 1,
+        };
+        assert!(invalid.validate().is_err());
+    }
+}

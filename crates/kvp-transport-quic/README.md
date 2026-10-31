@@ -1,0 +1,36 @@
+# Transport QUIC — LAB_ONLY
+
+Prototype strictement limité aux adresses de boucle locale. Quinn et rustls
+assurent QUIC et TLS 1.3 ; chaque côté valide la chaîne du certificat de son
+pair, et le client vérifie le nom du serveur. Le serveur compare le certificat
+client validé à une liste explicite d'associations certificat/organisation/hub ;
+aucune association n'est autorisée implicitement. ALPN `kermaria-lab/2`, entête
+`KVP2`, version 2 et TLS 0-RTT désactivé. Les identifiants d'organisation et de
+hub demandés par le client sont vérifiés ensemble côté serveur avant que la
+session soit exposée à l'appelant. La version 1 est incompatible et refusée.
+
+Une session utilise un flux QUIC bidirectionnel fiable et ordonné : un entier
+16 bits en ordre réseau précède chaque trame Ethernet de 14 à 1522 octets sans
+FCS. Aucun accès à une interface réseau ou bridge n'est prévu. Les délais de
+lecture et écriture valent cinq secondes ; une erreur de cadrage ou un délai
+ferme la connexion pour éviter toute désynchronisation du flux. La limite de
+14 octets valide uniquement l'entête Ethernet ; le switch applique sa propre
+politique de taille. QUIC assure le transport, mais ce prototype ne fournit ni
+QUIC DATAGRAM ni fragmentation/réassemblage applicatifs.
+
+`cargo test -p kvp-transport-quic` crée des certificats éphémères en test et
+vérifie les échanges bidirectionnels, les refus de certificats, de hub et d'accès
+à une autre organisation, ainsi qu'une liaison entre deux processus
+`kvp-quic-lab` via loopback. Le binaire accepte
+des certificats DER et clés PKCS#8 fournis par l'appelant ; ses deux rôles
+échangent exclusivement deux trames prédéfinies de démonstration. Les fichiers
+temporaires des tests ne servent jamais d'identité persistante.
+
+Le code ne constitue pas un service VPN utilisable : absence de gestion de
+certificats, révocation, rotation, identité utilisateur/appareil distincte,
+politiques signées, anti-DoS global, heartbeat/reconnexion, métriques, service
+associant transport et switch, audit, tests de charge et validation de sécurité
+indépendante. Un test d'intégration relie le transport au switch en mémoire. La
+liste d'associations est fournie en mémoire par l'appelant et doit provenir à
+terme d'une politique authentifiée côté serveur. Ne pas ouvrir ce prototype à
+un réseau réel ni l'utiliser avec des identités de production.

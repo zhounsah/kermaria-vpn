@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kermaria.invalid/contracts/v2/hub.schema.json",
+  "title": "Kermaria VPN hub v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "data"
+  ],
+  "properties": {
+    "version": {
+      "const": 2
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "mode",
+        "enabled",
+        "policy_version",
+        "organization_id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "mode": {
+          "enum": [
+            "L2",
+            "L3",
+            "HYBRID"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "policy_version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        }
+      }
+    }
+  }
+}

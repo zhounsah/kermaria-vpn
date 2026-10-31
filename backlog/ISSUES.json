@@ -1,0 +1,18 @@
+[
+ {"id":"A01","title":"Initialiser monorepo Rust et CI multi-OS","priority":"P0","depends_on":[],"acceptance":["cargo test --workspace réussit","fichier README de build présent","aucun effet sur HOME.BZH"]},
+ {"id":"A03","title":"Créer contrats versionnés Hub Port Session Adapter Policy","priority":"P0","depends_on":["A01"],"acceptance":["schémas versionnés","erreurs documentées","test sérialisation"]},
+ {"id":"B01","title":"Parser trames Ethernet et VLAN 802.1Q","priority":"P0","depends_on":["A03"],"acceptance":["tests bounds","fuzzing ou générateur de paquets","pas de panic sur entrée arbitraire"]},
+ {"id":"B02","title":"FDB MAC et forwarding multi-hubs isolé","priority":"P0","depends_on":["B01"],"acceptance":["unicast/broadcast testés","aging et limites testés","isolation inter-hub prouvée"]},
+ {"id":"C01","title":"Protocole QUIC authentifié versionné","priority":"P0","depends_on":["A03"],"acceptance":["certificats serveur vérifiés","tests identité invalide","spécification proto publiée"]},
+ {"id":"C04","title":"Transport chiffré de trames entre deux processus lab","priority":"P0","depends_on":["C01","B02"],"acceptance":["échange bidirectionnel réel de trames","traces de test","pas de VLAN production"]},
+ {"id":"D00","title":"ADR pilote Ethernet virtuel Windows NDIS vs NetAdapterCx","priority":"P0","depends_on":[],"acceptance":["support Windows 11 et Server 2025 vérifié","signing/HVCI traité","plan pilote 2 instances"]},
+ {"id":"D02","title":"Créer 2 instances de NIC Kermaria en VM laboratoire","priority":"P0","depends_on":["D00"],"acceptance":["Get-NetAdapter montre deux interfaces","MAC/GUID distincts et stables","aucune perte de carte physique"]},
+ {"id":"E03","title":"Bridge L2 VLAN de test Windows Hyper-V","priority":"P0","depends_on":["B02","C04","D02"],"acceptance":["test ARP/DHCP en LAN isolé","logs/rollback","pas de double bridge"]},
+ {"id":"F01","title":"API d'administration v1 OpenAPI avec RBAC","priority":"P0","depends_on":["A03"],"acceptance":["refus accès non autorisé","API documentée","audit des changements"]},
+ {"id":"F03","title":"Web admin suivant maquettes validées","priority":"P1","depends_on":["F01"],"acceptance":["sections Accueil Hubs Réseau Journaux Paramètres Admin","mode démo distinct","UI responsive et accessible"]},
+ {"id":"G03","title":"Client WinUI 3 avec permissions locales et tray","priority":"P1","depends_on":["A03"],"acceptance":["prototype Windows compilé ou limitations outillées","statut exact","aucune opération admin sans droits"]},
+ {"id":"H00","title":"ADR quorum et fencing des bridges HA","priority":"P0","depends_on":["A03"],"acceptance":["partition simulée","1 propriétaire bridge à la fois","politique de fail-safe"]},
+ {"id":"H02","title":"Basculement SRV-24 vers SRV-25 en lab","priority":"P0","depends_on":["H00","E03"],"acceptance":["IP cliente peut changer","reconnexion automatique","aucun double bridge"]},
+ {"id":"I00","title":"Étude interopérabilité IKEv2 natif Windows","priority":"P0","depends_on":[],"acceptance":["design RFC7296/ESP/NAT-T","conflits UDP500/4500 identifiés","preuves et coûts exposés"]},
+ {"id":"I02","title":"Serveur IKEv2 standard interopérable","priority":"P0","depends_on":["I00","E03"],"acceptance":["test natif Windows réussi","certificat et ACL testés","non revendiqué avant essai"]}
+]

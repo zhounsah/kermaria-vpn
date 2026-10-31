@@ -1,0 +1,95 @@
+# Backlog de réalisation — lots autonomes pour Codex
+
+## Convention de priorité
+- `P0` : vital pour le produit final, pas forcément livré dans le premier prototype.
+- `P1` : important après fondations.
+- Chaque lot possède des critères vérifiables et une dépendance explicite. Paralléliser seulement les lots sans conflit sur les mêmes fichiers.
+
+## Lot A — Monorepo, contrats et qualité (démarrer immédiatement)
+**But** : base projet propre, reproductible, tests automatiques. **Dépendance : aucune.**
+- A01 — Créer workspace Rust et crates `kvp-protocol`, `kvp-switch`, `kvp-core`, `kvp-lab`, `kvp-transport-quic`; démarrer chaque projet compilable.
+- A02 — CI multi-OS Rust (fmt/clippy/test), scripts Windows PowerShell et Unix, lint, rustfmt, dépendances versionnées.
+- A03 — Schémas versionnés des objets hub/port/session/adaptateur/politique ; erreurs et logs structurés.
+- A04 — Documenter compilation Windows Server/Windows 11, build dans Windows avec WinUI 3/WDK, contraintes de signatures.
+**Done** : dépôt compilable, tests automatisés au vert, aucune dépendance à un service production.
+
+## Lot B — Moteur L2 en mémoire (démarrer en parallèle après contrats A03)
+- B01 — Parser/encoder Ethernet II + 802.1Q strict (contrôle trame 64..1518+tags selon politique), fuzz.
+- B02 — FDB MAC par hub/VLAN, apprentissage, aging, flapping, bornes et compteurs.
+- B03 — Ports virtuels client/bridge/router/cascade simulés ; forwarding unicast, unknown, broadcast et multicast.
+- B04 — Isolation hubs, VLAN access/trunk allowlist, règles ACL et filtrage anti-DHCP/RA optionnel.
+- B05 — Storm control, limites et audit, mécanisme d'interdiction des boucles en test.
+- B06 — CLI lab `hub create`, `port add`, `send`, `show fdb`, `show stats` et scénario d'échange ARP/ping simulé.
+**Done** : plusieurs hubs L2, forwarding correct démontré par tests automatiques sans carte Windows réelle.
+
+## Lot C — Transport chiffré + protocole Kermaria (après A03, parallèle B)
+- C01 — ADR QUIC/TLS1.3, identité client/serveur via certificats et negotiation de protocole versionnée.
+- C02 — Format datagramme, fragmentation/réassemblage bornés, MTU, anti-DoS, timeouts et métriques.
+- C03 — Sessions : authentification, binding hub côté serveur, heartbeats, reconnexion et erreurs typées.
+- C04 — Deux processus de test échangent des trames via boucle locale ou réseau virtuel isolé.
+- C05 — Tests malformation/downgrade/certificats invalides/perte réseau/retransmissions si nécessaires.
+**Done** : transport chiffré bidirectionnel de trames entre deux instances de labo ; pas de claim production.
+
+## Lot D — Pilote et adaptateurs Windows (étude D0 immédiate ; implémentation après preuves)
+- D00 — Matrice WDK / Windows 11 / Windows Server 2025 / HVCI ; ADR NDIS vs NetAdapterCx ; licences et signatures.
+- D01 — Projet de pilote Ethernet virtuel (NDIS miniport ou NetAdapterCx choisi après D00) avec file `tx/rx` ; compile si WDK présent.
+- D02 — Provisionnement d'instances multiples : GUID, MAC stable/unique, visibilité `Get-NetAdapter` sur VM laboratoire.
+- D03 — IPC sécurisé agent↔pilote, shutdown, redémarrage, reprise et non-perturbation des NIC physiques.
+- D04 — packaging test signé/production signed readiness + réinstallation/désinstallation propre.
+**Done D00** : rapport de faisabilité vérifiable. **Done D02** : plusieurs NIC créées réellement sur VM de labo, pas de production.
+
+## Lot E — Serveur Windows et bridges VLAN (après B, C, D03 pour vrai trafic)
+- E01 — Service Windows Rust lifecycle, installation/désinstallation en lab, événements Windows et health.
+- E02 — `BridgeProvider` Windows et inventaire des NIC GUID, VLAN access/trunk, configuration en read-only.
+- E03 — Protocole d'activation de bridge lié à autorisation, backoff et rollback ; **sur VLAN test uniquement**.
+- E04 — Injection/réception trames entre switch virtuel et vNIC Hyper-V ; logs et tests ARP/DHCP IPv4.
+- E05 — L3 routeur virtuel + accès à un hub L2 via interface routeur, tests routes/ACL.
+**Done** : bridge L2 fonctionnel dans VLAN de labo isolé. Aucune commande en production.
+
+## Lot F — Control API et Web (dès schémas A03, parallèle B/C)
+- F01 — ASP.NET Core Web API v1 + auth test, OpenAPI et backend simulé ; évènements SSE/WebSocket éventuels.
+- F02 — RBAC complet avec tests deny-by-default ; append-only journal/audit.
+- F03 — React dashboard, connexions/profils, hubs, appareils, logs, paramètres, cluster ; reproduire l'identité validée.
+- F04 — Gestion de configuration versionnée, modèle de réplication et source de vérité ; pas de gestion de secret en clair.
+- F05 — Mauvais état serveur/API -> UI fiable, permission locale/web harmonisée.
+**Done** : interface opérationnelle sur backend de test clairement signalé ; tests RBAC intégration.
+
+## Lot G — Client Windows et agent (après A03 ; UI parallèle moteur)
+- G01 — Agent Rust exécuté en service Windows (dev VM), profil machine et utilisateur séparés.
+- G02 — IPC local sécurisé, liste des interfaces/profils ; simulateur de données tant que D pas disponible.
+- G03 — Interface C#/WinUI 3 sur maquettes, accessibilité, tray, statuts et notifications.
+- G04 — connexion/déconnexion, résolution DNS et routes en labo, aucun effet sur profils SoftEther.
+- G05 — Always On, challenge serveur de confiance, priorités VPN/Tailscale, backoff, journalisation.
+**Done** : flux UI réel dans labo, aucun faux état « Connecté » en absence de moteur.
+
+## Lot H — Haute disponibilité et migration (après E/F/G ; design ADR tôt)
+- H00 — ADR de quorum/témoin, fencing, propriété unique des ponts L2, politiques de partition.
+- H01 — Deux serveurs lab répliquent les configs sans fuite secrets ; évolution versionnée.
+- H02 — un seul bridge par hub/VLAN, basculement vers nœud secours avec changement IP permis.
+- H03 — découverte des endpoints, reconnexion client, mise à jour routes/DNS et diagnostics.
+- H04 — inventaire lecture seule SoftEther + ports et NAT ; scénario de migration/rollback signé.
+**Done** : panne d'un serveur ou partition simulée sans double bridge, restauration de la connectivité.
+
+## Lot I — IKEv2 et autres protocoles standards (étude tôt ; implémentation après socle)
+- I00 — Étudier RFC 7296/ESP/NAT-T, auth cert/EAP, possibilités et restrictions Windows, licences et chemin autonome.
+- I01 — Découpler le module d'accès IKEv2 L3 du switch L2 (adaptateur routeur virtuel et ACL).
+- I02 — Fournir une implémentation interopérable avec VPN natif Windows, prouvée par tests et capture protocolaire.
+- I03 — Étudier OpenVPN et L2TP selon appareils cibles, licences et conflits de ports.
+**Done I02** : IKEv2 réel, certs, DNS, routage, retours bidirectionnels, NAT-T, tests mauvais secrets/cert et failover documenté. Sinon statut « non pris en charge ».
+
+## Ordonnancement conseillé
+- Première passe Codex : A + B + C + D00 + F01/F03 avec backend **explicitement simulé**.
+- Deuxième passe : D01-D03 sur VM lab Windows + G01-G04.
+- Troisième passe : E sur VLAN strictement isolé, F complet, tests de sécurité.
+- Quatrième passe : H et I, essais de charge et tests de migration, validation indépendante avant toute prod.
+
+## Lot J — Généralisation et distribution du produit (directive du 31 octobre 2026)
+**But** : faire de Kermaria VPN un produit autonome, multi-organisations et distribuable, sans lier le code à HOME.BZH. Ce lot n'interrompt pas A–D00 ; voir `docs/PRODUCT_STRATEGY.md`.
+- J00 — **Dès A–C** : contrats versionnés avec organisation explicite ; refus des croisements organisation/hub/session dans les tests ; aucune constante d'entreprise dans les binaires ou valeurs actives par défaut.
+- J01 — **Après F/G** : assistant de première installation auto-hébergée, configuration initiale validée, identité administrateur et certificats ; fonctionnement sans AD/UniFi/Hyper-V/cloud ; tests d'installation sur environnement vierge.
+- J02 — **Avec F/G** : ressources UI français/anglais, erreurs localisées hors protocole, accessibilité et tests de bascule de langue.
+- J03 — **Après D/E/G** : installateurs et désinstallation Windows, migrations de configuration réversibles, mises à jour signées, compatibilité client/serveur publiée, signature et qualification du pilote par cible.
+- J04 — **À chaque livraison** : inventaire des dépendances directes/transitives et licences, notices, SBOM et revue juridique avant distribution ; politique de maintenance et traitement des vulnérabilités.
+- J05 — **Avant commercialisation** : tests de sécurité multi-organisations sur API, stockage, transport, hubs, journaux et sauvegardes ; validation indépendante et documentation d'exploitation générique.
+
+**Done J00** : les tests refusent explicitement une association d'une autre organisation et les contrats v1 restent lisibles ou refusés de façon documentée. **Done J01–J05** : preuves sur installation vierge, campagnes de sécurité et artefacts signés ; un prototype `LAB_ONLY` ne satisfait pas ces critères.

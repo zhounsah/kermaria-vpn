@@ -1,0 +1,359 @@
+use kvp_transport_quic::{accept, connect, server_endpoint, Error, Grant};
+use rcgen::{
+    BasicConstraints, Certificate, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair,
+    KeyUsagePurpose,
+};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+
+struct Material {
+    ca: CertificateDer<'static>,
+    server: CertificateDer<'static>,
+    server_key: Vec<u8>,
+    client: CertificateDer<'static>,
+    client_key: Vec<u8>,
+}
+
+fn material() -> Material {
+    let ca_key = KeyPair::generate().unwrap();
+    let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
+    let ca = params.self_signed(&ca_key).unwrap();
+    fn issue(
+        ca: &Certificate,
+        ca_key: &KeyPair,
+        name: &str,
+        usage: ExtendedKeyUsagePurpose,
+    ) -> (CertificateDer<'static>, Vec<u8>) {
+        let key = KeyPair::generate().unwrap();
+        let mut p = CertificateParams::new(vec![name.to_string()]).unwrap();
+        p.extended_key_usages = vec![usage];
+        let cert = p.signed_by(&key, ca, ca_key).unwrap();
+        (cert.der().clone(), key.serialize_der())
+    }
+    let (server, server_key) = issue(
+        &ca,
+        &ca_key,
+        "localhost",
+        ExtendedKeyUsagePurpose::ServerAuth,
+    );
+    let (client, client_key) = issue(&ca, &ca_key, "client", ExtendedKeyUsagePurpose::ClientAuth);
+    Material {
+        ca: ca.der().clone(),
+        server,
+        server_key,
+        client,
+        client_key,
+    }
+}
+
+fn key(bytes: &[u8]) -> PrivateKeyDer<'static> {
+    PrivatePkcs8KeyDer::from(bytes.to_vec()).into()
+}
+
+#[tokio::test]
+async fn authenticated_bidirectional_frames() {
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let addr = endpoint.local_addr().unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab-hub".into(),
+    }];
+    let server = async {
+        let (organization, hub, mut session) = accept(&endpoint, &grants).await.unwrap();
+        assert_eq!(organization, "lab-org");
+        assert_eq!(hub, "lab-hub");
+        assert_eq!(session.receive_frame().await.unwrap(), vec![42; 64]);
+        session.send_frame(&[43; 64]).await.unwrap();
+        // Avoid closing while the peer is still receiving.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    };
+    let client = async {
+        let mut session = connect(
+            addr,
+            "localhost",
+            m.ca,
+            vec![m.client],
+            key(&m.client_key),
+            "lab-org",
+            "lab-hub",
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            session.send_frame(&[0; 13]).await,
+            Err(Error::FrameSize)
+        ));
+        session.send_frame(&[42; 64]).await.unwrap();
+        assert_eq!(session.receive_frame().await.unwrap(), vec![43; 64]);
+    };
+    tokio::join!(server, client);
+}
+
+#[tokio::test]
+async fn hub_must_be_authorized_by_server() {
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "allowed".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = connect(
+        endpoint.local_addr().unwrap(),
+        "localhost",
+        m.ca,
+        vec![m.client],
+        key(&m.client_key),
+        "lab-org",
+        "other",
+    );
+    let (s, c) = tokio::join!(server, client);
+    assert!(matches!(s, Err(Error::Unauthorized)));
+    assert!(c.is_err());
+}
+
+#[tokio::test]
+async fn same_certificate_and_hub_do_not_authorize_another_organization() {
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "org-a".into(),
+        hub_id: "shared-name".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = connect(
+        endpoint.local_addr().unwrap(),
+        "localhost",
+        m.ca,
+        vec![m.client],
+        key(&m.client_key),
+        "org-b",
+        "shared-name",
+    );
+    let (s, c) = tokio::join!(server, client);
+    assert!(matches!(s, Err(Error::Unauthorized)));
+    assert!(c.is_err());
+}
+
+#[tokio::test]
+async fn wrong_server_ca_is_rejected() {
+    let m = material();
+    let wrong = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = connect(
+        endpoint.local_addr().unwrap(),
+        "localhost",
+        wrong.ca,
+        vec![m.client],
+        key(&m.client_key),
+        "lab-org",
+        "lab",
+    );
+    let (s, c) = tokio::join!(server, client);
+    assert!(s.is_err());
+    assert!(c.is_err());
+}
+
+#[tokio::test]
+async fn wrong_server_name_is_rejected() {
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = connect(
+        endpoint.local_addr().unwrap(),
+        "wrong.invalid",
+        m.ca,
+        vec![m.client],
+        key(&m.client_key),
+        "lab-org",
+        "lab",
+    );
+    let (s, c) = tokio::join!(server, client);
+    assert!(s.is_err());
+    assert!(c.is_err());
+}
+
+#[tokio::test]
+async fn unknown_client_ca_is_rejected() {
+    let m = material();
+    let wrong = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: wrong.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = connect(
+        endpoint.local_addr().unwrap(),
+        "localhost",
+        m.ca,
+        vec![wrong.client],
+        key(&wrong.client_key),
+        "lab-org",
+        "lab",
+    );
+    let (s, c) = tokio::join!(server, client);
+    assert!(s.is_err());
+    assert!(c.is_err());
+}
+
+#[tokio::test]
+async fn incompatible_version_is_rejected() {
+    use std::sync::Arc;
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = async {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(m.ca).unwrap();
+        let mut tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_client_auth_cert(vec![m.client], key(&m.client_key))
+            .unwrap();
+        tls.alpn_protocols = vec![b"kermaria-lab/2".to_vec()];
+        let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
+        let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+        ep.set_default_client_config(quinn::ClientConfig::new(Arc::new(crypto)));
+        let conn = ep
+            .connect(endpoint.local_addr().unwrap(), "localhost")
+            .unwrap()
+            .await
+            .unwrap();
+        let (mut send, mut recv) = conn.open_bi().await.unwrap();
+        send.write_all(b"KVP2\x00\x01\x03\x03orglab").await.unwrap();
+        let mut reply = [0u8; 1];
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            recv.read_exact(&mut reply),
+        )
+        .await;
+    };
+    let (result, ()) = tokio::join!(server, client);
+    assert!(matches!(result, Err(Error::Protocol)));
+}
+
+#[tokio::test]
+async fn non_loopback_is_rejected_before_binding() {
+    let m = material();
+    let result = server_endpoint(
+        "0.0.0.0:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca,
+    );
+    assert!(matches!(result, Err(Error::NotLoopback)));
+}
+
+#[test]
+fn separate_processes_exchange_frames_on_loopback() {
+    use std::{
+        fs,
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+    let m = material();
+    let dir = tempfile::tempdir().unwrap();
+    let ca = dir.path().join("ca.der");
+    let server = dir.path().join("server.der");
+    let server_key = dir.path().join("server-key.der");
+    let client = dir.path().join("client.der");
+    let client_key = dir.path().join("client-key.der");
+    fs::write(&ca, m.ca.as_ref()).unwrap();
+    fs::write(&server, m.server.as_ref()).unwrap();
+    fs::write(&server_key, m.server_key).unwrap();
+    fs::write(&client, m.client.as_ref()).unwrap();
+    fs::write(&client_key, m.client_key).unwrap();
+    let binary = env!("CARGO_BIN_EXE_kvp-quic-lab");
+    let mut server_process = Command::new(binary)
+        .arg("server")
+        .arg("127.0.0.1:0")
+        .arg(&ca)
+        .arg(&server)
+        .arg(&server_key)
+        .arg(&client)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut address = String::new();
+    BufReader::new(server_process.stdout.take().unwrap())
+        .read_line(&mut address)
+        .unwrap();
+    let client_status = Command::new(binary)
+        .arg("client")
+        .arg(address.trim())
+        .arg(&ca)
+        .arg(&client)
+        .arg(&client_key)
+        .arg("ignored")
+        .status()
+        .unwrap();
+    assert!(client_status.success());
+    assert!(server_process.wait().unwrap().success());
+}

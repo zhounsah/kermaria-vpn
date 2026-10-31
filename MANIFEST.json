@@ -1,0 +1,96 @@
+{
+  "project": "Kermaria VPN",
+  "version": "1.2",
+  "files": [
+    {
+      "path": ".gitignore",
+      "size": 147,
+      "sha256": "f9c591d259963b6b7d82601caf70aefb345067437c69969333f7e6c689d58cc1"
+    },
+    {
+      "path": "00_LIRE_EN_PREMIER.md",
+      "size": 3627,
+      "sha256": "fc43a86bbd0404aaed357564f8a8d0b52e9e67c0e2dcf02fe7aaeef6cf8f9e8c"
+    },
+    {
+      "path": "AGENTS.md",
+      "size": 2788,
+      "sha256": "0851f98e63353d55ecc74338f1ebda2838e5688b63751ee409084c4928333352"
+    },
+    {
+      "path": "PROMPT_CODEX.md",
+      "size": 4421,
+      "sha256": "7cde5a5cc37614ab3b4af18da8d36a29e8c1ebbb2940a5a0aff56f2634b33a2f"
+    },
+    {
+      "path": "assets/maquette_kermaria_vpn_accueil.png",
+      "size": 1426251,
+      "sha256": "2d914a8b37ab1749e32f52cde2507d4a71936b2717278d9bca83608bb0b120c3"
+    },
+    {
+      "path": "assets/maquette_kermaria_vpn_sections_A.png",
+      "size": 1748253,
+      "sha256": "3c7ed3bbb9ed35fd11a66a8a0bc16f653ea41a6aec25986fc8412088d2ed712c"
+    },
+    {
+      "path": "assets/maquette_kermaria_vpn_sections_B.png",
+      "size": 1841069,
+      "sha256": "404bb70b7e8383bf6572d4f708d6e02f58f6b5140236c063c642046984e4519a"
+    },
+    {
+      "path": "backlog/ISSUES.json",
+      "size": 3367,
+      "sha256": "46c183aaae05a980af0f3e513ec84dd65874bc549cc04076013514c7e7598a52"
+    },
+    {
+      "path": "backlog/LOTS_CODEX.md",
+      "size": 7365,
+      "sha256": "aca020690beb4944a00e1692d157ed6789a2e537efa07705abde3218a56e581f"
+    },
+    {
+      "path": "docs/ADAPTERS_WINDOWS.md",
+      "size": 3079,
+      "sha256": "f9f2546862da12ceed3a07fbf50216325780df5c3f1c8cc1db76b16d9d8843da"
+    },
+    {
+      "path": "docs/API_ET_INTERFACE.md",
+      "size": 2267,
+      "sha256": "35f7374af0c0ec192a13ea42e3f8244e2893fe032d053b1a6aee4e2ca68b7e74"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "size": 4214,
+      "sha256": "492ee7de65d4f6f7d639f5911835c0878686f2ee3ac75427a7749b0bdda5f1c5"
+    },
+    {
+      "path": "docs/HA_ET_MIGRATION.md",
+      "size": 3215,
+      "sha256": "51f1966f00d73e051d2344ea33f62577cf84f39b6536f3a0a965da82655e455e"
+    },
+    {
+      "path": "docs/REFERENCES.md",
+      "size": 2359,
+      "sha256": "f9ef5369bffc89872e219bb38550f556febac6a6931901238345b5eaf231028d"
+    },
+    {
+      "path": "docs/RESEAU_L2_L3.md",
+      "size": 3032,
+      "sha256": "4612743575c8d51ceecacf55aa2032e0aa01431621b1e9f5d41eea1d982e5b72"
+    },
+    {
+      "path": "docs/SECURITE.md",
+      "size": 2745,
+      "sha256": "8a1450acff09b78c4cc58b48052544094234ace910b5fc672b2c32a06a1323c4"
+    },
+    {
+      "path": "docs/SPECIFICATIONS.md",
+      "size": 4481,
+      "sha256": "faf6748aa8b6c4577702bd3bc6216c9dad7f30bf2c166712353f3d385a12dbcf"
+    },
+    {
+      "path": "docs/TESTS_ET_RECETTE.md",
+      "size": 2796,
+      "sha256": "c0c9de1d691165353498dc3360f1e370b19fa3d959f2423ef618ebf2cb39dbf2"
+    }
+  ]
+}

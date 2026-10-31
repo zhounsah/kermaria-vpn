@@ -1,0 +1,12 @@
+[package]
+name = "kvp-lab"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+
+[dependencies]
+kvp-switch = { path = "../kvp-switch" }
+
+[[bin]]
+name = "kermaria-lab"
+path = "src/main.rs"
