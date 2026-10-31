@@ -1,0 +1,45 @@
+// LAB_ONLY : test navigateur réel avec API .NET et moteur Rust déjà démarrés.
+// PLAYWRIGHT_MODULE pointe vers une installation Playwright ; aucun jeton n'est écrit dans les preuves.
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
+const fs = require('node:fs');
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.KVPN_BROWSER_EXECUTABLE, headless: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const hubId = process.env.KVPN_TEST_HUB_ID || 'hub-web-p5-b';
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
+  await page.goto('http://127.0.0.1:5179/', { waitUntil: 'networkidle' });
+  await page.getByLabel('Jeton d’accès').fill(process.env.KVPN_TEST_ADMIN_TOKEN);
+  await page.getByRole('button', { name: 'Ouvrir la session' }).click();
+  await page.getByRole('button', { name: 'Créer un hub moteur vide' }).click();
+  const modal = page.getByRole('dialog');
+  await modal.getByLabel('Identifiant').fill(hubId);
+  await modal.getByLabel('Nom', { exact: true }).fill('Hub web test');
+  await modal.getByLabel('Motif de l’action').fill('validation laboratoire');
+  const requestPromise = page.waitForRequest(req => req.url().endsWith('/api/v1/engine/hubs') && req.method() === 'POST');
+  const responsePromise = page.waitForResponse(res => res.url().endsWith('/api/v1/engine/hubs') && res.request().method() === 'POST');
+  await modal.getByRole('button', { name: 'Créer', exact: true }).click();
+  const request = await requestPromise;
+  const response = await responsePromise;
+  if (response.status() !== 201) throw new Error('création API : ' + response.status() + ' ' + await response.text());
+  await page.getByText('Hub moteur créé ou demande reprise.').waitFor();
+  await page.getByText(hubId, { exact: true }).waitFor();
+  const key = request.headers()['idempotency-key'];
+  const retry = await page.request.post('http://127.0.0.1:5088/api/v1/engine/hubs', { headers: { Authorization: 'Bearer ' + process.env.KVPN_TEST_ADMIN_TOKEN, 'Idempotency-Key': key, 'X-Action-Reason': 'validation laboratoire' }, data: { id: hubId, name: 'Hub web test' } });
+  const conflict = await page.request.post('http://127.0.0.1:5088/api/v1/engine/hubs', { headers: { Authorization: 'Bearer ' + process.env.KVPN_TEST_ADMIN_TOKEN, 'Idempotency-Key': key, 'X-Action-Reason': 'validation laboratoire' }, data: { id: hubId, name: 'modifié' } });
+  const forbidden = await page.request.post('http://127.0.0.1:5088/api/v1/engine/hubs', { headers: { Authorization: 'Bearer ' + process.env.KVPN_TEST_AUDITOR_TOKEN, 'Idempotency-Key': 'c10d0fe3-9be7-4b59-aa92-42f980c4d82b', 'X-Action-Reason': 'validation laboratoire' }, data: { id: 'denied-hub', name: 'Denied' } });
+  const observed = await page.request.get('http://127.0.0.1:15910/internal/v1/status?organization=org-lab', { headers: { Authorization: 'Bearer ' + process.env.KVPN_TEST_READ_TOKEN } });
+  const snapshot = await observed.json();
+  const hub = snapshot.hubs.find(h => h.id === hubId);
+  if (retry.status() !== 200 || conflict.status() !== 409 || forbidden.status() !== 403 || !hub || hub.ports.length !== 0) throw new Error('rejeu, rôle ou observation moteur incorrects');
+  await page.getByLabel('Langue').selectOption('en');
+  await page.getByRole('button', { name: 'Create an empty engine hub' }).waitFor();
+  await page.getByLabel('Language').selectOption('fr');
+  await page.screenshot({ path: process.env.KVPN_EVIDENCE_SCREENSHOT });
+  if (errors.length) throw new Error(errors.join('; '));
+  fs.writeFileSync(process.env.KVPN_EVIDENCE_JSON, JSON.stringify({ mode:'LAB_ONLY', web_create: response.status(), replay: retry.status(), modified_replay: conflict.status(), auditor_denied: forbidden.status(), engine_observed: !!hub, engine_ports: hub.ports.length, browser_errors: errors.length }, null, 2));
+  console.log('LAB_ONLY : Web → API → moteur : création 201, reprise 200, conflit 409, auditeur 403, hub vide observé.');
+  await browser.close();
+})().catch(error => { console.error(error); process.exit(1); });

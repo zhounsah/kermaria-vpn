@@ -1,0 +1,12 @@
+{
+  "mode": "LAB_ONLY",
+  "web_create": 201,
+  "replay": 200,
+  "modified_replay": 409,
+  "auditor_denied": 403,
+  "engine_observed": true,
+  "engine_ports": 0,
+  "browser_errors": 0,
+  "restart_hub_present": true,
+  "restart_ports": 0
+}

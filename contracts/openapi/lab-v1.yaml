@@ -45,6 +45,35 @@ paths:
         '401': { description: Jeton absent ou invalide }
         '403': { description: Permission insuffisante }
         '503': { description: Moteur indisponible ou réponse invalide }
+    post:
+      summary: Créer un hub L2 vide dans le moteur LAB_ONLY (rôle admin)
+      description: >-
+        La politique signée reste seule autorité pour les ports et permissions.
+        Une clé identique et une demande identique reprennent le résultat ; une demande modifiée est refusée.
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-Action-Reason, required: true, schema: { type: string, minLength: 3, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
+                name: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Reprise idempotente }
+        '201': { description: Hub moteur vide créé }
+        '400': { description: Demande invalide }
+        '401': { description: Authentification absente ou invalide }
+        '403': { description: Permission insuffisante }
+        '409': { description: Conflit de hub ou de clé d’idempotence }
+        '415': { description: Contenu non JSON }
+        '429': { description: Capacité atteinte }
+        '503': { description: Résultat incertain ou moteur et journal indisponibles ; reprendre avec la même clé }
   /api/v1/engine/ports:
     get:
       summary: Ports observés et leur hub

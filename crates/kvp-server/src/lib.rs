@@ -17,7 +17,9 @@ use rustls::pki_types::CertificateDer;
 use thiserror::Error;
 use tokio::sync::mpsc;
 
+mod control;
 mod status;
+pub use control::ControlConfig;
 pub use status::{StatusConfig, StatusService};
 
 #[derive(Debug, Error)]
@@ -49,6 +51,7 @@ pub(crate) struct State {
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
+    pub(crate) control: Option<control::ControlStore>,
 }
 
 pub struct Server {
@@ -263,10 +266,42 @@ impl Server {
                 start: Instant::now(),
                 epoch: 0,
                 policy: verified.policy().clone(),
+                control: None,
             })),
             allowed_lab_peers,
             source: None,
         })
+    }
+
+    /// Configure le journal local de contrôle et reconstruit les hubs avant l'annonce READY.
+    pub fn enable_control(&mut self, config: ControlConfig) -> std::io::Result<()> {
+        let store = control::ControlStore::open(config)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| std::io::Error::other("verrou moteur"))?;
+        if store.organization != state.policy.organization_id || state.control.is_some() {
+            return Err(std::io::Error::other("organisation contrôle invalide"));
+        }
+        for id in &store.hubs {
+            if state
+                .fabric
+                .hub(&store.organization, &store.organization, id)
+                .is_err()
+            {
+                state
+                    .fabric
+                    .create_hub(
+                        &store.organization,
+                        &store.organization,
+                        id,
+                        Limits::default(),
+                    )
+                    .map_err(|_| std::io::Error::other("limite hubs"))?;
+            }
+        }
+        state.control = Some(store);
+        Ok(())
     }
 
     pub fn set_policy_source(&mut self, source: PolicySource) {
@@ -288,8 +323,16 @@ impl Server {
                         };
                         if let Some(next) = next {
                             match build_fabric(next.policy()) {
-                                Ok((fabric, grants)) => {
+                                Ok((mut fabric, grants)) => {
                                     let mut state = self.state.lock().expect("state lock");
+                                    if let Some(control) = &state.control {
+                                        for id in &control.hubs {
+                                            if fabric.hub(&control.organization, &control.organization, id).is_err() && fabric.create_hub(&control.organization, &control.organization, id, Limits::default()).is_err() {
+                                                event("control_restore_failed", "", "", 0);
+                                                return;
+                                            }
+                                        }
+                                    }
                                     state.epoch = state.epoch.wrapping_add(1);
                                     state.sessions.clear();
                                     state.fabric = fabric;

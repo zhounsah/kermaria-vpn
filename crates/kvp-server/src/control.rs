@@ -1,0 +1,308 @@
+//! LAB_ONLY : journal transactionnel d'hubs vides. Aucun port ni permission n'est créé ici.
+use ring::digest::{digest, SHA256};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{File, OpenOptions},
+    io::{Read, Seek, SeekFrom, Write},
+    path::Path,
+};
+
+const MAX_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_RECORDS: usize = 10_000;
+const MAX_HUBS: usize = 256;
+
+pub struct ControlConfig {
+    pub organization_id: String,
+    pub token: String,
+    pub journal_path: std::path::PathBuf,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Payload {
+    version: u8,
+    sequence: u64,
+    organization: String,
+    actor: String,
+    action: String,
+    id: String,
+    key: String,
+    request_hash: String,
+    previous: String,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Record {
+    payload: Payload,
+    hash: String,
+}
+fn sha(bytes: &[u8]) -> String {
+    digest(&SHA256, bytes)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+fn hex_hash(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn valid_key(s: &str) -> bool {
+    s.len() == 36
+        && s.bytes().enumerate().all(|(i, b)| {
+            if [8, 13, 18, 23].contains(&i) {
+                b == b'-'
+            } else {
+                b.is_ascii_digit() || (b'a'..=b'f').contains(&b)
+            }
+        })
+        && s != "00000000-0000-0000-0000-000000000000"
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct CreateRequest {
+    pub organization: String,
+    pub id: String,
+    pub name: String,
+    pub reason_hash: String,
+    pub key: String,
+}
+pub(crate) struct ControlStore {
+    file: File,
+    pub organization: String,
+    pub token: String,
+    pub hubs: BTreeSet<String>,
+    keys: BTreeMap<String, (String, String)>,
+    last_hash: String,
+    poisoned: bool,
+}
+impl ControlStore {
+    #[cfg(unix)]
+    pub fn open(config: ControlConfig) -> std::io::Result<Self> {
+        use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
+        fn invalid() -> std::io::Error {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "journal de contrôle invalide",
+            )
+        }
+        if !super::valid_id(&config.organization_id)
+            || !(32..=256).contains(&config.token.len())
+            || !config.token.bytes().all(|b| b.is_ascii_graphic())
+        {
+            return Err(invalid());
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(&config.journal_path)?;
+        // SAFETY: le descripteur appartient au fichier qui reste ouvert durant la vie du service.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        File::open(
+            config
+                .journal_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new(".")),
+        )?
+        .sync_all()?;
+        if file.metadata()?.len() > MAX_BYTES {
+            return Err(invalid());
+        }
+        let mut data = String::new();
+        file.read_to_string(&mut data)?;
+        if !data.is_empty() && !data.ends_with('\n') {
+            return Err(invalid());
+        }
+        let mut hubs = BTreeSet::new();
+        let mut keys = BTreeMap::new();
+        let mut last_hash = "0".repeat(64);
+        for (i, line) in data.lines().enumerate() {
+            if i >= MAX_RECORDS {
+                return Err(invalid());
+            }
+            let r: Record = serde_json::from_str(line).map_err(|_| invalid())?;
+            let p = &r.payload;
+            if p.version != 1
+                || p.sequence != (i + 1) as u64
+                || p.organization != config.organization_id
+                || p.actor != "lab-control"
+                || p.action != "hub.create"
+                || !super::valid_id(&p.id)
+                || !valid_key(&p.key)
+                || !hex_hash(&p.request_hash)
+                || p.previous != last_hash
+                || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
+                || !hubs.insert(p.id.clone())
+                || keys
+                    .insert(p.key.clone(), (p.id.clone(), p.request_hash.clone()))
+                    .is_some()
+                || hubs.len() > MAX_HUBS
+            {
+                return Err(invalid());
+            }
+            last_hash = r.hash;
+        }
+        file.seek(SeekFrom::End(0))?;
+        Ok(Self {
+            file,
+            organization: config.organization_id,
+            token: config.token,
+            hubs,
+            keys,
+            last_hash,
+            poisoned: false,
+        })
+    }
+    #[cfg(not(unix))]
+    pub fn open(_config: ControlConfig) -> std::io::Result<Self> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "journal de contrôle non disponible sur Windows",
+        ))
+    }
+    pub fn healthy(&self) -> bool {
+        !self.poisoned
+    }
+    pub fn poison(&mut self) {
+        self.poisoned = true;
+    }
+    pub fn inspect(&self, request: &CreateRequest) -> Result<bool, u16> {
+        if self.poisoned {
+            return Err(503);
+        }
+        if request.organization != self.organization {
+            return Err(403);
+        }
+        if !super::valid_id(&request.id)
+            || request.name.trim().is_empty()
+            || request.name.len() > 128
+            || !hex_hash(&request.reason_hash)
+            || !valid_key(&request.key)
+        {
+            return Err(400);
+        }
+        let h = sha(
+            &serde_json::to_vec(&(&request.id, &request.name, &request.reason_hash))
+                .map_err(|_| 503u16)?,
+        );
+        if let Some((id, old_hash)) = self.keys.get(&request.key) {
+            return if id == &request.id && old_hash == &h {
+                Ok(true)
+            } else {
+                Err(409)
+            };
+        }
+        if self.hubs.contains(&request.id) {
+            return Err(409);
+        }
+        if self.hubs.len() >= MAX_HUBS || self.keys.len() >= MAX_RECORDS {
+            return Err(429);
+        }
+        Ok(false)
+    }
+    pub fn commit(&mut self, request: &CreateRequest) -> Result<(), u16> {
+        let hash = sha(
+            &serde_json::to_vec(&(&request.id, &request.name, &request.reason_hash))
+                .map_err(|_| 503u16)?,
+        );
+        let payload = Payload {
+            version: 1,
+            sequence: self.keys.len() as u64 + 1,
+            organization: self.organization.clone(),
+            actor: "lab-control".into(),
+            action: "hub.create".into(),
+            id: request.id.clone(),
+            key: request.key.clone(),
+            request_hash: hash.clone(),
+            previous: self.last_hash.clone(),
+        };
+        let entry_hash = sha(&serde_json::to_vec(&payload).map_err(|_| 503u16)?);
+        let mut entry = serde_json::to_vec(&Record {
+            payload,
+            hash: entry_hash.clone(),
+        })
+        .map_err(|_| 503u16)?;
+        entry.push(b'\n');
+        if self.file.metadata().map_err(|_| 503u16)?.len() + entry.len() as u64 > MAX_BYTES {
+            return Err(429);
+        }
+        if self
+            .file
+            .write_all(&entry)
+            .and_then(|_| self.file.sync_all())
+            .is_err()
+        {
+            self.poisoned = true;
+            return Err(503);
+        }
+        self.last_hash = entry_hash;
+        self.hubs.insert(request.id.clone());
+        self.keys
+            .insert(request.key.clone(), (request.id.clone(), hash));
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    fn config(path: &Path) -> ControlConfig {
+        ControlConfig {
+            organization_id: "org-a".into(),
+            token: "z".repeat(32),
+            journal_path: path.to_owned(),
+        }
+    }
+    fn request() -> CreateRequest {
+        CreateRequest {
+            organization: "org-a".into(),
+            id: "new-hub".into(),
+            name: "Nouveau".into(),
+            reason_hash: sha(b"reason"),
+            key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
+        }
+    }
+    #[test]
+    fn durable_replay_scoping_lock_and_corruption() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+        let mut r = request();
+        assert_eq!(store.inspect(&r), Ok(false));
+        store.commit(&r).unwrap();
+        assert_eq!(store.inspect(&r), Ok(true));
+        r.name = "different".into();
+        assert_eq!(store.inspect(&r), Err(409));
+        r.organization = "org-b".into();
+        assert_eq!(store.inspect(&r), Err(403));
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert!(store.hubs.contains("new-hub"));
+        assert_eq!(store.inspect(&request()), Ok(true));
+        drop(store);
+        let mut contents = std::fs::read(&path).unwrap();
+        contents.pop();
+        std::fs::write(&path, contents).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+    }
+    #[test]
+    fn changed_valid_record_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        store.commit(&request()).unwrap();
+        drop(store);
+        let contents = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("new-hub", "bad-hub");
+        std::fs::write(&path, contents).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+    }
+}

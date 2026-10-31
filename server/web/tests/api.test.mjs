@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHub, loadDashboard } from "../src/api.ts";
+import { createEngineHub, createHub, loadDashboard } from "../src/api.ts";
 
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
 
@@ -43,4 +43,17 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
   assert.deepEqual((await loadDashboard("token")).engine, snapshot);
   snapshot.organization = "autre";
   await assert.rejects(loadDashboard("token"), /unexpected/);
+});
+
+test("transmet une clé de reprise stable pour le hub moteur", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const calls = [];
+  globalThis.fetch = async (url, options) => { calls.push({url, ...options}); return json({mode:"LAB_ONLY", id:"engine-a", result:"created"}); };
+  const key = "391a568f-bec0-4924-badd-94c5fa0b8caa";
+  await createEngineHub("token", "engine-a", "Test", "raison", key);
+  await createEngineHub("token", "engine-a", "Test", "raison", key);
+  assert.equal(calls[0].url, "/api/v1/engine/hubs");
+  assert.equal(calls[0].headers["Idempotency-Key"], key);
+  assert.equal(calls[1].headers["Idempotency-Key"], key);
+  assert.deepEqual(JSON.parse(calls[0].body), {id:"engine-a",name:"Test"});
 });

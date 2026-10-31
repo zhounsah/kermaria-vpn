@@ -1,5 +1,5 @@
 //! Service autonome LAB_ONLY. Toutes les entrées proviennent de fichiers explicites.
-use kvp_server::{PolicySource, Server, StatusConfig};
+use kvp_server::{ControlConfig, PolicySource, Server, StatusConfig};
 use kvp_transport_quic::{server_endpoint, server_endpoint_isolated_lab};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 
@@ -53,6 +53,24 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Server::new(endpoint, policy)?
     };
     server.set_policy_source(source);
+    match (
+        std::env::var("KVPN_LAB_CONTROL_TOKEN").ok(),
+        std::env::var("KVPN_LAB_CONTROL_ORGANIZATION").ok(),
+        std::env::var("KVPN_LAB_CONTROL_JOURNAL").ok(),
+    ) {
+        (Some(token), Some(organization_id), Some(journal_path)) => {
+            if std::env::var("KVPN_LAB_ENGINE_TOKEN").ok().as_deref() == Some(token.as_str()) {
+                return Err("LAB_ONLY : jetons de contrôle et de lecture distincts requis".into());
+            }
+            server.enable_control(ControlConfig {
+                token,
+                organization_id,
+                journal_path: journal_path.into(),
+            })?;
+        }
+        (None, None, None) => {}
+        _ => return Err("LAB_ONLY : contrôle incomplet".into()),
+    }
     let status = match (
         std::env::var("KVPN_LAB_ENGINE_TOKEN").ok(),
         std::env::var("KVPN_LAB_ENGINE_ORGANIZATION").ok(),

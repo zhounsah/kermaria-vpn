@@ -62,6 +62,11 @@ impl Fabric {
             max_hubs,
         }
     }
+    /// Nombre de hubs réellement présents, toutes organisations comprises.
+    pub fn hub_count(&self) -> usize {
+        self.hubs.len()
+    }
+
     pub fn create_hub(
         &mut self,
         authenticated_organization: &str,

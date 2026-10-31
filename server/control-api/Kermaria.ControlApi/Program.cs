@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 var settings = LabSettings.FromEnvironment();
 await ControlApi.Build(args, settings).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "")
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "")
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -16,14 +16,16 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
         Environment.GetEnvironmentVariable("KVPN_LAB_AUDIT_PATH") ?? "",
         int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_PORT"), out var port) ? port : 5088,
         int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_PORT"), out var enginePort) ? enginePort : null,
-        Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_TOKEN") ?? "");
+        Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_TOKEN") ?? "",
+        Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_TOKEN") ?? "");
 
     public void Validate()
     {
         if (AdminToken.Length < 32 || AuditorToken.Length < 32 || AdminToken == AuditorToken ||
             !ValidId(Organization) || string.IsNullOrWhiteSpace(AuditPath) || Port is < 0 or > 65535 ||
             (EnginePort is not null && (EnginePort is < 1 or > 65535 || EngineToken.Length < 32 || EngineToken == AdminToken || EngineToken == AuditorToken)) ||
-            (EnginePort is null && EngineToken.Length != 0))
+            (EnginePort is null && EngineToken.Length != 0) ||
+            (ControlToken.Length != 0 && (EnginePort is null || ControlToken.Length < 32 || ControlToken == EngineToken || ControlToken == AdminToken || ControlToken == AuditorToken)))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
     }
 
@@ -40,6 +42,7 @@ public static class LabAuthorization
     {
         ("admin" or "auditor", "observe") => true,
         ("admin", "simulate.hub.create") => true,
+        ("admin", "engine.hub.create") => true,
         _ => false
     };
 }
@@ -255,8 +258,30 @@ public static class ControlApi
             catch (IOException) { return Results.StatusCode(503); }
             catch (UnauthorizedAccessException) { return Results.StatusCode(503); }
         });
+        app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateEngineHub(c, state, engine)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
         return app;
+    }
+
+    private static async Task<IResult> CreateEngineHub(HttpContext c, LabState state, EngineStatusClient engine)
+    {
+        var p = (Principal)c.Items["principal"]!;
+        var correlation = (string)c.Items["correlation"]!;
+        if (!LabAuthorization.Allows(p, "engine.hub.create")) { state.Audit(p, "engine.hub.create", "", "forbidden", correlation); return Results.StatusCode(403); }
+        if (!c.Request.HasJsonContentType()) { state.Audit(p, "engine.hub.create", "", "invalid_content_type", correlation); return Results.StatusCode(415); }
+        HubInput? input;
+        try { input = await JsonSerializer.DeserializeAsync<HubInput>(c.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }, c.RequestAborted); }
+        catch (JsonException) { state.Audit(p, "engine.hub.create", "", "invalid_json", correlation); return Results.BadRequest(); }
+        var reason = c.Request.Headers["X-Action-Reason"].ToString().Trim();
+        if (input is null || !Guid.TryParse(c.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty ||
+            reason.Length is < 3 or > 200 || !LabSettings.ValidId(input.Id ?? "") || string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 128)
+        { state.Audit(p, "engine.hub.create", "", "invalid_request", correlation); return Results.BadRequest(); }
+        // L'audit de l'intention doit être durable avant l'appel moteur. Le motif n'est jamais journalisé en clair.
+        if (!state.Audit(p, "engine.hub.create", input.Id!, "intent", correlation)) return Results.StatusCode(503);
+        var reasonHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
+        var (status, result) = await engine.CreateHub(p.Organization, input, reasonHash, key, c.RequestAborted);
+        state.Audit(p, "engine.hub.create", input.Id!, status.ToString(), correlation);
+        return status is 200 or 201 ? Results.Json(result, statusCode: status) : Results.StatusCode(status);
     }
 
     private static async Task<IResult> CreateHub(HttpContext c, LabState state)
@@ -306,6 +331,7 @@ public static class ControlApi
 }
 
 // LAB_ONLY : canal local authentifié, borné et fail-closed. Le serveur reste la source des observations.
+public sealed record EngineCreateResult(string Mode, string Organization, string Id, string Result);
 public sealed record EnginePort(uint Id, string State);
 public sealed record EngineHub(string Id, EnginePort[] Ports);
 public sealed record EngineSession(string HubId, uint PortId, string State);
@@ -318,6 +344,28 @@ public sealed class EngineStatusClient : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
     public EngineStatusClient(LabSettings settings) => this.settings = settings;
     public void Dispose() => client.Dispose();
+    public async Task<(int Status, object? Result)> CreateHub(string organization, HubInput input, string reasonHash, Guid key, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/hubs");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            request.Content = System.Net.Http.Json.JsonContent.Create(new { organization, id = input.Id, name = input.Name, reasonHash, key = key.ToString("D") });
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            var status = (int)response.StatusCode;
+            if (status is not (200 or 201)) return (status is 400 or 403 or 409 or 429 ? status : 503, null);
+            if (response.Content.Headers.ContentLength is not > 0 or > 4096) return (503, null);
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length > 4096) return (503, null);
+            var result = JsonSerializer.Deserialize<EngineCreateResult>(bytes, JsonOptions);
+            if (result is null || result.Mode != "LAB_ONLY" || result.Organization != organization || result.Id != input.Id || result.Result != (status == 201 ? "created" : "replayed")) return (503, null);
+            return (status, result);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
+    }
     public async Task<EngineSnapshot?> Read(string organization, CancellationToken cancellation)
     {
         if (settings.EnginePort is null) return null;

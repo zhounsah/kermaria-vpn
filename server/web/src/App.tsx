@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { createHub, loadDashboard, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { createEngineHub, createHub, loadDashboard, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -22,7 +22,7 @@ const dictionaries = {
 
     unavailable: "L’API ne répond pas ou sa réponse est inattendue.", unauthorized: "Jeton refusé.", forbidden: "Cette action n’est pas autorisée pour votre rôle.", conflict: "Cet identifiant existe déjà ou la demande est en conflit.", retry: "Réessayez après vérification.",
 
-    newHub: "Nouveau hub simulé", reason: "Motif de l’action", cancel: "Annuler", create: "Créer", creating: "Création…", created: "Hub simulé créé.", notAvailable: "Cette section n’est pas encore développée.", pending: "Chargement…", close: "Fermer", language: "Langue"
+    realCreate: "Créer un hub moteur vide", newRealHub: "Nouveau hub moteur vide", realHint: "Le hub est créé sans port ni permission. Une politique signée est nécessaire pour autoriser un accès. Après un délai ou une erreur, réessayez sans modifier les champs pour reprendre la même demande.", realCreated: "Hub moteur créé ou demande reprise.", newHub: "Nouveau hub simulé", reason: "Motif de l’action", cancel: "Annuler", create: "Créer", creating: "Création…", created: "Hub simulé créé.", notAvailable: "Cette section n’est pas encore développée.", pending: "Chargement…", close: "Fermer", language: "Langue"
 
   },
 
@@ -40,7 +40,7 @@ const dictionaries = {
 
     unavailable: "The API is unavailable or returned an unexpected response.", unauthorized: "Token rejected.", forbidden: "Your role does not permit this action.", conflict: "This identifier already exists or the request conflicts.", retry: "Check the details and try again.",
 
-    newHub: "New simulated hub", reason: "Reason for action", cancel: "Cancel", create: "Create", creating: "Creating…", created: "Simulated hub created.", notAvailable: "This section is not implemented yet.", pending: "Loading…", close: "Close", language: "Language"
+    realCreate: "Create an empty engine hub", newRealHub: "New empty engine hub", realHint: "The hub is created without ports or permissions. A signed policy is required to allow access. After a timeout or error, retry without changing the fields to resume the same request.", realCreated: "Engine hub created or request resumed.", newHub: "New simulated hub", reason: "Reason for action", cancel: "Cancel", create: "Create", creating: "Creating…", created: "Simulated hub created.", notAvailable: "This section is not implemented yet.", pending: "Loading…", close: "Close", language: "Language"
 
   }
 
@@ -89,6 +89,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
+  const [realForm, setRealForm] = useState(false);
+  const operationKey = useRef("");
 
   const modalRef = useRef<HTMLElement>(null);
 
@@ -154,9 +156,10 @@ export default function App() {
 
     try {
 
-      await createHub(token, String(values.get("id")), String(values.get("name")), String(values.get("reason")));
+      if (realForm) await createEngineHub(token, String(values.get("id")), String(values.get("name")), String(values.get("reason")), operationKey.current);
+      else await createHub(token, String(values.get("id")), String(values.get("name")), String(values.get("reason")));
 
-      setShowForm(false); setNotice("created");
+      setShowForm(false); setNotice(realForm ? "realCreated" : "created");
 
       const next = await loadDashboard(token); setData(next);
 
@@ -184,17 +187,17 @@ export default function App() {
 
           {error && <div className="message error" role="alert"><CircleAlert size={18}/><span>{formatError(error)} {t.retry}</span><button aria-label={t.close} onClick={() => setError("")}><X size={16}/></button></div>}
 
-          {notice && <div className="message success" role="status">{t.created}</div>}
+          {notice && <div className="message success" role="status">{notice === "realCreated" ? t.realCreated : t.created}</div>}
 
           {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void refresh(tokenInput); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></form>}
 
           {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "—"}</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
 
-          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td></tr>)}</tbody></table></div></Panel>}
+          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<button className="primary" disabled={!token || busy} onClick={() => { setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td></tr>)}</tbody></table></div></Panel>}
 
           {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td></tr>) : <tr><td colSpan={3}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
 
-          {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={!token || busy} onClick={() => setShowForm(true)}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
+          {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={!token || busy} onClick={() => { setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
 
             {!token ? <div className="empty">{t.unauth}</div> : data && data.hubs.length === 0 ? <div className="empty"><Boxes size={28}/><strong>{t.noHubs}</strong><span>{t.noHubsDetail}</span></div> : <div className="table-wrap"><table><thead><tr><th>{t.name}</th><th>{t.id}</th><th>{t.organization}</th><th>{t.status}</th></tr></thead><tbody>{data?.hubs.map(hub => <tr key={hub.id}><td>{hub.name}</td><td>{hub.id}</td><td>{hub.organization}</td><td>{t.simulated}</td></tr>)}</tbody></table></div>}
 
@@ -212,7 +215,7 @@ export default function App() {
 
         </main></div></div>
 
-    {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}<form onSubmit={e => void submitHub(e)}><label>{t.id}<input name="id" required pattern="[A-Za-z0-9_-]{1,64}" maxLength={64}/></label><label>{t.name}<input name="name" required maxLength={128}/></label><label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.creating : t.create}</button></div></form></section></div>}
+    {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{realForm ? t.newRealHub : t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}{realForm && <p>{t.realHint}</p>}<form onSubmit={e => void submitHub(e)}><label>{t.id}<input name="id" required pattern="[A-Za-z0-9_\-]{1,64}" maxLength={64}/></label><label>{t.name}<input name="name" required maxLength={128}/></label><label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.creating : t.create}</button></div></form></section></div>}
 
   </div>;
 

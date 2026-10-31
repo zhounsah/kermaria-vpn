@@ -7,9 +7,9 @@ use std::{
 };
 
 use axum::{
-    extract::{Query, State as AxumState},
+    extract::{DefaultBodyLimit, Query, State as AxumState},
     http::{header::AUTHORIZATION, HeaderMap, StatusCode},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -90,6 +90,14 @@ impl StatusService {
         {
             return Err(ServerError::InvalidPolicy);
         }
+        {
+            let state = engine.lock().map_err(|_| ServerError::InvalidPolicy)?;
+            if state.control.as_ref().is_some_and(|control| {
+                control.organization != config.organization_id || control.token == config.token
+            }) {
+                return Err(ServerError::InvalidPolicy);
+            }
+        }
         Ok(Self {
             state: Arc::new(StatusState {
                 organization_id: config.organization_id,
@@ -113,6 +121,8 @@ impl StatusService {
         }
         let app = Router::new()
             .route("/internal/v1/status", get(status))
+            .route("/internal/v1/hubs", post(create_hub))
+            .layer(DefaultBodyLimit::max(8192))
             .with_state(self.state);
         axum::serve(listener, app).await
     }
@@ -143,6 +153,13 @@ async fn status(
         .engine
         .lock()
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if engine
+        .control
+        .as_ref()
+        .is_some_and(|control| !control.healthy())
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
     if super::unix_now()
         .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
     {
@@ -166,6 +183,13 @@ async fn status(
                         "disconnected"
                     },
                 });
+        }
+    }
+    if let Some(control) = &engine.control {
+        if control.organization == source.organization_id {
+            for id in &control.hubs {
+                hubs.entry(id.clone()).or_default();
+            }
         }
     }
     let hubs = hubs
@@ -193,6 +217,106 @@ async fn status(
         hubs,
         sessions,
     }))
+}
+
+// Le jeton de commande est une permission distincte ; l'organisation est fixée au démarrage.
+async fn create_hub(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let control = engine
+        .control
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let candidate = headers
+        .get(AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if candidate
+        .as_bytes()
+        .ct_eq(control.token.as_bytes())
+        .unwrap_u8()
+        != 1
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::control::CreateRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if request.organization != source.organization_id
+        || control.organization != source.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if super::unix_now()
+        .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let replay = control
+        .inspect(&request)
+        .map_err(|code| StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if !replay {
+        if engine
+            .fabric
+            .hub(
+                &source.organization_id,
+                &source.organization_id,
+                &request.id,
+            )
+            .is_ok()
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+        if engine.fabric.hub_count() >= 256 {
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
+        engine
+            .control
+            .as_mut()
+            .unwrap()
+            .commit(&request)
+            .map_err(|code| {
+                StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
+            })?;
+        if engine
+            .fabric
+            .create_hub(
+                &source.organization_id,
+                &source.organization_id,
+                &request.id,
+                kvp_switch::Limits::default(),
+            )
+            .is_err()
+        {
+            engine.control.as_mut().unwrap().poison();
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+    }
+    Ok((
+        if replay {
+            StatusCode::OK
+        } else {
+            StatusCode::CREATED
+        },
+        Json(
+            serde_json::json!({"mode":"LAB_ONLY","organization":source.organization_id,"id":request.id,"result":if replay {"replayed"} else {"created"}}),
+        ),
+    ))
 }
 
 #[cfg(test)]
@@ -263,7 +387,16 @@ mod tests {
             start: Instant::now(),
             epoch: 0,
             policy: policy.clone(),
+            control: None,
         }));
+        let dir = tempfile::tempdir().unwrap();
+        let control_config = || crate::ControlConfig {
+            organization_id: "org-a".into(),
+            token: "b".repeat(32),
+            journal_path: dir.path().join("control.log"),
+        };
+        engine.lock().unwrap().control =
+            Some(crate::control::ControlStore::open(control_config()).unwrap());
         let service = StatusService::new(
             StatusConfig {
                 organization_id: "org-a".into(),
@@ -271,7 +404,7 @@ mod tests {
                 port: 0,
             },
             policy,
-            engine,
+            engine.clone(),
         )
         .unwrap();
         let listener = service.bind().await.unwrap();
@@ -293,6 +426,43 @@ mod tests {
         assert_eq!(snapshot["hubs"][0]["ports"][0]["state"], "connected");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
+        async fn create(address: std::net::SocketAddr, token: &str, body: &str) -> String {
+            let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+            let message = format!("POST /internal/v1/hubs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            stream.write_all(message.as_bytes()).await.unwrap();
+            let mut response = Vec::new();
+            stream.read_to_end(&mut response).await.unwrap();
+            String::from_utf8(response).unwrap()
+        }
+        let body = r#"{"organization":"org-a","id":"new-hub","name":"New","reasonHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","key":"391a568f-bec0-4924-badd-94c5fa0b8caa"}"#;
+        assert!(create(address, &"a".repeat(32), body)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(
+            create(address, &"b".repeat(32), &body.replace("org-a", "org-b"))
+                .await
+                .starts_with("HTTP/1.1 403")
+        );
+        assert!(create(address, &"b".repeat(32), body)
+            .await
+            .starts_with("HTTP/1.1 201"));
+        assert!(engine
+            .lock()
+            .unwrap()
+            .fabric
+            .hub("org-a", "org-a", "new-hub")
+            .is_ok());
+        assert!(create(address, &"b".repeat(32), body)
+            .await
+            .starts_with("HTTP/1.1 200"));
+        assert!(
+            create(address, &"b".repeat(32), &body.replace("New", "Changed"))
+                .await
+                .starts_with("HTTP/1.1 409")
+        );
+        assert!(request(address, &"a".repeat(32), "org-a")
+            .await
+            .contains("new-hub"));
         task.abort();
     }
 }

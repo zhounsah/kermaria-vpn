@@ -210,6 +210,18 @@ try
     Check((await client.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "instantané indisponible");
     Check((await client.GetAsync("/api/v1/sessions")).StatusCode == HttpStatusCode.ServiceUnavailable, "sessions indisponibles");
 
+    static HttpRequestMessage CreateEngine(string token, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/hubs") { Content = JsonContent.Create(body) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        request.Headers.Add("X-Action-Reason", "test de laboratoire");
+        return request;
+    }
+    Check((await client.SendAsync(CreateEngine(auditor, new { id = "engine-a", name = "Hub" }))).StatusCode == HttpStatusCode.Forbidden, "commande moteur interdite à l’auditeur");
+    Check((await client.SendAsync(CreateEngine(admin, new { id = "engine-a", name = "Hub", organization = "autre" }))).StatusCode == HttpStatusCode.BadRequest, "injection organisation de la commande refusée");
+    Check((await client.SendAsync(CreateEngine(admin, new { id = "engine-a", name = "Hub" }))).StatusCode == HttpStatusCode.ServiceUnavailable, "commande indisponible sans contrôle moteur");
+
     var key = Guid.NewGuid().ToString();
 
     Check((await client.SendAsync(Create(auditor, key, new { id = "hub-a", name = "Hub A" }))).StatusCode == HttpStatusCode.Forbidden, "rôle auditeur");
