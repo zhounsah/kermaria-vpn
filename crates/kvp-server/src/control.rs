@@ -28,6 +28,8 @@ struct Payload {
     id: String,
     key: String,
     request_hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
     previous: String,
 }
 #[derive(Serialize, Deserialize)]
@@ -47,6 +49,16 @@ fn hex_hash(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn valid_session_target(value: &str) -> bool {
+    value.split_once('-').is_some_and(|(port, generation)| {
+        port.parse::<u32>()
+            .is_ok_and(|p| p > 0 && p.to_string() == port)
+            && generation.len() == 32
+            && generation
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 fn valid_key(s: &str) -> bool {
     s.len() == 36
@@ -132,15 +144,22 @@ impl ControlStore {
                 || p.sequence != (i + 1) as u64
                 || p.organization != config.organization_id
                 || p.actor != "lab-control"
-                || !matches!(p.action.as_str(), "hub.create" | "hub.delete")
+                || !matches!(
+                    p.action.as_str(),
+                    "hub.create" | "hub.delete" | "session.disconnect"
+                )
                 || !super::valid_id(&p.id)
                 || !valid_key(&p.key)
                 || !hex_hash(&p.request_hash)
+                || (p.action == "session.disconnect"
+                    && !p.target.as_deref().is_some_and(valid_session_target))
+                || (p.action != "session.disconnect" && p.target.is_some())
                 || p.previous != last_hash
                 || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
                 || !(match p.action.as_str() {
                     "hub.create" => hubs.insert(p.id.clone()),
                     "hub.delete" => hubs.remove(&p.id),
+                    "session.disconnect" => true,
                     _ => false,
                 })
                 || keys
@@ -203,7 +222,10 @@ impl ControlStore {
                 Err(409)
             };
         }
-        if !matches!(action, "hub.create" | "hub.delete")
+        if action == "session.disconnect" && !valid_session_target(&request.name) {
+            return Err(400);
+        }
+        if !matches!(action, "hub.create" | "hub.delete" | "session.disconnect")
             || (action == "hub.create" && self.hubs.contains(&request.id))
             || (action == "hub.delete" && !self.hubs.contains(&request.id))
         {
@@ -240,6 +262,7 @@ impl ControlStore {
             id: request.id.clone(),
             key: request.key.clone(),
             request_hash: hash.clone(),
+            target: (action == "session.disconnect").then(|| request.name.clone()),
             previous: self.last_hash.clone(),
         };
         let entry_hash = sha(&serde_json::to_vec(&payload).map_err(|_| 503u16)?);
@@ -264,7 +287,7 @@ impl ControlStore {
         self.last_hash = entry_hash;
         if action == "hub.create" {
             self.hubs.insert(request.id.clone());
-        } else {
+        } else if action == "hub.delete" {
             self.hubs.remove(&request.id);
         }
         self.keys

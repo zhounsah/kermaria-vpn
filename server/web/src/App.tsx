@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { createEngineHub, deleteEngineHub, createHub, loadDashboard, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
 const dictionaries = {
 
   fr: {
+    closeClient: "Déconnecter", closeClientTitle: "Déconnecter cette session", closeClientHint: "Cette action ferme la session observée. En cas d'erreur, réessayez avec le même motif ; une nouvelle connexion ne sera pas fermée.", clientClosed: "Déconnexion confirmée ou demande déjà traitée.",
     realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent être supprimés. Après une erreur, réessayez avec les mêmes champs.", deleted: "Suppression confirmée ou demande reprise par le moteur.", delete: "Supprimer",
 
     dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
@@ -29,6 +30,7 @@ const dictionaries = {
 
   en: {
 
+    closeClient: "Disconnect", closeClientTitle: "Disconnect this session", closeClientHint: "This closes the observed session. If an error occurs, retry with the same reason; a new connection will not be closed.", clientClosed: "Disconnection confirmed or request already processed.",
     dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
 
     title: "Administration console", subtitle: "Monitor and configure Kermaria VPN in a laboratory.", lab: "LAB only", simulated: "Simulated data",
@@ -90,6 +92,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
+  const [sessionTarget, setSessionTarget] = useState<SessionTarget | null>(null);
   const [realForm, setRealForm] = useState(false);
   const [deleteForm, setDeleteForm] = useState(false);
   const operationKey = useRef("");
@@ -158,11 +161,12 @@ export default function App() {
 
     try {
 
-      if (deleteForm) await deleteEngineHub(token, String(values.get("id")), String(values.get("reason")), operationKey.current);
+      if (sessionTarget) await disconnectSession(token, sessionTarget, String(values.get("reason")), operationKey.current);
+      else if (deleteForm) await deleteEngineHub(token, String(values.get("id")), String(values.get("reason")), operationKey.current);
       else if (realForm) await createEngineHub(token, String(values.get("id")), String(values.get("name")), String(values.get("reason")), operationKey.current);
       else await createHub(token, String(values.get("id")), String(values.get("name")), String(values.get("reason")));
 
-      setShowForm(false); setNotice(deleteForm ? "deleted" : realForm ? "realCreated" : "created");
+      setShowForm(false); setNotice(sessionTarget ? "clientClosed" : deleteForm ? "deleted" : realForm ? "realCreated" : "created"); setSessionTarget(null);
 
       const next = await loadDashboard(token); setData(next);
 
@@ -172,7 +176,17 @@ export default function App() {
 
   }
 
-  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setShowForm(false); }
+  async function chooseSession(hubId: string, portId: number) {
+    if (!data) return;
+    setBusy(true); setError("");
+    try {
+      const target = (await sessionTargets(token, data.organization)).find(s => s.hubId === hubId && s.portId === portId);
+      if (!target) throw new Error("conflict");
+      operationKey.current = crypto.randomUUID(); setSessionTarget(target); setShowForm(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
+    finally { setBusy(false); }
+  }
+  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setShowForm(false); setSessionTarget(null); }
 
   const heading = page === "dashboard" ? t.title : t[page];
 
@@ -190,17 +204,17 @@ export default function App() {
 
           {error && <div className="message error" role="alert"><CircleAlert size={18}/><span>{formatError(error)} {t.retry}</span><button aria-label={t.close} onClick={() => setError("")}><X size={16}/></button></div>}
 
-          {notice && <div className="message success" role="status">{notice === "deleted" ? t.deleted : notice === "realCreated" ? t.realCreated : t.created}</div>}
+          {notice && <div className="message success" role="status">{notice === "clientClosed" ? t.clientClosed : notice === "deleted" ? t.deleted : notice === "realCreated" ? t.realCreated : t.created}</div>}
 
           {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void refresh(tokenInput); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></form>}
 
           {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "—"}</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
 
-          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<div className="actions"><button className="secondary" disabled={!token || busy} onClick={() => { setDeleteForm(true); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}>{t.realDelete}</button><button className="primary" disabled={!token || busy} onClick={() => { setDeleteForm(false); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button></div>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th><th>{t.trafficCounters}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td><td>{hub.counters.received} ({hub.counters.receivedBytes}) / {hub.counters.forwarded} ({hub.counters.forwardedBytes}) / {hub.counters.dropped}</td></tr>)}</tbody></table></div></Panel>}
+          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<div className="actions"><button className="secondary" disabled={!token || busy} onClick={() => { setSessionTarget(null); setDeleteForm(true); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}>{t.realDelete}</button><button className="primary" disabled={!token || busy} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button></div>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th><th>{t.trafficCounters}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td><td>{hub.counters.received} ({hub.counters.receivedBytes}) / {hub.counters.forwarded} ({hub.counters.forwardedBytes}) / {hub.counters.dropped}</td></tr>)}</tbody></table></div></Panel>}
 
-          {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td></tr>) : <tr><td colSpan={3}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
+          {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>{t.action}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td><button className="secondary" disabled={busy} onClick={() => void chooseSession(session.hubId, session.portId)}>{t.closeClient}</button></td></tr>) : <tr><td colSpan={4}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
 
-          {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={!token || busy} onClick={() => { setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
+          {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={!token || busy} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
 
             {!token ? <div className="empty">{t.unauth}</div> : data && data.hubs.length === 0 ? <div className="empty"><Boxes size={28}/><strong>{t.noHubs}</strong><span>{t.noHubsDetail}</span></div> : <div className="table-wrap"><table><thead><tr><th>{t.name}</th><th>{t.id}</th><th>{t.organization}</th><th>{t.status}</th></tr></thead><tbody>{data?.hubs.map(hub => <tr key={hub.id}><td>{hub.name}</td><td>{hub.id}</td><td>{hub.organization}</td><td>{t.simulated}</td></tr>)}</tbody></table></div>}
 
@@ -218,7 +232,7 @@ export default function App() {
 
         </main></div></div>
 
-    {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{deleteForm ? t.realDelete : realForm ? t.newRealHub : t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}{realForm && <p>{deleteForm ? t.deleteHint : t.realHint}</p>}<form onSubmit={e => void submitHub(e)}><label>{t.id}<input name="id" required pattern="[A-Za-z0-9_\-]{1,64}" maxLength={64}/></label>{!deleteForm && <label>{t.name}<input name="name" required maxLength={128}/></label>}<label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.pending : deleteForm ? t.delete : t.create}</button></div></form></section></div>}
+    {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{sessionTarget ? t.closeClientTitle : deleteForm ? t.realDelete : realForm ? t.newRealHub : t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}{sessionTarget ? <p>{sessionTarget.hubId} / {sessionTarget.portId} / {sessionTarget.generation} — {t.closeClientHint}</p> : realForm && <p>{deleteForm ? t.deleteHint : t.realHint}</p>}<form onSubmit={e => void submitHub(e)}>{!sessionTarget && <label>{t.id}<input name="id" required pattern="[A-Za-z0-9_\-]{1,64}" maxLength={64}/></label>}{!sessionTarget && !deleteForm && <label>{t.name}<input name="name" required maxLength={128}/></label>}<label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.pending : sessionTarget ? t.closeClient : deleteForm ? t.delete : t.create}</button></div></form></section></div>}
 
   </div>;
 

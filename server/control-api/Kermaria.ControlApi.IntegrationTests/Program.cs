@@ -59,6 +59,7 @@ catch (InvalidOperationException e) when (e.Message.StartsWith("LAB_ONLY", Strin
 // Faux moteur HTTP sur loopback : authentification, contrat, isolement et erreurs.
 
 var engineToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+var controlToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 
 var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
 
@@ -105,9 +106,15 @@ var engineTask = Task.Run(async () =>
 
             var authorized = request == "GET /internal/v1/status?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
 
-            var body = authorized ? engineBody : "";
-
-            var status = authorized ? engineStatus : "401 Unauthorized";
+            var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            if (isDisconnect) {
+                var length = int.Parse(headers.Single(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1].Trim());
+                var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
+                Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
+            }
+            var body = authorized ? engineBody : isTargets ? """{"mode":"LAB_ONLY","organization":"org-lab","sessions":[{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""" : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : "";
+            var status = authorized ? engineStatus : isTargets || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
@@ -131,12 +138,22 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         !LabAuthorization.Allows(new Principal("x", "unknown", "org-lab"), "observe") &&
         !LabAuthorization.Allows(new Principal("a", "admin", "org-lab"), "unknown"), "permissions fermées par défaut");
     var engineAudit = path + ".engine";
-    var linkedApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken));
+    var linkedApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken, controlToken));
     try
     {
         await linkedApi.StartAsync();
         var address = linkedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var linkedClient = new HttpClient { BaseAddress = new Uri(address) };
+        linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+        Check((await linkedClient.GetAsync("/api/v1/engine/session-targets")).StatusCode == HttpStatusCode.Forbidden, "cibles refusées à l'auditeur");
+        var deny = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/sessions/disconnect") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, generation = new string('a', 32) }) };
+        deny.Headers.Add("Idempotency-Key", "391a568f-bec0-4924-badd-94c5fa0b8caa"); deny.Headers.Add("X-Action-Reason", "test lab");
+        Check((await linkedClient.SendAsync(deny)).StatusCode == HttpStatusCode.Forbidden, "déconnexion refusée à l'auditeur");
+        linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+        Check((await linkedClient.GetStringAsync("/api/v1/engine/session-targets")).Contains(new string('a', 32)), "cibles visibles à l'administrateur");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/sessions/disconnect") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, generation = new string('a', 32) }) };
+        request.Headers.Add("Idempotency-Key", "391a568f-bec0-4924-badd-94c5fa0b8caa"); request.Headers.Add("X-Action-Reason", "test lab");
+        Check((await linkedClient.SendAsync(request)).StatusCode == HttpStatusCode.OK, "déconnexion transmise au moteur");
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var observed = await linkedClient.GetStringAsync("/api/v1/engine/status");
         Check(observed.Contains("hub-a") && observed.Contains("connected") && observed.Contains("\"received\":\"2\""), "restitution de l'observation via API");

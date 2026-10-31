@@ -50,6 +50,14 @@ struct ActiveSession {
     sender: mpsc::Sender<Vec<u8>>,
     // Identifiant aléatoire distinct à chaque admission, y compris après redémarrage.
     generation: [u8; 16],
+    closer: Option<kvp_transport_quic::SessionCloseHandle>,
+}
+impl Drop for ActiveSession {
+    fn drop(&mut self) {
+        if let Some(closer) = &self.closer {
+            closer.close();
+        }
+    }
 }
 pub(crate) struct State {
     pub(crate) fabric: Fabric,
@@ -485,6 +493,7 @@ impl Server {
                             ActiveSession {
                                 sender: tx,
                                 generation,
+                                closer: Some(authenticated.session.close_handle()),
                             },
                         );
                         Some(state.epoch)
@@ -634,6 +643,7 @@ mod generation_tests {
             ActiveSession {
                 sender: old_sender,
                 generation: [1; 16],
+                closer: None,
             },
         );
         assert!(remove_session_generation(&mut sessions, &key, [1; 16]));
@@ -647,6 +657,7 @@ mod generation_tests {
             ActiveSession {
                 sender: new_sender,
                 generation: [2; 16],
+                closer: None,
             },
         );
         assert!(!remove_session_generation(&mut sessions, &key, [1; 16]));

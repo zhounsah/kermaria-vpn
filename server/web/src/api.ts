@@ -40,3 +40,18 @@ export async function deleteEngineHub(token: string, id: string, reason: string,
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (result.mode !== "LAB_ONLY" || result.id !== id || !["deleted", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
+
+export type SessionTarget = { hubId: string; portId: number; generation: string };
+export async function sessionTargets(token: string, organization: string): Promise<SessionTarget[]> {
+  const response = await fetch("/api/v1/engine/session-targets", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+  if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : "unavailable");
+  const result = await response.json() as {mode?: string; organization?: string; sessions?: SessionTarget[]};
+  if (result.mode !== "LAB_ONLY" || result.organization !== organization || !Array.isArray(result.sessions) || result.sessions.some(s => !s || !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId <= 0 || s.portId > 4294967295 || !/^[0-9a-f]{32}$/.test(s.generation))) throw new Error("unexpected");
+  return result.sessions;
+}
+export async function disconnectSession(token: string, target: SessionTarget, reason: string, key: string): Promise<void> {
+  const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(target) });
+  if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
+  const result = await response.json() as {mode?: string; id?: string; result?: string};
+  if (result.mode !== "LAB_ONLY" || result.id !== target.hubId || !["disconnected", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
+}

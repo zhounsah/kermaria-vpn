@@ -44,10 +44,12 @@ public static class LabAuthorization
         ("admin", "simulate.hub.create") => true,
         ("admin", "engine.hub.create") => true,
         ("admin", "engine.hub.delete") => true,
+        ("admin", "engine.session.disconnect") => true,
         _ => false
     };
 }
 public sealed record HubInput(string Id, string Name);
+public sealed record DisconnectInput(string HubId, uint PortId, string Generation);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
     Guid? Key = null, string? Fingerprint = null, Hub? Hub = null);
@@ -259,10 +261,39 @@ public static class ControlApi
             catch (IOException) { return Results.StatusCode(503); }
             catch (UnauthorizedAccessException) { return Results.StatusCode(503); }
         });
+        app.MapGet("/api/v1/engine/session-targets", async (HttpContext c) => {
+            var p = (Principal)c.Items["principal"]!;
+            var correlation = (string)c.Items["correlation"]!;
+            if (!LabAuthorization.Allows(p, "engine.session.disconnect")) { state.Audit(p, "engine.session.targets", "", "forbidden", correlation); return Results.StatusCode(403); }
+            if (!state.Audit(p, "engine.session.targets", "", "intent", correlation)) return Results.StatusCode(503);
+            var targets = await engine.ReadTargets(p.Organization, c.RequestAborted);
+            state.Audit(p, "engine.session.targets", "", targets is null ? "unavailable" : "ok", correlation);
+            return targets is null ? Results.StatusCode(503) : Results.Ok(targets);
+        });
+        app.MapPost("/api/v1/engine/sessions/disconnect", (Func<HttpContext, Task<IResult>>)(c => DisconnectEngineSession(c, state, engine)));
         app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, false)));
         app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
         return app;
+    }
+
+    private static async Task<IResult> DisconnectEngineSession(HttpContext c, LabState state, EngineStatusClient engine)
+    {
+        var p = (Principal)c.Items["principal"]!;
+        var correlation = (string)c.Items["correlation"]!;
+        const string action = "engine.session.disconnect";
+        if (!LabAuthorization.Allows(p, action)) { state.Audit(p, action, "", "forbidden", correlation); return Results.StatusCode(403); }
+        if (!c.Request.HasJsonContentType()) { state.Audit(p, action, "", "invalid_content_type", correlation); return Results.StatusCode(415); }
+        DisconnectInput? input;
+        try { input = await JsonSerializer.DeserializeAsync<DisconnectInput>(c.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }, c.RequestAborted); }
+        catch (JsonException) { state.Audit(p, action, "", "invalid_json", correlation); return Results.BadRequest(); }
+        var reason = c.Request.Headers["X-Action-Reason"].ToString().Trim();
+        if (input is null || !LabSettings.ValidId(input.HubId ?? "") || input.PortId == 0 || !EngineStatusClient.ValidGeneration(input.Generation) || !Guid.TryParse(c.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty || reason.Length is < 3 or > 200) { state.Audit(p, action, "", "invalid_request", correlation); return Results.BadRequest(); }
+        if (!state.Audit(p, action, $"{input.HubId}/{input.PortId}", "intent", correlation)) return Results.StatusCode(503);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
+        var (status, result) = await engine.Disconnect(p.Organization, input, hash, key, c.RequestAborted);
+        state.Audit(p, action, $"{input.HubId}/{input.PortId}", status.ToString(), correlation);
+        return status == 200 ? Results.Json(result, statusCode: status) : Results.StatusCode(status);
     }
 
     private static async Task<IResult> ChangeEngineHub(HttpContext c, LabState state, EngineStatusClient engine, bool delete)
@@ -339,6 +370,8 @@ public sealed record EnginePort(uint Id, string State);
 public sealed record EngineCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
 public sealed record EngineHub(string Id, EnginePort[] Ports, EngineCounters Counters);
 public sealed record EngineSession(string HubId, uint PortId, string State);
+public sealed record SessionTarget(string HubId, uint PortId, string Generation);
+public sealed record SessionTargets(string Mode, string Organization, SessionTarget[] Sessions);
 public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
 
 public sealed class EngineStatusClient : IDisposable
@@ -369,6 +402,42 @@ public sealed class EngineStatusClient : IDisposable
             return (status, result);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
+    }
+    public static bool ValidGeneration(string? value) => value is { Length: 32 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    public async Task<SessionTargets?> ReadTargets(string organization, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0) return null;
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/session-targets?organization={Uri.EscapeDataString(organization)}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is not > 0 or > 65536) return null;
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length > 65536) return null;
+            var value = JsonSerializer.Deserialize<SessionTargets>(bytes, JsonOptions);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !LabSettings.ValidId(x.HubId ?? "") || x.PortId == 0 || !ValidGeneration(x.Generation)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            return value;
+        } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
+    }
+    public async Task<(int Status, object? Result)> Disconnect(string organization, DisconnectInput input, string reasonHash, Guid key, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/sessions/disconnect");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            request.Content = new StringContent(JsonSerializer.Serialize(new { organization, id = input.HubId, name = $"{input.PortId}-{input.Generation}", reasonHash, key = key.ToString("D") }), Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            var status = (int)response.StatusCode;
+            if (status != 200) return (status is 400 or 403 or 409 or 429 ? status : 503, null);
+            if (response.Content.Headers.ContentLength is not > 0 or > 4096) return (503, null);
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length > 4096) return (503, null);
+            var value = JsonSerializer.Deserialize<EngineCreateResult>(bytes, JsonOptions);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.Id != input.HubId || value.Result is not ("disconnected" or "replayed")) return (503, null);
+            return (200, value);
+        } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
     }
     public async Task<EngineSnapshot?> Read(string organization, CancellationToken cancellation)
     {

@@ -31,12 +31,48 @@ paths:
       summary: Instantané observé et filtré par organisation
       responses:
         '200':
-          description: Instantané v1 du moteur LAB_ONLY
+          description: Instantané v2 du moteur LAB_ONLY
           content:
             application/json:
               schema: { $ref: '#/components/schemas/EngineSnapshot' }
         '401': { description: Jeton absent ou invalide }
         '503': { description: Moteur indisponible ou réponse invalide }
+  /api/v1/engine/session-targets:
+    get:
+      summary: Cibles de déconnexion et générations courantes (admin uniquement)
+      responses:
+        '200': { description: Organisation LAB_ONLY et sessions avec hubId, portId et génération hexadécimale de 128 bits }
+        '401': { description: Authentification invalide }
+        '403': { description: Permission insuffisante }
+        '503': { description: Audit ou moteur indisponible }
+  /api/v1/engine/sessions/disconnect:
+    post:
+      summary: Fermer une génération de session précise (admin uniquement)
+      description: Une reprise identique confirme le résultat historique sans fermer une reconnexion.
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-Action-Reason, required: true, schema: { type: string, minLength: 3, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [hubId, portId, generation]
+              properties:
+                hubId: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
+                portId: { type: integer, minimum: 1, maximum: 4294967295 }
+                generation: { type: string, pattern: '^[0-9a-f]{32}$' }
+      responses:
+        '200': { description: Déconnexion confirmée ou reprise historique }
+        '400': { description: Demande invalide }
+        '401': { description: Authentification invalide }
+        '403': { description: Permission insuffisante }
+        '409': { description: Génération périmée ou clé réutilisée avec un contenu différent }
+        '415': { description: Contenu non JSON }
+        '429': { description: Capacité du journal atteinte }
+        '503': { description: Résultat incertain ; reprendre avec la même clé et le même contenu }
   /api/v1/engine/hubs:
     get:
       summary: Hubs et ports observés de l’organisation autorisée
@@ -220,7 +256,7 @@ components:
       type: object
       required: [version, mode, organization, engineState, hubs, sessions]
       properties:
-        version: { const: 1 }
+        version: { const: 2 }
         mode: { const: LAB_ONLY }
         organization: { type: string }
         engineState: { const: available }
@@ -228,9 +264,21 @@ components:
           type: array
           items:
             type: object
-            required: [id, ports]
+            required: [id, ports, counters]
             properties:
               id: { type: string }
+              counters:
+                type: object
+                required: [received, receivedBytes, forwarded, forwardedBytes, dropped, rateLimited, macFlaps]
+                additionalProperties: false
+                properties:
+                  received: { $ref: '#/components/schemas/Counter' }
+                  receivedBytes: { $ref: '#/components/schemas/Counter' }
+                  forwarded: { $ref: '#/components/schemas/Counter' }
+                  forwardedBytes: { $ref: '#/components/schemas/Counter' }
+                  dropped: { $ref: '#/components/schemas/Counter' }
+                  rateLimited: { $ref: '#/components/schemas/Counter' }
+                  macFlaps: { $ref: '#/components/schemas/Counter' }
               ports:
                 type: array
                 items:
@@ -248,6 +296,10 @@ components:
               hubId: { type: string }
               portId: { type: integer, minimum: 1, maximum: 4294967295 }
               state: { const: connected }
+    Counter:
+      type: string
+      description: Entier u64 décimal canonique, compteur volatil saturant du commutateur.
+      pattern: '^(0|[1-9][0-9]{0,19})$'
     Hub:
       type: object
       required: [id, name, organization, state]

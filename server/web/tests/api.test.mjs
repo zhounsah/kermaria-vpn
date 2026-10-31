@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEngineHub, deleteEngineHub, createHub, loadDashboard } from "../src/api.ts";
+import { createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession } from "../src/api.ts";
 
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
 
@@ -71,4 +71,23 @@ test("suppression : clé stable et confirmation du moteur obligatoires", async t
   assert.deepEqual(JSON.parse(request.body), {id:"engine-a",name:"engine-a"});
   globalThis.fetch = async () => json({mode:"LAB_ONLY", id:"other", result:"deleted"});
   await assert.rejects(deleteEngineHub("token", "engine-a", "raison", "key"), /unexpected/);
+});
+
+test("déconnexion : cible et clé restent liées à la génération", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const target = {hubId:"lab", portId:1, generation:"a".repeat(32)};
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    requests.push({url, options});
+    return url.endsWith("session-targets") ? json({mode:"LAB_ONLY", organization:"org-lab", sessions:[target]}) : json({mode:"LAB_ONLY", id:"lab", result:"replayed"});
+  };
+  assert.deepEqual(await sessionTargets("token", "org-lab"), [target]);
+  const key = "391a568f-bec0-4924-badd-94c5fa0b8caa";
+  await disconnectSession("token", target, "test lab", key);
+  await disconnectSession("token", target, "test lab", key);
+  assert.equal(requests[1].options.headers["Idempotency-Key"], key);
+  assert.equal(requests[1].options.body, requests[2].options.body);
+  assert.deepEqual(JSON.parse(requests[1].options.body), target);
+  globalThis.fetch = async () => json({mode:"LAB_ONLY", organization:"other", sessions:[target]});
+  await assert.rejects(sessionTargets("token", "org-lab"), /unexpected/);
 });

@@ -137,6 +137,8 @@ impl StatusService {
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/hubs/delete", post(delete_hub))
+            .route("/internal/v1/session-targets", get(session_targets))
+            .route("/internal/v1/sessions/disconnect", post(disconnect_session))
             .layer(DefaultBodyLimit::max(8192))
             .with_state(self.state);
         axum::serve(listener, app).await
@@ -250,6 +252,152 @@ async fn status(
         hubs,
         sessions,
     }))
+}
+
+fn authorize_control<'a>(
+    engine: &'a State,
+    headers: &HeaderMap,
+    organization: &str,
+) -> Result<&'a crate::control::ControlStore, StatusCode> {
+    let control = engine
+        .control
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let candidate = headers
+        .get(AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if candidate
+        .as_bytes()
+        .ct_eq(control.token.as_bytes())
+        .unwrap_u8()
+        != 1
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if organization != control.organization {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !control.healthy()
+        || super::unix_now()
+            .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    Ok(control)
+}
+
+async fn session_targets(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let sessions: Vec<_> = engine
+        .sessions
+        .iter()
+        .filter(|(key, _)| key.0 == query.organization)
+        .map(|(key, value)| {
+            let generation: String = value
+                .generation
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            serde_json::json!({"hubId": key.1, "portId": key.2, "generation": generation})
+        })
+        .collect();
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization, "sessions":sessions}),
+    ))
+}
+
+async fn disconnect_session(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::control::CreateRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let (port, generation) = request
+        .name
+        .split_once('-')
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    let port: u32 = port.parse().map_err(|_| StatusCode::BAD_REQUEST)?;
+    if port == 0
+        || generation.len() != 32
+        || !generation
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let generation: [u8; 16] = (0..16)
+        .map(|i| u8::from_str_radix(&generation[i * 2..i * 2 + 2], 16).unwrap())
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let replay = engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_action(&request, "session.disconnect")
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if !replay {
+        let key = (source.organization_id.clone(), request.id.clone(), port);
+        if !engine
+            .sessions
+            .get(&key)
+            .is_some_and(|session| session.generation == generation)
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+        engine
+            .control
+            .as_mut()
+            .unwrap()
+            .commit_action(&request, "session.disconnect")
+            .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+        // La suppression ferme immédiatement la connexion QUIC et ne peut toucher une autre génération.
+        if !super::remove_session_generation(&mut engine.sessions, &key, generation) {
+            engine.control.as_mut().unwrap().poison();
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        if let Ok(hub) = engine.fabric.hub_mut(&key.0, &key.0, &key.1) {
+            let purged = hub.forget_port(port).unwrap_or(0);
+            eprintln!(
+                "{}",
+                serde_json::json!({"event":"admin_session_disconnected", "organization_id":key.0, "hub_id":key.1, "port_id":port, "entries":purged, "mode":"LAB_ONLY"})
+            );
+        }
+    }
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":source.organization_id, "id":request.id, "result":if replay {"replayed"} else {"disconnected"}}),
+    ))
 }
 
 // Le jeton de commande est une permission distincte ; l'organisation est fixée au démarrage.
@@ -445,6 +593,7 @@ mod tests {
             crate::ActiveSession {
                 sender,
                 generation: [1; 16],
+                closer: None,
             },
         );
         let mut fabric = crate::Fabric::new(2);

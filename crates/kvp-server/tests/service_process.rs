@@ -469,6 +469,91 @@ fn control_create_request(address: &str, id: &str) -> String {
     response
 }
 
+fn session_http(address: &str, method: &str, path: &str, token: &str, body: &str) -> String {
+    let mut socket = std::net::TcpStream::connect(address).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    write!(socket, "{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    let mut response = String::new();
+    socket.read_to_string(&mut response).unwrap();
+    response
+}
+
+#[test]
+fn disconnect_is_generation_bound_durable_and_closes_real_quic() {
+    let f = Fixture::new();
+    let server = f.server_with_control_status();
+    let ready = server.line();
+    let quic = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let status = server.line();
+    let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    let mut client = f.client(quic, 6, "org-a");
+    assert_eq!(client.line(), "LAB_ONLY CONNECTED");
+    let read = |token| {
+        session_http(
+            address,
+            "GET",
+            "/internal/v1/session-targets?organization=org-a",
+            token,
+            "",
+        )
+    };
+    assert!(read("status-token-for-lab-only-1234567890").starts_with("HTTP/1.1 401"));
+    let targets = read("control-token-for-lab-only-123456789");
+    let json: serde_json::Value =
+        serde_json::from_str(targets.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    let generation = json["sessions"][0]["generation"].as_str().unwrap();
+    let body = format!("{{\"organization\":\"org-a\",\"id\":\"lab\",\"name\":\"1-{generation}\",\"reasonHash\":\"{}\",\"key\":\"391a568f-bec0-4924-badd-94c5fa0b8caa\"}}", "a".repeat(64));
+    let call = |body: &str| {
+        session_http(
+            address,
+            "POST",
+            "/internal/v1/sessions/disconnect",
+            "control-token-for-lab-only-123456789",
+            body,
+        )
+    };
+    assert!(call(&body).contains("disconnected"));
+    let journal = std::fs::read_to_string(f._dir.path().join("control.log")).unwrap();
+    assert!(journal.contains(&format!("\"target\":\"1-{generation}\"")));
+    client.send("RECV");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while client.child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    }
+    let mut next = f.client(quic, 6, "org-a");
+    assert_eq!(next.line(), "LAB_ONLY CONNECTED");
+    assert!(call(&body).contains("replayed"));
+    let stale = body.replace(
+        "391a568f-bec0-4924-badd-94c5fa0b8caa",
+        "391a568f-bec0-4924-badd-94c5fa0b8cab",
+    );
+    assert!(call(&stale).starts_with("HTTP/1.1 409"));
+    assert!(
+        status_request(address, "status-token-for-lab-only-1234567890", "org-a")
+            .contains("\"portId\":1")
+    );
+    next.send("CLOSE");
+    assert_eq!(next.line(), "CLOSED");
+    drop(next);
+    drop(client);
+    drop(server);
+    let restarted = f.server_with_control_status();
+    assert!(restarted.line().starts_with("LAB_ONLY READY "));
+    let status = restarted.line();
+    let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    assert!(session_http(
+        address,
+        "POST",
+        "/internal/v1/sessions/disconnect",
+        "control-token-for-lab-only-123456789",
+        &body
+    )
+    .contains("replayed"));
+}
+
 #[test]
 fn control_hub_collision_does_not_commit_policy_revision() {
     let fixture = Fixture::new();
