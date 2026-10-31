@@ -1,0 +1,28 @@
+**********************
+Début de la transcription Windows PowerShell
+Heure de début : 20261031231224
+Nom d'utilisateur : [identité masquée]
+Utilisateur runAs :  [identité masquée]
+Nom de la configuration :
+Ordinateur : RDC-07 (Microsoft Windows NT 10.0.26300.0)
+Application hôte : C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -File lab/evidence/phase9-wdk-build/transfer-sources.ps1
+ID de processus : 31200
+PSVersion: 5.1.26100.9711
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.9711
+BuildVersion: 10.0.26100.9711
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+VM KVP-WDK-BUILD-LAB, UUID e44d8b9f-0649-47e4-be63-065f9a761631, Ã©tat Running ; service invitÃ© actif ; staging D:\VMs\KVP-WDK-BUILD-LAB\LAB_ONLY-source-79cbd98b6920-4aa4ee70e7b34ca4a46a65078898e70c
+Archive staging SHA-256 : 949662EF23CCE1767E19A822EA4D68FDD21342638A734050C4BA1C760EBF877C
+Copy-VMFile -Name KVP-WDK-BUILD-LAB -SourcePath D:\VMs\KVP-WDK-BUILD-LAB\LAB_ONLY-source-79cbd98b6920-4aa4ee70e7b34ca4a46a65078898e70c\sources-driver-79cbd98b6920.zip -DestinationPath C:\LAB_ONLY\LAB_ONLY-source-79cbd98b6920-4aa4ee70e7b34ca4a46a65078898e70c\sources-driver-79cbd98b6920.zip -FileSource Host -CreateFullPath
+Copy-VMFile terminÃ© : sources-driver-79cbd98b6920.zip
+Copy-VMFile -Name KVP-WDK-BUILD-LAB -SourcePath D:\VMs\KVP-WDK-BUILD-LAB\LAB_ONLY-source-79cbd98b6920-4aa4ee70e7b34ca4a46a65078898e70c\source-manifest.txt -DestinationPath C:\LAB_ONLY\LAB_ONLY-source-79cbd98b6920-4aa4ee70e7b34ca4a46a65078898e70c\source-manifest.txt -FileSource Host -CreateFullPath
+Copy-VMFile terminÃ© : source-manifest.txt
+**********************
+Fin de la transcription Windows PowerShell
+Heure de fin : 20261031231227
+**********************
