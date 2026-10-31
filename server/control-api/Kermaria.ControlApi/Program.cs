@@ -43,6 +43,7 @@ public static class LabAuthorization
         ("admin" or "auditor", "observe") => true,
         ("admin", "simulate.hub.create") => true,
         ("admin", "engine.hub.create") => true,
+        ("admin", "engine.hub.delete") => true,
         _ => false
     };
 }
@@ -258,29 +259,31 @@ public static class ControlApi
             catch (IOException) { return Results.StatusCode(503); }
             catch (UnauthorizedAccessException) { return Results.StatusCode(503); }
         });
-        app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateEngineHub(c, state, engine)));
+        app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, false)));
+        app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
         return app;
     }
 
-    private static async Task<IResult> CreateEngineHub(HttpContext c, LabState state, EngineStatusClient engine)
+    private static async Task<IResult> ChangeEngineHub(HttpContext c, LabState state, EngineStatusClient engine, bool delete)
     {
+        var action = delete ? "engine.hub.delete" : "engine.hub.create";
         var p = (Principal)c.Items["principal"]!;
         var correlation = (string)c.Items["correlation"]!;
-        if (!LabAuthorization.Allows(p, "engine.hub.create")) { state.Audit(p, "engine.hub.create", "", "forbidden", correlation); return Results.StatusCode(403); }
-        if (!c.Request.HasJsonContentType()) { state.Audit(p, "engine.hub.create", "", "invalid_content_type", correlation); return Results.StatusCode(415); }
+        if (!LabAuthorization.Allows(p, action)) { state.Audit(p, action, "", "forbidden", correlation); return Results.StatusCode(403); }
+        if (!c.Request.HasJsonContentType()) { state.Audit(p, action, "", "invalid_content_type", correlation); return Results.StatusCode(415); }
         HubInput? input;
         try { input = await JsonSerializer.DeserializeAsync<HubInput>(c.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }, c.RequestAborted); }
-        catch (JsonException) { state.Audit(p, "engine.hub.create", "", "invalid_json", correlation); return Results.BadRequest(); }
+        catch (JsonException) { state.Audit(p, action, "", "invalid_json", correlation); return Results.BadRequest(); }
         var reason = c.Request.Headers["X-Action-Reason"].ToString().Trim();
         if (input is null || !Guid.TryParse(c.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty ||
             reason.Length is < 3 or > 200 || !LabSettings.ValidId(input.Id ?? "") || string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 128)
-        { state.Audit(p, "engine.hub.create", "", "invalid_request", correlation); return Results.BadRequest(); }
+        { state.Audit(p, action, "", "invalid_request", correlation); return Results.BadRequest(); }
         // L'audit de l'intention doit être durable avant l'appel moteur. Le motif n'est jamais journalisé en clair.
-        if (!state.Audit(p, "engine.hub.create", input.Id!, "intent", correlation)) return Results.StatusCode(503);
+        if (!state.Audit(p, action, input.Id!, "intent", correlation)) return Results.StatusCode(503);
         var reasonHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
-        var (status, result) = await engine.CreateHub(p.Organization, input, reasonHash, key, c.RequestAborted);
-        state.Audit(p, "engine.hub.create", input.Id!, status.ToString(), correlation);
+        var (status, result) = await engine.ChangeHub(p.Organization, input, reasonHash, key, delete, c.RequestAborted);
+        state.Audit(p, action, input.Id!, status.ToString(), correlation);
         return status is 200 or 201 ? Results.Json(result, statusCode: status) : Results.StatusCode(status);
     }
 
@@ -344,14 +347,14 @@ public sealed class EngineStatusClient : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
     public EngineStatusClient(LabSettings settings) => this.settings = settings;
     public void Dispose() => client.Dispose();
-    public async Task<(int Status, object? Result)> CreateHub(string organization, HubInput input, string reasonHash, Guid key, CancellationToken cancellation)
+    public async Task<(int Status, object? Result)> ChangeHub(string organization, HubInput input, string reasonHash, Guid key, bool delete, CancellationToken cancellation)
     {
         if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(TimeSpan.FromSeconds(2));
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/hubs");
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/hubs{(delete ? "/delete" : "")}");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
             request.Content = System.Net.Http.Json.JsonContent.Create(new { organization, id = input.Id, name = input.Name, reasonHash, key = key.ToString("D") });
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
@@ -361,7 +364,7 @@ public sealed class EngineStatusClient : IDisposable
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 4096) return (503, null);
             var result = JsonSerializer.Deserialize<EngineCreateResult>(bytes, JsonOptions);
-            if (result is null || result.Mode != "LAB_ONLY" || result.Organization != organization || result.Id != input.Id || result.Result != (status == 201 ? "created" : "replayed")) return (503, null);
+            if (result is null || result.Mode != "LAB_ONLY" || result.Organization != organization || result.Id != input.Id || (delete ? (status != 200 || result.Result is not ("deleted" or "replayed")) : result.Result != (status == 201 ? "created" : "replayed"))) return (503, null);
             return (status, result);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }

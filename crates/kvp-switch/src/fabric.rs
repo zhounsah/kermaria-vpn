@@ -14,6 +14,7 @@ pub enum FabricError {
     DuplicateHub,
     UnknownHub,
     HubLimit,
+    HubNotEmpty,
 }
 
 /// Keys are a pair of opaque, case-sensitive identifiers, never names inferred
@@ -82,6 +83,25 @@ impl Fabric {
             return Err(FabricError::HubLimit);
         }
         self.hubs.insert(key, Hub::new(limits));
+        Ok(())
+    }
+    /// Remove only an empty virtual hub; never removes a hub with attached ports.
+    pub fn remove_empty_hub(
+        &mut self,
+        authenticated_organization: &str,
+        organization_id: &str,
+        hub_id: &str,
+    ) -> Result<(), FabricError> {
+        let key = key(authenticated_organization, organization_id, hub_id)?;
+        if !self
+            .hubs
+            .get(&key)
+            .ok_or(FabricError::UnknownHub)?
+            .is_empty()
+        {
+            return Err(FabricError::HubNotEmpty);
+        }
+        self.hubs.remove(&key);
         Ok(())
     }
     pub fn hub(

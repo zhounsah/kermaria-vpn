@@ -82,3 +82,28 @@ fn ids_are_bounded_and_registry_has_capacity() {
         Err(FabricError::HubLimit)
     ));
 }
+
+#[test]
+fn remove_empty_hub_checks_organization_and_attached_ports() {
+    let mut fabric = Fabric::new(2);
+    fabric
+        .create_hub("org-a", "org-a", "hub", Limits::default())
+        .unwrap();
+    assert_eq!(
+        fabric.remove_empty_hub("org-b", "org-a", "hub"),
+        Err(FabricError::OrganizationDenied)
+    );
+    let hub = fabric.hub_mut("org-a", "org-a", "hub").unwrap();
+    hub.attach_port(1, Port::access(PortKind::Client, 10))
+        .unwrap();
+    assert_eq!(
+        fabric.remove_empty_hub("org-a", "org-a", "hub"),
+        Err(FabricError::HubNotEmpty)
+    );
+    fabric
+        .hub_mut("org-a", "org-a", "hub")
+        .unwrap()
+        .detach_port(1)
+        .unwrap();
+    assert_eq!(fabric.remove_empty_hub("org-a", "org-a", "hub"), Ok(()));
+}

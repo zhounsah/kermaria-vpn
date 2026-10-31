@@ -122,6 +122,7 @@ impl StatusService {
         let app = Router::new()
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/hubs", post(create_hub))
+            .route("/internal/v1/hubs/delete", post(delete_hub))
             .layer(DefaultBodyLimit::max(8192))
             .with_state(self.state);
         axum::serve(listener, app).await
@@ -225,6 +226,23 @@ async fn create_hub(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    change_hub(source, headers, body, false).await
+}
+
+async fn delete_hub(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    change_hub(source, headers, body, true).await
+}
+
+async fn change_hub(
+    source: Arc<StatusState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+    delete: bool,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
     let mut engine = source
         .engine
         .lock()
@@ -267,54 +285,63 @@ async fn create_hub(
     {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
+    let action = if delete { "hub.delete" } else { "hub.create" };
     let replay = control
-        .inspect(&request)
+        .inspect_action(&request, action)
         .map_err(|code| StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
     if !replay {
-        if engine
-            .fabric
-            .hub(
-                &source.organization_id,
-                &source.organization_id,
-                &request.id,
-            )
-            .is_ok()
-        {
-            return Err(StatusCode::CONFLICT);
-        }
-        if engine.fabric.hub_count() >= 256 {
-            return Err(StatusCode::TOO_MANY_REQUESTS);
+        let existing = engine.fabric.hub(
+            &source.organization_id,
+            &source.organization_id,
+            &request.id,
+        );
+        if delete {
+            if !existing.is_ok_and(|hub| hub.is_empty()) {
+                return Err(StatusCode::CONFLICT);
+            }
+        } else {
+            if existing.is_ok() {
+                return Err(StatusCode::CONFLICT);
+            }
+            if engine.fabric.hub_count() >= 256 {
+                return Err(StatusCode::TOO_MANY_REQUESTS);
+            }
         }
         engine
             .control
             .as_mut()
             .unwrap()
-            .commit(&request)
+            .commit_action(&request, action)
             .map_err(|code| {
                 StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE)
             })?;
-        if engine
-            .fabric
-            .create_hub(
+        let applied = if delete {
+            engine.fabric.remove_empty_hub(
+                &source.organization_id,
+                &source.organization_id,
+                &request.id,
+            )
+        } else {
+            engine.fabric.create_hub(
                 &source.organization_id,
                 &source.organization_id,
                 &request.id,
                 kvp_switch::Limits::default(),
             )
-            .is_err()
-        {
+        };
+        if applied.is_err() {
             engine.control.as_mut().unwrap().poison();
             return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
     }
     Ok((
-        if replay {
+        if replay || delete {
             StatusCode::OK
         } else {
             StatusCode::CREATED
         },
         Json(
-            serde_json::json!({"mode":"LAB_ONLY","organization":source.organization_id,"id":request.id,"result":if replay {"replayed"} else {"created"}}),
+            serde_json::json!({"mode":"LAB_ONLY","organization":source.organization_id,"id":request.id,"result":if replay {"replayed"} else if delete {"deleted"} else {"created"}}),
         ),
     ))
 }
@@ -428,13 +455,21 @@ mod tests {
         assert_eq!(snapshot["hubs"][0]["ports"][0]["state"], "connected");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
-        async fn create(address: std::net::SocketAddr, token: &str, body: &str) -> String {
+        async fn call(
+            address: std::net::SocketAddr,
+            token: &str,
+            body: &str,
+            path: &str,
+        ) -> String {
             let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
-            let message = format!("POST /internal/v1/hubs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let message = format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             stream.write_all(message.as_bytes()).await.unwrap();
             let mut response = Vec::new();
             stream.read_to_end(&mut response).await.unwrap();
             String::from_utf8(response).unwrap()
+        }
+        async fn create(address: std::net::SocketAddr, token: &str, body: &str) -> String {
+            call(address, token, body, "/internal/v1/hubs").await
         }
         let body = r#"{"organization":"org-a","id":"new-hub","name":"New","reasonHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","key":"391a568f-bec0-4924-badd-94c5fa0b8caa"}"#;
         assert!(create(address, &"a".repeat(32), body)
@@ -463,6 +498,68 @@ mod tests {
                 .starts_with("HTTP/1.1 409")
         );
         assert!(request(address, &"a".repeat(32), "org-a")
+            .await
+            .contains("new-hub"));
+        let deletion = body.replace(
+            "391a568f-bec0-4924-badd-94c5fa0b8caa",
+            "391a568f-bec0-4924-badd-94c5fa0b8cab",
+        );
+        let path = "/internal/v1/hubs/delete";
+        assert!(call(address, &"a".repeat(32), &deletion, path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(call(
+            address,
+            &"b".repeat(32),
+            &deletion.replace("org-a", "org-b"),
+            path
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        {
+            let mut state = engine.lock().unwrap();
+            state
+                .fabric
+                .hub_mut("org-a", "org-a", "new-hub")
+                .unwrap()
+                .attach_port(
+                    42,
+                    kvp_switch::Port::access(kvp_switch::PortKind::Client, 10),
+                )
+                .unwrap();
+        }
+        assert!(call(address, &"b".repeat(32), &deletion, path)
+            .await
+            .starts_with("HTTP/1.1 409"));
+        engine
+            .lock()
+            .unwrap()
+            .fabric
+            .hub_mut("org-a", "org-a", "new-hub")
+            .unwrap()
+            .detach_port(42)
+            .unwrap();
+        assert!(call(address, &"b".repeat(32), &deletion, path)
+            .await
+            .starts_with("HTTP/1.1 200"));
+        assert!(engine
+            .lock()
+            .unwrap()
+            .fabric
+            .hub("org-a", "org-a", "new-hub")
+            .is_err());
+        assert!(call(address, &"b".repeat(32), &deletion, path)
+            .await
+            .contains("replayed"));
+        assert!(call(
+            address,
+            &"b".repeat(32),
+            &deletion.replace("New", "Changed"),
+            path
+        )
+        .await
+        .starts_with("HTTP/1.1 409"));
+        assert!(!request(address, &"a".repeat(32), "org-a")
             .await
             .contains("new-hub"));
         task.abort();

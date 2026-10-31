@@ -74,6 +74,35 @@ paths:
         '415': { description: Contenu non JSON }
         '429': { description: Capacité atteinte }
         '503': { description: Résultat incertain ou moteur et journal indisponibles ; reprendre avec la même clé }
+  /api/v1/engine/hubs/delete:
+    post:
+      summary: Supprimer un hub administratif vide du moteur LAB_ONLY (rôle admin)
+      description: >-
+        Seuls les hubs administratifs sans port sont supprimables ; les hubs de politique signée sont refusés.
+        Une reprise identique retourne le résultat historique, pas une garantie sur l'état actuel.
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: X-Action-Reason, required: true, schema: { type: string, minLength: 3, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
+                name: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Suppression confirmée ou reprise historique }
+        '400': { description: Demande invalide }
+        '401': { description: Authentification invalide }
+        '403': { description: Permission insuffisante }
+        '409': { description: Hub non administratif, non vide, absent ou clé en conflit }
+        '415': { description: Contenu non JSON }
+        '429': { description: Capacité du journal atteinte }
+        '503': { description: Résultat incertain ; reprendre avec la même clé }
   /api/v1/engine/ports:
     get:
       summary: Ports observés et leur hub

@@ -31,3 +31,10 @@ export async function createEngineHub(token: string, id: string, name: string, r
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (result.mode !== "LAB_ONLY" || result.id !== id || !["created", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
+
+export async function deleteEngineHub(token: string, id: string, reason: string, key: string): Promise<void> {
+  const response = await fetch("/api/v1/engine/hubs/delete", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name: id }) });
+  if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
+  const result = await response.json() as {mode?: string; id?: string; result?: string};
+  if (result.mode !== "LAB_ONLY" || result.id !== id || !["deleted", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
+}

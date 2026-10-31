@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEngineHub, createHub, loadDashboard } from "../src/api.ts";
+import { createEngineHub, deleteEngineHub, createHub, loadDashboard } from "../src/api.ts";
 
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
 
@@ -56,4 +56,16 @@ test("transmet une clé de reprise stable pour le hub moteur", async t => {
   assert.equal(calls[0].headers["Idempotency-Key"], key);
   assert.equal(calls[1].headers["Idempotency-Key"], key);
   assert.deepEqual(JSON.parse(calls[0].body), {id:"engine-a",name:"Test"});
+});
+
+test("suppression : clé stable et confirmation du moteur obligatoires", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  let request;
+  globalThis.fetch = async (url, options) => { request = {url, ...options}; return json({mode:"LAB_ONLY", id:"engine-a", result:"deleted"}); };
+  await deleteEngineHub("token", "engine-a", "raison", "391a568f-bec0-4924-badd-94c5fa0b8caa");
+  assert.equal(request.url, "/api/v1/engine/hubs/delete");
+  assert.equal(request.headers["Idempotency-Key"], "391a568f-bec0-4924-badd-94c5fa0b8caa");
+  assert.deepEqual(JSON.parse(request.body), {id:"engine-a",name:"engine-a"});
+  globalThis.fetch = async () => json({mode:"LAB_ONLY", id:"other", result:"deleted"});
+  await assert.rejects(deleteEngineHub("token", "engine-a", "raison", "key"), /unexpected/);
 });

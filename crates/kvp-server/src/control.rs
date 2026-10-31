@@ -132,13 +132,17 @@ impl ControlStore {
                 || p.sequence != (i + 1) as u64
                 || p.organization != config.organization_id
                 || p.actor != "lab-control"
-                || p.action != "hub.create"
+                || !matches!(p.action.as_str(), "hub.create" | "hub.delete")
                 || !super::valid_id(&p.id)
                 || !valid_key(&p.key)
                 || !hex_hash(&p.request_hash)
                 || p.previous != last_hash
                 || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
-                || !hubs.insert(p.id.clone())
+                || !(match p.action.as_str() {
+                    "hub.create" => hubs.insert(p.id.clone()),
+                    "hub.delete" => hubs.remove(&p.id),
+                    _ => false,
+                })
                 || keys
                     .insert(p.key.clone(), (p.id.clone(), p.request_hash.clone()))
                     .is_some()
@@ -172,7 +176,11 @@ impl ControlStore {
     pub fn poison(&mut self) {
         self.poisoned = true;
     }
+    #[cfg(test)]
     pub fn inspect(&self, request: &CreateRequest) -> Result<bool, u16> {
+        self.inspect_action(request, "hub.create")
+    }
+    pub fn inspect_action(&self, request: &CreateRequest, action: &str) -> Result<bool, u16> {
         if self.poisoned {
             return Err(503);
         }
@@ -187,10 +195,7 @@ impl ControlStore {
         {
             return Err(400);
         }
-        let h = sha(
-            &serde_json::to_vec(&(&request.id, &request.name, &request.reason_hash))
-                .map_err(|_| 503u16)?,
-        );
+        let h = Self::request_hash(request, action)?;
         if let Some((id, old_hash)) = self.keys.get(&request.key) {
             return if id == &request.id && old_hash == &h {
                 Ok(true)
@@ -198,25 +203,40 @@ impl ControlStore {
                 Err(409)
             };
         }
-        if self.hubs.contains(&request.id) {
+        if !matches!(action, "hub.create" | "hub.delete")
+            || (action == "hub.create" && self.hubs.contains(&request.id))
+            || (action == "hub.delete" && !self.hubs.contains(&request.id))
+        {
             return Err(409);
         }
-        if self.hubs.len() >= MAX_HUBS || self.keys.len() >= MAX_RECORDS {
+        if (action == "hub.create" && self.hubs.len() >= MAX_HUBS) || self.keys.len() >= MAX_RECORDS
+        {
             return Err(429);
         }
         Ok(false)
     }
+    fn request_hash(request: &CreateRequest, action: &str) -> Result<String, u16> {
+        // Preserve v1 create fingerprints so old idempotency keys remain valid.
+        let bytes = if action == "hub.create" {
+            serde_json::to_vec(&(&request.id, &request.name, &request.reason_hash))
+        } else {
+            serde_json::to_vec(&(action, &request.id, &request.name, &request.reason_hash))
+        }
+        .map_err(|_| 503u16)?;
+        Ok(sha(&bytes))
+    }
+    #[cfg(test)]
     pub fn commit(&mut self, request: &CreateRequest) -> Result<(), u16> {
-        let hash = sha(
-            &serde_json::to_vec(&(&request.id, &request.name, &request.reason_hash))
-                .map_err(|_| 503u16)?,
-        );
+        self.commit_action(request, "hub.create")
+    }
+    pub fn commit_action(&mut self, request: &CreateRequest, action: &str) -> Result<(), u16> {
+        let hash = Self::request_hash(request, action)?;
         let payload = Payload {
             version: 1,
             sequence: self.keys.len() as u64 + 1,
             organization: self.organization.clone(),
             actor: "lab-control".into(),
-            action: "hub.create".into(),
+            action: action.into(),
             id: request.id.clone(),
             key: request.key.clone(),
             request_hash: hash.clone(),
@@ -242,7 +262,11 @@ impl ControlStore {
             return Err(503);
         }
         self.last_hash = entry_hash;
-        self.hubs.insert(request.id.clone());
+        if action == "hub.create" {
+            self.hubs.insert(request.id.clone());
+        } else {
+            self.hubs.remove(&request.id);
+        }
         self.keys
             .insert(request.key.clone(), (request.id.clone(), hash));
         Ok(())
@@ -291,6 +315,27 @@ mod tests {
         contents.pop();
         std::fs::write(&path, contents).unwrap();
         assert!(ControlStore::open(config(&path)).is_err());
+    }
+    #[test]
+    fn delete_is_durable_and_keys_are_action_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        let mut r = request();
+        store.commit(&r).unwrap();
+        assert_eq!(store.inspect_action(&r, "hub.delete"), Err(409));
+        r.key = "391a568f-bec0-4924-badd-94c5fa0b8cab".into();
+        assert_eq!(store.inspect_action(&r, "hub.delete"), Ok(false));
+        store.commit_action(&r, "hub.delete").unwrap();
+        assert_eq!(store.inspect_action(&r, "hub.delete"), Ok(true));
+        assert_eq!(store.inspect_action(&r, "hub.create"), Err(409));
+        let mut foreign = request();
+        foreign.organization = "org-b".into();
+        assert_eq!(store.inspect_action(&foreign, "hub.delete"), Err(403));
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert!(!store.hubs.contains("new-hub"));
+        assert_eq!(store.inspect_action(&r, "hub.delete"), Ok(true));
     }
     #[test]
     fn changed_valid_record_is_rejected() {

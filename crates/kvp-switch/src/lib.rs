@@ -215,6 +215,10 @@ impl Hub {
     pub fn deny(&mut self, from: PortId, to: PortId) {
         self.acl.remove(&(from, to));
     }
+    /// True only when no virtual port is attached.
+    pub fn is_empty(&self) -> bool {
+        self.ports.is_empty()
+    }
     pub fn stats(&self) -> &Stats {
         &self.stats
     }
