@@ -1,0 +1,131 @@
+openapi: 3.1.0
+info:
+  title: Kermaria VPN — API de laboratoire
+  version: 1.0.0-lab
+  description: >-
+    LAB_ONLY. Backend simulé, écoute sur boucle locale, données persistées
+    uniquement dans un journal local de test. Le moteur VPN n'est pas connecté.
+servers:
+  - url: http://127.0.0.1:5088
+security:
+  - labBearer: []
+paths:
+  /api/v1/health:
+    get:
+      summary: État de l'API et du moteur
+      responses:
+        '200':
+          description: État simulé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, apiState, engineState]
+                properties:
+                  mode: { const: LAB_ONLY }
+                  apiState: { const: available }
+                  engineState: { const: unavailable }
+        '401': { description: Jeton absent ou invalide }
+  /api/v1/cluster:
+    get:
+      summary: État de cluster non connecté
+      responses:
+        '200': { description: État inconnu et liste de nœuds vide }
+        '401': { description: Jeton absent ou invalide }
+  /api/v1/sessions:
+    get:
+      summary: Sessions du moteur non disponible
+      responses:
+        '200': { description: État moteur indisponible et liste vide }
+        '401': { description: Jeton absent ou invalide }
+  /api/v1/hubs:
+    get:
+      summary: Hubs simulés de l'organisation autorisée
+      responses:
+        '200':
+          description: Liste des hubs simulés
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, organization, hubs]
+                properties:
+                  mode: { const: LAB_ONLY }
+                  organization: { type: string }
+                  hubs: { type: array, items: { $ref: '#/components/schemas/Hub' } }
+        '401': { description: Jeton absent ou invalide }
+    post:
+      summary: Créer un hub simulé (rôle admin)
+      description: >-
+        L'organisation provient de l'identité côté serveur. Le motif et la clé
+        d'idempotence sont requis ; une reprise différente est refusée.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: X-Action-Reason
+          required: true
+          schema: { type: string, minLength: 3, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, name]
+              properties:
+                id: { type: string, minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
+                name: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Reprise idempotente, content: { application/json: { schema: { $ref: '#/components/schemas/Hub' } } } }
+        '201': { description: Hub simulé créé, content: { application/json: { schema: { $ref: '#/components/schemas/Hub' } } } }
+        '400': { description: Demande invalide }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Rôle insuffisant }
+        '409': { description: Conflit de hub ou de clé d'idempotence }
+        '415': { description: Type de contenu non JSON }
+        '429': { description: Quota atteint }
+        '503': { description: Journal indisponible }
+  /api/v1/hubs/{id}:
+    get:
+      summary: Hub simulé de l'organisation autorisée
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Hub simulé, content: { application/json: { schema: { $ref: '#/components/schemas/Hub' } } } }
+        '401': { description: Jeton absent ou invalide }
+        '404': { description: Hub absent du périmètre autorisé }
+  /api/v1/audit:
+    get:
+      summary: Derniers événements d'audit de l'organisation
+      responses:
+        '200':
+          description: Les entrées sont des chaînes JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mode, entries]
+                properties:
+                  mode: { const: LAB_ONLY }
+                  entries: { type: array, items: { type: string } }
+        '401': { description: Jeton absent ou invalide }
+        '503': { description: Journal indisponible }
+components:
+  securitySchemes:
+    labBearer: { type: http, scheme: bearer, bearerFormat: opaque }
+  schemas:
+    Hub:
+      type: object
+      required: [id, name, organization, state]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        organization: { type: string }
+        state: { const: simulated }

@@ -1,0 +1,43 @@
+# API d'administration — LAB_ONLY
+
+Ce prototype ASP.NET Core écoute uniquement sur la boucle IPv4 locale. Il est séparé du moteur VPN et manipule des hubs **simulés**. L'état du moteur est toujours `unavailable` ; aucune connexion VPN réelle n'est revendiquée. Le contrat est [OpenAPI v1](../../contracts/openapi/lab-v1.yaml).
+
+## Démarrage en laboratoire
+
+Avec .NET SDK 10, dans un terminal PowerShell local :
+
+```powershell
+$env:KVPN_LAB_ADMIN_TOKEN = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:KVPN_LAB_AUDITOR_TOKEN = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:KVPN_LAB_ORGANIZATION = 'organisation-lab'
+$env:KVPN_LAB_AUDIT_PATH = Join-Path $env:TEMP 'kermaria-lab-audit.jsonl'
+$env:KVPN_LAB_PORT = '5088'
+dotnet run --project server/control-api/Kermaria.ControlApi --no-launch-profile
+```
+
+Le serveur refuse de démarrer si les deux jetons sont absents, identiques ou trop courts, si l'identifiant d'organisation ou le chemin d'audit est absent. Il ne faut pas copier les jetons dans le dépôt ou les journaux ; la console permet leur saisie dans l'onglet et ne les stocke pas sur disque. L'opérateur doit choisir un chemin de laboratoire dont il contrôle les permissions et sauvegardes. Les clés sont configurées uniquement dans l'environnement du processus ; elles ne sont pas une solution de gestion de secrets de production.
+
+Le frontend de développement demande Node.js 24 ou ultérieur. Dans un autre terminal : `cd server/web`, `npm ci`, `npm run dev`, puis ouvrir `http://127.0.0.1:5173/`. Le proxy Vite est limité à l'API locale sur le port 5088. Saisir le jeton de laboratoire dans la console. Le rôle `admin` lit et crée des hubs fictifs ; `auditor` lit les données et le journal et ne peut pas créer de hub. Les autres sections sont indiquées comme non développées. La sélection de l'organisation provient du serveur, pas du navigateur.
+
+## Tests
+
+```powershell
+dotnet run --project server/control-api/Kermaria.ControlApi.IntegrationTests --no-launch-profile
+cd server/web
+npm ci
+npm test
+npm run build
+```
+
+Le programme d'intégration démarre deux instances successives sur des ports locaux temporaires et vérifie les refus d'accès, le contrôle de rôle et d'organisation, les champs non prévus, le corps JSON nul, le type de contenu, le motif, l'idempotence, un rejeu modifié, la persistance après redémarrage et le refus d'un journal corrompu. Les rejets de JSON malformé ou nul et de contenu non JSON sont inscrits dans l'audit par le gestionnaire de l'action. Le journal de test est supprimé à la fin. Les tests frontend vérifient notamment le rejet d'un état moteur inattendu, le refus d'un jeton et les champs de création. Le contrôle navigateur a couvert connexion, création d'un hub fictif, audit, français/anglais et petits écrans.
+
+## Modèle et limites
+
+- Les jetons sont comparés côté serveur, sans valeur par défaut ; l'organisation est fixée par la configuration de l'API. Toutes les routes exigent un jeton. Le seul changement disponible est la création d'un hub fictif, soumise au rôle admin, à un motif et à une clé d'idempotence UUID.
+- Un journal JSONL local est ouvert avec un seul écrivain ; l'enregistrement de l'opération et de son empreinte est vidé sur disque avant mutation. Il permet la reconstruction de l'idempotence après redémarrage et refuse un fichier corrompu. Les quotas sont de 1 024 hubs et 10 000 clés. L'audit ne contient pas les jetons ni le motif en clair.
+- L'audit est append-only **dans cette API**, sans protection cryptographique contre l'altération par un administrateur du système. Il n'y a ni rotation, ni protection contre remplissage du disque, ni serveur d'identité, MFA, révocation, TLS, gestion de clés, multi-instance ou RBAC complet. Le transport HTTP est réservé à loopback et ne convient pas à un réseau réel.
+- L'API et le serveur QUIC ne sont pas encore intégrés ; aucune action de cette console ne modifie le moteur ou les interfaces réseau. La persistance, les droits et les garanties multi-organisations d'un futur plan de contrôle restent à concevoir et tester indépendamment.
+
+## Dépendances et distribution
+
+L'API cible `Microsoft.NET.Sdk.Web` / ASP.NET Core 10, sans paquet NuGet direct supplémentaire ; le programme de tests référence le projet API. La console utilise directement React, React DOM, Lucide React, Vite, TypeScript, le plugin React de Vite et leurs types. Les versions exactes du frontend sont verrouillées dans `server/web/package-lock.json`. Les déclarations de licence des paquets npm sont relevées dans `docs/DEPENDANCES_LICENCES.md` ; les dépendances du runtime .NET, les notices et les obligations de redistribution restent à examiner. Aucune conclusion sur la distribuabilité commerciale n'est tirée de ce prototype.
