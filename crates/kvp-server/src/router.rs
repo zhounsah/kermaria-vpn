@@ -203,9 +203,11 @@ impl RouterEngine {
                     vec![]
                 }
             }
-            Err(RouteError::MtuExceeded { mtu, .. }) => icmp_error(&i, frame, 3, 4, mtu)
-                .map(|f| vec![inject(&i, f)])
-                .unwrap_or_default(),
+            Err(RouteError::MtuExceeded { mtu, .. }) if frame[20] & 0x40 != 0 => {
+                icmp_error(&i, frame, 3, 4, mtu)
+                    .map(|f| vec![inject(&i, f)])
+                    .unwrap_or_default()
+            }
             Err(_) => vec![],
         }
     }
@@ -430,6 +432,7 @@ mod tests {
         f[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
         f[14] = 0x45;
         f[16..18].copy_from_slice(&(size as u16).to_be_bytes());
+        f[20] = 0x40; // DF : l'erreur ICMP fragmentation nécessaire est permise.
         f[22] = ttl;
         f[23] = 17;
         f[26..30].copy_from_slice(&[192, 0, 2, 2]);
@@ -480,5 +483,11 @@ mod tests {
         assert_eq!(mtu.len(), 1);
         assert_eq!((mtu[0].frame[34], mtu[0].frame[35]), (3, 4));
         assert_eq!(u16::from_be_bytes([mtu[0].frame[40], mtu[0].frame[41]]), 68);
+        let mut without_df = packet(a, 100, 64);
+        without_df[20] = 0;
+        without_df[24..26].fill(0);
+        let sum = checksum(&without_df[14..34]);
+        without_df[24..26].copy_from_slice(&sum.to_be_bytes());
+        assert!(e.process("a", 100, &without_df, 3).is_empty());
     }
 }
