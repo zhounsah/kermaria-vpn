@@ -1,0 +1,9 @@
+# Banc multiprocessus HA — LAB_ONLY
+
+Le test `crates/kvp-ha-lab/tests/multiprocess.rs` lance quatre processus Rust distincts : nœuds A et B, témoin et point d'accès. Les échanges utilisent des pipes locaux hérités ; aucun socket, bridge ou VLAN n'est créé. L'orchestrateur central détermine les livraisons : il simule une partition en ne sollicitant pas A, et compte implicitement B et le témoin comme majorité. Les votes ne sont pas persistants ni coordonnés par un véritable protocole de consensus ; ce banc ne démontre pas la tolérance aux partitions réelles.
+
+Le test termine réellement le processus A, fait voter le témoin pour B, envoie l'ordre de fencing et vérifie auprès du processus d'accès le refus de l'époque 1 avant activation de B en époque 2. Il relance ensuite A en simulant une restauration périmée, vérifie la production d'une requête périmée, puis interroge le point d'accès qui refuse A en époque 1 et 2. Les adresses IP ne sont pas configurées. Les processus restants reçoivent STOP puis sont attendus ; en cas d'échec, leur destructeur les termine et les attend également.
+
+[Transcription des échanges](transcript.txt) obtenue sous WSL avec Rust, via compilation directe `rustc --edition 2021` du binaire puis du test et exécution avec `--nocapture`. Les sept tests du crate et Clippy strict sont aussi passés sur une copie de ses sources en workspace isolé. À l'intégration, exécuter `cargo test --locked -p kvp-ha-lab` et `cargo clippy --locked -p kvp-ha-lab --all-targets -- -D warnings`.
+
+Le témoin et l'accès sont des processus de test hébergés sur une seule machine et commandés par un même orchestrateur : ils ne fournissent ni indépendance matérielle, ni identité, authentification, stockage durable, élections concurrentes, fencing matériel, continuité de réseau ou preuve de HA réelle. Les requêtes simulées ne sont pas des trames Ethernet. La reprise de l'ancien terme est injectée par le test et non chargée d'un stockage durable.
