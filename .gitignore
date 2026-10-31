@@ -5,6 +5,8 @@
 !crates/*/src/bin/**
 **/obj/
 **/node_modules/
+**/__pycache__/
+*.pyc
 **/dist/
 **/.vs/
 **/.idea/

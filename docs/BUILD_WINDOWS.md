@@ -31,7 +31,7 @@ cargo +1.88.0 test --workspace --locked
 cargo +1.88.0 build --workspace --locked
 ```
 
-`rust-version = 1.88` a été vérifié localement sur cette cible GNU/Windows avec les **38 tests du workspace et la compilation**. Une CI Windows/MSVC et Linux est configurée, mais son résultat distant n'est pas vérifié ici. La chaîne GNU de laboratoire ne prouve aucune compatibilité avec Windows Server 2025 ni avec un pilote WDK.
+`rust-version = 1.88` a été vérifié localement sur cette cible GNU/Windows avec les **45 tests du workspace et la compilation** après la phase 3. Les mêmes 45 tests et le build ont également réussi sous Linux natif avec Rust 1.93.1. Une CI Windows/MSVC et Linux est configurée, mais son résultat distant n'est pas vérifié ici. La chaîne GNU de laboratoire ne prouve aucune compatibilité avec Windows Server 2025 ni avec un pilote WDK.
 
 ## Évolutions Windows
 

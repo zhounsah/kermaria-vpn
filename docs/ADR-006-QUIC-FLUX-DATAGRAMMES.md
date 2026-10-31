@@ -2,6 +2,8 @@
 
 **Statut : étude, aucune migration de transport décidée.** Le code de laboratoire utilise un flux QUIC bidirectionnel fiable et ordonné par session. Aucun résultat de perte, de latence sous charge ou de MTU de chemin n'a encore été mesuré.
 
+Mise à jour phase 3 : [deux VM Linux](../lab/evidence/phase3-qemu-two-vms/README.md) ont échangé ARP et ICMP sur TAP via ce flux QUIC, avec 3/3 pings dans chaque sens. Cet essai sans perte induite ne compare pas Streams et DATAGRAM et ne mesure pas le PMTU. Un keepalive QUIC de cinq secondes a été ajouté après cette campagne et testé par une inactivité de 35 secondes.
+
 ## Observation du prototype
 
 Les trames sont préfixées par leur longueur puis écrites séquentiellement dans un seul flux. QUIC retransmet les données de flux perdues et les restitue en ordre. La livraison d'une trame ultérieure peut donc attendre la réparation d'une perte antérieure sur ce même flux. Ce comportement peut augmenter la latence de trafic IP indépendant ; l'ampleur reste à mesurer en laboratoire. Le cadrage applicatif limite les trames à 1522 octets, ce qui ne détermine pas la taille des paquets UDP transmis par QUIC.

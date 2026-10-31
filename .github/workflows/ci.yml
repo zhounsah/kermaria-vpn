@@ -24,6 +24,8 @@ jobs:
         if: matrix.rust == 'stable'
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
+      - run: python3 lab/linux/analyser-preuves-vm.py lab/evidence/phase3-qemu-two-vms
+        if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
   administration-lab:
     runs-on: ubuntu-latest
     steps:

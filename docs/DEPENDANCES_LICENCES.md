@@ -2,10 +2,13 @@
 
 Généré depuis `Cargo.lock`, les métadonnées Cargo et `server/web/package-lock.json` par `python scripts/license_inventory.py`. Ce relevé contient les expressions déclarées par les paquets ; il ne vérifie ni leur exactitude, ni les notices, les licences des artefacts binaires ou les obligations de redistribution. Une revue humaine et juridique reste obligatoire avant distribution.
 
-Paquets externes résolus : **89** ; dépendances directes : **9**. Les dépendances de test et de build sont incluses.
+Paquets externes résolus : **111** ; dépendances directes : **12**. Les dépendances de test et de build sont incluses.
 
 | Paquet | Version | Lien | Licence déclarée |
 |---|---:|---|---|
+| atomic-waker | 1.1.2 | transitive | Apache-2.0 OR MIT |
+| axum | 0.8.9 | directe | MIT |
+| axum-core | 0.5.6 | transitive | MIT |
 | base64 | 0.22.1 | transitive | MIT OR Apache-2.0 |
 | bitflags | 2.13.2 | transitive | MIT OR Apache-2.0 |
 | bumpalo | 3.20.3 | transitive | MIT OR Apache-2.0 |
@@ -19,21 +22,32 @@ Paquets externes résolus : **89** ; dépendances directes : **9**. Les dépenda
 | errno | 0.3.14 | transitive | MIT OR Apache-2.0 |
 | fastrand | 2.5.0 | transitive | Apache-2.0 OR MIT |
 | find-msvc-tools | 0.1.15 | transitive | MIT OR Apache-2.0 |
+| form_urlencoded | 1.2.2 | transitive | MIT OR Apache-2.0 |
 | futures-core | 0.3.34 | transitive | MIT OR Apache-2.0 |
 | futures-task | 0.3.34 | transitive | MIT OR Apache-2.0 |
 | futures-util | 0.3.34 | transitive | MIT OR Apache-2.0 |
 | getrandom | 0.2.17 | transitive | MIT OR Apache-2.0 |
 | getrandom | 0.4.3 | transitive | MIT OR Apache-2.0 |
+| http | 1.5.0 | transitive | MIT OR Apache-2.0 |
+| http-body | 1.1.0 | transitive | MIT |
+| http-body-util | 0.1.5 | transitive | MIT |
+| httparse | 1.10.1 | transitive | MIT OR Apache-2.0 |
+| httpdate | 1.0.3 | transitive | MIT OR Apache-2.0 |
+| hyper | 1.12.0 | transitive | MIT |
+| hyper-util | 0.1.21 | transitive | MIT |
 | itoa | 1.0.18 | transitive | MIT OR Apache-2.0 |
 | js-sys | 0.3.107 | transitive | MIT OR Apache-2.0 |
-| libc | 0.2.191 | transitive | MIT OR Apache-2.0 |
+| libc | 0.2.191 | directe | MIT OR Apache-2.0 |
 | linux-raw-sys | 0.12.1 | transitive | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | lru-slab | 0.1.3 | transitive | MIT OR Apache-2.0 OR Zlib |
+| matchit | 0.8.4 | transitive | MIT AND BSD-3-Clause |
 | memchr | 2.8.3 | transitive | Unlicense OR MIT |
+| mime | 0.3.17 | transitive | MIT OR Apache-2.0 |
 | mio | 1.2.4 | transitive | MIT |
 | num-conv | 0.2.2 | transitive | MIT OR Apache-2.0 |
 | once_cell | 1.21.4 | transitive | MIT OR Apache-2.0 |
 | pem | 3.0.6 | transitive | MIT |
+| percent-encoding | 2.3.2 | transitive | MIT OR Apache-2.0 |
 | pin-project-lite | 0.2.17 | transitive | Apache-2.0 OR MIT |
 | powerfmt | 0.2.1 | transitive | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | transitive | MIT OR Apache-2.0 |
@@ -53,15 +67,20 @@ Paquets externes résolus : **89** ; dépendances directes : **9**. Les dépenda
 | rustls-pki-types | 1.15.1 | transitive | MIT OR Apache-2.0 |
 | rustls-webpki | 0.103.16 | transitive | ISC |
 | rustversion | 1.0.23 | transitive | MIT OR Apache-2.0 |
+| ryu | 1.0.23 | transitive | Apache-2.0 OR BSL-1.0 |
 | serde | 1.0.229 | directe | MIT OR Apache-2.0 |
 | serde_core | 1.0.229 | transitive | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | transitive | MIT OR Apache-2.0 |
 | serde_json | 1.0.154 | directe | MIT OR Apache-2.0 |
+| serde_path_to_error | 0.1.20 | transitive | MIT OR Apache-2.0 |
+| serde_urlencoded | 0.7.1 | transitive | MIT/Apache-2.0 |
 | shlex | 2.0.1 | transitive | MIT OR Apache-2.0 |
 | slab | 0.4.12 | transitive | MIT |
+| smallvec | 1.16.4 | transitive | MIT OR Apache-2.0 |
 | socket2 | 0.6.5 | transitive | MIT OR Apache-2.0 |
-| subtle | 2.6.1 | transitive | BSD-3-Clause |
+| subtle | 2.6.1 | directe | BSD-3-Clause |
 | syn | 3.0.9 | transitive | MIT OR Apache-2.0 |
+| sync_wrapper | 1.0.2 | transitive | Apache-2.0 |
 | tempfile | 3.27.0 | directe | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | directe | MIT OR Apache-2.0 |
 | thiserror-impl | 2.0.21 | transitive | MIT OR Apache-2.0 |
@@ -70,6 +89,9 @@ Paquets externes résolus : **89** ; dépendances directes : **9**. Les dépenda
 | tinyvec | 1.13.3 | transitive | Zlib OR Apache-2.0 OR MIT |
 | tokio | 1.54.1 | directe | MIT |
 | tokio-macros | 2.7.2 | transitive | MIT |
+| tower | 0.5.3 | transitive | MIT |
+| tower-layer | 0.3.3 | transitive | MIT |
+| tower-service | 0.3.3 | transitive | MIT |
 | tracing | 0.1.44 | transitive | MIT |
 | tracing-core | 0.1.36 | transitive | MIT |
 | unicode-ident | 1.0.27 | transitive | (MIT OR Apache-2.0) AND Unicode-3.0 |

@@ -102,3 +102,12 @@
 - **F01/F03 : backend et UI de laboratoire testés.** API locale authentifiée et auditée, contrat OpenAPI v1, console React fr/en avec hubs explicitement simulés. La liaison au moteur, les permissions produit et le multi-tenant de bout en bout manquent.
 - **C02/C05 : étude documentée, non validée.** Comparaison flux QUIC/DATAGRAM, MTU et plan de mesure des pertes dans `docs/ADR-006-QUIC-FLUX-DATAGRAMMES.md` ; aucun résultat de perte inter-VM ou fragmentation applicative.
 - **Critère ARP/ping réel entre deux VM : NON EXÉCUTÉ.** Ne pas déduire ce résultat des trames construites par tests. Voir `docs/ETAT_IMPLEMENTATION.md` et `docs/PREUVES_PHASE2.md`.
+
+## Suivi de la troisième phase — 31 octobre 2026
+
+- **Critère Linux L2 atteint en LAB_ONLY** : deux VM QEMU Alpine indépendantes, deux TAP internes aux invités, ARP et ping IPv4 3/3 dans les deux sens à travers le service QUIC Kermaria ; PCAP TAP/contrôle, tables de voisins, refus inter-organisation et topologie isolée dans `lab/evidence/phase3-qemu-two-vms/`. Ce résultat ne valide pas Windows.
+- **C02/C05 toujours ouverts** : keepalive QUIC testé après 35 s d'inactivité, mais aucun test de perte induite 1/5 %, PMTU, fragmentation ou comparaison DATAGRAM.
+- **D01/D02 toujours ouverts sur Windows** : script WDK reproductible et échec explicite en l'absence de MSVC/WDK ; aucun SYS/INF/CAT, pilote compilé ou NIC Windows. L'installation en VM exige l'autorisation préalable de l'utilisateur.
+- **F lecture moteur partielle** : statut interne authentifié/filtré par organisation, API qui refuse les réponses invalides et console qui distingue hubs observés/fictifs ; contrôle central de configuration et RBAC produit restent ouverts.
+- **E05 routage partiel** : cache de voisins IPv4 testé, mais pas de sollicitation/validation ARP, ICMP d'erreur, injection depuis le serveur ou IPv6 effectif. L'ARP démontré par les VM est L2 natif des invités.
+- **Sécurité politique v2 partielle** : module signé avec expiration/révision/révocation/quotas testé seul ; schéma incomplet pour le serveur, magasin anti-rejeu volatile. Priorité suivante : convergence du contrat et intégration durable, puis test de fermeture des sessions sur expiration/révocation.

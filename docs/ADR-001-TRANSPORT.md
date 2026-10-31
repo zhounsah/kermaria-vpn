@@ -2,7 +2,9 @@
 
 **Date : 31 octobre 2026 — statut : accepté pour le prototype `LAB_ONLY`, décision de production différée.**
 
-Mise à jour phase 2 : `kvp-server` relie désormais deux clients QUIC au switch mémoire sur loopback, selon une politique signée. Les réserves sur le flux fiable, les pertes et le MTU sont détaillées dans [ADR-006](ADR-006-QUIC-FLUX-DATAGRAMMES.md). Aucune liaison à une carte OS n'existe.
+État historique de phase 2 : `kvp-server` reliait deux clients QUIC au switch mémoire sur loopback, selon une politique signée, sans liaison à une carte OS. Les réserves sur le flux fiable, les pertes et le MTU sont détaillées dans [ADR-006](ADR-006-QUIC-FLUX-DATAGRAMMES.md).
+
+Mise à jour phase 3 : un `TapProvider` Linux et le mode réseau d'essai explicite ont permis une [preuve à deux VM](../lab/evidence/phase3-qemu-two-vms/README.md) avec ARP et ping IPv4 issus des noyaux invités. Le mode loopback demeure la valeur par défaut ; aucun résultat de cette campagne ne qualifie Windows ou un WAN.
 
 ## Contexte et décision
 
