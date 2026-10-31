@@ -11,6 +11,7 @@ typedef unsigned char UCHAR;
 typedef uint32_t ULONG;
 typedef int NDIS_STATUS;
 typedef uint32_t NDIS_OID;
+typedef void *NDIS_HANDLE;
 typedef pthread_mutex_t NDIS_SPIN_LOCK;
 typedef struct _NET_BUFFER { ULONG length; UCHAR *data; struct _NET_BUFFER *next; } NET_BUFFER, *PNET_BUFFER;
 typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *next; NDIS_STATUS status; } NET_BUFFER_LIST, *PNET_BUFFER_LIST;
@@ -33,6 +34,33 @@ typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *ne
 #define OID_GEN_VENDOR_DESCRIPTION 9
 #define OID_GEN_VENDOR_DRIVER_VERSION 10
 #define OID_GEN_VENDOR_ID 11
+#define NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES 1
+#define NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES 2
+#define NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES_REVISION_1 1
+#define NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES_REVISION_1 1
+#define NdisInterfaceInternal 0
+#define NdisMedium802_3 0
+#define NdisPhysicalMediumUnspecified 0
+#define MediaConnectStateDisconnected 0
+#define MediaDuplexStateUnknown 0
+#define NET_IF_ACCESS_BROADCAST 1
+#define NET_IF_DIRECTION_SENDRECEIVE 0
+#define NET_IF_CONNECTION_DEDICATED 1
+#define IF_TYPE_ETHERNET_CSMACD 6
+typedef struct { UCHAR Type, Revision; unsigned short Size; } KVP_STUB_HEADER;
+typedef struct { KVP_STUB_HEADER Header; NDIS_HANDLE MiniportAdapterContext; int InterfaceType; } NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES;
+typedef struct {
+    KVP_STUB_HEADER Header; int MediaType, PhysicalMediumType; ULONG MtuSize;
+    uint64_t MaxXmitLinkSpeed, XmitLinkSpeed, MaxRcvLinkSpeed, RcvLinkSpeed;
+    int MediaConnectState, MediaDuplexState; ULONG LookaheadSize, SupportedPacketFilters, MaxMulticastListSize;
+    unsigned short MacAddressLength; UCHAR PermanentMacAddress[32], CurrentMacAddress[32];
+    int AccessType, DirectionType, ConnectionType, IfType, IfConnectorPresent;
+    NDIS_OID *SupportedOidList; ULONG SupportedOidListLength;
+} NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES;
+typedef void *PNDIS_MINIPORT_ADAPTER_ATTRIBUTES;
+#define NDIS_SIZEOF_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES_REVISION_1 sizeof(NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES)
+#define NDIS_SIZEOF_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES_REVISION_1 sizeof(NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES)
+NDIS_STATUS NdisMSetMiniportAttributes(NDIS_HANDLE handle, PNDIS_MINIPORT_ADAPTER_ATTRIBUTES attributes);
 #define NDIS_PACKET_TYPE_DIRECTED 1u
 #define NDIS_PACKET_TYPE_MULTICAST 2u
 #define NDIS_PACKET_TYPE_ALL_MULTICAST 4u

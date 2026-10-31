@@ -36,10 +36,12 @@
     <ClCompile Include="ndis_oid_lab.c" />
     <ClCompile Include="ndis_resources_lab.c" />
     <ClCompile Include="ndis_send_lab.c" />
+    <ClCompile Include="ndis_attributes_lab.c" />
     <ClInclude Include="ndis_queue_lab.h" />
     <ClInclude Include="ndis_oid_lab.h" />
     <ClInclude Include="ndis_resources_lab.h" />
     <ClInclude Include="ndis_send_lab.h" />
+    <ClInclude Include="ndis_attributes_lab.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
