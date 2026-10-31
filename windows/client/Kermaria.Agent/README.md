@@ -6,12 +6,17 @@ Le point d'entrée SCM signale l'échec initial ou l'arrêt inattendu avec un co
 
 Le [script de gestion](../service-lab.ps1) refuse RDC-07 et les noms connus de l'hôte SRV-01, exige le mode LAB_ONLY, un UUID non nul correspondant à la machine et les droits d'administrateur. Il refuse un service de même nom dont le chemin ou le compte diffère et refuse de réutiliser le répertoire d'installation. Ces contrôles sont des garde-fous : l'UUID et la détection d'hyperviseur ne prouvent pas à eux seuls l'identité ni l'autorisation du laboratoire. La suppression du service conserve les fichiers publiés ; leur retrait doit être fait séparément après vérification sur la VM.
 
+Le script prépare les actions de redémarrage et `failureflag 1` pour inclure les arrêts signalés avec un code d'erreur. Selon la [documentation Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_failure_actions_flag), ce drapeau prend effet au prochain démarrage du système. Un arrêt normal ne constitue pas une panne. La configuration et son effet réel restent à vérifier sur la VM ; un échec de configuration laisse le service créé et exige son retrait explicite pour revenir en arrière.
+
 Compilation et tests locaux :
 
 ```powershell
 dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj
 dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj
+./windows/client/Kermaria.Client.Tests/test-service-config.ps1
 ./windows/client/test-process-lab.ps1
 ```
+
+Le test IPC lit la DACL du pipe réellement créé en processus : héritage désactivé, règles SYSTEM, refus réseau et droits interactifs sans création d'instance. Il contrôle les règles déclarées, pas les accès effectifs de plusieurs comptes distincts. Le test PowerShell inspecte statiquement le script sans appeler SCM.
 
 **Limites :** aucun service n'a été installé ou démarré sous SCM pour ces changements ; reprise SCM, arrêt réel et événement Windows ne sont pas validés en VM. L'accès au pipe entre utilisateur standard et LocalSystem, les ACL effectives et l'identité applicative restent à vérifier. Le défi et le SID du serveur ne prouvent ni l'identité d'une application ni une protection complète contre le déni de service. Une VM isolée explicitement autorisée et identifiée ainsi qu'un retour arrière sont requis avant essai SCM ; aucune installation de pilote n'est autorisée par ce script.

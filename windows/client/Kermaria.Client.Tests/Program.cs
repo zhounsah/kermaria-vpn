@@ -196,3 +196,5 @@ using (var cancelled = new CancellationTokenSource())
 Console.WriteLine("OK: adapter provider refuses unavailable driver and engine, invalid bounds and cancellation");
 
 ServiceShutdownTests.Run();
+
+await ServicePipeAclTests.RunAsync();
