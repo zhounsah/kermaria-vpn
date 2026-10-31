@@ -555,6 +555,42 @@ fn disconnect_is_generation_bound_durable_and_closes_real_quic() {
 }
 
 #[test]
+fn signed_acl_validation_preserves_revision_for_corrected_document() {
+    let fixture = Fixture::new();
+    let server = fixture.server_with_control_status();
+    assert!(server.line().starts_with("LAB_ONLY READY "));
+    let status = server.line();
+    let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
+    let mut next = fixture.policy.clone();
+    next.revision = 2;
+    next.rules.push(next.rules[0].clone());
+    fixture.publish(&next);
+    server.event("policy_update_refused");
+    next.rules.pop();
+    next.bindings[1].vlan_id = 20;
+    fixture.publish(&next);
+    server.event("policy_update_refused");
+    next.bindings[1].vlan_id = 10;
+    next.rules[0].organization_id = "org-b".into();
+    fixture.publish(&next);
+    server.event("policy_update_refused");
+    next.rules[0].organization_id = "org-a".into();
+    next.rules[0].to_port = 99;
+    fixture.publish(&next);
+    server.event("policy_update_refused");
+    next.rules[0].to_port = 2;
+    fixture.publish(&next);
+    server.event("policy_applied");
+    assert!(
+        status_request(address, "status-token-for-lab-only-1234567890", "org-b")
+            .starts_with("HTTP/1.1 403")
+    );
+    drop(server);
+    let restarted = fixture.server_with_control_status();
+    assert!(restarted.line().starts_with("LAB_ONLY READY "));
+}
+
+#[test]
 fn control_hub_collision_does_not_commit_policy_revision() {
     let fixture = Fixture::new();
     let server = fixture.server_with_control_status();

@@ -4,7 +4,12 @@ use ring::{
     signature::{UnparsedPublicKey, ED25519},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, fs::File, io::Write, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io::Write,
+    path::Path,
+};
 #[cfg(unix)]
 use std::{
     fs::OpenOptions,
@@ -330,6 +335,7 @@ impl VerifiedPolicy {
         }
         let (mut identities, mut ports, mut macs) =
             (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let mut port_vlans = BTreeMap::new();
         for b in &p.bindings {
             if b.certificate_der.is_empty()
                 || b.certificate_der.len() > 8192
@@ -345,6 +351,7 @@ impl VerifiedPolicy {
             {
                 return Err(Error::Invalid);
             }
+            port_vlans.insert((&b.hub_id, b.port_id), b.vlan_id);
         }
         if let Some(router) = &p.router {
             if router.interfaces.is_empty()
@@ -372,6 +379,7 @@ impl VerifiedPolicy {
                 {
                     return Err(Error::Invalid);
                 }
+                port_vlans.insert((&i.hub_id, i.port_id), i.vlan_id);
             }
             if router
                 .permits
@@ -381,11 +389,15 @@ impl VerifiedPolicy {
                 return Err(Error::Invalid);
             }
         }
+        let mut rules = BTreeSet::new();
         for r in &p.rules {
             if r.organization_id != p.organization_id
                 || r.from_port == r.to_port
                 || !ports.contains(&(&r.hub_id, r.from_port))
                 || !ports.contains(&(&r.hub_id, r.to_port))
+                || port_vlans.get(&(&r.hub_id, r.from_port))
+                    != port_vlans.get(&(&r.hub_id, r.to_port))
+                || !rules.insert((&r.hub_id, r.from_port, r.to_port))
             {
                 return Err(Error::Invalid);
             }

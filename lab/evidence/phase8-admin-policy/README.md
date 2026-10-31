@@ -1,0 +1,5 @@
+# Phase 8 — validation des ACL signées LAB_ONLY
+
+Le fichier [test-acl.txt](test-acl.txt) est la sortie du test processus `signed_acl_validation_preserves_revision_for_corrected_document`, exécuté sous WSL en mode hors ligne. Il démarre le service de laboratoire avec une politique Ed25519 et soumet successivement des ACL dupliquées, entre VLAN différents, inter-organisations et avec port inconnu. Le service refuse chaque document ; il accepte ensuite la même révision corrigée et redémarre avec celle-ci. Ce journal est une preuve de test processus et HTTP interne, pas une preuve d’interaction navigateur.
+
+La suite `cargo test --offline --locked -p kvp-policy -p kvp-server` a également réussi (7 tests unitaires serveur et 13 tests processus) ; `cargo clippy --offline --locked -p kvp-policy -p kvp-server --all-targets -- -D warnings` et `cargo fmt --all --check` ont réussi. La console ne propose pas de gestion des ACL signées ni de migration : aucun parcours navigateur correspondant n’a été exécuté. La transaction de migration est uniquement décrite dans [son contrat](../../../docs/CONTRAT_MIGRATION_HUB_SIGNE.md).

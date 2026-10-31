@@ -1,0 +1,8 @@
+    Blocking waiting for file lock on artifact directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.72s
+     Running tests/service_process.rs (/root/kvp-p8-admin-target/debug/deps/service_process-1ea9848e1f2bd5ad)
+
+running 1 test
+test signed_acl_validation_preserves_revision_for_corrected_document ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 4.02s
