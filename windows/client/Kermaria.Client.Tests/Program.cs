@@ -5,6 +5,26 @@ using System.Text.Json;
 using Kermaria.Client;
 
 static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
+Assert(MainWindow.TranslateState("Down", false) == "Inactif", "French adapter state");
+Assert(MainWindow.TranslateState("NotPresent", true) == "Not present", "English adapter state");
+Assert(MainWindow.TranslateState("unexpected", false) == "Inconnu", "unknown adapter state");
+using (var monitor = new ConnectivityMonitor())
+{
+    var initial = monitor.Current;
+    var changes = new List<bool>();
+    monitor.Changed += changes.Add;
+    monitor.Observe(initial);
+    monitor.Observe(!initial);
+    monitor.Observe(!initial);
+    monitor.Observe(initial);
+    Assert(changes.SequenceEqual(new[] { !initial, initial }), "connectivity changes must be deduplicated");
+    monitor.Dispose();
+    monitor.Observe(!initial);
+    Assert(changes.Count == 2, "disposed monitor must stop");
+}
+Assert((await EndpointResolver.ResolveAsync("localhost", CancellationToken.None)).Length > 0, "localhost lookup");
+try { await EndpointResolver.ResolveAsync("bad host/", CancellationToken.None); throw new Exception("invalid hostname accepted"); }
+catch (ArgumentException) { }
 var plan = new ReconnectPlan(new[] { "lab-a.invalid", "lab-b.invalid" });
 Assert(plan.Next(false) is null, "offline must not schedule");
 Assert(plan.Next(true)?.Endpoint == "lab-a.invalid", "first endpoint");
