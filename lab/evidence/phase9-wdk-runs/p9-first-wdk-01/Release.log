@@ -1,0 +1,319 @@
+La génération a démarré 31/10/2026 23:39:08.
+
+     1>Projet "C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj" sur le nœud 1 (cibles par défaut).
+     1>DriverBuildNotifications:
+         Building 'KermariaVpnLab' with toolset 'WindowsKernelModeDriver10.0' and the 'Desktop' target platform.
+         Using KMDF 1.15.
+       PrepareForBuild:
+         Création du répertoire "x64\Release\".
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+         Création du répertoire "x64\Release\KermariaVpnLab.tlog\".
+       InitializeBuildStatus:
+         Création de "x64\Release\KermariaVpnLab.tlog\unsuccessfulbuild", car "AlwaysCreate" a été spécifié.
+         Mise à jour de l'horodatage "x64\Release\KermariaVpnLab.tlog\unsuccessfulbuild".
+       ClCompile:
+         D:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX86\x64\CL.exe /c /Ix64\Release\ /Zi /nologo /W4 /WX /diagnostics:column /Ox /Os /Oy- /D NDIS_SUPPORT_NDIS6=1 /D _WIN64 /D _AMD64_ /D AMD64 /D _WIN32_WINNT=0x0A00 /D WINVER=0x0A00 /D WINNT=1 /D NTDDI_VERSION=0xA000010 /GF /Gm- /Zp8 /GS /guard:cf /Gy /fp:precise /Qspectre /Zc:wchar_t- /Zc:forScope /Zc:inline /GR- /Fo"x64\Release\\" /Fd"x64\Release\vc143.pdb" /external:W4 /Gz /wd4603 /wd4627 /wd4986 /wd4987 /FI"D:\Program Files\Windows Kits\10\Include\10.0.26100.0\shared\warning.h" /FC /errorReport:queue /kernel -cbstring -d2epilogunwind  /d1nodatetime /d1import_no_registry /d2AllowCompatibleILVersions /d2Zi+ ndis_skeleton.c ndis_queue_lab.c ndis_oid_lab.c ndis_resources_lab.c ndis_send_lab.c ndis_attributes_lab.c ndis_receive_lab.c ndis_lifecycle_lab.c ndis_datapath_lab.c
+         ndis_skeleton.c
+         ndis_queue_lab.c
+         ndis_oid_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_skeleton.c')
+
+     1>C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(121,26): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+     1>C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(122,26): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+     1>C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(128,28): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+     1>C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(129,28): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_queue_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         ndis_resources_lab.c
+         (compiling source file 'ndis_oid_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_resources_lab.c')
+
+         ndis_send_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_send_lab.c')
+
+         ndis_attributes_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_attributes_lab.c')
+
+         ndis_receive_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_receive_lab.c')
+
+         ndis_lifecycle_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_lifecycle_lab.c')
+
+         ndis_datapath_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'ndis_datapath_lab.c')
+
+         Generating Code...
+     1>Génération du projet "C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj" terminée (cibles par défaut) -- ÉCHEC.
+Messages différés
+
+         Résumé détaillé de la build
+         ======================
+
+
+         ============================== Hiérarchie de build (les ID représentent les configurations) =====================================================
+         Id                  : Temps exclusif   Durée totale   Chemin (Cibles)
+         -----------------------------------------------------------------------------------------------------------------------------------
+         0                   : 1.592s           1.592s       C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj ()
+
+         ============================== Utilisation du nœud (les ID représentent les configurations) ====================================================
+         Horodateur :            1        Durée cumulée
+         -----------------------------------------------------------------------------------------------------------------------------------
+         639290831487547147:   0        1,493s     1,493s .............................
+         639290831502474500:   |        2,071s     3,564s .........................................
+         639290831523184916:   |        0,111s     3,675s ..
+         -----------------------------------------------------------------------------------------------------------------------------------
+         Utilisation :          100,0    Utilisation moyenne : 100,0
+
+ÉCHEC de la build.
+
+       "C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj" (cible par défaut) (1) ->
+       (ClCompile cible) ->
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(121,26): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(122,26): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(128,28): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\ndis_skeleton.c(129,28): warning C4057: 'function': 'ULONG *' differs in indirection to slightly different base types from 'UINT *' [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7644,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7649,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7657,6): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(8976,10): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(9013,31): warning C4201: nonstandard extension used: nameless struct/union [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+
+
+       "C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj" (cible par défaut) (1) ->
+       (ClCompile cible) ->
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ndis.h(7637,6): error C2220: the following warning is treated as an error [C:\LAB_ONLY\wdk-p9-first-wdk-01\source\windows\driver\KermariaVpnLab.vcxproj]
+
+    58 Avertissement(s)
+    9 Erreur(s)
+
+Temps écoulé 00:00:03.86

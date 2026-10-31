@@ -1,0 +1,8 @@
+LAB_ONLY — revision WDK apres diagnostics C4057
+Commit: 75797cf7392ea2e4a9cc6e62e74cac31c47e9c67
+Archive: sources-driver-75797cf.zip
+Archive SHA-256: 6AD0EA27587787AFE74C10A31AE437E860D723013B1A544D9E40AC1E91ED5D44
+Archive files: 51 fichiers suivis sous windows/driver
+Destination invite prevue: C:\LAB_ONLY\LAB_ONLY-source-75797cf-f7ea40d6759d4ac8997695b39883dbc6
+Contenu: correction des types des compteurs OID selon champs WDK NDIS, INF deja valide a la revision precedente.
+Aucun ISO, secret, binaire signe ou pilote installable.

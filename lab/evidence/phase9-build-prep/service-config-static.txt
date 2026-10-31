@@ -1,0 +1,1 @@
+OK : configuration statique failure/failureflag et contrÃ´le du code de retour ; aucun SCM exÃ©cutÃ©.

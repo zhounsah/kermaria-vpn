@@ -1,0 +1,16 @@
+LAB_ONLY — lecture seule dans KVP-WDK-BUILD-LAB apres build 3875a5c
+Windows 11 Professionnel 10.0.26200.0
+cl.exe FileVersion: 19.44.35209.0
+MSBuild.exe FileVersion: 17.14.10.27608
+InfVerif.exe FileVersion: 10.0.26100.6584 (WinBuild.160101.0800)
+SDK/WDK paths: D:\Program Files\Windows Kits\10\Include\10.0.26100.0 et Lib\10.0.26100.0
+
+Debug KermariaVpnLabScaffold.sys: present, 8704 octets, SHA-256 BD494D2D3A5F106D06B03A3D6B9A39EA20408414E577DB89DFBD6420FD5FC467, Get-AuthenticodeSignature NotSigned
+Debug KermariaVpnLabScaffold.pdb: present, 462848 octets, SHA-256 169FA6632E0D24C4A87E280F40C2924862F5F1FCE67697F96E87BF2A057A50BA
+Release KermariaVpnLabScaffold.sys: present, 8704 octets, SHA-256 2EA821C5B15BE11E6A7940A7BD51DBD828EA603264B00172ABE11655F88DD03E, Get-AuthenticodeSignature NotSigned
+Release KermariaVpnLabScaffold.pdb: present, 462848 octets, SHA-256 32FD7F76234786601B850E6DAD578994F4099F3D541E7897D9CF9456E77AF921
+KermariaVpnLab-candidate.inf: present, 1332 octets, SHA-256 FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5 ; InfVerif /w /v code 0, INF is VALID
+CAT dans C:\LAB_ONLY\wdk-p9-wdk-signoff-04 : 0
+Pilote installe ou charge : non
+
+Une tentative Copy-Item -FromSession des SYS/PDB vers D:\VMs\KVP-WDK-BUILD-LAB\LAB_ONLY-wdk-p9-wdk-signoff-04 sur SRV-01 a retourne acces refuse pour Release-KermariaVpnLabScaffold.sys. Les copies partielles de SYS dans ce staging ne sont pas lisibles sur l'hote. Aucun autre mode d'export des binaires n'a ete essaye apres ce refus. Les originaux dans l'invite sont verifies ci-dessus.

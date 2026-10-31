@@ -1,0 +1,9 @@
+Running in Verbose
+Running Windows Driver INF check
+
+
+Validating KermariaVpnLab-candidate.inf
+ERROR(1199) in C:\LAB_ONLY\wdk-p9-first-wdk-01\KermariaVpnLab-candidate.inf, line 0: The syntax 'DIRID 13 (CopyFiles)' was introduced in OS version 10.0.16299, but DDInstall sections utilizing the syntax will install on earlier OS versions. Those DDInstall sections should be restricted to only install on 10.0.16299 or higher using a TargetOSVersion decoration.
+INF is NOT VALID
+
+Checked 1 INF(s) in 0 m 0 s 15 ms

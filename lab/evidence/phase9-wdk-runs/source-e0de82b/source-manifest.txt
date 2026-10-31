@@ -1,0 +1,8 @@
+LAB_ONLY — revision WDK apres diagnostics initiaux
+Commit: e0de82bd94fb5331a7345890dc8602873e30a1ca
+Archive: sources-driver-e0de82b.zip
+Archive SHA-256: C022CD9C2FD6F1563C393A9E77CA36A9EFB56EC01E4264E83C7C2F9BD1AF4752
+Archive entries: 57, dont 51 fichiers suivis sous windows/driver
+Destination invite prevue: C:\LAB_ONLY\LAB_ONLY-source-e0de82b-b2caffd22bf240febc4ecb343706d4d8
+Contenu: correction C4201 limitee a l'inclusion NDIS, decoration INF TargetOSVersion 25319.
+Aucun ISO, secret, binaire signe ou pilote installable.

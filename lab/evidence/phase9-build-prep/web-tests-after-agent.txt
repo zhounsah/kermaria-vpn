@@ -1,0 +1,21 @@
+
+> kermaria-vpn-admin-lab@0.1.0 test
+> node --test tests/api.test.mjs
+
+✔ lit uniquement un état moteur indisponible et des hubs simulés (23.6116ms)
+✔ signale un jeton refusé (0.7306ms)
+✔ transmet motif et idempotence sans organisation choisie par le client (1.652ms)
+✔ affiche seulement les observations du moteur de la même organisation (1.8591ms)
+✔ transmet une clé de reprise stable pour le hub moteur (0.6222ms)
+✔ suppression : clé stable et confirmation du moteur obligatoires (0.6159ms)
+✔ déconnexion : cible et clé restent liées à la génération (0.8879ms)
+✔ les droits affichés viennent du serveur et restent fermés sans configuration (0.6427ms)
+✔ refuse les sessions et ports moteur incohérents avant affichage (2.1359ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 196.1693

@@ -19,6 +19,20 @@ Avant le premier paquet, vérifier et archiver : inventaire de chaque VM avec UU
 5. **Chemin de données** — lier TX/RX NBL à une instance autorisée du service, puis à QUIC Streams, à l'admission mTLS et à la politique Ed25519 v2 du serveur. Contrôler organisation, hub, port, MAC, VLAN, ACL, expiration, révocation et révision monotone côté serveur. Les compteurs de chaque frontière doivent distinguer accepté, rejeté, file pleine et déconnexion sans journaliser les trames ni secrets.
 6. **Preuve OS** — capturer ARP Windows et QUIC sur les interfaces appropriées ; obtenir `ping -n 3` A→B et B→A avec 3/3 réponses, puis TCP et UDP bidirectionnels. Mesurer RTT, débit et pertes en laboratoire. Refuser une identité d'autre organisation et répéter après déconnexion/reconnexion et arrêt brutal du service. Une trame injectée par un test logiciel n'est pas un ping de la pile Windows.
 
+## Dossier d'artefacts à constituer
+
+La [commande EWDK préparée](roadmap/PHASE09-COMMANDES-EWDK-26100.md) doit produire un `summary.json` et des journaux de chaque étape. Les noms ci-dessous sont des **sorties attendues**, pas des fichiers déjà obtenus dans la VM.
+
+| Élément | Preuve à contrôler avant tout paquet de test |
+|---|---|
+| Source | Commit, empreinte de l'archive vérifiée **dans l'invité**, chemin du projet et nombre de fichiers. L'archive existante ne contient pas `.git`. |
+| Chaîne WDK | `setup-build-env.log`, `setup-vs.log`, chemin de `cl.exe`, `cl /Bv`, version MSBuild, `WindowsSdkDir` et codes de sortie. |
+| Build Debug et Release x64 | `Debug.log`, `Release.log`, binlogs, codes de sortie, éventuels SYS/PDB avec chemins, tailles et SHA-256. Une erreur dans un mode n'est pas masquée par le succès de l'autre. |
+| INF candidat | Copie `.inf` de l'INX, `InfVerif /w /v`, code de sortie et diagnostics. Corriger l'INF selon ces diagnostics, puis répéter ; ne pas confondre simple copie et validation. |
+| CAT et signature | **Non générés par le script phase 9.** Construire un dossier INF+SYS cohérent, choisir la cible exacte d'Inf2Cat, obtenir le CAT, puis vérifier sa signature et son acceptation sur les VM de test avec Secure Boot et HVCI actifs. |
+
+Le [quatrième essai WDK](../lab/evidence/phase9-wdk-runs/README.md) a produit deux SYS et deux PDB de pilote, et `InfVerif /w /v` valide le candidat INF. Ces fichiers sont dans la VM de construction, **non signés** ; aucun CAT ni paquet installable n'existe. Le candidat INX nomme `KermariaVpnLabScaffold.sys`, comme les SYS obtenus ; vérifier à nouveau cette cohérence après tout changement de source avant Inf2Cat. Le script [d'inspection en lecture seule](../lab/evidence/phase10-prep/inspecter-paquet-lab.ps1) peut inventorier des fichiers explicites, mais son résultat Authenticode ne prouve ni la politique de chargement noyau ni l'acceptation Windows. Aucun installateur, `pnputil`, `devcon` ou chargement de pilote n'est autorisé par cette préparation.
+
 ## Retour arrière à préparer avant autorisation
 
 Créer un checkpoint cohérent de **chaque VM de test nommée**, puis relever UUID, disque, interfaces et état réseau de départ. Après l'essai, arrêter le service Kermaria dans les seules VM de test ; retirer uniquement les instances dont les PnP InstanceId et InterfaceGuid ont été enregistrés ; retirer le seul paquet dont le PublishedName et l'empreinte du catalogue correspondent au journal de pose. Comparer l'inventaire des autres adaptateurs avant/après. En cas d'échec du retrait ou de démarrage, restaurer les checkpoints des VM de test concernées et vérifier leur connectivité de contrôle isolée. La commande exacte de retrait dépendra du paquet réellement généré et des identifiants observés ; elle ne doit pas être devinée par nom partiel.

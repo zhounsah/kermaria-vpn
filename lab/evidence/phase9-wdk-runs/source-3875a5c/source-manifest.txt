@@ -1,0 +1,8 @@
+LAB_ONLY — revision WDK apres diagnostic TestSign
+Commit: 3875a5c35e01540b0e2efb52352a80e72c1d266e
+Archive: sources-driver-3875a5c.zip
+Archive SHA-256: 2A1766380D7B6E84FC1AB41E32889322A55B655C02DAEBF48646732387AB71B3
+Archive files: 51 fichiers suivis sous windows/driver
+Destination invite prevue: C:\LAB_ONLY\LAB_ONLY-source-3875a5c-7137d99325794fd9a8939eebf0436a14
+Contenu: SignMode Off dans le projet, /W4 et /WX conserves, INF valide lors des essais precedents.
+Aucun ISO, secret, binaire signe ou pilote installable.

@@ -1,6 +1,29 @@
 # État d'implémentation — reprise des phases 9/10, 31 octobre 2026
 
-## Reprise Windows 11 — état vérifié
+## Phase 9 — première compilation WDK réelle
+
+Dans la VM isolée `KVP-WDK-BUILD-LAB` (Windows 11 Professionnel build `26200`, UUID Hyper-V `e44d8b9f-0649-47e4-be63-065f9a761631`, vSwitch `Private`, Secure Boot et vTPM conservés), PowerShell Direct a été authentifié avec le compte local de laboratoire au moyen d'un `PSCredential` DPAPI existant. Aucun mot de passe n'a été affiché ni archivé. L'archive des sources a été vérifiée par SHA-256 **dans l'invité** avant extraction. Le [dossier de preuves WDK](../lab/evidence/phase9-wdk-runs/README.md) donne les quatre tentatives, leurs codes de sortie et les diagnostics complets.
+
+| Chaîne ou contrôle | Résultat réellement obtenu |
+|---|---|
+| EWDK / SDK / WDK | `SetupBuildEnv.cmd amd64` et `SetupVSEnv.cmd` réussis ; EWDK `ge_release_svc_prod1.26100.6584`, dossiers SDK/WDK `10.0.26100.0`. |
+| MSVC et MSBuild | `cl /Bv` : compilateur x64 `19.44.35209` (fichier `19.44.35209.0`, outils `14.44.35207`) ; MSBuild `17.14.10.27608`. InfVerif : fichier `10.0.26100.6584`. |
+| Debug x64, source `3875a5c` | **Build réussi**, code 0, 0 avertissement, 0 erreur ; SYS 8 704 octets et PDB du pilote 462 848 octets dans la VM. |
+| Release x64, même source | **Build réussi**, code 0, 0 avertissement, 0 erreur ; SYS 8 704 octets et PDB du pilote 462 848 octets dans la VM. |
+| INF | `InfVerif /w /v` : **`INF is VALID`**, code 0, sur `KermariaVpnLab-candidate.inf` (copie de l'INX, 1 332 octets). |
+| CAT / signature / installation | **Aucun CAT.** Les deux SYS sont `NotSigned` selon `Get-AuthenticodeSignature` dans l'invité. `SignMode=Off` a évité toute signature automatique ; aucun pilote installé ou chargé. |
+
+Les erreurs WDK ont été corrigées par itérations : `C4201` provenant de `ndis.h` sous `/WX` est limité à l'inclusion de cet en-tête ; `ERROR(1199)` d'InfVerif a conduit à une décoration TargetOSVersion ; quatre `C4057` sur les compteurs OID ont été résolus avec les types `UINT *` attendus par NDIS ; enfin la cible automatique `TestSign` a été désactivée dans le projet et dans la commande MSBuild. `/W4 /WX` est conservé. Les trois premiers essais et leurs échecs restent archivés. Le dernier [résumé machine](../lab/evidence/phase9-wdk-runs/p9-wdk-signoff-04/summary.json) donne les chemins, tailles et SHA-256 exacts des SYS, PDB et de `vc143.pdb` ; le hash de l'INF est relevé dans la [preuve](../lab/evidence/phase9-wdk-runs/README.md).
+
+Les SYS/PDB originaux sont conservés **dans la VM**. L'export des fichiers `.sys` vers le dossier de transit de SRV-01 a renvoyé « accès refusé » ; les copies partielles sur l'hôte ne sont pas lisibles. Aucune autre méthode d'export n'a été tentée après ce refus. Les journaux, codes de sortie et binlogs ont été récupérés ; seuls les éléments relus sans secret seront ajoutés à Git. La compilation et l'INF valide **ne prouvent pas** une carte opérationnelle : `KvpInitialize` échoue encore volontairement, le contrat pilote↔service et le chemin TX/RX Windows ne sont pas raccordés, aucun essai SCM/NDIS réel n'a été effectué. Aucune compatibilité Windows Server 2025 ou HVCI n'est revendiquée.
+
+**Phase 10 : préparation seulement.** Le [dossier de recette](../lab/evidence/phase10-prep/MATRICE-RECETTE.md) et le [plan d'artefacts](PHASE10-TOPOLOGIE-RECETTE-WINDOWS.md) détaillent deux segments Private distincts sans chemin A↔B, inventaires invités, capacité/licences, signature et retour arrière. Deux VM de test, leur serveur isolé, la méthode de signature acceptée et les CAT restent à établir. L'installation d'un pilote nécessite l'autorisation distincte de l'utilisateur après présentation des cibles et du retour arrière ; Secure Boot, HVCI et vTPM ne sont pas contournés.
+
+Les tests C avec stubs, .NET agent/API et Web ont été relancés après les changements de leurs périmètres. La précédente preuve de 77 tests Rust et des échanges L2/L3 Linux demeure applicable aux sources Rust inchangées ; elle ne démontre aucun échange Windows. Aucun script de build ou test n'a installé de pilote sur RDC-07, SRV-01 ou la VM.
+
+## Historique : état avant accès PowerShell Direct
+
+**Préparation après `67bc10c` :** [commandes reproductibles EWDK 26100](roadmap/PHASE09-COMMANDES-EWDK-26100.md) et deux scripts PowerShell `LAB_ONLY` ajoutés pour vérifier l'archive déjà copiée, initialiser l'environnement x64, obtenir les diagnostics Debug/Release et exécuter InfVerif dès qu'une session PowerShell Direct authentifiée sera disponible. Leur syntaxe et le refus de RDC-07 ont été contrôlés localement ; **aucun de ces scripts n'a été exécuté dans la VM**. La lecture seule du média EWDK monté sur SRV-01 a confirmé que `LaunchBuildEnv.cmd` ouvre un nouveau `cmd /k` et que son `SetupBuildEnv.cmd amd64` interne peut établir l'environnement du batch non interactif. Les chemins de MSBuild et d'InfVerif ont été constatés sur ce média, pas leurs versions exécutées. Le [dossier d'artefacts phase 10](PHASE10-TOPOLOGIE-RECETTE-WINDOWS.md#dossier-dartefacts-à-constituer) reste entièrement à remplir avec des sorties WDK réelles.
 
 La VM `KVP-WDK-BUILD-LAB` est **démarrée** sur SRV-01. Les relevés Hyper-V confirment vSwitch `Private`, Secure Boot et vTPM actifs et les deux ISO déjà attachées. Une première [capture en lecture seule](../lab/evidence/phase9-wdk-build/README.md) a montré l'OOBE à la sélection du pays ; une seconde à 23:10:53 montre le **bureau Windows et le profil Administrateur**. L'OOBE n'est donc plus à l'écran, mais aucun accès invité authentifié pour l'agent n'est établi. VMConnect avertit qu'une autre personne est connectée et serait déconnectée ; aucune prise de contrôle n'a été confirmée. La création automatisée d'un compte local avait été refusée par un contrôle de sécurité et n'a pas été contournée. Licence et activation Windows 11 restent non vérifiées.
 
