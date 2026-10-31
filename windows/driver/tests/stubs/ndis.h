@@ -9,6 +9,7 @@ typedef void VOID;
 typedef void *PVOID;
 typedef unsigned char UCHAR;
 typedef uint32_t ULONG;
+typedef uint64_t ULONG64;
 typedef unsigned int UINT;
 typedef int NDIS_STATUS;
 typedef uint32_t NDIS_OID;
@@ -37,6 +38,42 @@ typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *ne
 #define OID_GEN_VENDOR_DESCRIPTION 9
 #define OID_GEN_VENDOR_DRIVER_VERSION 10
 #define OID_GEN_VENDOR_ID 11
+#define OID_GEN_MAXIMUM_FRAME_SIZE 12
+#define OID_GEN_SUPPORTED_LIST 13
+#define OID_GEN_RCV_OK 14
+#define OID_GEN_XMIT_OK 15
+#define OID_GEN_STATISTICS 16
+#define OID_GEN_INTERRUPT_MODERATION 17
+#define OID_GEN_RCV_ERROR 18
+#define OID_GEN_XMIT_ERROR 19
+#define OID_GEN_RCV_DISCARDS 20
+#define OID_GEN_XMIT_DISCARDS 21
+#define OID_GEN_RCV_NO_BUFFER 22
+#define OID_802_3_CURRENT_ADDRESS 23
+#define OID_802_3_PERMANENT_ADDRESS 24
+#define OID_802_3_MAXIMUM_LIST_SIZE 25
+#define NDIS_OBJECT_TYPE_DEFAULT 0
+#define NDIS_STATISTICS_INFO_REVISION_1 1
+#define NDIS_INTERRUPT_MODERATION_PARAMETERS_REVISION_1 1
+#define NdisInterruptModerationNotSupported 1
+#define NDIS_STATISTICS_FLAGS_VALID_DIRECTED_FRAMES_RCV 0x00000001u
+#define NDIS_STATISTICS_FLAGS_VALID_MULTICAST_FRAMES_RCV 0x00000002u
+#define NDIS_STATISTICS_FLAGS_VALID_BROADCAST_FRAMES_RCV 0x00000004u
+#define NDIS_STATISTICS_FLAGS_VALID_BYTES_RCV 0x00000008u
+#define NDIS_STATISTICS_FLAGS_VALID_RCV_DISCARDS 0x00000010u
+#define NDIS_STATISTICS_FLAGS_VALID_RCV_ERROR 0x00000020u
+#define NDIS_STATISTICS_FLAGS_VALID_DIRECTED_FRAMES_XMIT 0x00000040u
+#define NDIS_STATISTICS_FLAGS_VALID_MULTICAST_FRAMES_XMIT 0x00000080u
+#define NDIS_STATISTICS_FLAGS_VALID_BROADCAST_FRAMES_XMIT 0x00000100u
+#define NDIS_STATISTICS_FLAGS_VALID_BYTES_XMIT 0x00000200u
+#define NDIS_STATISTICS_FLAGS_VALID_XMIT_ERROR 0x00000400u
+#define NDIS_STATISTICS_FLAGS_VALID_XMIT_DISCARDS 0x00008000u
+#define NDIS_STATISTICS_FLAGS_VALID_DIRECTED_BYTES_RCV 0x00010000u
+#define NDIS_STATISTICS_FLAGS_VALID_MULTICAST_BYTES_RCV 0x00020000u
+#define NDIS_STATISTICS_FLAGS_VALID_BROADCAST_BYTES_RCV 0x00040000u
+#define NDIS_STATISTICS_FLAGS_VALID_DIRECTED_BYTES_XMIT 0x00080000u
+#define NDIS_STATISTICS_FLAGS_VALID_MULTICAST_BYTES_XMIT 0x00100000u
+#define NDIS_STATISTICS_FLAGS_VALID_BROADCAST_BYTES_XMIT 0x00200000u
 #define NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES 1
 #define NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES 2
 #define NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES_REVISION_1 1
@@ -51,6 +88,23 @@ typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *ne
 #define NET_IF_CONNECTION_DEDICATED 1
 #define IF_TYPE_ETHERNET_CSMACD 6
 typedef struct { UCHAR Type, Revision; unsigned short Size; } KVP_STUB_HEADER;
+typedef struct _NDIS_STATISTICS_INFO {
+    KVP_STUB_HEADER Header;
+    ULONG SupportedStatistics;
+    ULONG64 ifInDiscards, ifInErrors, ifHCInOctets;
+    ULONG64 ifHCInUcastPkts, ifHCInMulticastPkts, ifHCInBroadcastPkts;
+    ULONG64 ifHCOutOctets, ifHCOutUcastPkts, ifHCOutMulticastPkts;
+    ULONG64 ifHCOutBroadcastPkts, ifOutErrors, ifOutDiscards;
+    ULONG64 ifHCInUcastOctets, ifHCInMulticastOctets, ifHCInBroadcastOctets;
+    ULONG64 ifHCOutUcastOctets, ifHCOutMulticastOctets, ifHCOutBroadcastOctets;
+} NDIS_STATISTICS_INFO;
+#define NDIS_SIZEOF_STATISTICS_INFO_REVISION_1 sizeof(NDIS_STATISTICS_INFO)
+typedef struct _NDIS_INTERRUPT_MODERATION_PARAMETERS {
+    KVP_STUB_HEADER Header;
+    ULONG Flags;
+    int InterruptModeration;
+} NDIS_INTERRUPT_MODERATION_PARAMETERS;
+#define NDIS_SIZEOF_INTERRUPT_MODERATION_PARAMETERS_REVISION_1 sizeof(NDIS_INTERRUPT_MODERATION_PARAMETERS)
 typedef struct { KVP_STUB_HEADER Header; NDIS_HANDLE MiniportAdapterContext; int InterfaceType; } NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES;
 typedef struct {
     KVP_STUB_HEADER Header; int MediaType, PhysicalMediumType; ULONG MtuSize;
@@ -108,8 +162,14 @@ static inline void NdisAllocateSpinLock(NDIS_SPIN_LOCK *p) { (void)pthread_mutex
 static inline void NdisFreeSpinLock(NDIS_SPIN_LOCK *p) { (void)pthread_mutex_destroy(p); }
 static inline void NdisAcquireSpinLock(NDIS_SPIN_LOCK *p) { (void)pthread_mutex_lock(p); }
 static inline void NdisReleaseSpinLock(NDIS_SPIN_LOCK *p) { (void)pthread_mutex_unlock(p); }
+#ifdef KVP_STUB_QUEUE_HOOK
+extern void kvp_test_before_get_data(PNET_BUFFER buffer);
+#endif
 static inline void *NdisGetDataBuffer(PNET_BUFFER b, ULONG n, void *storage, ULONG align, ULONG offset) {
     (void)storage; (void)align; (void)offset;
+#ifdef KVP_STUB_QUEUE_HOOK
+    kvp_test_before_get_data(b);
+#endif
     return n <= b->length ? b->data : NULL;
 }
 #endif

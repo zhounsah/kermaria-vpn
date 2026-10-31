@@ -1,6 +1,47 @@
-/* LAB_ONLY: prototype, not wired to a callback or IPC. No admission quota yet. */
+/* LAB_ONLY: prototype, not wired to a callback or IPC. */
 #include "ndis_receive_lab.h"
 #define KVP_RX_TAG 'rPvK'
+
+VOID KvpRxGateInitialize(KVP_RX_GATE *gate)
+{
+    NdisZeroMemory(gate, sizeof(*gate));
+    NdisAllocateSpinLock(&gate->lock);
+}
+
+ULONG KvpRxGateClose(KVP_RX_GATE *gate)
+{
+    ULONG active;
+    NdisAcquireSpinLock(&gate->lock);
+    gate->closed = 1;
+    active = gate->active;
+    NdisReleaseSpinLock(&gate->lock);
+    return active;
+}
+
+VOID KvpRxGateDestroy(KVP_RX_GATE *gate)
+{
+    /* The caller has already stopped and drained every potential entrant. */
+    NdisFreeSpinLock(&gate->lock);
+    NdisZeroMemory(gate, sizeof(*gate));
+}
+
+NDIS_STATUS KvpRxIndicateBounded(KVP_RX_GATE *gate, NDIS_HANDLE adapter,
+    NDIS_HANDLE nbl_pool, const UCHAR *frame, ULONG length)
+{
+    NDIS_STATUS status;
+    if (gate == NULL || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&gate->lock);
+    if (gate->closed) status = NDIS_STATUS_PAUSED;
+    else if (gate->active >= KVP_RX_MAX_CONCURRENT) status = NDIS_STATUS_RESOURCES;
+    else { ++gate->active; status = NDIS_STATUS_SUCCESS; }
+    NdisReleaseSpinLock(&gate->lock);
+    if (status != NDIS_STATUS_SUCCESS) return status;
+    status = KvpRxIndicateCopy(adapter, nbl_pool, frame, length);
+    NdisAcquireSpinLock(&gate->lock);
+    --gate->active;
+    NdisReleaseSpinLock(&gate->lock);
+    return status;
+}
 
 NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE nbl_pool,
                               const UCHAR *frame, ULONG length)
@@ -24,7 +65,7 @@ NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE nbl_pool,
     if (nbl == NULL) {
         IoFreeMdl(mdl); NdisZeroMemory(copy, length); ExFreePoolWithTag(copy, KVP_RX_TAG); return NDIS_STATUS_RESOURCES;
     }
-    if (KeGetCurrentIrql() == DISPATCH_LEVEL) flags |= NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL;
+    /* Unknown caller IRQL: leave the optional dispatch hint clear. */
     NdisMIndicateReceiveNetBufferLists(adapter, nbl, NDIS_DEFAULT_PORT_NUMBER, 1, flags);
     NdisFreeNetBufferList(nbl);
     IoFreeMdl(mdl);

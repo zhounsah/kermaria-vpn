@@ -5,8 +5,10 @@
 #include "kvp_ndis.h"
 
 #define KVP_NDIS_FRAME_MIN 60u
+#define KVP_NDIS_ETHERNET_HEADER_SIZE 14u
 #define KVP_NDIS_FRAME_MAX 1518u
 #define KVP_NDIS_QUEUE_CAPACITY 8u
+#define KVP_NDIS_MAX_STAGING 8u
 
 typedef struct _KVP_NDIS_SLOT {
     ULONG length;
@@ -17,6 +19,7 @@ typedef struct _KVP_NDIS_QUEUE {
     NDIS_SPIN_LOCK lock;
     ULONG head;
     ULONG count;
+    ULONG staging;
     int closed;
     KVP_NDIS_SLOT slots[KVP_NDIS_QUEUE_CAPACITY];
 } KVP_NDIS_QUEUE;
@@ -29,6 +32,16 @@ VOID KvpNdisQueueClose(KVP_NDIS_QUEUE *queue);
 VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue);
 /* NET_BUFFER and queue must remain valid for the duration of the call. */
 NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer);
+/* Atomically copy all NET_BUFFERs from one NBL (at most queue capacity).
+ * Frames of 14..59 bytes are padded with zeros to 60; <14 and >1518 fail.
+ * NEXT_NBL is not traversed. No NBL or NET_BUFFER survives the call.
+ * Call at <= DISPATCH_LEVEL with live nonpaged objects; the caller owns the
+ * NBL exclusively and keeps the adapter/queue alive. Lifecycle, VLAN and
+ * checksum/offload metadata eligibility remain the caller's responsibility.
+ * Temporary nonpaged staging is capped per queue; close can race staging and
+ * prevents subsequent commit. Commit still copies under the spinlock and its
+ * duration is not qualified. Pause requires externally drained producers. */
+NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list);
 /* Destination is trusted nonpaged kernel storage, never a user-mode pointer. */
 NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
                             ULONG capacity, ULONG *length);

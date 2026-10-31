@@ -1,22 +1,39 @@
 #include "ndis_oid_lab.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 int main(void) {
     KVP_OID_STATE a, b;
     UINT read, needed;
     ULONG filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
     ULONG result = 0;
+    ULONG64 counter = 0;
+    NDIS_STATISTICS_INFO statistics;
+    NDIS_INTERRUPT_MODERATION_PARAMETERS moderation;
+    NDIS_OID *supported;
+    ULONG supported_bytes;
     ULONG bad = 0x80000000u, lookahead = 1501;
     UCHAR multicast[6] = {1, 0, 0, 0, 0, 1};
     UCHAR mac[6] = {2, 0, 0, 0, 0, 1}, broadcast[6] = {255,255,255,255,255,255};
+    UCHAR mac_b[6] = {2, 0, 0, 0, 0, 2}, queried_mac[6] = {0};
     KvpOidStateInitialize(&a); KvpOidStateInitialize(&b);
-    assert(KvpOidQuery(OID_GEN_MAXIMUM_TOTAL_SIZE, &result, 1, &read, &needed) == NDIS_STATUS_BUFFER_TOO_SHORT);
+    assert(KvpOidQuery(&a, OID_GEN_MAXIMUM_TOTAL_SIZE, &result, sizeof(result), &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    assert(KvpOidConfigureIdentity(&a, mac, 1500) == NDIS_STATUS_SUCCESS);
+    assert(KvpOidConfigureIdentity(&b, mac_b, 1500) == NDIS_STATUS_SUCCESS);
+    assert(KvpOidConfigureIdentity(&a, mac_b, 1500) == NDIS_STATUS_INVALID_DATA);
+    supported = KvpOidSupportedList(&supported_bytes);
+    assert(supported != NULL && supported_bytes >= 20 * sizeof(NDIS_OID));
+    assert(KvpOidQuery(&a, OID_GEN_MAXIMUM_TOTAL_SIZE, &result, 1, &read, &needed) == NDIS_STATUS_BUFFER_TOO_SHORT);
     assert(read == 0 && needed == sizeof(result));
-    assert(KvpOidQuery(OID_GEN_MAXIMUM_TOTAL_SIZE, &result, sizeof(result), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(KvpOidQuery(&a, OID_GEN_MAXIMUM_TOTAL_SIZE, &result, sizeof(result), &read, &needed) == NDIS_STATUS_SUCCESS);
     assert(result == 1514 && read == sizeof(result));
-    assert(KvpOidQuery(OID_GEN_MAXIMUM_TOTAL_SIZE, NULL, sizeof(result), &read, &needed) == NDIS_STATUS_INVALID_DATA);
-    assert(KvpOidQuery(0xffffffffu, &result, sizeof(result), &read, &needed) == NDIS_STATUS_NOT_SUPPORTED);
+    assert(KvpOidQuery(&a, OID_GEN_MAXIMUM_TOTAL_SIZE, NULL, sizeof(result), &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    assert(KvpOidQuery(&a, 0xffffffffu, &result, sizeof(result), &read, &needed) == NDIS_STATUS_NOT_SUPPORTED);
+    assert(KvpOidQuery(&a, OID_802_3_CURRENT_ADDRESS, queried_mac, sizeof(queried_mac), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(memcmp(queried_mac, mac, sizeof(mac)) == 0 && read == sizeof(mac));
+    assert(KvpOidQuery(&b, OID_802_3_CURRENT_ADDRESS, queried_mac, sizeof(queried_mac), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(memcmp(queried_mac, mac_b, sizeof(mac_b)) == 0);
     assert(a.packet_filter == 0 && b.packet_filter == 0);
     assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, 3, &read, &needed) == NDIS_STATUS_INVALID_LENGTH);
     assert(read == 0 && needed == sizeof(ULONG));
@@ -42,6 +59,22 @@ int main(void) {
     assert(a.multicast_count == 1 && a.multicast[0][0] == 1);
     assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, NULL, 0, &read, &needed) == NDIS_STATUS_SUCCESS);
     assert(a.multicast_count == 0 && a.multicast[0][0] == 0);
+    assert(KvpOidQuery(&a, OID_802_3_MULTICAST_LIST, NULL, 0, &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(read == 0 && needed == 0);
+    assert(KvpOidQuery(&a, OID_GEN_INTERRUPT_MODERATION, &moderation, sizeof(moderation), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(moderation.InterruptModeration == NdisInterruptModerationNotSupported);
+    assert(KvpOidSet(&a, OID_GEN_INTERRUPT_MODERATION, &moderation, sizeof(moderation), &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    KvpOidRecordTxSuccess(&a, mac, 60);
+    KvpOidRecordRxSuccess(&a, broadcast, 60);
+    KvpOidRecordTxDiscard(&a);
+    assert(KvpOidQuery(&a, OID_GEN_XMIT_OK, &counter, sizeof(counter), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(counter == 1 && read == sizeof(counter));
+    assert(KvpOidQuery(&a, OID_GEN_RCV_OK, &result, sizeof(result), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(result == 1 && read == sizeof(result) && needed == sizeof(counter));
+    assert(KvpOidQuery(&a, OID_GEN_STATISTICS, &statistics, sizeof(statistics), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(statistics.ifHCOutOctets == 60 && statistics.ifHCInOctets == 60);
+    assert(statistics.ifHCOutUcastPkts == 1 && statistics.ifHCInBroadcastPkts == 1 && statistics.ifOutDiscards == 1);
+    assert(b.statistics.ifHCOutOctets == 0 && b.tx_ok == 0);
     KvpOidStateDestroy(&a); KvpOidStateDestroy(&b);
     puts("LAB_ONLY: OID simulés validés");
     return 0;

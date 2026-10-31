@@ -1,12 +1,11 @@
 /*
- * LAB_ONLY: NDIS lifecycle scaffold. No adapter can start: initialization
- * deliberately fails until the NDIS attributes, IPC and queues are complete.
- * A WDK build was attempted; the driver remains non-initializable,
- * uninstalled, unsigned and unvalidated. No production use.
+ * LAB_ONLY: experimental NDIS lifecycle, no IPC or active data path.
+ * Uninstalled, unsigned and not runtime validated. No production use.
  */
 #include "kvp_ndis.h"
 #include "ndis_resources_lab.h"
 #include "ndis_send_lab.h"
+#include "ndis_attributes_lab.h"
 
 #define KVP_ADAPTER_TAG 'aPvK'
 
@@ -25,11 +24,89 @@ MINIPORT_DEVICE_PNP_EVENT_NOTIFY KvpDevicePnpEvent;
 MINIPORT_SHUTDOWN KvpShutdown;
 
 static NDIS_HANDLE g_driver_handle;
+static NDIS_SPIN_LOCK g_adapter_lock;
+static LIST_ENTRY g_adapters;
 
 typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle;
     KVP_ADAPTER_RESOURCES resources;
+    UCHAR current_mac[6];
+    LIST_ENTRY adapter_link;
+    BOOLEAN mac_reserved;
+    NDIS_SPIN_LOCK send_lock;
+    KEVENT sends_drained;
+    ULONG sends_active;
+    BOOLEAN stopping;
+    BOOLEAN removed;
 } KVP_ADAPTER_CONTEXT;
+
+/* NDIS owns the address buffer only until NdisCloseConfiguration. */
+static NDIS_STATUS KvpReadConfiguredMac(NDIS_HANDLE handle, UCHAR mac[6])
+{
+    NDIS_CONFIGURATION_OBJECT configuration;
+    NDIS_HANDLE config_handle = NULL;
+    NDIS_STATUS status;
+    PVOID address = NULL;
+    UINT length = 0;
+    NdisZeroMemory(&configuration, sizeof(configuration));
+    configuration.Header.Type = NDIS_OBJECT_TYPE_CONFIGURATION_OBJECT;
+    configuration.Header.Revision = NDIS_CONFIGURATION_OBJECT_REVISION_1;
+    configuration.Header.Size = NDIS_SIZEOF_CONFIGURATION_OBJECT_REVISION_1;
+    configuration.NdisHandle = handle;
+    status = NdisOpenConfigurationEx(&configuration, &config_handle);
+    if (status != NDIS_STATUS_SUCCESS) return status;
+    NdisReadNetworkAddress(&status, &address, &length, config_handle);
+    if (status == NDIS_STATUS_SUCCESS) {
+        if (!KvpIsValidLabMac((const UCHAR *)address, length))
+            status = NDIS_STATUS_INVALID_DATA;
+        else
+            NdisMoveMemory(mac, address, 6);
+    }
+    NdisCloseConfiguration(config_handle);
+    return status;
+}
+
+static NDIS_STATUS KvpReserveMac(KVP_ADAPTER_CONTEXT *adapter)
+{
+    PLIST_ENTRY entry;
+    NDIS_STATUS status = NDIS_STATUS_SUCCESS;
+    NdisAcquireSpinLock(&g_adapter_lock);
+    for (entry = g_adapters.Flink; entry != &g_adapters; entry = entry->Flink) {
+        KVP_ADAPTER_CONTEXT *other = CONTAINING_RECORD(entry, KVP_ADAPTER_CONTEXT, adapter_link);
+        if (RtlCompareMemory(other->current_mac, adapter->current_mac, 6) == 6) {
+            status = NDIS_STATUS_INVALID_DATA;
+            break;
+        }
+    }
+    if (status == NDIS_STATUS_SUCCESS) {
+        InsertTailList(&g_adapters, &adapter->adapter_link);
+        adapter->mac_reserved = TRUE;
+    }
+    NdisReleaseSpinLock(&g_adapter_lock);
+    return status;
+}
+
+static VOID KvpReleaseMac(KVP_ADAPTER_CONTEXT *adapter)
+{
+    NdisAcquireSpinLock(&g_adapter_lock);
+    if (adapter->mac_reserved) {
+        RemoveEntryList(&adapter->adapter_link);
+        adapter->mac_reserved = FALSE;
+    }
+    NdisReleaseSpinLock(&g_adapter_lock);
+}
+
+/* No RX or IPC is connected. Wait for synchronous send completions only. */
+static VOID KvpDrainSends(KVP_ADAPTER_CONTEXT *adapter)
+{
+    NdisAcquireSpinLock(&adapter->send_lock);
+    adapter->stopping = TRUE;
+    NdisReleaseSpinLock(&adapter->send_lock);
+    KeWaitForSingleObject(&adapter->sends_drained, Executive, KernelMode, FALSE, NULL);
+    /* Pair with the final sender before freeing the lock or context. */
+    NdisAcquireSpinLock(&adapter->send_lock);
+    NdisReleaseSpinLock(&adapter->send_lock);
+}
 
 _Use_decl_annotations_
 NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
@@ -55,8 +132,14 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
     characteristics.CancelOidRequestHandler = KvpCancelOidRequest;
     characteristics.DevicePnPEventNotifyHandler = KvpDevicePnpEvent;
     characteristics.ShutdownHandlerEx = KvpShutdown;
-    return NdisMRegisterMiniportDriver(driver, registry_path, NULL,
-                                      &characteristics, &g_driver_handle);
+    NdisAllocateSpinLock(&g_adapter_lock);
+    InitializeListHead(&g_adapters);
+    {
+        NDIS_STATUS status = NdisMRegisterMiniportDriver(driver, registry_path, NULL,
+                                                         &characteristics, &g_driver_handle);
+        if (status != NDIS_STATUS_SUCCESS) NdisFreeSpinLock(&g_adapter_lock);
+        return status;
+    }
 }
 
 _Use_decl_annotations_
@@ -72,19 +155,34 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     if (adapter == NULL) return NDIS_STATUS_RESOURCES;
     NdisZeroMemory(adapter, sizeof(*adapter));
     adapter->miniport_handle = handle;
-    status = KvpResourcesInitialize(&adapter->resources);
-    if (status == NDIS_STATUS_SUCCESS) KvpResourcesDestroy(&adapter->resources);
+    NdisAllocateSpinLock(&adapter->send_lock);
+    KeInitializeEvent(&adapter->sends_drained, NotificationEvent, TRUE);
+    adapter->stopping = TRUE; /* Successful initialization starts paused. */
+    status = KvpReadConfiguredMac(handle, adapter->current_mac);
+    if (status == NDIS_STATUS_SUCCESS) status = KvpReserveMac(adapter);
+    if (status == NDIS_STATUS_SUCCESS) status = KvpResourcesInitialize(&adapter->resources);
+    if (status == NDIS_STATUS_SUCCESS)
+        status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
+    if (status == NDIS_STATUS_SUCCESS)
+        status = KvpSetAdapterAttributes(handle, adapter, adapter->current_mac);
+    if (status == NDIS_STATUS_SUCCESS) return status;
+    KvpResourcesDestroy(&adapter->resources);
+    KvpReleaseMac(adapter);
+    NdisFreeSpinLock(&adapter->send_lock);
     ExFreePoolWithTag(adapter, KVP_ADAPTER_TAG);
-    if (status != NDIS_STATUS_SUCCESS) return status;
-    /* Mandatory attributes, MAC identity and datapath are still missing. */
-    return NDIS_STATUS_FAILURE;
+    return status;
 }
 
 _Use_decl_annotations_
 VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 {
-    UNREFERENCED_PARAMETER(context);
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
+    KvpDrainSends(adapter);
+    KvpReleaseMac(adapter);
+    KvpResourcesDestroy(&adapter->resources);
+    NdisFreeSpinLock(&adapter->send_lock);
+    ExFreePoolWithTag(adapter, KVP_ADAPTER_TAG);
 }
 
 _Use_decl_annotations_
@@ -92,29 +190,41 @@ VOID KvpUnload(PDRIVER_OBJECT driver)
 {
     UNREFERENCED_PARAMETER(driver);
     NdisMDeregisterMiniportDriver(g_driver_handle);
+    NdisFreeSpinLock(&g_adapter_lock);
 }
 
 _Use_decl_annotations_
 NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parameters)
 {
-    UNREFERENCED_PARAMETER(context);
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(parameters);
+    KvpDrainSends(adapter);
     return NDIS_STATUS_SUCCESS;
 }
 
 _Use_decl_annotations_
 NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS parameters)
 {
-    UNREFERENCED_PARAMETER(context);
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    NDIS_STATUS status = NDIS_STATUS_SUCCESS;
     UNREFERENCED_PARAMETER(parameters);
-    return NDIS_STATUS_FAILURE;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (adapter->removed) status = NDIS_STATUS_FAILURE;
+    else adapter->stopping = FALSE;
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return status;
 }
 
 _Use_decl_annotations_
 NDIS_STATUS KvpOidRequest(NDIS_HANDLE context, PNDIS_OID_REQUEST request)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    BOOLEAN removed;
     if (adapter == NULL || request == NULL) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    removed = adapter->removed;
+    NdisReleaseSpinLock(&adapter->send_lock);
+    if (removed) return NDIS_STATUS_NOT_ACCEPTED;
     if (request->RequestType == NdisRequestSetInformation) {
         return KvpOidSet(&adapter->resources.oid, request->DATA.SET_INFORMATION.Oid,
                          request->DATA.SET_INFORMATION.InformationBuffer,
@@ -123,7 +233,7 @@ NDIS_STATUS KvpOidRequest(NDIS_HANDLE context, PNDIS_OID_REQUEST request)
                          &request->DATA.SET_INFORMATION.BytesNeeded);
     }
     if (request->RequestType == NdisRequestQueryInformation) {
-        return KvpOidQuery(request->DATA.QUERY_INFORMATION.Oid,
+        return KvpOidQuery(&adapter->resources.oid, request->DATA.QUERY_INFORMATION.Oid,
                            request->DATA.QUERY_INFORMATION.InformationBuffer,
                            request->DATA.QUERY_INFORMATION.InformationBufferLength,
                            &request->DATA.QUERY_INFORMATION.BytesWritten,
@@ -136,14 +246,31 @@ _Use_decl_annotations_
 VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port, ULONG flags)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    PNET_BUFFER_LIST entry;
+    PNET_BUFFER buffer;
+    BOOLEAN removed;
     ULONG complete_flags = 0;
     UNREFERENCED_PARAMETER(port);
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+    removed = adapter->removed;
+    NdisReleaseSpinLock(&adapter->send_lock);
     /* No IPC consumer or transport binding exists.  Complete every NBL in
      * the chain without touching the experimental queue or retaining NBLs. */
     KvpNdisRejectSendChain(lists);
+    for (entry = lists; entry != NULL; entry = NET_BUFFER_LIST_NEXT_NBL(entry)) {
+        for (buffer = NET_BUFFER_LIST_FIRST_NB(entry); buffer != NULL;
+             buffer = NET_BUFFER_NEXT_NB(buffer))
+            KvpOidRecordTxDiscard(&adapter->resources.oid);
+        if (removed)
+            NET_BUFFER_LIST_STATUS(entry) = NDIS_STATUS_NOT_ACCEPTED;
+    }
     if ((flags & NDIS_SEND_FLAGS_DISPATCH_LEVEL) != 0)
         complete_flags |= NDIS_SEND_COMPLETE_FLAGS_DISPATCH_LEVEL;
     NdisMSendNetBufferListsComplete(adapter->miniport_handle, lists, complete_flags);
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (--adapter->sends_active == 0) KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
+    NdisReleaseSpinLock(&adapter->send_lock);
 }
 
 _Use_decl_annotations_
@@ -173,13 +300,22 @@ VOID KvpCancelOidRequest(NDIS_HANDLE context, PVOID request_id)
 _Use_decl_annotations_
 VOID KvpDevicePnpEvent(NDIS_HANDLE context, PNET_DEVICE_PNP_EVENT event)
 {
-    UNREFERENCED_PARAMETER(context);
-    UNREFERENCED_PARAMETER(event);
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    if (event != NULL && event->DevicePnPEvent == NdisDevicePnPEventSurpriseRemoved) {
+        NdisAcquireSpinLock(&adapter->send_lock);
+        adapter->removed = TRUE;
+        adapter->stopping = TRUE;
+        NdisReleaseSpinLock(&adapter->send_lock);
+    }
 }
 
 _Use_decl_annotations_
 VOID KvpShutdown(NDIS_HANDLE context, NDIS_SHUTDOWN_ACTION action)
 {
-    UNREFERENCED_PARAMETER(context);
-    UNREFERENCED_PARAMETER(action);
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    /* Bugcheck callbacks can run above DISPATCH_LEVEL with frozen CPUs. */
+    if (action == NdisShutdownBugCheck) return;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    adapter->stopping = TRUE;
+    NdisReleaseSpinLock(&adapter->send_lock);
 }

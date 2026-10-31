@@ -3,6 +3,7 @@
 #include "ndis_queue_lab.h"
 
 #define KVP_QUEUE_TAG 'qPvK'
+#define KVP_STAGING_TAG 'sPvK'
 
 KVP_NDIS_QUEUE *KvpNdisQueueCreate(VOID)
 {
@@ -52,6 +53,69 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
         }
     }
     NdisReleaseSpinLock(&queue->lock);
+    return status;
+}
+
+NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
+{
+    PNET_BUFFER buffer;
+    ULONG count = 0, copied = 0, length, index, i;
+    KVP_NDIS_SLOT *staging;
+    PVOID source;
+    NDIS_STATUS status = NDIS_STATUS_SUCCESS;
+    if (queue == NULL || list == NULL) return NDIS_STATUS_INVALID_DATA;
+    buffer = NET_BUFFER_LIST_FIRST_NB(list);
+    if (buffer == NULL) return NDIS_STATUS_INVALID_DATA;
+    /* Bound traversal also prevents an accidental cyclic chain from hanging. */
+    for (; buffer != NULL; buffer = NET_BUFFER_NEXT_NB(buffer)) {
+        if (++count > KVP_NDIS_QUEUE_CAPACITY) return NDIS_STATUS_RESOURCES;
+        length = NET_BUFFER_DATA_LENGTH(buffer);
+        if (length < KVP_NDIS_ETHERNET_HEADER_SIZE || length > KVP_NDIS_FRAME_MAX)
+            return NDIS_STATUS_INVALID_LENGTH;
+    }
+    NdisAcquireSpinLock(&queue->lock);
+    if (queue->closed) status = NDIS_STATUS_PAUSED;
+    else if (queue->staging >= KVP_NDIS_MAX_STAGING ||
+             count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
+    else ++queue->staging;
+    NdisReleaseSpinLock(&queue->lock);
+    if (status != NDIS_STATUS_SUCCESS) return status;
+
+    staging = (KVP_NDIS_SLOT *)ExAllocatePool2(POOL_FLAG_NON_PAGED,
+                                               count * sizeof(*staging), KVP_STAGING_TAG);
+    if (staging == NULL) status = NDIS_STATUS_RESOURCES;
+    else {
+        NdisZeroMemory(staging, count * sizeof(*staging));
+        for (buffer = NET_BUFFER_LIST_FIRST_NB(list); buffer != NULL;
+             buffer = NET_BUFFER_NEXT_NB(buffer)) {
+            length = NET_BUFFER_DATA_LENGTH(buffer);
+            source = NdisGetDataBuffer(buffer, length, staging[copied].bytes, 1, 0);
+            if (source == NULL) { status = NDIS_STATUS_RESOURCES; break; }
+            if (source != staging[copied].bytes)
+                NdisMoveMemory(staging[copied].bytes, source, length);
+            /* Staging is zeroed: Ethernet padding never exposes pool bytes. */
+            staging[copied].length = length < KVP_NDIS_FRAME_MIN ? KVP_NDIS_FRAME_MIN : length;
+            ++copied;
+        }
+    }
+    NdisAcquireSpinLock(&queue->lock);
+    if (status == NDIS_STATUS_SUCCESS) {
+        if (queue->closed) status = NDIS_STATUS_PAUSED;
+        else if (count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
+        else {
+            for (i = 0; i < count; ++i) {
+                index = (queue->head + queue->count + i) % KVP_NDIS_QUEUE_CAPACITY;
+                NdisMoveMemory(&queue->slots[index], &staging[i], sizeof(staging[i]));
+            }
+            queue->count += count;
+        }
+    }
+    --queue->staging;
+    NdisReleaseSpinLock(&queue->lock);
+    if (staging != NULL) {
+        NdisZeroMemory(staging, count * sizeof(*staging));
+        ExFreePoolWithTag(staging, KVP_STAGING_TAG);
+    }
     return status;
 }
 

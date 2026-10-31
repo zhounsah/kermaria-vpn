@@ -1,18 +1,18 @@
-/* LAB_ONLY. Not called by KvpInitialize. Review against actual WDK required. */
+/* LAB_ONLY. Review against actual WDK and runtime NDIS required. */
 #include "ndis_attributes_lab.h"
-static NDIS_OID kvp_supported_oids[] = {
-    OID_GEN_CURRENT_PACKET_FILTER, OID_GEN_CURRENT_LOOKAHEAD, OID_802_3_MULTICAST_LIST,
-    OID_GEN_MAXIMUM_TOTAL_SIZE, OID_GEN_RECEIVE_BLOCK_SIZE, OID_GEN_TRANSMIT_BLOCK_SIZE,
-    OID_GEN_RECEIVE_BUFFER_SPACE, OID_GEN_TRANSMIT_BUFFER_SPACE,
-    OID_GEN_VENDOR_DESCRIPTION, OID_GEN_VENDOR_DRIVER_VERSION, OID_GEN_VENDOR_ID
-};
+#include "ndis_oid_lab.h"
+
+int KvpIsValidLabMac(const UCHAR *mac, UINT length)
+{
+    return mac != NULL && length == 6 && (mac[0] & 3u) == 2u;
+}
 
 NDIS_STATUS KvpSetAdapterAttributes(NDIS_HANDLE handle, NDIS_HANDLE context, const UCHAR mac[6])
 {
     NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES registration;
     NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES general;
     NDIS_STATUS status;
-    if (handle == NULL || context == NULL || mac == NULL || (mac[0] & 3u) != 2u)
+    if (handle == NULL || context == NULL || !KvpIsValidLabMac(mac, 6))
         return NDIS_STATUS_INVALID_DATA;
     NdisZeroMemory(&registration, sizeof(registration));
     registration.Header.Type = NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES;
@@ -48,7 +48,8 @@ NDIS_STATUS KvpSetAdapterAttributes(NDIS_HANDLE handle, NDIS_HANDLE context, con
     general.ConnectionType = NET_IF_CONNECTION_DEDICATED;
     general.IfType = IF_TYPE_ETHERNET_CSMACD;
     general.IfConnectorPresent = 0;
-    general.SupportedOidList = kvp_supported_oids;
-    general.SupportedOidListLength = (ULONG)sizeof(kvp_supported_oids);
+    general.SupportedOidList = KvpOidSupportedList(&general.SupportedOidListLength);
+    if (general.SupportedOidList == NULL || general.SupportedOidListLength == 0)
+        return NDIS_STATUS_FAILURE;
     return NdisMSetMiniportAttributes(handle, (PNDIS_MINIPORT_ADAPTER_ATTRIBUTES)&general);
 }

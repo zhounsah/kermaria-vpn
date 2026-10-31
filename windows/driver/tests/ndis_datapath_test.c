@@ -18,6 +18,7 @@ int main(void) {
     UINT read, needed;
     int adapter, pool, ready = -1;
     KvpLifecycleInitialize(&lifecycle); KvpOidStateInitialize(&oid);
+    assert(KvpOidConfigureIdentity(&oid, mac, 1500) == NDIS_STATUS_SUCCESS);
     memcpy(frame, mac, sizeof(mac));
     assert(KvpDatapathReceive(&lifecycle, &oid, &adapter, &pool, mac, frame, 60, &ready) == NDIS_STATUS_PAUSED);
     assert(!ready && !indications);

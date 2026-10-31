@@ -9,7 +9,7 @@ for test in adapter_model ipc_frame; do
         "$root/prototype/$test.c" "$root/tests/${test}_test.c" -o "$dir/$test"
     "$dir/$test"
 done
-"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wno-multichar -fsanitize=address,undefined -pthread \
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wno-multichar -DKVP_STUB_FAILURE_INJECTION -fsanitize=address,undefined -pthread \
     -I "$root/tests/stubs" -I "$root" "$root/ndis_queue_lab.c" \
     "$root/tests/ndis_queue_test.c" -o "$dir/ndis_queue"
 "$dir/ndis_queue"
@@ -47,7 +47,7 @@ done
     "$root/tests/ndis_lifecycle_concurrency_test.c" -o "$dir/ndis_lifecycle_concurrency"
 "$dir/ndis_lifecycle_concurrency"
 
-"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wno-multichar -fsanitize=address,undefined -pthread \
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wno-multichar -DKVP_STUB_QUEUE_HOOK -fsanitize=address,undefined -pthread \
     -I "$root/tests/stubs" -I "$root" "$root/ndis_queue_lab.c" \
     "$root/tests/ndis_queue_close_test.c" -o "$dir/ndis_queue_close"
 "$dir/ndis_queue_close"
