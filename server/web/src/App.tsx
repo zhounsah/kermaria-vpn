@@ -14,7 +14,7 @@ const dictionaries = {
 
     title: "Console d’administration", subtitle: "Supervision et configuration de Kermaria VPN en laboratoire.", lab: "LAB uniquement", simulated: "Données simulées",
 
-    engineAvailable: "Moteur disponible", engineAvailableText: "État observé du moteur de laboratoire.", realHubs: "Hubs observés", ports: "Ports", portConnected: "Connecté", portDisconnected: "Déconnecté", portUnknown: "Inconnu", engine: "Moteur indisponible", engineText: "Le moteur ne répond pas ou son état ne peut pas être vérifié.", organization: "Organisation", api: "API d’administration", apiOnline: "Disponible", apiOffline: "Non authentifiée", sessions: "Sessions actives", connected: "Clients connectés", notMeasured: "Non mesuré",
+    engineAvailable: "Moteur disponible", engineAvailableText: "État observé du moteur de laboratoire.", realHubs: "Hubs observés", observedSessions: "Sessions observées", noSessions: "Aucune session active dans cet instantané.", port: "Port", ports: "Ports", portConnected: "Connecté", portDisconnected: "Déconnecté", portUnknown: "Inconnu", engine: "Moteur indisponible", engineText: "Le moteur ne répond pas ou son état ne peut pas être vérifié.", organization: "Organisation", api: "API d’administration", apiOnline: "Disponible", apiOffline: "Non authentifiée", sessions: "Sessions actives", connected: "Clients connectés", notMeasured: "Non mesuré",
 
     login: "Accéder à l’API de laboratoire", token: "Jeton d’accès", tokenHint: "Le jeton reste uniquement dans la mémoire de cet onglet.", connect: "Ouvrir la session", disconnect: "Fermer la session", refresh: "Actualiser",
 
@@ -32,7 +32,7 @@ const dictionaries = {
 
     title: "Administration console", subtitle: "Monitor and configure Kermaria VPN in a laboratory.", lab: "LAB only", simulated: "Simulated data",
 
-    engineAvailable: "Engine available", engineAvailableText: "Observed laboratory engine state.", realHubs: "Observed hubs", ports: "Ports", portConnected: "Connected", portDisconnected: "Disconnected", portUnknown: "Unknown", engine: "Engine unavailable", engineText: "The engine is not responding or its state cannot be verified.", organization: "Organization", api: "Administration API", apiOnline: "Available", apiOffline: "Not authenticated", sessions: "Active sessions", connected: "Connected clients", notMeasured: "Not measured",
+    engineAvailable: "Engine available", engineAvailableText: "Observed laboratory engine state.", realHubs: "Observed hubs", observedSessions: "Observed sessions", noSessions: "No active sessions in this snapshot.", port: "Port", ports: "Ports", portConnected: "Connected", portDisconnected: "Disconnected", portUnknown: "Unknown", engine: "Engine unavailable", engineText: "The engine is not responding or its state cannot be verified.", organization: "Organization", api: "Administration API", apiOnline: "Available", apiOffline: "Not authenticated", sessions: "Active sessions", connected: "Connected clients", notMeasured: "Not measured",
 
     login: "Access the laboratory API", token: "Access token", tokenHint: "The token stays in this tab’s memory only.", connect: "Open session", disconnect: "Close session", refresh: "Refresh",
 
@@ -192,6 +192,8 @@ export default function App() {
 
           {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td></tr>)}</tbody></table></div></Panel>}
 
+          {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td></tr>) : <tr><td colSpan={3}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
+
           {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={!token || busy} onClick={() => setShowForm(true)}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
 
             {!token ? <div className="empty">{t.unauth}</div> : data && data.hubs.length === 0 ? <div className="empty"><Boxes size={28}/><strong>{t.noHubs}</strong><span>{t.noHubsDetail}</span></div> : <div className="table-wrap"><table><thead><tr><th>{t.name}</th><th>{t.id}</th><th>{t.organization}</th><th>{t.status}</th></tr></thead><tbody>{data?.hubs.map(hub => <tr key={hub.id}><td>{hub.name}</td><td>{hub.id}</td><td>{hub.organization}</td><td>{t.simulated}</td></tr>)}</tbody></table></div>}
@@ -204,7 +206,9 @@ export default function App() {
 
           </Panel>}
 
-          {!["dashboard", "hubs", "audit"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
+          {page === "clients" && !data?.engine && <Panel title={t.observedSessions} icon={<CloudOff size={21}/>}><div className="empty">{t.engineText}</div></Panel>}
+
+          {!["dashboard", "hubs", "audit", "clients"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
 
         </main></div></div>
 

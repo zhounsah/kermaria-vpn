@@ -37,6 +37,31 @@ paths:
               schema: { $ref: '#/components/schemas/EngineSnapshot' }
         '401': { description: Jeton absent ou invalide }
         '503': { description: Moteur indisponible ou réponse invalide }
+  /api/v1/engine/hubs:
+    get:
+      summary: Hubs et ports observés de l’organisation autorisée
+      responses:
+        '200': { description: Vue issue de l’instantané moteur, avec mode, source, organisation et hubs }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Permission insuffisante }
+        '503': { description: Moteur indisponible ou réponse invalide }
+  /api/v1/engine/ports:
+    get:
+      summary: Ports observés et leur hub
+      responses:
+        '200': { description: Vue issue de l’instantané moteur, avec mode, source, organisation et ports }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Permission insuffisante }
+        '503': { description: Moteur indisponible ou réponse invalide }
+  /api/v1/engine/statistics:
+    get:
+      summary: Comptes instantanés des hubs, ports, ports connectés et sessions
+      description: Ces comptes sont calculés sur un seul instantané validé ; ils ne sont pas des compteurs de trafic.
+      responses:
+        '200': { description: Mode, source engine_snapshot, organisation et comptes }
+        '401': { description: Jeton absent ou invalide }
+        '403': { description: Permission insuffisante }
+        '503': { description: Moteur indisponible ou réponse invalide }
   /api/v1/cluster:
     get:
       summary: État de cluster non connecté

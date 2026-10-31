@@ -85,6 +85,7 @@ var engineTask = Task.Run(async () =>
         try { socket = await listener.AcceptTcpClientAsync(engineStop.Token); }
 
         catch (OperationCanceledException) { break; }
+        catch (ObjectDisposedException) when (engineStop.IsCancellationRequested) { break; }
 
         using (socket)
 
@@ -125,6 +126,10 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
 {
 
     Check((await engine.Read("org-lab", default))?.Sessions.Length == 1, "état réel lisible");
+    Check(LabAuthorization.Allows(new Principal("a", "admin", "org-lab"), "simulate.hub.create"), "permission admin");
+    Check(!LabAuthorization.Allows(new Principal("a", "auditor", "org-lab"), "simulate.hub.create") &&
+        !LabAuthorization.Allows(new Principal("x", "unknown", "org-lab"), "observe") &&
+        !LabAuthorization.Allows(new Principal("a", "admin", "org-lab"), "unknown"), "permissions fermées par défaut");
     var engineAudit = path + ".engine";
     var linkedApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken));
     try
@@ -136,7 +141,20 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var observed = await linkedClient.GetStringAsync("/api/v1/engine/status");
         Check(observed.Contains("hub-a") && observed.Contains("connected"), "restitution de l'observation via API");
         Check((await linkedClient.GetStringAsync("/api/v1/sessions")).Contains("hub-a"), "sessions observées via API");
+        var hubsObserved = await linkedClient.GetStringAsync("/api/v1/engine/hubs");
+        var portsObserved = await linkedClient.GetStringAsync("/api/v1/engine/ports");
+        var counts = await linkedClient.GetStringAsync("/api/v1/engine/statistics");
+        Check(hubsObserved.Contains("hub-a") && hubsObserved.Contains("org-lab") && hubsObserved.Contains("engine"), "hubs observés et source");
+        Check(portsObserved.Contains("hub-a") && portsObserved.Contains("connected"), "ports observés");
+        Check(counts.Contains("\"hubs\":1") && counts.Contains("\"ports\":1") && counts.Contains("\"connectedPorts\":1") && counts.Contains("\"sessions\":1") && counts.Contains("engine_snapshot"), "comptes de l'instantané");
+        var originalBody = engineBody;
+        engineBody = engineBody.Replace("org-lab", "org-other");
+        foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
+            Check((await linkedClient.GetAsync(route)).StatusCode == HttpStatusCode.ServiceUnavailable, "réponse inter-organisation: " + route);
+        engineBody = originalBody;
         engineStatus = "403 Forbidden";
+        foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
+            Check((await linkedClient.GetAsync(route)).StatusCode == HttpStatusCode.ServiceUnavailable, "lecture moteur indisponible: " + route);
         Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "refus moteur sans faux état");
         engineStatus = "200 OK";
     }
@@ -147,7 +165,10 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
     }
 
 
-    engineBody = engineBody.Replace("org-lab", "autre");
+    var validBody = engineBody;
+    engineBody = engineBody.Replace("\"sessions\":[{\"hubId\":\"hub-a\",\"portId\":1,\"state\":\"connected\"}]", "\"sessions\":[]");
+    Check(await engine.Read("org-lab", default) is null, "port connecté sans session refusé");
+    engineBody = validBody.Replace("org-lab", "autre");
 
     Check(await engine.Read("org-lab", default) is null, "réponse inter-organisation refusée");
 
@@ -178,6 +199,8 @@ try
     using var client = new HttpClient { BaseAddress = new Uri(addresses.Addresses.Single()) };
 
     Check((await client.GetAsync("/api/v1/health")).StatusCode == HttpStatusCode.Unauthorized, "accès anonyme");
+    foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
+        Check((await client.GetAsync(route)).StatusCode == HttpStatusCode.Unauthorized, "observation anonyme refusée: " + route);
 
     client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
 

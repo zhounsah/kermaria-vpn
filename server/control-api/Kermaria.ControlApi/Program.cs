@@ -32,6 +32,17 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
 }
 
 public sealed record Principal(string Name, string Role, string Organization);
+
+// Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
+public static class LabAuthorization
+{
+    public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
+    {
+        ("admin" or "auditor", "observe") => true,
+        ("admin", "simulate.hub.create") => true,
+        _ => false
+    };
+}
 public sealed record HubInput(string Id, string Name);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
@@ -192,6 +203,12 @@ public static class ControlApi
                 return;
             }
             context.Items["principal"] = principal;
+            if (HttpMethods.IsGet(context.Request.Method) && !LabAuthorization.Allows(principal, "observe"))
+            {
+                state.Audit(principal, "access", context.Request.Path, "forbidden", correlation);
+                context.Response.StatusCode = 403;
+                return;
+            }
             if (!state.Audit(principal, "api.request.start", context.Request.Path, "accepted", correlation))
             {
                 context.Response.StatusCode = 503;
@@ -203,8 +220,23 @@ public static class ControlApi
 
         app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
         app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
+        app.MapGet("/api/v1/engine/hubs", async (HttpContext c) =>
+        {
+            var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
+            return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", source = "engine", organization = snapshot.Organization, hubs = snapshot.Hubs });
+        });
+        app.MapGet("/api/v1/engine/ports", async (HttpContext c) =>
+        {
+            var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
+            return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", source = "engine", organization = snapshot.Organization, ports = snapshot.Hubs.SelectMany(h => h.Ports.Select(p => new { hubId = h.Id, p.Id, p.State })) });
+        });
+        app.MapGet("/api/v1/engine/statistics", async (HttpContext c) =>
+        {
+            var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
+            return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", source = "engine_snapshot", organization = snapshot.Organization, hubs = snapshot.Hubs.Length, ports = snapshot.Hubs.Sum(h => h.Ports.Length), connectedPorts = snapshot.Hubs.Sum(h => h.Ports.Count(p => p.State == "connected")), sessions = snapshot.Sessions.Length });
+        });
         app.MapGet("/api/v1/cluster", () => Results.Ok(new { mode = "LAB_ONLY", state = "unknown", nodes = Array.Empty<object>() }));
-        app.MapGet("/api/v1/sessions", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", engineState = "available", sessions = snapshot.Sessions }); });
+        app.MapGet("/api/v1/sessions", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", source = "engine", organization = snapshot.Organization, engineState = "available", sessions = snapshot.Sessions }); });
         app.MapGet("/api/v1/hubs", (HttpContext c) =>
         {
             var p = (Principal)c.Items["principal"]!;
@@ -231,7 +263,7 @@ public static class ControlApi
     {
         var p = (Principal)c.Items["principal"]!;
         var correlation = (string)c.Items["correlation"]!;
-        if (p.Role != "admin")
+        if (!LabAuthorization.Allows(p, "simulate.hub.create"))
         {
             state.Audit(p, "hub.create", "", "forbidden", correlation);
             return Results.StatusCode(403);
@@ -312,6 +344,8 @@ public sealed class EngineStatusClient : IDisposable
             if (snapshot.Hubs.Any(h => h is null || !LabSettings.ValidId(h.Id ?? "") || h.Ports is null || h.Ports.Length > 256 || h.Ports.Any(p => p is null || p.Id <= 0 || p.State is not ("connected" or "disconnected" or "unknown"))) || snapshot.Hubs.Select(h => h.Id).Distinct().Count() != snapshot.Hubs.Length) return null;
             if (snapshot.Hubs.Any(h => h.Ports.Select(p => p.Id).Distinct().Count() != h.Ports.Length)) return null;
             if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
+            // Chaque port connecté doit correspondre à une session unique dans le même instantané.
+            if (snapshot.Hubs.Sum(h => h.Ports.Count(p => p.State == "connected")) != snapshot.Sessions.Length) return null;
             return snapshot;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
