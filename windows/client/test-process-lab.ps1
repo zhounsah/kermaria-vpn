@@ -9,11 +9,11 @@ for ($i = 0; $i -lt 2; $i++) {
     $info.UseShellExecute = $false; $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($info)
     try {
-        if ($p.StandardOutput.ReadLine() -ne 'LAB_ONLY process ready') { throw 'DÃ©marrage Ã©chouÃ©.' }
+        if ($p.StandardOutput.ReadLine() -ne 'LAB_ONLY process ready') { throw 'Démarrage échoué.' }
         & dotnet $client --probe
-        if ($LASTEXITCODE -ne 0) { throw 'Lecture interprocessus Ã©chouÃ©e.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Lecture interprocessus échouée.' }
         $p.StandardInput.Close()
-        if (-not $p.WaitForExit(5000) -or $p.ExitCode -ne 0) { throw 'ArrÃªt propre Ã©chouÃ©.' }
+        if (-not $p.WaitForExit(5000) -or $p.ExitCode -ne 0) { throw 'Arrêt propre échoué.' }
     } finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }; $p.Dispose() }
 }
-'OK : deux dÃ©marrages, lectures interprocessus et arrÃªts propres LAB_ONLY'
+'OK : deux démarrages, lectures interprocessus et arrêts propres LAB_ONLY'
