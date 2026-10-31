@@ -913,3 +913,37 @@ fn routed_two_hubs_solicited_arp_and_ttl_error_in_real_service() {
     assert_eq!((error[34], error[35]), (11, 0));
     assert_eq!(csum(&error[34..70]), 0);
 }
+
+#[test]
+fn invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected() {
+    use kvp_policy::{RouterConfig, RouterInterface};
+    let f = Fixture::new();
+    let server = f.server();
+    assert!(server.line().starts_with("LAB_ONLY READY "));
+    let mut p = f.policy.clone();
+    p.revision = 2;
+    p.router = Some(RouterConfig {
+        interfaces: vec![RouterInterface {
+            id: "bad".into(),
+            hub_id: "lab".into(),
+            port_id: 100,
+            vlan_id: 10,
+            address: [192, 0, 2, 1].into(),
+            network: [192, 0, 2, 0].into(),
+            prefix: 33,
+            mac: [2, 0, 0, 0, 1, 1],
+            mtu: 1500,
+            neighbors: vec![],
+        }],
+        permits: vec![],
+    });
+    f.publish(&p);
+    server.event("policy_update_refused");
+    assert!(server.child.id() > 0);
+    p.router = None;
+    f.publish(&p);
+    server.event("policy_applied");
+    drop(server);
+    let restarted = f.server();
+    assert!(restarted.line().starts_with("LAB_ONLY READY "));
+}

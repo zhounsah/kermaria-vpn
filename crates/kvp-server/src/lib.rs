@@ -130,6 +130,12 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
     Ok((fabric, grants))
 }
 
+fn prepare_policy(policy: &Policy) -> Result<(), kvp_policy::Error> {
+    build_fabric(policy).map_err(|_| kvp_policy::Error::Invalid)?;
+    router::RouterEngine::new(policy).map_err(|_| kvp_policy::Error::Invalid)?;
+    Ok(())
+}
+
 /// Source locale, lecture seulement. Le fichier d'état reste verrouillé jusqu'à l'arrêt.
 pub struct PolicySource {
     document: PathBuf,
@@ -157,13 +163,14 @@ impl PolicySource {
         let bytes = std::fs::read(&document).map_err(|_| kvp_policy::Error::Store)?;
         let sig = std::fs::read(&signature).map_err(|_| kvp_policy::Error::Store)?;
         let now = unix_now().ok_or(kvp_policy::Error::Time)?;
-        let verified = VerifiedPolicy::verify_and_commit(
+        let verified = VerifiedPolicy::verify_and_commit_checked(
             &bytes,
             &sig,
             &public_key,
             &organization,
             now,
             &mut store,
+            prepare_policy,
         )?;
         let seen = format!(
             "{}:{}",
@@ -200,13 +207,14 @@ impl PolicySource {
             return Ok(None);
         }
         self.seen = seen;
-        let result = VerifiedPolicy::verify_and_commit(
+        let result = VerifiedPolicy::verify_and_commit_checked(
             &bytes,
             &sig,
             &self.public_key,
             &self.organization,
             unix_now().ok_or(kvp_policy::Error::Time)?,
             &mut self.store,
+            prepare_policy,
         );
         match result {
             Ok(p) => Ok(Some(p)),

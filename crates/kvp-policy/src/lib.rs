@@ -278,6 +278,21 @@ impl VerifiedPolicy {
         now: u64,
         store: &mut RevisionStore,
     ) -> Result<Self, Error> {
+        Self::verify_and_commit_checked(document, signature, key, expected_org, now, store, |_| {
+            Ok(())
+        })
+    }
+
+    /// Le moteur valide intégralement sa configuration avant l'avancement durable.
+    pub fn verify_and_commit_checked(
+        document: &[u8],
+        signature: &[u8],
+        key: &[u8],
+        expected_org: &str,
+        now: u64,
+        store: &mut RevisionStore,
+        prepare: impl FnOnce(&Policy) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
         if document.len() > 1_048_576 {
             return Err(Error::Invalid);
         }
@@ -386,6 +401,7 @@ impl VerifiedPolicy {
                 return Err(Error::Invalid);
             }
         }
+        prepare(&p)?;
         store.commit(p.revision, document, signer)?;
         Ok(Self(p))
     }
