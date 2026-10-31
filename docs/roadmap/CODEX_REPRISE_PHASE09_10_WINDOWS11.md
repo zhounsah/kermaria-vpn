@@ -22,3 +22,12 @@ Apr├¿s autorisation : Get-NetAdapter, deux NIC uniques, ARP OS r├®el, ping
 Ne pas d├®sactiver Secure Boot, HVCI ou vTPM et ne rien installer sur RDC-07 ou l h├┤te SRV-01.
 Aucun changement sur SRV-24/25, SoftEther, UCG-Fiber, GPO ou VLAN de production.
 Conserver les tests Rust, .NET, Web, C, documenter les limites et cr├®er des commits coh├®rents.
+
+## Mise ├á jour constat├®e apr├¿s pr├®paration
+- Windows 11 Professionnel 25H2 (index 5) a ├®t├® appliqu├® sur le VHDX de construction via DISM depuis l ISO locale.
+- Chargeur UEFI BCDBoot cr├®├®, partition EFI contr├┤l├®e, VHDX d├®mont├® avant d├®marrage.
+- vTPM activ├®, Secure Boot conserv├®, boot firmware sur VHDX.
+- VM KVP-WDK-BUILD-LAB d├®marr├®e sur SRV-01 et pulsation Hyper-V OK.
+- Fin OOBE, cr├®ation de compte local, ouverture de session, activation et ex├®cution EWDK NON v├®rifi├®es.
+- Ne pas consid├®rer la compilation WDK comme accomplie ; v├®rifier acc├¿s invit├®, OOBE, outils et droits r├®els.
+- La cr├®ation automatis├®e d un compte local a ├®t├® refus├®e par un contr├┤le de s├®curit├®; ne pas contourner ce refus.
