@@ -17,3 +17,5 @@ Le test supplémentaire `ndis_queue_test.c` compile la file expérimentale contr
 Phase 5 : `test_models.sh` a réussi sous GCC 15.2 avec ASan/UBSan et faux NDIS pour les OID de configuration, deux états distincts et l'allocation/libération des ressources, avec injection des échecs des deux allocations. Ces résultats ne compilent pas `ndis_skeleton.c` ni ne vérifient l'ABI WDK ou les transitions NDIS ; la majorité des OID obligatoires et tout chemin RX restent absents.
 
 L'admission TX en mode simulé couvre le refus quand le chemin est inactif, la liste contenant plusieurs buffers et la saturation ; le filtre RX couvre les destinations directe, broadcast et multicast par instance. Le script complet a réussi avec ASan/UBSan. Le callback TX n'est pas exercé, il reste inatteignable et ne transmet aucune trame ; aucun test NDIS réel n'est revendiqué.
+
+La fonction RX indépendante est testée avec des substituts de MDL/NBL : erreurs d'allocation de MDL et NBL, longueur incorrecte, IRQL simulé et libération après indication. Elle n'est connectée à aucun datapath et aucune indication n'a été faite à Windows. Les substituts ne vérifient pas les contrats du noyau.

@@ -61,6 +61,21 @@ typedef void *PNDIS_MINIPORT_ADAPTER_ATTRIBUTES;
 #define NDIS_SIZEOF_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES_REVISION_1 sizeof(NDIS_MINIPORT_ADAPTER_REGISTRATION_ATTRIBUTES)
 #define NDIS_SIZEOF_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES_REVISION_1 sizeof(NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES)
 NDIS_STATUS NdisMSetMiniportAttributes(NDIS_HANDLE handle, PNDIS_MINIPORT_ADAPTER_ATTRIBUTES attributes);
+#ifdef KVP_STUB_RX
+typedef struct { UCHAR *bytes; ULONG length; } MDL, *PMDL;
+#define FALSE 0
+#define DISPATCH_LEVEL 2
+#define NDIS_DEFAULT_PORT_NUMBER 0
+#define NDIS_RECEIVE_FLAGS_RESOURCES 1u
+#define NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL 2u
+PMDL IoAllocateMdl(void *address, ULONG length, int secondary, int charge, void *irp);
+void IoFreeMdl(PMDL mdl);
+void MmBuildMdlForNonPagedPool(PMDL mdl);
+PNET_BUFFER_LIST NdisAllocateNetBufferAndNetBufferList(NDIS_HANDLE pool, int context_size, int backfill, PMDL mdl, ULONG offset, ULONG length);
+void NdisFreeNetBufferList(PNET_BUFFER_LIST list);
+int KeGetCurrentIrql(void);
+void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST list, int port, ULONG count, ULONG flags);
+#endif
 #define NDIS_PACKET_TYPE_DIRECTED 1u
 #define NDIS_PACKET_TYPE_MULTICAST 2u
 #define NDIS_PACKET_TYPE_ALL_MULTICAST 4u
