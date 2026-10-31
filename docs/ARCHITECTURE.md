@@ -1,5 +1,7 @@
 # Architecture de référence
 
+Cette architecture est générique et auto-hébergée. HOME.BZH/SRV-24/25 ne constituent qu'un futur environnement de validation. Les contrats `contracts/v2` qualifient les objets par `organization_id` ; la liste de champs minimale ci-dessous est historique et doit être lue avec ce périmètre v2. Le serveur dérive l'organisation autorisée de l'identité authentifiée, jamais du seul identifiant transmis par un client. Les providers AD, Hyper-V et UniFi sont facultatifs. Voir `docs/PRODUCT_STRATEGY.md`.
+
 ## Plan de données
 `NIC physique/vNIC ↔ port bridge ↔ Virtual Hub L2 ↔ session authentifiée Kermaria ↔ adaptateur Ethernet virtuel client` ; les routes IP L3 et l'accès IKEv2 s'intègrent via des interfaces routeur distinctes et des ACL.
 

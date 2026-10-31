@@ -1,5 +1,7 @@
 # Spécifications fonctionnelles V1.2
 
+**Portée produit mise à jour le 31 octobre 2026 :** Kermaria VPN vise une distribution internationale, auto-hébergée et multi-organisations. Les cas HOME.BZH de ce document sont des scénarios de validation et ne définissent aucune valeur de configuration active ni dépendance structurelle. Voir `docs/PRODUCT_STRATEGY.md` et `contracts/v2`.
+
 ## But principal
 Permettre à un poste distant d'accéder aux ressources autorisées de HOME.BZH comme s'il disposait d'une connectivité locale, en distinguant explicitement L2 (Ethernet commuté), L3 (IP routé), sécurité, authentification et rôle utilisateur. Le slogan « chez soi sans être chez soi » **n'implique pas** d'exposer tous les VLAN sans contrôle.
 

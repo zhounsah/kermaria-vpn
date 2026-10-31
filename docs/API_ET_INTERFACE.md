@@ -21,4 +21,4 @@ Dashboard cluster et sessions ; Serveurs et HA ; Hubs (L2, VLAN bridge, ACL, L3)
 Superadmin, admin de hub, support, opérateur, utilisateur, auditeur. Toutes les actions filtrées par environnement, rôle et attributs de l'appareil. Journal d'audit immuable logique (append-only) pour modifications et actions distantes.
 
 ## Pré-requis UI
-i18n français initial, navigation clavier, lecture des états de chargement/erreur, aucune donnée de démonstration présentée comme état réel lorsque backends ne sont pas connectés ; mode démo explicitement marqué.
+i18n native français/anglais dès les premières interfaces livrables, navigation clavier, lecture des états de chargement/erreur, aucune donnée de démonstration présentée comme état réel lorsque backends ne sont pas connectés ; mode démo explicitement marqué. Codes d'erreur stables dans l'API, messages traduits dans les interfaces.
