@@ -9,5 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup><Compile Include="../Kermaria.Agent/ServiceLifecycle.cs" Link="ServiceLifecycle.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/AdapterProvider.cs" Link="AdapterProvider.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Kermaria.Client/Kermaria.Client.csproj" /></ItemGroup>
 </Project>

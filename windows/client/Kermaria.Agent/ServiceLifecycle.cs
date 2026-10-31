@@ -13,7 +13,11 @@ public sealed class ServiceLifecycle
         {
             if (stopping || finished) return false;
             // Propagate an initial failure before reporting RUNNING.
-            if (agent.IsCompleted) agent.GetAwaiter().GetResult();
+            if (agent.IsCompleted)
+            {
+                agent.GetAwaiter().GetResult();
+                throw new InvalidOperationException("Agent stopped before service startup");
+            }
             reportRunning();
             return true;
         }
@@ -25,7 +29,7 @@ public sealed class ServiceLifecycle
         {
             Start(agent, reportRunning);
             agent.GetAwaiter().GetResult();
-            return 0;
+            return stop.IsCancellationRequested ? 0u : 1064u;
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
         catch (Exception) { return 1064; }

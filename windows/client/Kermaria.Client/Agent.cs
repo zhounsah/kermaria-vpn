@@ -60,12 +60,19 @@ public static class Agent
                 var adapters = NetworkInterface.GetAllNetworkInterfaces()
                     .Select(n => new AdapterInfo(n.Name, n.OperationalStatus.ToString())).ToArray();
                 var snapshot = new AgentSnapshot("LAB_ONLY", "disconnected", adapters);
-                await WriteLineAsync(pipe, JsonSerializer.Serialize(snapshot), deadline.Token);
+                await WriteLineAsync(pipe, SerializeSnapshot(snapshot), deadline.Token);
                 Audit("allowed");
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException or JsonException or NetworkInformationException)
             { Audit("failed"); }
         }
+    }
+    // Never send a partial inventory or a response that the bounded reader cannot consume.
+    public static string SerializeSnapshot(AgentSnapshot snapshot)
+    {
+        var json = JsonSerializer.Serialize(snapshot);
+        if (Encoding.UTF8.GetByteCount(json) >= MaxLine) throw new InvalidDataException("Inventory too large");
+        return json;
     }
     const PipeAccessRights ClientRights = PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
     static NamedPipeServerStream CreateServicePipe()
@@ -117,7 +124,8 @@ public static class Agent
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Invalid challenge");
         await WriteLineAsync(pipe, JsonSerializer.Serialize(new Request(1, challenge, "inventory")), deadline.Token);
         var response = JsonSerializer.Deserialize<AgentSnapshot>(await ReadLineAsync(pipe, deadline.Token));
-        if (response is null || response.Mode != "LAB_ONLY" || response.VpnState != "disconnected" || response.Adapters is null)
+        if (response is null || response.Mode != "LAB_ONLY" || response.VpnState != "disconnected" || response.Adapters is null ||
+            response.Adapters.Any(a => a is null || string.IsNullOrWhiteSpace(a.Name) || string.IsNullOrWhiteSpace(a.State)))
             throw new InvalidDataException("Invalid snapshot");
         return response;
     }

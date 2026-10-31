@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using Kermaria.Client;
+using Kermaria.Agent;
 
 if (args.Contains("--probe"))
 {
@@ -141,6 +142,14 @@ finishedLifecycle.Finish(() => finishedStates.Add("STOPPED"));
 finishedLifecycle.Stop(() => finishedStates.Add("STOP_PENDING"), () => { });
 Assert(finishedStates.SequenceEqual(new[] { "STOPPED" }), "stop after stopped");
 Assert(new ServiceLifecycle().Run(Task.FromException(new IOException("initial failure")), () => throw new Exception("unexpected RUNNING"), CancellationToken.None) == 1064, "initial failure must produce a nonzero SCM exit code");
+Assert(new ServiceLifecycle().Run(Task.CompletedTask, () => throw new Exception("unexpected RUNNING"), CancellationToken.None) == 1064, "already stopped agent must fail startup");
+var unexpectedlyStopped = new TaskCompletionSource();
+Assert(new ServiceLifecycle().Run(unexpectedlyStopped.Task, () => unexpectedlyStopped.SetResult(), CancellationToken.None) == 1064, "unexpected agent termination must fail service");
+using (var normalStop = new CancellationTokenSource())
+{
+    var stoppedAgent = new TaskCompletionSource();
+    Assert(new ServiceLifecycle().Run(stoppedAgent.Task, () => { normalStop.Cancel(); stoppedAgent.SetResult(); }, normalStop.Token) == 0, "requested stop must succeed");
+}
 for (var iteration = 0; iteration < 1000; iteration++)
 {
     var concurrent = new ServiceLifecycle();
@@ -162,3 +171,24 @@ await using (var occupied = new NamedPipeServerStream("KermariaVpnLabServiceRead
     Assert(exit != 0 && !collisionRunning, "pipe creation failure must fail startup");
 }
 Console.WriteLine("OK: oversized request recovery and occupied service pipe fails closed");
+Assert(Agent.SerializeSnapshot(new AgentSnapshot("LAB_ONLY", "disconnected", Array.Empty<AdapterInfo>())).Length > 0, "small snapshot serializes");
+try
+{
+    Agent.SerializeSnapshot(new AgentSnapshot("LAB_ONLY", "disconnected", new[] { new AdapterInfo(new string('é', 16384), "Up") }));
+    throw new Exception("oversized inventory accepted");
+}
+catch (InvalidDataException) { }
+Console.WriteLine("OK: bounded inventory and unexpected service termination");
+
+IAdapterProvider provider = new UnavailableAdapterProvider();
+foreach (var size in new[] { 60, 1518 })
+    Assert((await provider.OpenAsync(new AdapterOpenRequest(Guid.NewGuid(), size), CancellationToken.None)).Failure == AdapterOpenFailure.DriverAndEngineNotAvailable, "provider must not claim an adapter is open");
+foreach (var request in new[] { new AdapterOpenRequest(Guid.Empty, 60), new AdapterOpenRequest(Guid.NewGuid(), 59), new AdapterOpenRequest(Guid.NewGuid(), 1519), new AdapterOpenRequest(Guid.NewGuid(), int.MaxValue) })
+    Assert((await provider.OpenAsync(request, CancellationToken.None)).Failure == AdapterOpenFailure.InvalidRequest, "invalid adapter request must be refused");
+using (var cancelled = new CancellationTokenSource())
+{
+    cancelled.Cancel();
+    try { await provider.OpenAsync(new AdapterOpenRequest(Guid.NewGuid(), 60), cancelled.Token); throw new Exception("cancelled open accepted"); }
+    catch (OperationCanceledException) { }
+}
+Console.WriteLine("OK: adapter provider refuses unavailable driver and engine, invalid bounds and cancellation");
