@@ -12,7 +12,8 @@ typedef uint32_t ULONG;
 typedef int NDIS_STATUS;
 typedef uint32_t NDIS_OID;
 typedef pthread_mutex_t NDIS_SPIN_LOCK;
-typedef struct { ULONG length; UCHAR *data; } NET_BUFFER, *PNET_BUFFER;
+typedef struct _NET_BUFFER { ULONG length; UCHAR *data; struct _NET_BUFFER *next; } NET_BUFFER, *PNET_BUFFER;
+typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *next; NDIS_STATUS status; } NET_BUFFER_LIST, *PNET_BUFFER_LIST;
 #define NDIS_STATUS_SUCCESS 0
 #define NDIS_STATUS_INVALID_DATA 1
 #define NDIS_STATUS_INVALID_LENGTH 2
@@ -20,6 +21,7 @@ typedef struct { ULONG length; UCHAR *data; } NET_BUFFER, *PNET_BUFFER;
 #define NDIS_STATUS_FAILURE 4
 #define NDIS_STATUS_BUFFER_TOO_SHORT 5
 #define NDIS_STATUS_NOT_SUPPORTED 6
+#define NDIS_STATUS_PAUSED 7
 #define OID_GEN_CURRENT_PACKET_FILTER 1
 #define OID_GEN_CURRENT_LOOKAHEAD 2
 #define OID_802_3_MULTICAST_LIST 3
@@ -30,6 +32,8 @@ typedef struct { ULONG length; UCHAR *data; } NET_BUFFER, *PNET_BUFFER;
 #define NDIS_PACKET_TYPE_PROMISCUOUS 32u
 #define POOL_FLAG_NON_PAGED 1
 #define NET_BUFFER_DATA_LENGTH(x) ((x)->length)
+#define NET_BUFFER_NEXT_NB(x) ((x)->next)
+#define NET_BUFFER_LIST_FIRST_NB(x) ((x)->first)
 #define NdisZeroMemory(p,n) memset((p),0,(n))
 #define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
 #ifdef KVP_STUB_FAILURE_INJECTION

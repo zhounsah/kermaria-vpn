@@ -1,0 +1,7 @@
+# Candidat de source INF — LAB_ONLY
+
+`KermariaVpnLab.inx` est un candidat de fichier de source, **non validé par StampInf, InfVerif ou Inf2Cat**. Il ne constitue pas un paquet : aucun SYS compilé, catalogue, signature ou preuve d'installation ne l'accompagne. Le pilote échoue volontairement à l'initialisation. Ne pas installer le fichier ni créer de périphérique à partir de celui-ci.
+
+Il décrit un adaptateur racine virtuel x64, distinct d'une carte physique ; `Characteristics=0x1` correspond à `NCF_VIRTUAL`, et non à un bridge. L'identifiant `ROOT\KERMARIAVPNLAB` est réservé au laboratoire. Les champs, la compatibilité Driver Store, les liaisons NDIS, les versions cibles, la gestion de plusieurs instances, la signature et la suppression demandent revue et essais réels dans une VM autorisée. Microsoft précise que les indicateurs virtuel, logiciel énuméré et physique sont exclusifs dans la [section DDInstall réseau](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/ddinstall-section-in-a-network-inf-file), et détaille les [exigences INF des cartes](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/installation-requirements-for-network-adapters).
+
+Le fichier est volontairement conservé hors du projet de build jusqu'à validation du choix de paquet et des outils WDK. La présence de ce candidat n'autorise aucune installation ; voir `../EWDK-VM-LAB.md`.

@@ -5,6 +5,7 @@
  */
 #include <ndis.h>
 #include "ndis_resources_lab.h"
+#include "ndis_send_lab.h"
 
 #define KVP_ADAPTER_TAG 'aPvK'
 
@@ -130,9 +131,9 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
     PNET_BUFFER_LIST entry;
     ULONG complete_flags = 0;
     UNREFERENCED_PARAMETER(port);
-    /* Unreachable while KvpInitialize always fails. Complete, never transmit. */
+    /* No IPC consumer or transport binding exists: always report paused. */
     for (entry = lists; entry != NULL; entry = NET_BUFFER_LIST_NEXT_NBL(entry)) {
-        NET_BUFFER_LIST_STATUS(entry) = NDIS_STATUS_FAILURE;
+        NET_BUFFER_LIST_STATUS(entry) = KvpNdisEnqueueSingleNbl(adapter->resources.tx, entry, 0);
     }
     if ((flags & NDIS_SEND_FLAGS_DISPATCH_LEVEL) != 0)
         complete_flags |= NDIS_SEND_COMPLETE_FLAGS_DISPATCH_LEVEL;

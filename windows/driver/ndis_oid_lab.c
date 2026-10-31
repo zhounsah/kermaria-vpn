@@ -60,3 +60,32 @@ NDIS_STATUS KvpOidSet(KVP_OID_STATE *state, NDIS_OID oid, const VOID *buffer,
     *read = length;
     return NDIS_STATUS_SUCCESS;
 }
+
+int KvpOidAcceptDestination(KVP_OID_STATE *state, const UCHAR *destination,
+                            const UCHAR *current_mac)
+{
+    ULONG i, j, filter;
+    int broadcast = 1, directed = 1, accepted = 0;
+    if (state == NULL || destination == NULL || current_mac == NULL) return 0;
+    NdisAcquireSpinLock(&state->lock);
+    filter = state->packet_filter;
+    for (i = 0; i < KVP_ETHERNET_ADDRESS_LENGTH; ++i) {
+        if (destination[i] != 0xff) broadcast = 0;
+        if (destination[i] != current_mac[i]) directed = 0;
+    }
+    if ((filter & NDIS_PACKET_TYPE_PROMISCUOUS) != 0) accepted = 1;
+    else if (broadcast) accepted = (filter & NDIS_PACKET_TYPE_BROADCAST) != 0;
+    else if (directed) accepted = (filter & NDIS_PACKET_TYPE_DIRECTED) != 0;
+    else if ((destination[0] & 1u) != 0) {
+        if ((filter & NDIS_PACKET_TYPE_ALL_MULTICAST) != 0) accepted = 1;
+        else if ((filter & NDIS_PACKET_TYPE_MULTICAST) != 0) {
+            for (i = 0; i < state->multicast_count && !accepted; ++i) {
+                accepted = 1;
+                for (j = 0; j < KVP_ETHERNET_ADDRESS_LENGTH; ++j)
+                    if (destination[j] != state->multicast[i][j]) accepted = 0;
+            }
+        }
+    }
+    NdisReleaseSpinLock(&state->lock);
+    return accepted;
+}

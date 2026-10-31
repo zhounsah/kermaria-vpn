@@ -18,4 +18,7 @@ VOID KvpOidStateInitialize(KVP_OID_STATE *state);
 VOID KvpOidStateDestroy(KVP_OID_STATE *state);
 NDIS_STATUS KvpOidSet(KVP_OID_STATE *state, NDIS_OID oid, const VOID *buffer,
                       ULONG length, ULONG *read, ULONG *needed);
+/* Classifies destination only; does not validate or indicate an NDIS receive. */
+int KvpOidAcceptDestination(KVP_OID_STATE *state, const UCHAR *destination,
+                            const UCHAR *current_mac);
 #endif

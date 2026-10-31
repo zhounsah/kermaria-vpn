@@ -7,6 +7,7 @@ int main(void) {
     ULONG read, needed, filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
     ULONG bad = 0x80000000u, lookahead = 1501;
     UCHAR multicast[6] = {1, 0, 0, 0, 0, 1};
+    UCHAR mac[6] = {2, 0, 0, 0, 0, 1}, broadcast[6] = {255,255,255,255,255,255};
     KvpOidStateInitialize(&a); KvpOidStateInitialize(&b);
     assert(a.packet_filter == 0 && b.packet_filter == 0);
     assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, 3, &read, &needed) == NDIS_STATUS_INVALID_LENGTH);
@@ -15,11 +16,19 @@ int main(void) {
     assert(a.packet_filter == 0);
     assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, sizeof(filter), &read, &needed) == NDIS_STATUS_SUCCESS);
     assert(read == sizeof(filter) && a.packet_filter == filter && b.packet_filter == 0);
+    assert(KvpOidAcceptDestination(&a, mac, mac));
+    assert(KvpOidAcceptDestination(&a, broadcast, mac));
+    assert(!KvpOidAcceptDestination(&b, mac, mac));
+    assert(!KvpOidAcceptDestination(&a, multicast, mac));
     assert(KvpOidSet(&a, OID_GEN_CURRENT_LOOKAHEAD, &lookahead, sizeof(lookahead), &read, &needed) == NDIS_STATUS_INVALID_DATA);
     assert(a.lookahead == 1500);
     assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, multicast, 5, &read, &needed) == NDIS_STATUS_INVALID_LENGTH);
     assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, multicast, 6, &read, &needed) == NDIS_STATUS_SUCCESS);
     assert(a.multicast_count == 1 && b.multicast_count == 0);
+    filter |= NDIS_PACKET_TYPE_MULTICAST;
+    assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, sizeof(filter), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(KvpOidAcceptDestination(&a, multicast, mac));
+    assert(!KvpOidAcceptDestination(&b, multicast, mac));
     multicast[0] = 2;
     assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, multicast, 6, &read, &needed) == NDIS_STATUS_INVALID_DATA);
     assert(a.multicast_count == 1 && a.multicast[0][0] == 1);

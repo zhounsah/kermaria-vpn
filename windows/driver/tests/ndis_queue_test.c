@@ -11,7 +11,7 @@ static atomic_int consumed;
 
 static void *producer(void *unused) {
     UCHAR frame[KVP_NDIS_FRAME_MIN] = {0x42};
-    NET_BUFFER buffer = {sizeof(frame), frame};
+    NET_BUFFER buffer = {sizeof(frame), frame, NULL};
     int i;
     (void)unused;
     for (i = 0; i < FRAMES; ++i) {
@@ -37,7 +37,7 @@ static void *consumer(void *unused) {
 int main(void) {
     pthread_t p1, p2, c1, c2;
     UCHAR frame[KVP_NDIS_FRAME_MIN] = {0};
-    NET_BUFFER buffer = {sizeof(frame), frame};
+    NET_BUFFER buffer = {sizeof(frame), frame, NULL};
     ULONG length;
     queue = KvpNdisQueueCreate(); assert(queue != NULL);
     assert(KvpNdisQueuePushNetBuffer(queue, &buffer) == NDIS_STATUS_SUCCESS);
