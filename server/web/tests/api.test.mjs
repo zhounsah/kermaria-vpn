@@ -1,18 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession } from "../src/api.ts";
+import { createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
 
+const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
 
 test("lit uniquement un état moteur indisponible et des hubs simulés", async t => {
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   globalThis.fetch = async url => {
+    if (url.endsWith("/capabilities")) return json(capabilities);
     if (url.endsWith("/health")) return json({ mode: "LAB_ONLY", engineState: "unavailable" });
     if (url.endsWith("/hubs")) return json({ organization: "org-lab", hubs: [] });
     return json({ entries: [] });
   };
-  assert.deepEqual(await loadDashboard("test-token"), { organization: "org-lab", hubs: [], audit: [], engine: null });
+  assert.deepEqual(await loadDashboard("test-token"), { organization: "org-lab", hubs: [], audit: [], engine: null, capabilities });
   globalThis.fetch = async () => json({ mode: "LAB_ONLY", engineState: "connected" });
   await assert.rejects(loadDashboard("test-token"), /unexpected/);
 });
@@ -39,7 +41,7 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
  test("affiche seulement les observations du moteur de la même organisation", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
   const snapshot = {version:2, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[{id:"lab",ports:[],counters:{received:"18446744073709551615",receivedBytes:"120",forwarded:"1",forwardedBytes:"60",dropped:"0",rateLimited:"0",macFlaps:"0"}}], sessions:[]};
-  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : json(snapshot);
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : json(snapshot);
   assert.deepEqual((await loadDashboard("token")).engine, snapshot);
   snapshot.hubs[0].counters.received = "18446744073709551616";
   await assert.rejects(loadDashboard("token"), /unexpected/);
@@ -90,4 +92,16 @@ test("déconnexion : cible et clé restent liées à la génération", async t =
   assert.deepEqual(JSON.parse(requests[1].options.body), target);
   globalThis.fetch = async () => json({mode:"LAB_ONLY", organization:"other", sessions:[target]});
   await assert.rejects(sessionTargets("token", "org-lab"), /unexpected/);
+});
+
+
+test("les droits affichés viennent du serveur et restent fermés sans configuration", async t => {
+  assert.equal(canUse(undefined, "engine.hub.create", true), false);
+  assert.equal(canUse(capabilities, "simulate.hub.create"), false);
+  const admin = {...capabilities, role:"admin", permissions:["observe", "engine.hub.create"], engineControlConfigured:false};
+  assert.equal(canUse(admin, "engine.hub.create", true), false);
+  assert.equal(canUse({...admin, engineControlConfigured:true}, "engine.hub.create", true), true);
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"unavailable"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : json({...capabilities, organization:"other"});
+  await assert.rejects(loadDashboard("token"), /unexpected/);
 });

@@ -68,3 +68,7 @@ Le journal de contrôle est la source des hubs créés par l’administrateur ; 
 ## Déconnexion d'une session LAB_ONLY
 
 `GET /api/v1/engine/session-targets` expose les générations actives au seul administrateur. `POST /api/v1/engine/sessions/disconnect` exige `hubId`, `portId`, `generation`, un motif et une clé d'idempotence. L'intention est auditée avant l'appel moteur ; celui-ci ferme la connexion correspondant exactement à la génération et purge le port FDB. Une ancienne génération donne 409 avec une nouvelle clé. Reprendre une requête identique avec la même clé confirme son résultat historique, y compris après redémarrage, sans agir sur une reconnexion. Les clés de l'interface restent en mémoire tant que le formulaire demeure ouvert ; un rechargement les perd. Les limites du journal et la [preuve de laboratoire](../../lab/evidence/phase7-admin-disconnect/README.md) sont décrites dans l'ADR 009.
+
+## Console et droits affichés
+
+La console charge les capacités authentifiées avec les données de la même organisation et affiche le rôle retourné. Elle désactive les actions absentes des permissions et les commandes moteur si son contrôle n’est pas configuré ; une réponse de capacités invalide ou d’une autre organisation ferme le tableau de bord. La configuration ne prouve pas que le moteur est joignable. Les contrôles du navigateur facilitent seulement l’utilisation : l’API et le moteur restent responsables de vérifier chaque requête et de l’auditer.
