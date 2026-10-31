@@ -591,10 +591,10 @@ async fn serve_session(
                 };
                 let mut shared = state.lock().expect("state lock");
                 if shared.epoch != epoch
-                    || !shared
+                    || shared
                         .sessions
                         .get(&key)
-                        .is_some_and(|entry| entry.generation == generation)
+                        .is_none_or(|entry| entry.generation != generation)
                 {
                     break;
                 }

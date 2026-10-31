@@ -369,10 +369,10 @@ async fn disconnect_session(
         .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
     if !replay {
         let key = (source.organization_id.clone(), request.id.clone(), port);
-        if !engine
+        if engine
             .sessions
             .get(&key)
-            .is_some_and(|session| session.generation == generation)
+            .is_none_or(|session| session.generation != generation)
         {
             return Err(StatusCode::CONFLICT);
         }
