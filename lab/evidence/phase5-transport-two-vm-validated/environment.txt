@@ -1,0 +1,8 @@
+LAB_ONLY : versions relevées après les campagnes
+2026-10-31T18:54:55Z
+Linux RDC-07 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+rustc 1.93.1 (01f6ddf75 2026-02-11) (built from a source tarball)
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+5f872128c1ec20fc9c9fceba43bcc79b032b75acd9eef14aff6678c39d1282f6  crates/kvp-transport-quic/src/lib.rs
+6fe3d3700558cfb9ac181ca096f77e4224df2dc7b9979231be7d8a28f4d3f5be  crates/kvp-transport-quic/src/datagram.rs

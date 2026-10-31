@@ -1,0 +1,5 @@
+{
+  "ethernet_frames": 500,
+  "udp_port_44555": 500,
+  "payload_inspected": false
+}

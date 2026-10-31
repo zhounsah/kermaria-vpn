@@ -1,0 +1,394 @@
+[
+  {
+    "mode": "stream",
+    "profile": "normal",
+    "rtt_ms": {
+      "p50": 1.599,
+      "p95": 3.268,
+      "p99": 3.268
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.279147 mbps=60.1018 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2484 elapsed_s=0.414711 mbps=40.4552 active_receive_s=0.414634 active_receive_mbps=40.4627 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.063658 mbps=3.8509 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.411555 mbps=0.9285 active_receive_s=1.061336 active_receive_mbps=3.8593 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 7.17,
+        "cpu_percent_one_core": 7.67,
+        "rss_kib_after": 7572,
+        "peak_rss_kib": 7572
+      },
+      "b": {
+        "elapsed_s": 7.16,
+        "cpu_percent_one_core": 7.82,
+        "rss_kib_after": 9752,
+        "peak_rss_kib": 9752
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2484,
+      "active_receive_s": 0.414634,
+      "active_receive_mbps": 40.4627
+    },
+    "udp_received": {
+      "bytes": 512000,
+      "read_calls_or_datagrams": 500,
+      "active_receive_s": 1.061336,
+      "active_receive_mbps": 3.8593
+    },
+    "netem_drops": [
+      0,
+      0
+    ]
+  },
+  {
+    "mode": "stream",
+    "profile": "loss1",
+    "rtt_ms": {
+      "p50": 1.745,
+      "p95": 32.208,
+      "p99": 32.208
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.312466 mbps=53.6930 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2530 elapsed_s=0.395206 mbps=42.4518 active_receive_s=0.395204 active_receive_mbps=42.4521 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.064381 mbps=3.8482 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.369415 mbps=0.9374 active_receive_s=1.062020 active_receive_mbps=3.8568 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 7.09,
+        "cpu_percent_one_core": 7.48,
+        "rss_kib_after": 7640,
+        "peak_rss_kib": 7640
+      },
+      "b": {
+        "elapsed_s": 7.1,
+        "cpu_percent_one_core": 7.75,
+        "rss_kib_after": 9756,
+        "peak_rss_kib": 9756
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2530,
+      "active_receive_s": 0.395204,
+      "active_receive_mbps": 42.4521
+    },
+    "udp_received": {
+      "bytes": 512000,
+      "read_calls_or_datagrams": 500,
+      "active_receive_s": 1.06202,
+      "active_receive_mbps": 3.8568
+    },
+    "netem_drops": [
+      4,
+      3
+    ]
+  },
+  {
+    "mode": "stream",
+    "profile": "loss5",
+    "rtt_ms": {
+      "p50": 3.073,
+      "p95": 33.637,
+      "p99": 33.637
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.367009 mbps=45.7134 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2560 elapsed_s=0.485923 mbps=34.5265 active_receive_s=0.485920 active_receive_mbps=34.5267 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.067404 mbps=3.8373 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.427814 mbps=0.9251 active_receive_s=1.085818 active_receive_mbps=3.7723 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 7.26,
+        "cpu_percent_one_core": 7.71,
+        "rss_kib_after": 7640,
+        "peak_rss_kib": 7640
+      },
+      "b": {
+        "elapsed_s": 7.27,
+        "cpu_percent_one_core": 8.12,
+        "rss_kib_after": 9756,
+        "peak_rss_kib": 9756
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2560,
+      "active_receive_s": 0.48592,
+      "active_receive_mbps": 34.5267
+    },
+    "udp_received": {
+      "bytes": 512000,
+      "read_calls_or_datagrams": 500,
+      "active_receive_s": 1.085818,
+      "active_receive_mbps": 3.7723
+    },
+    "netem_drops": [
+      30,
+      21
+    ]
+  },
+  {
+    "mode": "stream",
+    "profile": "mtu1280",
+    "rtt_ms": {
+      "p50": 1.621,
+      "p95": 2.791,
+      "p99": 2.791
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.495203 mbps=33.8795 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2559 elapsed_s=0.574361 mbps=29.2102 active_receive_s=0.574358 active_receive_mbps=29.2104 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.066589 mbps=3.8403 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.385762 mbps=0.9339 active_receive_s=1.063922 active_receive_mbps=3.8499 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 7.41,
+        "cpu_percent_one_core": 8.1,
+        "rss_kib_after": 7648,
+        "peak_rss_kib": 7648
+      },
+      "b": {
+        "elapsed_s": 7.41,
+        "cpu_percent_one_core": 8.23,
+        "rss_kib_after": 9820,
+        "peak_rss_kib": 9820
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2559,
+      "active_receive_s": 0.574358,
+      "active_receive_mbps": 29.2104
+    },
+    "udp_received": {
+      "bytes": 512000,
+      "read_calls_or_datagrams": 500,
+      "active_receive_s": 1.063922,
+      "active_receive_mbps": 3.8499
+    },
+    "netem_drops": [
+      0,
+      0
+    ]
+  },
+  {
+    "mode": "datagram",
+    "profile": "normal",
+    "rtt_ms": {
+      "p50": 4.621,
+      "p95": 10.419,
+      "p99": 10.419
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.720971 mbps=23.2703 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2676 elapsed_s=0.936932 mbps=17.9065 active_receive_s=0.936927 active_receive_mbps=17.9066 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.240431 mbps=3.3021 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.595176 mbps=0.8914 active_receive_s=1.240856 active_receive_mbps=3.3009 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 7.91,
+        "cpu_percent_one_core": 14.03,
+        "rss_kib_after": 7676,
+        "peak_rss_kib": 7676
+      },
+      "b": {
+        "elapsed_s": 7.9,
+        "cpu_percent_one_core": 12.66,
+        "rss_kib_after": 9580,
+        "peak_rss_kib": 9580
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2676,
+      "active_receive_s": 0.936927,
+      "active_receive_mbps": 17.9066
+    },
+    "udp_received": {
+      "bytes": 512000,
+      "read_calls_or_datagrams": 500,
+      "active_receive_s": 1.240856,
+      "active_receive_mbps": 3.3009
+    },
+    "netem_drops": [
+      0,
+      0
+    ]
+  },
+  {
+    "mode": "datagram",
+    "profile": "loss1",
+    "rtt_ms": {
+      "p50": 4.38,
+      "p95": 7.91,
+      "p99": 7.91
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=0.511016 mbps=32.8311 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2498 elapsed_s=0.733202 mbps=22.8821 active_receive_s=0.733109 active_receive_mbps=22.8850 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.075889 mbps=3.8071 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=504832 packets=493 elapsed_s=4.383365 mbps=0.9214 active_receive_s=1.074591 active_receive_mbps=3.7583 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 7.47,
+        "cpu_percent_one_core": 13.12,
+        "rss_kib_after": 7740,
+        "peak_rss_kib": 7740
+      },
+      "b": {
+        "elapsed_s": 7.47,
+        "cpu_percent_one_core": 11.78,
+        "rss_kib_after": 9584,
+        "peak_rss_kib": 9584
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2498,
+      "active_receive_s": 0.733109,
+      "active_receive_mbps": 22.885
+    },
+    "udp_received": {
+      "bytes": 504832,
+      "read_calls_or_datagrams": 493,
+      "active_receive_s": 1.074591,
+      "active_receive_mbps": 3.7583
+    },
+    "netem_drops": [
+      19,
+      4
+    ]
+  },
+  {
+    "mode": "datagram",
+    "profile": "loss5",
+    "rtt_ms": {
+      "p50": 3.296,
+      "p95": 7.335,
+      "p99": 7.335
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# role=client proto=tcp bytes=2097152 packets=2048 elapsed_s=2.285773 mbps=7.3398 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=tcp bytes=2097152 packets=2608 elapsed_s=2.433383 mbps=6.8946 active_receive_s=2.432791 active_receive_mbps=6.8963 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.096319 mbps=3.7361 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=498688 packets=487 elapsed_s=4.453796 mbps=0.8958 active_receive_s=1.093124 active_receive_mbps=3.6496 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 10.28,
+        "cpu_percent_one_core": 12.65,
+        "rss_kib_after": 7796,
+        "peak_rss_kib": 7796
+      },
+      "b": {
+        "elapsed_s": 10.29,
+        "cpu_percent_one_core": 12.05,
+        "rss_kib_after": 9608,
+        "peak_rss_kib": 9608
+      }
+    },
+    "tcp_received": {
+      "bytes": 2097152,
+      "read_calls_or_datagrams": 2608,
+      "active_receive_s": 2.432791,
+      "active_receive_mbps": 6.8963
+    },
+    "udp_received": {
+      "bytes": 498688,
+      "read_calls_or_datagrams": 487,
+      "active_receive_s": 1.093124,
+      "active_receive_mbps": 3.6496
+    },
+    "netem_drops": [
+      94,
+      87
+    ]
+  },
+  {
+    "mode": "datagram",
+    "profile": "mtu1280",
+    "rtt_ms": {
+      "p50": 1.717,
+      "p95": 2.923,
+      "p99": 2.923
+    },
+    "icmp_responses": 20,
+    "icmp_sent": 20,
+    "tcp": {
+      "client": "localhost:~# send: Resource temporarily unavailable\nrole=client proto=tcp bytes=79216 packets=77 elapsed_s=9.045325 mbps=0.0701 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=1\nlocalhost:~#",
+      "server": "localhost:~# \n[2]+  Done(1)                    /mnt/lab/charge server tcp 192.0.2.1 27001 1>/tmp/charge-tcp.log 2>&1\nlocalhost:~# server_exit=127\nrole=server proto=tcp bytes=1024 packets=1 elapsed_s=3.029067 mbps=0.0027 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\nlocalhost:~#"
+    },
+    "udp": {
+      "client": "localhost:~# role=client proto=udp bytes=512000 packets=500 elapsed_s=1.076028 mbps=3.8066 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100\ncharge_exit=0\nlocalhost:~#",
+      "server": "localhost:~# server_exit=0\nrole=server proto=udp bytes=512000 packets=500 elapsed_s=4.438451 mbps=0.9228 active_receive_s=1.073509 active_receive_mbps=3.8155 clk_tck=100\n[2]+  Done                       /mnt/lab/charge server udp 192.0.2.1 27001 1>/tmp/charge-udp.log 2>&1\nlocalhost:~#"
+    },
+    "process_resources": {
+      "a": {
+        "elapsed_s": 15.84,
+        "cpu_percent_one_core": 1.83,
+        "rss_kib_after": 7796,
+        "peak_rss_kib": 7796
+      },
+      "b": {
+        "elapsed_s": 15.84,
+        "cpu_percent_one_core": 1.7,
+        "rss_kib_after": 9608,
+        "peak_rss_kib": 9608
+      }
+    },
+    "tcp_received": {
+      "bytes": 1024,
+      "read_calls_or_datagrams": 1,
+      "active_receive_s": 0.0,
+      "active_receive_mbps": 0.0
+    },
+    "udp_received": {
+      "bytes": 512000,
+      "read_calls_or_datagrams": 500,
+      "active_receive_s": 1.073509,
+      "active_receive_mbps": 3.8155
+    },
+    "netem_drops": [
+      0,
+      0
+    ]
+  }
+]
