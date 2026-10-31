@@ -14,8 +14,11 @@ static void *producer(void *unused) {
     NET_BUFFER buffer = {sizeof(frame), frame};
     int i;
     (void)unused;
-    for (i = 0; i < FRAMES; ++i)
-        while (KvpNdisQueuePushNetBuffer(queue, &buffer) == NDIS_STATUS_RESOURCES) sched_yield();
+    for (i = 0; i < FRAMES; ++i) {
+        NDIS_STATUS status;
+        do { status = KvpNdisQueuePushNetBuffer(queue, &buffer); if (status == NDIS_STATUS_RESOURCES) sched_yield(); } while (status == NDIS_STATUS_RESOURCES);
+        assert(status == NDIS_STATUS_SUCCESS);
+    }
     return NULL;
 }
 static void *consumer(void *unused) {
