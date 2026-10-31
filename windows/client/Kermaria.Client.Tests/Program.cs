@@ -24,7 +24,9 @@ foreach (var english in new[] { false, true })
     Assert(MainWindow.AgentDetail(false, english) != MainWindow.AgentDetail(true, english), "detail must reflect availability");
     Assert(MainWindow.AgentAdminDetail(false, english) != MainWindow.AgentAdminDetail(true, english), "administration must reflect availability");
 }
-Assert(MainWindow.AgentAdminDetail(true, false).Contains("lecture seule") && MainWindow.AgentDetail(true, false).Contains("aucune connexion"), "connected service must not imply VPN");
+Assert(MainWindow.AgentAdminDetail(true, false).Contains("lecture seule") && MainWindow.AgentDetail(true, false).Contains("ne surveille pas"), "inventory must not imply engine or driver observation");
+Assert(MainWindow.AgentStatus(true, false) == "État VPN inconnu" && MainWindow.AgentStatus(false, false) == "Agent indisponible", "availability must not imply VPN state");
+Assert(MainWindow.AgentStatus(true, true) == "VPN state unknown", "English VPN state must remain unknown");
 Console.WriteLine("OK: invalid IPC response and availability text");
 using (var monitor = new ConnectivityMonitor())
 {
@@ -192,3 +194,5 @@ using (var cancelled = new CancellationTokenSource())
     catch (OperationCanceledException) { }
 }
 Console.WriteLine("OK: adapter provider refuses unavailable driver and engine, invalid bounds and cancellation");
+
+ServiceShutdownTests.Run();

@@ -23,11 +23,21 @@ public sealed class ServiceLifecycle
         }
     }
 
-    public uint Run(Task agent, Action reportRunning, CancellationToken stop)
+    public uint Run(Task agent, Action reportRunning, CancellationToken stop, TimeSpan? shutdownTimeout = null)
     {
         try
         {
             Start(agent, reportRunning);
+            // The SCM must not wait indefinitely for a broken worker after a stop request.
+            if (!agent.IsCompleted && stop.CanBeCanceled)
+            {
+                var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var registration = stop.Register(() => stopped.TrySetResult());
+                Task.WhenAny(agent, stopped.Task).GetAwaiter().GetResult();
+                if (stop.IsCancellationRequested && !agent.IsCompleted &&
+                    Task.WhenAny(agent, Task.Delay(shutdownTimeout ?? TimeSpan.FromSeconds(5))).GetAwaiter().GetResult() != agent)
+                    return 1064;
+            }
             agent.GetAwaiter().GetResult();
             return stop.IsCancellationRequested ? 0u : 1064u;
         }

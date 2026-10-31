@@ -26,7 +26,7 @@ public partial class MainWindow : Window
         navOverview.Content = T("⌂   Vue d’ensemble", "⌂   Overview"); navProfiles.Content = T("▤   Profils VPN", "▤   VPN profiles"); profilesTitle.Text = T("Profils VPN", "VPN profiles");
         navAdapters.Content = T("▣   Adaptateurs réseau", "▣   Network adapters"); adaptersTitle.Text = T("Adaptateurs réseau", "Network adapters"); navAdmin.Content = T("⚙   Administration", "⚙   Administration"); adminTitle.Text = T("Administration locale", "Local administration");
         language.Content = english ? "Français" : "English"; refresh.Content = T("Actualiser", "Refresh");
-        status.Text = snapshot is null ? T("Agent indisponible", "Agent unavailable") : T("VPN non connecté", "VPN not connected");
+        status.Text = AgentStatus(snapshot is not null, english);
         detail.Text = AgentDetail(snapshot is not null, english);
         overviewText.Text = T("Les profils locaux sont des paramètres préparatoires. Aucune connexion automatique, route ou modification DNS n’est active.", "Local profiles are preparatory settings. No automatic connection, route or DNS change is active.");
         adminText.Text = AgentAdminDetail(snapshot is not null, english);
@@ -69,8 +69,11 @@ public partial class MainWindow : Window
         try { store.Save(next); localProfiles = next; Render(); NewProfile(s, e); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { profileMessage.Text = T("Suppression impossible : ", "Delete failed: ") + ex.Message; }
     }
+    public static string AgentStatus(bool available, bool english) => available
+        ? (english ? "VPN state unknown" : "État VPN inconnu")
+        : (english ? "Agent unavailable" : "Agent indisponible");
     public static string AgentDetail(bool available, bool english) => available
-        ? (english ? "VPN engine unavailable; no connection is established." : "Moteur VPN absent ; aucune connexion n’est établie.")
+        ? (english ? "Read-only inventory received. The service does not observe the VPN engine or driver state." : "Inventaire en lecture seule reçu. Le service ne surveille pas l’état du moteur VPN ni du pilote.")
         : (english ? "LAB_ONLY service unavailable or its response is invalid." : "Service LAB_ONLY indisponible ou réponse invalide.");
     public static string AgentAdminDetail(bool available, bool english) => available
         ? (english ? "LAB_ONLY service: read-only inventory. No privileged actions are available." : "Service LAB_ONLY : inventaire en lecture seule. Aucune action privilégiée n’est disponible.")

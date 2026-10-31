@@ -8,8 +8,15 @@ if (args.SequenceEqual(new[] { "--process-lab" }))
     using var stop = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
     var task = Agent.RunAsync(stop.Token);
+    // Pipe creation happens synchronously before the first incomplete await.
+    if (task.IsCompleted) { await task; throw new InvalidOperationException("Agent stopped before process startup"); }
     Console.WriteLine("LAB_ONLY process ready");
-    await Console.In.ReadLineAsync();
+    var input = Console.In.ReadLineAsync();
+    if (await Task.WhenAny(task, input) == task)
+    {
+        try { await task; } catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        if (!stop.IsCancellationRequested) throw new InvalidOperationException("Agent stopped unexpectedly");
+    }
     stop.Cancel();
     try { await task; } catch (OperationCanceledException) { }
     return;
@@ -46,7 +53,7 @@ static class Scm
     }
     static void Set(uint state, uint error = 0)
     {
-        var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0, win32Exit = error, waitHint = state is StartPending or StopPending ? 5000u : 0 };
+        var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0, win32Exit = error, waitHint = state is StartPending or StopPending ? 10000u : 0 };
         if (!SetServiceStatus(statusHandle, ref status)) throw new System.ComponentModel.Win32Exception();
     }
     public static void Run()

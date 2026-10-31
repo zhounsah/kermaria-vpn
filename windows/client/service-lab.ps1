@@ -6,21 +6,24 @@ param(
     [string]$PublishDirectory
 )
 $ErrorActionPreference = 'Stop'
-if ($env:COMPUTERNAME -ieq 'RDC-07') { throw 'RDC-07 interdit : VM de laboratoire autorisée obligatoire.' }
+if ($env:COMPUTERNAME -iin @('RDC-07','SRV-01','KERMARIA-SRV-01')) { throw 'Hôte interdit : VM de laboratoire autorisée obligatoire.' }
+$parsedUuid = [guid]::Empty
+if (-not [guid]::TryParse($ExpectedVmUuid, [ref]$parsedUuid) -or $parsedUuid -eq [guid]::Empty) { throw 'UUID de VM invalide.' }
 $computer = Get-CimInstance Win32_ComputerSystem
 $uuid = (Get-CimInstance Win32_ComputerSystemProduct).UUID
-if (-not $computer.HypervisorPresent -or $uuid -ne $ExpectedVmUuid -or $uuid -match '^(0|-)+$') { throw 'VM et UUID attendus non vérifiés.' }
+if (-not $computer.HypervisorPresent -or $uuid -ne $parsedUuid.ToString()) { throw 'VM et UUID attendus non vérifiés.' }
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrateur local requis.' }
 $name = 'KermariaVpnLabAgent'
 $dir = Join-Path $env:ProgramFiles 'KermariaVpnLabAgent'
 $exe = Join-Path $dir 'Kermaria.Agent.exe'
 $existing = Get-CimInstance Win32_Service -Filter "Name='$name'"
-if ($existing -and $existing.PathName -ne ('"' + $exe + '" --service-lab')) { throw 'Service existant inattendu : aucune action.' }
+if ($existing -and ($existing.PathName -ne ('"' + $exe + '" --service-lab') -or $existing.StartName -ne 'LocalSystem')) { throw 'Service existant inattendu : aucune action.' }
 switch ($Action) {
     'Status' { Get-Service -Name $name -ErrorAction Stop; return }
     'Install' {
         if ($existing) { throw 'Service déjà présent.' }
         if (-not $PublishDirectory -or -not (Test-Path -LiteralPath (Join-Path $PublishDirectory 'Kermaria.Agent.exe'))) { throw 'Publier le projet et fournir PublishDirectory.' }
+        if (Test-Path -LiteralPath $dir) { throw 'Répertoire cible déjà présent : contrôler et retirer manuellement avant installation.' }
         if ($PSCmdlet.ShouldProcess("$env:COMPUTERNAME / $uuid", 'Installer le service LAB_ONLY')) {
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             $acl = New-Object System.Security.AccessControl.DirectorySecurity
