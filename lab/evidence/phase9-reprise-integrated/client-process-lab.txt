@@ -1,0 +1,2 @@
+OK : deux démarrages, lectures interprocessus et arrêts propres LAB_ONLY
+OK : pipe occupé refusé au démarrage, sans fausse disponibilité

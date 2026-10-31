@@ -1,17 +1,17 @@
 # Phase 9 — chaîne WDK et intégration Windows
 
-**Statut au 31 octobre 2026 : en cours ; compilation WDK non exécutée.** Voir [l'état réel](../ETAT_IMPLEMENTATION.md) et [l'observation de la VM](../../lab/evidence/phase9-wdk/README.md).
+**Statut au 31 octobre 2026 : en cours ; compilation WDK non exécutée.** Voir [l'état réel](../ETAT_IMPLEMENTATION.md) et [l'observation OOBE de la VM](../../lab/evidence/phase9-wdk-build/README.md).
 
 ## VM et médias
 
-- `KVP-WDK-BUILD-LAB` sur KERMARIA-SRV-01 : génération 2, 4 vCPU, RAM dynamique 2–8 Gio, VHDX 100 Gio, Secure Boot actif, arrêtée. Son adaptateur est attaché au vSwitch `Private` `vSwitch-KVP-WDK-LAB`. Aucun Windows invité n'est encore installé.
+- `KVP-WDK-BUILD-LAB` sur KERMARIA-SRV-01 : génération 2, 4 vCPU, RAM dynamique 2–8 Gio, VHDX 100 Gio, Secure Boot et vTPM actifs, **démarrée**. Windows 11 Professionnel 25H2 a été appliqué hors ligne ; l'OOBE est actuellement à la sélection du pays. Son adaptateur est attaché au vSwitch `Private` `vSwitch-KVP-WDK-LAB`.
 - L'EWDK officiel annoncé par l'utilisateur est déjà sur SRV-01 à `C:\ISO\EWDK_ge_release_svc_prod1_26100_250904-1728.iso` (20 002 537 472 octets), attaché à la VM. Ne pas le télécharger de nouveau ni recalculer son SHA-256.
-- L'ISO Windows 11 Business 25H2 générique est présente sur RDC-07 et SRV-01 avec le même nom et la même taille. Le droit de virtualisation pour cette VM doit être confirmé avant installation. La méthode de transfert et l'identité octet à octet restent inconnues ; aucune Golden Image CultureVap ou HOME.BZH ne peut être utilisée.
+- L'ISO Windows 11 Business 25H2 générique est présente sur RDC-07 et SRV-01 avec le même nom et la même taille. La méthode de transfert et l'identité octet à octet restent inconnues ; licence et activation de la VM ne sont pas vérifiées. Aucune Golden Image CultureVap ou HOME.BZH n'a été utilisée.
 - La marge instantanée de RAM et de stockage de SRV-01 est relevée, sans constituer une réservation ou une validation CPU/I/O. Ne pas modifier les VM existantes ni les réseaux de production.
 
 ## Construction et diagnostics
 
-1. Installer Windows 11 sous licence valable dans la seule VM de construction, sans domaine et sans accès à un réseau de production. Vérifier de nouveau vSwitch, Secure Boot, OS/build et espace avant démarrage.
+1. Terminer normalement l'OOBE dans la session existante, vérifier l'accès invité et la licence applicable, sans créer automatiquement un compte après le refus du contrôle de sécurité. Vérifier OS/build, vSwitch, Secure Boot, vTPM et espace depuis l'invité avant le build.
 2. Lancer `LaunchBuildEnv.cmd` depuis l'EWDK en lecture seule, puis vérifier la procédure `SetupVSEnv` applicable à cette image. Archiver chemins et versions réelles de `cl.exe /Bv`, MSBuild, SDK, WDK, InfVerif et Inf2Cat.
 3. Figer le commit source. Construire `Debug|x64`, puis `Release|x64` avec [le script de laboratoire](../../windows/driver/build-lab.ps1). Conserver commandes, codes de sortie, diagnostics et journaux bruts. Corriger les erreurs de compilation et de liaison dans les sources, puis reconstruire.
 4. Valider le candidat INF avec les outils Microsoft. Enregistrer séparément la présence et l'empreinte des éventuels SYS, INF, PDB et CAT. Ne revendiquer un catalogue que s'il est réellement généré ; ne signer ou installer aucun pilote dans cette phase.

@@ -1,0 +1,3 @@
+{"event":"session_open","hub_id":"l2-a","mode":"LAB_ONLY","organization_id":"org-lab","port_id":1}
+{"event":"session_open","hub_id":"l2-b","mode":"LAB_ONLY","organization_id":"org-lab","port_id":2}
+{"event":"session_refused","hub_id":"","mode":"LAB_ONLY","organization_id":"","port_id":0}

@@ -1,6 +1,20 @@
-# État d'implémentation — phase 9 en cours, 31 octobre 2026
+# État d'implémentation — reprise des phases 9/10, 31 octobre 2026
 
-## Phase 9 — intégration Windows : état vérifié
+## Reprise Windows 11 — état vérifié
+
+La VM `KVP-WDK-BUILD-LAB` est désormais **démarrée** sur SRV-01. Les relevés Hyper-V confirment vSwitch `Private`, Secure Boot et vTPM actifs et les deux ISO déjà attachées. Une [capture d'écran en lecture seule](../lab/evidence/phase9-wdk-build/README.md) montre Windows 11 à l'OOBE « Est-ce le bon pays ou la bonne région ? », France sélectionnée. La pulsation Hyper-V est bonne, mais la fin de l'OOBE et une session invitée authentifiée ne sont pas établies. VMConnect avertit qu'une autre personne est connectée et serait déconnectée ; aucune prise de contrôle n'a été confirmée. La création automatisée d'un compte local avait été refusée par un contrôle de sécurité et n'a pas été contournée. Licence et activation Windows 11 restent non vérifiées.
+
+**Build WDK toujours non exécuté :** sans accès invité, `LaunchBuildEnv.cmd`, `cl /Bv`, MSBuild, les builds Debug/Release et InfVerif n'ont pas été lancés. Aucun diagnostic WDK réel, SYS/PDB/CAT ni INF validé. Le script de vérification accepte maintenant un DVD EWDK monté et refuse RDC-07 ainsi que l'hôte SRV-01 ; ses contrôles locaux sur média fictif et sa syntaxe PowerShell passent. Il ne prouve pas que l'EWDK fonctionne dans l'invité. PowerShell Direct est documenté comme piste future de copie des sources sans réseau public, non exécutée.
+
+L'agent LAB_ONLY gère un arrêt borné et refuse un pipe occupé ; les tests .NET et deux cycles **en processus** passent, sans essai SCM ni IPC LocalSystem↔utilisateur standard. WPF affiche « État VPN inconnu » après un inventaire car l'IPC ne mesure ni pilote ni moteur. La console Web charge les capacités calculées par le serveur ; un [essai navigateur](../lab/evidence/phase9-reprise-integrated/web-browser/README.md) avec API locale réelle et moteur **synthétique** confirme les commandes désactivées pour un auditeur et activées pour un administrateur, sans mutation. Aucune connexion Windows réelle n'est revendiquée.
+
+La [préparation phase 10](../lab/evidence/phase10-prep/README.md) constate un seul vSwitch `Private` existant, réservé à la construction, et aucune VM de test créée. Deux segments de contrôle séparés sont requis pour écarter un chemin direct entre clients. Leur création est différée en attente des droits Windows pour les deux invités, d'un budget CPU/I/O et du placement du serveur de test ; **l'installation du pilote reste soumise à une autorisation distincte** et à un retour arrière par identifiants exacts.
+
+La [validation intégrée de cette reprise](../lab/evidence/phase9-reprise-integrated/README.md) a réussi : 77 tests Rust, 2 bancs ignorés, zéro échec ; formatage et Clippy strict ; 12 bancs C avec faux NDIS ; builds et tests .NET ; 8 tests Web et build ; puis L2 et L3 Linux à trois namespaces avec ARP/QUIC, ping OS 2/2 bidirectionnel, refus inter-organisation et nettoyage. Cette preuve Linux ne démontre ni adaptateur, ni ARP, ni ping Windows.
+
+## Historique : premier état de la phase 9
+
+## État de la phase 9 avant le démarrage de la VM
 
 Le développement se poursuit sur `main` en laboratoire. La VM `KVP-WDK-BUILD-LAB` (UUID `e44d8b9f-0649-47e4-be63-065f9a761631`) est **éteinte**, sur le vSwitch `Private` `vSwitch-KVP-WDK-LAB`, avec Secure Boot actif. Son disque virtuel dynamique de 100 Gio occupe 4 Mio. L'EWDK annoncé est présent sur SRV-01 (20 002 537 472 octets) et attaché à la VM ; son empreinte SHA-256 n'a pas été recalculée. Les ISO Windows 11 25H2 Business de RDC-07 et SRV-01 portent le même nom et la même taille, sans preuve de contenu identique ou de méthode de transfert. Le droit d'utilisation de Windows 11 pour cette VM reste **à confirmer**. Voir [le relevé en lecture seule](../lab/evidence/phase9-wdk/README.md).
 

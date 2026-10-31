@@ -1,0 +1,34 @@
+{
+  "url": "http://127.0.0.1:5173/",
+  "title": "Kermaria VPN — Administration LAB",
+  "viewport": "1440x900",
+  "faviconStatus": 404,
+  "mode": "API LAB_ONLY réelle sur boucle locale ; instantané moteur fictif HTTP sur boucle locale",
+  "roles": {
+    "auditor": {
+      "buttons": {
+        "Ajouter un hub": false,
+        "Créer un hub moteur vide": false,
+        "Supprimer un hub administratif vide": false,
+        "Déconnecter": false
+      },
+      "organization": 1,
+      "session": 2,
+      "overlay": 0
+    },
+    "admin": {
+      "buttons": {
+        "Ajouter un hub": true,
+        "Créer un hub moteur vide": true,
+        "Supprimer un hub administratif vide": true,
+        "Déconnecter": true
+      },
+      "organization": 1,
+      "session": 2,
+      "overlay": 0
+    }
+  },
+  "errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

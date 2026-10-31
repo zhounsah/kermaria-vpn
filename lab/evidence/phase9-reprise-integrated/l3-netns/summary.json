@@ -1,0 +1,47 @@
+{
+  "mode": "LAB_ONLY",
+  "routing": true,
+  "namespaces": {
+    "srv": "kvpsrv3ffa",
+    "a": "kvpa3ffa",
+    "b": "kvpb3ffa"
+  },
+  "evidence": "/tmp/kvp-proof-pj_5teqm",
+  "interface_a": "kvplaba          UNKNOWN        192.0.2.2/24 fe80::ff:fe00:1/64",
+  "interface_b": "kvplabb          UNKNOWN        192.0.3.2/24 fe80::ff:fe00:2/64",
+  "ping_a": "réussi",
+  "neighbors_a": "192.0.2.1 lladdr 02:00:00:00:01:01 REACHABLE",
+  "ping_b": "réussi",
+  "neighbors_b": "192.0.3.1 lladdr 02:00:00:00:01:02 DELAY",
+  "cross_organization_denied": true,
+  "capture_tap-a": {
+    "frames": 17,
+    "arp": 4,
+    "ipv4": 8,
+    "ttl_63": 4,
+    "quic_udp": 0
+  },
+  "capture_tap-b": {
+    "frames": 18,
+    "arp": 4,
+    "ipv4": 8,
+    "ttl_63": 4,
+    "quic_udp": 0
+  },
+  "capture_quic-a": {
+    "frames": 48,
+    "arp": 2,
+    "ipv4": 35,
+    "ttl_63": 0,
+    "quic_udp": 35
+  },
+  "capture_quic-b": {
+    "frames": 38,
+    "arp": 2,
+    "ipv4": 27,
+    "ttl_63": 0,
+    "quic_udp": 27
+  },
+  "result": "réussi",
+  "cleanup_complete": true
+}
