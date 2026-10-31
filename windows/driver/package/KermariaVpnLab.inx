@@ -10,9 +10,9 @@ CatalogFile=KermariaVpnLab.cat
 PnpLockdown=1
 
 [Manufacturer]
-%Provider%=Models,NTamd64
+%Provider%=Models,NTamd64.10.0...25319
 
-[Models.NTamd64]
+[Models.NTamd64.10.0...25319]
 %AdapterName%=Adapter.Install,ROOT\KERMARIAVPNLAB
 
 [ControlFlags]

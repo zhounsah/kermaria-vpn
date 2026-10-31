@@ -31,6 +31,7 @@
     <Link><AdditionalDependencies>ndis.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="kvp_ndis.h" />
     <ClCompile Include="ndis_skeleton.c" />
     <ClCompile Include="ndis_queue_lab.c" />
     <ClCompile Include="ndis_oid_lab.c" />

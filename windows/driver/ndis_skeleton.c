@@ -1,9 +1,10 @@
 /*
  * LAB_ONLY: NDIS lifecycle scaffold. No adapter can start: initialization
  * deliberately fails until the NDIS attributes, IPC and queues are complete.
- * Not built, installed, signed or validated. No production use.
+ * A WDK build was attempted; the driver remains non-initializable,
+ * uninstalled, unsigned and unvalidated. No production use.
  */
-#include <ndis.h>
+#include "kvp_ndis.h"
 #include "ndis_resources_lab.h"
 #include "ndis_send_lab.h"
 

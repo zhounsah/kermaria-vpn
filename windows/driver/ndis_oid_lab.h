@@ -1,6 +1,6 @@
 #ifndef KVP_NDIS_OID_LAB_H
 #define KVP_NDIS_OID_LAB_H
-#include <ndis.h>
+#include "kvp_ndis.h"
 
 /* LAB_ONLY, no RX indication yet. Initialize before publishing adapter. */
 #define KVP_MULTICAST_LIMIT 32u

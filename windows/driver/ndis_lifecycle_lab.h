@@ -1,6 +1,6 @@
 #ifndef KVP_NDIS_LIFECYCLE_LAB_H
 #define KVP_NDIS_LIFECYCLE_LAB_H
-#include <ndis.h>
+#include "kvp_ndis.h"
 typedef enum { KVP_PAUSED, KVP_RUNNING, KVP_PAUSING, KVP_PAUSE_COMPLETING, KVP_HALTED } KVP_LIFECYCLE_PHASE;
 typedef struct _KVP_LIFECYCLE {
     NDIS_SPIN_LOCK lock;

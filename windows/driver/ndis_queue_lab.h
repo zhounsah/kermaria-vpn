@@ -2,7 +2,7 @@
 #define KVP_NDIS_QUEUE_LAB_H
 
 /* LAB_ONLY: unvalidated kernel prototype. Not wired to the miniport. */
-#include <ndis.h>
+#include "kvp_ndis.h"
 
 #define KVP_NDIS_FRAME_MIN 60u
 #define KVP_NDIS_FRAME_MAX 1518u
