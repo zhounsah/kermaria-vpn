@@ -7,6 +7,7 @@ static int block_rx, entered_rx, release_rx;
 static KVP_RX_GATE *thread_gate;
 static int thread_adapter, thread_pool;
 static int fail_mdl, fail_nbl, indicated, freed_mdl, freed_nbl, current_irql;
+static int indication_active;
 static KVP_RX_GATE *close_during_indication;
 PMDL IoAllocateMdl(void *address, ULONG length, int secondary, int charge, void *irp) {
     PMDL mdl;
@@ -14,7 +15,7 @@ PMDL IoAllocateMdl(void *address, ULONG length, int secondary, int charge, void 
     if (fail_mdl) return NULL;
     mdl = malloc(sizeof(*mdl)); assert(mdl != NULL); mdl->bytes = address; mdl->length = length; return mdl;
 }
-void IoFreeMdl(PMDL mdl) { ++freed_mdl; free(mdl); }
+void IoFreeMdl(PMDL mdl) { assert(!indication_active); ++freed_mdl; free(mdl); }
 void MmBuildMdlForNonPagedPool(PMDL mdl) { assert(mdl != NULL); }
 PNET_BUFFER_LIST NdisAllocateNetBufferAndNetBufferList(NDIS_HANDLE pool, int context_size, int backfill, PMDL mdl, ULONG offset, ULONG length) {
     PNET_BUFFER_LIST result;
@@ -23,13 +24,14 @@ PNET_BUFFER_LIST NdisAllocateNetBufferAndNetBufferList(NDIS_HANDLE pool, int con
     if (fail_nbl) return NULL;
     result = malloc(sizeof(*result)); assert(result != NULL); return result;
 }
-void NdisFreeNetBufferList(PNET_BUFFER_LIST list) { ++freed_nbl; free(list); }
+void NdisFreeNetBufferList(PNET_BUFFER_LIST list) { assert(!indication_active); ++freed_nbl; free(list); }
 int KeGetCurrentIrql(void) { return current_irql; }
 void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST list, int port, ULONG count, ULONG flags) {
     assert(adapter != NULL && list != NULL && port == NDIS_DEFAULT_PORT_NUMBER && count == 1);
+    assert(NET_BUFFER_LIST_SOURCE_HANDLE(list) == adapter);
     assert((flags & NDIS_RECEIVE_FLAGS_RESOURCES) != 0);
     assert((flags & NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL) == 0);
-    ++indicated;
+    ++indicated; indication_active = 1;
     if (close_during_indication) assert(KvpRxGateClose(close_during_indication) == 1);
     pthread_mutex_lock(&block_lock);
     if (block_rx) {
@@ -38,6 +40,7 @@ void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST li
         while (!release_rx) pthread_cond_wait(&block_cond, &block_lock);
     }
     pthread_mutex_unlock(&block_lock);
+    indication_active = 0;
 }
 static void *receive_thread(void *unused) {
     UCHAR frame[60] = {42};
