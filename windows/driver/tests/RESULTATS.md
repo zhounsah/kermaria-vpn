@@ -8,3 +8,6 @@ Code de sortie : 0
 ```
 
 Commande : `./windows/driver/tests/test_queue.ps1 -Compiler <chemin-vers-clang.exe>`. Ce résultat concerne exclusivement `prototype/frame_queue.c` et `tests/frame_queue_test.c`. Il ne compile ni ne charge `ndis_skeleton.c`, ne crée aucune carte réseau et ne démontre aucun échange Ethernet.
+# Complément phase 4 — 31 octobre 2026
+
+`test_queue.ps1` et `test_models.ps1` ont réussi sous Windows avec Clang llvm-mingw local. `test_models.sh` a réussi sous WSL Ubuntu avec GCC 15.2, AddressSanitizer et UndefinedBehaviorSanitizer. Ces vérifications concernent du C utilisateur séquentiel ; aucun code noyau ou contrat NDIS n'est compilé ni exercé. Le script WDK échoue avant compilation parce que `cl.exe` et `msbuild.exe` sont absents du PATH. Aucune preuve de compatibilité, de signature ou d'installation Windows n'en résulte.

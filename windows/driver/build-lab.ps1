@@ -7,8 +7,17 @@ $compiler = Get-Command cl.exe -ErrorAction SilentlyContinue
 if (-not $msbuild -or -not $compiler) {
     throw 'LAB_ONLY : ouvrir une invite développeur x64 Visual Studio avec SDK et WDK compatibles ; msbuild.exe ou cl.exe introuvable.'
 }
+$kitRoot = if ($env:WindowsSdkDir) { $env:WindowsSdkDir } else { Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10' }
+$kitVersion = '10.0.26100.0'
+foreach ($relative in @("Include\$kitVersion\km\ndis.h", "Lib\$kitVersion\km\x64\ndis.lib")) {
+    $required = Join-Path $kitRoot $relative
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+        throw "LAB_ONLY : fichier WDK absent : $required ; vérifier la paire SDK/WDK et la cible x64."
+    }
+}
 $project = Join-Path $PSScriptRoot 'KermariaVpnLab.vcxproj'
 Write-Host 'LAB_ONLY : construction uniquement ; aucune installation, signature ou modification des protections.'
+Write-Host ("Kit : {0} ; plateforme : {1}" -f $kitRoot, $kitVersion)
 Write-Host ("Compilateur : {0} ; version fichier : {1}" -f $compiler.Source, (Get-Item $compiler.Source).VersionInfo.FileVersion)
 & $msbuild.Source -version -nologo
 if ($LASTEXITCODE -ne 0) { throw "Échec de la lecture de version MSBuild : $LASTEXITCODE" }
