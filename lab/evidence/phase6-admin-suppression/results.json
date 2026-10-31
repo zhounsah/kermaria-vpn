@@ -1,0 +1,14 @@
+{
+  "mode": "LAB_ONLY",
+  "web_create": 201,
+  "after_restart_hub_present": true,
+  "web_delete": 200,
+  "replay": 200,
+  "modified_replay": 409,
+  "signed_nonempty_denied": 409,
+  "auditor_denied": 403,
+  "engine_hub_absent": true,
+  "signed_hub_ports": 2,
+  "browser_errors": 0,
+  "post_delete_restart_hub_absent": true
+}
