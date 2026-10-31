@@ -455,7 +455,7 @@ mod tests {
         assert!(fabric
             .hub_mut("org-a", "org-a", "hub")
             .unwrap()
-            .forward(1, &[], 0)
+            .forward(1, &[1, 2, 3], 0)
             .is_err());
         let engine = Arc::new(Mutex::new(State {
             fabric,
@@ -503,6 +503,7 @@ mod tests {
         assert_eq!(snapshot["hubs"][0]["ports"][0]["state"], "connected");
         assert_eq!(snapshot["hubs"][0]["counters"]["received"], "1");
         assert_eq!(snapshot["hubs"][0]["counters"]["dropped"], "1");
+        assert_eq!(snapshot["hubs"][0]["counters"]["receivedBytes"], "3");
         assert_eq!(snapshot["hubs"][0]["counters"]["forwarded"], "0");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
