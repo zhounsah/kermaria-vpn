@@ -317,6 +317,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kvp-ha-lab"
+version = "0.1.0"
+
+[[package]]
 name = "kvp-lab"
 version = "0.1.0"
 dependencies = [

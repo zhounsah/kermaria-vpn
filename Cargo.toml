@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/kvp-protocol",
     "crates/kvp-core",
+    "crates/kvp-ha-lab",
     "crates/kvp-switch",
     "crates/kvp-transport-quic",
     "crates/kvp-lab",
