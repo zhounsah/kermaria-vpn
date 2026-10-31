@@ -1,4 +1,4 @@
-"""Génère un inventaire indicatif des licences Cargo, sans conclusion juridique."""
+"""Génère un inventaire indicatif Cargo et npm, sans conclusion juridique."""
 
 import json
 import subprocess
@@ -31,9 +31,9 @@ def main() -> None:
         key=lambda p: (p["name"].lower(), p["version"]),
     )
     lines = [
-        "# Inventaire indicatif des dépendances Rust et licences",
+        "# Inventaire indicatif des dépendances et licences",
         "",
-        "Généré depuis `Cargo.lock` et les métadonnées Cargo par "
+        "Généré depuis `Cargo.lock`, les métadonnées Cargo et `server/web/package-lock.json` par "
         "`python scripts/license_inventory.py`. Ce relevé contient les expressions "
         "déclarées par les paquets ; il ne vérifie ni leur exactitude, ni les notices, "
         "les licences des artefacts binaires ou les obligations de redistribution. "
@@ -50,18 +50,49 @@ def main() -> None:
         license_id = (package.get("license") or "NON DÉCLARÉE").replace("|", "\\|")
         category = "directe" if package["id"] in direct else "transitive"
         lines.append(f"| {name} | {package['version']} | {category} | {license_id} |")
+    npm_lock = ROOT / "server" / "web" / "package-lock.json"
+    if npm_lock.exists():
+        npm_packages = json.loads(npm_lock.read_text(encoding="utf-8"))["packages"]
+        npm_root = npm_packages[""]
+        npm_direct = set(npm_root.get("dependencies", {})) | set(
+            npm_root.get("devDependencies", {})
+        )
+        external = sorted(
+            ((path, value) for path, value in npm_packages.items() if path),
+            key=lambda item: item[0].lower(),
+        )
+        lines.extend(
+            [
+                "",
+                "## Dépendances npm de la console Web",
+                "",
+                f"Entrées externes du lockfile : **{len(external)}** ; "
+                f"dépendances directes : **{len(npm_direct)}**. "
+                "Les dépendances de développement sont incluses.",
+                "",
+                "| Paquet (chemin npm) | Version | Lien | Licence déclarée |",
+                "|---|---:|---|---|",
+            ]
+        )
+        for path, package in external:
+            name = path.removeprefix("node_modules/").replace("|", "\\|")
+            license_id = (package.get("license") or "NON DÉCLARÉE").replace(
+                "|", "\\|"
+            )
+            category = "directe" if name in npm_direct else "transitive"
+            lines.append(f"| {name} | {package['version']} | {category} | {license_id} |")
     lines.extend(
         [
             "",
-            "À compléter avant commercialisation : inventaire des dépendances "
-            "non Rust, fichiers de licence et notices, composants Windows/WDK, "
+            "À compléter avant commercialisation : fichiers de licence et notices, "
+            "dépendances du runtime .NET et composants Windows/WDK, "
             "SBOM versionné, analyse de compatibilité avec la licence choisie "
             "pour Kermaria VPN et veille des vulnérabilités.",
             "",
         ]
     )
     OUTPUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"{len(packages)} dépendances externes inventoriées dans {OUTPUT}")
+    print(f"{len(packages)} dépendances Cargo inventoriées dans {OUTPUT}")
 
 
 if __name__ == "__main__":

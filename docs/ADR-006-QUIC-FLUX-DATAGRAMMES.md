@@ -1,0 +1,26 @@
+# ADR-006 — Flux QUIC fiable et datagrammes pour Ethernet
+
+**Statut : étude, aucune migration de transport décidée.** Le code de laboratoire utilise un flux QUIC bidirectionnel fiable et ordonné par session. Aucun résultat de perte, de latence sous charge ou de MTU de chemin n'a encore été mesuré.
+
+## Observation du prototype
+
+Les trames sont préfixées par leur longueur puis écrites séquentiellement dans un seul flux. QUIC retransmet les données de flux perdues et les restitue en ordre. La livraison d'une trame ultérieure peut donc attendre la réparation d'une perte antérieure sur ce même flux. Ce comportement peut augmenter la latence de trafic IP indépendant ; l'ampleur reste à mesurer en laboratoire. Le cadrage applicatif limite les trames à 1522 octets, ce qui ne détermine pas la taille des paquets UDP transmis par QUIC.
+
+Un flux fiable simplifie le premier service serveur, mais la sémantique Ethernet accepte déjà des pertes et les protocoles IP/transport gèrent souvent leur propre reprise. Une retransmission du tunnel peut prolonger la durée de vie d'une trame devenue inutile. Il ne faut pas déduire de cette analyse qu'un mode datagramme sera toujours plus rapide ou plus fiable : il devra être comparé dans les mêmes conditions.
+
+## Option QUIC DATAGRAM
+
+L'extension [RFC 9221](https://www.rfc-editor.org/rfc/rfc9221) transporte des données chiffrées dans la même connexion QUIC, sans retransmission ni ordre de livraison au niveau du datagramme. Son support est négocié ; l'émetteur doit respecter la limite annoncée par le récepteur. Le datagramme reste soumis au contrôle de congestion, mais ne dispose pas du contrôle de flux des streams. Le maximum utilisable peut être inférieur à la limite QUIC à cause du MTU du chemin, et un DATAGRAM QUIC ne peut pas être fragmenté par QUIC. Le [RFC 9000](https://www.rfc-editor.org/rfc/rfc9000#section-14) impose qu'un chemin QUIC puisse transporter au moins 1200 octets de charge UDP ; cela ne suffit pas à garantir qu'une trame Ethernet de 1500 octets de charge utile entre dans un datagramme.
+
+Un passage aux datagrammes exigerait un nouveau protocole de données versionné : identité de flux/port décidée par le serveur, type et taille de trame, numéro de message, index et nombre de fragments, bornes de réassemblage, expiration et compteurs de rejet. Ces champs ne constituent pas une protection cryptographique supplémentaire ; QUIC conserve cette responsabilité. Les tailles et limites proposées devront être évaluées à partir du MTU observé et de tests offensifs, avant d'être figées. En l'absence de datagrammes négociés, le protocole doit choisir explicitement entre refus et repli documenté, sans downgrade silencieux.
+
+## Plan de mesure en laboratoire isolé
+
+1. Mesurer le flux actuel avec trames de 64, 512, 1200 et 1518 octets, une puis plusieurs sessions : latence aller-retour p50/p95/p99, débit utile, mémoire, CPU, retransmissions QUIC et taille des paquets UDP. Distinguer trafic de boucle locale et trafic inter-VM.
+2. Interposer un relais UDP **uniquement dans un réseau de VM isolé** pour 0 %, 1 % et 5 % de perte et pour réordonnancement/délai ; comparer latence de trames successives, délai de récupération et débit. Vérifier aussi la fermeture puis reconnexion. Aucun tel essai n'est exécuté dans cette phase.
+3. Prototyper le mode datagramme dans un format versionné distinct ; tester refus de négociation, seuils de taille, doublons, fragments manquants, ordre inversé, saturation mémoire et expiration. Exiger des quotas par session et par organisation avant exposition réseau.
+4. Comparer les deux modes sur ARP, ICMP, TCP et UDP transportés par les vNIC de deux VM. Les résultats doivent inclure captures, paramètres de VM et versions des binaires. Tant que le pilote n'est pas installé dans ces VM avec autorisation, cette preuve reste indisponible.
+
+## Décision provisoire
+
+Conserver le flux fiable pour le service `LAB_ONLY` de cette phase. Préparer une interface interne de transport de trames qui permettra un mode datagramme ultérieur, sans confondre le résultat multiprocessus sur loopback avec un VPN Ethernet entre deux machines. Aucun changement de MTU d'une interface système n'est effectué par cette étude.

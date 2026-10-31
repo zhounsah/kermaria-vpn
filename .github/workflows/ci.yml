@@ -9,13 +9,38 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        rust: ["1.88.0", stable]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ matrix.rust }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
+        if: matrix.rust == 'stable'
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        if: matrix.rust == 'stable'
       - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
+  administration-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: server/web/package-lock.json
+      - run: dotnet build server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj --configuration Release
+      - run: dotnet run --project server/control-api/Kermaria.ControlApi.IntegrationTests --configuration Release --no-launch-profile
+      - run: npm ci
+        working-directory: server/web
+      - run: npm test
+        working-directory: server/web
+      - run: npm run build
+        working-directory: server/web

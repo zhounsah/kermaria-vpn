@@ -1,59 +1,48 @@
-# État d'implémentation — 31 octobre 2026
+# État d'implémentation — phase 2, 31 octobre 2026
 
-**Périmètre : laboratoire `LAB_ONLY`, sans changement de HOME.BZH ni de SoftEther.** Cette page distingue le code compilé et testé des prototypes, des études et des composants non développés. Kermaria VPN n'est pas prêt pour la production ni pour la vente.
+**Kermaria VPN reste un laboratoire `LAB_ONLY`.** Aucun système HOME.BZH, SoftEther, VLAN, hyperviseur ou service de production n'a été modifié. La connectivité Ethernet entre deux VM avec résolution ARP par leur système d'exploitation et ping IPv4 **n'est pas démontrée**.
 
-## Résultat vérifié sur ce poste
+## Résultats exécutés dans le dépôt assemblé
 
-Windows x64, Rust `1.99.1` cible GNU, llvm-mingw `20261020` ; dépendances fixées par `Cargo.lock`. La chaîne GNU et son archive sont décrites dans [BUILD_WINDOWS.md](BUILD_WINDOWS.md). Commandes exécutées depuis la racine :
-
-| Vérification | Résultat |
+| Vérification locale | Résultat observé |
 |---|---|
-| `cargo fmt --all -- --check` | Réussi après formatage des crates. |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | Réussi, aucun avertissement. |
-| `cargo test --workspace --locked` | **26 tests réussis**, zéro échec. Inclut tests unitaires, isolation entre organisations et processus QUIC distincts sur boucle locale. |
-| `cargo build --workspace --locked` | Réussi ; bibliothèques et binaires de laboratoire compilés. |
-| CLI `kermaria-lab`, commande `scenario` | Exécutée : distribution de trames ARP/IPv4 simulées et FDB affichée. Ce n'est pas un vrai ping IP. |
-| CI Windows/Linux | Fichiers présents ; exécution distante **non vérifiée**. |
-| Rust 1.88 annoncé dans les manifests | Compatibilité minimale **non exécutée** ; seule 1.99.1 a été testée. |
-| Pilote Windows/WDK, Windows Server 2025 | **Non compilé, non installé, non testé.** |
+| Rust `1.88.0` GNU/Windows, `cargo +1.88.0 test --workspace --locked` | **38 tests réussis**, zéro échec. La compatibilité avec le minimum déclaré est donc vérifiée sur cette cible. |
+| Rust `1.88.0`, `cargo +1.88.0 build --workspace --locked` | Réussi. |
+| Rust `1.99.1`, `scripts/test.ps1` (fmt, Clippy toutes cibles, tests) et `cargo build --workspace --locked` | Réussis ; Clippy avec `-D warnings`. |
+| ASP.NET Core 10, `dotnet build` de l'API | Réussi, zéro avertissement et zéro erreur. |
+| `dotnet run` du projet d'intégration HTTP | Réussi : authentification, rôles, organisation imposée côté serveur, idempotence persistante, audit et refus de journal corrompu. Ce programme est une suite d'assertions, pas un framework de tests avec décompte de cas. |
+| Node 24, `npm ci`, `npm test`, `npm run build` | Réussis : **3 tests frontend**, TypeScript et Vite. |
+| `windows/driver/tests/test_queue.ps1 -Compiler clang` | Réussi : modèle de file TX/RX mémoire en espace utilisateur. |
+| OpenAPI `contracts/openapi/lab-v1.yaml` | YAML parsé localement, version 3.1.0, **7 opérations** pour les routes API. Validation de conformité automatique requête/réponse non exécutée. |
+| Console Web dans navigateur sur loopback | Navigation, état moteur indisponible et marquage `LAB_ONLY` vérifiés visuellement ; le chantier administration a aussi vérifié connexion, création d'un hub fictif, audit, anglais et petit écran. |
+| CI distante | **Non exécutée** : le dépôt Git local n'a pas de remote configuré. La CI est préparée pour Rust 1.88/stable sous Linux et Windows, et pour API/Web. |
+| WDK/miniport Windows, deux NIC, tunnel inter-VM, ARP/ping OS | **NON EXÉCUTÉ**. Aucun pilote compilé, signé, installé ou chargé. |
 
-## Fonctionnalités réalisées
+Les commandes, versions et limites des preuves figurent dans [PREUVES_PHASE2.md](PREUVES_PHASE2.md). La chaîne GNU locale est détaillée dans [BUILD_WINDOWS.md](BUILD_WINDOWS.md) ; elle ne valide pas Windows Server 2025 ni le WDK.
 
-| Lot | Statut réel | Preuve et limites |
+## État par composant
+
+| Composant | Statut | Fonctions effectivement disponibles et limites |
 |---|---|---|
-| A — socle | **Compilé et testé** | Workspace de cinq crates, `Cargo.lock`, CI multi-OS, scripts, contrats Rust/JSON v1 et v2 ; v2 ajoute `organization_id` obligatoire et un objet organisation. Refus des champs inconnus et de version incorrecte avec tests. Les schémas ont été vérifiés syntaxiquement ; conformité JSON Schema contre tous les objets non testée. |
-| A — contrôle de périmètre | **Prototype compilé et testé** | `kvp-core` refuse par défaut et compare organisation authentifiée/objet et port/hub. L'identité authentifiée, l'autorisation réelle, les politiques signées et l'audit persistant manquent ; ces fonctions ne sont pas câblées dans un service. |
-| B — commutation L2 | **Compilé et testé en mémoire** | Ethernet II et 802.1Q à tag unique, limites de taille, VLAN access/trunk, FDB par hub bornée avec aging, unicast connu/inconnu, broadcast/multicast, ACL directionnelles fermées par défaut, source MAC optionnelle, compteurs et limites de débit. `Fabric` indexe les hubs par `(organization_id, hub_id)` et les tests vérifient l'absence de remise entre organisations. Filtres DHCP/RA optionnels expérimentaux ; pas de détection de boucle distribuée validée. |
-| B — CLI | **Compilée et exécutée** | `kermaria-lab` crée et sélectionne des hubs d'organisations, ajoute des ports, autorise une remise, envoie une trame simulée et affiche FDB/statistiques. La sélection d'organisation dans la CLI est libre et ne vaut pas authentification. ARP et IPv4 sont des types de trame simulés, pas une pile IP. |
-| C — QUIC/TLS 1.3 | **Compilé et testé sur boucle locale** | `quinn`/`rustls`, mTLS, vérification du nom serveur, ALPN et format de laboratoire v2, association exacte certificat/organisation/hub côté serveur, trames bornées sur flux fiable, délais et refus d'une autre organisation. Tests certificats/nom/hub/version invalides et échange bidirectionnel entre deux processus. Un test croisé connecte explicitement QUIC à `Fabric`/`Hub` en mémoire et vérifie l'ACL. [ADR-001](ADR-001-TRANSPORT.md) décrit la décision ; il n'existe pas encore de service VPN intégré. |
-| D00 — pilote Ethernet Windows | **Étude documentée** | [ADR-002](ADR-002-PILOTE-WINDOWS.md) compare NDIS/NetAdapterCx, signature, HVCI et plan VM deux cartes. Aucun outil WDK/MSVC utilisable n'a été trouvé dans les emplacements inspectés ; aucun projet pilote n'a été compilé ni installé. |
-| Orientation produit | **Documentée, contrats partiels testés** | [PRODUCT_STRATEGY.md](PRODUCT_STRATEGY.md) fixe cible auto-hébergée, internationale et multi-organisations ; [inventaire de licences](DEPENDANCES_LICENCES.md) généré pour les 89 dépendances Cargo résolues. La revue juridique et la preuve d'isolation de bout en bout restent à faire. |
+| Contrats `kvp-protocol` v1/v2, `kvp-core` | **Compilés et testés** | Contrats v2 avec `organization_id`, validation et contrôle de périmètre de base. Pas de système d'identité, d'API produit ou de politique distribuée. |
+| Commutateur `kvp-switch` | **Compilé et testé en mémoire** | Ethernet II/802.1Q, hubs par organisation, FDB et vieillissement, ACL fermées par défaut, limites et purge ciblée de la FDB d'un port à la déconnexion. Gardes DHCP/RA expérimentales ; pas de preuve de sûreté d'un bridge physique ou de boucle distribuée. |
+| Transport `kvp-transport-quic` | **Compilé et testé sur loopback** | QUIC/TLS 1.3 mTLS, nom serveur vérifié, version de laboratoire et association certificat/organisation/hub. Flux fiable ordonné ; pas de DATAGRAM, fragmentation, révocation ni tests de perte. Voir [ADR-006](ADR-006-QUIC-FLUX-DATAGRAMMES.md). |
+| Service `kvp-server` | **Compilé et testé en laboratoire multiprocessus** | Une politique Ed25519 vérifiée affecte côté serveur certificat/organisation/hub/port/VLAN/MAC. Admission après réservation du port, quotas de sessions et de file, ACL, logs JSON sans secrets ni contenu de trame, nettoyage FDB, déconnexion/reconnexion. Un serveur et deux clients échangent des trames Ethernet simulées dans trois processus sur `127.0.0.1`. Il n'existe pas de carte OS, service Windows installé ou tunnel vers une VM. Politique sans expiration/anti-rejeu et identité sans cycle PKI. |
+| Routeur `kvp-router` | **Compilé et testé en mémoire** | IPv4, interfaces logiques liées à organisation/hub, routes au préfixe le plus long, ACL directionnelles, TTL/checksum, MTU et événements bornés. Le test avec `Fabric` prouve une décision L2/L3 isolée en mémoire. ARP, voisins, ICMP d'erreur, fragmentation et IPv6 opérationnel manquent ; le routeur n'est pas branché en continu au service. |
+| Prototype pilote D01 | **File mémoire compilée/testée ; squelette NDIS non compilé** | Projet WDK et callbacks esquissés. `KvpInitialize` échoue toujours ; aucun adaptateur ne peut démarrer. La file C testée n'est pas raccordée au miniport. Voir [D01-PILOTE-LAB.md](D01-PILOTE-LAB.md) et [résultats de file](../windows/driver/tests/RESULTATS.md). |
+| API d'administration | **Compilée et testée sur loopback, backend simulé** | Routes `/api/v1`, Bearer configuré sans valeur par défaut, `admin`/`auditor`, contrôle serveur, motif + UUID d'idempotence pour la création d'un hub fictif, journal JSONL persistant et audit. Une seule organisation configurée à la fois ; pas de liaison à `kvp-server`, de TLS/MFA, de RBAC complet ni de journal infalsifiable. |
+| Console React | **Compilée et vérifiée localement** | Sections d'administration, français/anglais, états erreur/chargement, hubs fictifs et audit reliés à l'API ; « moteur indisponible » demeure explicite. Les autres sections signalent leur absence. Le [concept graphique](../server/web/design/admin-lab-concept.png) s'inspire des maquettes, sans leurs données d'infrastructure. |
+| Pilote opérationnel, adaptateurs Windows, bridge réel, HA, IKEv2, client WinUI, Always On, Tailscale | **Non développés ou non prouvés** | Aucun de ces éléments ne doit être présenté comme fonctionnel. Les références SRV-24/25 restent des cibles de recette future distinctes du code produit. |
 
-## Limites de sécurité et de fonctionnement
+## Critère principal et blocage actuel
 
-- La session QUIC de labo n'écoute que `127.0.0.1` ou `::1` et s'appuie sur des certificats fournis à l'appelant. Il manque PKI, stockage des clés, rotation, révocation, contrôle utilisateur/appareil, politique signée, anti-DoS global, audit, métriques, heartbeat et reconnexion. Les trames passent sur un flux ordonné ; QUIC DATAGRAM, MTU/fragmentation et tests de perte ne sont pas réalisés.
-- Le binding organisation/hub du transport et l'isolation `Fabric` sont des primitives. Le test croisé les assemble, mais aucun orchestrateur ne relie durablement identité, droits, port virtuel, session et journal. Un appelant interne mal autorisé peut encore choisir le contexte de `Fabric` ; ne pas exposer cette API directement à des clients.
-- Le switch n'utilise aucune NIC réelle. Ses gardes DHCP/RA et MAC, son plafonnement et son test de trames arbitraires sont des protections de prototype ; ils ne constituent ni fuzzing exhaustif ni preuve de sûreté d'un bridge physique ou d'une topologie HA.
-- L2 par défaut est présent en mémoire ; le **routeur L3 natif**, DNS, routes aller/retour, split/full tunnel et IPv6 opérationnel sont **non développés**. Une interface de type routeur dans un enum ne constitue pas un routeur IP.
-- Les cartes Ethernet virtuelles Windows, driver, IPC agent↔pilote, service Windows, agent/client WinUI, API administrative, console Web, RBAC complet, HA avec fencing, IKEv2/IPsec, Always On et secours Tailscale sont **non développés**. Aucune capacité de cohabitation ou migration SoftEther n'a été testée.
-- Les contrats v1 restent dans le dépôt pour lecture de compatibilité, mais ne portent pas d'organisation obligatoire. Le protocole transport de laboratoire v2 refuse v1 ; aucune migration automatique n'existe.
+Les tests prouvent la **transmission chiffrée de trames entre processus** et leur distribution par le hub mémoire. Ils construisent des trames ARP/IPv4 de test ; ils ne prouvent ni résolution ARP par Windows ni ping entre deux VM. La preuve demandée nécessite un miniport Ethernet Windows qui démarre, deux instances visibles dans `Get-NetAdapter`, une interface sécurisée service↔pilote et deux VM de laboratoire isolées. Le WDK et MSVC n'ont pas été trouvés dans les emplacements inspectés ; le code NDIS n'est pas compilé. L'installation du pilote dans une VM exigerait en outre l'autorisation préalable explicite demandée par l'utilisateur et un plan de retour arrière concret. Aucune demande d'installation n'est faite à ce stade car aucun paquet installable n'existe.
 
-## Prochains travaux ordonnés
+## Travaux suivants
 
-1. Construire l'orchestrateur serveur de laboratoire : identité attestée, attribution organisation/hub/port côté serveur, branchement continu QUIC↔switch, journal structuré sans secrets, quotas et cas dégradés. Ajouter tests d'intégration multi-processus avec deux clients et refus croisés.
-2. Développer le routeur L3 autonome en mémoire et ses tests routes/ACL/MTU, sans bridge physique. Mettre en place fuzzing suivi sur parseurs et entrées de protocole.
-3. Concevoir API administrative versionnée et authentifiée avec RBAC, idempotence/anti-rejeu et audit append-only ; backend de test et UI explicitement simulée, textes fr/en. Préparer configuration initiale auto-hébergée sans AD/UniFi/Hyper-V.
-4. Réaliser D01–D03 sur VM Windows dédiée seulement après installation d'une chaîne WDK vérifiée et décisions de signature ; montrer deux adaptateurs Ethernet distincts avant toute connexion à un VLAN physique.
-5. Étudier puis prouver bridge de laboratoire et HA avec témoin/fencing, routeur L3 vers hub L2, puis IKEv2 interopérable. Les changements HOME.BZH exigent une autorisation séparée et un plan de retour arrière.
-6. Avant distribution : revue des licences/notices et droit applicable, qualification Windows, installateurs et mises à jour signées, documentation générique, campagne sécurité multi-organisations, audit indépendant et politique de maintenance.
-
-## Risques et dépendances
-
-| Risque ou dépendance | Impact / état |
-|---|---|
-| Pilote Ethernet Windows et signature | Conditionne les vraies cartes client ; compatibilité Server 2025/HVCI/Secure Boot non prouvée. |
-| Propriété unique des bridges HA | Risque de boucle L2 ; aucun bridge physique autorisé avant quorum, fencing et partition testés. |
-| Identité et politique multi-organisations | Les primitives de labo sont présentes, mais l'isolation produit complète exige contrôle côté serveur, stockage et audit. |
-| Transport public | Certificats, révocation, anti-DoS, pertes et opérations de reconnexion absents ; rester sur loopback. |
-| Standard IKEv2/IPsec | Exigence de remplacement final, mais serveur interopérable non développé. |
-| Licences et maintenance commerciales | Inventaire indicatif disponible ; revue juridique, SBOM et chaîne de mise à jour à établir. |
+1. Construire et qualifier le miniport avec une chaîne WDK vérifiée ; implémenter NDIS TX/RX, IPC restreint, identité stable de deux instances, INF et signature de laboratoire autorisée. Préparer les deux VM isolées et un retour arrière vérifiable avant de solliciter l'autorisation d'installation.
+2. Relier le serveur QUIC à un fournisseur de ports Ethernet Windows, puis capturer ARP et ping IPv4 **sur les deux OS**. Ajouter les tests négatifs de MAC, hub et organisation. Aucun bridge physique n'est requis pour cette preuve.
+3. Brancher le port routeur au service après résolution ARP/voisinage, ACL et génération d'ICMP d'erreur ; tests IP aller/retour et IPv6 séparés. Le routeur mémoire seul n'assure pas la connectivité OS.
+4. Relier l'API au moteur avec source de vérité versionnée, identité forte, RBAC complet, audit résistant aux altérations, politiques expirantes et protection anti-rejeu. Tant que ce contrat n'existe pas, la console reste simulée.
+5. Comparer flux QUIC et DATAGRAM sur réseau de laboratoire à pertes contrôlées, mesurer MTU, fragmentation, débit et latence avant de stabiliser le protocole ; suivre [l'ADR-006](ADR-006-QUIC-FLUX-DATAGRAMMES.md).
+6. Exécuter la CI sur un remote autorisé, puis qualification Windows Server 2025, HVCI, Secure Boot, HA/fencing, IKEv2, sécurité multi-organisations et revue commerciale/licences avant tout déploiement réel.

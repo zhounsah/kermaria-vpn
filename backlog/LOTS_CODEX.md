@@ -93,3 +93,12 @@
 - J05 — **Avant commercialisation** : tests de sécurité multi-organisations sur API, stockage, transport, hubs, journaux et sauvegardes ; validation indépendante et documentation d'exploitation générique.
 
 **Done J00** : les tests refusent explicitement une association d'une autre organisation et les contrats v1 restent lisibles ou refusés de façon documentée. **Done J01–J05** : preuves sur installation vierge, campagnes de sécurité et artefacts signés ; un prototype `LAB_ONLY` ne satisfait pas ces critères.
+
+## Suivi de la deuxième phase — 31 octobre 2026
+
+- **Service de laboratoire E00/C03 : partiellement réalisé et testé.** Un serveur QUIC associe certificat/organisation/hub/port/MAC selon une politique signée ; deux clients multiprocessus échangent des trames sur loopback. Restent PKI, expiration/anti-rejeu des politiques, admission parallèle, fournisseur de ports Ethernet Windows et observabilité durable.
+- **Routeur E05 : prototype IPv4 en mémoire testé.** LPM, ACL, TTL/checksum et MTU fonctionnent en simulation isolée ; ARP, port routeur continu, ICMP d'erreur et IPv6 restent à développer.
+- **D01 : prototype incomplet.** File mémoire C compilée/testée ; squelette NDIS non compilé et incapable de démarrer une carte. D02/D03 et tunnel inter-VM restent bloqués par la chaîne WDK, le développement du miniport, la signature et l'autorisation d'installation en VM.
+- **F01/F03 : backend et UI de laboratoire testés.** API locale authentifiée et auditée, contrat OpenAPI v1, console React fr/en avec hubs explicitement simulés. La liaison au moteur, les permissions produit et le multi-tenant de bout en bout manquent.
+- **C02/C05 : étude documentée, non validée.** Comparaison flux QUIC/DATAGRAM, MTU et plan de mesure des pertes dans `docs/ADR-006-QUIC-FLUX-DATAGRAMMES.md` ; aucun résultat de perte inter-VM ou fragmentation applicative.
+- **Critère ARP/ping réel entre deux VM : NON EXÉCUTÉ.** Ne pas déduire ce résultat des trames construites par tests. Voir `docs/ETAT_IMPLEMENTATION.md` et `docs/PREUVES_PHASE2.md`.

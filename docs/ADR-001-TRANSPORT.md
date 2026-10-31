@@ -2,6 +2,8 @@
 
 **Date : 31 octobre 2026 — statut : accepté pour le prototype `LAB_ONLY`, décision de production différée.**
 
+Mise à jour phase 2 : `kvp-server` relie désormais deux clients QUIC au switch mémoire sur loopback, selon une politique signée. Les réserves sur le flux fiable, les pertes et le MTU sont détaillées dans [ADR-006](ADR-006-QUIC-FLUX-DATAGRAMMES.md). Aucune liaison à une carte OS n'existe.
+
 ## Contexte et décision
 
 Le moteur L2, ses contrats et la logique de session sont implémentés en Rust. Le transport natif expérimental utilise Quinn pour QUIC et rustls pour TLS 1.3. Le produit définit uniquement son enveloppe de session et de trames ; il ne réimplémente aucune primitive cryptographique. Les ports de commutation restent des objets mémoire : aucun pilote ni bridge physique ne dépend du transport.

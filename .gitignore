@@ -5,6 +5,7 @@
 !crates/*/src/bin/**
 **/obj/
 **/node_modules/
+**/dist/
 **/.vs/
 **/.idea/
 **/.vscode/

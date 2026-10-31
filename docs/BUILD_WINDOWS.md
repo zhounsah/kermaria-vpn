@@ -17,7 +17,7 @@ Sur Linux/macOS avec les mêmes composants Rust : `sh scripts/test.sh`. La CI d�
 
 ### Chaîne utilisée pour la vérification locale du 31 octobre 2026
 
-Les essais de ce dépôt ont utilisé Rust `1.99.1` cible `x86_64-pc-windows-gnu` et [llvm-mingw `20261020` UCRT x86_64](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261020), dont l'archive officielle a été comparée au SHA-256 déclaré par la release (`fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd`). Après installation de Rust et extraction de llvm-mingw dans un emplacement choisi par l'opérateur :
+Les essais de ce dépôt ont utilisé Rust `1.88.0` et `1.99.1` cible `x86_64-pc-windows-gnu` et [llvm-mingw `20261020` UCRT x86_64](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261020), dont l'archive officielle a été comparée au SHA-256 déclaré par la release (`fd5462b7f5d93b2ff981fcd3f9c7e427e47f3203c64ea91c27bcc444eebd74cd`). Après installation de Rust et extraction de llvm-mingw dans un emplacement choisi par l'opérateur :
 
 ```powershell
 $llvmBin = 'C:\chemin\vers\llvm-mingw-20261020-ucrt-x86_64\bin'
@@ -27,9 +27,11 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = 'clang'
 $env:RUSTFLAGS = '-C link-self-contained=yes'
 ./scripts/test.ps1
 cargo build --workspace --locked
+cargo +1.88.0 test --workspace --locked
+cargo +1.88.0 build --workspace --locked
 ```
 
-`rust-version = 1.88` suit les versions minimales déclarées des dépendances résolues ; **seule la compilation avec Rust 1.99.1 a été exécutée**. Une CI Windows/MSVC et Linux est configurée, mais son résultat distant n'est pas vérifié ici. La chaîne GNU de laboratoire ne prouve aucune compatibilité avec Windows Server 2025 ni avec un pilote WDK.
+`rust-version = 1.88` a été vérifié localement sur cette cible GNU/Windows avec les **38 tests du workspace et la compilation**. Une CI Windows/MSVC et Linux est configurée, mais son résultat distant n'est pas vérifié ici. La chaîne GNU de laboratoire ne prouve aucune compatibilité avec Windows Server 2025 ni avec un pilote WDK.
 
 ## Évolutions Windows
 
