@@ -27,9 +27,9 @@ public partial class MainWindow : Window
         navAdapters.Content = T("▣   Adaptateurs réseau", "▣   Network adapters"); adaptersTitle.Text = T("Adaptateurs réseau", "Network adapters"); navAdmin.Content = T("⚙   Administration", "⚙   Administration"); adminTitle.Text = T("Administration locale", "Local administration");
         language.Content = english ? "Français" : "English"; refresh.Content = T("Actualiser", "Refresh");
         status.Text = snapshot is null ? T("Agent indisponible", "Agent unavailable") : T("VPN non connecté", "VPN not connected");
-        detail.Text = snapshot is null ? T("Démarrez l’agent LAB_ONLY avec le même utilisateur.", "LAB_ONLY service unavailable.") : T("Moteur VPN absent ; aucune connexion n’est établie.", "VPN engine unavailable; no connection is established.");
+        detail.Text = AgentDetail(snapshot is not null, english);
         overviewText.Text = T("Les profils locaux sont des paramètres préparatoires. Aucune connexion automatique, route ou modification DNS n’est active.", "Local profiles are preparatory settings. No automatic connection, route or DNS change is active.");
-        adminText.Text = T("Agent utilisateur de laboratoire : inventaire en lecture seule. Service Windows, autorisations administrateur et actions privilégiées non disponibles.", "Lab user agent: read-only inventory. Windows service, administrator authorization and privileged actions are unavailable.");
+        adminText.Text = AgentAdminDetail(snapshot is not null, english);
         nameLabel.Text = T("Nom du profil", "Profile name"); primaryLabel.Text = T("Serveur principal (nom DNS)", "Primary server (DNS name)"); secondaryLabel.Text = T("Serveur secondaire facultatif (nom DNS)", "Optional secondary server (DNS name)");
         autoConnect.Content = T("Prévoir la connexion automatique (inactive)", "Plan automatic connection (inactive)"); newProfile.Content = T("Nouveau", "New"); saveProfile.Content = T("Enregistrer", "Save"); deleteProfile.Content = T("Supprimer", "Delete");
         adapters.Text = snapshot is null ? T("Inventaire indisponible", "Inventory unavailable") : snapshot.Adapters.Length == 0 ? T("Aucun adaptateur détecté", "No adapters detected") : string.Join("\n", snapshot.Adapters.Select(a => $"{a.Name} — {TranslateState(a.State, english)}"));
@@ -69,7 +69,18 @@ public partial class MainWindow : Window
         try { store.Save(next); localProfiles = next; Render(); NewProfile(s, e); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { profileMessage.Text = T("Suppression impossible : ", "Delete failed: ") + ex.Message; }
     }
-    async Task LoadAsync() { var wasAvailable = snapshot is not null; try { snapshot = await Agent.ReadSnapshotAsync(service: true); } catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or JsonException) { snapshot = null; } Render(); if (wasAvailable && snapshot is null) { tray.BalloonTipTitle = "Kermaria VPN"; tray.BalloonTipText = T("Agent indisponible", "Agent unavailable"); tray.ShowBalloonTip(3000); } }
+    public static string AgentDetail(bool available, bool english) => available
+        ? (english ? "VPN engine unavailable; no connection is established." : "Moteur VPN absent ; aucune connexion n’est établie.")
+        : (english ? "LAB_ONLY service unavailable or its response is invalid." : "Service LAB_ONLY indisponible ou réponse invalide.");
+    public static string AgentAdminDetail(bool available, bool english) => available
+        ? (english ? "LAB_ONLY service: read-only inventory. No privileged actions are available." : "Service LAB_ONLY : inventaire en lecture seule. Aucune action privilégiée n’est disponible.")
+        : (english ? "LAB_ONLY service unavailable; inventory is inaccessible. No privileged actions are available." : "Service LAB_ONLY indisponible : inventaire inaccessible. Aucune action privilégiée n’est disponible.");
+    public static async Task<AgentSnapshot?> ReadAgentOrUnavailableAsync(Func<Task<AgentSnapshot>> read)
+    {
+        try { return await read(); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or OperationCanceledException or JsonException) { return null; }
+    }
+    async Task LoadAsync() { var wasAvailable = snapshot is not null; snapshot = await ReadAgentOrUnavailableAsync(() => Agent.ReadSnapshotAsync(service: true)); Render(); if (wasAvailable && snapshot is null) { tray.BalloonTipTitle = "Kermaria VPN"; tray.BalloonTipText = T("Agent indisponible", "Agent unavailable"); tray.ShowBalloonTip(3000); } }
     async void Refresh(object sender, RoutedEventArgs e) => await LoadAsync();
     void ChangeLanguage(object sender, RoutedEventArgs e) { english = !english; Render(); }
 }

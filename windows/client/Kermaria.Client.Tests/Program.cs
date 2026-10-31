@@ -14,6 +14,17 @@ static void Assert(bool condition, string message) { if (!condition) throw new E
 Assert(MainWindow.TranslateState("Down", false) == "Inactif", "French adapter state");
 Assert(MainWindow.TranslateState("NotPresent", true) == "Not present", "English adapter state");
 Assert(MainWindow.TranslateState("unexpected", false) == "Inconnu", "unknown adapter state");
+var invalidResponse = await MainWindow.ReadAgentOrUnavailableAsync(() => Task.FromException<AgentSnapshot>(new InvalidDataException("invalid challenge or snapshot")));
+Assert(invalidResponse is null, "invalid response must show unavailable, not escape UI handler");
+var validResponse = new AgentSnapshot("LAB_ONLY", "disconnected", Array.Empty<AdapterInfo>());
+Assert(await MainWindow.ReadAgentOrUnavailableAsync(() => Task.FromResult(validResponse)) == validResponse, "valid response must remain available");
+foreach (var english in new[] { false, true })
+{
+    Assert(MainWindow.AgentDetail(false, english) != MainWindow.AgentDetail(true, english), "detail must reflect availability");
+    Assert(MainWindow.AgentAdminDetail(false, english) != MainWindow.AgentAdminDetail(true, english), "administration must reflect availability");
+}
+Assert(MainWindow.AgentAdminDetail(true, false).Contains("lecture seule") && MainWindow.AgentDetail(true, false).Contains("aucune connexion"), "connected service must not imply VPN");
+Console.WriteLine("OK: invalid IPC response and availability text");
 using (var monitor = new ConnectivityMonitor())
 {
     var initial = monitor.Current;
