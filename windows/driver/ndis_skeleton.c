@@ -160,7 +160,7 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     adapter->stopping = TRUE; /* Successful initialization starts paused. */
     status = KvpReadConfiguredMac(handle, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS) status = KvpReserveMac(adapter);
-    if (status == NDIS_STATUS_SUCCESS) status = KvpResourcesInitialize(&adapter->resources);
+    if (status == NDIS_STATUS_SUCCESS) status = KvpResourcesInitialize(&adapter->resources, handle);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
     if (status == NDIS_STATUS_SUCCESS)

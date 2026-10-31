@@ -88,6 +88,17 @@ typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *ne
 #define NET_IF_CONNECTION_DEDICATED 1
 #define IF_TYPE_ETHERNET_CSMACD 6
 typedef struct { UCHAR Type, Revision; unsigned short Size; } KVP_STUB_HEADER;
+typedef struct {
+    KVP_STUB_HEADER Header;
+    UCHAR ProtocolId, fAllocateNetBuffer;
+    unsigned short ContextSize;
+    ULONG PoolTag, DataSize, Flags;
+} NET_BUFFER_LIST_POOL_PARAMETERS;
+#define NET_BUFFER_LIST_POOL_PARAMETERS_REVISION_1 1
+#define NDIS_SIZEOF_NET_BUFFER_LIST_POOL_PARAMETERS_REVISION_1 sizeof(NET_BUFFER_LIST_POOL_PARAMETERS)
+#define NDIS_PROTOCOL_ID_DEFAULT 0
+NDIS_HANDLE NdisAllocateNetBufferListPool(NDIS_HANDLE handle, const NET_BUFFER_LIST_POOL_PARAMETERS *parameters);
+void NdisFreeNetBufferListPool(NDIS_HANDLE pool);
 typedef struct _NDIS_STATISTICS_INFO {
     KVP_STUB_HEADER Header;
     ULONG SupportedStatistics;
