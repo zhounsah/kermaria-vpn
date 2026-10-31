@@ -2,8 +2,8 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug'
 )
 $ErrorActionPreference = 'Stop'
-if ($env:COMPUTERNAME -ieq 'RDC-07') {
-    throw 'LAB_ONLY : construction WDK interdite sur RDC-07 ; utiliser une VM de construction isolée identifiée.'
+if ($env:COMPUTERNAME -in @('RDC-07', 'SRV-01', 'KERMARIA-SRV-01')) {
+    throw 'LAB_ONLY : construction WDK interdite sur RDC-07 et SRV-01 ; utiliser la VM de construction isolée autorisée.'
 }
 $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
 $compiler = Get-Command cl.exe -ErrorAction SilentlyContinue

@@ -1,0 +1,17 @@
+{
+  "ObservéUTC": "2026-10-31T22:02:32.6151732Z",
+  "VM": "KVP-WDK-BUILD-LAB",
+  "Id": "e44d8b9f-0649-47e4-be63-065f9a761631",
+  "State": "Running",
+  "Status": "Fonctionnement normal",
+  "Uptime": "00:01:42.4600000",
+  "Heartbeat": "OkApplicationsUnknown",
+  "Switch": "vSwitch-KVP-WDK-LAB",
+  "SwitchType": "Private",
+  "SecureBoot": "On",
+  "TpmEnabled": true,
+  "DvdPaths": [
+    "C:\\ISO\\EWDK_ge_release_svc_prod1_26100_250904-1728.iso",
+    "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso"
+  ]
+}

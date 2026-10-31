@@ -4,10 +4,15 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug'
 )
 $ErrorActionPreference = 'Stop'
-if ($env:COMPUTERNAME -ieq 'RDC-07') {
-    throw 'LAB_ONLY : exécution interdite sur RDC-07 ; utiliser une VM de construction isolée.'
+if ($env:COMPUTERNAME -in @('RDC-07', 'SRV-01', 'KERMARIA-SRV-01')) {
+    throw 'LAB_ONLY : exécution interdite sur RDC-07 et SRV-01 ; utiliser la VM de construction isolée autorisée.'
 }
-if (-not (Test-Path -LiteralPath $EwdkIso -PathType Leaf)) { throw 'ISO EWDK introuvable : aucune preuve ne peut être produite.' }
+$mediaIsFile = Test-Path -LiteralPath $EwdkIso -PathType Leaf
+$mediaIsMounted = (Test-Path -LiteralPath $EwdkIso -PathType Container) -and
+    (Test-Path -LiteralPath (Join-Path $EwdkIso 'LaunchBuildEnv.cmd') -PathType Leaf)
+if (-not $mediaIsFile -and -not $mediaIsMounted) {
+    throw 'Média EWDK introuvable : fournir le fichier ISO ou la racine du lecteur monté contenant LaunchBuildEnv.cmd.'
+}
 if (Test-Path -LiteralPath $EvidenceDirectory) { throw 'Le répertoire de preuves existe déjà ; choisir un nouveau chemin.' }
 $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
 $compiler = Get-Command cl.exe -ErrorAction SilentlyContinue
@@ -33,8 +38,12 @@ Start-Transcript -LiteralPath $transcript | Out-Null
 try {
     Write-Host 'LAB_ONLY : compilation et analyse INF ; aucune signature ou installation.'
     Write-Host ("Machine : {0}; Windows : {1}; commit : {2}" -f $env:COMPUTERNAME, [Environment]::OSVersion.VersionString, $head)
-    $iso = Get-Item -LiteralPath $EwdkIso
-    Write-Host ("ISO : {0}; taille : {1} octets; modification : {2:o}; empreinte non recalculée" -f $iso.FullName, $iso.Length, $iso.LastWriteTime)
+    $media = Get-Item -LiteralPath $EwdkIso
+    if ($mediaIsFile) {
+        Write-Host ("ISO : {0}; taille : {1} octets; modification : {2:o}; empreinte non recalculée" -f $media.FullName, $media.Length, $media.LastWriteTime)
+    } else {
+        Write-Host ("Racine du média monté : {0}; LaunchBuildEnv.cmd présent; identité du média non vérifiée; aucun hash ISO" -f $media.FullName)
+    }
     foreach ($tool in @($msbuild.Source, $compiler.Source, $verifierPath)) {
         $item = Get-Item -LiteralPath $tool
         Write-Host ("Outil : {0}; version : {1}; SHA-256 : {2}" -f $tool, $item.VersionInfo.FileVersion, (Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash)
