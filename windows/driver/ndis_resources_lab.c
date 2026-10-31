@@ -6,6 +6,7 @@ NDIS_STATUS KvpResourcesInitialize(KVP_ADAPTER_RESOURCES *resources)
     if (resources == NULL) return NDIS_STATUS_INVALID_DATA;
     NdisZeroMemory(resources, sizeof(*resources));
     KvpOidStateInitialize(&resources->oid);
+    KvpLifecycleInitialize(&resources->lifecycle);
     resources->initialized = 1;
     resources->tx = KvpNdisQueueCreate();
     if (resources->tx == NULL) { KvpResourcesDestroy(resources); return NDIS_STATUS_RESOURCES; }
@@ -20,5 +21,6 @@ VOID KvpResourcesDestroy(KVP_ADAPTER_RESOURCES *resources)
     KvpNdisQueueDestroy(resources->rx);
     KvpNdisQueueDestroy(resources->tx);
     KvpOidStateDestroy(&resources->oid);
+    KvpLifecycleDestroy(&resources->lifecycle);
     NdisZeroMemory(resources, sizeof(*resources));
 }
