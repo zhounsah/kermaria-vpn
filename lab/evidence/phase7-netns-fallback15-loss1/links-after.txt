@@ -1,0 +1,6 @@
+24: kvp7a24ad@if23: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1280 qdisc netem state UP mode DEFAULT group default qlen 1000
+    link/ether 1e:ba:4d:19:34:21 brd ff:ff:ff:ff:ff:ff link-netns kvp7b24ad promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536
+23: kvp7b24ad@if24: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1280 qdisc netem state UP mode DEFAULT group default qlen 1000
+    link/ether f2:e6:ba:b5:f0:e1 brd ff:ff:ff:ff:ff:ff link-netns kvp7a24ad promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536

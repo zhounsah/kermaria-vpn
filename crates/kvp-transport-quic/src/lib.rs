@@ -71,6 +71,15 @@ pub struct Session {
     _endpoint: Option<Endpoint>,
 }
 
+/// Poignée limitée à la fermeture de la connexion QUIC associée.
+#[derive(Clone)]
+pub struct SessionCloseHandle(Connection);
+impl SessionCloseHandle {
+    pub fn close(&self) {
+        self.0.close(0u8.into(), b"administrative close");
+    }
+}
+
 /// Identité et périmètre effectivement validés pendant la négociation TLS.
 pub struct AuthenticatedSession {
     pub organization_id: String,
@@ -493,6 +502,9 @@ async fn read_exact(recv: &mut RecvStream, data: &mut [u8]) -> Result<(), Error>
 }
 
 impl Session {
+    pub fn close_handle(&self) -> SessionCloseHandle {
+        SessionCloseHandle(self.connection.clone())
+    }
     /// Contrôle applicatif distinct du handshake : appelé après réservation du port.
     pub async fn send_admission(&mut self, admitted: bool) -> Result<(), Error> {
         tokio::time::timeout(DEADLINE, self.send.write_all(&[u8::from(admitted)]))

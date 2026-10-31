@@ -114,6 +114,28 @@ pub fn fragment(frame: &[u8], id: u64, max_datagram: usize) -> Result<Vec<Vec<u8
     Ok(packets)
 }
 
+// Produit un seul fragment à partir de l'offset courant : le plafond peut
+// évoluer au cours d'une même trame sans modifier les octets déjà envoyés.
+fn fragment_at(
+    frame: &[u8],
+    id: u64,
+    offset: usize,
+    max: usize,
+) -> Result<(Vec<u8>, usize), Error> {
+    let size = max
+        .checked_sub(HEADER)
+        .filter(|n| *n >= 64)
+        .ok_or(Error::DatagramUnavailable)?;
+    let end = frame.len().min(offset + size);
+    let mut packet = Vec::with_capacity(HEADER + end - offset);
+    packet.extend_from_slice(MAGIC);
+    packet.extend_from_slice(&id.to_be_bytes());
+    packet.extend_from_slice(&(frame.len() as u16).to_be_bytes());
+    packet.extend_from_slice(&(offset as u16).to_be_bytes());
+    packet.extend_from_slice(&frame[offset..end]);
+    Ok((packet, end))
+}
+
 /// Session expérimentale : négociation explicite KVD1 sur le flux authentifié.
 /// Une instance, et donc ses quotas, appartient à une seule session déjà autorisée.
 pub struct DatagramSession {
@@ -173,26 +195,40 @@ impl Session {
 }
 impl DatagramSession {
     pub fn send_frame(&mut self, frame: &[u8]) -> Result<(), Error> {
-        let max = self
-            .session
-            .connection
-            .max_datagram_size()
-            .ok_or(Error::DatagramUnavailable)?;
-        let packets = fragment(frame, self.next_id, max)?;
+        // La limite Quinn peut diminuer entre deux fragments, ou entre la lecture
+        // de max_datagram_size et send_datagram. Ne jamais renvoyer un fragment
+        // déjà accepté ; réessayer uniquement l'offset courant après TooLarge.
+        if !(MIN_FRAME..=MAX_FRAME).contains(&frame.len()) {
+            return Err(Error::FrameSize);
+        }
+        let id = self.next_id;
         self.next_id = self.next_id.checked_add(1).ok_or(Error::Protocol)?;
-        for packet in packets {
-            let len = packet.len();
-            if self
+        let mut offset = 0;
+        let mut retries = 0;
+        while offset < frame.len() {
+            let max = self
                 .session
                 .connection
-                .send_datagram(packet.into())
-                .is_err()
-            {
-                self.send_errors += 1;
-                return Err(Error::Transport);
+                .max_datagram_size()
+                .ok_or(Error::DatagramUnavailable)?;
+            let (packet, end) = fragment_at(frame, id, offset, max)?;
+            let len = packet.len();
+            match self.session.connection.send_datagram(packet.into()) {
+                Ok(()) => {
+                    self.sent_fragments += 1;
+                    self.largest_accepted_fragment = self.largest_accepted_fragment.max(len);
+                    offset = end;
+                    retries = 0;
+                }
+                Err(quinn::SendDatagramError::TooLarge) if retries < 2 => {
+                    self.send_errors += 1;
+                    retries += 1;
+                }
+                Err(_) => {
+                    self.send_errors += 1;
+                    return Err(Error::Transport);
+                }
             }
-            self.sent_fragments += 1;
-            self.largest_accepted_fragment = self.largest_accepted_fragment.max(len);
         }
         self.sent_frames += 1;
         Ok(())
@@ -214,7 +250,11 @@ impl DatagramSession {
     /// Instantané local LAB_ONLY sans contenu de trame ni identité.
     pub fn diagnostics(&self) -> String {
         let s = self.session.connection.stats();
-        format!("{{\"event\":\"datagram_stats\",\"mode\":\"LAB_ONLY\",\"udp_payload_mtu\":{},\"max_datagram\":{},\"sent_frames\":{},\"sent_fragments\":{},\"send_errors\":{},\"largest_accepted_fragment\":{},\"received_frames\":{},\"received_fragments\":{},\"pending_frames\":{},\"lost_packets\":{},\"black_holes\":{},\"probes_sent\":{},\"probes_lost\":{}}}", s.path.current_mtu, self.session.connection.max_datagram_size().unwrap_or(0), self.sent_frames, self.sent_fragments, self.send_errors, self.largest_accepted_fragment, self.received_frames, self.received_fragments, self.reassembly.partial.len(), s.path.lost_packets, s.path.black_holes_detected, s.path.sent_plpmtud_probes, s.path.lost_plpmtud_probes)
+        let unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        format!("{{\"event\":\"datagram_stats\",\"mode\":\"LAB_ONLY\",\"unix_ms\":{},\"udp_payload_mtu\":{},\"max_datagram\":{},\"sent_frames\":{},\"sent_fragments\":{},\"send_errors\":{},\"largest_accepted_fragment\":{},\"received_frames\":{},\"received_fragments\":{},\"pending_frames\":{},\"lost_packets\":{},\"black_holes\":{},\"probes_sent\":{},\"probes_lost\":{}}}", unix_ms, s.path.current_mtu, self.session.connection.max_datagram_size().unwrap_or(0), self.sent_frames, self.sent_fragments, self.send_errors, self.largest_accepted_fragment, self.received_frames, self.received_fragments, self.reassembly.partial.len(), s.path.lost_packets, s.path.black_holes_detected, s.path.sent_plpmtud_probes, s.path.lost_plpmtud_probes)
     }
     pub fn close(&self) {
         self.session.close();
@@ -239,6 +279,24 @@ mod tests {
         r.push(&missing[0], now).unwrap();
         r.expire(now + EXPIRY);
         assert_eq!(r.push(&missing[1], now + EXPIRY).unwrap(), None);
+    }
+    #[test]
+    fn changing_datagram_ceiling_preserves_offsets_and_reassembles() {
+        let frame: Vec<u8> = (0..1518).map(|n| (n % 251) as u8).collect();
+        let (first, offset) = fragment_at(&frame, 5, 0, 1000).unwrap();
+        let (second, end) = fragment_at(&frame, 5, offset, 400).unwrap();
+        let (third, final_offset) = fragment_at(&frame, 5, end, 400).unwrap();
+        assert_eq!(final_offset, frame.len());
+        assert!(second.len() <= 400 && third.len() <= 400);
+        let mut receiver = Reassembler::default();
+        let now = Instant::now();
+        assert_eq!(receiver.push(&third, now).unwrap(), None);
+        assert_eq!(receiver.push(&first, now).unwrap(), None);
+        assert_eq!(receiver.push(&second, now).unwrap(), Some(frame));
+        assert!(matches!(
+            fragment_at(&[0; 64], 1, 0, 79),
+            Err(Error::DatagramUnavailable)
+        ));
     }
     #[test]
     fn rejects_quota_collision_and_bad_headers() {

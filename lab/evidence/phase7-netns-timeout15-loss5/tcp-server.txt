@@ -1,0 +1,1 @@
+role=server proto=tcp bytes=2800 packets=2 elapsed_s=15.230543 mbps=0.0015 active_receive_s=0.005444 active_receive_mbps=4.1148 clk_tck=100

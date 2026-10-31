@@ -93,6 +93,8 @@ def main():
         modes = os.environ.get('KVP_BENCH_MODES', 'stream,datagram').split(',')
         profiles = os.environ.get('KVP_BENCH_PROFILES', 'normal,loss1,loss5,mtu1280,mtu1280-loss1,mtu1280-loss5').split(',')
         if not modes or not set(modes) <= {'stream','datagram'} or not profiles or not set(profiles) <= {'normal','loss1','loss5','mtu1280','mtu1280-loss1','mtu1280-loss5'}: raise RuntimeError('sélection LAB_ONLY invalide')
+        if os.environ.get('KVP_BENCH_DYNAMIC_MTU') == '1' and (modes != ['datagram'] or len(profiles) != 1 or profiles[0] not in ('normal', 'loss1', 'loss5') or path_mtu is not None or initial_mtu != '1500'):
+            raise RuntimeError('LAB_ONLY dynamique : DATAGRAM, un profil 0/1/5 %, MTU initial 1500 et découverte activée requis')
         for mode in modes:
             print('LAB_ONLY mode', mode, flush=True)
             server.command(f'{bench_env}/mnt/lab/bench server {mode} kvplaba 198.18.0.2:44555 198.18.0.6:44555 /mnt/lab/ca.der /mnt/lab/server.der /mnt/lab/server-key.der /mnt/lab/client-b.der >/tmp/bench-a.log 2>&1 & echo $! >/tmp/bench.pid')
@@ -125,12 +127,23 @@ def main():
                     if proto == 'tcp' and os.environ.get('KVP_BENCH_CAPTURE') == '1':
                         for label, dev in (('a','kvpctlA'),('b','kvpctlB')):
                             log = (a.evidence/(prefix+'-capture-'+label+'.txt')).open('w')
-                            proc = subprocess.Popen(['ip','netns','exec',namespace,'python3',str(LAB/'capturer-ethernet.py'),dev,str(a.evidence/(prefix+'-tcp-'+label+'.pcap')),'15'],stdout=log,stderr=subprocess.STDOUT)
+                            proc = subprocess.Popen(['ip','netns','exec',namespace,'python3',str(LAB/'capturer-ethernet.py'),dev,str(a.evidence/(prefix+'-tcp-'+label+'.pcap')),'30' if os.environ.get('KVP_BENCH_DYNAMIC_MTU') == '1' else '15'],stdout=log,stderr=subprocess.STDOUT)
                             captures.append((proc,log))
                         time.sleep(.2)
-                    charge = client.command(f'/mnt/lab/charge client {proto} 192.0.2.1 27001; echo charge_exit=$?; true', 40)
+                    if proto == 'tcp' and os.environ.get('KVP_BENCH_DYNAMIC_MTU') == '1':
+                        # Marqueur apres premier envoi TCP effectif, puis transition en plein transfert.
+                        client.command('rm -f /tmp/kvp-tcp-active /tmp/kvp-charge-status; ( KVP_LAB_SLOW_TCP=1 /mnt/lab/charge client tcp 192.0.2.1 27001 >/tmp/kvp-charge.log 2>&1; echo $? >/tmp/kvp-charge-status ) &')
+                        marker = client.command('i=0; until test -f /tmp/kvp-tcp-active || test $i -ge 100; do sleep 0.1; i=$((i+1)); done; test -f /tmp/kvp-tcp-active && ! test -f /tmp/kvp-charge-status && echo TCP_ACTIVE || echo TCP_NOT_ACTIVE', 15)
+                        if 'TCP_ACTIVE' not in marker: raise RuntimeError('TCP non actif avant baisse MTU')
+                        before = time.time_ns()
+                        for dev in ('kvpctlA', 'kvpctlB'):
+                            run('ip', '-n', namespace, 'link', 'set', dev, 'mtu', '1280')
+                        results(a.evidence, prefix+'-dynamic-transition.txt', marker + f'\ntransition_unix_ns={before}\n' + run('ip','-n',namespace,'-d','link','show'))
+                        charge = client.command('i=0; until test -f /tmp/kvp-charge-status || test $i -ge 300; do sleep 0.1; i=$((i+1)); done; if test -f /tmp/kvp-charge-status; then echo charge_exit=$(cat /tmp/kvp-charge-status); else echo charge_exit=timeout; fi; cat /tmp/kvp-charge.log; true', 35)
+                    else:
+                        charge = client.command(f'/mnt/lab/charge client {proto} 192.0.2.1 27001; echo charge_exit=$?; true', 40)
                     for capture, log in captures:
-                        capture.wait(timeout=20); log.close()
+                        capture.wait(timeout=35); log.close()
                     results(a.evidence, prefix+f'-{proto}-client.txt', charge)
                     collected = server.command(f'i=0; until test -f /tmp/charge-{proto}.status || test $i -ge 15; do sleep 1; i=$((i+1)); done; if test -f /tmp/charge-{proto}.status; then echo server_exit=$(cat /tmp/charge-{proto}.status); else echo server_exit=timeout; fi; cat /tmp/charge-{proto}.log; true', 20)
                     results(a.evidence, prefix+f'-{proto}-server.txt', collected)

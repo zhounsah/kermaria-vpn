@@ -1,0 +1,6 @@
+10: kvp7a6b89@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1280 qdisc netem state UP mode DEFAULT group default qlen 1000
+    link/ether 22:0a:08:c8:e0:73 brd ff:ff:ff:ff:ff:ff link-netns kvp7b6b89 promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536
+9: kvp7b6b89@if10: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1280 qdisc netem state UP mode DEFAULT group default qlen 1000
+    link/ether 2a:41:d2:f0:7b:80 brd ff:ff:ff:ff:ff:ff link-netns kvp7a6b89 promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536

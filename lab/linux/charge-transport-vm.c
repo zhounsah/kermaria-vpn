@@ -18,8 +18,11 @@ int main(int argc, char **argv) {
     int port = atoi(argv[4]); if (port < 1024 || port > 65535) return 2;
     struct sockaddr_in address = { .sin_family=AF_INET, .sin_port=htons((unsigned short)port), .sin_addr=ip };
     int fd = socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0); if (fd < 0) return 3;
-    struct timeval tv = { .tv_sec=3 }; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    unsigned char buf[1024]; memset(buf, 0x5a, sizeof(buf)); long bytes = 0, packets = 0; double start = now(), first = 0, last = 0; int failed = 0;
+    int timeout_sec = 3;
+    const char *timeout_env = getenv("KVP_LAB_TCP_TIMEOUT");
+    if (timeout_env && !udp) { timeout_sec = atoi(timeout_env); if (timeout_sec < 3 || timeout_sec > 60) return 2; }
+    struct timeval tv = { .tv_sec=timeout_sec }; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    unsigned char buf[1400]; memset(buf, 0x5a, sizeof(buf)); long bytes = 0, packets = 0; double start = now(), first = 0, last = 0; int failed = 0;
     if (server) {
         if (bind(fd, (struct sockaddr *)&address, sizeof(address))) { perror("bind"); return 4; }
         if (!udp) { if (listen(fd, 1)) return 4; int peer = accept(fd, NULL, NULL); if (peer < 0) return 4; close(fd); fd = peer; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)); }
@@ -30,8 +33,13 @@ int main(int argc, char **argv) {
         start = now();
         int count = udp ? 500 : 2048;
         for (int i=0;i<count;i++) {
-            size_t off=0; while (off < sizeof(buf)) { ssize_t n = send(fd, buf+off, sizeof(buf)-off, 0); if (n <= 0) { perror("send"); failed = 1; goto done; } off += (size_t)n; bytes += n; }
+            size_t amount = (!udp && getenv("KVP_LAB_SLOW_TCP")) ? sizeof(buf) : 1024;
+            size_t off=0; while (off < amount) { ssize_t n = send(fd, buf+off, amount-off, 0); if (n <= 0) { perror("send"); failed = 1; goto done; } off += (size_t)n; bytes += n; }
             packets++;
+            if (!udp && getenv("KVP_LAB_SLOW_TCP")) {
+                if (i == 0) { FILE *marker = fopen("/tmp/kvp-tcp-active", "w"); if (!marker) return 6; fclose(marker); }
+                struct timespec delay = { .tv_nsec=5000000 }; nanosleep(&delay, NULL);
+            }
             if (udp) { struct timespec delay = { .tv_nsec=2000000 }; nanosleep(&delay, NULL); }
         }
     }

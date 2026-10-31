@@ -1,0 +1,2 @@
+role=client proto=udp bytes=512000 packets=500 elapsed_s=1.058945 mbps=3.8680 active_receive_s=0.000000 active_receive_mbps=0.0000 clk_tck=100
+client_exit=0

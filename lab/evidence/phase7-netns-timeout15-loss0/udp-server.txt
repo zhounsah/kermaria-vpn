@@ -1,0 +1,1 @@
+role=server proto=udp bytes=512000 packets=500 elapsed_s=4.415225 mbps=0.9277 active_receive_s=1.056455 active_receive_mbps=3.8771 clk_tck=100

@@ -1,0 +1,9 @@
+{
+  "mode": "LAB_ONLY",
+  "tcp_first_send_marker": true,
+  "client_running": true,
+  "unix_ns": 1793477427073529810,
+  "before_mtu": 1500,
+  "after_mtu": 1280,
+  "loss_percent": 0
+}

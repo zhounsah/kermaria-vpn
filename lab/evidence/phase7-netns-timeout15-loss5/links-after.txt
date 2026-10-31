@@ -1,0 +1,6 @@
+18: kvp7ac2c2@if17: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1280 qdisc netem state UP mode DEFAULT group default qlen 1000
+    link/ether 76:74:9d:8e:22:a7 brd ff:ff:ff:ff:ff:ff link-netns kvp7bc2c2 promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536
+17: kvp7bc2c2@if18: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1280 qdisc netem state UP mode DEFAULT group default qlen 1000
+    link/ether 2a:f2:63:04:ce:35 brd ff:ff:ff:ff:ff:ff link-netns kvp7ac2c2 promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    veth addrgenmode eui64 numtxqueues 8 numrxqueues 8 gso_max_size 65536 gso_max_segs 65535 tso_max_size 524280 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536

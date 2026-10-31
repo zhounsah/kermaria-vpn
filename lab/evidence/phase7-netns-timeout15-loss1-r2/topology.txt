@@ -1,0 +1,6 @@
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+kvp7a2e5a@if21   UP             198.18.0.1/30 fe80::4ce6:94ff:fe22:ae5b/64
+198.18.0.0/30 dev kvp7a2e5a proto kernel scope link src 198.18.0.1
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+kvp7b2e5a@if22   UP             198.18.0.2/30 fe80::8064:c4ff:fe6f:eded/64
+198.18.0.0/30 dev kvp7b2e5a proto kernel scope link src 198.18.0.2
