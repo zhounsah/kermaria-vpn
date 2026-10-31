@@ -1,0 +1,31 @@
+#include "ndis_oid_lab.h"
+#include <assert.h>
+#include <stdio.h>
+
+int main(void) {
+    KVP_OID_STATE a, b;
+    ULONG read, needed, filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
+    ULONG bad = 0x80000000u, lookahead = 1501;
+    UCHAR multicast[6] = {1, 0, 0, 0, 0, 1};
+    KvpOidStateInitialize(&a); KvpOidStateInitialize(&b);
+    assert(a.packet_filter == 0 && b.packet_filter == 0);
+    assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, 3, &read, &needed) == NDIS_STATUS_INVALID_LENGTH);
+    assert(read == 0 && needed == sizeof(ULONG));
+    assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &bad, sizeof(bad), &read, &needed) == NDIS_STATUS_NOT_SUPPORTED);
+    assert(a.packet_filter == 0);
+    assert(KvpOidSet(&a, OID_GEN_CURRENT_PACKET_FILTER, &filter, sizeof(filter), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(read == sizeof(filter) && a.packet_filter == filter && b.packet_filter == 0);
+    assert(KvpOidSet(&a, OID_GEN_CURRENT_LOOKAHEAD, &lookahead, sizeof(lookahead), &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    assert(a.lookahead == 1500);
+    assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, multicast, 5, &read, &needed) == NDIS_STATUS_INVALID_LENGTH);
+    assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, multicast, 6, &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(a.multicast_count == 1 && b.multicast_count == 0);
+    multicast[0] = 2;
+    assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, multicast, 6, &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    assert(a.multicast_count == 1 && a.multicast[0][0] == 1);
+    assert(KvpOidSet(&a, OID_802_3_MULTICAST_LIST, NULL, 0, &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(a.multicast_count == 0 && a.multicast[0][0] == 0);
+    KvpOidStateDestroy(&a); KvpOidStateDestroy(&b);
+    puts("LAB_ONLY: OID simulés validés");
+    return 0;
+}

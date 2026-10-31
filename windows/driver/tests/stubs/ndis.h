@@ -10,6 +10,7 @@ typedef void *PVOID;
 typedef unsigned char UCHAR;
 typedef uint32_t ULONG;
 typedef int NDIS_STATUS;
+typedef uint32_t NDIS_OID;
 typedef pthread_mutex_t NDIS_SPIN_LOCK;
 typedef struct { ULONG length; UCHAR *data; } NET_BUFFER, *PNET_BUFFER;
 #define NDIS_STATUS_SUCCESS 0
@@ -18,11 +19,30 @@ typedef struct { ULONG length; UCHAR *data; } NET_BUFFER, *PNET_BUFFER;
 #define NDIS_STATUS_RESOURCES 3
 #define NDIS_STATUS_FAILURE 4
 #define NDIS_STATUS_BUFFER_TOO_SHORT 5
+#define NDIS_STATUS_NOT_SUPPORTED 6
+#define OID_GEN_CURRENT_PACKET_FILTER 1
+#define OID_GEN_CURRENT_LOOKAHEAD 2
+#define OID_802_3_MULTICAST_LIST 3
+#define NDIS_PACKET_TYPE_DIRECTED 1u
+#define NDIS_PACKET_TYPE_MULTICAST 2u
+#define NDIS_PACKET_TYPE_ALL_MULTICAST 4u
+#define NDIS_PACKET_TYPE_BROADCAST 8u
+#define NDIS_PACKET_TYPE_PROMISCUOUS 32u
 #define POOL_FLAG_NON_PAGED 1
 #define NET_BUFFER_DATA_LENGTH(x) ((x)->length)
 #define NdisZeroMemory(p,n) memset((p),0,(n))
 #define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
-static inline void *ExAllocatePool2(int flags, size_t n, int tag) { (void)flags; (void)tag; return malloc(n); }
+#ifdef KVP_STUB_FAILURE_INJECTION
+extern int kvp_test_alloc_fail_after;
+#endif
+static inline void *ExAllocatePool2(int flags, size_t n, int tag) {
+    (void)flags; (void)tag;
+#ifdef KVP_STUB_FAILURE_INJECTION
+    if (kvp_test_alloc_fail_after == 0) return NULL;
+    if (kvp_test_alloc_fail_after > 0) --kvp_test_alloc_fail_after;
+#endif
+    return malloc(n);
+}
 static inline void ExFreePoolWithTag(void *p, int tag) { (void)tag; free(p); }
 static inline void NdisAllocateSpinLock(NDIS_SPIN_LOCK *p) { (void)pthread_mutex_init(p, NULL); }
 static inline void NdisFreeSpinLock(NDIS_SPIN_LOCK *p) { (void)pthread_mutex_destroy(p); }

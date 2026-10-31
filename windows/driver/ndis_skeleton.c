@@ -4,6 +4,9 @@
  * Not built, installed, signed or validated. No production use.
  */
 #include <ndis.h>
+#include "ndis_resources_lab.h"
+
+#define KVP_ADAPTER_TAG 'aPvK'
 
 DRIVER_INITIALIZE DriverEntry;
 MINIPORT_INITIALIZE KvpInitialize;
@@ -23,6 +26,7 @@ static NDIS_HANDLE g_driver_handle;
 
 typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle;
+    KVP_ADAPTER_RESOURCES resources;
 } KVP_ADAPTER_CONTEXT;
 
 _Use_decl_annotations_
@@ -57,10 +61,20 @@ _Use_decl_annotations_
 NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
                           PNDIS_MINIPORT_INIT_PARAMETERS parameters)
 {
-    UNREFERENCED_PARAMETER(handle);
+    KVP_ADAPTER_CONTEXT *adapter;
+    NDIS_STATUS status;
     UNREFERENCED_PARAMETER(driver_context);
     UNREFERENCED_PARAMETER(parameters);
-    /* Fail closed: this driver does not start an adapter. */
+    adapter = (KVP_ADAPTER_CONTEXT *)ExAllocatePool2(POOL_FLAG_NON_PAGED,
+                                                    sizeof(*adapter), KVP_ADAPTER_TAG);
+    if (adapter == NULL) return NDIS_STATUS_RESOURCES;
+    NdisZeroMemory(adapter, sizeof(*adapter));
+    adapter->miniport_handle = handle;
+    status = KvpResourcesInitialize(&adapter->resources);
+    if (status == NDIS_STATUS_SUCCESS) KvpResourcesDestroy(&adapter->resources);
+    ExFreePoolWithTag(adapter, KVP_ADAPTER_TAG);
+    if (status != NDIS_STATUS_SUCCESS) return status;
+    /* Mandatory attributes, MAC identity and datapath are still missing. */
     return NDIS_STATUS_FAILURE;
 }
 
@@ -97,8 +111,15 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
 _Use_decl_annotations_
 NDIS_STATUS KvpOidRequest(NDIS_HANDLE context, PNDIS_OID_REQUEST request)
 {
-    UNREFERENCED_PARAMETER(context);
-    UNREFERENCED_PARAMETER(request);
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    if (adapter == NULL || request == NULL) return NDIS_STATUS_INVALID_DATA;
+    if (request->RequestType == NdisRequestSetInformation) {
+        return KvpOidSet(&adapter->resources.oid, request->DATA.SET_INFORMATION.Oid,
+                         request->DATA.SET_INFORMATION.InformationBuffer,
+                         request->DATA.SET_INFORMATION.InformationBufferLength,
+                         &request->DATA.SET_INFORMATION.BytesRead,
+                         &request->DATA.SET_INFORMATION.BytesNeeded);
+    }
     return NDIS_STATUS_NOT_SUPPORTED;
 }
 
