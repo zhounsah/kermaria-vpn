@@ -2,6 +2,9 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug'
 )
 $ErrorActionPreference = 'Stop'
+if ($env:COMPUTERNAME -ieq 'RDC-07') {
+    throw 'LAB_ONLY : construction WDK interdite sur RDC-07 ; utiliser une VM de construction isolée identifiée.'
+}
 $msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
 $compiler = Get-Command cl.exe -ErrorAction SilentlyContinue
 if (-not $msbuild -or -not $compiler) {
@@ -19,6 +22,8 @@ $project = Join-Path $PSScriptRoot 'KermariaVpnLab.vcxproj'
 Write-Host 'LAB_ONLY : construction uniquement ; aucune installation, signature ou modification des protections.'
 Write-Host ("Kit : {0} ; plateforme : {1}" -f $kitRoot, $kitVersion)
 Write-Host ("Compilateur : {0} ; version fichier : {1}" -f $compiler.Source, (Get-Item $compiler.Source).VersionInfo.FileVersion)
+Write-Host ("Empreinte SHA-256 du compilateur : {0}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath $compiler.Source).Hash)
+Write-Host ("Empreinte SHA-256 du projet : {0}" -f (Get-FileHash -Algorithm SHA256 -LiteralPath $project).Hash)
 & $msbuild.Source -version -nologo
 if ($LASTEXITCODE -ne 0) { throw "Échec de la lecture de version MSBuild : $LASTEXITCODE" }
 & $msbuild.Source $project /m /nologo /p:Configuration=$Configuration /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0
