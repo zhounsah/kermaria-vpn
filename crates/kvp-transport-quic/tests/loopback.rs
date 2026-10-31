@@ -454,14 +454,9 @@ async fn benchmark_loopback_stop_and_wait() {
                     tokio::time::sleep(Duration::from_millis(200)).await;
                 } else {
                     let mut session = session.into_datagram_lab().await.unwrap();
-                    loop {
-                        match session.receive_frame(Duration::from_secs(2)).await {
-                            Ok(frame) => {
-                                if session.send_frame(&frame).is_err() {
-                                    break;
-                                }
-                            }
-                            Err(_) => break,
+                    while let Ok(frame) = session.receive_frame(Duration::from_secs(2)).await {
+                        if session.send_frame(&frame).is_err() {
+                            break;
                         }
                     }
                 }
