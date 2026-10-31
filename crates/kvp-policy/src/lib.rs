@@ -27,6 +27,44 @@ pub struct Policy {
     pub rules: Vec<Rule>,
     /// SHA-256 des certificats DER, hexadécimal minuscule.
     pub revoked_subjects: Vec<String>,
+    #[serde(default)]
+    pub router: Option<RouterConfig>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouterConfig {
+    pub interfaces: Vec<RouterInterface>,
+    pub permits: Vec<RouterPermit>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouterInterface {
+    pub id: String,
+    pub hub_id: String,
+    pub port_id: u32,
+    pub vlan_id: u16,
+    pub address: std::net::Ipv4Addr,
+    pub network: std::net::Ipv4Addr,
+    pub prefix: u8,
+    pub mac: [u8; 6],
+    pub mtu: u16,
+    pub neighbors: Vec<RouterNeighbor>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouterNeighbor {
+    pub address: std::net::Ipv4Addr,
+    pub mac: [u8; 6],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouterPermit {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -289,6 +327,41 @@ impl VerifiedPolicy {
                 || !identities.insert((&b.certificate_der, &b.hub_id))
                 || !ports.insert((&b.hub_id, b.port_id))
                 || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))
+            {
+                return Err(Error::Invalid);
+            }
+        }
+        if let Some(router) = &p.router {
+            if router.interfaces.is_empty()
+                || router.interfaces.len() > 32
+                || router.permits.len() > 256
+            {
+                return Err(Error::Invalid);
+            }
+            let mut ids = BTreeSet::new();
+            for i in &router.interfaces {
+                if !valid_id(&i.id)
+                    || !valid_id(&i.hub_id)
+                    || i.port_id == 0
+                    || !(1..=4094).contains(&i.vlan_id)
+                    || i.mac == [0; 6]
+                    || i.mac[0] & 1 != 0
+                    || i.neighbors.len() > 128
+                    || !ids.insert(&i.id)
+                    || !ports.insert((&i.hub_id, i.port_id))
+                    || !macs.insert((&i.hub_id, i.vlan_id, i.mac))
+                    || !p
+                        .bindings
+                        .iter()
+                        .any(|b| b.hub_id == i.hub_id && b.vlan_id == i.vlan_id)
+                {
+                    return Err(Error::Invalid);
+                }
+            }
+            if router
+                .permits
+                .iter()
+                .any(|r| r.from == r.to || !ids.contains(&r.from) || !ids.contains(&r.to))
             {
                 return Err(Error::Invalid);
             }

@@ -106,6 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("server", "tap", "iso", "evidence"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--routed", action="store_true", help="LAB_ONLY : deux sous-réseaux et routeur IPv4 signé")
     args = parser.parse_args()
     if os.geteuid() != 0 or not Path("/dev/kvm").exists() or not Path("/dev/net/tun").exists():
         raise SystemExit("LAB_ONLY : root, KVM et TUN requis")
@@ -125,24 +126,34 @@ def main():
     args.evidence.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix="kvp-phase4-vm-", dir="/var/tmp"))
     temporary.chmod(0o700)
-    share = temporary / "share"
-    share.mkdir()
+    shares = {label: temporary / f"share-{label}" for label in ("A", "B")}
+    for share in shares.values():
+        share.mkdir()
     fixture = None
     processes = []
     consoles = []
     try:
-        fixture = Path(run("python3", str(LAB / "generer-identites-lab.py")).strip())
+        fixture = Path(run("python3", str(LAB / "generer-identites-lab.py"), *(["--routed"] if args.routed else [])).strip())
         if fixture.parent != Path("/tmp") or not fixture.name.startswith("kvplab-"):
             raise RuntimeError("chemin de fixture inattendu")
-        for source in fixture.iterdir():
-            if source.is_file():
-                shutil.copy2(source, share / source.name)
-        shutil.copy2(args.server, share / "kvp-server-lab")
-        shutil.copy2(args.tap, share / "kvp-tap-linux")
-        capture = share / "capturer-tap"
+        capture = temporary / "capturer-tap"
         run("gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-o", str(capture), str(LAB / "capturer-tap.c"))
-        for name in ("kvp-server-lab", "kvp-tap-linux", "capturer-tap"):
-            (share / name).chmod(0o755)
+        manifests = []
+        for label, share in shares.items():
+            client = label.lower()
+            names = {"ca.der", f"client-{client}.der", f"client-{client}-key.der"}
+            for name in names:
+                shutil.copy2(fixture / name, share / name)
+            shutil.copy2(args.tap, share / "kvp-tap-linux")
+            shutil.copy2(capture, share / "capturer-tap")
+            for name in ("kvp-tap-linux", "capturer-tap"):
+                (share / name).chmod(0o755)
+            expected = names | {"kvp-tap-linux", "capturer-tap"}
+            found = {p.name for p in share.iterdir()}
+            if found != expected or {"server-key.der", "journal-key.bin", f"client-{'b' if client == 'a' else 'a'}-key.der"} & found:
+                raise RuntimeError(f"contenu du partage {label} non autorisé")
+            manifests.append(f"VM {label}: " + ", ".join(sorted(found)) + " ; vérification réussie")
+        (args.evidence / "shares-isolation.txt").write_text("\n".join(manifests) + "\n", encoding="utf-8")
 
         run("ip", "netns", "add", namespace)
         run("ip", "netns", "exec", namespace, "ip", "link", "set", "lo", "up")
@@ -160,7 +171,7 @@ def main():
             sock = temporary / f"serial-{label}.sock"
             qemu = ["ip", "netns", "exec", namespace, "qemu-system-x86_64", "-name", f"KVP-LAB-{label}",
                     "-accel", "kvm", "-cpu", "qemu64", "-m", "768", "-cdrom", str(args.iso),
-                    "-boot", "d", "-drive", f"file=fat:ro:{share},format=raw,if=virtio,readonly=on",
+                    "-boot", "d", "-drive", f"file=fat:ro:{shares[label]},format=raw,if=virtio,readonly=on",
                     "-netdev", f"tap,id=ctl,ifname=kvpctl{label},script=no,downscript=no",
                     "-device", f"virtio-net-pci,netdev=ctl,mac=52:54:00:00:00:0{1 if label == 'A' else 2}",
                     "-display", "none", "-monitor", "none", "-serial", f"unix:{sock},server=on,wait=off", "-no-reboot"]
@@ -193,7 +204,8 @@ def main():
         server_log = (temporary / "server.log").open("w")
         env = os.environ.copy()
         env.update(KVPN_LAB_ALLOWED_PEERS="198.18.0.2,198.18.0.6", KVPN_LAB_POLICY_ORGANIZATION="org-lab",
-                   KVPN_LAB_POLICY_STATE=str(temporary / "policy-state.json"))
+                   KVPN_LAB_POLICY_STATE=str(temporary / "policy-state.json"),
+                   KVPN_LAB_POLICY_JOURNAL_KEY=str(fixture / "journal-key.bin"))
         server_argv = ["ip", "netns", "exec", namespace, str(args.server), "198.18.0.1:44555",
                        str(fixture / "server.der"), str(fixture / "server-key.der"), str(fixture / "ca.der"),
                        str(fixture / "policy.json"), str(fixture / "policy.sig"), str(fixture / "policy-public.bin")]
@@ -204,16 +216,23 @@ def main():
 
         for label, shell in (("a", consoles[0]), ("b", consoles[1])):
             local = "198.18.0.2" if label == "a" else "198.18.0.6"
-            shell.command(f"KVPN_LAB_LOCAL_IP={local} /mnt/lab/kvp-tap-linux kvplab{label} 198.18.0.1:44555 localhost /mnt/lab/ca.der /mnt/lab/client-{label}.der /mnt/lab/client-{label}-key.der org-lab l2 >/tmp/client-{label}.log 2>&1 &")
+            hub = f"l2-{label}" if args.routed else "l2"
+            shell.command(f"KVPN_LAB_LOCAL_IP={local} /mnt/lab/kvp-tap-linux kvplab{label} 198.18.0.1:44555 localhost /mnt/lab/ca.der /mnt/lab/client-{label}.der /mnt/lab/client-{label}-key.der org-lab {hub} >/tmp/client-{label}.log 2>&1 &")
             wait_for_tap(shell, "kvplab" + label)
             mac = "02:00:00:00:00:01" if label == "a" else "02:00:00:00:00:02"
-            ip = "192.0.2.1" if label == "a" else "192.0.2.2"
+            ip = ("192.0.2.2" if label == "a" else "192.0.3.2") if args.routed else ("192.0.2.1" if label == "a" else "192.0.2.2")
             shell.command(f"ip link set kvplab{label} address {mac}; ip addr add {ip}/24 dev kvplab{label}; ip link set kvplab{label} up")
+            if args.routed:
+                subnet = "192.0.3.0/24" if label == "a" else "192.0.2.0/24"
+                gateway = "192.0.2.1" if label == "a" else "192.0.3.1"
+                shell.command(f"ip route add {subnet} via {gateway} dev kvplab{label}")
+                (args.evidence / f"route-{label}.txt").write_text(shell.command("ip route"))
             (args.evidence / f"interface-{label}.txt").write_text(shell.command(f"ip addr show dev kvplab{label}"))
 
+        denied_hub = "l2-a" if args.routed else "l2"
         denied = consoles[0].command(
             "KVPN_LAB_LOCAL_IP=198.18.0.2 /mnt/lab/kvp-tap-linux kvplabdeny 198.18.0.1:44555 localhost "
-            "/mnt/lab/ca.der /mnt/lab/client-a.der /mnt/lab/client-a-key.der org-other l2 "
+            f"/mnt/lab/ca.der /mnt/lab/client-a.der /mnt/lab/client-a-key.der org-other {denied_hub} "
             ">/tmp/denied.log 2>&1; code=$?; ip link show kvplabdeny >/dev/null 2>&1; tapcode=$?; "
             "echo exit=$code tap-lookup-exit=$tapcode; [ $code -eq 1 ] && [ $tapcode -ne 0 ]", 20)
         (args.evidence / "denied-vm.txt").write_text(denied)
@@ -227,7 +246,7 @@ def main():
             shell.command(f"/mnt/lab/capturer-tap kvplab{label} /tmp/tap-{label}.pcap 15 >/tmp/capture-{label}.log 2>&1 &")
         time.sleep(1)
         for label, shell in (("a", consoles[0]), ("b", consoles[1])):
-            peer = "192.0.2.2" if label == "a" else "192.0.2.1"
+            peer = ("192.0.3.2" if label == "a" else "192.0.2.2") if args.routed else ("192.0.2.2" if label == "a" else "192.0.2.1")
             (args.evidence / f"ping-{label}.txt").write_text(shell.command(f"ping -n -c 3 -W 2 -I kvplab{label} {peer}", 15))
             (args.evidence / f"neigh-{label}.txt").write_text(shell.command(f"ip neigh show dev kvplab{label}"))
         for process in captures:
@@ -250,13 +269,13 @@ def main():
 
         (args.evidence / "server.log").write_text((temporary / "server.log").read_text())
         (args.evidence / "build.json").write_text(json.dumps({
-            "mode": "LAB_ONLY", "source_commit": run("git", "rev-parse", "HEAD").strip(),
+            "mode": "LAB_ONLY", "routing": args.routed, "source_commit": run("git", "rev-parse", "HEAD").strip(),
             "server_sha256": sha256(args.server), "tap_sha256": sha256(args.tap), "iso_sha256": sha256(args.iso),
             "policy_sha256": sha256(fixture / "policy.json"), "server_static": True, "tap_static": True,
         }, indent=2))
         for path in args.evidence.glob("*.txt"):
             path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
-        run("python3", str(LAB / "analyser-preuves-vm.py"), str(args.evidence))
+        run("python3", str(LAB / "analyser-preuves-vm.py"), str(args.evidence), *(["--routed"] if args.routed else []))
         print("LAB_ONLY : campagne deux VM ARP/ICMP/QUIC validée")
     except Exception:
         for name in ("server", "qemu-A", "qemu-B"):

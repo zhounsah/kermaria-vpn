@@ -356,6 +356,7 @@ mod tests {
             issued_at: 1,
             expires_at: u64::MAX,
             revoked_subjects: vec![],
+            router: None,
             max_sessions: 2,
             queue_capacity: 2,
             bindings: vec![
@@ -388,6 +389,7 @@ mod tests {
             epoch: 0,
             policy: policy.clone(),
             control: None,
+            router: None,
         }));
         let dir = tempfile::tempdir().unwrap();
         let control_config = || crate::ControlConfig {

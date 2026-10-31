@@ -18,6 +18,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 mod control;
+mod router;
 mod status;
 pub use control::ControlConfig;
 pub use status::{StatusConfig, StatusService};
@@ -52,6 +53,7 @@ pub(crate) struct State {
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
     pub(crate) control: Option<control::ControlStore>,
+    pub(crate) router: Option<router::RouterEngine>,
 }
 
 pub struct Server {
@@ -91,6 +93,21 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
         port.allowed_sources = Some([b.source_mac].into_iter().collect());
         hub.attach_port(b.port_id, port)
             .map_err(|_| ServerError::InvalidPolicy)?;
+    }
+    if let Some(router) = &policy.router {
+        for interface in &router.interfaces {
+            let hub = fabric
+                .hub_mut(
+                    &policy.organization_id,
+                    &policy.organization_id,
+                    &interface.hub_id,
+                )
+                .map_err(|_| ServerError::InvalidPolicy)?;
+            let mut port = Port::access(PortKind::Router, interface.vlan_id);
+            port.allowed_sources = Some([interface.mac].into_iter().collect());
+            hub.attach_port(interface.port_id, port)
+                .map_err(|_| ServerError::InvalidPolicy)?;
+        }
     }
     for r in &policy.rules {
         fabric
@@ -262,6 +279,7 @@ impl Server {
         }
         let policy = verified.policy();
         let (fabric, grants) = build_fabric(policy)?;
+        let router = router::RouterEngine::new(policy).map_err(|_| ServerError::InvalidPolicy)?;
         Ok(Self {
             endpoint,
             policy: verified.clone(),
@@ -273,6 +291,7 @@ impl Server {
                 epoch: 0,
                 policy: verified.policy().clone(),
                 control: None,
+                router,
             })),
             allowed_lab_peers,
             source: None,
@@ -328,8 +347,8 @@ impl Server {
                             Err(_) => { event("policy_store_failed", "", "", 0); break; }
                         };
                         if let Some(next) = next {
-                            match build_fabric(next.policy()) {
-                                Ok((mut fabric, grants)) => {
+                            match (build_fabric(next.policy()), router::RouterEngine::new(next.policy())) {
+                                (Ok((mut fabric, grants)), Ok(router)) => {
                                     let mut state = self.state.lock().expect("state lock");
                                     if let Some(control) = &state.control {
                                         for id in &control.hubs {
@@ -342,6 +361,7 @@ impl Server {
                                     state.epoch = state.epoch.wrapping_add(1);
                                     state.sessions.clear();
                                     state.fabric = fabric;
+                                    state.router = router;
                                     state.policy = next.policy().clone();
                                     self.grants = grants;
                                     self.policy = next;
@@ -349,7 +369,7 @@ impl Server {
                                     accepting = start_accept(&self.endpoint, &self.grants, &self.allowed_lab_peers);
                                     event("policy_applied", "", "", 0);
                                 }
-                                Err(_) => { event("policy_build_failed", "", "", 0); break; }
+                                _ => { event("policy_build_failed", "", "", 0); break; }
                             }
                         }
                     }
@@ -426,6 +446,50 @@ impl Server {
     }
 }
 
+fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Vec<u8>, now: u64) {
+    let mut queue = std::collections::VecDeque::from([(hub.to_owned(), port, frame)]);
+    let mut budget = 128usize;
+    while let Some((hub, port, frame)) = queue.pop_front() {
+        if budget == 0 {
+            event("router_budget_exceeded", org, &hub, port);
+            break;
+        }
+        budget -= 1;
+        let result = shared.fabric.hub_mut(org, org, &hub).and_then(|h| {
+            h.forward(port, &frame, now)
+                .map_err(|_| kvp_switch::FabricError::UnknownHub)
+        });
+        let deliveries = match result {
+            Ok(v) => v,
+            Err(_) => {
+                event("frame_refused", org, &hub, port);
+                continue;
+            }
+        };
+        for delivery in deliveries {
+            if shared
+                .router
+                .as_ref()
+                .is_some_and(|r| r.is_port(&hub, delivery.port))
+            {
+                if let Some(router) = &mut shared.router {
+                    for injected in router.process(&hub, delivery.port, &delivery.frame, now) {
+                        queue.push_back((injected.hub, injected.port, injected.frame));
+                    }
+                }
+            } else if let Some(tx) =
+                shared
+                    .sessions
+                    .get(&(org.to_owned(), hub.clone(), delivery.port))
+            {
+                if tx.try_send(delivery.frame).is_err() {
+                    event("delivery_queue_full", org, &hub, delivery.port);
+                }
+            }
+        }
+    }
+}
+
 async fn serve_session(
     session: Session,
     epoch: u64,
@@ -446,29 +510,7 @@ async fn serve_session(
                     break;
                 }
                 let now = shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-                let result = shared
-                    .fabric
-                    .hub_mut(&key.0, &key.0, &key.1)
-                    .and_then(|hub| {
-                        hub.forward(key.2, &frame, now)
-                            .map_err(|_| kvp_switch::FabricError::UnknownHub)
-                    });
-                match result {
-                    Ok(deliveries) => {
-                        for delivery in deliveries {
-                            if let Some(tx) =
-                                shared
-                                    .sessions
-                                    .get(&(key.0.clone(), key.1.clone(), delivery.port))
-                            {
-                                if tx.try_send(delivery.frame).is_err() {
-                                    event("delivery_queue_full", &key.0, &key.1, delivery.port);
-                                }
-                            }
-                        }
-                    }
-                    Err(_) => event("frame_refused", &key.0, &key.1, key.2),
-                }
+                dispatch_frame(&mut shared, &key.0, &key.1, key.2, frame, now);
             }
         };
         let outgoing_task = async {

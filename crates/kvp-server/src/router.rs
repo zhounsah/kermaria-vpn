@@ -1,0 +1,484 @@
+//! LAB_ONLY : raccordement du routeur IPv4 aux seuls ports virtuels du fabric.
+use kvp_policy::{Policy, RouterInterface};
+use kvp_router::{
+    neighbors::NeighborCache, Error as RouteError, Interface, Ipv4Prefix, PermitRule, Route,
+    RoutedPacket, Router,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::Ipv4Addr,
+};
+
+pub(crate) struct Injection {
+    pub hub: String,
+    pub port: u32,
+    pub frame: Vec<u8>,
+}
+struct Pending {
+    expires: u64,
+    packets: Vec<RoutedPacket>,
+}
+pub(crate) struct RouterEngine {
+    organization: String,
+    router: Router,
+    interfaces: BTreeMap<String, RouterInterface>,
+    cache: NeighborCache,
+    pending: BTreeMap<(String, Ipv4Addr), Pending>,
+}
+
+impl RouterEngine {
+    pub fn new(policy: &Policy) -> Result<Option<Self>, ()> {
+        let Some(config) = &policy.router else {
+            return Ok(None);
+        };
+        let mut router = Router::new(&policy.organization_id).map_err(|_| ())?;
+        let mut interfaces = BTreeMap::new();
+        let mut hubs = BTreeSet::new();
+        let mut networks = Vec::new();
+        for i in &config.interfaces {
+            // One router interface per hub prevents ambiguous port delivery and loops.
+            if !hubs.insert(&i.hub_id) {
+                return Err(());
+            }
+            let subnet = Ipv4Prefix::new(i.network, i.prefix).map_err(|_| ())?;
+            if networks
+                .iter()
+                .any(|(other_network, other_prefix): &(Ipv4Addr, Ipv4Prefix)| {
+                    subnet.contains(*other_network) || other_prefix.contains(i.network)
+                })
+            {
+                return Err(());
+            }
+            networks.push((i.network, subnet));
+            let mut ips = BTreeSet::new();
+            let mut macs = BTreeSet::new();
+            for n in &i.neighbors {
+                if !usable_host(n.address, i.network, i.prefix)
+                    || n.address == i.address
+                    || n.mac == i.mac
+                    || n.mac == [0; 6]
+                    || n.mac[0] & 1 != 0
+                    || !ips.insert(n.address)
+                    || !macs.insert(n.mac)
+                    || !policy.bindings.iter().any(|b| {
+                        b.hub_id == i.hub_id && b.vlan_id == i.vlan_id && b.source_mac == n.mac
+                    })
+                {
+                    return Err(());
+                }
+            }
+            router
+                .add_interface(Interface {
+                    id: i.id.clone(),
+                    hub_id: i.hub_id.clone(),
+                    address: i.address,
+                    subnet,
+                    mac: i.mac,
+                    mtu: i.mtu,
+                })
+                .map_err(|_| ())?;
+            router
+                .add_route(Route {
+                    destination: subnet,
+                    interface_id: i.id.clone(),
+                    gateway: None,
+                })
+                .map_err(|_| ())?;
+            interfaces.insert(i.id.clone(), i.clone());
+        }
+        for p in &config.permits {
+            let from = interfaces.get(&p.from).ok_or(())?;
+            let to = interfaces.get(&p.to).ok_or(())?;
+            router
+                .allow(PermitRule {
+                    ingress_interface: p.from.clone(),
+                    egress_interface: p.to.clone(),
+                    source: Ipv4Prefix::new(from.network, from.prefix).map_err(|_| ())?,
+                    destination: Ipv4Prefix::new(to.network, to.prefix).map_err(|_| ())?,
+                })
+                .map_err(|_| ())?;
+        }
+        Ok(Some(Self {
+            organization: policy.organization_id.clone(),
+            router,
+            interfaces,
+            cache: NeighborCache::new(256, 60_000).map_err(|_| ())?,
+            pending: BTreeMap::new(),
+        }))
+    }
+    pub fn is_port(&self, hub: &str, port: u32) -> bool {
+        self.interfaces
+            .values()
+            .any(|i| i.hub_id == hub && i.port_id == port)
+    }
+    pub fn process(&mut self, hub: &str, port: u32, frame: &[u8], now: u64) -> Vec<Injection> {
+        self.pending.retain(|_, p| p.expires > now);
+        let Some(i) = self
+            .interfaces
+            .values()
+            .find(|i| i.hub_id == hub && i.port_id == port)
+            .cloned()
+        else {
+            return vec![];
+        };
+        if frame.len() < 42 {
+            return vec![];
+        }
+        let mut source = [0; 6];
+        source.copy_from_slice(&frame[6..12]);
+        let kind = u16::from_be_bytes([frame[12], frame[13]]);
+        if kind == 0x0806 {
+            if frame[14..22] != [0, 1, 8, 0, 6, 4, 0, 1]
+                && frame[14..22] != [0, 1, 8, 0, 6, 4, 0, 2]
+            {
+                return vec![];
+            }
+            if frame[22..28] != source {
+                return vec![];
+            }
+            let sender = Ipv4Addr::new(frame[28], frame[29], frame[30], frame[31]);
+            let target = Ipv4Addr::new(frame[38], frame[39], frame[40], frame[41]);
+            if !i
+                .neighbors
+                .iter()
+                .any(|n| n.address == sender && n.mac == source)
+                || target != i.address
+            {
+                return vec![];
+            }
+            if frame[21] == 1 {
+                if frame[..6] != [255; 6] && frame[..6] != i.mac {
+                    return vec![];
+                }
+                return vec![inject(&i, arp(&i, source, sender, true))];
+            }
+            if frame[..6] != i.mac || frame[32..38] != i.mac {
+                return vec![];
+            }
+            let Some(pending) = self.pending.remove(&(i.id.clone(), sender)) else {
+                return vec![];
+            };
+            if self.cache.learn(&i.id, sender, source, now).is_err() {
+                return vec![];
+            }
+            return pending
+                .packets
+                .into_iter()
+                .filter_map(|p| p.ethernet_frame(source).ok().map(|frame| inject(&i, frame)))
+                .collect();
+        }
+        if kind != 0x0800 || frame.len() < 34 || frame[..6] != i.mac {
+            return vec![];
+        }
+        let ip = Ipv4Addr::new(frame[26], frame[27], frame[28], frame[29]);
+        if !i
+            .neighbors
+            .iter()
+            .any(|n| n.address == ip && n.mac == source)
+        {
+            return vec![];
+        }
+        let routed = self
+            .router
+            .forward_ethernet(&self.organization, hub, &i.id, frame);
+        match routed {
+            Ok(packet) => self.emit_packet(packet, now),
+            Err(RouteError::TtlExpired) => {
+                // Verify route and ACL with a repaired header before sending ICMP.
+                let mut check = frame.to_vec();
+                check[22] = 64;
+                check[24] = 0;
+                check[25] = 0;
+                let sum = checksum(&check[14..34]);
+                check[24..26].copy_from_slice(&sum.to_be_bytes());
+                if self
+                    .router
+                    .forward_ethernet(&self.organization, hub, &i.id, &check)
+                    .is_ok()
+                {
+                    icmp_error(&i, frame, 11, 0, 0)
+                        .map(|f| vec![inject(&i, f)])
+                        .unwrap_or_default()
+                } else {
+                    vec![]
+                }
+            }
+            Err(RouteError::MtuExceeded { mtu, .. }) => icmp_error(&i, frame, 3, 4, mtu)
+                .map(|f| vec![inject(&i, f)])
+                .unwrap_or_default(),
+            Err(_) => vec![],
+        }
+    }
+    fn emit_packet(&mut self, packet: RoutedPacket, now: u64) -> Vec<Injection> {
+        let Some(i) = self.interfaces.get(&packet.interface_id).cloned() else {
+            return vec![];
+        };
+        if !i.neighbors.iter().any(|n| n.address == packet.next_hop) {
+            return vec![];
+        }
+        if let Ok(Some(mac)) = self.cache.lookup(&i.id, packet.next_hop, now) {
+            return packet
+                .ethernet_frame(mac)
+                .ok()
+                .map(|f| vec![inject(&i, f)])
+                .unwrap_or_default();
+        }
+        let key = (i.id.clone(), packet.next_hop);
+        if let Some(p) = self.pending.get_mut(&key) {
+            if p.packets.len() < 4 {
+                p.packets.push(packet);
+            }
+            return vec![];
+        }
+        if self.pending.len() >= 64 {
+            return vec![];
+        }
+        let target = packet.next_hop;
+        self.pending.insert(
+            key,
+            Pending {
+                expires: now.saturating_add(3000),
+                packets: vec![packet],
+            },
+        );
+        vec![inject(&i, arp(&i, [0; 6], target, false))]
+    }
+}
+
+fn usable_host(address: Ipv4Addr, network: Ipv4Addr, prefix: u8) -> bool {
+    let a = u32::from(address);
+    let n = u32::from(network);
+    let first = address.octets()[0];
+    if prefix > 32 || first == 0 || first == 127 || first >= 224 {
+        return false;
+    }
+    let mask = if prefix == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix)
+    };
+    if a & mask != n {
+        return false;
+    }
+    if prefix >= 31 {
+        return true;
+    }
+    let host = a & !mask;
+    host != 0 && host != !mask
+}
+
+fn inject(i: &RouterInterface, frame: Vec<u8>) -> Injection {
+    Injection {
+        hub: i.hub_id.clone(),
+        port: i.port_id,
+        frame,
+    }
+}
+fn arp(i: &RouterInterface, target_mac: [u8; 6], target_ip: Ipv4Addr, reply: bool) -> Vec<u8> {
+    let mut f = vec![0u8; 60];
+    f[..6].copy_from_slice(if reply { &target_mac } else { &[255; 6] });
+    f[6..12].copy_from_slice(&i.mac);
+    f[12..14].copy_from_slice(&0x0806u16.to_be_bytes());
+    f[14..22].copy_from_slice(if reply {
+        &[0, 1, 8, 0, 6, 4, 0, 2]
+    } else {
+        &[0, 1, 8, 0, 6, 4, 0, 1]
+    });
+    f[22..28].copy_from_slice(&i.mac);
+    f[28..32].copy_from_slice(&i.address.octets());
+    f[32..38].copy_from_slice(&target_mac);
+    f[38..42].copy_from_slice(&target_ip.octets());
+    f
+}
+fn checksum(bytes: &[u8]) -> u16 {
+    let mut sum = 0u32;
+    for pair in bytes.chunks(2) {
+        sum += (u32::from(pair[0]) << 8) | u32::from(*pair.get(1).unwrap_or(&0));
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+fn icmp_error(i: &RouterInterface, frame: &[u8], kind: u8, code: u8, mtu: u16) -> Option<Vec<u8>> {
+    let ip = frame.get(14..)?;
+    if ip.len() < 20 || ip[0] != 0x45 || checksum(&ip[..20]) != 0 {
+        return None;
+    }
+    let total = usize::from(u16::from_be_bytes([ip[2], ip[3]]));
+    if total < 20
+        || total > ip.len()
+        || (ip[9] == 1 && ip.get(20).is_some_and(|v| [3, 4, 5, 11, 12].contains(v)))
+    {
+        return None;
+    }
+    let quoted = total.min(28);
+    let ip_len = 20 + 8 + quoted;
+    let mut f = vec![0u8; (14 + ip_len).max(60)];
+    f[..6].copy_from_slice(&frame[6..12]);
+    f[6..12].copy_from_slice(&i.mac);
+    f[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+    f[14] = 0x45;
+    f[16..18].copy_from_slice(&(ip_len as u16).to_be_bytes());
+    f[22] = 64;
+    f[23] = 1;
+    f[26..30].copy_from_slice(&i.address.octets());
+    f[30..34].copy_from_slice(&ip[12..16]);
+    let c = checksum(&f[14..34]);
+    f[24..26].copy_from_slice(&c.to_be_bytes());
+    f[34] = kind;
+    f[35] = code;
+    f[40..42].copy_from_slice(&mtu.to_be_bytes());
+    f[42..42 + quoted].copy_from_slice(&ip[..quoted]);
+    let c = checksum(&f[34..14 + ip_len]);
+    f[36..38].copy_from_slice(&c.to_be_bytes());
+    Some(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kvp_policy::{Binding, RouterConfig, RouterNeighbor, RouterPermit};
+    fn sample(permit: bool, output_mtu: u16) -> (Policy, [u8; 6], [u8; 6]) {
+        let mac_a = [2, 0, 0, 0, 0, 1];
+        let mac_b = [2, 0, 0, 0, 0, 2];
+        let ra = [2, 0, 0, 0, 1, 1];
+        let rb = [2, 0, 0, 0, 1, 2];
+        let iface = |id: &str,
+                     hub: &str,
+                     port,
+                     network: [u8; 4],
+                     addr: [u8; 4],
+                     router_mac,
+                     peer_mac,
+                     mtu| RouterInterface {
+            id: id.into(),
+            hub_id: hub.into(),
+            port_id: port,
+            vlan_id: 10,
+            network: network.into(),
+            address: addr.into(),
+            prefix: 24,
+            mac: router_mac,
+            mtu,
+            neighbors: vec![RouterNeighbor {
+                address: Ipv4Addr::new(network[0], network[1], network[2], 2),
+                mac: peer_mac,
+            }],
+        };
+        let binding = |hub: &str, port, mac| Binding {
+            certificate_der: vec![port as u8],
+            organization_id: "org".into(),
+            hub_id: hub.into(),
+            port_id: port,
+            vlan_id: 10,
+            source_mac: mac,
+        };
+        let config = RouterConfig {
+            interfaces: vec![
+                iface(
+                    "a",
+                    "a",
+                    100,
+                    [192, 0, 2, 0],
+                    [192, 0, 2, 1],
+                    ra,
+                    mac_a,
+                    1500,
+                ),
+                iface(
+                    "b",
+                    "b",
+                    200,
+                    [192, 0, 3, 0],
+                    [192, 0, 3, 1],
+                    rb,
+                    mac_b,
+                    output_mtu,
+                ),
+            ],
+            permits: if permit {
+                vec![RouterPermit {
+                    from: "a".into(),
+                    to: "b".into(),
+                }]
+            } else {
+                vec![]
+            },
+        };
+        (
+            Policy {
+                version: 2,
+                lab_only: true,
+                organization_id: "org".into(),
+                revision: 1,
+                issued_at: 1,
+                expires_at: 100,
+                max_sessions: 2,
+                queue_capacity: 4,
+                bindings: vec![binding("a", 1, mac_a), binding("b", 2, mac_b)],
+                rules: vec![],
+                revoked_subjects: vec![],
+                router: Some(config),
+            },
+            mac_a,
+            mac_b,
+        )
+    }
+    fn packet(src: [u8; 6], size: usize, ttl: u8) -> Vec<u8> {
+        let mut f = vec![0u8; (14 + size).max(60)];
+        f[..6].copy_from_slice(&[2, 0, 0, 0, 1, 1]);
+        f[6..12].copy_from_slice(&src);
+        f[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+        f[14] = 0x45;
+        f[16..18].copy_from_slice(&(size as u16).to_be_bytes());
+        f[22] = ttl;
+        f[23] = 17;
+        f[26..30].copy_from_slice(&[192, 0, 2, 2]);
+        f[30..34].copy_from_slice(&[192, 0, 3, 2]);
+        let c = checksum(&f[14..34]);
+        f[24..26].copy_from_slice(&c.to_be_bytes());
+        f
+    }
+    #[test]
+    fn arp_requires_solicitation_identity_and_valid_pending_time() {
+        let (p, a, b) = sample(true, 1500);
+        let mut e = RouterEngine::new(&p).unwrap().unwrap();
+        let iface = e.interfaces["b"].clone();
+        let mut reply = arp(&iface, b, Ipv4Addr::new(192, 0, 3, 2), true);
+        // Build a response from the peer to the router.
+        reply[..6].copy_from_slice(&iface.mac);
+        reply[6..12].copy_from_slice(&b);
+        reply[22..28].copy_from_slice(&b);
+        reply[28..32].copy_from_slice(&[192, 0, 3, 2]);
+        reply[32..38].copy_from_slice(&iface.mac);
+        reply[38..42].copy_from_slice(&iface.address.octets());
+        assert!(e.process("b", 200, &reply, 0).is_empty());
+        assert_eq!(e.process("a", 100, &packet(a, 28, 64), 1).len(), 1);
+        let mut forged = reply.clone();
+        forged[6..12].copy_from_slice(&[2, 3, 3, 3, 3, 3]);
+        assert!(e.process("b", 200, &forged, 2).is_empty());
+        let delivered = e.process("b", 200, &reply, 3);
+        assert_eq!(delivered.len(), 1);
+        assert_eq!(delivered[0].frame[22], 63);
+        let mut e = RouterEngine::new(&p).unwrap().unwrap();
+        assert_eq!(e.process("a", 100, &packet(a, 28, 64), 1).len(), 1);
+        assert!(e.process("b", 200, &reply, 3001).is_empty());
+    }
+    #[test]
+    fn acl_source_and_icmp_errors_fail_closed() {
+        let (p, a, _) = sample(false, 1500);
+        let mut e = RouterEngine::new(&p).unwrap().unwrap();
+        assert!(e.process("a", 100, &packet(a, 28, 64), 0).is_empty());
+        let (p, a, _) = sample(true, 68);
+        let mut e = RouterEngine::new(&p).unwrap().unwrap();
+        assert!(e
+            .process("a", 100, &packet([2, 4, 4, 4, 4, 4], 28, 64), 0)
+            .is_empty());
+        let expired = e.process("a", 100, &packet(a, 28, 1), 1);
+        assert_eq!(expired.len(), 1);
+        assert_eq!((expired[0].frame[34], expired[0].frame[35]), (11, 0));
+        let mtu = e.process("a", 100, &packet(a, 100, 64), 2);
+        assert_eq!(mtu.len(), 1);
+        assert_eq!((mtu[0].frame[34], mtu[0].frame[35]), (3, 4));
+        assert_eq!(u16::from_be_bytes([mtu[0].frame[40], mtu[0].frame[41]]), 68);
+    }
+}

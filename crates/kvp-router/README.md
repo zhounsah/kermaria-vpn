@@ -15,3 +15,7 @@ cargo test -p kvp-router --locked
 ```
 
 Les tests couvrent les préfixes, le checksum, le TTL, la MTU, les fragments, la sélection de route, le refus par défaut, les associations organisation/hub et le passage entre hubs en mémoire. Voir également les conditions de compilation générales dans `docs/BUILD_WINDOWS.md`.
+
+## Intégration au serveur LAB_ONLY
+
+Le serveur dispose désormais d’un module d’intégration optionnel : interfaces et voisins signés, ACL inter-hubs explicites, ARP sollicité et ICMP TTL/MTU. La bibliothèque demeure indépendante et ne crée pas de carte. Voir [ADR 008](../../docs/ADR-008-ROUTAGE-IPV4-LAB.md) pour les limites et les preuves.

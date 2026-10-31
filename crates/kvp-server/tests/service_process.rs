@@ -146,6 +146,7 @@ impl Fixture {
                 .as_secs()
                 + 3600,
             revoked_subjects: vec![],
+            router: None,
             max_sessions: 2,
             queue_capacity: 4,
             bindings: vec![
@@ -269,6 +270,9 @@ impl Fixture {
         std::fs::write(&self.paths[3], document).unwrap();
     }
     fn client(&self, addr: &str, index: usize, org: &str) -> Process {
+        self.client_hub(addr, index, org, "lab")
+    }
+    fn client_hub(&self, addr: &str, index: usize, org: &str, hub: &str) -> Process {
         let args = vec![
             addr.into(),
             "localhost".into(),
@@ -276,7 +280,7 @@ impl Fixture {
             self.paths[index].clone(),
             self.paths[index + 1].clone(),
             org.into(),
-            "lab".into(),
+            hub.into(),
         ];
         Process::spawn(env!("CARGO_BIN_EXE_kvp-probe-lab"), &args)
     }
@@ -596,7 +600,15 @@ fn policy_store_rejects_replay_conflicts_corruption_and_cross_organization() {
         Err(Error::Time)
     ));
     drop(store);
-    let mut reopened = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
+    // Parallel process creation may briefly retain the descriptor across fork until exec.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut reopened = loop {
+        match RevisionStore::open(&path, "org-a", key, &[7; 32]) {
+            Ok(store) => break store,
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            Err(error) => panic!("réouverture du journal impossible : {error}"),
+        }
+    };
     assert!(check(&p, &mut reopened, "org-a", now).is_ok());
     drop(reopened);
     std::fs::write(&path, b"partial").unwrap();
@@ -707,4 +719,197 @@ fn signer_rotation_preserves_revision_floor_and_revokes_retired_key() {
         ),
         Err(Error::Replay)
     ));
+}
+
+fn csum(bytes: &[u8]) -> u16 {
+    let mut n = 0u32;
+    for pair in bytes.chunks(2) {
+        n += (u32::from(pair[0]) << 8) | u32::from(*pair.get(1).unwrap_or(&0));
+        n = (n & 0xffff) + (n >> 16);
+    }
+    !(n as u16)
+}
+fn arp_frame(src: [u8; 6], sip: [u8; 4], dst: [u8; 6], tip: [u8; 4], reply: bool) -> Vec<u8> {
+    let mut f = vec![0u8; 60];
+    f[..6].copy_from_slice(if reply { &dst } else { &[255; 6] });
+    f[6..12].copy_from_slice(&src);
+    f[12..14].copy_from_slice(&0x0806u16.to_be_bytes());
+    f[14..22].copy_from_slice(if reply {
+        &[0, 1, 8, 0, 6, 4, 0, 2]
+    } else {
+        &[0, 1, 8, 0, 6, 4, 0, 1]
+    });
+    f[22..28].copy_from_slice(&src);
+    f[28..32].copy_from_slice(&sip);
+    if reply {
+        f[32..38].copy_from_slice(&dst);
+    }
+    f[38..42].copy_from_slice(&tip);
+    f
+}
+fn ping_frame(
+    src: [u8; 6],
+    gateway: [u8; 6],
+    sip: [u8; 4],
+    dip: [u8; 4],
+    reply: bool,
+    ttl: u8,
+) -> Vec<u8> {
+    let mut f = vec![0u8; 60];
+    f[..6].copy_from_slice(&gateway);
+    f[6..12].copy_from_slice(&src);
+    f[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+    f[14] = 0x45;
+    f[16..18].copy_from_slice(&28u16.to_be_bytes());
+    f[22] = ttl;
+    f[23] = 1;
+    f[26..30].copy_from_slice(&sip);
+    f[30..34].copy_from_slice(&dip);
+    let sum = csum(&f[14..34]);
+    f[24..26].copy_from_slice(&sum.to_be_bytes());
+    f[34] = if reply { 0 } else { 8 };
+    f[38..40].copy_from_slice(&1u16.to_be_bytes());
+    let sum = csum(&f[34..42]);
+    f[36..38].copy_from_slice(&sum.to_be_bytes());
+    f
+}
+fn recv_frame(client: &mut Process) -> Vec<u8> {
+    client.send("RECV");
+    let line = client.line();
+    let hex = line.strip_prefix("FRAME ").unwrap();
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+#[test]
+fn routed_two_hubs_solicited_arp_and_ttl_error_in_real_service() {
+    use kvp_policy::{RouterConfig, RouterInterface, RouterNeighbor, RouterPermit};
+    use std::net::Ipv4Addr;
+    let f = Fixture::new();
+    let mut p = f.policy.clone();
+    p.bindings[1].hub_id = "remote".into();
+    p.rules = vec![
+        Rule {
+            organization_id: "org-a".into(),
+            hub_id: "lab".into(),
+            from_port: 1,
+            to_port: 100,
+        },
+        Rule {
+            organization_id: "org-a".into(),
+            hub_id: "lab".into(),
+            from_port: 100,
+            to_port: 1,
+        },
+        Rule {
+            organization_id: "org-a".into(),
+            hub_id: "remote".into(),
+            from_port: 2,
+            to_port: 200,
+        },
+        Rule {
+            organization_id: "org-a".into(),
+            hub_id: "remote".into(),
+            from_port: 200,
+            to_port: 2,
+        },
+    ];
+    let a = [2, 0, 0, 0, 0, 1];
+    let b = [2, 0, 0, 0, 0, 2];
+    let ra = [2, 0, 0, 0, 1, 1];
+    let rb = [2, 0, 0, 0, 1, 2];
+    let ip = |v: [u8; 4]| Ipv4Addr::from(v);
+    p.router = Some(RouterConfig {
+        interfaces: vec![
+            RouterInterface {
+                id: "a".into(),
+                hub_id: "lab".into(),
+                port_id: 100,
+                vlan_id: 10,
+                address: ip([192, 0, 2, 1]),
+                network: ip([192, 0, 2, 0]),
+                prefix: 24,
+                mac: ra,
+                mtu: 1500,
+                neighbors: vec![RouterNeighbor {
+                    address: ip([192, 0, 2, 2]),
+                    mac: a,
+                }],
+            },
+            RouterInterface {
+                id: "b".into(),
+                hub_id: "remote".into(),
+                port_id: 200,
+                vlan_id: 10,
+                address: ip([192, 0, 3, 1]),
+                network: ip([192, 0, 3, 0]),
+                prefix: 24,
+                mac: rb,
+                mtu: 1500,
+                neighbors: vec![RouterNeighbor {
+                    address: ip([192, 0, 3, 2]),
+                    mac: b,
+                }],
+            },
+        ],
+        permits: vec![
+            RouterPermit {
+                from: "a".into(),
+                to: "b".into(),
+            },
+            RouterPermit {
+                from: "b".into(),
+                to: "a".into(),
+            },
+        ],
+    });
+    f.publish(&p);
+    let server = f.server();
+    let ready = server.line();
+    let addr = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let mut ca = f.client_hub(addr, 6, "org-a", "lab");
+    assert_eq!(ca.line(), "LAB_ONLY CONNECTED");
+    let mut cb = f.client_hub(addr, 8, "org-a", "remote");
+    assert_eq!(cb.line(), "LAB_ONLY CONNECTED");
+    let req = arp_frame(a, [192, 0, 2, 2], [0; 6], [192, 0, 2, 1], false);
+    ca.send(&format!("SEND {}", hex(&req)));
+    assert_eq!(ca.line(), "SENT");
+    let answer = recv_frame(&mut ca);
+    assert_eq!(&answer[6..12], &ra);
+    assert_eq!(answer[21], 2);
+    let ping = ping_frame(a, ra, [192, 0, 2, 2], [192, 0, 3, 2], false, 64);
+    ca.send(&format!("SEND {}", hex(&ping)));
+    assert_eq!(ca.line(), "SENT");
+    let arp = recv_frame(&mut cb);
+    assert_eq!(arp[21], 1);
+    assert_eq!(&arp[38..42], &[192, 0, 3, 2]);
+    let answer = arp_frame(b, [192, 0, 3, 2], rb, [192, 0, 3, 1], true);
+    cb.send(&format!("SEND {}", hex(&answer)));
+    assert_eq!(cb.line(), "SENT");
+    let routed = recv_frame(&mut cb);
+    assert_eq!(&routed[..6], &b);
+    assert_eq!(&routed[6..12], &rb);
+    assert_eq!(routed[22], 63);
+    assert_eq!(csum(&routed[14..34]), 0);
+    let reply = ping_frame(b, rb, [192, 0, 3, 2], [192, 0, 2, 2], true, 64);
+    cb.send(&format!("SEND {}", hex(&reply)));
+    assert_eq!(cb.line(), "SENT");
+    let arp = recv_frame(&mut ca);
+    assert_eq!(arp[21], 1);
+    assert_eq!(&arp[38..42], &[192, 0, 2, 2]);
+    let answer = arp_frame(a, [192, 0, 2, 2], ra, [192, 0, 2, 1], true);
+    ca.send(&format!("SEND {}", hex(&answer)));
+    assert_eq!(ca.line(), "SENT");
+    let routed = recv_frame(&mut ca);
+    assert_eq!(&routed[..6], &a);
+    assert_eq!(&routed[6..12], &ra);
+    assert_eq!(routed[22], 63);
+    assert_eq!(routed[34], 0);
+    let expired = ping_frame(a, ra, [192, 0, 2, 2], [192, 0, 3, 2], false, 1);
+    ca.send(&format!("SEND {}", hex(&expired)));
+    assert_eq!(ca.line(), "SENT");
+    let error = recv_frame(&mut ca);
+    assert_eq!((error[34], error[35]), (11, 0));
+    assert_eq!(csum(&error[34..70]), 0);
 }

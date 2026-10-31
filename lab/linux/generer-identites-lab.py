@@ -2,6 +2,7 @@
 """LAB_ONLY : certificats et politique éphémères, exclusivement sous /tmp."""
 
 import json
+import argparse
 import secrets
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -54,6 +55,9 @@ def certificate(name: str, key, issuer: x509.Certificate, issuer_key, usage, now
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--routed", action="store_true")
+    args = parser.parse_args()
     directory = Path(tempfile.mkdtemp(prefix="kvplab-"))
     directory.chmod(0o700)
     now = datetime.now(timezone.utc)
@@ -135,6 +139,19 @@ def main() -> None:
             {"organization_id": "org-lab", "hub_id": "l2", "from_port": 2, "to_port": 1},
         ],
     }
+    if args.routed:
+        policy["bindings"][0]["hub_id"] = "l2-a"
+        policy["bindings"][1]["hub_id"] = "l2-b"
+        policy["rules"] = [
+            {"organization_id": "org-lab", "hub_id": hub, "from_port": source, "to_port": dest}
+            for hub, source, dest in [("l2-a",1,100),("l2-a",100,1),("l2-b",2,200),("l2-b",200,2)]
+        ]
+        policy["router"] = {
+            "interfaces": [
+                {"id": "a", "hub_id": "l2-a", "port_id": 100, "vlan_id": 10, "address": "192.0.2.1", "network": "192.0.2.0", "prefix": 24, "mac": [2,0,0,0,1,1], "mtu": 1500, "neighbors": [{"address":"192.0.2.2", "mac":[2,0,0,0,0,1]}]},
+                {"id": "b", "hub_id": "l2-b", "port_id": 200, "vlan_id": 10, "address": "192.0.3.1", "network": "192.0.3.0", "prefix": 24, "mac": [2,0,0,0,1,2], "mtu": 1500, "neighbors": [{"address":"192.0.3.2", "mac":[2,0,0,0,0,2]}]},
+            ], "permits": [{"from":"a", "to":"b"}, {"from":"b", "to":"a"}]
+        }
     document = json.dumps(policy, separators=(",", ":")).encode("utf-8")
     write(directory, "journal-key.bin", secrets.token_bytes(32))
     signing_key = ed25519.Ed25519PrivateKey.generate()
