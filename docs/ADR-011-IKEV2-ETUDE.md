@@ -1,0 +1,10 @@
+# ADR-011 — Étude IKEv2/IPsec
+
+**Statut : étude uniquement ; IKEv2 non pris en charge par Kermaria VPN.** Aucun serveur, profil natif, interopérabilité, port réseau ou installation n'a été réalisé.
+
+IKEv2 négocie les associations de sécurité ; ESP transporte les paquets IP protégés. La [RFC 7296](https://www.rfc-editor.org/info/rfc7296/) décrit notamment NAT traversal et encapsulation UDP, et fait l'objet de mises à jour à examiner avant toute implémentation. L'accès IKEv2 est un accès **L3**, distinct du switch Ethernet L2 : un futur adaptateur routeur, des routes et des ACL explicites sont nécessaires. On ne transforme pas automatiquement un client IKEv2 en port de bridge L2.
+
+Windows propose le client VPN natif IKEv2 et des méthodes EAP, dont EAP-TLS avec certificats selon la [documentation Microsoft](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/vpn/vpn-authentication). Les paramètres cryptographiques doivent être négociés et qualifiés avec les versions visées ; voir [Microsoft](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/vpn/how-to-configure-diffie-hellman-protocol-over-ikev2-vpn-connections). Le rôle Windows RRAS est une piste distincte, pas une dépendance ni un composant Kermaria déjà choisi ; [Microsoft documente sa configuration](https://learn.microsoft.com/en-us/windows-server/remote/remote-access/get-started-install-ras-as-vpn). Les licences, droits de redistribution, exploitation autonome, versions et compatibilité Windows Server 2025 restent à établir pour toute solution retenue.
+
+Avant une revendication de support : choix d'une implémentation maintenue et auditée sans primitives maison, revue des licences, certificats et révocation, EAP, choix cryptographiques actuels, isolation multi-organisation, ACL, DNS/routes, NAT-T et tests négatifs ; captures et trafic aller-retour depuis un client Windows natif, avec renouvellement, perte réseau et bascule. UDP 500/4500 et les conflits de publication doivent être étudiés sur un environnement isolé ; aucun port existant ne doit être modifié.
+

@@ -1,0 +1,44 @@
+using System.IO.Pipes;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using Kermaria.Client;
+
+static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
+var plan = new ReconnectPlan(new[] { "lab-a.invalid", "lab-b.invalid" });
+Assert(plan.Next(false) is null, "offline must not schedule");
+Assert(plan.Next(true)?.Endpoint == "lab-a.invalid", "first endpoint");
+Assert(plan.Next(true)?.Endpoint == "lab-b.invalid", "failover endpoint");
+for (var i = 0; i < 100; i++) Assert(plan.Next(true)?.Delay <= TimeSpan.FromSeconds(60), "bounded delay");
+plan.Reset();
+Assert(plan.Next(true)?.Delay == TimeSpan.FromSeconds(1), "reset");
+Assert(new ReconnectPlan(Array.Empty<string>()).Next(true) is null, "empty endpoints");
+using var stop = new CancellationTokenSource();
+var server = Agent.RunAsync(stop.Token);
+var snapshot = await Agent.ReadSnapshotAsync();
+Assert(snapshot.Mode == "LAB_ONLY" && snapshot.VpnState == "disconnected", "state must be disconnected");
+string? oldChallenge = null;
+foreach (var requestKind in new[] { "replay", "unknown", "malformed" })
+{
+    await using var pipe = new NamedPipeClientStream(".", "KermariaVpnLabReadOnlyV1", PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    await pipe.ConnectAsync(3000);
+    using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, true);
+    var challenge = await reader.ReadLineAsync() ?? throw new Exception("missing challenge");
+    var request = requestKind switch {
+        "replay" => JsonSerializer.Serialize(new Request(1, new string('0', 64), "inventory")),
+        "unknown" => JsonSerializer.Serialize(new Request(1, challenge, "connect")),
+        _ => "{"
+    };
+    if (oldChallenge is not null) Assert(challenge != oldChallenge, "challenge reused");
+    oldChallenge = challenge;
+    await pipe.WriteAsync(Encoding.UTF8.GetBytes(request + "\n"));
+    Assert(await reader.ReadLineAsync() is null, requestKind + " was not rejected");
+}
+snapshot = await Agent.ReadSnapshotAsync();
+Assert(snapshot.VpnState == "disconnected", "agent must survive invalid requests");
+stop.Cancel();
+try { await server; } catch (OperationCanceledException) { }
+try { await Agent.ReadSnapshotAsync(); throw new Exception("unavailable agent accepted"); }
+catch (OperationCanceledException) { }
+Console.WriteLine("OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent");
+

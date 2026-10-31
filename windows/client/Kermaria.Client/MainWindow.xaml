@@ -1,0 +1,14 @@
+<Window x:Class="Kermaria.Client.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Kermaria VPN — LAB_ONLY" Height="650" Width="1000" MinWidth="700" MinHeight="450" Background="#EEF5FB">
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="#0872CE" Padding="20"><TextBlock Text="Kermaria VPN   ·   LAB_ONLY" FontSize="22" Foreground="White" FontWeight="SemiBold"/></Border>
+  <StackPanel DockPanel.Dock="Left" Width="190" Background="#E4F0F9" Margin="0,0,12,0"><TextBlock x:Name="navOverview" Margin="20,25,0,15" Foreground="#0872CE" FontWeight="Bold"/><TextBlock x:Name="navProfiles" Margin="20,10"/><TextBlock x:Name="navAdapters" Margin="20,10"/></StackPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="language" Click="ChangeLanguage" Padding="12,5"/><Button x:Name="refresh" Click="Refresh" Padding="12,5" Margin="8,0,0,0"/></StackPanel>
+   <Border Background="White" BorderBrush="#D0E1EE" BorderThickness="1" CornerRadius="8" Padding="20" Margin="0,12"><StackPanel><TextBlock x:Name="status" FontSize="23" FontWeight="Bold"/><TextBlock x:Name="detail" Margin="0,8,0,0" TextWrapping="Wrap"/></StackPanel></Border>
+   <Border Background="White" BorderBrush="#D0E1EE" BorderThickness="1" CornerRadius="8" Padding="20" Margin="0,0,0,12"><StackPanel><TextBlock x:Name="profilesTitle" FontSize="18" FontWeight="Bold"/><TextBlock x:Name="profiles" Margin="0,12,0,0"/></StackPanel></Border>
+   <Border Background="White" BorderBrush="#D0E1EE" BorderThickness="1" CornerRadius="8" Padding="20"><StackPanel><TextBlock x:Name="adaptersTitle" FontSize="18" FontWeight="Bold"/><TextBlock x:Name="adapters" Margin="0,12,0,0" TextWrapping="Wrap"/></StackPanel></Border>
+  </StackPanel></ScrollViewer>
+ </DockPanel>
+</Window>
