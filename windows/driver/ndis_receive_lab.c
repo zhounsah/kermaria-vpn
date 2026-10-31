@@ -65,7 +65,7 @@ NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE nbl_pool,
     if (nbl == NULL) {
         IoFreeMdl(mdl); NdisZeroMemory(copy, length); ExFreePoolWithTag(copy, KVP_RX_TAG); return NDIS_STATUS_RESOURCES;
     }
-    NET_BUFFER_LIST_SOURCE_HANDLE(nbl) = adapter;
+    nbl->SourceHandle = adapter;
     /* Unknown caller IRQL: leave the optional dispatch hint clear. */
     NdisMIndicateReceiveNetBufferLists(adapter, nbl, NDIS_DEFAULT_PORT_NUMBER, 1, flags);
     NdisFreeNetBufferList(nbl);

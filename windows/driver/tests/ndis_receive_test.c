@@ -28,7 +28,7 @@ void NdisFreeNetBufferList(PNET_BUFFER_LIST list) { assert(!indication_active); 
 int KeGetCurrentIrql(void) { return current_irql; }
 void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST list, int port, ULONG count, ULONG flags) {
     assert(adapter != NULL && list != NULL && port == NDIS_DEFAULT_PORT_NUMBER && count == 1);
-    assert(NET_BUFFER_LIST_SOURCE_HANDLE(list) == adapter);
+    assert(list->SourceHandle == adapter);
     assert((flags & NDIS_RECEIVE_FLAGS_RESOURCES) != 0);
     assert((flags & NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL) == 0);
     ++indicated; indication_active = 1;

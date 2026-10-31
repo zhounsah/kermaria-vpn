@@ -18,7 +18,7 @@ typedef pthread_mutex_t NDIS_SPIN_LOCK;
 typedef struct _NET_BUFFER { ULONG length; UCHAR *data; struct _NET_BUFFER *next; } NET_BUFFER, *PNET_BUFFER;
 typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *next; NDIS_STATUS status;
 #ifdef KVP_STUB_RX
-    NDIS_HANDLE source_handle;
+    NDIS_HANDLE SourceHandle;
 #endif
 } NET_BUFFER_LIST, *PNET_BUFFER_LIST;
 #define NDIS_STATUS_SUCCESS 0
@@ -159,9 +159,6 @@ void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST li
 #define NET_BUFFER_LIST_FIRST_NB(x) ((x)->first)
 #define NET_BUFFER_LIST_NEXT_NBL(x) ((x)->next)
 #define NET_BUFFER_LIST_STATUS(x) ((x)->status)
-#ifdef KVP_STUB_RX
-#define NET_BUFFER_LIST_SOURCE_HANDLE(x) ((x)->source_handle)
-#endif
 #define NdisZeroMemory(p,n) memset((p),0,(n))
 #define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
 #ifdef KVP_STUB_FAILURE_INJECTION
