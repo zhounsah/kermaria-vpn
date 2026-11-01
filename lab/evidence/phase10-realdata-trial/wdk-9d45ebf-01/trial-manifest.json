@@ -1,0 +1,36 @@
+{
+    "RunId":  "p10-trial-9d45ebf-01",
+    "SourceCommit":  "9d45ebf00ab729c7df0ef0bef0711a839903b650",
+    "EwdkBuild":  "26100.6584",
+    "TrialDebugExitCode":  "0",
+    "TrialReleaseExitCode":  "0",
+    "Signing":  "Off",
+    "DriverInstalled":  false,
+    "Artifacts":  [
+                      {
+                          "Configuration":  "Debug",
+                          "Name":  "KermariaVpnLabDataTrial.sys",
+                          "Length":  50688,
+                          "SHA256":  "47F9E8DE630540A5E0BF345714617E71C1221F55C6D6EA6DF57969065498A257"
+                      },
+                      {
+                          "Configuration":  "Debug",
+                          "Name":  "KermariaVpnLabDataTrial.pdb",
+                          "Length":  790528,
+                          "SHA256":  "6C50CCBB98D54B6F5DFC0409D0D62F5F72848125C259DEE93B04756F1A259C5F"
+                      },
+                      {
+                          "Configuration":  "Release",
+                          "Name":  "KermariaVpnLabDataTrial.sys",
+                          "Length":  50688,
+                          "SHA256":  "AAFFF98010DCD57D7909BA5A9492F77E28E0DE887814C3EB571EEA97A1670CB6"
+                      },
+                      {
+                          "Configuration":  "Release",
+                          "Name":  "KermariaVpnLabDataTrial.pdb",
+                          "Length":  790528,
+                          "SHA256":  "30860E67A02E80F310463A7D7C30C1147D8472C7F59D223388158646F79DF922"
+                      }
+                  ],
+    "CollectedAt":  "2026-11-01T14:52:31.6313431+01:00"
+}
