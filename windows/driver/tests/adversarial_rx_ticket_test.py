@@ -7,7 +7,9 @@ import tempfile
 
 root=Path(__file__).resolve().parent.parent
 path=root/"ndis_skeleton.c"; source=path.read_text(encoding="utf-8"); chunks=[]
-for name in ("KvpAdapterCandidateRxAcquire","KvpAdapterCandidateRxFinish","KvpAdapterCandidatePauseComplete","KvpDrainSends","KvpPause"):
+for name in ("KvpAdapterCandidateWorkAcquire","KvpAdapterCandidateWorkFinish",
+             "KvpAdapterCandidateRxAcquire","KvpAdapterCandidateRxFinish",
+             "KvpAdapterCandidatePauseComplete","KvpDrainSends","KvpPause"):
     matches=list(re.finditer(r"(?m)^(?:static\s+)?(?:VOID|NDIS_STATUS|BOOLEAN)\s+"+name+r"\s*\(",source))
     if len(matches)!=1: raise SystemExit(f"Expected one definition: {name}")
     start=matches[0].start(); brace=source.index("{",matches[0].end()); depth=0

@@ -62,6 +62,76 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 } KVP_ADAPTER_CONTEXT;
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
+                                      KVP_ADAPTER_WORK_REF_LAB *reference)
+{
+    KVP_ADAPTER_DATA_VIEW_LAB view;
+    KVP_INSTANCE_ENTRY_LAB *check;
+    KVP_ADAPTER_CONTEXT *adapter;
+    BOOLEAN accepted = FALSE;
+    if (!pinned || !reference || !pinned->candidate_registry ||
+        KeGetCurrentIrql() > DISPATCH_LEVEL || reference->owner_address || reference->adapter ||
+        reference->resources || reference->miniport)
+        return FALSE;
+    NdisZeroMemory(&view, sizeof(view));
+    if (!KvpAdapterCandidateResolve(pinned, &view)) return FALSE;
+    check = KvpInstanceAcquire(pinned->candidate_registry, pinned->luid, pinned->generation);
+    if (check != pinned) {
+        if (check) KvpInstanceRelease(check);
+        return FALSE;
+    }
+    adapter = (KVP_ADAPTER_CONTEXT *)pinned->adapter;
+    if (adapter != NULL && &adapter->instance_entry == pinned && pinned->has_identity &&
+        adapter->resources.initialized && adapter->resources.tx &&
+        adapter->resources.rx_nbl_pool &&
+        view.resources == &adapter->resources && view.miniport == adapter->miniport_handle &&
+        view.luid == pinned->luid && view.generation == pinned->generation &&
+        RtlCompareMemory(view.instance_id, pinned->instance_id, 16) == 16 &&
+        RtlCompareMemory(view.mac, pinned->mac, 6) == 6 &&
+        RtlCompareMemory(adapter->instance_id, pinned->instance_id, 16) == 16 &&
+        RtlCompareMemory(adapter->current_mac, pinned->mac, 6) == 6) {
+        NdisAcquireSpinLock(&adapter->send_lock);
+        if (!adapter->stopping && !adapter->removed &&
+            adapter->sends_active < ~(ULONG)0 - 1) {
+            if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+            reference->owner_address = reference;
+            reference->adapter = adapter;
+            reference->resources = &adapter->resources;
+            reference->miniport = adapter->miniport_handle;
+            accepted = TRUE;
+        }
+        NdisReleaseSpinLock(&adapter->send_lock);
+    }
+    KvpInstanceRelease(check);
+    return accepted;
+}
+NDIS_STATUS KvpAdapterCandidateWorkFinish(KVP_ADAPTER_WORK_REF_LAB *reference,
+                                          KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    KVP_NDIS_QUEUE *queue = NULL;
+    NDIS_HANDLE miniport;
+    if (!reference || !ticket || reference->owner_address != reference ||
+        !reference->adapter || !reference->miniport ||
+        ticket->miniport || ticket->owner_address || KeGetCurrentIrql() > DISPATCH_LEVEL)
+        return NDIS_STATUS_INVALID_DATA;
+    adapter = (KVP_ADAPTER_CONTEXT *)reference->adapter;
+    miniport = reference->miniport;
+    NdisZeroMemory(reference, sizeof(*reference));
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (--adapter->sends_active == 0) {
+        KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
+        if (adapter->pause_pending) {
+            adapter->pause_pending = FALSE;
+            queue = adapter->resources.tx;
+            ticket->owner_address = ticket;
+            ticket->miniport = miniport;
+        }
+    }
+    NdisReleaseSpinLock(&adapter->send_lock);
+    if (queue != NULL) KvpNdisQueueClear(queue);
+    return NDIS_STATUS_SUCCESS;
+}
 NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *instance)
 {
     KVP_ADAPTER_CONTEXT *adapter;

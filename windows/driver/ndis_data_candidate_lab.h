@@ -39,6 +39,22 @@ typedef struct _KVP_ADAPTER_PAUSE_TICKET_LAB {
     NDIS_HANDLE miniport;
     PVOID owner_address;
 } KVP_ADAPTER_PAUSE_TICKET_LAB;
+/* Detached worker admission. Caller already owns a PnP pin on this exact
+ * entry, keeps it through WorkFinish, and owns a separate retirement-worker
+ * ticket. WorkAcquire counts the queued item before enqueue; WorkFinish must
+ * be its last adapter access and may hand out a Pause ticket. Neither helper
+ * owns the pin or a FILE_OBJECT/session reference. The resolver still denies
+ * all real calls and the queueing/rollback protocol is not wired. */
+typedef struct _KVP_ADAPTER_WORK_REF_LAB {
+    PVOID owner_address;
+    PVOID adapter;
+    KVP_ADAPTER_RESOURCES *resources;
+    NDIS_HANDLE miniport;
+} KVP_ADAPTER_WORK_REF_LAB;
+BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
+    KVP_ADAPTER_WORK_REF_LAB *reference);
+NDIS_STATUS KvpAdapterCandidateWorkFinish(KVP_ADAPTER_WORK_REF_LAB *reference,
+    KVP_ADAPTER_PAUSE_TICKET_LAB *ticket);
 BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
     KVP_ADAPTER_RX_REF_LAB *reference);
 /* After the indication returns, transfers an optional one-shot completion

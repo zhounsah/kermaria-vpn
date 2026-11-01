@@ -56,7 +56,7 @@ KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquire(KVP_INSTANCE_REGISTRY_LAB *r,ULONG64 
     atomic_fetch_add(&pins,1); return &adapter->instance_entry;
 }
 VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry)
-{ assert(entry==&adapter->instance_entry && atomic_fetch_sub(&pins,1)==1); }
+{ assert(entry==&adapter->instance_entry && atomic_fetch_sub(&pins,1)>0); }
 VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry==&adapter->instance_entry); }
 static void *InterlockedExchangePointer(void *volatile *pointer,void *value)
 { return __atomic_exchange_n(pointer,value,__ATOMIC_SEQ_CST); }
@@ -110,6 +110,8 @@ int main(void)
 {
     KVP_SESSION_STATE_LAB state; KVP_SESSION_RESERVATION_LAB session;
     KVP_ADAPTER_RX_REF_LAB reference={0},denied={0}; KVP_ADAPTER_PAUSE_TICKET_LAB ticket;
+    KVP_ADAPTER_WORK_REF_LAB detached={0}, copied;
+    KVP_INSTANCE_ENTRY_LAB *detached_pin;
     UCHAR frame[60]={42},queued_frame[60]={0x77}; NET_BUFFER queued_nb={60,queued_frame,NULL};
     pthread_t workers[WORKERS]; int i,pool,child_status; pid_t child;
     /* Hypothetical same-stack Halt drain from the indication. It is bounded
@@ -124,6 +126,31 @@ int main(void)
     assert(waitpid(child,&child_status,0)==child && WIFEXITED(child_status));
     assert(WEXITSTATUS(child_status)==90);
     puts("LAB_ONLY: Halt/drain fictif depuis indication RX bloque");
+    setup_adapter(&pool); memset(&ticket,0,sizeof(ticket));
+    detached_pin=KvpInstanceAcquire(&registry,42,7); assert(detached_pin && atomic_load(&pins)==1);
+    allow_pin=0;
+    assert(!KvpAdapterCandidateWorkAcquire(detached_pin,&detached) &&
+           adapter->sends_active==0 && atomic_load(&pins)==1);
+    allow_pin=1;
+    for(mismatch=1;mismatch<=4;++mismatch)
+        assert(!KvpAdapterCandidateWorkAcquire(detached_pin,&detached) &&
+               adapter->sends_active==0 && atomic_load(&pins)==1);
+    mismatch=0;
+    assert(KvpAdapterCandidateWorkAcquire(detached_pin,&detached) &&
+           detached.owner_address==&detached && adapter->sends_active==1 && atomic_load(&pins)==1);
+    copied=detached;
+    assert(KvpAdapterCandidateWorkFinish(&copied,&ticket)==NDIS_STATUS_INVALID_DATA);
+    assert(KvpPause(adapter,NULL)==NDIS_STATUS_PENDING && atomic_load(&completions)==0);
+    assert(!KvpAdapterCandidateWorkAcquire(detached_pin,&copied));
+    assert(KvpAdapterCandidateWorkFinish(&detached,&ticket)==NDIS_STATUS_SUCCESS &&
+           ticket.miniport==adapter && adapter->sends_active==0);
+    assert(KvpAdapterCandidateWorkFinish(&detached,&ticket)==NDIS_STATUS_INVALID_DATA);
+    KvpInstanceRelease(detached_pin);
+    atomic_store(&session_released,1); atomic_store(&file_released,1); atomic_store(&irp_completed,1);
+    KvpAdapterCandidatePauseComplete(&ticket);
+    assert(atomic_load(&completions)==1 && atomic_load(&freed));
+    atomic_store(&session_released,0); atomic_store(&file_released,0);
+    atomic_store(&irp_completed,0); atomic_store(&completions,0); atomic_store(&freed,0);
     setup_adapter(&pool); memset(&ticket,0,sizeof(ticket));
     session.session=&state; session.instance=&adapter->instance_entry;
     allow_pin=0; assert(!KvpAdapterCandidateRxAcquire(&session,&denied) && !atomic_load(&pins)); allow_pin=1;
