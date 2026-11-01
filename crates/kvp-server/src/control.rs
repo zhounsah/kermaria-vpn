@@ -6,12 +6,14 @@ use std::{
     fs::File,
     io::Write,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use std::{
     fs::OpenOptions,
     io::{Read, Seek, SeekFrom},
-    path::Path,
 };
+
+#[cfg(unix)]
+use std::path::Path;
 
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_RECORDS: usize = 10_000;
@@ -95,8 +97,9 @@ pub(crate) struct ControlStore {
     poisoned: bool,
 }
 impl ControlStore {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     pub fn open(config: ControlConfig) -> std::io::Result<Self> {
+        #[cfg(unix)]
         use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
         fn invalid() -> std::io::Error {
             std::io::Error::new(
@@ -110,24 +113,47 @@ impl ControlStore {
         {
             return Err(invalid());
         }
+        #[cfg(unix)]
         let mut file = OpenOptions::new()
             .read(true)
             .append(true)
             .create(true)
             .mode(0o600)
             .open(&config.journal_path)?;
-        // SAFETY: le descripteur appartient au fichier qui reste ouvert durant la vie du service.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(std::io::Error::last_os_error());
+        #[cfg(unix)]
+        {
+            // SAFETY: le descripteur appartient au fichier qui reste ouvert durant la vie du service.
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            File::open(
+                config
+                    .journal_path
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new(".")),
+            )?
+            .sync_all()?;
         }
-        File::open(
-            config
-                .journal_path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or(Path::new(".")),
-        )?
-        .sync_all()?;
+        #[cfg(windows)]
+        let mut file = {
+            use std::os::windows::fs::OpenOptionsExt;
+            // Requires an existing journal in a directory with protected ACLs.
+            // Exclusive share_mode(0) rejects concurrent opens and rename/delete.
+            if std::fs::symlink_metadata(&config.journal_path)?
+                .file_type()
+                .is_symlink()
+            {
+                return Err(invalid());
+            }
+            let file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&config.journal_path)?;
+            file.sync_all()?;
+            file
+        };
         if file.metadata()?.len() > MAX_BYTES {
             return Err(invalid());
         }
@@ -187,11 +213,11 @@ impl ControlStore {
             poisoned: false,
         })
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     pub fn open(_config: ControlConfig) -> std::io::Result<Self> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
-            "journal de contrôle non disponible sur Windows",
+            "journal de contrôle non disponible sur cette plateforme",
         ))
     }
     pub fn healthy(&self) -> bool {
@@ -200,7 +226,7 @@ impl ControlStore {
     pub fn poison(&mut self) {
         self.poisoned = true;
     }
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn inspect(&self, request: &CreateRequest) -> Result<bool, u16> {
         self.inspect_action(request, "hub.create")
     }
@@ -252,7 +278,7 @@ impl ControlStore {
         .map_err(|_| 503u16)?;
         Ok(sha(&bytes))
     }
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn commit(&mut self, request: &CreateRequest) -> Result<(), u16> {
         self.commit_action(request, "hub.create")
     }
@@ -376,6 +402,60 @@ mod tests {
             .unwrap()
             .replace("new-hub", "bad-hub");
         std::fs::write(&path, contents).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_control_tests {
+    use super::*;
+    fn config(path: &std::path::Path) -> ControlConfig {
+        ControlConfig {
+            organization_id: "org-a".into(),
+            token: "z".repeat(32),
+            journal_path: path.to_owned(),
+        }
+    }
+    fn request() -> CreateRequest {
+        CreateRequest {
+            organization: "org-a".into(),
+            id: "new-hub".into(),
+            name: "Nouveau".into(),
+            reason_hash: sha(b"reason"),
+            key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
+        }
+    }
+    #[test]
+    fn preprovision_and_exclusive_file_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        assert!(ControlStore::open(config(&path)).is_err());
+        std::fs::write(&path, b"").unwrap();
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+        assert!(std::fs::rename(&path, dir.path().join("moved.log")).is_err());
+        drop(store);
+        assert!(ControlStore::open(config(&path)).is_ok());
+    }
+    #[test]
+    fn durable_replay_and_corruption_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        std::fs::write(&path, b"").unwrap();
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        let first = request();
+        assert_eq!(store.inspect_action(&first, "hub.create"), Ok(false));
+        store.commit_action(&first, "hub.create").unwrap();
+        assert_eq!(store.inspect_action(&first, "hub.create"), Ok(true));
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert!(store.hubs.contains("new-hub"));
+        assert_eq!(store.inspect_action(&first, "hub.create"), Ok(true));
+        let mut different = request();
+        different.name = "changed".into();
+        assert_eq!(store.inspect_action(&different, "hub.create"), Err(409));
+        drop(store);
+        std::fs::write(&path, b"truncated").unwrap();
         assert!(ControlStore::open(config(&path)).is_err());
     }
 }

@@ -616,6 +616,8 @@ mod tests {
             router: None,
         }));
         let dir = tempfile::tempdir().unwrap();
+        #[cfg(windows)]
+        std::fs::File::create(dir.path().join("control.log")).unwrap();
         let control_config = || crate::ControlConfig {
             organization_id: "org-a".into(),
             token: "b".repeat(32),
