@@ -148,6 +148,13 @@ static NDIS_STATUS KvpSessionStateDrainInternal(KVP_SESSION_STATE_LAB *state, KV
     if (!admitted) return NDIS_STATUS_NOT_ACCEPTED;
     ExWaitForRundownProtectionRelease(&state->operations);
     if (queue) KvpNdisQueueClear(queue);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    /* Remove the obsolete session association before the exclusive claim can
+     * be released. For control-only drain, the caller still holds that claim
+     * until its independent queue purge succeeds. A new claimant can then
+     * associate without waiting for the old FILE_OBJECT's eventual CLOSE. */
+    KvpDataCandidateForget(state);
+#endif
     NdisAcquireSpinLock(&state->lock); state->drained = 1; NdisReleaseSpinLock(&state->lock);
     return NDIS_STATUS_SUCCESS;
 }
