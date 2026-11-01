@@ -1,5 +1,11 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Essai de resolution TX/RX strictement isole ÔÇö 1er novembre 2026
+
+La branche Git `lab/p10-realdata-trial-01`, commit `e19633a`, prepare une troisieme variante de pilote `DATA_TRIAL`, sans modifier le candidat PnP `0.0.1.3` deja charge en VM. Le resolver n accepte une instance que si publication, identite, generation, MAC, session ACTIVE non drainante, claim et etat Pause sont coherents. Sans marqueurs `candidate` et `isolated`, la compilation de la variante d essai est refusee.
+Les tests GCC avec ASan/UBSan, les refus de donnees des builds courants et les regressions candidates passent. Sur cette revision, les quatre builds WDK standard et candidat habituels, ainsi qu InfVerif, donnent 0. **DATA_TRIAL lui-meme n a pas ete compile au WDK** : le premier lanceur batch etait mal forme, puis la correction/execution a ete bloquee par un controle de securite, sans contournement.
+Les preuves et les limites de cet essai sont dans la branche `lab/p10-realdata-trial-01`, dossier `lab/evidence/phase10-realdata-trial/`. Cette branche n est pas fusionnee a main. Aucun nouveau pilote signe ou charge ; aucun trafic TX/RX ni tunnel Windows confirme.
+
 ## Premier candidat NDIS charge dans Windows et sous Driver Verifier - 1er novembre 2026
 
 Sur la source figee `801dc78`, la compilation Microsoft EWDK **standard et candidate** a reussi en Debug/Release x64 avec zero avertissement et zero erreur ; InfVerif est valide. Le SYS candidat Release a ete emballe dans un paquet distinct `0.0.1.3`, avec signature de test, INF et CAT coherents et verifier dans la VM de construction.
