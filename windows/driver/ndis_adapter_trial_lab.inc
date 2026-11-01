@@ -19,8 +19,13 @@ BOOLEAN KvpDriverResolvePinnedAdapterTrialLab(KVP_INSTANCE_ENTRY_LAB *entry,
         entry->candidate_session &&
         entry->candidate_owner == entry->candidate_session &&
         entry->claimant && entry->has_identity &&
-        entry->luid && entry->generation && entry->adapter)
-        adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;
+        entry->luid && entry->generation && entry->adapter) {
+        KVP_SESSION_STATE_LAB *session = (KVP_SESSION_STATE_LAB *)entry->candidate_session;
+        NdisAcquireSpinLock(&session->lock);
+        if (session->phase == KVP_SESSION_ACTIVE && !session->drain_started)
+            adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;
+        NdisReleaseSpinLock(&session->lock);
+    }
     if (adapter && &adapter->instance_entry == entry &&
         adapter->resources.initialized && adapter->resources.tx &&
         adapter->resources.rx_nbl_pool && adapter->miniport_handle &&

@@ -1,4 +1,4 @@
-﻿/* LAB_ONLY fake adapter/lock model: no NDIS runtime claims. */
+/* LAB_ONLY fake adapter/lock model: no NDIS runtime claims. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,13 +17,15 @@ static int fake_irql;
 int KeGetCurrentIrql(void) { return fake_irql; }
 static KVP_INSTANCE_REGISTRY_LAB registry;
 static KVP_ADAPTER_CONTEXT adapter;
-static int session;
+static KVP_SESSION_STATE_LAB session;
 static void init(void) {
     KVP_INSTANCE_ENTRY_LAB *e=&adapter.instance_entry;
     memset(&adapter,0,sizeof(adapter));
     memset(&registry,0,sizeof(registry));
     assert(pthread_mutex_init(&registry.lock,NULL)==0);
     assert(pthread_mutex_init(&adapter.send_lock,NULL)==0);
+    assert(pthread_mutex_init(&session.lock,NULL)==0);
+    session.phase=KVP_SESSION_ACTIVE;session.drain_started=0;
     adapter.miniport_handle=&adapter;
     adapter.resources.initialized=1;
     adapter.resources.tx=(KVP_NDIS_QUEUE *)&session;
@@ -61,6 +63,8 @@ int main(void) {
     e->candidate_session=NULL;expect_deny();e->candidate_session=&session;
     e->candidate_owner=NULL;expect_deny();e->candidate_owner=&session;
     e->claimant=NULL;expect_deny();e->claimant=&session;
+    session.phase=KVP_SESSION_REVOKED;expect_deny();session.phase=KVP_SESSION_ACTIVE;
+    session.drain_started=1;expect_deny();session.drain_started=0;
     e->published=0;expect_deny();e->published=1;
     e->has_identity=0;expect_deny();e->has_identity=1;
     adapter.stopping=1;expect_deny();adapter.stopping=0;
@@ -77,6 +81,7 @@ int main(void) {
     assert(KvpAdapterCandidateResolve(e,&v));
     pthread_mutex_destroy(&registry.lock);
     pthread_mutex_destroy(&adapter.send_lock);
+    pthread_mutex_destroy(&session.lock);
     puts("LAB_ONLY: trial snapshot tested; no NDIS or real service");
     return 0;
 }
