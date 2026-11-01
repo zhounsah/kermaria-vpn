@@ -1,4 +1,4 @@
-﻿[CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
+[CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
 param(
     [Parameter(Mandatory)][ValidateSet('Install','Uninstall','Start','Stop','Status')][string]$Action,
     [Parameter(Mandatory)][string]$ExpectedVmUuid,
@@ -36,6 +36,8 @@ switch ($Action) {
             Set-Acl -LiteralPath $dir -AclObject $acl
             Copy-Item -Path (Join-Path $PublishDirectory '*') -Destination $dir -Recurse -Force
             New-Service -Name $name -BinaryPathName ('"' + $exe + '" --service-lab') -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual | Out-Null
+            & sc.exe sidtype $name unrestricted | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Service créé, activation du SID échouée ; désinstaller pour revenir en arrière.' }
             & sc.exe failure $name reset= 86400 actions= restart/5000/restart/30000 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Service créé, configuration de reprise échouée ; désinstaller pour revenir en arrière.' }
             & sc.exe failureflag $name 1 | Out-Null
@@ -53,3 +55,4 @@ switch ($Action) {
         }
     }
 }
+
