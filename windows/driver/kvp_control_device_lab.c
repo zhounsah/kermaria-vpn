@@ -14,6 +14,9 @@ typedef struct _KVP_CONTROL_FILE_LAB {
     int has_session;
     int revoke_in_progress, revoke_completed;
     UCHAR revoke_nonce[16];
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    int candidate_purged; /* file_lock; terminal once effects have drained */
+#endif
 } KVP_CONTROL_FILE_LAB;
 static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
@@ -152,6 +155,31 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     KvpSessionStateRelease(&reservation);
     return status;
 }
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+static BOOLEAN KvpControlCandidatePurgeComplete(KVP_CONTROL_FILE_LAB *file)
+{
+    int complete;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    complete = file->candidate_purged;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    return (BOOLEAN)(complete != 0);
+}
+/* Caller drained all session reservations and keeps the exclusive claim.
+ * A missing instance is safe only after Halt closed the queue and withdrew
+ * this exact generation. Never infer it from an unrelated claim mismatch. */
+static BOOLEAN KvpControlCandidatePurge(KVP_CONTROL_FILE_LAB *file,
+    KVP_INSTANCE_ENTRY_LAB *entry, int retired)
+{
+    if (KvpControlCandidatePurgeComplete(file)) return TRUE;
+    if (entry != NULL) {
+        if (KvpAdapterCandidatePurge(entry) != NDIS_STATUS_SUCCESS) return FALSE;
+    } else if (!retired) return FALSE;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    file->candidate_purged = 1;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    return TRUE;
+}
+#endif
 /* Session commands are broker assertions, not cryptographic server proofs.
  * All data remains denied. Fixed lengths keep METHOD_BUFFERED parsing bounded. */
 static NTSTATUS KvpControlSessionRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
@@ -163,6 +191,11 @@ static NTSTATUS KvpControlSessionRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     NDIS_STATUS status;
     ULONG i;
     int has_session, revoke_state;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
+    int retired = 0;
+    NDIS_STATUS capture_status;
+#endif
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
     NdisReleaseSpinLock(&g_control->file_lock);
@@ -207,9 +240,23 @@ static NTSTATUS KvpControlSessionRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         if (revoke_state == 1) return STATUS_SUCCESS;
         if (revoke_state == 2) return STATUS_DEVICE_BUSY;
         if (revoke_state == 3) return STATUS_ACCESS_DENIED;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        /* This reference is independent of binding.operations: the current
+         * IOCTL itself owns a binding operation and must not wait on it. */
+        capture_status = KvpFileBindingCaptureCandidate(&file->binding, &drain_entry, &retired);
+        status = KvpSessionStateRevoke(&file->session);
+        if (status != NDIS_STATUS_SUCCESS || capture_status != NDIS_STATUS_SUCCESS ||
+            KvpSessionStateDrainControlOnly(&file->session) != NDIS_STATUS_SUCCESS ||
+            !KvpControlCandidatePurge(file, drain_entry, retired)) {
+            if (drain_entry) KvpInstanceRelease(drain_entry);
+            return STATUS_ACCESS_DENIED;
+        }
+        if (drain_entry) KvpInstanceRelease(drain_entry);
+#else
         if (KvpSessionStateRevoke(&file->session) != NDIS_STATUS_SUCCESS ||
             KvpSessionStateDrainControlOnly(&file->session) != NDIS_STATUS_SUCCESS)
             return STATUS_ACCESS_DENIED;
+#endif
         NdisAcquireSpinLock(&g_control->file_lock);
         file->revoke_in_progress = 0; file->revoke_completed = 1;
         NdisReleaseSpinLock(&g_control->file_lock);
@@ -225,20 +272,34 @@ static NTSTATUS KvpControlSessionRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
 /* Caller has drained the file's admitted operations. A failed or competing
  * drain is not proof of completion. In that abnormal case retain the storage
  * rather than destroying live state. This is control-only: no queue is used. */
-static BOOLEAN KvpControlCloseSession(KVP_CONTROL_FILE_LAB *file, BOOLEAN destroy)
+static BOOLEAN KvpControlCloseSession(KVP_CONTROL_FILE_LAB *file, BOOLEAN destroy
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    , KVP_INSTANCE_ENTRY_LAB *drain_entry, int retired
+#endif
+    )
 {
     int drained;
     int has_session;
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
     NdisReleaseSpinLock(&g_control->file_lock);
-    if (!has_session) return TRUE;
+    if (!has_session) {
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        /* No session means no candidate data producer could exist. */
+        NdisAcquireSpinLock(&g_control->file_lock); file->candidate_purged = 1;
+        NdisReleaseSpinLock(&g_control->file_lock);
+#endif
+        return TRUE;
+    }
     (VOID)KvpSessionStateRevoke(&file->session);
     (VOID)KvpSessionStateDrainControlOnly(&file->session);
     NdisAcquireSpinLock(&file->session.lock);
     drained = file->session.drained;
     NdisReleaseSpinLock(&file->session.lock);
     if (!drained) return FALSE;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    if (!KvpControlCandidatePurge(file, drain_entry, retired)) return FALSE;
+#endif
     if (destroy) {
         KvpSessionStateDestroy(&file->session);
         NdisAcquireSpinLock(&g_control->file_lock);
@@ -327,13 +388,45 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
         }
     }
     if (stack->MajorFunction == IRP_MJ_CLEANUP) {
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        if (file != NULL) {
+            KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
+            int retired = 0;
+            BOOLEAN drained = FALSE;
+            if (KvpFileBindingStopCandidate(&file->binding, &drain_entry, &retired) == NDIS_STATUS_SUCCESS)
+                drained = KvpControlCloseSession(file, FALSE, drain_entry, retired);
+            if (drain_entry) KvpInstanceRelease(drain_entry);
+            if (drained) (VOID)KvpFileBindingReleaseClaim(&file->binding);
+        }
+#else
         if (file != NULL && KvpFileBindingStop(&file->binding) == NDIS_STATUS_SUCCESS &&
             KvpControlCloseSession(file,FALSE))
             (VOID)KvpFileBindingReleaseClaim(&file->binding);
+#endif
         status = STATUS_SUCCESS;
     } else if (stack->MajorFunction == IRP_MJ_CLOSE) {
         if (file != NULL) {
             ExWaitForRundownProtectionRelease(&file->dispatches);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+            {
+                KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
+                int retired = 0;
+                BOOLEAN drained = FALSE;
+                NDIS_STATUS capture = KvpFileBindingStopCandidate(&file->binding, &drain_entry, &retired);
+                if (capture == NDIS_STATUS_NOT_ACCEPTED) {
+                    if (KvpControlCandidatePurgeComplete(file)) capture = NDIS_STATUS_SUCCESS;
+                    else capture = KvpFileBindingCaptureCandidate(&file->binding, &drain_entry, &retired);
+                }
+                if (capture == NDIS_STATUS_SUCCESS)
+                    drained = KvpControlCloseSession(file, FALSE, drain_entry, retired);
+                if (drain_entry) KvpInstanceRelease(drain_entry);
+                if (drained && KvpFileBindingReleaseClaim(&file->binding) == NDIS_STATUS_SUCCESS &&
+                    KvpControlCloseSession(file, TRUE, NULL, 0)) {
+                    KvpFileBindingDestroy(&file->binding);
+                    ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);
+                }
+            }
+#else
             (VOID)KvpFileBindingStop(&file->binding);
             if (KvpControlCloseSession(file,FALSE) &&
                 KvpFileBindingReleaseClaim(&file->binding) == NDIS_STATUS_SUCCESS &&
@@ -341,6 +434,7 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 KvpFileBindingDestroy(&file->binding);
                 ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);
             }
+#endif
             file = NULL;
         }
         status = STATUS_SUCCESS;

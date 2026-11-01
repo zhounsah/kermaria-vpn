@@ -83,6 +83,41 @@ NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding)
     NdisReleaseSpinLock(&binding->lock);
     return NDIS_STATUS_SUCCESS;
 }
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+NDIS_STATUS KvpFileBindingCaptureCandidate(KVP_FILE_BINDING_LAB *binding,
+    KVP_INSTANCE_ENTRY_LAB **entry, int *retired)
+{
+    ULONG64 luid, generation;
+    int bound;
+    if (!binding || !entry || !retired || KeGetCurrentIrql() != PASSIVE_LEVEL)
+        return NDIS_STATUS_INVALID_DATA;
+    *entry = NULL; *retired = 0;
+    NdisAcquireSpinLock(&binding->lock);
+    bound = binding->bound; luid = binding->luid; generation = binding->generation;
+    NdisReleaseSpinLock(&binding->lock);
+    if (!bound) return NDIS_STATUS_SUCCESS;
+    return KvpInstanceAcquireClaimForDrain(binding->registry, luid, generation, binding, entry, retired);
+}
+NDIS_STATUS KvpFileBindingStopCandidate(KVP_FILE_BINDING_LAB *binding,
+    KVP_INSTANCE_ENTRY_LAB **entry, int *retired)
+{
+    NDIS_STATUS status;
+    if (!binding || !entry || !retired || KeGetCurrentIrql() != PASSIVE_LEVEL)
+        return NDIS_STATUS_INVALID_DATA;
+    *entry = NULL; *retired = 0;
+    NdisAcquireSpinLock(&binding->lock);
+    if (binding->closed) { NdisReleaseSpinLock(&binding->lock); return NDIS_STATUS_NOT_ACCEPTED; }
+    /* Prevent a concurrent BIND from publishing a claim after our snapshot. */
+    binding->closed = 1;
+    NdisReleaseSpinLock(&binding->lock);
+    status = KvpFileBindingCaptureCandidate(binding, entry, retired);
+    ExWaitForRundownProtectionRelease(&binding->operations);
+    NdisAcquireSpinLock(&binding->lock);
+    binding->operations_drained = 1;
+    NdisReleaseSpinLock(&binding->lock);
+    return status;
+}
+#endif
 NDIS_STATUS KvpFileBindingReleaseClaim(KVP_FILE_BINDING_LAB *binding)
 {
     int release;

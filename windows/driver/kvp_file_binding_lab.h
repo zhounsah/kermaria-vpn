@@ -42,6 +42,16 @@ VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB
  * releases it. Calls to Stop/ReleaseClaim/Destroy must be externally serialized.
  * The convenience Close is only for a file without a session/data pipeline. */
 NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+/* Stop closes admission atomically with the binding snapshot, takes at most a
+ * short independent PnP reference and then drains binding.operations. The
+ * caller must release *entry after purge and before releasing the claim. */
+NDIS_STATUS KvpFileBindingStopCandidate(KVP_FILE_BINDING_LAB *binding,
+    KVP_INSTANCE_ENTRY_LAB **entry, int *retired);
+/* Only while the caller owns FILE_OBJECT rundown and serializes claim release. */
+NDIS_STATUS KvpFileBindingCaptureCandidate(KVP_FILE_BINDING_LAB *binding,
+    KVP_INSTANCE_ENTRY_LAB **entry, int *retired);
+#endif
 NDIS_STATUS KvpFileBindingReleaseClaim(KVP_FILE_BINDING_LAB *binding);
 NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding);
 #endif

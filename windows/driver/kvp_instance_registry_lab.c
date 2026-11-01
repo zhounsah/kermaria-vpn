@@ -182,6 +182,34 @@ KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaim(KVP_INSTANCE_REGISTRY_LAB *regis
     NdisReleaseSpinLock(&registry->lock);
     return result;
 }
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant,
+    KVP_INSTANCE_ENTRY_LAB **result, int *retired)
+{
+    ULONG i;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!registry || !luid || !generation || !claimant || !result || !retired)
+        return NDIS_STATUS_INVALID_DATA;
+    *result = NULL; *retired = 0;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->luid == luid && entry->generation == generation) {
+            if (!entry->published) { *retired = 1; status = NDIS_STATUS_SUCCESS; }
+            else if (entry->claimant == claimant && ExAcquireRundownProtection(&entry->users)) {
+                *result = entry; status = NDIS_STATUS_SUCCESS;
+            }
+            break;
+        }
+    }
+    /* A successful BIND proves the generation was published. Its absence
+     * means owner withdrawal completed; no other path removes an entry. */
+    if (i == KVP_INSTANCE_REGISTRY_CAPACITY) { *retired = 1; status = NDIS_STATUS_SUCCESS; }
+    NdisReleaseSpinLock(&registry->lock);
+    return status;
+}
+#endif
 VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant)
 {

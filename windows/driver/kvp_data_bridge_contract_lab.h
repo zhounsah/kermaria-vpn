@@ -9,4 +9,9 @@ NDIS_STATUS KvpDataBridgeRequestLab(KVP_FILE_BINDING_LAB *file,
     KVP_DATA_GATE_RESOLVER_LAB resolver, UCHAR expected_operation,
     const UCHAR *input, ULONG input_length, UCHAR *output,
     ULONG output_capacity, ULONG *output_length, int *pause_ready);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+/* Owner validates adapter identity. Entry has a short PnP reference; caller
+ * retains the exclusive claim and drains session effects before this call. */
+NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *entry);
+#endif
 #endif

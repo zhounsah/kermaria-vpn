@@ -76,6 +76,14 @@ NDIS_STATUS KvpInstanceClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant);
 KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+/* Capture a short reference without holding binding.operations. `retired=1`
+ * means this exact generation is absent/unpublished; caller may rely on it
+ * only if its owner closes/purges the queue BEFORE withdrawal. */
+NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant,
+    KVP_INSTANCE_ENTRY_LAB **entry, int *retired);
+#endif
 VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant);
 /* Called once by the owner at PASSIVE_LEVEL, with no reference held by caller.
