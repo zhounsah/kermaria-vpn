@@ -30,6 +30,10 @@ KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue,
     UCHAR *destination, ULONG capacity, ULONG *length)
 { (void)queue; (void)destination; (void)capacity; (void)length;
   assert(0 && "TX queue pop unexpectedly reached"); return KVP_QUEUE_POP_INVALID; }
+VOID KvpOidRecordTxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length)
+{ (void)state; (void)destination; (void)length; assert(0 && "TX success unexpectedly reached"); }
+VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length)
+{ (void)state; (void)destination; (void)length; assert(0 && "RX success unexpectedly reached"); }
 #endif
 NDIS_STATUS KvpDataBridgeRequestLab(KVP_FILE_BINDING_LAB *file,
     KVP_DATA_GATE_RESOLVER_LAB resolver, UCHAR expected_operation,
