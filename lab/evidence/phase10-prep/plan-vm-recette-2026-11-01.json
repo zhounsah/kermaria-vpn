@@ -1,0 +1,82 @@
+{
+  "Mode": "LAB_ONLY_READ_ONLY",
+  "ObservedAt": "2026-11-01T05:57:35.7943020+01:00",
+  "HyperVHost": "KERMARIA-SRV-01",
+  "ExistingVmCount": 34,
+  "RunningVmCount": 31,
+  "FreeMemoryMiB": 106140.0,
+  "DiskDFreeGiB": 469.2,
+  "ExistingPrivateSwitches": [
+    {
+      "Name": "vSwitch-KVP-WDK-LAB",
+      "Id": "8c53a89c-a54b-46b4-98dd-39526df750fb"
+    }
+  ],
+  "ProposedSwitches": [
+    {
+      "Name": "vSwitch-KVP-P10-A",
+      "Existing": false
+    },
+    {
+      "Name": "vSwitch-KVP-P10-B",
+      "Existing": false
+    }
+  ],
+  "ProposedVms": [
+    {
+      "Name": "KVP-P10-CLIENT-A",
+      "ExistingVm": false,
+      "ExistingFolder": false,
+      "Cpu": 2,
+      "RamGiB": 6,
+      "VhdGiB": 64,
+      "Switches": [
+        "vSwitch-KVP-P10-A"
+      ],
+      "ControlIp": "198.18.10.2/24",
+      "MediaPath": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+      "MediaPresent": true,
+      "MediaBytes": 8730361856
+    },
+    {
+      "Name": "KVP-P10-CLIENT-B",
+      "ExistingVm": false,
+      "ExistingFolder": false,
+      "Cpu": 2,
+      "RamGiB": 6,
+      "VhdGiB": 64,
+      "Switches": [
+        "vSwitch-KVP-P10-B"
+      ],
+      "ControlIp": "198.18.20.2/24",
+      "MediaPath": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+      "MediaPresent": true,
+      "MediaBytes": 8730361856
+    },
+    {
+      "Name": "KVP-P10-SERVER",
+      "ExistingVm": false,
+      "ExistingFolder": false,
+      "Cpu": 4,
+      "RamGiB": 8,
+      "VhdGiB": 64,
+      "Switches": [
+        "vSwitch-KVP-P10-A",
+        "vSwitch-KVP-P10-B"
+      ],
+      "ControlIp": "198.18.10.1/24,198.18.20.1/24",
+      "MediaPath": "C:\\ISO\\fr-fr_windows_server_2025_updated_sep_2026_x64_dvd_f69d8ae5.iso",
+      "MediaPresent": true,
+      "MediaBytes": 8615477248
+    }
+  ],
+  "VmCreationAuthorized": false,
+  "DriverInstallationAuthorized": false,
+  "LicenseVerified": false,
+  "MediaIntegrityVerified": false,
+  "HVCIOnGuestsVerified": false,
+  "SignedDriverPackageAvailable": false,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "2c002954-b6f0-4075-9b54-2ec6d785f2a6",
+  "PSShowComputerName": true
+}
