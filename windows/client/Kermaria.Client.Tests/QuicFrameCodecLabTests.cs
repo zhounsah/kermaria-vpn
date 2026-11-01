@@ -71,6 +71,11 @@ internal static class QuicFrameCodecLabTests
             await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteAsync(new byte[13], CancellationToken.None).AsTask());
             Check(output.Written.Length == 0 && !output.Closed, "invalid local frame affected stream");
         }
+        var ownedByTransport = new Duplex([]);
+        var borrowedCodec = new QuicFrameCodecLab(ownedByTransport, ownsStream: false);
+        borrowedCodec.Dispose();
+        Check(!ownedByTransport.Closed, "borrowed stream disposed before QUIC connection");
+        await ExpectFailure<ObjectDisposedException>(borrowedCodec.WriteAsync(new byte[60], CancellationToken.None).AsTask());
         Console.WriteLine("OK: LAB_ONLY QUIC frame codec vectors, partial reads, bounds, truncation and cancellation (mock stream)");
     }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }

@@ -12,14 +12,16 @@ internal sealed class QuicFrameCodecLab : IDisposable
     internal const int MaximumFrame = 1522;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     private readonly Stream stream;
+    private readonly bool ownsStream;
     private readonly SemaphoreSlim readLock = new(1, 1), writeLock = new(1, 1);
     private int closed;
 
-    internal QuicFrameCodecLab(Stream stream)
+    internal QuicFrameCodecLab(Stream stream, bool ownsStream = true)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead || !stream.CanWrite) throw new ArgumentException("Duplex stream required", nameof(stream));
         this.stream = stream;
+        this.ownsStream = ownsStream;
     }
 
     internal async ValueTask<byte[]> ReadAsync(CancellationToken token)
@@ -70,6 +72,6 @@ internal sealed class QuicFrameCodecLab : IDisposable
     private void EnsureOpen() { if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(QuicFrameCodecLab)); }
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref closed, 1) == 0) stream.Dispose();
+        if (Interlocked.Exchange(ref closed, 1) == 0 && ownsStream) stream.Dispose();
     }
 }
