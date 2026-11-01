@@ -9,7 +9,7 @@ git -C "$root" archive d79484a -- windows/driver | tar -x -C "$dir"
 cp "$root/windows/driver/tests/adversarial_retirement_aba_test.c" "$dir/windows/driver/tests/"
 cp "$root/windows/driver/tests/adversarial_retirement_aba_test.sh" "$dir/windows/driver/tests/"
 set +e
-sh "$dir/windows/driver/tests/adversarial_retirement_aba_test.sh" > "$dir/old.log" 2>&1
+KVP_TEST_OLD_COMMIT_API=1 sh "$dir/windows/driver/tests/adversarial_retirement_aba_test.sh" > "$dir/old.log" 2>&1
 old_status=$?
 set -e
 cat "$dir/old.log"

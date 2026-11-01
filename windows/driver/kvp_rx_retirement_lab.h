@@ -15,12 +15,15 @@ typedef struct _KVP_RX_RETIREMENT_LAB {
     NDIS_SPIN_LOCK lock;
     KVP_RX_DETACHED_QUEUE queue;
     KVP_INSTANCE_REGISTRY_LAB *registry;
-    KVP_INSTANCE_ENTRY_LAB *entry;
     PVOID claimant;
     ULONG64 luid, generation, incarnation;
     ULONG pending_stages, worker_refs;
     ULONG64 pending_serials[KVP_RX_DETACHED_CAPACITY];
     ULONG64 next_worker_serial, worker_serials[KVP_RX_DETACHED_CAPACITY];
+    KVP_INSTANCE_ENTRY_LAB *worker_entries[KVP_RX_DETACHED_CAPACITY];
+    ULONG worker_effects[KVP_RX_DETACHED_CAPACITY];
+    ULONG effect_worker_slots[KVP_RX_DETACHED_CAPACITY];
+    ULONG64 effect_worker_serials[KVP_RX_DETACHED_CAPACITY];
     int phase;
 } KVP_RX_RETIREMENT_LAB;
 typedef struct _KVP_RX_RETIREMENT_TICKET {
@@ -32,13 +35,13 @@ typedef struct _KVP_RX_RETIREMENT_WORKER_TICKET {
     KVP_RX_RETIREMENT_LAB *owner;
     ULONG64 incarnation, serial;
     ULONG slot;
+    KVP_INSTANCE_ENTRY_LAB *instance; /* valid only until successful Release */
 } KVP_RX_RETIREMENT_WORKER_TICKET;
 /* Caller owns the old exclusive claim, has unpublished its session, has drained
  * all producers outside this queue, and keeps this distinct, uninitialized
  * owner private until Init returns. This unit does not enforce those steps.
- * Init pins
- * the PnP generation before an
- * atomic transfer from old_claimant to owner. Concurrent transfers from the
+ * Init briefly pins the PnP generation for an atomic transfer, then releases
+ * that pin. Concurrent transfers from the
  * same old claimant cannot both succeed. The old claimant must stay unique
  * through the transfer; after success the owner itself is the new token. The
  * owner and registry must outlive every method invocation, including late
@@ -53,24 +56,31 @@ VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
     ULONG length, KVP_RX_RETIREMENT_TICKET *ticket);
 /* A successful Stage holds the owner until exactly one Commit or Discard,
- * including after Seal. Commit after Seal refuses publication but ACKs the
- * stage. Dispatch must release file/session/IRP ownership before Commit. */
+ * including after Seal. Commit requires the exact live worker ticket and a
+ * still-published claim. A failed Commit also ACKs and discards the stage.
+ * Dispatch must release file/session/IRP ownership before acquiring worker and
+ * committing. Adapter Pause synchronization remains external. */
 NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
-    const KVP_RX_RETIREMENT_TICKET *ticket);
+    const KVP_RX_RETIREMENT_TICKET *ticket,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *worker);
 NDIS_STATUS KvpRxRetirementDiscard(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket);
 NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
-    ULONG capacity, ULONG *length, KVP_RX_RETIREMENT_TICKET *ticket);
-/* Acquire before Commit and before queueing an NDIS work item. Its unique
- * ticket keeps owner storage until the callback's final Release, or until
- * explicit rollback if queueing fails. Worker scheduling remains external. */
+    ULONG capacity, ULONG *length, const KVP_RX_RETIREMENT_WORKER_TICKET *worker,
+    KVP_RX_RETIREMENT_TICKET *ticket);
+/* After IRP completion, acquire before Commit and enqueue while the Stage
+ * ticket still protects the owner. The ticket pins the exact claimed instance
+ * until Release, or rollback; failure after PnP withdrawal is closed. This
+ * A worker with active Take effects cannot be released. This pin is not an
+ * adapter Pause reservation and is not an unload barrier. */
 NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
     KVP_RX_RETIREMENT_WORKER_TICKET *ticket);
 NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_WORKER_TICKET *ticket);
 /* Seal is nonblocking. Existing stages, Take reservations and queued workers
  * may finish; their last ACK/Release completes purge-before-claim-release and
- * unpins PnP. It is not an adapter Pause/Halt barrier. */
+ * preserves any per-worker pin until its Release. It is not an adapter
+ * Pause/Halt barrier. */
 VOID KvpRxRetirementSeal(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket);

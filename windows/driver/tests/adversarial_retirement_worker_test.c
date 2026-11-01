@@ -37,7 +37,7 @@ int main(void)
     assert(KvpRxRetirementWorkerAcquire(&owner,&replacement)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementWorkerRelease(&owner,&stale)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpRxRetirementStage(&owner,frame,sizeof(frame),&frame_ticket)==NDIS_STATUS_SUCCESS);
-    assert(KvpRxRetirementCommit(&owner,&frame_ticket)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementCommit(&owner,&frame_ticket,&replacement)==NDIS_STATUS_SUCCESS);
     KvpRxRetirementSeal(&owner);
     assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_SEALED);
     assert(KvpRxRetirementWorkerAcquire(&owner,&extra)==NDIS_STATUS_NOT_ACCEPTED);
@@ -50,7 +50,9 @@ int main(void)
     assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_DONE);
     assert(KvpInstanceClaim(&registry,42,entry.generation,&next_file)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementInitialize(&next_owner,&registry,42,entry.generation,&next_file)==NDIS_STATUS_SUCCESS);
-    length=99; assert(KvpRxRetirementTake(&next_owner,out,sizeof(out),&length,&output_ticket)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+    assert(KvpRxRetirementWorkerAcquire(&next_owner,&extra)==NDIS_STATUS_SUCCESS);
+    length=99; assert(KvpRxRetirementTake(&next_owner,out,sizeof(out),&length,&extra,&output_ticket)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+    assert(KvpRxRetirementWorkerRelease(&next_owner,&extra)==NDIS_STATUS_SUCCESS);
     KvpRxRetirementSeal(&next_owner); assert(KvpRxRetirementPhase(&next_owner)==KVP_RX_RETIRE_DONE);
     KvpRxRetirementDestroy(&next_owner); KvpRxRetirementDestroy(&owner);
     assert(KvpInstanceWithdrawAndDrain(&registry,&entry)==NDIS_STATUS_SUCCESS);
@@ -66,15 +68,31 @@ int main(void)
     setup(&adapter,&file);
     assert(KvpRxRetirementWorkerAcquire(&owner,&extra)==NDIS_STATUS_SUCCESS);
     assert(fake_adapter_active==0); /* simulated Pause would return SUCCESS */
-    KvpRxRetirementSeal(&owner);
-    assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_SEALED);
+    assert(KvpRxRetirementStage(&owner,frame,sizeof(frame),&frame_ticket)==NDIS_STATUS_SUCCESS);
     assert(pthread_create(&halt,NULL,halt_worker,NULL)==0);
     for(;;) { int published; NdisAcquireSpinLock(&registry.lock); published=entry.published; NdisReleaseSpinLock(&registry.lock); if(!published) break; sched_yield(); }
     assert(!atomic_load(&halt_done));
+    assert(KvpRxRetirementWorkerAcquire(&owner,&replacement)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementCommit(&owner,&frame_ticket,&extra)==NDIS_STATUS_NOT_ACCEPTED);
+    length=99; assert(KvpRxRetirementTake(&owner,out,sizeof(out),&length,&extra,&output_ticket)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+    KvpRxRetirementSeal(&owner);
+    assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_SEALED);
     /* Model a failed enqueue/cancellation returning its worker ticket. */
     assert(KvpRxRetirementWorkerRelease(&owner,&extra)==NDIS_STATUS_SUCCESS);
     assert(pthread_join(halt,NULL)==0 && atomic_load(&halt_done));
     assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_DONE);
     KvpRxRetirementDestroy(&owner); KvpInstanceRegistryDestroy(&registry);
-    puts("LAB_ONLY: saturation/rollback worker et attente Halt hypothetique verifies avec doublures"); return 0;
+    /* Stage has no PnP pin: withdrawal completes while its ACK is pending. */
+    assert(pthread_cond_destroy(&entry.users.zero)==0);
+    assert(pthread_mutex_destroy(&entry.users.lock)==0);
+    setup(&adapter,&file);
+    assert(KvpRxRetirementStage(&owner,frame,sizeof(frame),&frame_ticket)==NDIS_STATUS_SUCCESS);
+    assert(KvpInstanceWithdrawAndDrain(&registry,&entry)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementWorkerAcquire(&owner,&extra)==NDIS_STATUS_NOT_ACCEPTED);
+    KvpRxRetirementSeal(&owner);
+    assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_SEALED);
+    assert(KvpRxRetirementDiscard(&owner,&frame_ticket)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementPhase(&owner)==KVP_RX_RETIRE_DONE);
+    KvpRxRetirementDestroy(&owner); KvpInstanceRegistryDestroy(&registry);
+    puts("LAB_ONLY: saturation/rollback, retrait PnP simule et attente Halt hypothetique verifies"); return 0;
 }

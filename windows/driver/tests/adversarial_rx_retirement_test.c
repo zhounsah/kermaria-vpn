@@ -53,6 +53,7 @@ int main(void)
 {
     UCHAR id[16]={1},mac[6]={2,0,0,0,0,1},frame[60],output[60];
     KVP_RX_RETIREMENT_TICKET discarded,pending,second;
+    KVP_RX_RETIREMENT_WORKER_TICKET worker, worker_b;
     ULONG length; int old_file,new_file,adapter,i,winners=0; pthread_t workers[WORKERS]; size_t indexes[WORKERS];
     memset(frame,0x5a,sizeof(frame));
     assert(KvpInstanceRegistryInitialize(&registry,10)==NDIS_STATUS_SUCCESS);
@@ -66,15 +67,16 @@ int main(void)
     KvpInstanceReleaseClaim(&registry,42,entry.generation,&old_file); /* stale release must not free owner A */
     assert(KvpRxRetirementStage(&owner_a,frame,sizeof(frame),&discarded)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementDiscard(&owner_a,&discarded)==NDIS_STATUS_SUCCESS);
-    assert(KvpRxRetirementCommit(&owner_a,&discarded)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementCommit(&owner_a,&discarded,NULL)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpRxRetirementStage(&owner_a,frame,sizeof(frame),&pending)==NDIS_STATUS_SUCCESS);
-    assert(KvpRxRetirementCommit(&owner_a,&pending)==NDIS_STATUS_SUCCESS);
-    assert(KvpRxRetirementTake(&owner_a,output,sizeof(output),&length,&active)==NDIS_STATUS_SUCCESS && length==60);
+    assert(KvpRxRetirementWorkerAcquire(&owner_a,&worker)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementCommit(&owner_a,&pending,&worker)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementTake(&owner_a,output,sizeof(output),&length,&worker,&active)==NDIS_STATUS_SUCCESS && length==60);
     assert(KvpRxRetirementDiscard(&owner_a,&active)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpRxRetirementStage(&owner_a,frame,sizeof(frame),&pending)==NDIS_STATUS_SUCCESS);
     KvpRxRetirementSeal(&owner_a); /* called on hypothetical active-effect stack */
     assert(KvpRxRetirementPhase(&owner_a)==KVP_RX_RETIRE_SEALED);
-    assert(KvpRxRetirementCommit(&owner_a,&pending)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementCommit(&owner_a,&pending,&worker)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpRxRetirementStage(&owner_a,frame,sizeof(frame),&second)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpInstanceClaim(&registry,42,entry.generation,&new_file)==NDIS_STATUS_NOT_ACCEPTED);
     for(i=0;i<WORKERS;++i) { indexes[i]=(size_t)i; assert(pthread_create(&workers[i],NULL,release_worker,&indexes[i])==0); }
@@ -84,12 +86,17 @@ int main(void)
         if(results[i]==NDIS_STATUS_SUCCESS) ++winners;
         else assert(results[i]==NDIS_STATUS_NOT_ACCEPTED);
     }
-    assert(winners==1 && KvpRxRetirementPhase(&owner_a)==KVP_RX_RETIRE_DONE);
+    assert(winners==1 && KvpRxRetirementPhase(&owner_a)==KVP_RX_RETIRE_SEALED);
+    assert(KvpInstanceClaim(&registry,42,entry.generation,&new_file)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementWorkerRelease(&owner_a,&worker)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementPhase(&owner_a)==KVP_RX_RETIRE_DONE);
     assert(KvpInstanceClaim(&registry,42,entry.generation,&new_file)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementInitialize(&owner_b,&registry,42,entry.generation,&new_file)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementRelease(&owner_b,&active)==NDIS_STATUS_INVALID_DATA);
-    assert(KvpRxRetirementCommit(&owner_b,&pending)==NDIS_STATUS_INVALID_DATA);
-    length=99; assert(KvpRxRetirementTake(&owner_b,output,sizeof(output),&length,&second)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+    assert(KvpRxRetirementCommit(&owner_b,&pending,NULL)==NDIS_STATUS_INVALID_DATA);
+    assert(KvpRxRetirementWorkerAcquire(&owner_b,&worker_b)==NDIS_STATUS_SUCCESS);
+    length=99; assert(KvpRxRetirementTake(&owner_b,output,sizeof(output),&length,&worker_b,&second)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+    assert(KvpRxRetirementWorkerRelease(&owner_b,&worker_b)==NDIS_STATUS_SUCCESS);
     KvpRxRetirementSeal(&owner_a); /* old terminal owner cannot release B's claim */
     assert(KvpInstanceClaim(&registry,42,entry.generation,&old_file)==NDIS_STATUS_NOT_ACCEPTED);
     KvpRxRetirementSeal(&owner_b); assert(KvpRxRetirementPhase(&owner_b)==KVP_RX_RETIRE_DONE);
@@ -111,20 +118,24 @@ int main(void)
     /* Race Seal with the final active effect. Both orders must retire once;
      * claim B is denied while the effect is still known to be active. */
     for(i=0;i<32;++i) {
-        KVP_RX_RETIREMENT_LAB old_owner; EFFECT_RACE race; pthread_t effect_thread,seal_thread;
+        KVP_RX_RETIREMENT_LAB old_owner; EFFECT_RACE race; KVP_RX_RETIREMENT_WORKER_TICKET worker_race; pthread_t effect_thread,seal_thread;
         assert(KvpInstanceClaim(&registry,42,entry.generation,&race_old_file)==NDIS_STATUS_SUCCESS);
         assert(KvpRxRetirementInitialize(&old_owner,&registry,42,entry.generation,&race_old_file)==NDIS_STATUS_SUCCESS);
         race.owner=&old_owner;
         assert(KvpRxRetirementStage(&old_owner,frame,sizeof(frame),&race.ticket)==NDIS_STATUS_SUCCESS);
-        assert(KvpRxRetirementCommit(&old_owner,&race.ticket)==NDIS_STATUS_SUCCESS);
-        assert(KvpRxRetirementTake(&old_owner,output,sizeof(output),&length,&race.ticket)==NDIS_STATUS_SUCCESS);
+        assert(KvpRxRetirementWorkerAcquire(&old_owner,&worker_race)==NDIS_STATUS_SUCCESS);
+        assert(KvpRxRetirementCommit(&old_owner,&race.ticket,&worker_race)==NDIS_STATUS_SUCCESS);
+        assert(KvpRxRetirementTake(&old_owner,output,sizeof(output),&length,&worker_race,&race.ticket)==NDIS_STATUS_SUCCESS);
         assert(KvpInstanceClaim(&registry,42,entry.generation,&new_file)==NDIS_STATUS_NOT_ACCEPTED);
+        assert(KvpRxRetirementWorkerRelease(&old_owner,&worker_race)==NDIS_STATUS_NOT_ACCEPTED);
         assert(pthread_barrier_init(&race.start,NULL,3)==0);
         assert(pthread_create(&effect_thread,NULL,effect_release_worker,&race)==0);
         assert(pthread_create(&seal_thread,NULL,effect_seal_worker,&race)==0);
         pthread_barrier_wait(&race.start);
         assert(pthread_join(effect_thread,NULL)==0 && pthread_join(seal_thread,NULL)==0);
         assert(race.release_status==NDIS_STATUS_SUCCESS && pthread_barrier_destroy(&race.start)==0);
+        assert(KvpRxRetirementPhase(&old_owner)==KVP_RX_RETIRE_SEALED);
+        assert(KvpRxRetirementWorkerRelease(&old_owner,&worker_race)==NDIS_STATUS_SUCCESS);
         assert(KvpRxRetirementPhase(&old_owner)==KVP_RX_RETIRE_DONE);
         assert(KvpRxRetirementRelease(&old_owner,&race.ticket)==NDIS_STATUS_NOT_ACCEPTED);
         assert(KvpInstanceClaim(&registry,42,entry.generation,&new_file)==NDIS_STATUS_SUCCESS);
@@ -134,7 +145,7 @@ int main(void)
     /* Discard vs Seal linearizes to either outcome, but never leaves a
      * staged frame visible to the next owner. */
     for(i=0;i<32;++i) {
-        KVP_RX_RETIREMENT_LAB old_owner,next_owner; CANCEL_RACE race; pthread_t discard_thread,seal_thread;
+        KVP_RX_RETIREMENT_LAB old_owner,next_owner; CANCEL_RACE race; KVP_RX_RETIREMENT_WORKER_TICKET next_worker; pthread_t discard_thread,seal_thread;
         assert(KvpInstanceClaim(&registry,42,entry.generation,&race_old_file)==NDIS_STATUS_SUCCESS);
         assert(KvpRxRetirementInitialize(&old_owner,&registry,42,entry.generation,&race_old_file)==NDIS_STATUS_SUCCESS);
         race.owner=&old_owner;
@@ -148,7 +159,9 @@ int main(void)
         assert(pthread_barrier_destroy(&race.start)==0 && KvpRxRetirementPhase(&old_owner)==KVP_RX_RETIRE_DONE);
         assert(KvpInstanceClaim(&registry,42,entry.generation,&new_file)==NDIS_STATUS_SUCCESS);
         assert(KvpRxRetirementInitialize(&next_owner,&registry,42,entry.generation,&new_file)==NDIS_STATUS_SUCCESS);
-        length=99; assert(KvpRxRetirementTake(&next_owner,output,sizeof(output),&length,&second)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+        assert(KvpRxRetirementWorkerAcquire(&next_owner,&next_worker)==NDIS_STATUS_SUCCESS);
+        length=99; assert(KvpRxRetirementTake(&next_owner,output,sizeof(output),&length,&next_worker,&second)==NDIS_STATUS_NOT_ACCEPTED && length==0);
+        assert(KvpRxRetirementWorkerRelease(&next_owner,&next_worker)==NDIS_STATUS_SUCCESS);
         KvpRxRetirementSeal(&next_owner); assert(KvpRxRetirementPhase(&next_owner)==KVP_RX_RETIRE_DONE);
         KvpRxRetirementDestroy(&old_owner); KvpRxRetirementDestroy(&next_owner);
     }

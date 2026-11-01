@@ -3,16 +3,13 @@
 
 static VOID KvpRxRetirementFinish(KVP_RX_RETIREMENT_LAB *owner)
 {
-    KVP_INSTANCE_ENTRY_LAB *entry = owner->entry;
     /* The queue was sealed and purged before this function was selected.
-     * No owner lock is held while taking the registry lock. Release the PnP
-     * pin last: Halt may free adapter-owned owner storage as soon as it drops. */
+     * No owner lock is held while taking the registry lock. Owner and registry
+     * lifetime is externally protected, including during this call. */
     KvpInstanceReleaseClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
     NdisAcquireSpinLock(&owner->lock);
-    owner->entry = NULL;
     owner->phase = KVP_RX_RETIRE_DONE;
     NdisReleaseSpinLock(&owner->lock);
-    KvpInstanceRelease(entry); /* absolutely no owner access follows */
 }
 static int KvpRxRetirementTryFinishLocked(KVP_RX_RETIREMENT_LAB *owner)
 {
@@ -21,6 +18,15 @@ static int KvpRxRetirementTryFinishLocked(KVP_RX_RETIREMENT_LAB *owner)
         return 0;
     owner->phase = KVP_RX_RETIRE_FINALIZING;
     return 1;
+}
+/* Called under owner->lock; a serial is never reused for this owner. */
+static int KvpRxRetirementWorkerMatchesLocked(KVP_RX_RETIREMENT_LAB *owner,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *worker)
+{
+    return worker && worker->owner == owner && worker->incarnation == owner->incarnation &&
+        worker->slot < KVP_RX_DETACHED_CAPACITY && worker->serial &&
+        owner->worker_serials[worker->slot] == worker->serial &&
+        owner->worker_entries[worker->slot] == worker->instance && worker->instance;
 }
 NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation, PVOID old_claimant)
@@ -37,7 +43,7 @@ NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
     NdisZeroMemory(owner, sizeof(*owner));
     NdisAllocateSpinLock(&owner->lock);
     KvpRxDetachedInitialize(&owner->queue);
-    owner->registry = registry; owner->entry = entry; owner->claimant = owner;
+    owner->registry = registry; owner->claimant = owner;
     owner->luid = luid; owner->generation = generation;
     owner->incarnation = incarnation;
     owner->next_worker_serial = 1;
@@ -49,6 +55,7 @@ NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
         KvpInstanceRelease(entry);
         return NDIS_STATUS_FAILURE;
     }
+    KvpInstanceRelease(entry);
     return NDIS_STATUS_SUCCESS;
 }
 VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner)
@@ -81,9 +88,11 @@ NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *fram
     return status;
 }
 NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
-    const KVP_RX_RETIREMENT_TICKET *ticket)
+    const KVP_RX_RETIREMENT_TICKET *ticket,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *worker)
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    KVP_INSTANCE_ENTRY_LAB *check = NULL;
     int finish = 0;
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
@@ -92,11 +101,14 @@ NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
         owner->pending_serials[ticket->inner.slot] == ticket->inner.serial && ticket->inner.serial) {
         owner->pending_serials[ticket->inner.slot] = 0;
         --owner->pending_stages;
-        if (owner->phase == KVP_RX_RETIRE_LIVE) {
-            status = KvpRxDetachedCommit(&owner->queue, &ticket->inner);
-            if (status != NDIS_STATUS_SUCCESS)
-                (VOID)KvpRxDetachedDiscard(&owner->queue, &ticket->inner);
+        if (owner->phase == KVP_RX_RETIRE_LIVE && KvpRxRetirementWorkerMatchesLocked(owner, worker)) {
+            check = KvpInstanceAcquireClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
+            if (check && check == worker->instance)
+                status = KvpRxDetachedCommit(&owner->queue, &ticket->inner);
+            if (check) KvpInstanceRelease(check);
         }
+        if (status != NDIS_STATUS_SUCCESS)
+            (VOID)KvpRxDetachedDiscard(&owner->queue, &ticket->inner);
         finish = KvpRxRetirementTryFinishLocked(owner);
     }
     NdisReleaseSpinLock(&owner->lock);
@@ -104,15 +116,25 @@ NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
     return status;
 }
 NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
-    ULONG capacity, ULONG *length, KVP_RX_RETIREMENT_TICKET *ticket)
+    ULONG capacity, ULONG *length, const KVP_RX_RETIREMENT_WORKER_TICKET *worker,
+    KVP_RX_RETIREMENT_TICKET *ticket)
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
-    if (!owner || !ticket) return NDIS_STATUS_INVALID_DATA;
+    KVP_INSTANCE_ENTRY_LAB *check = NULL;
+    if (!owner || !ticket || !length) return NDIS_STATUS_INVALID_DATA;
+    *length = 0;
     NdisAcquireSpinLock(&owner->lock);
-    if (owner->phase == KVP_RX_RETIRE_LIVE)
-        status = KvpRxDetachedTake(&owner->queue, destination, capacity, length, &ticket->inner);
+    if (owner->phase == KVP_RX_RETIRE_LIVE && KvpRxRetirementWorkerMatchesLocked(owner, worker)) {
+        check = KvpInstanceAcquireClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
+        if (check && check == worker->instance)
+            status = KvpRxDetachedTake(&owner->queue, destination, capacity, length, &ticket->inner);
+        if (check) KvpInstanceRelease(check);
+    }
     if (status == NDIS_STATUS_SUCCESS) {
         ticket->owner = owner; ticket->incarnation = owner->incarnation;
+        owner->effect_worker_slots[ticket->inner.slot] = worker->slot;
+        owner->effect_worker_serials[ticket->inner.slot] = worker->serial;
+        ++owner->worker_effects[worker->slot];
     }
     NdisReleaseSpinLock(&owner->lock);
     return status;
@@ -143,15 +165,20 @@ NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     ULONG i;
+    KVP_INSTANCE_ENTRY_LAB *entry;
     if (!owner || !ticket) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
     if (owner->phase == KVP_RX_RETIRE_LIVE && owner->next_worker_serial != 0) {
         status = NDIS_STATUS_RESOURCES;
         for (i = 0; i < KVP_RX_DETACHED_CAPACITY; ++i) {
             if (owner->worker_serials[i]) continue;
+            entry = KvpInstanceAcquireClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
+            if (!entry) { status = NDIS_STATUS_NOT_ACCEPTED; break; }
             ticket->owner = owner; ticket->incarnation = owner->incarnation;
             ticket->slot = i; ticket->serial = owner->next_worker_serial++;
+            ticket->instance = entry;
             owner->worker_serials[i] = ticket->serial;
+            owner->worker_entries[i] = entry;
             ++owner->worker_refs;
             status = NDIS_STATUS_SUCCESS;
             break;
@@ -165,12 +192,16 @@ NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     int finish = 0;
+    KVP_INSTANCE_ENTRY_LAB *entry = NULL;
     if (!owner || !ticket || ticket->owner != owner ||
         ticket->slot >= KVP_RX_DETACHED_CAPACITY || !ticket->serial)
         return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
     if (ticket->incarnation == owner->incarnation &&
-        owner->worker_serials[ticket->slot] == ticket->serial) {
+        owner->worker_serials[ticket->slot] == ticket->serial &&
+        owner->worker_entries[ticket->slot] == ticket->instance && !owner->worker_effects[ticket->slot]) {
+        entry = owner->worker_entries[ticket->slot];
+        owner->worker_entries[ticket->slot] = NULL;
         owner->worker_serials[ticket->slot] = 0;
         --owner->worker_refs;
         status = NDIS_STATUS_SUCCESS;
@@ -178,6 +209,7 @@ NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
     }
     NdisReleaseSpinLock(&owner->lock);
     if (finish) KvpRxRetirementFinish(owner);
+    if (entry) KvpInstanceRelease(entry); /* no owner access after pin release */
     return status;
 }
 VOID KvpRxRetirementSeal(KVP_RX_RETIREMENT_LAB *owner)
@@ -201,7 +233,18 @@ NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
     NdisAcquireSpinLock(&owner->lock);
     status = ticket->incarnation == owner->incarnation
         ? KvpRxDetachedRelease(&owner->queue, &ticket->inner) : NDIS_STATUS_NOT_ACCEPTED;
-    if (status == NDIS_STATUS_SUCCESS) finish = KvpRxRetirementTryFinishLocked(owner);
+    if (status == NDIS_STATUS_SUCCESS) {
+        ULONG effect_slot = ticket->inner.slot;
+        ULONG worker_slot = owner->effect_worker_slots[effect_slot];
+        /* Only this module mutates these fields while holding owner->lock. */
+        if (worker_slot < KVP_RX_DETACHED_CAPACITY &&
+            owner->worker_serials[worker_slot] == owner->effect_worker_serials[effect_slot] &&
+            owner->worker_effects[worker_slot])
+            --owner->worker_effects[worker_slot];
+        owner->effect_worker_serials[effect_slot] = 0;
+        owner->effect_worker_slots[effect_slot] = 0;
+        finish = KvpRxRetirementTryFinishLocked(owner);
+    }
     NdisReleaseSpinLock(&owner->lock);
     if (finish) KvpRxRetirementFinish(owner);
     return status;
