@@ -113,17 +113,31 @@ internal static class SessionOrchestratorLab
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var bridge = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token);
         var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
+        // A policy can expire between renewals. Recheck while frames flow so
+        // the local endpoint closes promptly even when no KVR1 is due.
+        Task? expiry = leaseTtl is null ? null : WatchAdmissionAsync(leaseTtl, stop.Token);
+        Task[] runners = expiry is null ? [bridge, renew] : [bridge, renew, expiry];
         try
         {
-            var first = await Task.WhenAny(bridge, renew).ConfigureAwait(false);
+            var first = await Task.WhenAny(runners).ConfigureAwait(false);
             await first.ConfigureAwait(false);
             throw new IOException("Pompe de données LAB_ONLY arrêtée sans annulation");
         }
         finally
         {
             stop.Cancel();
-            try { await Task.WhenAll(bridge, renew).ConfigureAwait(false); }
+            try { await Task.WhenAll(runners).ConfigureAwait(false); }
             catch { /* The first task's result above remains authoritative. */ }
+        }
+    }
+
+    private static async Task WatchAdmissionAsync(Func<ulong> leaseTtl, CancellationToken token)
+    {
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            _ = leaseTtl();
         }
     }
 

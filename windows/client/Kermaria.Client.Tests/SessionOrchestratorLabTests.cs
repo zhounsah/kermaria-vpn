@@ -232,6 +232,22 @@ internal static class SessionOrchestratorLabTests
                         ? 2 * SessionLeaseProtocolLab.MinimumTtl : throw new AuthenticationException("policy expired"))));
         Check(!list.Contains("renew") && boundedChecks == 2 && list.Contains("revoke") &&
               list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "capped lease was renewed or leaked");
+        list = []; control = new Control(list);
+        var betweenRenewalsControl = control; int expiryChecks = 0;
+        await Reject<AuthenticationException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(),
+            () => betweenRenewalsControl,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), CancellationToken.None,
+            runFrames: (admitted, _, binding, _, lease, cancellation) =>
+                SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    new FrameEndpoint(binding, tx), new FrameEndpoint(binding, rx), cancellation,
+                    TimeSpan.FromSeconds(10), leaseTtl: () =>
+                    {
+                        ++expiryChecks;
+                        throw new AuthenticationException("policy expired between renewals");
+                    })));
+        Check(expiryChecks == 1 && !list.Contains("renew") && list.Contains("revoke") &&
+              list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]),
+              "policy expiration between renewals did not close the data pump");
         list = []; control = new Control(list) { FailRenew = true };
         var failingControl = control;
         await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => failingControl,
