@@ -47,6 +47,10 @@ typedef void *NDIS_HANDLE;
 typedef int NTSTATUS;
 typedef int NDIS_STATUS;
 typedef unsigned long ULONG;
+typedef unsigned int UINT;
+typedef ULONG NDIS_OID;
+typedef struct { unsigned char unused[128]; } NDIS_STATISTICS_INFO;
+#define OID_GEN_MAXIMUM_TOTAL_SIZE 0x00010111u
 typedef uint64_t ULONG64;
 typedef uintptr_t ULONG_PTR;
 typedef unsigned char UCHAR;
