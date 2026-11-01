@@ -269,6 +269,30 @@ NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
     NdisReleaseSpinLock(&owner->lock);
     return status;
 }
+NDIS_STATUS KvpRxRetirementWorkerTransferToSubmit(KVP_RX_RETIREMENT_LAB *owner,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *old_ticket,
+    KVP_RX_RETIREMENT_WORKER_TICKET *submitted_ticket)
+{
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!owner || !old_ticket || !submitted_ticket || old_ticket == submitted_ticket ||
+        old_ticket->owner != owner || old_ticket->slot >= KVP_RX_DETACHED_CAPACITY ||
+        !old_ticket->serial)
+        return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&owner->lock);
+    if (KvpRxRetirementWorkerMatchesLocked(owner, old_ticket) &&
+        !owner->worker_effects[old_ticket->slot]) {
+        if (owner->phase != KVP_RX_RETIRE_LIVE) status = NDIS_STATUS_PAUSED;
+        else if (owner->next_worker_serial == 0) status = NDIS_STATUS_RESOURCES;
+        else {
+            *submitted_ticket = *old_ticket;
+            submitted_ticket->serial = owner->next_worker_serial++;
+            owner->worker_serials[old_ticket->slot] = submitted_ticket->serial;
+            status = NDIS_STATUS_SUCCESS;
+        }
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return status;
+}
 NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_WORKER_TICKET *ticket)
 {

@@ -47,6 +47,9 @@ int main(void)
     FIXTURE f;
     ULONG64 serial;
     KVP_SESSION_RESERVATION_LAB reservation;
+    KVP_RX_RETIREMENT_TICKET stage={0}, effect={0};
+    KVP_RX_RETIREMENT_WORKER_TICKET old_worker={0}, submitted={0};
+    UCHAR frame[60]={0x42}, output[60]; ULONG length=0;
     prepare(&f);
     assert(KvpRxRetirementPrepareActive(&f.owner)==NDIS_STATUS_SUCCESS);
     assert(KvpFileBindingTransferActiveCandidate(&f.file,&f.session,&f.owner,&serial)==NDIS_STATUS_SUCCESS);
@@ -54,6 +57,17 @@ int main(void)
     assert(KvpRxRetirementDestroyPrepared(&f.owner)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpDataCandidatePublish(&f.session)==NDIS_STATUS_SUCCESS);
     assert(KvpDataCandidateTxAcquire(&f.entry,&reservation)); KvpDataCandidateTxRelease(&reservation);
+    assert(KvpRxRetirementStage(&f.owner,frame,sizeof(frame),&stage)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementWorkerAcquire(&f.owner,&old_worker)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementWorkerTransferToSubmit(&f.owner,&old_worker,&submitted)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementWorkerTransferToSubmit(&f.owner,&old_worker,&submitted)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementWorkerRelease(&f.owner,&old_worker)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementCommit(&f.owner,&stage,&submitted)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementTake(&f.owner,output,sizeof(output),&length,&old_worker,&effect)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpRxRetirementTake(&f.owner,output,sizeof(output),&length,&submitted,&effect)==NDIS_STATUS_SUCCESS &&
+        length==sizeof(frame) && output[0]==0x42);
+    assert(KvpRxRetirementRelease(&f.owner,&effect)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementWorkerRelease(&f.owner,&submitted)==NDIS_STATUS_SUCCESS);
     assert(KvpSessionStateRevoke(&f.session)==NDIS_STATUS_SUCCESS);
     assert(KvpSessionStateDrainControlOnly(&f.session)==NDIS_STATUS_SUCCESS);
     KvpRxRetirementSeal(&f.owner);

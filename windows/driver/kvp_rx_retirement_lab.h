@@ -99,6 +99,13 @@ NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination
  * adapter Pause reservation and is not an unload barrier. */
 NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
     KVP_RX_RETIREMENT_WORKER_TICKET *ticket);
+/* Single-use handoff to Submit. Atomically replaces the worker serial and
+ * returns a private successor ticket; all copies of the old ticket become
+ * invalid. On PAUSED/RESOURCES the old ticket remains owned by the caller for
+ * rollback; NOT_ACCEPTED means it may already belong to another Submit. */
+NDIS_STATUS KvpRxRetirementWorkerTransferToSubmit(KVP_RX_RETIREMENT_LAB *owner,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *old_ticket,
+    KVP_RX_RETIREMENT_WORKER_TICKET *submitted_ticket);
 NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_WORKER_TICKET *ticket);
 /* Seal is nonblocking. Existing stages, Take reservations and queued workers
