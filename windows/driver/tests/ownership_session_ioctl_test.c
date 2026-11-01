@@ -53,8 +53,8 @@ int main(void)
     assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,data,88,15,&info)==STATUS_INVALID_PARAMETER && !info);
     assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,data,88,16,&info)==STATUS_SUCCESS && info==16);
     assert(!memcmp(data,"KVR0\1\0\0\0",8)); deadline=read64(data+8); assert(deadline==10000100);
-    assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,data,0,0,&info)==STATUS_ACCESS_DENIED);
-    assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,data,0,0,&info)==STATUS_ACCESS_DENIED);
+    assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,data,0,0,&info)==STATUS_INVALID_PARAMETER && !info);
+    assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,data,0,0,&info)==STATUS_INVALID_PARAMETER && !info);
     header(data,"KVR1"); memcpy(data+8,nonce,16); write64(data+24,deadline); write64(data+32,10000000);
     now_ticks=101;
     assert(issue(&file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_RENEW_LAB,data,40,16,&info)==STATUS_SUCCESS && info==16);

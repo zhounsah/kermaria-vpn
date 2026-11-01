@@ -4,6 +4,7 @@
 #include "kvp_caps_lab.h"
 #include "kvp_file_binding_lab.h"
 #include "kvp_session_state_lab.h"
+#include "kvp_ipc_contract_lab.h"
 #define KVP_CONTROL_FILE_TAG 'fPvK'
 typedef struct _KVP_CONTROL_FILE_LAB {
     EX_RUNDOWN_REF dispatches;
@@ -86,6 +87,48 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     file->has_session = 1;
     NdisReleaseSpinLock(&g_control->file_lock);
     return STATUS_SUCCESS;
+}
+/* LAB_ONLY preflight, deliberately without side effects. A valid SID, binding
+ * and lease still do NOT activate TX/RX: Pause/PENDING return, lifetime and
+ * purge across sessions have not been established. Reservations must remain
+ * held through any future effect, not just through this validation. */
+static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
+    ULONG code, ULONG input_length, ULONG output_length)
+{
+    KVP_SESSION_RESERVATION_LAB reservation;
+    KVP_SESSION_SNAPSHOT_LAB snapshot;
+    KvpIpcBindingLab binding;
+    KvpIpcRequestLab request;
+    const UCHAR *buffer = (const UCHAR *)irp->AssociatedIrp.SystemBuffer;
+    UCHAR expected;
+    NTSTATUS status = STATUS_ACCESS_DENIED;
+    int has_session;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    has_session = file->has_session;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    if (!has_session) return STATUS_ACCESS_DENIED;
+    if (!buffer || (code != KVP_IOCTL_TX_PULL_LAB && code != KVP_IOCTL_RX_PUSH_LAB))
+        return STATUS_INVALID_PARAMETER;
+    if (KvpSessionStateReserve(&file->session, &reservation) != NDIS_STATUS_SUCCESS)
+        return STATUS_ACCESS_DENIED;
+    /* The reservation retains the PnP object until release. A concurrent
+     * revoke/expiry detected by Inspect must deny even this preflight. */
+    if (KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS &&
+        reservation.instance->has_identity && reservation.instance->luid == snapshot.luid &&
+        reservation.instance->generation == snapshot.instance_generation &&
+        RtlCompareMemory(reservation.instance->instance_id, snapshot.instance_id, 16) == 16 &&
+        RtlCompareMemory(reservation.instance->mac, snapshot.mac, 6) == 6) {
+        NdisMoveMemory(binding.instance, snapshot.instance_id, sizeof(binding.instance));
+        NdisMoveMemory(binding.organization, snapshot.organization, sizeof(binding.organization));
+        binding.generation = snapshot.instance_generation;
+        expected = code == KVP_IOCTL_TX_PULL_LAB ? KVP_IPC_TX_PULL : KVP_IPC_RX_PUSH;
+        if (!KvpIpcParseLab(buffer, input_length, &binding, &request) ||
+            request.operation != expected ||
+            (expected == KVP_IPC_RX_PUSH && output_length != 0))
+            status = STATUS_INVALID_PARAMETER;
+    }
+    KvpSessionStateRelease(&reservation);
+    return status;
 }
 /* Session commands are broker assertions, not cryptographic server proofs.
  * All data remains denied. Fixed lengths keep METHOD_BUFFERED parsing bounded. */
@@ -241,11 +284,13 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 code != KVP_IOCTL_RX_PUSH_LAB) status = STATUS_INVALID_DEVICE_REQUEST;
             else if ((code == KVP_IOCTL_CAPS_LAB || code == KVP_IOCTL_INSTANCE_QUERY_LAB || code == KVP_IOCTL_INSTANCE_IDENTITY_LAB ||
                       code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB || code == KVP_IOCTL_SESSION_REVOKE_LAB ||
-                      code == KVP_IOCTL_BIND_LAB) && file != NULL &&
+                      code == KVP_IOCTL_BIND_LAB || code == KVP_IOCTL_TX_PULL_LAB || code == KVP_IOCTL_RX_PUSH_LAB) && file != NULL &&
                      (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp)) {
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
                 ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
-                if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
+                if (code == KVP_IOCTL_TX_PULL_LAB || code == KVP_IOCTL_RX_PUSH_LAB)
+                    status = KvpControlDataPreflight(file, irp, code, in_size, out_size);
+                else if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
                     code == KVP_IOCTL_SESSION_REVOKE_LAB)
                     status = KvpControlSessionRequest(file,irp,code,in_size,out_size);
                 else if (code != KVP_IOCTL_CAPS_LAB)
