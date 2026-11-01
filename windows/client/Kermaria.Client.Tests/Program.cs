@@ -204,3 +204,4 @@ await FrameBridgeLabTests.RunAsync();
 
 await QuicFrameCodecLabTests.RunAsync();
 await QuicTransportLabTests.RunAsync();
+DriverControlLabTests.Run();

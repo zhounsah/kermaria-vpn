@@ -1,0 +1,118 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Kermaria.Agent;
+
+// LAB_ONLY: this control handle reserves an adapter locally. It never proves
+// organization, server admission or a working tunnel. TX/RX remain unavailable.
+internal readonly record struct DriverInstanceLab(ulong Luid, ulong Generation);
+
+internal interface IDriverControlIoLab : IDisposable
+{
+    uint Call(uint code, byte[] input, byte[]? output);
+}
+
+internal sealed class DriverControlLab : IDisposable
+{
+    private const uint DeviceType = 0x22, MethodBuffered = 0;
+    private const uint FileReadData = 1, FileWriteData = 2;
+    internal const uint CapsCode = (DeviceType << 16) | (FileReadData << 14) | (0x802u << 2) | MethodBuffered;
+    internal const uint QueryCode = (DeviceType << 16) | (FileReadData << 14) | (0x803u << 2) | MethodBuffered;
+    internal const uint BindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x804u << 2) | MethodBuffered;
+    private readonly IDriverControlIoLab io;
+    private bool disposed;
+
+    internal DriverControlLab(IDriverControlIoLab io) => this.io = io ?? throw new ArgumentNullException(nameof(io));
+    internal static DriverControlLab Open() => new(WindowsDriverControlIoLab.Open());
+
+    internal void VerifyCapabilities()
+    {
+        ThrowIfDisposed();
+        var output = new byte[16];
+        var written = io.Call(CapsCode, "KVQ1\u0001\0\0\0"u8.ToArray(), output);
+        ReadOnlySpan<byte> expected = "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8;
+        if (written != output.Length || !output.AsSpan().SequenceEqual(expected))
+            throw new InvalidDataException("Réponse de capacités pilote invalide");
+    }
+
+    internal DriverInstanceLab QueryInstance(ulong luid)
+    {
+        ThrowIfDisposed();
+        if (luid == 0) throw new ArgumentOutOfRangeException(nameof(luid));
+        var input = new byte[16];
+        "KVI1"u8.CopyTo(input);
+        input[4] = 1;
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(8), luid);
+        var output = new byte[24];
+        var written = io.Call(QueryCode, input, output);
+        if (written != output.Length || !output.AsSpan(0, 4).SequenceEqual("KVO1"u8) ||
+            output[4] != 1 || output[5] != 0 || output[6] != 0 || output[7] != 0 ||
+            BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(8)) != luid)
+            throw new InvalidDataException("Réponse d'instance pilote invalide");
+        var generation = BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(16));
+        if (generation == 0) throw new InvalidDataException("Génération pilote nulle");
+        return new DriverInstanceLab(luid, generation);
+    }
+
+    internal DriverInstanceLab BindInstance(ulong luid)
+    {
+        ThrowIfDisposed();
+        var instance = QueryInstance(luid);
+        var input = new byte[24];
+        "KVB1"u8.CopyTo(input);
+        input[4] = 1;
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(8), instance.Luid);
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), instance.Generation);
+        _ = io.Call(BindCode, input, null);
+        return instance;
+    }
+
+    private void ThrowIfDisposed() { if (disposed) throw new ObjectDisposedException(nameof(DriverControlLab)); }
+    public void Dispose() { if (!disposed) { disposed = true; io.Dispose(); } }
+}
+
+internal sealed class WindowsDriverControlIoLab : IDriverControlIoLab
+{
+    private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000;
+    private const uint ShareRead = 1, ShareWrite = 2, OpenExisting = 3;
+    private readonly SafeFileHandle handle;
+    private WindowsDriverControlIoLab(SafeFileHandle handle) => this.handle = handle;
+
+    internal static WindowsDriverControlIoLab Open()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var handle = CreateFileW(@"\\.\KermariaVpnLabControl", GenericRead | GenericWrite,
+            ShareRead | ShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastPInvokeError();
+            handle.Dispose();
+            throw new IOException("Contrôle Kermaria VPN indisponible", new Win32Exception(error));
+        }
+        return new WindowsDriverControlIoLab(handle);
+    }
+
+    public uint Call(uint code, byte[] input, byte[]? output)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (handle.IsClosed || handle.IsInvalid) throw new ObjectDisposedException(nameof(WindowsDriverControlIoLab));
+        if (!DeviceIoControl(handle, code, input, (uint)input.Length, output,
+            (uint)(output?.Length ?? 0), out var written, IntPtr.Zero))
+            throw new IOException("IOCTL Kermaria VPN refusé", new Win32Exception(Marshal.GetLastPInvokeError()));
+        return written;
+    }
+    public void Dispose() => handle.Dispose();
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share,
+        IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", EntryPoint = "DeviceIoControl", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle handle, uint code,
+        [In] byte[] input, uint inputLength, [Out] byte[]? output, uint outputLength,
+        out uint bytesReturned, IntPtr overlapped);
+}
