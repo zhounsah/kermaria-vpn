@@ -46,10 +46,11 @@ static void *halt_adapter(void *unused)
 int main(void)
 {
     KVP_INSTANCE_ENTRY_LAB bad={0}, *reference;
+    KVP_ADAPTER_CONTEXT replacement={0};
     UCHAR id[16]={1}, mac[6]={2,0,0,0,0,1}, frame[60]={0}, result[60];
     NET_BUFFER buffer={.length=60,.data=frame,.next=NULL};
     NET_BUFFER_LIST nbl={.first=&buffer,.next=NULL,.status=0};
-    ULONG length; int owner, other; pthread_t producer, halt;
+    ULONG length; ULONG64 old_generation; int owner, other; pthread_t producer, halt;
     assert(KvpAdapterCandidatePurge(NULL)==NDIS_STATUS_INVALID_DATA);
     assert(KvpInstanceRegistryInitialize(&registry,1)==NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&adapter.instance_entry);
@@ -60,6 +61,7 @@ int main(void)
     assert(KvpDataCandidateResumeByInstance(&adapter.instance_entry)==NDIS_STATUS_SUCCESS);
     assert(KvpInstanceClaim(&registry,42,adapter.instance_entry.generation,&owner)==NDIS_STATUS_SUCCESS);
     reference=KvpInstanceAcquireClaim(&registry,42,adapter.instance_entry.generation,&owner); assert(reference);
+    old_generation=reference->generation;
     adapter.resources.initialized=0;
     assert(KvpAdapterCandidatePurge(reference)==NDIS_STATUS_NOT_ACCEPTED);
     adapter.resources.initialized=1;
@@ -101,6 +103,21 @@ int main(void)
     assert(KvpNdisQueuePushNetBuffer(adapter.resources.tx,&buffer)==NDIS_STATUS_PAUSED);
     KvpInstanceRelease(reference);
     assert(pthread_join(halt,NULL)==0 && atomic_load(&halted));
+    /* A replacement allocates a fresh queue and receives a new generation;
+     * keep the closed old queue alive here to test their independence. */
+    KvpInstanceEntryInitialize(&replacement.instance_entry);
+    memcpy(replacement.instance_id,id,16); memcpy(replacement.current_mac,mac,6);
+    replacement.resources.tx=KvpNdisQueueCreate(); assert(replacement.resources.tx);
+    replacement.resources.initialized=1;
+    assert(replacement.resources.tx!=adapter.resources.tx);
+    assert(KvpInstancePublishWithIdentity(&registry,&replacement.instance_entry,42,&replacement,id,mac)==NDIS_STATUS_SUCCESS);
+    assert(replacement.instance_entry.generation!=old_generation);
+    frame[0]=0x42;
+    assert(KvpNdisQueuePushNetBuffer(replacement.resources.tx,&buffer)==NDIS_STATUS_SUCCESS);
+    assert(KvpNdisQueuePop(adapter.resources.tx,result,sizeof(result),&length)==NDIS_STATUS_PAUSED);
+    assert(KvpNdisQueuePop(replacement.resources.tx,result,sizeof(result),&length)==NDIS_STATUS_SUCCESS && result[0]==0x42);
+    assert(KvpInstanceWithdrawAndDrain(&registry,&replacement.instance_entry)==NDIS_STATUS_SUCCESS);
+    KvpNdisQueueDestroy(replacement.resources.tx);
     KvpNdisQueueDestroy(adapter.resources.tx); KvpInstanceRegistryDestroy(&registry);
-    puts("LAB_ONLY: owner purge, stale staging and close/withdraw with PnP reference"); return 0;
+    puts("LAB_ONLY: owner purge, stale staging, PnP withdrawal and independent replacement queue"); return 0;
 }
