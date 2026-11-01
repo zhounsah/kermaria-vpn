@@ -140,3 +140,8 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Mise a jour : l ancien echec .NET UnauthorizedAccessException venait du test de connexion au pipe SERVICE en session non interactive. Le test verifie maintenant le vrai handle serveur et ses ACL sans relachement des droits ; deux executions de la suite complete .NET ont reussi avec code 0, sans installation SCM ni pilote. Preuve : lab/evidence/phase10-realdata-trial/dotnet-pipe-acl-2026-11-01.md.
 - Garde de build read-only : scripts/Test-DataTrialBuildEvidence.ps1, code 2 attendu et JSON MISSING_FOR_CURRENT_SOURCES tant que la variante DATA_TRIAL de 84a45f4 est absente.
 - Preuves : lab/evidence/phase10-realdata-trial/windows-access-bridge-2026-11-01.md. Les travaux main sont exclus ; pas de fusion.
+
+## Relecture contrats noyau et limite WDK (1er novembre)
+- Microsoft Learn confirme : NDIS_IO_WORKITEM libere depuis le callback est autorise ; l indicateur NDIS_RECEIVE_FLAGS_RESOURCES permet la liberation synchrone des NBL apres indication ; NDIS_STATUS_PAUSED est effectivement utilise par le rejecteur TX. Voir lab/evidence/phase10-realdata-trial/ndis-contrats-documentes-2026-11-01.md.
+- Une tentative de preparation d analyse WDK dans un nouveau dossier de la VM a ete bloquee par les controles de securite, avant compilation. Aucun rapport WDK code analysis sur cette revision ; ne pas contourner ce refus.
+- Reprise prioritaire : approbation de la compilation exacte DATA_TRIAL et preparation Windows A/B sans route directe. Le statut NDIS runtime reste NON VALIDE.
