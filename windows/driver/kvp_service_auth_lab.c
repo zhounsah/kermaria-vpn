@@ -29,9 +29,12 @@ BOOLEAN KvpServiceSubjectAllowedLab(PSECURITY_SUBJECT_CONTEXT subject)
         !NT_SUCCESS(RtlSetOwnerSecurityDescriptor(&descriptor, service_sid, FALSE)) ||
         !NT_SUCCESS(RtlSetGroupSecurityDescriptor(&descriptor, service_sid, FALSE)) ||
         !NT_SUCCESS(RtlSetDaclSecurityDescriptor(&descriptor, TRUE, acl, FALSE))) return FALSE;
-    /* The caller must lock the captured subject. Force UserMode checks even
-     * if a caller accidentally supplies a more privileged request mode. */
+    /* The context must have been captured by the OS and must remain alive.
+     * Lock it here so SubjectContextLocked is never an unchecked assertion
+     * made by a caller. UserMode prevents a kernel-mode bypass of the ACL. */
+    SeLockSubjectContext(subject);
     allowed = SeAccessCheck(&descriptor, subject, TRUE, FILE_READ_DATA, 0, NULL,
                             &mapping, UserMode, &granted, &access_status);
+    SeUnlockSubjectContext(subject);
     return (BOOLEAN)(allowed && NT_SUCCESS(access_status) && (granted & FILE_READ_DATA) != 0);
 }
