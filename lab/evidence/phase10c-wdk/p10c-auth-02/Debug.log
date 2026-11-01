@@ -1,0 +1,74 @@
+La génération a démarré 01/11/2026 01:52:05.
+
+     1>Projet "C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj" sur le nœud 1 (cibles par défaut).
+     1>DriverBuildNotifications:
+         Building 'KermariaVpnLab' with toolset 'WindowsKernelModeDriver10.0' and the 'Desktop' target platform.
+         Using KMDF 1.15.
+       PrepareForBuild:
+         Création du répertoire "x64\Debug\".
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+         Création du répertoire "x64\Debug\KermariaVpnLab.tlog\".
+       InitializeBuildStatus:
+         Création de "x64\Debug\KermariaVpnLab.tlog\unsuccessfulbuild", car "AlwaysCreate" a été spécifié.
+         Mise à jour de l'horodatage "x64\Debug\KermariaVpnLab.tlog\unsuccessfulbuild".
+       ClCompile:
+         D:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX86\x64\CL.exe /c /Ix64\Debug\ /Zi /nologo /W4 /WX /diagnostics:column /Ox /Os /Oy- /D NDIS_SUPPORT_NDIS6=1 /D _WIN64 /D _AMD64_ /D AMD64 /D _WIN32_WINNT=0x0A00 /D WINVER=0x0A00 /D WINNT=1 /D NTDDI_VERSION=0xA000010 /GF /Gm- /Zp8 /GS /guard:cf /Gy /fp:precise /Qspectre /Zc:wchar_t- /Zc:forScope /Zc:inline /GR- /Fo"x64\Debug\\" /Fd"x64\Debug\vc143.pdb" /external:W4 /Gz /wd4603 /wd4627 /wd4986 /wd4987 /FI"D:\Program Files\Windows Kits\10\Include\10.0.26100.0\shared\warning.h" /FC /errorReport:queue /kernel -cbstring -d2epilogunwind  /d1nodatetime /d1import_no_registry /d2AllowCompatibleILVersions /d2Zi+ kvp_ipc_contract_lab.c ndis_skeleton.c ndis_queue_lab.c ndis_oid_lab.c ndis_resources_lab.c ndis_send_lab.c ndis_attributes_lab.c ndis_receive_lab.c ndis_lifecycle_lab.c ndis_datapath_lab.c ndis_identity_lab.c kvp_instance_registry_lab.c kvp_control_device_lab.c kvp_service_auth_lab.c kvp_caps_lab.c kvp_data_gate_lab.c
+         kvp_ipc_contract_lab.c
+         ndis_skeleton.c
+         ndis_queue_lab.c
+         ndis_oid_lab.c
+         ndis_resources_lab.c
+         ndis_send_lab.c
+         ndis_attributes_lab.c
+         ndis_receive_lab.c
+         ndis_lifecycle_lab.c
+         ndis_datapath_lab.c
+         ndis_identity_lab.c
+         kvp_instance_registry_lab.c
+         kvp_control_device_lab.c
+         kvp_service_auth_lab.c
+         kvp_caps_lab.c
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ntifs.h(85,52): error C2371: 'PEPROCESS': redefinition; different basic types [C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'kvp_control_device_lab.c')
+             D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\wdm.h(84,27):
+             see declaration of 'PEPROCESS'
+         
+     1>D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ntifs.h(86,49): error C2371: 'PETHREAD': redefinition; different basic types [C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj]
+         (compiling source file 'kvp_control_device_lab.c')
+             D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\wdm.h(85,26):
+             see declaration of 'PETHREAD'
+         
+         kvp_data_gate_lab.c
+         Generating Code...
+     1>Génération du projet "C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj" terminée (cibles par défaut) -- ÉCHEC.
+Messages différés
+         
+         Résumé détaillé de la build
+         ======================
+             
+         
+         ============================== Hiérarchie de build (les ID représentent les configurations) =====================================================
+         Id                  : Temps exclusif   Durée totale   Chemin (Cibles)
+         -----------------------------------------------------------------------------------------------------------------------------------
+         0                   : 1.671s           1.671s       C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj () 
+         
+         ============================== Utilisation du nœud (les ID représentent les configurations) ====================================================
+         Horodateur :            1        Durée cumulée
+         -----------------------------------------------------------------------------------------------------------------------------------
+         639290911259327616:   0        1,556s     1,556s ...............................
+         639290911274885905:   |        4,014s     5,570s ................................................................................
+         639290911315029015:   |        0,135s     5,705s ..
+         -----------------------------------------------------------------------------------------------------------------------------------
+         Utilisation :          100,0    Utilisation moyenne : 100,0
+
+ÉCHEC de la build.
+
+       "C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj" (cible par défaut) (1) ->
+       (ClCompile cible) -> 
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ntifs.h(85,52): error C2371: 'PEPROCESS': redefinition; different basic types [C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj]
+         D:\Program Files\Windows Kits\10\Include\10.0.26100.0\km\ntifs.h(86,49): error C2371: 'PETHREAD': redefinition; different basic types [C:\LAB_ONLY\wdk-p10c-auth-02\source\windows\driver\KermariaVpnLab.vcxproj]
+
+    0 Avertissement(s)
+    2 Erreur(s)
+
+Temps écoulé 00:00:05.91
