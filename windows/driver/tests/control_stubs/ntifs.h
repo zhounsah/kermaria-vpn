@@ -5,7 +5,8 @@
 #ifndef TEST_NDIS_H
 typedef uint32_t ULONG; typedef int NTSTATUS;
 typedef unsigned char BOOLEAN;
-typedef struct { int RequestorMode; } IRP, *PIRP;
+typedef void *PETHREAD;
+typedef struct { int RequestorMode; struct { struct { PETHREAD Thread; } Overlay; } Tail; } IRP, *PIRP;
 #endif
 typedef uint32_t ACCESS_MASK; typedef void *PSID; typedef void *PACL;
 typedef struct { unsigned char Value[6]; } SID_IDENTIFIER_AUTHORITY;
@@ -44,5 +45,6 @@ void SeCaptureSubjectContext(PSECURITY_SUBJECT_CONTEXT);
 void SeReleaseSubjectContext(PSECURITY_SUBJECT_CONTEXT);
 PEPROCESS IoGetRequestorProcess(PIRP);
 PEPROCESS PsGetCurrentProcess(void);
+PETHREAD PsGetCurrentThread(void);
 #endif
 

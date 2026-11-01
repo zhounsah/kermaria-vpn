@@ -46,6 +46,11 @@ BOOLEAN KvpServiceIrpAllowedLab(PIRP irp)
     BOOLEAN allowed;
     if (irp == NULL || irp->RequestorMode != UserMode ||
         KeGetCurrentIrql() != PASSIVE_LEVEL) return FALSE;
+    /* The I/O manager records the issuing thread for a user IRP. A process
+     * match alone cannot detect another impersonating thread in that process.
+     * Refuse a dispatch after a thread-context switch. */
+    if (irp->Tail.Overlay.Thread == NULL ||
+        irp->Tail.Overlay.Thread != PsGetCurrentThread()) return FALSE;
     requestor = IoGetRequestorProcess(irp);
     if (requestor == NULL || requestor != PsGetCurrentProcess()) return FALSE;
     SeCaptureSubjectContext(&subject);

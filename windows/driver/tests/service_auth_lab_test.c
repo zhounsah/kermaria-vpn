@@ -3,8 +3,9 @@
 #include <stdio.h>
 static int step, fail_at, irql, calls, locked, locks, unlocks;
 static int override_result, returned_allowed, returned_status, returned_grant;
-static int captured, released, token_authorized, process_a, process_b;
+static int captured, released, token_authorized, process_a, process_b, thread_a, thread_b;
 static PEPROCESS requestor_process, current_process;
+static PETHREAD current_thread;
 static ULONG subs[6];
 static NTSTATUS next(void) { return ++step == fail_at ? -1 : 0; }
 int KeGetCurrentIrql(void) { return irql; }
@@ -22,6 +23,7 @@ void SeCaptureSubjectContext(PSECURITY_SUBJECT_CONTEXT s) { assert(s); ++capture
 void SeReleaseSubjectContext(PSECURITY_SUBJECT_CONTEXT s) { assert(s && !locked); ++released; }
 PEPROCESS IoGetRequestorProcess(PIRP irp) { assert(irp); return requestor_process; }
 PEPROCESS PsGetCurrentProcess(void) { return current_process; }
+PETHREAD PsGetCurrentThread(void) { return current_thread; }
 BOOLEAN SeAccessCheck(SECURITY_DESCRIPTOR *d,PSECURITY_SUBJECT_CONTEXT s,BOOLEAN locked,ACCESS_MASK wanted,ACCESS_MASK prev,void *priv,GENERIC_MAPPING *map,int mode,ACCESS_MASK *granted,NTSTATUS *status)
 {
     assert(d && s && locked && wanted==FILE_READ_DATA && prev==0 && !priv && map && mode==UserMode);
@@ -50,8 +52,15 @@ int main(void)
     assert(!locked && locks==5 && unlocks==locks);
     override_result=0;
     {
-        IRP irp={UserMode};
+        IRP irp={0};
+        irp.RequestorMode=UserMode;
         assert(!KvpServiceIrpAllowedLab(NULL));
+        assert(!KvpServiceIrpAllowedLab(&irp)); /* no originating thread */
+        irp.Tail.Overlay.Thread=&thread_a; current_thread=&thread_b;
+        requestor_process=&process_a; current_process=&process_a;
+        assert(!KvpServiceIrpAllowedLab(&irp)); /* same process, different impersonating thread */
+        current_thread=&thread_a;
+        requestor_process=NULL;
         assert(!KvpServiceIrpAllowedLab(&irp)); /* no originating process */
         requestor_process=&process_a; current_process=&process_b;
         assert(!KvpServiceIrpAllowedLab(&irp)); /* wrong execution context */
