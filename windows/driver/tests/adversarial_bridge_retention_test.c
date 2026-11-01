@@ -4,7 +4,7 @@
 #include "adversarial_data_preflight_test.c"
 #undef main
 #include "kvp_data_bridge_contract_lab.h"
-static int bridge_entered, release_bridge, cleanup_done;
+static int bridge_entered, release_bridge, cleanup_done, halt_done;
 NDIS_STATUS KvpDataBridgeRequestLab(KVP_FILE_BINDING_LAB *bound,
     KVP_DATA_GATE_RESOLVER_LAB resolver,UCHAR operation,const UCHAR *input,
     ULONG input_length,UCHAR *output,ULONG output_capacity,ULONG *output_length,int *pause_ready)
@@ -22,9 +22,15 @@ static void *cleanup_thread(void *unused)
     assert(pthread_mutex_lock(&lock)==0); cleanup_done=1;
     assert(pthread_cond_broadcast(&cond)==0); assert(pthread_mutex_unlock(&lock)==0); return NULL;
 }
+static void *halt_thread(void *unused)
+{
+    (void)unused; assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
+    assert(pthread_mutex_lock(&lock)==0); halt_done=1;
+    assert(pthread_cond_broadcast(&cond)==0); assert(pthread_mutex_unlock(&lock)==0); return NULL;
+}
 int main(void)
 {
-    UCHAR id[16]={1},mac[6]={2,0,0,0,0,1},b[116]; int adapter; pthread_t data,revoke,cleanup;
+    UCHAR id[16]={1},mac[6]={2,0,0,0,0,1},b[116]; int adapter; pthread_t data,revoke,cleanup,halt;
     TEST_FILE *context;
     assert(KvpInstanceRegistryInitialize(&registry,10)==NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance);
@@ -43,13 +49,14 @@ int main(void)
     for(;;) { int draining; NdisAcquireSpinLock(&context->session.lock); draining=context->session.drain_started; NdisReleaseSpinLock(&context->session.lock); if(draining) break; sched_yield(); }
     assert(pthread_create(&cleanup,NULL,cleanup_thread,NULL)==0);
     for(;;) { int stopped; NdisAcquireSpinLock(&context->binding.lock); stopped=context->binding.closed; NdisReleaseSpinLock(&context->binding.lock); if(stopped) break; sched_yield(); }
-    assert(pthread_mutex_lock(&lock)==0); assert(!revoke_done && !cleanup_done); release_bridge=1;
+    assert(pthread_create(&halt,NULL,halt_thread,NULL)==0);
+    for(;;) { int published; NdisAcquireSpinLock(&registry.lock); published=instance.published; NdisReleaseSpinLock(&registry.lock); if(!published) break; sched_yield(); }
+    assert(pthread_mutex_lock(&lock)==0); assert(!revoke_done && !cleanup_done && !halt_done); release_bridge=1;
     assert(pthread_cond_broadcast(&cond)==0); assert(pthread_mutex_unlock(&lock)==0);
-    assert(pthread_join(data,NULL)==0 && pthread_join(revoke,NULL)==0 && pthread_join(cleanup,NULL)==0);
-    assert(revoke_done && cleanup_done);
+    assert(pthread_join(data,NULL)==0 && pthread_join(revoke,NULL)==0 && pthread_join(cleanup,NULL)==0 && pthread_join(halt,NULL)==0);
+    assert(revoke_done && cleanup_done && halt_done);
     assert(issue(&file,IRP_MJ_CLOSE,0,NULL,0,0,1)==STATUS_SUCCESS);
     assert(atomic_load(&allocated)==atomic_load(&freed));
-    assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
-    puts("LAB_ONLY: pont fictif bloque retient reservation pendant REVOKE et CLEANUP"); return 0;
+    puts("LAB_ONLY: pont fictif bloque retient reservation pendant REVOKE, CLEANUP et retrait simules"); return 0;
 }
