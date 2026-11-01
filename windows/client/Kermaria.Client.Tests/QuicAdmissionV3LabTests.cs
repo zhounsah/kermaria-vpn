@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
@@ -39,15 +40,35 @@ internal static class QuicAdmissionV3LabTests
               accepted.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }) &&
               accepted.SessionId.Length == 16, "KVA3 binding decoded");
         var fiveSecondsBefore = DateTimeOffset.FromUnixTimeSeconds(checked((long)future - 5));
+        Check(accepted.LeaseTtlAt(fiveSecondsBefore.AddMinutes(-1), SessionLeaseProtocolLab.MaximumTtl) == SessionLeaseProtocolLab.MaximumTtl,
+            "lease exceeds requested maximum");
         Check(accepted.LeaseTtlAt(fiveSecondsBefore, SessionLeaseProtocolLab.MaximumTtl) == 40_000_000,
             "lease exceeds policy lifetime less dispatch margin");
         Check(accepted.LeaseTtlAt(fiveSecondsBefore.AddMilliseconds(500), SessionLeaseProtocolLab.MaximumTtl) == 35_000_000,
             "fractional seconds must be accounted for");
-        Check(accepted.LeaseTtlAt(fiveSecondsBefore.AddMinutes(-1), SessionLeaseProtocolLab.MaximumTtl) == SessionLeaseProtocolLab.MaximumTtl,
-            "lease exceeds requested maximum");
         Reject(() => accepted.LeaseTtlAt(DateTimeOffset.FromUnixTimeSeconds(checked((long)future - 1)), SessionLeaseProtocolLab.MaximumTtl));
         Reject(() => accepted.LeaseTtlAt(DateTimeOffset.FromUnixTimeSeconds(checked((long)future)), SessionLeaseProtocolLab.MaximumTtl));
         Reject(() => accepted.LeaseTtlAt(DateTimeOffset.FromUnixTimeSeconds(-1), SessionLeaseProtocolLab.MaximumTtl));
+        long anchor = 10 * Stopwatch.Frequency;
+        long startSeconds = checked((long)future - 100);
+        QuicAdmissionV3Lab ClockFixture() => QuicAdmissionV3Lab.Parse(response, names, nonce, certificate,
+            "org-a", "hub", startSeconds, anchor);
+        var backwards = ClockFixture();
+        var wall = DateTimeOffset.FromUnixTimeSeconds(startSeconds);
+        Check(backwards.LeaseTtlAt(wall.AddSeconds(80), SessionLeaseProtocolLab.MaximumTtl,
+            anchor + 80 * Stopwatch.Frequency) == 180_000_000, "monotonic policy deadline");
+        Reject(() => backwards.LeaseTtlAt(wall.AddSeconds(79), SessionLeaseProtocolLab.MaximumTtl,
+            anchor + 81 * Stopwatch.Frequency));
+        Reject(() => backwards.LeaseTtlAt(wall.AddSeconds(82), SessionLeaseProtocolLab.MaximumTtl,
+            anchor + 82 * Stopwatch.Frequency));
+        var frozen = ClockFixture();
+        Reject(() => frozen.LeaseTtlAt(wall, SessionLeaseProtocolLab.MaximumTtl,
+            anchor + 99 * Stopwatch.Frequency));
+        var monotonicBackwards = ClockFixture();
+        Reject(() => monotonicBackwards.LeaseTtlAt(wall.AddSeconds(1), SessionLeaseProtocolLab.MaximumTtl,
+            anchor - 1));
+        Reject(() => monotonicBackwards.LeaseTtlAt(wall.AddSeconds(2), SessionLeaseProtocolLab.MaximumTtl,
+            anchor + 2 * Stopwatch.Frequency));
         foreach (var offset in new[] { 0, 4, 5, 6, 8, 24, 68, 100 })
         {
             var tampered = (byte[])response.Clone(); tampered[offset] ^= 0x01;
