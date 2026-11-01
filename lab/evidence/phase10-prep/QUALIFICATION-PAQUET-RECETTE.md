@@ -1,6 +1,6 @@
 # Qualification du paquet et recette Windows — LAB_ONLY
 
-**Préparation uniquement.** Aucun nouveau CAT, aucune signature, installation, création ou démarrage de VM ne sont exécutés ici. La [preuve 10A](../phase10a-wdk/README.md) porte sur la révision `51b504a` : Debug/Release SYS compilés dans la VM WDK et INF candidat validé par InfVerif `/w /v`, SYS `NotSigned`, aucun CAT. Toute modification ultérieure exige une nouvelle compilation et une nouvelle preuve. `MiniportInitializeEx` n'échoue plus volontairement dans tous les cas, mais aucune initialisation réelle n'a été observée et [le pré-provisionnement MAC](NETWORKADDRESS-BLOCAGE.md) reste à prouver.
+**Préparation uniquement.** La preuve plus récente [10B](../phase10b-packaging/README.md) porte sur `dff4732` : builds Debug/Release et InfVerif réussis, puis Inf2Cat réussi sur le SYS Release correspondant pour `10_GE_X64,Server2025_X64`. Le CAT et le SYS sont non signés ; aucun binaire n'a été exporté. Toute modification ultérieure exige une nouvelle compilation et une nouvelle preuve. Aucun pilote n'a été installé ou chargé, et aucune initialisation réelle n'a été observée. Le mécanisme 10B lit ou crée une [identité privée par instance](IDENTITE-10B.md) ; sa persistance et son unicité entre clones restent à vérifier.
 
 ## Contrat du paquet à revalider
 
@@ -25,7 +25,7 @@ La première commande doit réussir et la seconde échouer : la fixture remplace
 
 ## Recette future sur deux VM
 
-**Blocage préalable :** le provisionnement de `NetworkAddress` par instance avant la première initialisation ne dispose pas de preuve. La création de NIC reste bloquée selon les critères de [NETWORKADDRESS-BLOCAGE.md](NETWORKADDRESS-BLOCAGE.md).
+**Identité à vérifier :** la note [NETWORKADDRESS-BLOCAGE.md](NETWORKADDRESS-BLOCAGE.md) décrit l'ancien mécanisme 10A ; le mécanisme privé 10B a remplacé ce préprovisionnement. Ses garanties réelles sur les instances, redémarrages et clones restent à vérifier selon [IDENTITE-10B.md](IDENTITE-10B.md), après autorisation d'installation distincte.
 
 Préconditions : deux VM identifiées par UUID, checkpoint cohérent, Windows et licence établis, deux vSwitch Private distincts et serveur lab relié aux deux, aucune voie directe entre A et B ; attestations réseau, routes et captures avant/après selon la topologie de référence. À ce jour les deux VM et leur serveur lab restent à préparer et identifier ; ne pas utiliser la VM WDK comme cible. Avant installation, soumettre les UUID, l'INF/SYS/CAT exact, les empreintes, l'identité PnP et le rollback à l'utilisateur et attendre son accord explicite distinct.
 
