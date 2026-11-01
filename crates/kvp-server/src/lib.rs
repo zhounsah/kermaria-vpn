@@ -88,7 +88,7 @@ fn remove_session_generation(
 }
 
 pub struct Server {
-    endpoint: Endpoint,
+    endpoints: Vec<Endpoint>,
     policy: VerifiedPolicy,
     grants: Vec<Grant>,
     state: Arc<Mutex<State>>,
@@ -280,19 +280,48 @@ impl PolicySource {
     }
 }
 
-fn start_accept(
-    endpoint: &Endpoint,
+fn start_accepts(
+    endpoints: &[Endpoint],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
-) -> tokio::task::JoinHandle<
+) -> tokio::task::JoinSet<(
+    usize,
     Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
-> {
-    let endpoint = endpoint.clone();
+)> {
+    let mut accepting = tokio::task::JoinSet::new();
+    for (index, endpoint) in endpoints.iter().enumerate() {
+        let endpoint = endpoint.clone();
+        let grants = grants.to_vec();
+        let peers = peers.clone();
+        accepting.spawn(async move {
+            (
+                index,
+                accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await,
+            )
+        });
+    }
+    accepting
+}
+
+fn restart_accept(
+    accepting: &mut tokio::task::JoinSet<(
+        usize,
+        Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
+    )>,
+    index: usize,
+    endpoints: &[Endpoint],
+    grants: &[Grant],
+    peers: &Option<Vec<IpAddr>>,
+) {
+    let endpoint = endpoints[index].clone();
     let grants = grants.to_vec();
     let peers = peers.clone();
-    tokio::spawn(
-        async move { accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await },
-    )
+    accepting.spawn(async move {
+        (
+            index,
+            accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await,
+        )
+    });
 }
 
 impl Server {
@@ -301,7 +330,7 @@ impl Server {
         StatusService::new(config, self.policy.policy().clone(), self.state.clone())
     }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
-        Self::new_inner(endpoint, verified, None)
+        Self::new_inner(vec![endpoint], verified, None)
     }
 
     /// Uniquement dans un namespace/VM isolé, avec des pairs exacts 198.18/15.
@@ -316,29 +345,59 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(endpoint, verified, Some(allowed_peers))
+        Self::new_inner(vec![endpoint], verified, Some(allowed_peers))
+    }
+
+    /// Plusieurs points d'écoute explicites, partageant un seul commutateur LAB_ONLY.
+    pub fn new_multi_lab(
+        endpoints: Vec<Endpoint>,
+        verified: VerifiedPolicy,
+    ) -> Result<Self, ServerError> {
+        Self::new_inner(endpoints, verified, None)
+    }
+
+    /// Variante isolée : chaque adresse et chaque pair doit appartenir à 198.18/15.
+    pub fn new_isolated_multi_lab(
+        endpoints: Vec<Endpoint>,
+        verified: VerifiedPolicy,
+        allowed_peers: Vec<IpAddr>,
+    ) -> Result<Self, ServerError> {
+        if allowed_peers.is_empty()
+            || allowed_peers.len() > 32
+            || !allowed_peers.iter().all(|ip| is_isolated_lab_ip(*ip))
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        Self::new_inner(endpoints, verified, Some(allowed_peers))
     }
 
     fn new_inner(
-        endpoint: Endpoint,
+        endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
         allowed_lab_peers: Option<Vec<IpAddr>>,
     ) -> Result<Self, ServerError> {
-        let local_ip = endpoint
-            .local_addr()
-            .map_err(|_| ServerError::InvalidPolicy)?
-            .ip();
-        if !match &allowed_lab_peers {
-            Some(_) => is_isolated_lab_ip(local_ip),
-            None => local_ip.is_loopback(),
-        } {
+        if endpoints.is_empty() || endpoints.len() > 2 {
             return Err(ServerError::InvalidPolicy);
+        }
+        let mut addresses = std::collections::BTreeSet::new();
+        for endpoint in &endpoints {
+            let address = endpoint
+                .local_addr()
+                .map_err(|_| ServerError::InvalidPolicy)?;
+            if !addresses.insert(address)
+                || !match &allowed_lab_peers {
+                    Some(_) => is_isolated_lab_ip(address.ip()),
+                    None => address.ip().is_loopback(),
+                }
+            {
+                return Err(ServerError::InvalidPolicy);
+            }
         }
         let policy = verified.policy();
         let (fabric, grants) = build_fabric(policy)?;
         let router = router::RouterEngine::new(policy).map_err(|_| ServerError::InvalidPolicy)?;
         Ok(Self {
-            endpoint,
+            endpoints,
             policy: verified.clone(),
             grants,
             state: Arc::new(Mutex::new(State {
@@ -389,8 +448,8 @@ impl Server {
     pub async fn run(mut self, shutdown: impl Future<Output = ()>) {
         tokio::pin!(shutdown);
         let mut timer = tokio::time::interval(Duration::from_secs(1));
-        let mut accepting = start_accept(&self.endpoint, &self.grants, &self.allowed_lab_peers);
-        loop {
+        let mut accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers);
+        'server: loop {
             let mut authenticated = tokio::select! {
                 _ = &mut shutdown => break,
                 _ = timer.tick() => {
@@ -417,7 +476,7 @@ impl Server {
                                                 .is_err()
                                             {
                                                 event("control_restore_failed", "", "", 0);
-                                                return;
+                                                break 'server;
                                             }
                                         }
                                     }
@@ -428,8 +487,8 @@ impl Server {
                                     state.policy = next.policy().clone();
                                     self.grants = grants;
                                     self.policy = next;
-                                    accepting.abort();
-                                    accepting = start_accept(&self.endpoint, &self.grants, &self.allowed_lab_peers);
+                                    accepting.abort_all();
+                                    accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers);
                                     event("policy_applied", "", "", 0);
                                 }
                                 _ => { event("policy_build_failed", "", "", 0); break; }
@@ -443,12 +502,17 @@ impl Server {
                     }
                     continue;
                 },
-                result = &mut accepting => {
-                    accepting = start_accept(&self.endpoint, &self.grants, &self.allowed_lab_peers);
+                result = accepting.join_next() => {
                     match result {
-                        Ok(Ok(session)) => session,
-                        Ok(Err(kvp_transport_quic::Error::Timeout)) => continue,
-                        _ => { event("session_refused", "", "", 0); continue; }
+                        Some(Ok((index, result))) => {
+                            restart_accept(&mut accepting, index, &self.endpoints, &self.grants, &self.allowed_lab_peers);
+                            match result {
+                                Ok(session) => session,
+                                Err(kvp_transport_quic::Error::Timeout) => continue,
+                                _ => { event("session_refused", "", "", 0); continue; }
+                            }
+                        }
+                        _ => { event("accept_failed", "", "", 0); break; }
                     }
                 },
             };
@@ -549,8 +613,10 @@ impl Server {
                 authenticated.session.close();
             }
         }
-        accepting.abort();
-        self.endpoint.close(0u8.into(), b"shutdown");
+        accepting.abort_all();
+        for endpoint in &self.endpoints {
+            endpoint.close(0u8.into(), b"shutdown");
+        }
     }
 }
 

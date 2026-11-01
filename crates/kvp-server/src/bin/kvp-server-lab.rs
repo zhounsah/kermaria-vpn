@@ -16,8 +16,8 @@ async fn main() {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() != 8 {
-        return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519".into());
+    if args.len() != 8 && !(args.len() == 10 && args[8] == "--second-listen") {
+        return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519 [--second-listen ADRESSE]".into());
     }
     let organization = std::env::var("KVPN_LAB_POLICY_ORGANIZATION")?;
     let state_path = std::env::var("KVPN_LAB_POLICY_STATE")?;
@@ -43,16 +43,32 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let chain = vec![CertificateDer::from(std::fs::read(&args[2])?)];
     let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(std::fs::read(&args[3])?));
     let ca = CertificateDer::from(std::fs::read(&args[4])?);
-    let endpoint = if allowed_peers.is_some() {
-        server_endpoint_policy_isolated_lab(address_arg, chain, key, ca)?
-    } else {
-        server_endpoint_policy_lab(address_arg, chain, key, ca)?
-    };
-    let address = endpoint.local_addr()?;
+    let mut endpoints = Vec::new();
+    let mut addresses = vec![address_arg];
+    if args.len() == 10 {
+        addresses.push(args[9].parse()?);
+    }
+    for address in addresses {
+        let endpoint = if allowed_peers.is_some() {
+            server_endpoint_policy_isolated_lab(
+                address,
+                chain.clone(),
+                key.clone_key(),
+                ca.clone(),
+            )?
+        } else {
+            server_endpoint_policy_lab(address, chain.clone(), key.clone_key(), ca.clone())?
+        };
+        endpoints.push(endpoint);
+    }
+    let local_addresses = endpoints
+        .iter()
+        .map(|endpoint| endpoint.local_addr())
+        .collect::<Result<Vec<_>, _>>()?;
     let mut server = if let Some(peers) = allowed_peers {
-        Server::new_isolated_lab(endpoint, policy, peers)?
+        Server::new_isolated_multi_lab(endpoints, policy, peers)?
     } else {
-        Server::new(endpoint, policy)?
+        Server::new_multi_lab(endpoints, policy)?
     };
     server.set_policy_source(source);
     match (
@@ -98,7 +114,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             )
         }
     };
-    println!("LAB_ONLY READY {address}");
+    println!("LAB_ONLY READY {}", local_addresses[0]);
+    if local_addresses.len() == 2 {
+        println!("LAB_ONLY LISTEN {}", local_addresses[1]);
+    }
     if let Some((service, listener)) = status {
         println!("LAB_ONLY STATUS {}", listener.local_addr()?);
         tokio::select! {
