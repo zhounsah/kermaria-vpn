@@ -1,0 +1,28 @@
+@echo off
+setlocal
+cd /d "D:\"
+call "D:\BuildEnv\SetupBuildEnv.cmd" amd64 > "C:\LAB_ONLY\wdk-inject-lab-18\setup-build-env.log" 2>&1
+set "setup_build_rc=%ERRORLEVEL%"
+echo %setup_build_rc% > "C:\LAB_ONLY\wdk-inject-lab-18\setup-build-env.exitcode"
+if not "%setup_build_rc%"=="0" exit /b 11
+call "D:\BuildEnv\SetupVSEnv.cmd" > "C:\LAB_ONLY\wdk-inject-lab-18\setup-vs.log" 2>&1
+set "setup_vs_rc=%ERRORLEVEL%"
+echo %setup_vs_rc% > "C:\LAB_ONLY\wdk-inject-lab-18\setup-vs.exitcode"
+if not "%setup_vs_rc%"=="0" exit /b 12
+where cl > "C:\LAB_ONLY\wdk-inject-lab-18\where-cl.txt" 2>&1
+echo D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe> "C:\LAB_ONLY\wdk-inject-lab-18\msbuild-path.txt"
+echo D:\Program Files\Windows Kits\10\Tools\10.0.26100.0\x64\InfVerif.exe> "C:\LAB_ONLY\wdk-inject-lab-18\infverif-path.txt"
+cl /Bv > "C:\LAB_ONLY\wdk-inject-lab-18\cl-version.txt" 2>&1
+"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" -version -nologo > "C:\LAB_ONLY\wdk-inject-lab-18\msbuild-version.txt" 2>&1
+echo WindowsSdkDir=%WindowsSdkDir% > "C:\LAB_ONLY\wdk-inject-lab-18\ewdk-environment.txt"
+echo VCToolsVersion=%VCToolsVersion% >> "C:\LAB_ONLY\wdk-inject-lab-18\ewdk-environment.txt"
+"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" "C:\LAB_ONLY\wdk-inject-lab-18\source\windows\driver\KermariaVpnLab.vcxproj" /m:2 /nologo /p:Configuration=Debug /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /p:ForceImportBeforeCppTargets="C:\LAB_ONLY\candidate-inject-18.targets" /bl:"C:\LAB_ONLY\wdk-inject-lab-18\Debug.binlog" > "C:\LAB_ONLY\wdk-inject-lab-18\Debug.log" 2>&1
+set "debug_rc=%ERRORLEVEL%"
+echo %debug_rc% > "C:\LAB_ONLY\wdk-inject-lab-18\Debug.exitcode"
+"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" "C:\LAB_ONLY\wdk-inject-lab-18\source\windows\driver\KermariaVpnLab.vcxproj" /m:2 /nologo /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /p:ForceImportBeforeCppTargets="C:\LAB_ONLY\candidate-inject-18.targets" /bl:"C:\LAB_ONLY\wdk-inject-lab-18\Release.binlog" > "C:\LAB_ONLY\wdk-inject-lab-18\Release.log" 2>&1
+set "release_rc=%ERRORLEVEL%"
+echo %release_rc% > "C:\LAB_ONLY\wdk-inject-lab-18\Release.exitcode"
+"D:\Program Files\Windows Kits\10\Tools\10.0.26100.0\x64\InfVerif.exe" /w /v "C:\LAB_ONLY\wdk-inject-lab-18\KermariaVpnLab-candidate.inf" > "C:\LAB_ONLY\wdk-inject-lab-18\InfVerif-w.log" 2>&1
+set "infverif_rc=%ERRORLEVEL%"
+echo %infverif_rc% > "C:\LAB_ONLY\wdk-inject-lab-18\InfVerif-w.exitcode"
+exit /b 0
