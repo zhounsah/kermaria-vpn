@@ -1,11 +1,15 @@
-/* LAB_ONLY. Control registration is wired to DriverEntry but no driver has
- * been loaded. Data IOCTLs stay closed for every handle. */
+/* LAB_ONLY. Standard data IOCTLs stay closed. The isolated candidate has
+ * a separate unqualified data path and must not be installed. */
 #include "kvp_control_device_lab.h"
 #include "kvp_caps_lab.h"
 #include "kvp_file_binding_lab.h"
 #include "kvp_session_state_lab.h"
 #include "kvp_ipc_contract_lab.h"
 #include "kvp_data_bridge_contract_lab.h"
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#include "ndis_data_candidate_lab.h"
+#include "ndis_receive_lab.h"
+#endif
 #define KVP_CONTROL_FILE_TAG 'fPvK'
 typedef struct _KVP_CONTROL_FILE_LAB {
     EX_RUNDOWN_REF dispatches;
@@ -16,6 +20,7 @@ typedef struct _KVP_CONTROL_FILE_LAB {
     UCHAR revoke_nonce[16];
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     int candidate_purged; /* file_lock; terminal once effects have drained */
+    ULONG candidate_rx_active; /* file_lock; bounds allocations and indications */
 #endif
 } KVP_CONTROL_FILE_LAB;
 static DRIVER_DISPATCH KvpControlDispatch;
@@ -95,17 +100,23 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
 /* No adapter publishes a data gate. This is a fixed kernel resolver, not an
  * IOCTL input. Do not change it before Pause/NDIS lifetime and data drainage
  * are established and the session-to-gate binding is implemented. */
+#if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE
 static struct _KVP_DATA_GATE_LAB *KvpControlResolveClosedLab(PVOID adapter)
 {
     UNREFERENCED_PARAMETER(adapter);
     return NULL;
 }
-/* LAB_ONLY preflight, deliberately without side effects. A valid SID, binding
- * and lease still do NOT activate TX/RX: Pause/PENDING return, lifetime and
- * purge across sessions have not been established. Reservations must remain
- * held through any future effect, not just through this validation. */
+#endif
+/* Authenticate and validate before data effects. The standard build uses a
+ * hard-deny resolver. The isolated candidate tracks session and adapter work
+ * through the effect and completes a pending Pause only after IRP completion.
+ * Its NDIS and reentrancy behavior remains unqualified. */
 static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
-    ULONG code, ULONG input_length, ULONG output_length)
+    ULONG code, ULONG input_length, ULONG output_length
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    , KVP_ADAPTER_PAUSE_TICKET_LAB *pause_ticket
+#endif
+    )
 {
     KVP_SESSION_RESERVATION_LAB reservation;
     KVP_SESSION_SNAPSHOT_LAB snapshot;
@@ -115,9 +126,15 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     UCHAR expected;
     NTSTATUS status = STATUS_ACCESS_DENIED;
     NDIS_STATUS bridge_status;
+#if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE
     ULONG bridge_length = 0;
     int pause_ready = 0;
+#endif
     int has_session;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    KVP_ADAPTER_RX_REF_LAB rx = {0};
+    int session_released = 0;
+#endif
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
     NdisReleaseSpinLock(&g_control->file_lock);
@@ -141,6 +158,63 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
             request.operation != expected ||
             (expected == KVP_IPC_RX_PUSH && output_length != 0))
             status = STATUS_INVALID_PARAMETER;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        else {
+            int admitted = 0;
+            NdisAcquireSpinLock(&g_control->file_lock);
+            if (file->candidate_rx_active < KVP_RX_MAX_CONCURRENT) {
+                ++file->candidate_rx_active;
+                admitted = 1;
+            }
+            NdisReleaseSpinLock(&g_control->file_lock);
+            if (admitted && KvpAdapterCandidateRxAcquire(&reservation, &rx)) {
+                /* A reservation acquired before Pause must not cross a
+                 * completed Pause/Restart into the new adapter epoch. */
+                if (KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS) {
+                    if (expected == KVP_IPC_RX_PUSH) {
+                        ULONG max_total = 0;
+                        UINT written = 0, needed = 0;
+                        bridge_status = KvpOidQuery(&rx.resources->oid, OID_GEN_MAXIMUM_TOTAL_SIZE,
+                            &max_total, sizeof(max_total), &written, &needed);
+                        if (bridge_status == NDIS_STATUS_SUCCESS && written == sizeof(max_total) &&
+                            max_total != 0 && request.frame_length <= max_total &&
+                            KvpOidAcceptDestination(&rx.resources->oid, request.frame, snapshot.mac)) {
+                            bridge_status = KvpRxIndicateCopy(rx.miniport, rx.resources->rx_nbl_pool,
+                                request.frame, (ULONG)request.frame_length);
+                            if (bridge_status == NDIS_STATUS_SUCCESS) {
+                                KvpOidRecordRxSuccess(&rx.resources->oid, request.frame,
+                                    (ULONG)request.frame_length);
+                                status = STATUS_SUCCESS;
+                            }
+                        }
+                    } else {
+                        ULONG length = 0;
+                        KVP_QUEUE_POP_RESULT_LAB result = KvpNdisQueueTryPop(rx.resources->tx,
+                            (UCHAR *)irp->AssociatedIrp.SystemBuffer, output_length, &length);
+                        if (result == KVP_QUEUE_POP_EMPTY) status = STATUS_SUCCESS;
+                        else if (result == KVP_QUEUE_POP_FRAME) {
+                            /* Handoff to service, not remote tunnel delivery. */
+                            KvpOidRecordTxSuccess(&rx.resources->oid,
+                                (const UCHAR *)irp->AssociatedIrp.SystemBuffer, length);
+                            irp->IoStatus.Information = length;
+                            status = STATUS_SUCCESS;
+                        } else if (result == KVP_QUEUE_POP_SHORT) status = STATUS_BUFFER_TOO_SMALL;
+                    }
+                }
+                /* The queue operation or indication has returned. Keep the
+                 * adapter count until the session reference is released. */
+                KvpSessionStateRelease(&reservation);
+                session_released = 1;
+                if (KvpAdapterCandidateRxFinish(&rx, pause_ticket) != NDIS_STATUS_SUCCESS)
+                    status = STATUS_INTERNAL_ERROR;
+            }
+            if (admitted) {
+                NdisAcquireSpinLock(&g_control->file_lock);
+                --file->candidate_rx_active;
+                NdisReleaseSpinLock(&g_control->file_lock);
+            }
+        }
+#else
         else {
             /* The same reservation stays held until the bridge returns. Its
              * resolver ALWAYS returns NULL, so the bridge cannot reach a gate,
@@ -151,8 +225,12 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
             if (bridge_status != NDIS_STATUS_NOT_ACCEPTED || bridge_length != 0 || pause_ready != 0)
                 status = STATUS_INTERNAL_ERROR;
         }
+#endif
     }
-    KvpSessionStateRelease(&reservation);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    if (!session_released)
+#endif
+        KvpSessionStateRelease(&reservation);
     return status;
 }
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
@@ -207,6 +285,12 @@ static NTSTATUS KvpControlSessionRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         status = KvpSessionStateActivate(&file->session, buffer + 24, buffer + 40,
             KvpControlRead64(buffer + 8), KvpControlRead64(buffer + 16),
             buffer + 48, buffer + 64, KvpControlRead64(buffer + 80), &deadline);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        if (status == NDIS_STATUS_SUCCESS && KvpDataCandidatePublish(&file->session) != NDIS_STATUS_SUCCESS) {
+            (VOID)KvpSessionStateRevoke(&file->session);
+            status = NDIS_STATUS_NOT_ACCEPTED;
+        }
+#endif
     } else if (code == KVP_IOCTL_SESSION_RENEW_LAB) {
         if (in_size != 40 || out_size < 16 || !KvpControlHeader(buffer,"KVR1",1))
             return STATUS_INVALID_PARAMETER;
@@ -316,6 +400,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     BOOLEAN admitted = ExAcquireRundownProtection(&control->dispatches);
     KVP_CONTROL_FILE_LAB *file = NULL;
     BOOLEAN operation = FALSE;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    KVP_ADAPTER_PAUSE_TICKET_LAB pause_ticket = {0};
+#endif
     NTSTATUS status = STATUS_DELETE_PENDING;
     UNREFERENCED_PARAMETER(device);
     irp->IoStatus.Information = 0;
@@ -372,7 +459,11 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
                 ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
                 if (code == KVP_IOCTL_TX_PULL_LAB || code == KVP_IOCTL_RX_PUSH_LAB)
-                    status = KvpControlDataPreflight(file, irp, code, in_size, out_size);
+                    status = KvpControlDataPreflight(file, irp, code, in_size, out_size
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+                        , &pause_ticket
+#endif
+                        );
                 else if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
                     code == KVP_IOCTL_SESSION_REVOKE_LAB)
                     status = KvpControlSessionRequest(file,irp,code,in_size,out_size);
@@ -448,6 +539,10 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     if (operation) KvpFileBindingEndControl(&file->binding);
     if (file != NULL) ExReleaseRundownProtection(&file->dispatches);
     IoCompleteRequest(irp, IO_NO_INCREMENT);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    /* Ticket contains no IRP, file or adapter pointer owned by this dispatch. */
+    KvpAdapterCandidatePauseComplete(&pause_ticket);
+#endif
     /* Last access to control; the code after release still has to return. */
     if (admitted) ExReleaseRundownProtection(&control->dispatches);
     return status;

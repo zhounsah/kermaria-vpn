@@ -1,0 +1,114 @@
+/* LAB_ONLY: real control/session dispatch, synthetic adapter and NDIS. */
+#include "kvp_control_device_lab.h"
+#include "kvp_session_state_lab.h"
+#include "kvp_data_bridge_contract_lab.h"
+#include "ndis_data_candidate_lab.h"
+#include "ndis_receive_lab.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+
+static KVP_CONTROL_DEVICE_LAB control;
+static KVP_INSTANCE_REGISTRY_LAB registry;
+static KVP_INSTANCE_ENTRY_LAB instance;
+static KVP_ADAPTER_RESOURCES resources;
+static DEVICE_OBJECT device;
+static PDRIVER_DISPATCH *dispatch;
+static FILE_OBJECT file;
+static ULONG64 ticks = 100;
+static int mode, effects, finishes, completions, irp_completed, queued, tx_success, rx_success;
+int KeGetCurrentIrql(void) { return 0; }
+ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return ticks; }
+void *KvpTestAllocate(size_t n) { return calloc(1,n); }
+void KvpTestFree(void *p) { free(p); }
+void KvpTestComplete(PIRP irp) { ++irp->complete; irp_completed=1; }
+BOOLEAN KvpServiceIrpAllowedLab(PIRP irp) { return (BOOLEAN)(irp->RequestorMode==1); }
+NDIS_STATUS NdisRegisterDeviceEx(NDIS_HANDLE h, NDIS_DEVICE_OBJECT_ATTRIBUTES *a,PDEVICE_OBJECT *o,NDIS_HANDLE *r)
+{ assert(h && a); dispatch=a->MajorFunctions; *o=&device; *r=&device; return NDIS_STATUS_SUCCESS; }
+VOID NdisDeregisterDeviceEx(NDIS_HANDLE h) { assert(h==&device); }
+void KvpNdisQueueClear(KVP_NDIS_QUEUE *q) { (void)q; queued=0; }
+NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *entry)
+{ assert(entry==&instance); queued=0; return NDIS_STATUS_SUCCESS; }
+BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,KVP_ADAPTER_RX_REF_LAB *ref)
+{
+    assert(session->instance==&instance && session->session);
+    /* Simulate a full Pause/Restart immediately before adapter admission. */
+    if (mode==1) { KvpDataCandidateStopByInstance(&instance); assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS); }
+    if (mode==3) ticks+=10000000;
+    ref->instance=&instance; ref->adapter=&device; ref->resources=&resources; ref->miniport=&device;
+    return TRUE;
+}
+NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *ref,KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
+{ assert(ref->instance==&instance); ++finishes; memset(ref,0,sizeof(*ref)); if(mode==2) ticket->miniport=&device; return NDIS_STATUS_SUCCESS; }
+VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
+{ if(ticket->miniport) { assert(irp_completed); ++completions; ticket->miniport=NULL; } }
+NDIS_STATUS KvpOidQuery(KVP_OID_STATE *state,NDIS_OID oid,VOID *buffer,ULONG cap,UINT *written,UINT *needed)
+{ assert(state==&resources.oid && oid==OID_GEN_MAXIMUM_TOTAL_SIZE && cap>=sizeof(ULONG)); *(ULONG*)buffer=1514; *written=sizeof(ULONG); *needed=0; return NDIS_STATUS_SUCCESS; }
+VOID KvpOidRecordTxSuccess(KVP_OID_STATE *state,const UCHAR dst[6],ULONG len)
+{ assert(state==&resources.oid && dst && len==60); ++tx_success; }
+VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state,const UCHAR dst[6],ULONG len)
+{ assert(state==&resources.oid && dst && len==60 && effects==1); ++rx_success; }
+int KvpOidAcceptDestination(KVP_OID_STATE *state,const UCHAR *dst,const UCHAR *mac)
+{ assert(state==&resources.oid && dst && mac); return 1; }
+NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter,NDIS_HANDLE pool,const UCHAR *frame,ULONG len)
+{
+    assert(adapter==&device && pool==&device && frame && len==60); ++effects;
+    /* Simulate a Pause beginning after adapter admission. */
+    if(mode==2) KvpDataCandidateStopByInstance(&instance);
+    return NDIS_STATUS_SUCCESS;
+}
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *q,UCHAR *dst,ULONG cap,ULONG *length)
+{
+    assert(q==resources.tx && dst && length); *length=0;
+    if(!queued) return KVP_QUEUE_POP_EMPTY;
+    if(cap<60) { *length=60; return KVP_QUEUE_POP_SHORT; }
+    memset(dst,0x5a,60); *length=60; queued=0; return KVP_QUEUE_POP_FRAME;
+}
+static void put64(UCHAR *p,ULONG64 n) { int i; for(i=0;i<8;i++) p[i]=(UCHAR)(n>>(8*i)); }
+static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info)
+{
+    IRP irp={0}; int status; irp.stack.MajorFunction=(UCHAR)major; irp.stack.FileObject=&file;
+    irp.stack.Parameters.DeviceIoControl.IoControlCode=code;
+    irp.stack.Parameters.DeviceIoControl.InputBufferLength=in; irp.stack.Parameters.DeviceIoControl.OutputBufferLength=out;
+    irp.AssociatedIrp.SystemBuffer=buffer; irp.RequestorMode=1; irp_completed=0;
+    status=dispatch[major](&device,&irp); assert(irp.complete==1); if(info) *info=(ULONG)irp.IoStatus.Information; return status;
+}
+static void start(void)
+{
+    UCHAR b[88]={0}; assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    memcpy(b,"KVB1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_BIND_LAB,b,24,0,NULL)==STATUS_SUCCESS);
+    memset(b,0,sizeof(b)); memcpy(b,"KVA1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
+    b[24]=1; b[40]=2; b[45]=1; b[48]=2; b[64]=3; put64(b+80,10000000);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,b,88,16,NULL)==STATUS_SUCCESS);
+}
+static void close_file(void)
+{ assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS); assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS); }
+static void frame(UCHAR *b,int rx)
+{ memset(b,0,128); memcpy(b,"KVK1",4); b[4]=1; b[5]=(UCHAR)(rx?2:1); b[8]=1; b[24]=2; put64(b+40,instance.generation); if(rx) b[48]=60; }
+int main(void)
+{
+    UCHAR id[16]={1},mac[6]={2,0,0,0,0,1},b[128]; ULONG info;
+    resources.tx=(KVP_NDIS_QUEUE*)&device; resources.rx_nbl_pool=&device;
+    assert(KvpInstanceRegistryInitialize(&registry,1)==NDIS_STATUS_SUCCESS);
+    KvpInstanceEntryInitialize(&instance);
+    assert(KvpInstancePublishWithIdentity(&registry,&instance,42,&device,id,mac)==NDIS_STATUS_SUCCESS);
+    assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
+    assert(KvpControlRegisterWithRegistryLab(&device,&control,&registry)==NDIS_STATUS_SUCCESS);
+    start(); frame(b,0); info=99;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_SUCCESS && info==0);
+    queued=1; frame(b,0); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,20,&info)==STATUS_BUFFER_TOO_SMALL && queued);
+    frame(b,0); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_SUCCESS && info==60 && !queued && b[0]==0x5a);
+    mode=1; frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==4);
+    close_file(); start(); mode=3; frame(b,1);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==5);
+    close_file(); start(); mode=0; frame(b,1); put64(b+40,instance.generation+1);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_INVALID_PARAMETER && effects==0 && finishes==5);
+    mode=2; frame(b,1);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_SUCCESS && effects==1 && completions==1 && info==0);
+    assert(tx_success==1 && rx_success==1);
+    close_file(); assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
+    KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
+    puts("LAB_ONLY: TX queue, Pause/Restart lease recheck and RX completion with simulated NDIS"); return 0;
+}
