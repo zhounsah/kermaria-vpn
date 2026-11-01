@@ -221,7 +221,8 @@ NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *reg
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->luid == luid && entry->generation == generation) {
-            if (entry->claimant == old_claimant && entry->candidate_session == NULL) {
+            if (entry->published && entry->claimant == old_claimant &&
+                entry->candidate_session == NULL) {
                 entry->claimant = retirement_claimant;
                 entry->candidate_owner = NULL;
                 entry->candidate_claim_epoch = 0;

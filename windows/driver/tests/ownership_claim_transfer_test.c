@@ -3,6 +3,7 @@
 #include "kvp_instance_registry_lab.h"
 #include <assert.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdio.h>
 
@@ -19,6 +20,13 @@ static void *transfer_race(void *argument)
     while (!atomic_load(&start)) { }
     results[index] = KvpInstanceTransferClaimForRetirement(&registry, 42,
         entry.generation, &old_owner, target);
+    return NULL;
+}
+
+static void *withdraw_while_pinned(void *unused)
+{
+    (void)unused;
+    assert(KvpInstanceWithdrawAndDrain(&registry, &entry) == NDIS_STATUS_SUCCESS);
     return NULL;
 }
 
@@ -66,7 +74,22 @@ int main(void)
     KvpInstanceReleaseClaim(&registry, 42, entry.generation, entry.claimant);
     assert(KvpInstanceClaim(&registry, 42, entry.generation, &contender) == NDIS_STATUS_SUCCESS);
     KvpInstanceReleaseClaim(&registry, 42, entry.generation, &contender);
-    assert(KvpInstanceWithdrawAndDrain(&registry, &entry) == NDIS_STATUS_SUCCESS);
+    assert(KvpInstanceClaim(&registry, 42, entry.generation, &old_owner) == NDIS_STATUS_SUCCESS);
+    pin = KvpInstanceAcquireClaim(&registry, 42, entry.generation, &old_owner);
+    assert(pin == &entry);
+    assert(pthread_create(&a, NULL, withdraw_while_pinned, NULL) == 0);
+    for (;;) {
+        int published;
+        NdisAcquireSpinLock(&registry.lock);
+        published = entry.published;
+        NdisReleaseSpinLock(&registry.lock);
+        if (!published) break;
+        sched_yield();
+    }
+    assert(KvpInstanceTransferClaimForRetirement(&registry, 42, entry.generation,
+        &old_owner, &first_owner) == NDIS_STATUS_NOT_ACCEPTED);
+    KvpInstanceRelease(pin);
+    assert(pthread_join(a, NULL) == 0);
     KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: transfert atomique refuse session publiee, ancien owner et second transfert");
     return 0;
