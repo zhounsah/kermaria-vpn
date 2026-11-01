@@ -1,0 +1,32 @@
+﻿{
+    "SourceCommit":  "4be7488fe50bac5603128d5165330b241c28d178",
+    "PackageDirectory":  "C:\\LAB_ONLY\\standard-rx-package-23",
+    "NoCatExitCode":  0,
+    "CatExitCode":  0,
+    "TargetOS":  "10_GE_X64,Server2025_X64",
+    "CandidateFilesOrObjects":  0,
+    "Files":  [
+                  {
+                      "Name":  "kermariavpnlab.cat",
+                      "SHA256":  "9E02DDD64DE04C43CC24321D642C4AA71C22622B49DFA410F387CC4053A5885A",
+                      "Length":  1245,
+                      "Signature":  "NotSigned"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab.inf",
+                      "SHA256":  "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+                      "Length":  1332,
+                      "Signature":  "UnknownError"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabScaffold.sys",
+                      "SHA256":  "6A633CABD99AF2CEC23494728DF7956D6D1FE263A9BC833A7CA714D0F388991E",
+                      "Length":  32256,
+                      "Signature":  "NotSigned"
+                  }
+              ],
+    "PdbPath":  "C:\\LAB_ONLY\\candidate-rx-23\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.pdb",
+    "PdbSHA256":  "EECE2523DAAFE811694F7E004EC84A9DD229684CBA5870A82803934DB05E5B2F",
+    "Installed":  false,
+    "Signed":  false
+}

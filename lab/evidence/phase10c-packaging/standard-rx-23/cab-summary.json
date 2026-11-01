@@ -1,0 +1,15 @@
+﻿{
+    "SourceCommit":  "4be7488fe50bac5603128d5165330b241c28d178",
+    "GuestDirectory":  "C:\\LAB_ONLY\\cab-standard-rx-23",
+    "MakeCabExit":  0,
+    "ListExit":  0,
+    "ExtractExit":  0,
+    "MemberCount":  4,
+    "CandidateFilesOrObjects":  0,
+    "SubfolderAndHashesMatch":  true,
+    "CabinetSHA256":  "BFD82EF9195862E5F1D3B63F688131E21EDE0701B452BCF15AA979590401B26C",
+    "CabinetBytes":  162994,
+    "Signed":  false,
+    "Submitted":  false,
+    "Installed":  false
+}
