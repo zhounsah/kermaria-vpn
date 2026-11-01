@@ -21,6 +21,9 @@ int main(void)
     assert(KvpRxRetirementInitialize(&same_storage,&registry,42,entry.generation,&old_file)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementStage(&same_storage,a,sizeof(a),&stale)==NDIS_STATUS_SUCCESS);
     KvpRxRetirementSeal(&same_storage);
+    /* Newer models require acknowledgement of a stage retained at Seal. The
+     * older model already reached DONE and rejects this redundant discard. */
+    (void)KvpRxRetirementDiscard(&same_storage,&stale);
     assert(KvpRxRetirementPhase(&same_storage)==KVP_RX_RETIRE_DONE);
     KvpRxRetirementDestroy(&same_storage);
 
