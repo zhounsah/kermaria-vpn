@@ -10,7 +10,7 @@ use std::{
     io::Write,
     path::Path,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use std::{
     fs::OpenOptions,
     io::{Read, Seek, SeekFrom},
@@ -136,8 +136,15 @@ fn valid_id(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Le fichier doit être stocké sur un système local fiable, protégé contre la suppression et la restauration.
-/// Verrou exclusif pendant toute la durée du processus ; journal incomplet => refus fermé.
+/// LAB_ONLY : fichier local et répertoire protégés par les ACL appropriées.
+/// Le journal ne détecte pas la suppression, la restauration ou un ancien
+/// préfixe authentique sans ancrage externe ; les chemins et points de
+/// réanalyse doivent aussi être protégés contre les modifications privilégiées.
+/// Une seule instance en lecture/écriture est admise ; journal incomplet ou
+/// altéré => refus fermé. Une lecture des attributs Windows peut rester possible.
+/// Sous Windows, le fichier doit être préprovisionné : un fichier absent ne
+/// sera pas recréé. La durabilité après panne électrique dépend du stockage et
+/// de la procédure de provisionnement et n'est pas démontrée.
 pub struct RevisionStore {
     file: File,
     scope: String,
@@ -145,16 +152,70 @@ pub struct RevisionStore {
     hash: String,
     journal_key: hmac::Key,
     last_tag: String,
+    poisoned: bool,
+    #[cfg(test)]
+    fault: TestStoreFault,
 }
+
+#[cfg(test)]
+#[derive(Clone, Copy, Default)]
+enum TestStoreFault {
+    #[default]
+    None,
+    PartialWrite,
+    SyncFailure,
+}
+
+const MAX_JOURNAL_BYTES: u64 = 16 * 1024 * 1024;
+
+#[cfg(unix)]
+fn open_locked_journal(path: &Path) -> Result<File, Error> {
+    use std::os::fd::AsRawFd;
+    let file = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(path)
+        .map_err(|_| Error::Store)?;
+    // SAFETY: le fd est valide ; le verrou est conservé jusqu'à sa fermeture.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(Error::Store);
+    }
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    File::open(parent)
+        .and_then(|dir| dir.sync_all())
+        .map_err(|_| Error::Store)?;
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn open_locked_journal(path: &Path) -> Result<File, Error> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // share_mode(0) refuse les autres accès en lecture/écriture et le
+    // renommage/suppression tant que ce handle vit ; les lectures d'attributs
+    // restent possibles. GENERIC_WRITE permet FlushFileBuffers ; le curseur
+    // privé est placé en fin avant les écritures sous ce verrou exclusif.
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(path)
+        .map_err(|_| Error::Store)?;
+    file.sync_all().map_err(|_| Error::Store)?;
+    Ok(file)
+}
+
 impl RevisionStore {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     pub fn open(
         path: &Path,
         organization: &str,
         key: &[u8],
         journal_secret: &[u8],
     ) -> Result<Self, Error> {
-        use std::os::fd::AsRawFd;
         if !valid_id(organization)
             || key.is_empty()
             || key.len() > 256
@@ -163,38 +224,27 @@ impl RevisionStore {
         {
             return Err(Error::Store);
         }
-        let mut file = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .create(true)
-            .open(path)
-            .map_err(|_| Error::Store)?;
-        // SAFETY: fd valide et verrou maintenu jusqu'à la fermeture du fichier.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(Error::Store);
-        }
-        // Durable directory entry after creation, not just file contents.
-        let parent = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        File::open(parent)
-            .and_then(|dir| dir.sync_all())
-            .map_err(|_| Error::Store)?;
+        let mut file = open_locked_journal(path)?;
         let scope = organization.to_owned();
-        if file.metadata().map_err(|_| Error::Store)?.len() > 16 * 1024 * 1024 {
+        let metadata = file.metadata().map_err(|_| Error::Store)?;
+        if !metadata.is_file() || metadata.len() > MAX_JOURNAL_BYTES {
             return Err(Error::Store);
         }
         let mut data = String::new();
-        file.read_to_string(&mut data).map_err(|_| Error::Store)?;
-        if data.len() > 16 * 1024 * 1024 || (!data.is_empty() && !data.ends_with('\n')) {
+        (&mut file)
+            .take(MAX_JOURNAL_BYTES + 1)
+            .read_to_string(&mut data)
+            .map_err(|_| Error::Store)?;
+        if data.len() as u64 > MAX_JOURNAL_BYTES || (!data.is_empty() && !data.ends_with('\n')) {
             return Err(Error::Store);
         }
         let mut revision = 0;
         let mut hash = String::new();
         let journal_key = hmac::Key::new(hmac::HMAC_SHA256, journal_secret);
         let mut last_tag = "0".repeat(64);
-        for line in data.lines() {
+        /* Only LF is canonical. str::lines would silently discard a CR in
+         * CRLF, accepting modified journal bytes without authenticating it. */
+        for line in data.split_terminator('\n') {
             let (message, tag) = line.rsplit_once(' ').ok_or(Error::Store)?;
             let fields: Vec<_> = message.split(' ').collect();
             if fields.len() != 6 || fields[0] != "v2" || fields[1] != scope || fields[5] != last_tag
@@ -223,9 +273,12 @@ impl RevisionStore {
             hash,
             journal_key,
             last_tag,
+            poisoned: false,
+            #[cfg(test)]
+            fault: TestStoreFault::None,
         })
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     pub fn open(
         _path: &Path,
         _organization: &str,
@@ -235,6 +288,9 @@ impl RevisionStore {
         Err(Error::Store)
     }
     fn commit(&mut self, revision: u64, bytes: &[u8], signer: &[u8]) -> Result<(), Error> {
+        if self.poisoned {
+            return Err(Error::Store);
+        }
         let hash = fingerprint(bytes);
         if revision == self.revision && hash == self.hash {
             return Ok(());
@@ -256,19 +312,32 @@ impl RevisionStore {
             .map(|b| format!("{b:02x}"))
             .collect();
         let entry = format!("{message} {tag}\n");
-        if self.file.metadata().map_err(|_| Error::Store)?.len() + entry.len() as u64
-            > 16 * 1024 * 1024
-        {
+        let length = self.file.metadata().map_err(|_| Error::Store)?.len();
+        if length > MAX_JOURNAL_BYTES || entry.len() as u64 > MAX_JOURNAL_BYTES - length {
             return Err(Error::Store);
         }
-        self.file
-            .write_all(entry.as_bytes())
-            .map_err(|_| Error::Store)?;
-        self.file.sync_all().map_err(|_| Error::Store)?;
+        if self.append_and_sync(entry.as_bytes()).is_err() {
+            self.poisoned = true;
+            return Err(Error::Store);
+        }
         self.revision = revision;
         self.hash = hash;
         self.last_tag = tag;
         Ok(())
+    }
+
+    fn append_and_sync(&mut self, entry: &[u8]) -> std::io::Result<()> {
+        #[cfg(test)]
+        if matches!(self.fault, TestStoreFault::PartialWrite) {
+            self.file.write_all(&entry[..entry.len() / 2])?;
+            return Err(std::io::Error::other("LAB_ONLY injected partial write"));
+        }
+        self.file.write_all(entry)?;
+        #[cfg(test)]
+        if matches!(self.fault, TestStoreFault::SyncFailure) {
+            return Err(std::io::Error::other("LAB_ONLY injected sync failure"));
+        }
+        self.file.sync_all()
     }
 }
 
@@ -298,6 +367,9 @@ impl VerifiedPolicy {
         store: &mut RevisionStore,
         prepare: impl FnOnce(&Policy) -> Result<(), Error>,
     ) -> Result<Self, Error> {
+        if store.poisoned {
+            return Err(Error::Store);
+        }
         if document.len() > 1_048_576 {
             return Err(Error::Invalid);
         }
@@ -443,5 +515,123 @@ impl VerifiedPolicy {
     }
     pub fn into_policy(self) -> Policy {
         self.0
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod revision_store_tests {
+    use super::*;
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    struct TestFile(PathBuf);
+    impl TestFile {
+        fn new() -> Self {
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "kvp-journal-{}-{stamp}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            File::options()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TestFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    fn open(path: &Path) -> RevisionStore {
+        RevisionStore::open(path, "org_lab", &[1; 32], &[2; 32]).unwrap()
+    }
+
+    #[test]
+    fn partial_write_poison_is_terminal_and_partial_record_fails_reopen() {
+        let path = TestFile::new();
+        let mut store = open(&path.0);
+        store.commit(1, b"first", b"signer").unwrap();
+        store.fault = TestStoreFault::PartialWrite;
+        assert_eq!(store.commit(2, b"second", b"signer"), Err(Error::Store));
+        assert_eq!(store.revision, 1);
+        assert_eq!(store.commit(1, b"first", b"signer"), Err(Error::Store));
+        assert_eq!(store.commit(3, b"third", b"signer"), Err(Error::Store));
+        let prepared = std::cell::Cell::new(false);
+        assert!(matches!(
+            VerifiedPolicy::verify_and_commit_checked(
+                b"{}",
+                &[],
+                &[1; 32],
+                "org_lab",
+                0,
+                &mut store,
+                |_| {
+                    prepared.set(true);
+                    Ok(())
+                }
+            ),
+            Err(Error::Store)
+        ));
+        assert!(!prepared.get());
+        drop(store);
+        assert!(matches!(
+            RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]),
+            Err(Error::Store)
+        ));
+    }
+
+    #[test]
+    fn sync_failure_poison_is_terminal_even_if_full_record_was_written() {
+        let path = TestFile::new();
+        let mut store = open(&path.0);
+        store.commit(1, b"first", b"signer").unwrap();
+        store.fault = TestStoreFault::SyncFailure;
+        assert_eq!(store.commit(2, b"second", b"signer"), Err(Error::Store));
+        assert_eq!(store.revision, 1);
+        assert_eq!(store.commit(1, b"first", b"signer"), Err(Error::Store));
+        assert_eq!(store.commit(3, b"third", b"signer"), Err(Error::Store));
+        drop(store);
+        /* In this injected failure the full record is still visible. Reopen
+         * validates the chain; it does not prove survival of a power failure. */
+        let store = open(&path.0);
+        assert_eq!(store.revision, 2);
+    }
+
+    #[test]
+    fn oversized_file_is_rejected_before_replay() {
+        let path = TestFile::new();
+        File::options()
+            .write(true)
+            .open(&path.0)
+            .unwrap()
+            .set_len(MAX_JOURNAL_BYTES + 1)
+            .unwrap();
+        assert!(matches!(
+            RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]),
+            Err(Error::Store)
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn missing_file_is_not_recreated() {
+        let path = TestFile::new();
+        std::fs::remove_file(&path.0).unwrap();
+        assert!(matches!(
+            RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]),
+            Err(Error::Store)
+        ));
+        assert!(!path.0.exists());
     }
 }
