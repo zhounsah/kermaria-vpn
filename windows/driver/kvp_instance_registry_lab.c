@@ -60,6 +60,24 @@ VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry)
 {
     ExReleaseRundownProtection(&entry->users);
 }
+NDIS_STATUS KvpInstanceQueryGeneration(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 *generation)
+{
+    ULONG i;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!registry || !luid || !generation) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->published && entry->luid == luid) {
+            *generation = entry->generation;
+            status = NDIS_STATUS_SUCCESS;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return status;
+}
 NDIS_STATUS KvpInstanceClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant)
 {

@@ -13,6 +13,53 @@ static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 /* Static control storage must survive until the driver's actual unload. */
 static KVP_CONTROL_DEVICE_LAB *g_control;
 
+/* Wire formats use fixed byte offsets and little-endian integers, never C
+ * struct layout. They select an instance, not an organization authorization. */
+static ULONG64 KvpControlRead64(const UCHAR *p)
+{
+    ULONG i;
+    ULONG64 value = 0;
+    for (i = 0; i < 8; ++i) value |= ((ULONG64)p[i]) << (i * 8);
+    return value;
+}
+static VOID KvpControlWrite64(UCHAR *p, ULONG64 value)
+{
+    ULONG i;
+    for (i = 0; i < 8; ++i) p[i] = (UCHAR)(value >> (i * 8));
+}
+static BOOLEAN KvpControlHeader(const UCHAR *p, const char *magic)
+{
+    return (BOOLEAN)(p[0] == (UCHAR)magic[0] && p[1] == (UCHAR)magic[1] &&
+        p[2] == (UCHAR)magic[2] && p[3] == (UCHAR)magic[3] &&
+        p[4] == 1 && p[5] == 0 && p[6] == 0 && p[7] == 0);
+}
+static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
+    ULONG code, ULONG in_size, ULONG out_size)
+{
+    UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
+    ULONG64 luid, generation;
+    if (buffer == NULL) return STATUS_INVALID_PARAMETER;
+    if (code == KVP_IOCTL_INSTANCE_QUERY_LAB) {
+        if (in_size != 16 || out_size < 24 || !KvpControlHeader(buffer, "KVI1"))
+            return STATUS_INVALID_PARAMETER;
+        luid = KvpControlRead64(buffer + 8);
+        if (KvpInstanceQueryGeneration(file->binding.registry, luid, &generation) != NDIS_STATUS_SUCCESS)
+            return STATUS_NOT_FOUND;
+        buffer[0] = 'K'; buffer[1] = 'V'; buffer[2] = 'O'; buffer[3] = '1';
+        buffer[4] = 1; buffer[5] = buffer[6] = buffer[7] = 0;
+        KvpControlWrite64(buffer + 8, luid);
+        KvpControlWrite64(buffer + 16, generation);
+        irp->IoStatus.Information = 24;
+        return STATUS_SUCCESS;
+    }
+    if (in_size != 24 || out_size != 0 || !KvpControlHeader(buffer, "KVB1"))
+        return STATUS_INVALID_PARAMETER;
+    luid = KvpControlRead64(buffer + 8);
+    generation = KvpControlRead64(buffer + 16);
+    if (KvpFileBindingBind(&file->binding, luid, generation) != NDIS_STATUS_SUCCESS)
+        return STATUS_ACCESS_DENIED;
+    return STATUS_SUCCESS;
+}
 _Use_decl_annotations_
 static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
 {
@@ -38,9 +85,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     if (admitted) {
         status = STATUS_ACCESS_DENIED;
         if (stack->MajorFunction == IRP_MJ_CREATE) {
-            /* A successful CREATE grants only the fixed, read-only caps query.
+            /* A successful CREATE grants only control queries and local binding.
              * Recheck the issuing thread on every IOCTL: a duplicated handle
-             * must not inherit service authority. No PnP binding exists yet. */
+             * must not inherit service authority. Binding grants no data access. */
             if (stack->FileObject != NULL &&
                 stack->FileObject->FileName.Length == 0 &&
                 KvpServiceIrpAllowedLab(irp)) {
@@ -49,7 +96,7 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 if (created == NULL) status = STATUS_INSUFFICIENT_RESOURCES;
                 else {
                     ExInitializeRundownProtection(&created->dispatches);
-                    KvpFileBindingInitialize(&created->binding, NULL);
+                    KvpFileBindingInitialize(&created->binding, control->registry);
                     NdisAcquireSpinLock(&control->file_lock);
                     if (stack->FileObject->FsContext == NULL) {
                         stack->FileObject->FsContext = created;
@@ -66,13 +113,17 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
             }
         } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
             ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
-            if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
+            if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB &&
+                code != KVP_IOCTL_BIND_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
                 code != KVP_IOCTL_RX_PUSH_LAB) status = STATUS_INVALID_DEVICE_REQUEST;
-            else if (code == KVP_IOCTL_CAPS_LAB && file != NULL &&
+            else if ((code == KVP_IOCTL_CAPS_LAB || code == KVP_IOCTL_INSTANCE_QUERY_LAB ||
+                      code == KVP_IOCTL_BIND_LAB) && file != NULL &&
                      (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp)) {
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
                 ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
-                if (irp->AssociatedIrp.SystemBuffer != NULL &&
+                if (code != KVP_IOCTL_CAPS_LAB)
+                    status = KvpControlInstanceRequest(file, irp, code, in_size, out_size);
+                else if (irp->AssociatedIrp.SystemBuffer != NULL &&
                     KvpCapsLab((const KvpIpcByte *)irp->AssociatedIrp.SystemBuffer, in_size,
                                (KvpIpcByte *)irp->AssociatedIrp.SystemBuffer, out_size)) {
                     status = STATUS_SUCCESS;
@@ -109,6 +160,11 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
 }
 NDIS_STATUS KvpControlRegisterLab(NDIS_HANDLE driver, KVP_CONTROL_DEVICE_LAB *control)
 {
+    return KvpControlRegisterWithRegistryLab(driver, control, NULL);
+}
+NDIS_STATUS KvpControlRegisterWithRegistryLab(NDIS_HANDLE driver,
+    KVP_CONTROL_DEVICE_LAB *control, KVP_INSTANCE_REGISTRY_LAB *registry)
+{
     NDIS_DEVICE_OBJECT_ATTRIBUTES attributes;
     NDIS_STRING device_name = RTL_CONSTANT_STRING(L"\\Device\\KermariaVpnLabControl");
     NDIS_STRING symbolic_name = RTL_CONSTANT_STRING(L"\\DosDevices\\KermariaVpnLabControl");
@@ -120,6 +176,7 @@ NDIS_STATUS KvpControlRegisterLab(NDIS_HANDLE driver, KVP_CONTROL_DEVICE_LAB *co
         return NDIS_STATUS_INVALID_DATA;
     ExInitializeRundownProtection(&control->dispatches);
     NdisAllocateSpinLock(&control->file_lock);
+    control->registry = registry;
     g_control = control;
     NdisZeroMemory(g_dispatch, sizeof(g_dispatch));
     g_dispatch[IRP_MJ_CREATE] = KvpControlDispatch;

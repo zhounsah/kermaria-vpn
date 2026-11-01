@@ -2,7 +2,8 @@
 #define KVP_INSTANCE_REGISTRY_LAB_H
 #include "kvp_ndis.h"
 
-/* LAB_ONLY: linked to miniport Initialize/Halt, not to control IOCTLs.
+/* LAB_ONLY: linked to miniport Initialize/Halt and optionally to a control
+ * object that is not currently registered by the driver.
  * Owner initializes each entry once, keeps it nonpaged and alive through
  * WithdrawAndDrain, and serializes publication/withdrawal for that entry.
  * Registry itself outlives every caller and every entry, including releases.
@@ -38,6 +39,13 @@ NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
 KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquire(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation);
 VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Snapshot of a currently published LUID; BIND must still check the returned
+ * generation atomically because the instance may disappear immediately. */
+NDIS_STATUS KvpInstanceQueryGeneration(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 *generation);
+/* Accessor is for future control registration only. Its storage is owned by
+ * the miniport driver; no caller may outlive the registry's actual lifecycle. */
+KVP_INSTANCE_REGISTRY_LAB *KvpDriverInstanceRegistryLab(VOID);
 /* Internal primitives for file bindings: a claim holds no instance reference.
  * Only an authenticated file context may use its stable address as claimant.
  * Its owner must drain operations before releasing the claim. */

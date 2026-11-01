@@ -31,8 +31,9 @@ static LIST_ENTRY g_adapters;
 /* Serializes a whole read/generate/reserve/write cycle for two initializers. */
 static FAST_MUTEX g_identity_mutex;
 /* Driver-owned registry: initialized before miniport registration and drained
- * by NDIS Halt callbacks before MiniportUnload. No control-device lookup yet. */
+ * by NDIS Halt callbacks before MiniportUnload. Control is not registered. */
 static KVP_INSTANCE_REGISTRY_LAB g_instances;
+KVP_INSTANCE_REGISTRY_LAB *KvpDriverInstanceRegistryLab(VOID) { return &g_instances; }
 
 typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle;
@@ -191,8 +192,7 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
     KvpDrainSends(adapter);
-    /* No data/control user can currently acquire this entry. Keep the LUID
-     * reserved until future users have drained, before freeing adapter. */
+    /* Keep the LUID reserved until users have drained, before freeing adapter. */
     (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
