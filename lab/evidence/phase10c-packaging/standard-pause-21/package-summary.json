@@ -1,0 +1,32 @@
+﻿{
+    "SourceCommit":  "e6f8ba3e62aa20ef2b61fd58dba08e3fa33a188b",
+    "PackageDirectory":  "C:\\LAB_ONLY\\standard-pause-package-21",
+    "NoCatExitCode":  0,
+    "CatExitCode":  0,
+    "TargetOS":  "10_GE_X64,Server2025_X64",
+    "CandidateFilesOrObjects":  0,
+    "Files":  [
+                  {
+                      "Name":  "kermariavpnlab.cat",
+                      "SHA256":  "1DD70C529249449E46E7A7E7A6B1EEA806C950E282D26779FDB51D453BDDE06F",
+                      "Length":  1245,
+                      "Signature":  "NotSigned"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab.inf",
+                      "SHA256":  "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+                      "Length":  1332,
+                      "Signature":  "UnknownError"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabScaffold.sys",
+                      "SHA256":  "B80735C933A2BE83553C9B46E03D80ACF797F648FFF44DCF98F37290C32E4BB0",
+                      "Length":  32256,
+                      "Signature":  "NotSigned"
+                  }
+              ],
+    "PdbPath":  "C:\\LAB_ONLY\\candidate-pause-21\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.pdb",
+    "PdbSHA256":  "5579AB74BF30E4C519415E39EDE450897B9DA67191D7050A8232464F606D25AD",
+    "Installed":  false,
+    "Signed":  false
+}

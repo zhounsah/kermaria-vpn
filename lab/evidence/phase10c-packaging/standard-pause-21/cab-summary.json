@@ -1,0 +1,15 @@
+﻿{
+    "SourceCommit":  "e6f8ba3e62aa20ef2b61fd58dba08e3fa33a188b",
+    "GuestDirectory":  "C:\\LAB_ONLY\\cab-standard-pause-21",
+    "MakeCabExit":  0,
+    "ListExit":  0,
+    "ExtractExit":  0,
+    "MemberCount":  4,
+    "CandidateFilesOrObjects":  0,
+    "SubfolderAndHashesMatch":  true,
+    "CabinetSHA256":  "48271EAD40B077D8A0CF56499E458B4656ACC743903CA6E51A25A79E816267D6",
+    "CabinetBytes":  162890,
+    "Signed":  false,
+    "Submitted":  false,
+    "Installed":  false
+}

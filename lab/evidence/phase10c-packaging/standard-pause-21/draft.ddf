@@ -1,0 +1,12 @@
+.OPTION EXPLICIT
+.Set CabinetNameTemplate=KermariaStandardDraft.cab
+.Set DiskDirectoryTemplate=.
+.Set Cabinet=on
+.Set Compress=on
+.Set CompressionType=MSZIP
+.Set MaxDiskSize=0
+.Set DestinationDir=KermariaLab
+"C:\LAB_ONLY\standard-pause-package-21\KermariaVpnLab.inf"
+"C:\LAB_ONLY\standard-pause-package-21\KermariaVpnLabScaffold.sys"
+"C:\LAB_ONLY\standard-pause-package-21\KermariaVpnLab.cat"
+"C:\LAB_ONLY\candidate-pause-21\source\windows\driver\x64\Release\KermariaVpnLabScaffold.pdb"
