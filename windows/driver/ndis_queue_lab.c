@@ -5,6 +5,33 @@
 #define KVP_QUEUE_TAG 'qPvK'
 #define KVP_STAGING_TAG 'sPvK'
 
+/* Only the two standard VLAN TPIDs are classified here; LLC length fields
+ * and ordinary EtherTypes are left intact. This is an access-mode TX policy. */
+static int KvpNdisHasStandardVlanTag(const UCHAR *frame)
+{
+    return (frame[12] == 0x81 && frame[13] == 0x00) ||
+           (frame[12] == 0x88 && frame[13] == 0xa8);
+}
+static int KvpNdisUnsupportedTxMetadata(PNET_BUFFER_LIST list)
+{
+    NDIS_TCP_IP_CHECKSUM_NET_BUFFER_LIST_INFO checksum;
+    checksum.Value = NET_BUFFER_LIST_INFO(list,TcpIpChecksumNetBufferListInfo);
+    if (NET_BUFFER_LIST_INFO(list,Ieee8021QNetBufferListInfo) != NULL ||
+        checksum.Transmit.TcpChecksum || checksum.Transmit.UdpChecksum ||
+        checksum.Transmit.IpHeaderChecksum ||
+        NET_BUFFER_LIST_INFO(list,TcpLargeSendNetBufferListInfo) != NULL ||
+        NET_BUFFER_LIST_INFO(list,IPsecOffloadV1NetBufferListInfo) != NULL) return 1;
+#if defined(NDIS_SUPPORT_NDIS620) && NDIS_SUPPORT_NDIS620
+    if (NET_BUFFER_LIST_INFO(list,IPsecOffloadV2NetBufferListInfo) != NULL ||
+        NET_BUFFER_LIST_INFO(list,IPsecOffloadV2TunnelNetBufferListInfo) != NULL ||
+        NET_BUFFER_LIST_INFO(list,IPsecOffloadV2HeaderNetBufferListInfo) != NULL) return 1;
+#endif
+#if defined(NDIS_SUPPORT_NDIS680) && NDIS_SUPPORT_NDIS680
+    if (NET_BUFFER_LIST_INFO(list,UdpSegmentationOffloadInfo) != NULL) return 1;
+#endif
+    return 0;
+}
+
 KVP_NDIS_QUEUE *KvpNdisQueueCreate(VOID)
 {
     KVP_NDIS_QUEUE *queue = (KVP_NDIS_QUEUE *)ExAllocatePool2(
@@ -32,7 +59,7 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
     NDIS_STATUS status = NDIS_STATUS_SUCCESS;
     if (queue == NULL || buffer == NULL) return NDIS_STATUS_INVALID_DATA;
     length = NET_BUFFER_DATA_LENGTH(buffer);
-    if (length < KVP_NDIS_FRAME_MIN || length > KVP_NDIS_FRAME_MAX)
+    if (length < KVP_NDIS_FRAME_MIN || length > KVP_NDIS_TX_FRAME_MAX)
         return NDIS_STATUS_INVALID_LENGTH;
     NdisAcquireSpinLock(&queue->lock);
     if (queue->closed) {
@@ -48,8 +75,13 @@ NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer)
             status = NDIS_STATUS_RESOURCES;
         } else {
             if (source != slot->bytes) NdisMoveMemory(slot->bytes, source, length);
-            slot->length = length;
-            ++queue->count;
+            if (KvpNdisHasStandardVlanTag(slot->bytes)) {
+                NdisZeroMemory(slot, sizeof(*slot));
+                status = NDIS_STATUS_NOT_SUPPORTED;
+            } else {
+                slot->length = length;
+                ++queue->count;
+            }
         }
     }
     NdisReleaseSpinLock(&queue->lock);
@@ -65,13 +97,14 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
     PVOID source;
     NDIS_STATUS status = NDIS_STATUS_SUCCESS;
     if (queue == NULL || list == NULL) return NDIS_STATUS_INVALID_DATA;
+    if (KvpNdisUnsupportedTxMetadata(list)) return NDIS_STATUS_NOT_SUPPORTED;
     buffer = NET_BUFFER_LIST_FIRST_NB(list);
     if (buffer == NULL) return NDIS_STATUS_INVALID_DATA;
     /* Bound traversal also prevents an accidental cyclic chain from hanging. */
     for (; buffer != NULL; buffer = NET_BUFFER_NEXT_NB(buffer)) {
         if (++count > KVP_NDIS_QUEUE_CAPACITY) return NDIS_STATUS_RESOURCES;
         length = NET_BUFFER_DATA_LENGTH(buffer);
-        if (length < KVP_NDIS_ETHERNET_HEADER_SIZE || length > KVP_NDIS_FRAME_MAX)
+        if (length < KVP_NDIS_ETHERNET_HEADER_SIZE || length > KVP_NDIS_TX_FRAME_MAX)
             return NDIS_STATUS_INVALID_LENGTH;
     }
     NdisAcquireSpinLock(&queue->lock);
@@ -94,6 +127,9 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
             if (source == NULL) { status = NDIS_STATUS_RESOURCES; break; }
             if (source != staging[copied].bytes)
                 NdisMoveMemory(staging[copied].bytes, source, length);
+            if (KvpNdisHasStandardVlanTag(staging[copied].bytes)) {
+                status = NDIS_STATUS_NOT_SUPPORTED; break;
+            }
             /* Staging is zeroed: Ethernet padding never exposes pool bytes. */
             staging[copied].length = length < KVP_NDIS_FRAME_MIN ? KVP_NDIS_FRAME_MIN : length;
             ++copied;

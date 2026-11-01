@@ -7,6 +7,8 @@
 #define KVP_NDIS_FRAME_MIN 60u
 #define KVP_NDIS_ETHERNET_HEADER_SIZE 14u
 #define KVP_NDIS_FRAME_MAX 1518u
+/* Maximum TX NDIS bytes without FCS, matching MTU 1500 + Ethernet header. */
+#define KVP_NDIS_TX_FRAME_MAX 1514u
 #define KVP_NDIS_QUEUE_CAPACITY 8u
 #define KVP_NDIS_MAX_STAGING 8u
 
@@ -31,14 +33,17 @@ KVP_NDIS_QUEUE *KvpNdisQueueCreate(VOID);
 VOID KvpNdisQueueClose(KVP_NDIS_QUEUE *queue);
 /* Caller must first quiesce all users; no reference may remain. */
 VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue);
-/* NET_BUFFER and queue must remain valid for the duration of the call. */
+/* Raw trusted NET_BUFFER only: this cannot inspect NBL metadata. The caller
+ * must validate its containing NBL first. The queue and buffer must be live. */
 NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer);
 /* Atomically copy all NET_BUFFERs from one NBL (at most queue capacity).
- * Frames of 14..59 bytes are padded with zeros to 60; <14 and >1518 fail.
+ * Frames of 14..59 bytes are padded with zeros to 60; <14 and >1514 fail.
+ * Access-mode TX rejects 802.1Q/802.1ad tags in bytes and nonzero 802.1Q OOB,
+ * and unsupported checksum, LSO and applicable IPsec/USO offload requests.
  * NEXT_NBL is not traversed. No NBL or NET_BUFFER survives the call.
  * Call at <= DISPATCH_LEVEL with live nonpaged objects; the caller owns the
- * NBL exclusively and keeps the adapter/queue alive. Lifecycle, VLAN and
- * checksum/offload metadata eligibility remain the caller's responsibility.
+ * NBL exclusively and keeps the adapter/queue alive. Lifecycle, admission,
+ * other unsupported metadata and advertised capabilities require review.
  * Temporary nonpaged staging is capped per queue; close can race staging and
  * prevents subsequent commit. Commit still copies under the spinlock and its
  * duration is not qualified. Pause requires externally drained producers. */

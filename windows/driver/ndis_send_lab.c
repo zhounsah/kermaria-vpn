@@ -16,5 +16,6 @@ NDIS_STATUS KvpNdisEnqueueSingleNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list
     if (NET_BUFFER_LIST_NEXT_NBL(list) != NULL) return NDIS_STATUS_NOT_SUPPORTED;
     buffer = NET_BUFFER_LIST_FIRST_NB(list);
     if (buffer == NULL || NET_BUFFER_NEXT_NB(buffer) != NULL) return NDIS_STATUS_NOT_SUPPORTED;
-    return KvpNdisQueuePushNetBuffer(queue, buffer);
+    /* Preserve NBL metadata for the access-mode/OOB policy before copying. */
+    return KvpNdisQueuePushNbl(queue, list);
 }

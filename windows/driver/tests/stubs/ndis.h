@@ -20,7 +20,24 @@ typedef struct _NET_BUFFER_LIST { PNET_BUFFER first; struct _NET_BUFFER_LIST *ne
 #ifdef KVP_STUB_RX
     NDIS_HANDLE SourceHandle;
 #endif
+#ifdef KVP_STUB_TX_METADATA
+    PVOID test_info[8];
+#endif
 } NET_BUFFER_LIST, *PNET_BUFFER_LIST;
+typedef union _NDIS_TCP_IP_CHECKSUM_NET_BUFFER_LIST_INFO {
+    struct { uint32_t IsIPv4:1, IsIPv6:1, TcpChecksum:1, UdpChecksum:1, IpHeaderChecksum:1,
+        Reserved:11, TcpHeaderOffset:10; } Transmit;
+    PVOID Value;
+} NDIS_TCP_IP_CHECKSUM_NET_BUFFER_LIST_INFO;
+enum { TcpIpChecksumNetBufferListInfo, Ieee8021QNetBufferListInfo,
+    TcpLargeSendNetBufferListInfo, IPsecOffloadV1NetBufferListInfo,
+    IPsecOffloadV2NetBufferListInfo, IPsecOffloadV2TunnelNetBufferListInfo,
+    IPsecOffloadV2HeaderNetBufferListInfo, UdpSegmentationOffloadInfo };
+#ifdef KVP_STUB_TX_METADATA
+#define NET_BUFFER_LIST_INFO(nbl,id) ((nbl)->test_info[(id)])
+#else
+#define NET_BUFFER_LIST_INFO(nbl,id) ((void)(nbl),(void)(id),(PVOID)0)
+#endif
 #define NDIS_STATUS_SUCCESS 0
 #define NDIS_STATUS_INVALID_DATA 1
 #define NDIS_STATUS_INVALID_LENGTH 2
