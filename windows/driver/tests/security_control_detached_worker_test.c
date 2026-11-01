@@ -8,7 +8,7 @@
 int main(void)
 {
     UCHAR id[16]={1}, mac[6]={2,0,0,0,0,1}, bind[24]={0};
-    FILE_OBJECT blocked={0}, after={0}, final={0};
+    FILE_OBJECT blocked={0}, after={0}, final={0}, successor={0};
     KVP_RX_RETIREMENT_LAB *owner;
     KVP_RX_RETIREMENT_WORKER_TICKET worker={0};
     int adapter, before_close, before_release;
@@ -73,8 +73,19 @@ int main(void)
         revoke[8]=6;
         assert(issue(&final,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,revoke,24,0)==STATUS_ACCESS_DENIED);
     }
+    /* Once A's worker released its claim, B may activate before A closes.
+     * A's delayed cleanup/close must not detach B or purge B's queue. */
+    start(&successor,6);
+    atomic_store(&queued,1);
     assert(issue(&final,IRP_MJ_CLEANUP,0,NULL,0,0)==STATUS_SUCCESS);
     assert(issue(&final,IRP_MJ_CLOSE,0,NULL,0,0)==STATUS_SUCCESS);
+    assert(atomic_load(&queued)==1);
+    NdisAcquireSpinLock(&registry.lock);
+    assert(instance.candidate_owner==&((TEST_FILE *)successor.FsContext)->session &&
+           instance.candidate_session==&((TEST_FILE *)successor.FsContext)->session);
+    NdisReleaseSpinLock(&registry.lock);
+    assert(issue(&successor,IRP_MJ_CLEANUP,0,NULL,0,0)==STATUS_SUCCESS);
+    assert(issue(&successor,IRP_MJ_CLOSE,0,NULL,0,0)==STATUS_SUCCESS);
     assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
     assert(atomic_load(&allocations)==atomic_load(&frees));
