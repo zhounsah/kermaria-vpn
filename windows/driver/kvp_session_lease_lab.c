@@ -126,6 +126,7 @@ NDIS_STATUS KvpSessionLeaseInspect(KVP_SESSION_LEASE_LAB *lease, KVP_SESSION_SNA
             KvpLeaseSealLocked(lease);
         } else {
             lease->last_time = now; NdisMoveMemory(snapshot,&lease->session,sizeof(*snapshot));
+            snapshot->observed_time = now;
             status = NDIS_STATUS_SUCCESS;
         }
     }

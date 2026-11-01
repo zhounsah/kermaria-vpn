@@ -15,7 +15,7 @@
 #define KVP_LEASE_MIN_TICKS 10000000ULL
 #define KVP_LEASE_MAX_TICKS 300000000ULL
 typedef struct _KVP_SESSION_SNAPSHOT_LAB {
-    ULONG64 luid, instance_generation, deadline;
+    ULONG64 luid, instance_generation, deadline, observed_time;
     UCHAR instance_id[16], mac[6], organization[16], nonce[16];
 } KVP_SESSION_SNAPSHOT_LAB;
 typedef struct _KVP_SESSION_LEASE_LAB {

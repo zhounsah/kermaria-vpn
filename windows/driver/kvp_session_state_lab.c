@@ -1,0 +1,139 @@
+/* LAB_ONLY: no dispatch, transport, NBL or NDIS lifecycle integration. */
+#include "kvp_session_state_lab.h"
+NDIS_STATUS KvpSessionStateInitialize(KVP_SESSION_STATE_LAB *state, KVP_FILE_BINDING_LAB *file)
+{
+    NDIS_STATUS status;
+    if (!state || !file || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    NdisZeroMemory(state,sizeof(*state));
+    status = KvpSessionLeaseInitialize(&state->lease,file);
+    if (status != NDIS_STATUS_SUCCESS) return status;
+    NdisAllocateSpinLock(&state->lock);
+    ExInitializeRundownProtection(&state->operations);
+    state->phase = KVP_SESSION_NEW;
+    return NDIS_STATUS_SUCCESS;
+}
+NDIS_STATUS KvpSessionStateActivate(KVP_SESSION_STATE_LAB *state,
+    const UCHAR id[16], const UCHAR mac[6], ULONG64 luid, ULONG64 generation,
+    const UCHAR organization[16], const UCHAR nonce[16], ULONG64 ttl, ULONG64 *deadline)
+{
+    NDIS_STATUS status;
+    int accepted = 0;
+    if (!state || !deadline || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    *deadline = 0;
+    if (!ExAcquireRundownProtection(&state->operations)) return NDIS_STATUS_NOT_ACCEPTED;
+    NdisAcquireSpinLock(&state->lock);
+    if (state->phase == KVP_SESSION_NEW) { state->phase = KVP_SESSION_ACTIVATING; accepted = 1; }
+    NdisReleaseSpinLock(&state->lock);
+    if (!accepted) { ExReleaseRundownProtection(&state->operations); return NDIS_STATUS_NOT_ACCEPTED; }
+    status = KvpSessionLeaseAdmit(&state->lease,id,mac,luid,generation,organization,nonce,ttl,deadline);
+    NdisAcquireSpinLock(&state->lock);
+    if (state->phase == KVP_SESSION_ACTIVATING && status == NDIS_STATUS_SUCCESS)
+        state->phase = KVP_SESSION_ACTIVE;
+    else { state->phase = KVP_SESSION_REVOKED; status = NDIS_STATUS_NOT_ACCEPTED; *deadline = 0; }
+    NdisReleaseSpinLock(&state->lock);
+    if (status != NDIS_STATUS_SUCCESS) (VOID)KvpSessionLeaseRevoke(&state->lease);
+    ExReleaseRundownProtection(&state->operations);
+    return status;
+}
+NDIS_STATUS KvpSessionStateRenew(KVP_SESSION_STATE_LAB *state,
+    const UCHAR nonce[16], ULONG64 prior_deadline, ULONG64 ttl, ULONG64 *deadline)
+{
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    int active;
+    if (!state || !deadline || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    *deadline = 0;
+    if (!ExAcquireRundownProtection(&state->operations)) return status;
+    NdisAcquireSpinLock(&state->lock); active = state->phase == KVP_SESSION_ACTIVE; NdisReleaseSpinLock(&state->lock);
+    if (active) {
+        status = KvpSessionLeaseRenew(&state->lease,nonce,prior_deadline,ttl,deadline);
+        if (status != NDIS_STATUS_SUCCESS) {
+            KVP_SESSION_SNAPSHOT_LAB snapshot;
+            if (KvpSessionLeaseInspect(&state->lease,&snapshot) != NDIS_STATUS_SUCCESS)
+                (VOID)KvpSessionStateRevoke(state);
+        }
+        NdisAcquireSpinLock(&state->lock);
+        if (state->phase != KVP_SESSION_ACTIVE) { status = NDIS_STATUS_NOT_ACCEPTED; *deadline = 0; }
+        NdisReleaseSpinLock(&state->lock);
+    }
+    ExReleaseRundownProtection(&state->operations);
+    return status;
+}
+NDIS_STATUS KvpSessionStateReserve(KVP_SESSION_STATE_LAB *state,
+    KVP_SESSION_RESERVATION_LAB *reservation)
+{
+    KVP_SESSION_SNAPSHOT_LAB snapshot;
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    ULONG64 now, qpc;
+    int admitted = 0, regressed = 0, recheck = 0;
+    if (!state || !reservation || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    NdisZeroMemory(reservation,sizeof(*reservation));
+    if (!ExAcquireRundownProtection(&state->operations)) return NDIS_STATUS_NOT_ACCEPTED;
+    if (KvpSessionLeaseInspect(&state->lease,&snapshot) != NDIS_STATUS_SUCCESS) {
+        (VOID)KvpSessionStateRevoke(state);
+        ExReleaseRundownProtection(&state->operations);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+    entry = KvpFileBindingAcquire(state->lease.file);
+    if (!entry) {
+        (VOID)KvpSessionStateRevoke(state);
+        ExReleaseRundownProtection(&state->operations);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+    NdisAcquireSpinLock(&state->lock);
+    now = KeQueryInterruptTimePrecise(&qpc);
+    if (state->phase == KVP_SESSION_ACTIVE && now >= snapshot.observed_time && now < snapshot.deadline &&
+        entry->luid == snapshot.luid && entry->generation == snapshot.instance_generation) {
+        reservation->session = state; reservation->instance = entry; admitted = 1;
+    } else if (state->phase == KVP_SESSION_ACTIVE && now < snapshot.observed_time) {
+        state->phase = KVP_SESSION_REVOKED; regressed = 1;
+    } else if (state->phase == KVP_SESSION_ACTIVE && now >= snapshot.deadline) {
+        /* A concurrent renewal may have extended the sampled deadline. */
+        recheck = 1;
+    }
+    NdisReleaseSpinLock(&state->lock);
+    if (!admitted) {
+        if (regressed) (VOID)KvpSessionLeaseRevoke(&state->lease);
+        if (recheck && KvpSessionLeaseInspect(&state->lease,&snapshot) != NDIS_STATUS_SUCCESS)
+            (VOID)KvpSessionStateRevoke(state);
+        KvpFileBindingRelease(state->lease.file,entry);
+        ExReleaseRundownProtection(&state->operations);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+    return NDIS_STATUS_SUCCESS;
+}
+VOID KvpSessionStateRelease(KVP_SESSION_RESERVATION_LAB *reservation)
+{
+    KVP_SESSION_STATE_LAB *state = reservation->session;
+    KVP_INSTANCE_ENTRY_LAB *entry = reservation->instance;
+    reservation->session = NULL; reservation->instance = NULL;
+    KvpFileBindingRelease(state->lease.file,entry);
+    ExReleaseRundownProtection(&state->operations);
+}
+NDIS_STATUS KvpSessionStateRevoke(KVP_SESSION_STATE_LAB *state)
+{
+    NDIS_STATUS status;
+    if (!state || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    if (!ExAcquireRundownProtection(&state->operations)) return NDIS_STATUS_NOT_ACCEPTED;
+    NdisAcquireSpinLock(&state->lock); state->phase = KVP_SESSION_REVOKED; NdisReleaseSpinLock(&state->lock);
+    status = KvpSessionLeaseRevoke(&state->lease);
+    ExReleaseRundownProtection(&state->operations);
+    return status;
+}
+NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, KVP_NDIS_QUEUE *queue)
+{
+    int admitted = 0;
+    if (!state || !queue || KeGetCurrentIrql() != PASSIVE_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&state->lock);
+    if (state->phase == KVP_SESSION_REVOKED && !state->drain_started) { state->drain_started = 1; admitted = 1; }
+    NdisReleaseSpinLock(&state->lock);
+    if (!admitted) return NDIS_STATUS_NOT_ACCEPTED;
+    ExWaitForRundownProtectionRelease(&state->operations);
+    KvpNdisQueueClear(queue);
+    NdisAcquireSpinLock(&state->lock); state->drained = 1; NdisReleaseSpinLock(&state->lock);
+    return NDIS_STATUS_SUCCESS;
+}
+VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state)
+{
+    KvpSessionLeaseDestroy(&state->lease);
+    NdisFreeSpinLock(&state->lock);
+}

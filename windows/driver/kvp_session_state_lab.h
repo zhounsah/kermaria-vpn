@@ -1,0 +1,50 @@
+#ifndef KVP_SESSION_STATE_LAB_H
+#define KVP_SESSION_STATE_LAB_H
+#include "kvp_session_lease_lab.h"
+#include "ndis_queue_lab.h"
+
+/* LAB_ONLY: isolated state machine; never called by the active driver. The
+ * control layer must authenticate the broker on EACH operation and the broker
+ * must verify policy and server admission. Nothing here proves those facts.
+ * The only live session per adapter is enforced by the file's exclusive PnP
+ * claim. Storage, file, queue and registry lifetimes remain caller-owned. */
+typedef enum _KVP_SESSION_PHASE_LAB {
+    KVP_SESSION_NEW, KVP_SESSION_ACTIVATING, KVP_SESSION_ACTIVE, KVP_SESSION_REVOKED
+} KVP_SESSION_PHASE_LAB;
+typedef struct _KVP_SESSION_STATE_LAB {
+    NDIS_SPIN_LOCK lock;
+    EX_RUNDOWN_REF operations;
+    KVP_SESSION_LEASE_LAB lease;
+    KVP_SESSION_PHASE_LAB phase;
+    int drain_started, drained;
+} KVP_SESSION_STATE_LAB;
+typedef struct _KVP_SESSION_RESERVATION_LAB {
+    KVP_SESSION_STATE_LAB *session;
+    KVP_INSTANCE_ENTRY_LAB *instance;
+} KVP_SESSION_RESERVATION_LAB;
+
+NDIS_STATUS KvpSessionStateInitialize(KVP_SESSION_STATE_LAB *state, KVP_FILE_BINDING_LAB *file);
+NDIS_STATUS KvpSessionStateActivate(KVP_SESSION_STATE_LAB *state,
+    const UCHAR id[16], const UCHAR mac[6], ULONG64 luid, ULONG64 generation,
+    const UCHAR organization[16], const UCHAR nonce[16], ULONG64 ttl, ULONG64 *deadline);
+NDIS_STATUS KvpSessionStateRenew(KVP_SESSION_STATE_LAB *state,
+    const UCHAR nonce[16], ULONG64 prior_deadline, ULONG64 ttl, ULONG64 *deadline);
+/* Reserves before expiry or revoke, retains the actual PnP instance. Existing
+ * reservations may finish after expiration/revoke but must end before drain
+ * acknowledges. This is NOT a data permission: atomic RUNNING/Pause admission,
+ * broker security, and all producer integration are still unimplemented. */
+NDIS_STATUS KvpSessionStateReserve(KVP_SESSION_STATE_LAB *state,
+    KVP_SESSION_RESERVATION_LAB *reservation);
+VOID KvpSessionStateRelease(KVP_SESSION_RESERVATION_LAB *reservation);
+/* Nonblocking and terminal; repeated before drainage is idempotent, after
+ * drainage starts it returns NOT_ACCEPTED. Existing reservations remain valid
+ * solely for drainage. No indication, queue purge or NDIS completion here. */
+NDIS_STATUS KvpSessionStateRevoke(KVP_SESSION_STATE_LAB *state);
+/* PASSIVE_LEVEL, exactly once after Revoke. Caller ensures no new producers
+ * except tracked reservations, queue stays valid, and blocking cannot reenter
+ * NDIS Pause. Waits all reservations/activation/renewal then purges the queue.
+ * This model must not be called from NDIS Pause while its safety is unproven. */
+NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, KVP_NDIS_QUEUE *queue);
+/* Only after successful drain and external quiescence of every caller. */
+VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
+#endif
