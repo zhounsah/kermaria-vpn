@@ -206,3 +206,4 @@ await QuicFrameCodecLabTests.RunAsync();
 await QuicTransportLabTests.RunAsync();
 await SessionOrchestratorLabTests.RunAsync();
 DriverControlLabTests.Run();
+await DriverFrameEndpointLabTests.RunAsync();

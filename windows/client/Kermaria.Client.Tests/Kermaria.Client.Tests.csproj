@@ -16,6 +16,7 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/SessionOrchestratorLab.cs" Link="SessionOrchestratorLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverControlLab.cs" Link="DriverControlLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/DriverFrameEndpointLab.cs" Link="DriverFrameEndpointLab.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Kermaria.Client/Kermaria.Client.csproj" /></ItemGroup>
 </Project>
 

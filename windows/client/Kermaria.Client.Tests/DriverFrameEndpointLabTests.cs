@@ -1,0 +1,66 @@
+using System.Buffers.Binary;
+using System.IO;
+using Kermaria.Agent;
+
+internal static class DriverFrameEndpointLabTests
+{
+    private sealed class FakeIo : IDriverControlIoLab
+    {
+        internal int EmptyLeft = 2, TxCalls, RxCalls;
+        internal uint InvalidTxLength;
+        internal byte[]? LastRx;
+        public uint Call(uint code, byte[] input, byte[]? output)
+        {
+            Check(input.AsSpan(0, 4).SequenceEqual("KVK1"u8) && input[4] == 1 &&
+                input.AsSpan(8, 16).SequenceEqual(Enumerable.Range(1, 16).Select(i => (byte)i).ToArray()) &&
+                input.AsSpan(24, 16).SequenceEqual(OrganizationTagLab.ForId("org-a")) &&
+                BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(40)) == 7, "binding bytes");
+            if (code == DriverFrameEndpointLab.TxPullCode)
+            {
+                ++TxCalls;
+                Check(input.Length == 56 && input[5] == 1 && output?.Length == 1518, "TX request");
+                if (EmptyLeft-- > 0) return 0;
+                if (InvalidTxLength != 0) return InvalidTxLength;
+                Array.Fill(output!, (byte)0x42, 0, 64);
+                return 64;
+            }
+            if (code == DriverFrameEndpointLab.RxPushCode)
+            {
+                ++RxCalls;
+                Check(input.Length == 120 && input[5] == 2 && output is null &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(48)) == 64, "RX request");
+                LastRx = input.AsSpan(56).ToArray();
+                return 999; // No output: Win32 bytesReturned is not used.
+            }
+            throw new Exception("Unexpected IOCTL");
+        }
+        public void Dispose() { }
+    }
+    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    private static async Task Reject<T>(Task task) where T : Exception
+    { try { await task; } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
+    internal static async Task RunAsync()
+    {
+        var identity = new DriverIdentityLab(42, 7, Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1]);
+        var io = new FakeIo();
+        await using var endpoint = new DriverFrameEndpointLab(io, identity, "org-a", "hub-a", "session-a");
+        Check(endpoint.Binding.Instance == Convert.ToHexString(identity.InstanceId.Span) &&
+            endpoint.Binding.Generation == 7 && endpoint.Binding.Organization == "org-a", "endpoint binding");
+        var frame = await endpoint.ReadAsync(CancellationToken.None);
+        Check(frame is { Length: 64 } && frame.All(b => b == 0x42) && io.TxCalls == 3, "empty poll and TX frame");
+        await endpoint.WriteAsync(Enumerable.Repeat((byte)0x43, 64).ToArray(), CancellationToken.None);
+        Check(io.RxCalls == 1 && io.LastRx is { Length: 64 } && io.LastRx.All(b => b == 0x43), "RX frame");
+        try { await endpoint.WriteAsync(new byte[59], CancellationToken.None); throw new Exception("short RX accepted"); }
+        catch (InvalidDataException) { }
+        io.InvalidTxLength = 1519;
+        await Reject<InvalidDataException>(endpoint.ReadAsync(CancellationToken.None).AsTask());
+        io.InvalidTxLength = 0; io.EmptyLeft = int.MaxValue;
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(25));
+        await Reject<OperationCanceledException>(endpoint.ReadAsync(stop.Token).AsTask());
+        await endpoint.DisposeAsync();
+        await Reject<ObjectDisposedException>(endpoint.ReadAsync(CancellationToken.None).AsTask());
+        try { await endpoint.WriteAsync(new byte[60], CancellationToken.None); throw new Exception("disposed RX accepted"); }
+        catch (ObjectDisposedException) { }
+        Console.WriteLine("OK: LAB_ONLY KVK1 TX empty/poll, raw frame, RX, invalid length and cancellation (mock IOCTL)");
+    }
+}
