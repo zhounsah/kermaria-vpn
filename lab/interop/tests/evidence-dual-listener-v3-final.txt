@@ -1,0 +1,16 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.58s
+OK LAB_ONLY : journal de politique absent, démarrage natif refusé
+OK LAB_ONLY : second port loopback occupé, refus sans READY ni repli mono-écouteur
+OK LAB_ONLY : même IP, ports demandés 57993 et 57994 distincts, refus sans READY
+LAB_ONLY LIVE : serveur PID 57756, écouteurs 127.0.0.1:60704 et 127.0.0.2:60705
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+{"event":"frame_refused","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+LAB_ONLY : serveur PID 57756, écouteurs 127.0.0.1:60704 et 127.0.0.2:60705, sources 60706 et 60707
+OK LAB_ONLY : deux clients .NET KVP3, deux écouteurs explicites, trames bidirectionnelles et usurpation MAC refusée
+LAB_ONLY LIVE : serveur PID 75500, écouteurs 127.0.0.1:54264 et 127.0.0.2:54265
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+LAB_ONLY : serveur PID 75500, écouteurs 127.0.0.1:54264 et 127.0.0.2:54265, sources 54266 et 54267
+OK LAB_ONLY : mêmes clients et hub, sans ACL les deux trames restent isolées pendant 500 ms
