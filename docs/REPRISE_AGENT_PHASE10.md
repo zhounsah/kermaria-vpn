@@ -214,3 +214,12 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - La campagne est ephemere, politique revision 1 validite initiale 2h, environ 3553 secondes restantes a 22h46 ; re-creer une nouvelle campagne si expiration.
 - Faits, blocage et gates : lab/evidence/phase10-native-server-build/1ef6260/fixture-preflight.md.
 - Ne pas declarer le serveur demarre ni le tunnel operationnel. L etape du build DATA_TRIAL exact reste bloquante, independamment des certificats.
+
+## Reprise de fin de soiree du 1er novembre : code 91b9dbb et preuves natives
+- Nouveau commit de SECURITE serveur `91b9dbb9db74c6a71c48cba9fa0ef00ee3a49241` : le journal administratif exige des entrees JSON exactement canoniques. Auparavant `.lines()` supprimait silencieusement CR ; test Windows RED code 101, puis GREEN 8/8 apres correctif. Linux 9/9 avec test de corruption CRLF/espaces.
+- Build Windows natif Rust/Cargo 1.88.0, LLVM-MinGW 23.1.4 en Release, offline/locked, -D warnings : code 0. Binaire RDC-07 `%TEMP%\kvp-p10-server-91b9dbb\release\kvp-server-lab.exe`, 8538624 octets, SHA256 `1912DFC0DCD14D5223758F22FA26692953BB6FB63EB9CFA1DC9E8AA240E9764A`.
+- Banc KVP3 .NET sur 127.0.0.1 et 127.0.0.2 avec journal administratif actif : code 0, sessions, trames synthetiques et refus MAC/ACL. Preuves : lab/evidence/phase10-native-server-build/91b9dbb/README.md et logs. Ce n est PAS un vrai trafic entre deux VM ni une preuve DATA_TRIAL.
+- Tentative de stage du nouveau binaire vers D:\VMs\KVP-P10-SERVER\LAB_ONLY-PACKAGE sur hote : aucune sortie exploitable, verification independante file absent ; pas de relance. L executable 1ef6260 dans l invite est intact et AUCUN nouveau service Windows n a ete lance.
+- Les 13 secrets/certificats ephemeres restent sur RDC-07 avec controle ACL et preuves cryptographiques precedentes. Transfert de certificat en VM refuse par controle de securite : ne pas modifier la voie pour contourner ce blocage.
+- Le pilote Windows NDIS `DATA_TRIAL` ne dispose toujours pas de build WDK exact ni de tests runtime Pause/Halt ou ARP/ICMP A/B ; ne pas le charger avant validation et rollback.
+- WORKTREE main et services production HOME.BZH inchanges.

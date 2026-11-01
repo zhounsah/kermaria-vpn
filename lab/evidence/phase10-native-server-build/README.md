@@ -17,3 +17,6 @@ Cette preuve établit uniquement la compilation. `PersistentPolicyStore::open` s
 ## Actualisation du 1er novembre 2026 : source 1ef6260
 Le nouveau journal administratif Windows est implemente avec un fichier preprovisionne et un handle exclusif. Le binaire natif Release correspondant est compile depuis `1ef6260` (SHA-256 `F03CE6DEF5C6EF25E8E2299971E564A011997F3E31F4CA5DAE1F9B5EC6E25BDC`, 8538624 octets). Windows serveur 7/7, Windows politique 4/4, Linux serveur 8/8 ; KVP3 QUIC deux listeners sur loopback avec et sans journal administratif actif : code 0. Voir [preuves 1ef6260](1ef6260/README.md).
 Cette campagne ne prouve ni un deploiement dans la VM Windows Server 2025, ni des sessions QUIC a travers les cartes Private Hyper-V, ni un pilote DATA_TRIAL NDIS fonctionnel. Les constatations du binaire historique b7714e5 restent archivees comme preuves de leur revision propre.
+
+## Source 91b9dbb - journal administratif JSON strict
+Voir `91b9dbb/README.md` et `91b9dbb/summary.json` : fail-closed sur CRLF et JSON non canonique, Windows 8/8, Linux 9/9, serveur Windows natif Release code 0, QUIC/KVP3 loopback avec journal actif code 0. Nouveau binaire SHA-256 `1912DFC0DCD14D5223758F22FA26692953BB6FB63EB9CFA1DC9E8AA240E9764A`. Encore NON deploye sur la VM KVP-P10-SERVER et aucune preuve de miniport DATA_TRIAL.
