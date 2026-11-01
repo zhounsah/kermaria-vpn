@@ -1,0 +1,316 @@
+
+C:\Users\zhounsah\AppData\Local\Temp\kvp-native-server-7e102e0\target\release\kvp-server-lab.exe:	file format coff-x86-64
+Characteristics 0x22
+	executable
+	large address aware
+
+Time/Date               Sun Nov  1 05:07:07 2026
+Magic                   020b	(PE32+)
+MajorLinkerVersion      14
+MinorLinkerVersion      0
+SizeOfCode              0000000000471600
+SizeOfInitializedData   0000000000155800
+SizeOfUninitializedData 0000000000000000
+AddressOfEntryPoint     00000000000013f0
+BaseOfCode              0000000000001000
+ImageBase               0000000140000000
+SectionAlignment        00001000
+FileAlignment           00000200
+MajorOSystemVersion     6
+MinorOSystemVersion     0
+MajorImageVersion       0
+MinorImageVersion       0
+MajorSubsystemVersion   6
+MinorSubsystemVersion   0
+Win32Version            00000000
+SizeOfImage             005cc000
+SizeOfHeaders           00000400
+CheckSum                00000000
+Subsystem               00000003	(Windows CUI)
+DllCharacteristics      00008160
+					HIGH_ENTROPY_VA
+					DYNAMIC_BASE
+					NX_COMPAT
+					TERMINAL_SERVER_AWARE
+SizeOfStackReserve      0000000000100000
+SizeOfStackCommit       0000000000001000
+SizeOfHeapReserve       0000000000100000
+SizeOfHeapCommit        0000000000001000
+LoaderFlags             00000000
+NumberOfRvaAndSizes     00000010
+
+The Data Directory
+Entry 0 0000000000000000 00000000 Export Directory [.edata (or where ever we found it)]
+Entry 1 000000000053d490 000000dc Import Directory [parts of .idata]
+Entry 2 0000000000000000 00000000 Resource Directory [.rsrc]
+Entry 3 00000000005a1000 000220b0 Exception Directory [.pdata]
+Entry 4 0000000000000000 00000000 Security Directory
+Entry 5 00000000005c5000 00006b14 Base Relocation Directory [.reloc]
+Entry 6 0000000000000000 00000000 Debug Directory
+Entry 7 0000000000000000 00000000 Description Directory
+Entry 8 0000000000000000 00000000 Special Directory
+Entry 9 00000000004c3f80 00000028 Thread Storage Directory [.tls]
+Entry a 0000000000000000 00000000 Load Configuration Directory
+Entry b 0000000000000000 00000000 Bound Import Directory
+Entry c 000000000053dbe8 00000678 Import Address Table Directory
+Entry d 0000000000000000 00000000 Delay Import Directory
+Entry e 0000000000000000 00000000 CLR Runtime Header
+Entry f 0000000000000000 00000000 Reserved
+TLS directory:
+  StartAddressOfRawData: 0x000001405c4000
+  EndAddressOfRawData: 0x000001405c4008
+  AddressOfIndex: 0x000001405a04ac
+  AddressOfCallBacks: 0x0000014053d450
+  SizeOfZeroFill: 0
+  Characteristics: 4194304
+  Alignment: 8
+
+
+The Import Tables:
+  lookup 0053d56c time 00000000 fwd 00000000 name 0053efec addr 0053dbe8
+
+    DLL Name: ADVAPI32.dll
+    Hint/Ord  Name
+        1815  SystemFunction036
+
+  lookup 0053d57c time 00000000 fwd 00000000 name 0053f000 addr 0053dbf8
+
+    DLL Name: bcrypt.dll
+    Hint/Ord  Name
+          30  BCryptGenRandom
+
+  lookup 0053d58c time 00000000 fwd 00000000 name 0053f0d4 addr 0053dc08
+
+    DLL Name: KERNEL32.dll
+    Hint/Ord  Name
+          21  AddVectoredExceptionHandler
+         170  CompareStringOrdinal
+         214  CreateFileMappingA
+         270  CreateToolhelp32Snapshot
+         293  DeleteCriticalSection
+         331  EnterCriticalSection
+         451  FormatMessageW
+         454  FreeEnvironmentStringsW
+         500  GetCommandLineW
+         537  GetConsoleMode
+         541  GetConsoleOutputCP
+         558  GetCurrentDirectoryW
+         600  GetEnvironmentStringsW
+         602  GetEnvironmentVariableW
+         665  GetModuleFileNameW
+         666  GetModuleHandleA
+         669  GetModuleHandleW
+         726  GetProcAddress
+         733  GetProcessHeap
+         764  GetStdHandle
+         778  GetSystemDirectoryW
+         781  GetSystemInfo
+         788  GetSystemTimePreciseAsFileTime
+         854  GetWindowsDirectoryW
+         885  HeapAlloc
+         891  HeapFree
+         895  HeapReAlloc
+         914  InitializeCriticalSection
+        1008  LeaveCriticalSection
+        1043  MapViewOfFile
+        1048  Module32FirstW
+        1050  Module32NextW
+        1060  MultiByteToWideChar
+        1157  QueryPerformanceCounter
+        1158  QueryPerformanceFrequency
+        1180  RaiseException
+        1194  ReadConsoleW
+        1251  RtlCaptureContext
+        1259  RtlLookupFunctionEntry
+        1265  RtlUnwindEx
+        1266  RtlVirtualUnwind
+        1323  SetCurrentDirectoryW
+        1334  SetEnvironmentVariableW
+        1428  SetUnhandledExceptionFilter
+        1497  UnmapViewOfFile
+        1527  VirtualProtect
+        1529  VirtualQuery
+        1582  WideCharToMultiByte
+        1601  WriteConsoleW
+        1619  __C_specific_handler
+
+  lookup 0053d724 time 00000000 fwd 00000000 name 0053f154 addr 0053dda0
+
+    DLL Name: msvcrt.dll
+    Hint/Ord  Name
+         129  __getmainargs
+         130  __initenv
+         131  __iob_func
+         147  __set_app_type
+         149  __setusermatherr
+         182  _amsg_exit
+         203  _cexit
+         222  _commode
+         271  _errno
+         284  _exit
+         322  _fmode
+         413  _initterm
+         693  _onexit
+        1127  abort
+        1144  calloc
+        1156  exit
+        1176  fprintf
+        1185  free
+        1195  fwrite
+        1242  malloc
+        1251  memcmp
+        1252  memcpy
+        1253  memmove
+        1254  memset
+        1283  signal
+        1325  strlen
+        1328  strncmp
+        1364  vfprintf
+
+  lookup 0053d80c time 00000000 fwd 00000000 name 0053f164 addr 0053de88
+
+    DLL Name: USERENV.dll
+    Hint/Ord  Name
+          52  GetUserProfileDirectoryW
+
+  lookup 0053d820 time 00000000 fwd 00000000 name 0053f170 addr 0053de98
+
+    DLL Name: kernel32.dll
+    Hint/Ord  Name
+           0  CancelIo
+           0  CancelIoEx
+           0  CloseHandle
+           0  ConnectNamedPipe
+           0  CopyFileExW
+           0  CreateDirectoryW
+           0  CreateEventW
+           0  CreateFileW
+           0  CreateHardLinkW
+           0  CreateIoCompletionPort
+           0  CreateNamedPipeW
+           0  CreatePipe
+           0  CreateProcessW
+           0  CreateSymbolicLinkW
+           0  CreateThread
+           0  CreateWaitableTimerExW
+           0  DeleteFileW
+           0  DeleteProcThreadAttributeList
+           0  DeviceIoControl
+           0  DisconnectNamedPipe
+           0  DuplicateHandle
+           0  ExitProcess
+           0  FindClose
+           0  FindFirstFileExW
+           0  FindNextFileW
+           0  FlushFileBuffers
+           0  GetCurrentProcess
+           0  GetCurrentProcessId
+           0  GetCurrentThread
+           0  GetExitCodeProcess
+           0  GetFileAttributesW
+           0  GetFileInformationByHandle
+           0  GetFileInformationByHandleEx
+           0  GetFileType
+           0  GetFinalPathNameByHandleW
+           0  GetFullPathNameW
+           0  GetLastError
+           0  GetNamedPipeInfo
+           0  GetOverlappedResult
+           0  GetProcessId
+           0  GetQueuedCompletionStatusEx
+           0  GetTempPathW
+           0  InitOnceBeginInitialize
+           0  InitOnceComplete
+           0  InitializeProcThreadAttributeList
+           0  LockFileEx
+           0  MoveFileExW
+           0  PostQueuedCompletionStatus
+           0  ReadFile
+           0  ReadFileEx
+           0  RemoveDirectoryW
+           0  SetFileAttributesW
+           0  SetFileCompletionNotificationModes
+           0  SetFileInformationByHandle
+           0  SetFilePointerEx
+           0  SetFileTime
+           0  SetHandleInformation
+           0  SetLastError
+           0  SetThreadStackGuarantee
+           0  SetWaitableTimer
+           0  Sleep
+           0  SleepEx
+           0  SwitchToThread
+           0  TerminateProcess
+           0  TlsAlloc
+           0  TlsFree
+           0  TlsGetValue
+           0  TlsSetValue
+           0  UnlockFile
+           0  UpdateProcThreadAttribute
+           0  WaitForMultipleObjects
+           0  WaitForSingleObject
+           0  WriteFile
+           0  WriteFileEx
+
+  lookup 0053da78 time 00000000 fwd 00000000 name 0053f17d addr 0053e0f0
+
+    DLL Name: ws2_32.dll
+    Hint/Ord  Name
+           0  WSACleanup
+           0  WSADuplicateSocketW
+           0  WSAGetLastError
+           0  WSAIoctl
+           0  WSAPoll
+           0  WSARecv
+           0  WSARecvFrom
+           0  WSASend
+           0  WSASendMsg
+           0  WSASendTo
+           0  WSASocketW
+           0  WSAStartup
+           0  accept
+           0  bind
+           0  closesocket
+           0  connect
+           0  freeaddrinfo
+           0  getaddrinfo
+           0  getpeername
+           0  getsockname
+           0  getsockopt
+           0  ioctlsocket
+           0  listen
+           0  recv
+           0  recvfrom
+           0  select
+           0  send
+           0  sendto
+           0  setsockopt
+           0  shutdown
+           0  socket
+
+  lookup 0053db78 time 00000000 fwd 00000000 name 0053f188 addr 0053e1f0
+
+    DLL Name: bcryptprimitives.dll
+    Hint/Ord  Name
+           0  ProcessPrng
+
+  lookup 0053db88 time 00000000 fwd 00000000 name 0053f19d addr 0053e200
+
+    DLL Name: api-ms-win-core-synch-l1-2-0.dll
+    Hint/Ord  Name
+           0  WaitOnAddress
+           0  WakeByAddressAll
+           0  WakeByAddressSingle
+
+  lookup 0053dba8 time 00000000 fwd 00000000 name 0053f1be addr 0053e220
+
+    DLL Name: ntdll.dll
+    Hint/Ord  Name
+           0  NtCancelIoFileEx
+           0  NtCreateFile
+           0  NtDeviceIoControlFile
+           0  NtOpenFile
+           0  NtReadFile
+           0  NtWriteFile
+           0  RtlNtStatusToDosError
+

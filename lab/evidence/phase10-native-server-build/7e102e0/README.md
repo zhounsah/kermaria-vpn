@@ -1,0 +1,9 @@
+# Compilation Windows native — journal de politique `7e102e0` — LAB_ONLY
+
+Le 1er novembre 2026, le serveur `kvp-server-lab.exe` a été compilé en Release sur le poste Windows depuis une archive Git figée `7e102e09ac6fc3ca98da43269b3f29bb289af47f`. L'archive du workspace et de ses crates porte le SHA-256 `33C860EB5E650547D67FDB410100CE79A522C0417F9F29ED34DBCC8FA666188E` ; extraction et répertoire Cargo dédiés sont sous `%TEMP%\kvp-native-server-7e102e0`.
+
+Rust/Cargo `1.88.0`, cible hôte `x86_64-pc-windows-gnu`, clang llvm-mingw `23.1.4` et le cache Cargo ont été utilisés. La commande reprend l'environnement et les options du [build précédent](../README.md) : `cargo +1.88.0 build -p kvp-server --bin kvp-server-lab --release --offline --locked`. Code **0** ; le [journal](build.log) rapporte deux avertissements d'imports inutilisés dans `kvp-server/src/control.rs` sur Windows. Le binaire, 8 412 160 octets, reste hors dépôt à `C:\Users\zhounsah\AppData\Local\Temp\kvp-native-server-7e102e0\target\release\kvp-server-lab.exe`, SHA-256 `09B35D9ACDC6123069050FD19A2496559903003FFDB2E3360DDDCC334FB3461A`.
+
+`llvm-objdump -p` identifie un exécutable `coff-x86-64` de sous-système Windows CUI et des dépendances DLL Windows ; [sortie complète](pe-imports.txt). Une recherche dans les sources des crates serveur, politique et transport ne trouve aucune invocation explicite de WSL ou de création de processus. Le PE importe néanmoins `CreateProcessW` ; son origine et son utilisation n'ont pas été établies. Cette inspection statique ne prouve donc pas l'absence de processus enfant ou de lancement indirect de WSL. Le présent build Release n'a pas été exécuté ni déployé dans ce relevé ; les résultats d'un autre binaire ou d'une autre configuration doivent être conservés séparément.
+
+La compilation n'établit ni le fonctionnement du journal Windows, ni les sessions QUIC, ni la sûreté ou la reprise après panne. Aucun pilote n'a été installé ou chargé.
