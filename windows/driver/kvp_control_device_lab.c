@@ -1,6 +1,8 @@
-/* LAB_ONLY. Admission fermée : SID de service non vérifié ni provisionné.
- * Le code des capacités est réservé, sans endpoint accessible. */
+/* LAB_ONLY. Registration remains disconnected from DriverEntry. Data IOCTLs
+ * stay closed even for an authenticated service handle. */
 #include "kvp_control_device_lab.h"
+#include "kvp_service_auth_lab.h"
+#include "kvp_caps_lab.h"
 static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 /* Static control storage must survive until the driver's actual unload. */
@@ -15,21 +17,45 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     NTSTATUS status = STATUS_DELETE_PENDING;
     UNREFERENCED_PARAMETER(device);
     if (admitted) {
-        /* No authenticated service token and no per-file binding exist yet.
-         * Even a direct kernel-mode IRP cannot turn on an IOCTL. */
         status = STATUS_ACCESS_DENIED;
-        if (stack->MajorFunction == IRP_MJ_CLOSE || stack->MajorFunction == IRP_MJ_CLEANUP)
+        if (stack->MajorFunction == IRP_MJ_CREATE) {
+            /* A successful CREATE grants only the fixed, read-only caps query.
+             * Recheck the issuing thread on every IOCTL: a duplicated handle
+             * must not inherit service authority. No PnP binding exists yet. */
+            if (stack->FileObject != NULL &&
+                stack->FileObject->FileName.Length == 0 &&
+                stack->FileObject->FsContext == NULL &&
+                KvpServiceIrpAllowedLab(irp)) {
+                stack->FileObject->FsContext = control;
+                status = STATUS_SUCCESS;
+            }
+        } else if (stack->MajorFunction == IRP_MJ_CLOSE ||
+                   stack->MajorFunction == IRP_MJ_CLEANUP) {
+            if (stack->FileObject != NULL && stack->FileObject->FsContext == control)
+                stack->FileObject->FsContext = NULL;
             status = STATUS_SUCCESS;
-        else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL &&
-                 stack->Parameters.DeviceIoControl.IoControlCode != KVP_IOCTL_CAPS_LAB &&
-                 stack->Parameters.DeviceIoControl.IoControlCode != KVP_IOCTL_TX_PULL_LAB &&
-                 stack->Parameters.DeviceIoControl.IoControlCode != KVP_IOCTL_RX_PUSH_LAB)
-            status = STATUS_INVALID_DEVICE_REQUEST;
+        } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
+            ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
+            if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
+                code != KVP_IOCTL_RX_PUSH_LAB) status = STATUS_INVALID_DEVICE_REQUEST;
+            else if (code == KVP_IOCTL_CAPS_LAB && stack->FileObject != NULL &&
+                     stack->FileObject->FsContext == control && KvpServiceIrpAllowedLab(irp)) {
+                ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
+                ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
+                if (irp->AssociatedIrp.SystemBuffer != NULL &&
+                    KvpCapsLab((const KvpIpcByte *)irp->AssociatedIrp.SystemBuffer, in_size,
+                               (KvpIpcByte *)irp->AssociatedIrp.SystemBuffer, out_size)) {
+                    status = STATUS_SUCCESS;
+                    irp->IoStatus.Information = KVP_CAPS_RESPONSE_SIZE;
+                } else status = STATUS_INVALID_PARAMETER;
+            }
+        }
     }
     if (stack->MajorFunction == IRP_MJ_CLOSE || stack->MajorFunction == IRP_MJ_CLEANUP)
         status = STATUS_SUCCESS;
     irp->IoStatus.Status = status;
-    irp->IoStatus.Information = 0;
+    if (status != STATUS_SUCCESS || stack->MajorFunction != IRP_MJ_DEVICE_CONTROL)
+        irp->IoStatus.Information = 0;
     IoCompleteRequest(irp, IO_NO_INCREMENT);
     /* Last access to control; the code after release still has to return. */
     if (admitted) ExReleaseRundownProtection(&control->dispatches);

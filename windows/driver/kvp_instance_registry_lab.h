@@ -2,7 +2,7 @@
 #define KVP_INSTANCE_REGISTRY_LAB_H
 #include "kvp_ndis.h"
 
-/* LAB_ONLY: this registry is not connected to the miniport or to IOCTLs.
+/* LAB_ONLY: linked to miniport Initialize/Halt, not to control IOCTLs.
  * Owner initializes each entry once, keeps it nonpaged and alive through
  * WithdrawAndDrain, and serializes publication/withdrawal for that entry.
  * Registry itself outlives every caller and every entry, including releases.

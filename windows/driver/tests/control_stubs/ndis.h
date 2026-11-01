@@ -48,7 +48,7 @@ typedef struct { unsigned short Length, MaximumLength; wchar_t *Buffer; } UNICOD
 typedef struct { int unused; } DEVICE_OBJECT, *PDEVICE_OBJECT;
 typedef struct { UNICODE_STRING FileName; void *FsContext; } FILE_OBJECT;
 typedef struct { unsigned char MajorFunction; FILE_OBJECT *FileObject; struct { struct { ULONG IoControlCode, InputBufferLength, OutputBufferLength; } DeviceIoControl; } Parameters; } IO_STACK_LOCATION, *PIO_STACK_LOCATION;
-typedef struct { struct { NTSTATUS Status; uintptr_t Information; } IoStatus; IO_STACK_LOCATION stack; struct { void *SystemBuffer; } AssociatedIrp; int complete; } IRP, *PIRP;
+typedef struct { struct { NTSTATUS Status; uintptr_t Information; } IoStatus; IO_STACK_LOCATION stack; struct { void *SystemBuffer; } AssociatedIrp; int RequestorMode; int complete; } IRP, *PIRP;
 typedef NTSTATUS DRIVER_DISPATCH(PDEVICE_OBJECT, PIRP);
 typedef DRIVER_DISPATCH *PDRIVER_DISPATCH;
 typedef struct { struct { unsigned char Type, Revision; unsigned short Size; } Header; NDIS_STRING *DeviceName, *SymbolicName; PDRIVER_DISPATCH *MajorFunctions; ULONG ExtensionSize; UNICODE_STRING *DefaultSDDLString; const void *DeviceClassGuid; } NDIS_DEVICE_OBJECT_ATTRIBUTES;

@@ -3,6 +3,8 @@
 #include <stdio.h>
 static int step, fail_at, irql, calls, locked, locks, unlocks;
 static int override_result, returned_allowed, returned_status, returned_grant;
+static int captured, released, token_authorized, process_a, process_b;
+static PEPROCESS requestor_process, current_process;
 static ULONG subs[6];
 static NTSTATUS next(void) { return ++step == fail_at ? -1 : 0; }
 int KeGetCurrentIrql(void) { return irql; }
@@ -16,6 +18,10 @@ NTSTATUS RtlSetGroupSecurityDescriptor(SECURITY_DESCRIPTOR *d,PSID s,BOOLEAN b) 
 NTSTATUS RtlSetDaclSecurityDescriptor(SECURITY_DESCRIPTOR *d,BOOLEAN p,PACL a,BOOLEAN b) { assert(d && p && a && !b); return next(); }
 void SeLockSubjectContext(PSECURITY_SUBJECT_CONTEXT s) { assert(s && !locked); locked=1; ++locks; }
 void SeUnlockSubjectContext(PSECURITY_SUBJECT_CONTEXT s) { assert(s && locked); locked=0; ++unlocks; }
+void SeCaptureSubjectContext(PSECURITY_SUBJECT_CONTEXT s) { assert(s); ++captured; s->authorized=token_authorized; }
+void SeReleaseSubjectContext(PSECURITY_SUBJECT_CONTEXT s) { assert(s && !locked); ++released; }
+PEPROCESS IoGetRequestorProcess(PIRP irp) { assert(irp); return requestor_process; }
+PEPROCESS PsGetCurrentProcess(void) { return current_process; }
 BOOLEAN SeAccessCheck(SECURITY_DESCRIPTOR *d,PSECURITY_SUBJECT_CONTEXT s,BOOLEAN locked,ACCESS_MASK wanted,ACCESS_MASK prev,void *priv,GENERIC_MAPPING *map,int mode,ACCESS_MASK *granted,NTSTATUS *status)
 {
     assert(d && s && locked && wanted==FILE_READ_DATA && prev==0 && !priv && map && mode==UserMode);
@@ -42,5 +48,22 @@ int main(void)
     returned_allowed=0; returned_status=0;
     step=0; assert(!KvpServiceSubjectAllowedLab(&yes));
     assert(!locked && locks==5 && unlocks==locks);
-    puts("OK: service SID fail-closed results and subject lock pairing with stubs only"); return 0;
+    override_result=0;
+    {
+        IRP irp={UserMode};
+        assert(!KvpServiceIrpAllowedLab(NULL));
+        assert(!KvpServiceIrpAllowedLab(&irp)); /* no originating process */
+        requestor_process=&process_a; current_process=&process_b;
+        assert(!KvpServiceIrpAllowedLab(&irp)); /* wrong execution context */
+        current_process=&process_a;
+        irp.RequestorMode=KernelMode;
+        assert(!KvpServiceIrpAllowedLab(&irp));
+        irp.RequestorMode=UserMode;
+        irql=1; assert(!KvpServiceIrpAllowedLab(&irp)); irql=0;
+        assert(captured==0 && released==0);
+        token_authorized=0; step=0; assert(!KvpServiceIrpAllowedLab(&irp));
+        token_authorized=1; step=0; assert(KvpServiceIrpAllowedLab(&irp));
+        assert(captured==2 && released==2 && !locked && locks==unlocks);
+    }
+    puts("OK: service SID, IRP provenance, subject capture and lock pairing with stubs only"); return 0;
 }

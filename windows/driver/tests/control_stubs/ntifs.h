@@ -2,11 +2,16 @@
 #define KVP_STUB_NTIFS_H
 #include <stdint.h>
 #include <stddef.h>
-typedef uint32_t ULONG; typedef int NTSTATUS; typedef uint32_t ACCESS_MASK;
-typedef unsigned char BOOLEAN; typedef void *PSID; typedef void *PACL;
+#ifndef TEST_NDIS_H
+typedef uint32_t ULONG; typedef int NTSTATUS;
+typedef unsigned char BOOLEAN;
+typedef struct { int RequestorMode; } IRP, *PIRP;
+#endif
+typedef uint32_t ACCESS_MASK; typedef void *PSID; typedef void *PACL;
 typedef struct { unsigned char Value[6]; } SID_IDENTIFIER_AUTHORITY;
 typedef struct { int unused; } SECURITY_DESCRIPTOR;
 typedef struct { int authorized; } SECURITY_SUBJECT_CONTEXT, *PSECURITY_SUBJECT_CONTEXT;
+typedef void *PEPROCESS;
 typedef struct { ACCESS_MASK GenericRead, GenericWrite, GenericExecute, GenericAll; } GENERIC_MAPPING;
 #define SECURITY_NT_AUTHORITY {{0,0,0,0,0,5}}
 #define FILE_GENERIC_READ 0x100
@@ -22,6 +27,7 @@ typedef struct { ACCESS_MASK GenericRead, GenericWrite, GenericExecute, GenericA
 #define TRUE 1
 #define FALSE 0
 #define UserMode 1
+#define KernelMode 0
 int KeGetCurrentIrql(void);
 NTSTATUS RtlInitializeSid(PSID,SID_IDENTIFIER_AUTHORITY *,unsigned char);
 ULONG *RtlSubAuthoritySid(PSID,ULONG);
@@ -34,5 +40,9 @@ NTSTATUS RtlSetDaclSecurityDescriptor(SECURITY_DESCRIPTOR *,BOOLEAN,PACL,BOOLEAN
 BOOLEAN SeAccessCheck(SECURITY_DESCRIPTOR *,PSECURITY_SUBJECT_CONTEXT,BOOLEAN,ACCESS_MASK,ACCESS_MASK,void *,GENERIC_MAPPING *,int,ACCESS_MASK *,NTSTATUS *);
 void SeLockSubjectContext(PSECURITY_SUBJECT_CONTEXT);
 void SeUnlockSubjectContext(PSECURITY_SUBJECT_CONTEXT);
+void SeCaptureSubjectContext(PSECURITY_SUBJECT_CONTEXT);
+void SeReleaseSubjectContext(PSECURITY_SUBJECT_CONTEXT);
+PEPROCESS IoGetRequestorProcess(PIRP);
+PEPROCESS PsGetCurrentProcess(void);
 #endif
 

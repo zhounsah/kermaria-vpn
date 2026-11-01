@@ -38,3 +38,18 @@ BOOLEAN KvpServiceSubjectAllowedLab(PSECURITY_SUBJECT_CONTEXT subject)
     SeUnlockSubjectContext(subject);
     return (BOOLEAN)(allowed && NT_SUCCESS(access_status) && (granted & FILE_READ_DATA) != 0);
 }
+
+BOOLEAN KvpServiceIrpAllowedLab(PIRP irp)
+{
+    SECURITY_SUBJECT_CONTEXT subject;
+    PEPROCESS requestor;
+    BOOLEAN allowed;
+    if (irp == NULL || irp->RequestorMode != UserMode ||
+        KeGetCurrentIrql() != PASSIVE_LEVEL) return FALSE;
+    requestor = IoGetRequestorProcess(irp);
+    if (requestor == NULL || requestor != PsGetCurrentProcess()) return FALSE;
+    SeCaptureSubjectContext(&subject);
+    allowed = KvpServiceSubjectAllowedLab(&subject);
+    SeReleaseSubjectContext(&subject);
+    return allowed;
+}
