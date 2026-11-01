@@ -5,6 +5,7 @@
 #include "kvp_file_binding_lab.h"
 #include "kvp_session_state_lab.h"
 #include "kvp_ipc_contract_lab.h"
+#include "kvp_data_bridge_contract_lab.h"
 #define KVP_CONTROL_FILE_TAG 'fPvK'
 typedef struct _KVP_CONTROL_FILE_LAB {
     EX_RUNDOWN_REF dispatches;
@@ -88,6 +89,14 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     NdisReleaseSpinLock(&g_control->file_lock);
     return STATUS_SUCCESS;
 }
+/* No adapter publishes a data gate. This is a fixed kernel resolver, not an
+ * IOCTL input. Do not change it before Pause/NDIS lifetime and data drainage
+ * are established and the session-to-gate binding is implemented. */
+static struct _KVP_DATA_GATE_LAB *KvpControlResolveClosedLab(PVOID adapter)
+{
+    UNREFERENCED_PARAMETER(adapter);
+    return NULL;
+}
 /* LAB_ONLY preflight, deliberately without side effects. A valid SID, binding
  * and lease still do NOT activate TX/RX: Pause/PENDING return, lifetime and
  * purge across sessions have not been established. Reservations must remain
@@ -102,6 +111,9 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     const UCHAR *buffer = (const UCHAR *)irp->AssociatedIrp.SystemBuffer;
     UCHAR expected;
     NTSTATUS status = STATUS_ACCESS_DENIED;
+    NDIS_STATUS bridge_status;
+    ULONG bridge_length = 0;
+    int pause_ready = 0;
     int has_session;
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
@@ -126,6 +138,16 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
             request.operation != expected ||
             (expected == KVP_IPC_RX_PUSH && output_length != 0))
             status = STATUS_INVALID_PARAMETER;
+        else {
+            /* The same reservation stays held until the bridge returns. Its
+             * resolver ALWAYS returns NULL, so the bridge cannot reach a gate,
+             * queue or NDIS lifecycle. The only expected result is refusal. */
+            bridge_status = KvpDataBridgeRequestLab(&file->binding, KvpControlResolveClosedLab,
+                expected, buffer, input_length, (UCHAR *)irp->AssociatedIrp.SystemBuffer,
+                output_length, &bridge_length, &pause_ready);
+            if (bridge_status != NDIS_STATUS_NOT_ACCEPTED || bridge_length != 0 || pause_ready != 0)
+                status = STATUS_INTERNAL_ERROR;
+        }
     }
     KvpSessionStateRelease(&reservation);
     return status;
