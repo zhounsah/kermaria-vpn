@@ -2,6 +2,7 @@
 """LAB_ONLY: one native Windows policy server, two loopback listeners."""
 import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -48,6 +49,11 @@ def main():
         env = {k: v for k, v in os.environ.items() if not k.startswith("KVPN_LAB_")}
         env.update(KVPN_LAB_POLICY_ORGANIZATION="lab-org", KVPN_LAB_POLICY_STATE=str(base / "journal"),
                    KVPN_LAB_POLICY_JOURNAL_KEY=str(base / "journal-key"))
+        if os.environ.get("KVPN_LAB_TEST_ENABLE_CONTROL") == "1":
+            (base / "control-journal").write_bytes(b"")
+            env.update(KVPN_LAB_CONTROL_ORGANIZATION="lab-org",
+                       KVPN_LAB_CONTROL_JOURNAL=str(base / "control-journal"),
+                       KVPN_LAB_CONTROL_TOKEN=secrets.token_hex(32))
         blocker = None
         first_address = "127.0.0.1:0"
         second_address = "127.0.0.2:0"
