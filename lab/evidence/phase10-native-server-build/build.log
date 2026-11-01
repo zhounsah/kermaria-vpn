@@ -1,0 +1,184 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling pin-project-lite v0.2.17
+   Compiling bytes v1.12.1
+   Compiling windows-link v0.2.1
+   Compiling itoa v1.0.18
+   Compiling find-msvc-tools v0.1.15
+   Compiling cfg-if v1.0.5
+   Compiling shlex v2.0.1
+   Compiling serde_core v1.0.229
+   Compiling cfg_aliases v0.2.2
+   Compiling untrusted v0.9.0
+   Compiling rand_core v0.10.1
+   Compiling futures-core v0.3.34
+   Compiling once_cell v1.21.4
+   Compiling thiserror v2.0.21
+   Compiling libc v0.2.191
+   Compiling getrandom v0.4.3
+   Compiling slab v0.4.12
+   Compiling zeroize v1.9.1
+   Compiling httparse v1.10.1
+   Compiling serde v1.0.229
+   Compiling cpufeatures v0.3.1
+   Compiling windows-sys v0.61.2
+   Compiling getrandom v0.2.17
+   Compiling zmij v1.0.23
+   Compiling rustls-pki-types v1.15.1
+   Compiling tracing-core v0.1.36
+   Compiling rustls v0.23.46
+   Compiling chacha20 v0.10.2
+   Compiling quinn-udp v0.5.16
+   Compiling subtle v2.6.1
+   Compiling serde_json v1.0.154
+   Compiling tower-service v0.3.3
+   Compiling rand_pcg v0.10.2
+   Compiling quinn v0.11.12
+   Compiling atomic-waker v1.1.2
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcKsZr0p\\symbols.o" "<2 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\getrandom-56de415f2d41e5da\\build_script_build-56de415f2d41e5da.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcNqdNX2\\symbols.o" "<2 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\quote-df7723fb0eb02811\\build_script_build-df7723fb0eb02811.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcmG4XcW\\symbols.o" "<3 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\serde_core-ff005f4f016c6a93\\build_script_build-ff005f4f016c6a93.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcv5V7u1\\symbols.o" "<3 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\proc-macro2-cca05ebaa44db0f1\\build_script_build-cca05ebaa44db0f1.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+   Compiling tower-layer v0.3.3
+   Compiling futures-task v0.3.34
+error: could not compile `quote` (build script) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `serde_core` (build script) due to 1 previous error
+error: could not compile `getrandom` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcoZKpa0\\symbols.o" "<3 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\serde-6f75268017200bfd\\build_script_build-6f75268017200bfd.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `proc-macro2` (build script) due to 1 previous error
+error: could not compile `serde` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcYix29Z\\symbols.o" "<3 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\thiserror-6f362c85d2cc0d86\\build_script_build-6f362c85d2cc0d86.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcBVpjqe\\symbols.o" "<3 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\httparse-68b759bea097c742\\build_script_build-68b759bea097c742.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `httparse` (build script) due to 1 previous error
+error: could not compile `thiserror` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcZHQRk7\\symbols.o" "<2 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\rustls-a3d572ad88d48a07\\build_script_build-a3d572ad88d48a07.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `rustls` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcezDeqj\\symbols.o" "<2 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\zmij-d53e2d33add9f695\\build_script_build-d53e2d33add9f695.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `zmij` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcCqSQLP\\symbols.o" "<2 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\serde_json-688e885471cbbc24\\build_script_build-688e885471cbbc24.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `serde_json` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcqawF73\\symbols.o" "<6 object files omitted>" "-Wl,-Bstatic" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\libc-aed9993a5fa17888\\build_script_build-aed9993a5fa17888.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `libc` (build script) due to 1 previous error
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustc7gAD7y\\symbols.o" "<2 object files omitted>" "-Wl,-Bstatic" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\deps/{libcfg_aliases-ee38f851208db674.rlib}.rlib" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\quinn-1bd680078c01aae0\\build_script_build-1bd680078c01aae0.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: linking with `clang` failed: exit code: 1
+  |
+  = note: "clang" "-fno-use-linker-plugin" "-Wl,--dynamicbase" "-Wl,--disable-auto-image-base" "-m64" "-Wl,--high-entropy-va" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsbegin.o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\rustcYNmKsQ\\symbols.o" "<4 object files omitted>" "-Wl,-Bstatic" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\deps/{libcfg_aliases-ee38f851208db674.rlib}.rlib" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib/{libstd-*,libpanic_unwind-*,libobject-*,libmemchr-*,libaddr2line-*,libgimli-*,libwindows_targets-*,librustc_demangle-*,libstd_detect-*,libhashbrown-*,librustc_std_workspace_alloc-*,libminiz_oxide-*,libadler2-*,libunwind-*,libcfg_if-*,liblibc-*,liballoc-*,librustc_std_workspace_core-*,libcore-*,libcompiler_builtins-*}.rlib" "-Wl,-Bdynamic" "-lkernel32" "-lkernel32" "-lntdll" "-luserenv" "-lws2_32" "-ldbghelp" "-lgcc_eh" "-l:libpthread.a" "-lmsvcrt" "-lmingwex" "-lmingw32" "-lgcc" "-lmsvcrt" "-lmingwex" "-luser32" "-lkernel32" "-Wl,--nxcompat" "-o" "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-server-b7714e5\\target\\release\\build\\quinn-udp-74fcf1d983cd0ed0\\build_script_build-74fcf1d983cd0ed0.exe" "-Wl,--gc-sections" "-no-pie" "-Wl,--strip-debug" "-nodefaultlibs" "<sysroot>\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\rsend.o"
+  = note: some arguments are omitted. use `--verbose` to show all linker arguments
+  = note: clang-23: warning: argument unused during compilation: '-no-pie' [-Wunused-command-line-argument]␍
+          lld: error: unable to find library -lgcc_eh␍
+          lld: error: unable to find library -lgcc␍
+          clang-23: error: linker command failed with exit code 1 (use -v to see invocation)␍
+          
+
+error: could not compile `quinn` (build script) due to 1 previous error
+error: could not compile `quinn-udp` (build script) due to 1 previous error

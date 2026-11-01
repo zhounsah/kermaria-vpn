@@ -1,0 +1,15 @@
+# Compilation native Windows du serveur — LAB_ONLY
+
+Le 1er novembre 2026, le binaire `kvp-server-lab.exe` a été compilé sur le poste Windows, sans déploiement ni exécution, depuis une archive Git figée `b7714e5f4ce61e26a438507daeb8cc1c34001286` contenant le workspace et ses crates. SHA-256 de l'archive : `1BB7CCF4A7F46BB4D72AE65E54DB3DAB0CC35B9FB7E7635C5C1A149E60870788`. L'extraction et les répertoires Cargo sont isolés sous `%TEMP%\kvp-native-server-b7714e5`.
+
+Chaîne : Rust/Cargo `1.88.0`, hôte `x86_64-pc-windows-gnu`, clang llvm-mingw `23.1.4`, dépendances Cargo déjà en cache, `--offline --locked`. La commande réussie, depuis l'extraction, définit `CC=clang`, `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=clang`, `RUSTFLAGS=-C link-self-contained=yes` et un `CARGO_TARGET_DIR` distinct, puis exécute :
+
+```text
+cargo +1.88.0 build -p kvp-server --bin kvp-server-lab --release --offline --locked
+```
+
+Code **0**, binaire local `C:\Users\zhounsah\AppData\Local\Temp\kvp-native-server-b7714e5\target-native\release\kvp-server-lab.exe`, 8 390 656 octets, SHA-256 `F1D1D02E3DD518CCEEA7F009726A0AAD01C1680BD344725E4F497F0941D8B634`. Le [journal complet](build-native.log) comporte deux avertissements d'imports inutilisés dans `control.rs` sur Windows. Le binaire reste dans le dossier temporaire, hors Git.
+
+Une première [tentative](build.log), avec `--target x86_64-pc-windows-gnu`, a échoué code **101** lors de l'édition de liens des scripts de build hôtes (`-lgcc_eh` et `-lgcc` introuvables) ; la commande réussie utilise la cible hôte Windows native sans cet argument explicite. Les deux résumés conservent séparément les résultats.
+
+Cette preuve établit uniquement la compilation. `PersistentPolicyStore::open` sous `cfg(not(unix))` retourne `Error::Store`, ce qui ferme l'ouverture du journal de politique Windows ; le démarrage du serveur complet et ses sessions ne sont pas démontrés. Le journal administratif Windows est également non disponible dans cette source. Aucun réseau de recette, serveur déployé ou pilote n'a été modifié.
