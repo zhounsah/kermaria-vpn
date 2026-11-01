@@ -60,6 +60,10 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 #endif
     KVP_INSTANCE_ENTRY_LAB instance_entry;
 } KVP_ADAPTER_CONTEXT;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_adapter_trial_lab.inc"
+#endif
+
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,

@@ -21,6 +21,7 @@
     <TargetVersion>Windows10</TargetVersion>
     <TargetName>KermariaVpnLabScaffold</TargetName>
     <TargetName Condition="'$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataCandidate</TargetName>
+    <TargetName Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataTrial</TargetName>
     <SignMode>Off</SignMode>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -29,12 +30,17 @@
     <IntDir>$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\</IntDir>
     <OutDir>$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\</OutDir>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabDataCandidate)' == 'true'">
+    <IntDir>$(ProjectDir)LAB_ONLY_DATA_TRIAL\obj\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)LAB_ONLY_DATA_TRIAL\bin\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
       <PreprocessorDefinitions>NDIS_SUPPORT_NDIS6=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;KVP_LAB_REALDATA_TRIAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link><AdditionalDependencies>ndis.lib;Cng.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
@@ -92,14 +98,21 @@
     <ClInclude Include="kvp_session_state_lab.h" />
     <ClInclude Include="ndis_link_lab.h" />
     <ClInclude Include="ndis_data_candidate_lab.h" />
+    <ClInclude Include="ndis_adapter_trial_lab.inc" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
     <ClInclude Include="ndis_rx_detached_lab.h" />
     <ClInclude Include="kvp_rx_retirement_lab.h" />
     <ClInclude Include="ndis_rx_worker_lab.h" />
   </ItemGroup>
-  <Target Name="KvpVerifyCandidateIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabDataCandidate)' == 'true'">
+  <Target Name="KvpVerifyCandidateIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' != 'true'">
     <Error Condition="'$(TargetName)' != 'KermariaVpnLabDataCandidate'" Text="LAB_ONLY : nom du candidat inattendu ; build refuse." />
     <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : sortie candidate non isolee ; build refuse." />
     <Error Condition="'$(IntDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : intermediaires candidats non isoles ; build refuse." />
+  </Target>
+  <Target Name="KvpVerifyTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabRealDataTrial)' == 'true'">
+    <Error Condition="'$(KvpLabDataCandidate)' != 'true'" Text="LAB_ONLY : trial without candidate refused." />
+    <Error Condition="'$(TargetName)' != 'KermariaVpnLabDataTrial'" Text="LAB_ONLY : unexpected trial target." />
+    <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_DATA_TRIAL\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : trial output not isolated." />
+    <Error Condition="'$(IntDir)' != '$(ProjectDir)LAB_ONLY_DATA_TRIAL\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : trial obj not isolated." />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

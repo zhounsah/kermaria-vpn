@@ -18,6 +18,11 @@ typedef struct _KVP_ADAPTER_DATA_VIEW_LAB {
     ULONG64 luid, generation;
 } KVP_ADAPTER_DATA_VIEW_LAB;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Requires a caller-held live PnP reference; kernel-only snapshot. */
+BOOLEAN KvpDriverResolvePinnedAdapterTrialLab(KVP_INSTANCE_ENTRY_LAB *instance,
+    KVP_ADAPTER_DATA_VIEW_LAB *view);
+#endif
 BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *instance,
     KVP_ADAPTER_DATA_VIEW_LAB *view);
 /* Control-only cleanup; caller owns a PnP reference for the entire call,
