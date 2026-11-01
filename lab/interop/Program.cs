@@ -8,13 +8,28 @@ using System.Text;
 using Kermaria.Agent;
 
 // LAB_ONLY: ephemeral keys and CA, loopback QUIC and HTTP CRL only.
-if (args.Length != 1 || !Path.IsPathFullyQualified(args[0]) || !File.Exists(args[0]))
-    throw new ArgumentException("Usage : Interop.exe <chemin absolu interop_server.exe>");
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-await RunScenario(args[0], revoked: false, deadline.Token);
-await RunScenario(args[0], revoked: true, deadline.Token);
+if (args.Length == 1 && Path.IsPathFullyQualified(args[0]) && File.Exists(args[0]))
+{
+    await RunScenario(args[0], revoked: false, deadline.Token);
+    await RunScenario(args[0], revoked: true, deadline.Token);
+}
+else if (args.Length == 3 && args[0] == "--full-wsl")
+    await RunScenario(args[1], revoked: false, deadline.Token, args[2]);
+else throw new ArgumentException("Usage : Interop.exe <interop_server.exe> | --full-wsl <script WSL> <serveur WSL>");
 
-static async Task RunScenario(string executable, bool revoked, CancellationToken token)
+static async Task<string> WslPath(string path, CancellationToken token)
+{
+    var start = new ProcessStartInfo("wsl.exe") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+    foreach (var arg in new[] { "--exec", "wslpath", "-a", path }) start.ArgumentList.Add(arg);
+    using var process = Process.Start(start) ?? throw new InvalidOperationException("wslpath indisponible");
+    var result = (await process.StandardOutput.ReadToEndAsync(token)).Trim();
+    await process.WaitForExitAsync(token);
+    if (process.ExitCode != 0 || !result.StartsWith('/')) throw new InvalidOperationException("Conversion WSL impossible");
+    return result;
+}
+
+static async Task RunScenario(string executable, bool revoked, CancellationToken token, string? fullServer = null)
 {
     var temp = Directory.CreateTempSubdirectory("kvp-interop-lab-");
     using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -98,15 +113,57 @@ static async Task RunScenario(string executable, bool revoked, CancellationToken
         await File.WriteAllBytesAsync(serverPath, server.RawData, token);
         await File.WriteAllBytesAsync(keyPath, serverKey.ExportPkcs8PrivateKey(), token);
         await File.WriteAllBytesAsync(clientPath, client.RawData, token);
-        var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        foreach (var path in new[] { caPath, serverPath, keyPath, clientPath }) start.ArgumentList.Add(path);
+        var start = new ProcessStartInfo(fullServer is null ? executable : "wsl.exe") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        if (fullServer is not null)
+            foreach (var arg in new[] { "--exec", "python3", executable, fullServer }) start.ArgumentList.Add(arg);
+        foreach (var path in new[] { caPath, serverPath, keyPath, clientPath })
+            start.ArgumentList.Add(fullServer is null ? path : await WslPath(path, token));
         process = Process.Start(start) ?? throw new InvalidOperationException("Démarrage serveur impossible");
+        var stderr = process.StandardError.ReadToEndAsync(token);
         var line = await process.StandardOutput.ReadLineAsync(token);
         if (line is null || !line.StartsWith("READY ", StringComparison.Ordinal) || !int.TryParse(line.AsSpan(6), out var port))
             throw new InvalidOperationException("Serveur non prêt : " + line);
         var options = new QuicTransportOptionsLab(new(IPAddress.Loopback, 0), new(IPAddress.Loopback, port), "localhost", ca, client,
             new FrameBridgeBinding("interop-instance", "lab-org", "lab", "interop-session", 1));
-        if (revoked)
+        if (fullServer is not null)
+        {
+            await using (var relay = new FullServerRelay())
+            {
+                await relay.StartAsync(port, token);
+                options = options with { RemoteEndPoint = new(IPAddress.Loopback, relay.Port) };
+                await using (var accepted = await QuicTransportLab.ConnectAsync(options, token))
+                {
+                    var frame = new byte[60];
+                    Array.Fill(frame, (byte)0xff, 0, 6);
+                    frame[6] = 2; frame[11] = 1; frame[12] = 8; frame[13] = 6;
+                    await accepted.WriteAsync(frame, token);
+                    frame[11] = 2; // another MAC must be refused by port 1
+                    await accepted.WriteAsync(frame, token);
+                    await Task.Delay(300, token); // let the server process the queued frames
+                }
+                var rejectedOptions = options with { Binding = options.Binding with { Organization = "org-other" } };
+                bool denied = false;
+                try { await using var bad = await QuicTransportLab.ConnectAsync(rejectedOptions, token); }
+                catch (AuthenticationException) { denied = true; }
+                catch (System.Net.Quic.QuicException) { denied = true; }
+                catch (EndOfStreamException) { denied = true; }
+                if (!denied) throw new InvalidOperationException("Organisation étrangère admise");
+                await Task.Delay(200, token);
+            }
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(token);
+            var logs = await stderr;
+            if (process.ExitCode != 0 || !logs.Contains("\"event\":\"session_open\"") ||
+                !logs.Contains("\"organization_id\":\"lab-org\"") || !logs.Contains("\"port_id\":1") ||
+                !logs.Contains("\"event\":\"session_refused\"") ||
+                !logs.Contains("\"event\":\"frame_refused\""))
+                throw new InvalidOperationException("Preuve serveur incomplet : " + logs);
+            foreach (var entry in logs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                if (entry.Contains("\"event\":\"session_open\"") || entry.Contains("\"event\":\"session_refused\"") ||
+                    entry.Contains("\"event\":\"frame_refused\"")) Console.WriteLine(entry.Trim());
+            Console.WriteLine("OK LAB_ONLY : kvp-server-lab réel WSL, politique Ed25519 v2, admission port 1, refus MAC source et org-other ; relais localhost Windows ↔ WSL");
+        }
+        else if (revoked)
         {
             try { await using var bad = await QuicTransportLab.ConnectAsync(options, token); throw new InvalidOperationException("Certificat révoqué accepté"); }
             catch (AuthenticationException) { }
@@ -125,7 +182,7 @@ static async Task RunScenario(string executable, bool revoked, CancellationToken
             var result = await process.StandardOutput.ReadLineAsync(token);
             if (result is null || !result.StartsWith("OK KVP2", StringComparison.Ordinal)) throw new InvalidDataException("Preuve serveur absente : " + result);
             await process.WaitForExitAsync(token);
-            if (process.ExitCode != 0) throw new InvalidOperationException("Échec serveur : " + await process.StandardError.ReadToEndAsync(token));
+            if (process.ExitCode != 0) throw new InvalidOperationException("Échec serveur : " + await stderr);
             Console.WriteLine("OK LAB_ONLY : .NET Windows ↔ Rust, TLS 1.3/mTLS, ALPN, CRL, deux admissions et trames bidirectionnelles");
         }
     }

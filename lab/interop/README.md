@@ -14,7 +14,7 @@ Le script attend Rust 1.88.0, les dépendances Cargo déjà en cache, .NET 10 et
 
 Sur Windows 10.0.26300, .NET 10.0.14, MsQuic 2.5.11.159415436 et Rust 1.88.0, `run.ps1` a réussi : handshake TLS 1.3/mTLS, ALPN `kermaria-lab/2`, validation CRL, deux admissions et échange bidirectionnel de trames ; le certificat serveur révoqué a été refusé. Contrôle final : aucun dossier `kvp-interop-lab-*` ni clé CNG utilisateur `KVP-Interop-LAB-*` observé. Le premier essai avec une clé client purement éphémère avait échoué avant le handshake, puis un essai utilisant une clé CNG RSA trop courte a échoué avec `DecryptError` ; le banc final crée une clé RSA 2048 bits.
 
-Empreintes SHA-256 des sources et binaires exécutés :
+Empreintes SHA-256 des sources et binaires exécutés à la révision `d1993d0` :
 
 | Élément | SHA-256 |
 |---|---|
@@ -25,3 +25,13 @@ Empreintes SHA-256 des sources et binaires exécutés :
 | `Interop.dll` | `80f2aad58d118ad8d02c2ec152aa8d2afabedf368232c719716f15b6fb56cd9e` |
 
 Cette preuve concerne le transport sur un seul Windows, avec un serveur Rust de test utilisant les fonctions de transport du produit. Elle ne valide ni le serveur de politique complet, ni le service SCM, ni le pilote NDIS, ni un adaptateur, ni ARP ou ping entre deux VM. La fermeture et la révocation en cours de session ne sont pas qualifiées. Les URL CRL sont contrôlées par la PKI du banc et limitées à loopback ; le client générique ne contrôle pas la destination des URL présentes dans un certificat.
+
+## Serveur de politique réel sous WSL
+
+`./lab/interop/run-full-wsl.ps1` construit et lance le vrai binaire `kvp-server-lab` dans WSL. Une politique LAB_ONLY Ed25519 v2 fraîche lie le certificat client à `lab-org`, au hub `lab`, au port 1, au VLAN virtuel 10 et à la MAC source `02:00:00:00:00:01`. Le serveur ouvre son véritable journal anti-rejeu HMAC sous Unix. Le client .NET Windows établit la session avec la même PKI et la CRL HTTP locale que ci-dessus. Il envoie une trame avec la MAC attendue, puis une trame avec une autre MAC ; une seconde tentative demande `org-other`.
+
+La preuve du 1er novembre 2026 figure dans [evidence-full-wsl.txt](evidence-full-wsl.txt) : `session_open` sur le port 1, `frame_refused` pour la trame rejetée et `session_refused` pour la demande étrangère. Le client ne retourne un endpoint qu'après les deux admissions. La preuve de port et de refus de MAC est celle du moteur Linux ; elle ne démontre pas que la première trame a été livrée à un autre client. Le contrôle final n'a observé ni serveur/relais actif, ni dossier temporaire du banc, ni clé CNG du banc.
+
+Le journal Windows de `kvp-server-lab` n'étant pas développé, le serveur tourne sous WSL. Le relais utilise UDP loopback côté Windows et côté WSL, avec un transport TCP encadré sur le transfert localhost WSL ; l'infrastructure virtuelle interne de WSL peut intervenir. Ce test établit l'interopérabilité des protocoles et de la politique, pas un chemin UDP QUIC natif de bout en bout, une capacité serveur Windows, ni un échange entre deux VM. L'essai [précédent](evidence-full-wsl-forwarding-failure.txt) a rencontré un refus de connexion pendant la mise en place du transfert localhost WSL ; le relais effectue désormais des tentatives bornées à huit secondes. Aucune modification du réseau HOME.BZH, du magasin de confiance, ni installation ou chargement de pilote n'a été effectué.
+
+Le serveur exécuté, construit avec cargo 1.93.1 et Python 3.14.4 à partir de l'arbre moteur `293f527`, avait l'empreinte SHA-256 `c308e5809f9bfd8ce4e1d36346fe8a1c2977ec834796cc4357dcc57d257d16f7`. Les empreintes des sources de l'essai étaient `411e080e8975dece6e0feb46f71f6c756ca26e97428e317727788a2cd4960bf0` pour `Program.cs`, `d2fd1af422f14d5c1ef4ec93f13014bfc952abc91c66dad3e2f46e3d0bea5c71` pour `FullServerRelay.cs` et `2f2ca23beb3df90277b1d532fe6b7b9411abdb1992af03ca2c0c3170402afd5b` pour `full_server_wsl.py`.
