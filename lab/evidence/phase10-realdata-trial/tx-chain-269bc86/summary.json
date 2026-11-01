@@ -1,0 +1,41 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "269bc8636dedca8fcfe528ecfa489bcf1a1140f5",
+    "DriverComponent":  "windows/driver/ndis_queue_lab.c",
+    "RedTestExitCode":  134,
+    "MutationTestExitCode":  0,
+    "CombinedModelsExitCode":  0,
+    "CombinedModelsCount":  13,
+    "PauseStagingExitCode":  0,
+    "OwnershipPurgeExitCode":  0,
+    "Sanitizers":  [
+                       "AddressSanitizer",
+                       "UndefinedBehaviorSanitizer"
+                   ],
+    "WdkBuildExactSourceAttempted":  false,
+    "DataTrialDriverInstalled":  false,
+    "RealNdisVmTxRxTested":  false,
+    "RecordedUtc":  "2026-11-01T22:35:47.5718154Z",
+    "Logs":  [
+                 {
+                     "Name":  "all-models-asan-ubsan.log",
+                     "Bytes":  713,
+                     "SHA256":  "C363B7C55A5EAB8D1E28443EC3F6EA396E71E35D8D80A4CF3315A0254FD9D36B"
+                 },
+                 {
+                     "Name":  "mutation-asan-ubsan.log",
+                     "Bytes":  62,
+                     "SHA256":  "D70445905D4D9B33E8DBD6F24CCA6FBB0CA5AFEE6B17F1EA27F04E94218C38FA"
+                 },
+                 {
+                     "Name":  "owner-purge.log",
+                     "Bytes":  182,
+                     "SHA256":  "184EB2E107601C08249FB34787E660788ABB7F900AE0D95A48FD2445DB2BE4B4"
+                 },
+                 {
+                     "Name":  "pause-staging.log",
+                     "Bytes":  174,
+                     "SHA256":  "BE098739A7F9803F514D0D285E2B800BAA9F074A6E8B51D83AAB046532CEDA40"
+                 }
+             ]
+}

@@ -38,6 +38,8 @@ VOID KvpNdisQueueDestroy(KVP_NDIS_QUEUE *queue);
 NDIS_STATUS KvpNdisQueuePushNetBuffer(KVP_NDIS_QUEUE *queue, PNET_BUFFER buffer);
 /* Atomically copy all NET_BUFFERs from one NBL (at most queue capacity).
  * Frames of 14..59 bytes are padded with zeros to 60; <14 and >1514 fail.
+ * The second traversal verifies length and reserved count again; a changed
+ * NB chain fails closed and cannot publish a partial batch.
  * Access-mode TX rejects 802.1Q/802.1ad tags in bytes and nonzero 802.1Q OOB,
  * and unsupported checksum, LSO and applicable IPsec/USO offload requests.
  * NEXT_NBL is not traversed. No NBL or NET_BUFFER survives the call.

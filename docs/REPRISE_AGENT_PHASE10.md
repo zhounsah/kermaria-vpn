@@ -223,3 +223,12 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Les 13 secrets/certificats ephemeres restent sur RDC-07 avec controle ACL et preuves cryptographiques precedentes. Transfert de certificat en VM refuse par controle de securite : ne pas modifier la voie pour contourner ce blocage.
 - Le pilote Windows NDIS `DATA_TRIAL` ne dispose toujours pas de build WDK exact ni de tests runtime Pause/Halt ou ARP/ICMP A/B ; ne pas le charger avant validation et rollback.
 - WORKTREE main et services production HOME.BZH inchanges.
+
+## Fin de soiree 1er novembre - correctif TX chaine NBL double parcours
+- Nouveau code pilote exact `269bc8636dedca8fcfe528ecfa489bcf1a1140f5` : `KvpNdisQueuePushNbl` refuse les inconsistances entre le nombre de NB prevalides et ceux du staging, et recontrole la longueur 14..1514. Aucun slot incomplet ne doit etre publie et le staging est libere en cas de rejet.
+- Un nouveau banc `windows/driver/tests/adversarial_tx_chain_mutation_test.sh` simule une chaine reduite, agrandie, longueur MTU modifiee et cas nominal via le hook NDIS de test. Avant correctif, assertion sur publication de lot incomplet, code 134 (RED) ; apres correctif code 0 (GREEN).
+- Le banc est integre dans `windows/driver/tests/test_models.sh` qui couvre maintenant 13 tests C, tous codes 0 avec ASan/UBSan. `adversarial_pause_staging_test.py` et `ownership_candidate_purge_test.py` code 0.
+- Documentation et sorties de tests `lab/evidence/phase10-realdata-trial/tx-chain-269bc86/README.md` ; summary.json et logs. Ce sont des modeles C/Linux, NON une execution WDK/kernel.
+- Les builds EWDK anciens standard/candidat de 84a45f4 sont obsoletes pour cette revision pilote. Le compile exact `KvpLabDataCandidate=true` + `KvpLabRealDataTrial=true` n a pas ete autorise/valide. Ne pas contourner les blocages execution et ne pas installer pilote non qualifie.
+- Cote serveur, binaire Rust 91b9dbb a ete compile et teste sous Windows sur RDC-07. Il n a PAS ete stage ni deploye dans la VM (nouveau fichier absent sur l hote au controle). L invite KVP-P10-SERVER conserve le binaire anterieur 1ef6260. Config mTLS/policy non transferee en raison des controles execution ; aucun vrai QUIC A/B.
+- Les VM LAB_ONLY, les switches Private, les services de production, le worktree main et les fichiers non suivis RX sur main sont intacts.
