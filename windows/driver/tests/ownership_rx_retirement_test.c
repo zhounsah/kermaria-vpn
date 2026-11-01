@@ -6,7 +6,11 @@
 #include <sched.h>
 #include <stdatomic.h>
 #include "kvp_rx_retirement_lab.h"
+#include "kvp_session_lease_lab.h"
 int KeGetCurrentIrql(void) { return 0; }
+/* No live data admission in this ownership-only test fixture. */
+BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease, const KVP_INSTANCE_ENTRY_LAB *entry)
+{ (void)lease; (void)entry; return 0; }
 static KVP_RX_RETIREMENT_LAB owner;
 static pthread_barrier_t gate;
 static KVP_RX_RETIREMENT_TICKET active;

@@ -2,6 +2,14 @@
 
 > **├Ç lire avant toute commande.** Ce fichier distingue les preuves r├®ellement obtenues, les sources compil├®es et les essais non effectu├®s. Mise ├á jour initiale : 1er novembre 2026.
 
+## 0. Reprise du 1er novembre : durcissement RX access (code LAB_ONLY)
+
+- Sur la branche lab/p10-realdata-trial-01, correction RX Ethernet access : 60..1514 octets, refus 802.1Q/802.1ad et indicateur IRQL NDIS ajuste.
+- Le controle RX_PUSH candidat rejette ces trames avant staging ; standard/candidat normal restent sans permission de donnees.
+- Tests WSL/GCC avec ASan/UBSan : RX unitaire, 12 modeles NDIS, controle candidat, resolver trial, RX worker, Pause et retrait PnP : code 0. Preuve : lab/evidence/phase10-realdata-trial/rx-access-2026-11-01.md.
+- Le banc de retraite RX avait un stub de bail manquant ; ce stub de test refuse les admissions et le banc a ensuite passe.
+- IMPORTANT : aucun build WDK DATA_TRIAL de ces nouvelles sources, aucune installation, aucun trafic Ethernet Windows. Reprendre la compilation exacte autorisee puis qualifier Pause/Halt/reentrance, pas les anciens tests PnP.
+
 ## 1. Objectif et p├®rim├¿tre
 
 Objectif de la phase 10 : deux VM Windows 11 isol├®es qui ├®changent r├®ellement des trames Ethernet (ARP, puis ICMP 3/3 dans les deux sens) ├á travers le miniport NDIS Kermaria, le service Windows et le serveur Rust QUIC/TLS 1.3, **sans chemin r├®seau direct**. Aucun tunnel Windows A/B nÔÇÖa encore ├®t├® test├®.

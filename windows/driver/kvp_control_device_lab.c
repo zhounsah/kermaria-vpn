@@ -169,7 +169,12 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         expected = code == KVP_IOCTL_TX_PULL_LAB ? KVP_IPC_TX_PULL : KVP_IPC_RX_PUSH;
         if (!KvpIpcParseLab(buffer, input_length, &binding, &request) ||
             request.operation != expected ||
-            (expected == KVP_IPC_RX_PUSH && output_length != 0))
+            (expected == KVP_IPC_RX_PUSH && output_length != 0)
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+            || (expected == KVP_IPC_RX_PUSH &&
+                KvpRxValidateAccessFrameLab(request.frame, (ULONG)request.frame_length) != NDIS_STATUS_SUCCESS)
+#endif
+            )
             status = STATUS_INVALID_PARAMETER;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
         else {

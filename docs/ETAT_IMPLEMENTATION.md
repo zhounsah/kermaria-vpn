@@ -1,5 +1,11 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Phase 10 : durcissement du chemin RX LAB_ONLY (1er novembre 2026)
+
+La branche experimentale lab/p10-realdata-trial-01 refuse maintenant les trames RX marquees 802.1Q/802.1ad ou de plus de 1514 octets hors FCS, des le preflight RX_PUSH du candidat ; la couche d indication NDIS applique la meme regle et signale correctement DISPATCH_LEVEL.
+Les 12 tests C NDIS de modele, le controle candidat, les tests de resolver, worker, retraite et Pause ont reussi sous WSL avec doublures et ASan/UBSan. Le banc ownership_rx_retirement a necessite un stub de bail manquant, sans toucher au comportement du pilote. Preuve : lab/evidence/phase10-realdata-trial/rx-access-2026-11-01.md.
+Aucune compilation WDK de ces changements, aucun pilote trial charge et aucune trame issue de Windows : G1/G2 et le tunnel Windows A/B restent non valides. Les builds et validations PnP precedentes gardent leur portee originale.
+
 ## Premier candidat NDIS charge dans Windows et sous Driver Verifier - 1er novembre 2026
 
 Sur la source figee `801dc78`, la compilation Microsoft EWDK **standard et candidate** a reussi en Debug/Release x64 avec zero avertissement et zero erreur ; InfVerif est valide. Le SYS candidat Release a ete emballe dans un paquet distinct `0.0.1.3`, avec signature de test, INF et CAT coherents et verifier dans la VM de construction.

@@ -161,6 +161,15 @@ int main(void)
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED &&
         effects==0 && submits==0 && ((KVP_RX_RETIREMENT_LAB *)instance.claimant)->pending_stages==0);
     resolver_allowed=1;
+    frame(b,1); b[68]=0x81; b[69]=0x00;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_INVALID_PARAMETER && effects==0 && submits==0);
+    frame(b,1); b[68]=0x88; b[69]=0xa8;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_INVALID_PARAMETER && effects==0 && submits==0);
+    {
+        UCHAR oversized[56+1515]={0};
+        frame(b,1); memcpy(oversized,b,56); oversized[48]=0xeb; oversized[49]=0x05;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,oversized,sizeof(oversized),0,&info)==STATUS_INVALID_PARAMETER && effects==0 && submits==0);
+    }
     mode=1; frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==3);
     close_file(); start(); mode=3; frame(b,1);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==3);

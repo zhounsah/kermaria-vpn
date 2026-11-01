@@ -30,7 +30,7 @@ void NdisMIndicateReceiveNetBufferLists(NDIS_HANDLE adapter, PNET_BUFFER_LIST li
     assert(adapter != NULL && list != NULL && port == NDIS_DEFAULT_PORT_NUMBER && count == 1);
     assert(list->SourceHandle == adapter);
     assert((flags & NDIS_RECEIVE_FLAGS_RESOURCES) != 0);
-    assert((flags & NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL) == 0);
+    assert(((flags & NDIS_RECEIVE_FLAGS_DISPATCH_LEVEL) != 0) == (current_irql == DISPATCH_LEVEL));
     ++indicated; indication_active = 1;
     if (close_during_indication) assert(KvpRxGateClose(close_during_indication) == 1);
     pthread_mutex_lock(&block_lock);
@@ -49,13 +49,22 @@ static void *receive_thread(void *unused) {
     return NULL;
 }
 int main(void) {
-    UCHAR frame[60] = {42}; int adapter, pool;
+    UCHAR frame[60] = {42}, oversized[1518] = {42}; int adapter, pool;
     KVP_RX_GATE gate;
     pthread_t worker;
     assert(KvpRxIndicateCopy(&adapter, &pool, frame, 59) == NDIS_STATUS_INVALID_LENGTH);
     current_irql = DISPATCH_LEVEL + 1;
     assert(KvpRxIndicateCopy(&adapter, &pool, frame, sizeof(frame)) == NDIS_STATUS_INVALID_DATA);
     current_irql = 0;
+    /* RX access policy must match TX: deny VLAN tags and >1514 bytes. */
+    frame[12] = 0x81; frame[13] = 0x00;
+    assert(KvpRxIndicateCopy(&adapter, &pool, frame, sizeof(frame)) == NDIS_STATUS_NOT_SUPPORTED);
+    frame[12] = 0x88; frame[13] = 0xa8;
+    assert(KvpRxIndicateCopy(&adapter, &pool, frame, sizeof(frame)) == NDIS_STATUS_NOT_SUPPORTED);
+    frame[12] = 0x08; frame[13] = 0x06;
+    assert(KvpRxIndicateCopy(&adapter, &pool, oversized, 1515) == NDIS_STATUS_INVALID_LENGTH);
+    assert(KvpRxIndicateCopy(&adapter, &pool, oversized, 1518) == NDIS_STATUS_INVALID_LENGTH);
+    assert(indicated == 0 && freed_mdl == 0 && freed_nbl == 0);
     fail_mdl = 1; assert(KvpRxIndicateCopy(&adapter, &pool, frame, sizeof(frame)) == NDIS_STATUS_RESOURCES);
     fail_mdl = 0; fail_nbl = 1; assert(KvpRxIndicateCopy(&adapter, &pool, frame, sizeof(frame)) == NDIS_STATUS_RESOURCES);
     assert(freed_mdl == 1 && freed_nbl == 0 && indicated == 0);
