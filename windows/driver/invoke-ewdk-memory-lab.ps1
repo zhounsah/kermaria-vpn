@@ -1,12 +1,74 @@
 # LAB_ONLY : build dans la VM de construction déjà démarrée. Le relais SRV-01
 # ne crée aucun fichier ; sources et preuves transitent en mémoire PowerShell.
 # Aucune signature, installation ou modification réseau n'est effectuée.
+# Les preuves transférées sont hachées ; un résumé incomplet ou un build en
+# échec provoque une erreur après conservation des fichiers disponibles.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][PSCredential]$GuestCredential,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]{1,30}$')][string]$RunId
 )
 $ErrorActionPreference = 'Stop'
+function Assert-EwdkSummary($Summary, [string]$ExpectedCommit, [string]$ExpectedArchiveHash) {
+    if ($null -eq $Summary -or $Summary.SourceCommit -ine $ExpectedCommit -or
+        $Summary.SourceArchiveSHA256 -ine $ExpectedArchiveHash -or $Summary.SignMode -cne 'Off' -or
+        $Summary.DriverInstallAttempted -ne $false) {
+        throw 'Résumé WDK absent ou incohérent avec les sources et le mode attendu.'
+    }
+    foreach ($field in @('BatchExitCode','SetupBuildEnvExitCode','SetupVsExitCode','DebugExitCode',
+                         'ReleaseExitCode','CandidateDebugExitCode','CandidateReleaseExitCode','InfVerifWExitCode')) {
+        $property = $Summary.PSObject.Properties[$field]
+        if ($null -eq $property -or $null -eq $property.Value -or [string]$property.Value -cne '0') {
+            throw "Étape WDK absente ou échouée : $field"
+        }
+    }
+    if ($Summary.InfUnchanged -ne $true -or $Summary.InfSHA256Before -notmatch '^[0-9A-Fa-f]{64}$' -or
+        $Summary.InfSHA256After -ine $Summary.InfSHA256Before) {
+        throw 'Stabilité de cet INF non démontrée.'
+    }
+    $patterns = @(
+        '\\x64\\Debug\\KermariaVpnLabScaffold\.sys$',
+        '\\x64\\Release\\KermariaVpnLabScaffold\.sys$',
+        '\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\KermariaVpnLabDataCandidate\.sys$',
+        '\\LAB_ONLY_CANDIDATE\\bin\\x64\\Release\\KermariaVpnLabDataCandidate\.sys$',
+        '\\x64\\Debug\\KermariaVpnLabScaffold\.pdb$',
+        '\\x64\\Release\\KermariaVpnLabScaffold\.pdb$',
+        '\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\KermariaVpnLabDataCandidate\.pdb$',
+        '\\LAB_ONLY_CANDIDATE\\bin\\x64\\Release\\KermariaVpnLabDataCandidate\.pdb$'
+    )
+    foreach ($pattern in $patterns) {
+        $matches = @($Summary.Artifacts | Where-Object { $_.Path -match $pattern })
+        if ($matches.Count -ne 1 -or $matches[0].SHA256 -notmatch '^[0-9A-Fa-f]{64}$' -or
+            [long]$matches[0].Length -le 0) {
+            throw 'SYS ou PDB WDK attendu absent, ambigu ou sans empreinte.'
+        }
+        if ($pattern -notmatch 'LAB_ONLY_CANDIDATE' -and $matches[0].Path -match '\\LAB_ONLY_CANDIDATE\\') {
+            throw 'SYS ou PDB standard présent dans les sorties candidates.'
+        }
+    }
+}
+function Assert-EwdkEvidenceManifest($Files) {
+    $required = @('summary.json','Debug.log','Release.log','candidate-Debug.log','candidate-Release.log',
+                  'Debug.binlog','Release.binlog','candidate-Debug.binlog','candidate-Release.binlog',
+                  'Debug.exitcode','Release.exitcode','candidate-Debug.exitcode','candidate-Release.exitcode',
+                  'InfVerif-w.log','InfVerif-w.exitcode','KermariaVpnLab-candidate.inf')
+    foreach ($name in $required) {
+        $matches = @($Files | Where-Object { $_.Name -ieq $name })
+        if ($matches.Count -ne 1 -or [long]$matches[0].Length -le 0) {
+            throw "Preuve WDK obligatoire absente, vide ou ambiguë : $name"
+        }
+    }
+    if (@($Files | Where-Object { [long]$_.Length -gt 20971520 }).Count -ne 0) {
+        throw 'Une preuve WDK dépasse 20 Mio ; transfert partiel conservé mais non validé.'
+    }
+}
+function Assert-CopiedEwdkEvidence([string]$Path, $File) {
+    $copied = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($copied.PSIsContainer -or $copied.Length -ne [long]$File.Length -or
+        (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ine $File.SHA256) {
+        throw "Preuve tronquée ou modifiée au transfert : $($File.Name) ; dossier conservé pour diagnostic."
+    }
+}
 $vmId = [guid]'e44d8b9f-0649-47e4-be63-065f9a761631'
 $vmName = 'KVP-WDK-BUILD-LAB'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -71,7 +133,9 @@ try {
                 param($root)
                 Get-ChildItem -LiteralPath $root -File -ErrorAction Stop |
                     Where-Object { $_.Extension -in @('.log','.txt','.json','.exitcode','.inf','.binlog') } |
-                    Select-Object -Property Name,Length
+                    ForEach-Object {
+                        [pscustomobject]@{ Name=$_.Name; Length=$_.Length; SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+                    }
             } -ErrorAction Stop
             [pscustomobject]@{ Summary=$summary; Files=$files }
         } finally {
@@ -80,10 +144,16 @@ try {
     } -ErrorAction Stop
     # PSSession objects cannot cross the host remoting boundary. Reconnect to
     # the already running guest through the host, and stream bounded chunks.
-    New-Item -ItemType Directory -Path $evidence -Force | Out-Null
-    $fileNames = @($result.Files | Where-Object { $_.Length -le 20971520 } | Select-Object -ExpandProperty Name)
-    foreach ($name in $fileNames) {
+    $files = @($result.Files)
+    if ($files.Count -eq 0) { throw 'Aucune preuve WDK à transférer.' }
+    New-Item -ItemType Directory -Path $evidence -ErrorAction Stop | Out-Null
+    foreach ($file in $files) {
+        $name = [string]$file.Name
         if ($name -notmatch '^[A-Za-z0-9._-]+$') { throw "Nom de preuve inattendu : $name" }
+        if ($file.SHA256 -notmatch '^[0-9A-Fa-f]{64}$' -or [long]$file.Length -lt 0) {
+            throw "Manifeste de preuve invalide : $name"
+        }
+        if ([long]$file.Length -gt 20971520) { continue }
         $chunks = Invoke-Command -Session $hostSession -ArgumentList $GuestCredential,$vmId,$guestEvidence,$name -ScriptBlock {
             param($credential,$id,$root,$fileName)
             $guest = New-PSSession -VMId $id -Credential $credential -ErrorAction Stop
@@ -106,8 +176,14 @@ try {
                 $output.Write($bytes,0,$bytes.Length)
             }
         } finally { $output.Dispose() }
+        Assert-CopiedEwdkEvidence -Path $target -File $file
     }
-    $result.Summary
+    Assert-EwdkEvidenceManifest -Files $files
+    # Le résultat affiché est exactement le résumé transféré et vérifié,
+    # plutôt qu'un second objet qui pourrait diverger du fichier archivé.
+    $savedSummary = Get-Content -LiteralPath (Join-Path $evidence 'summary.json') -Raw | ConvertFrom-Json
+    Assert-EwdkSummary -Summary $savedSummary -ExpectedCommit $commit -ExpectedArchiveHash $archiveHash
+    $savedSummary
 } finally {
     if ($null -ne $hostSession) { Remove-PSSession $hostSession }
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
