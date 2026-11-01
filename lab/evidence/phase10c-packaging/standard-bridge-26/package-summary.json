@@ -1,0 +1,32 @@
+﻿{
+    "SourceCommit":  "a0462a2aee8d93d2ef69465173cfed054c200987",
+    "PackageDirectory":  "C:\\LAB_ONLY\\standard-bridge-package-26",
+    "NoCatExitCode":  0,
+    "CatExitCode":  0,
+    "TargetOS":  "10_GE_X64,Server2025_X64",
+    "CandidateFilesOrObjects":  0,
+    "Files":  [
+                  {
+                      "Name":  "kermariavpnlab.cat",
+                      "SHA256":  "8D1C5C6B8421AB25546104347DFE76E082136CC155A85DD673DE6EEDB2798A2F",
+                      "Length":  1245,
+                      "Signature":  "NotSigned"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab.inf",
+                      "SHA256":  "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+                      "Length":  1332,
+                      "Signature":  "UnknownError"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabScaffold.sys",
+                      "SHA256":  "03EE94AE7EB6983EE1662F5A56DC673B27A59F4DF3075D848015869FCA95BAAB",
+                      "Length":  32256,
+                      "Signature":  "NotSigned"
+                  }
+              ],
+    "PdbPath":  "C:\\LAB_ONLY\\candidate-bridge-26\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.pdb",
+    "PdbSHA256":  "C3CA129D87E9A90F4D3D30D229CB4C46DEFFFF2144E6012BCC5E14FB76E75E81",
+    "Installed":  false,
+    "Signed":  false
+}

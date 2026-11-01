@@ -1,0 +1,15 @@
+﻿{
+    "SourceCommit":  "a0462a2aee8d93d2ef69465173cfed054c200987",
+    "GuestDirectory":  "C:\\LAB_ONLY\\cab-standard-bridge-26",
+    "MakeCabExit":  0,
+    "ListExit":  0,
+    "ExtractExit":  0,
+    "MemberCount":  4,
+    "CandidateFilesOrObjects":  0,
+    "SubfolderAndHashesMatch":  true,
+    "CabinetSHA256":  "9CEB38F7D5639D0A54A27DDA55EACAC56C8BC6AF14EE08F9FBAF26822744B25F",
+    "CabinetBytes":  163073,
+    "Signed":  false,
+    "Submitted":  false,
+    "Installed":  false
+}
