@@ -133,8 +133,11 @@ static async Task RunScenario(string executable, bool revoked, CancellationToken
             {
                 await relay.StartAsync(port, token);
                 options = options with { RemoteEndPoint = new(IPAddress.Loopback, relay.Port) };
-                await using (var accepted = await QuicTransportLab.ConnectAsync(options, token))
+                await using (var accepted = await QuicTransportLab.ConnectV3Async(options, token))
                 {
+                    if (accepted.AdmissionV3 is not { } admission || admission.Port != 1 ||
+                        admission.Vlan != 10 || !admission.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }))
+                        throw new AuthenticationException("Liaison de politique KVP3 inattendue");
                     var frame = new byte[60];
                     Array.Fill(frame, (byte)0xff, 0, 6);
                     frame[6] = 2; frame[11] = 1; frame[12] = 8; frame[13] = 6;
@@ -145,7 +148,7 @@ static async Task RunScenario(string executable, bool revoked, CancellationToken
                 }
                 var rejectedOptions = options with { Binding = options.Binding with { Organization = "org-other" } };
                 bool denied = false;
-                try { await using var bad = await QuicTransportLab.ConnectAsync(rejectedOptions, token); }
+                try { await using var bad = await QuicTransportLab.ConnectV3Async(rejectedOptions, token); }
                 catch (AuthenticationException) { denied = true; }
                 catch (System.Net.Quic.QuicException) { denied = true; }
                 catch (EndOfStreamException) { denied = true; }
@@ -163,7 +166,7 @@ static async Task RunScenario(string executable, bool revoked, CancellationToken
             foreach (var entry in logs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 if (entry.Contains("\"event\":\"session_open\"") || entry.Contains("\"event\":\"session_refused\"") ||
                     entry.Contains("\"event\":\"frame_refused\"")) Console.WriteLine(entry.Trim());
-            Console.WriteLine("OK LAB_ONLY : kvp-server-lab réel WSL, politique Ed25519 v2, admission port 1, refus MAC source et org-other ; relais localhost Windows ↔ WSL");
+            Console.WriteLine("OK LAB_ONLY : kvp-server-lab réel WSL, admission KVP3/politique Ed25519 v2, MAC/port/VLAN vérifiés, refus MAC source et org-other ; relais localhost Windows ↔ WSL");
         }
         else if (revoked)
         {
