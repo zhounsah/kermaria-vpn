@@ -1,0 +1,9 @@
+# Build et analyse statique WDK — `eddc1d8` — LAB_ONLY
+
+Le 1er novembre 2026, la VM de construction existante `KVP-WDK-BUILD-LAB`, UUID `e44d8b9f-0649-47e4-be63-065f9a761631`, a construit une archive Git immuable de `eddc1d88b293f1996c911e0b6f7a0239a0d3b98e`. L'archive, vérifiée après transfert en mémoire, porte le SHA-256 `A4977AA59FC73D9E9EA1A278A80DEAD02BD07354FD70FA9C41B1E1A373A14553`. L'unique carte était reliée au vSwitch de construction `Private` et Secure Boot actif. Aucun pilote n'a été signé, installé ou chargé.
+
+EWDK `26100.6584`, SDK/WDK `10.0.26100.0`, MSVC `19.44.35209` et MSBuild `17.14.10.27608` ont été utilisés. SetupBuildEnv et SetupVSEnv, Debug x64, Release x64 et InfVerif `/w /v` ont chacun rendu **0**. Debug et Release indiquent chacun **0 avertissement et 0 erreur** ; InfVerif indique `INF is VALID`. Les commandes, journaux et versions sont conservés dans ce dossier et leur transfert depuis l'invité a été contrôlé par SHA-256.
+
+Le [journal Release](Release.log) montre `/analyze`, `DriverRecommendedRules.ruleset` et les plugins `WindowsPrefast.dll` et `drivers.dll` sur les 22 unités C du projet, dont `kvp_session_state_lab.c`. Le [résultat agrégé](nativecodeanalysis.xml) contient `<DEFECTS />`. Le [résumé machine](summary.json) consigne les codes et les empreintes des artefacts : SYS Release SHA-256 `A1C3BB5AFF73703637CB63981BE72A231720400DB508C9CE684D18008B934C44` ; PDB pilote Release `D65F63896F8C7BF476FC3CDA37760C8CC55216AF43F486875793009BF30E0824`. Les XML individuels et les binlogs restent dans `C:\LAB_ONLY\analysis-eddc1d8` dans la VM. Le SYS est issu de la compilation avec analyse, sans signature ; il ne prouve aucune exécution Windows.
+
+SDV et CodeQL n'ont pas été exécutés. L'analyse ne remplace ni CodeQL/HLK, ni Driver Verifier, ni l'examen des courses ou de la durée de vie en noyau. Toute modification ultérieure du code exige une nouvelle analyse de la révision concernée.
