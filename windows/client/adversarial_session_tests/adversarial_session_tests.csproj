@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Kermaria.Agent/SessionOrchestratorLab.cs" Link="SessionOrchestratorLab.cs" />
+    <Compile Include="../Kermaria.Agent/SessionLeaseProtocolLab.cs" Link="SessionLeaseProtocolLab.cs" />
     <Compile Include="../Kermaria.Agent/DriverControlLab.cs" Link="DriverControlLab.cs" />
     <Compile Include="../Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" />
     <Compile Include="../Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" />
