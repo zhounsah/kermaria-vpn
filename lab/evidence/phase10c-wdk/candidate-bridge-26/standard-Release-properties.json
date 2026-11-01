@@ -1,0 +1,8 @@
+{
+  "Properties": {
+    "OutDir": "C:\\LAB_ONLY\\candidate-bridge-26\\source\\windows\\driver\\x64\\Release\\",
+    "IntDir": "x64\\Release\\",
+    "TargetName": "KermariaVpnLabScaffold",
+    "TargetPath": "C:\\LAB_ONLY\\candidate-bridge-26\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.sys"
+  }
+}
