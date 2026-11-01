@@ -2,6 +2,9 @@
 #define KVP_NDIS_DATA_CANDIDATE_LAB_H
 #include "kvp_instance_registry_lab.h"
 #include "ndis_resources_lab.h"
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#include "kvp_session_state_lab.h"
+#endif
 
 /* LAB_ONLY candidate interface. A caller MUST already own a PnP reference and
  * independently hold session/file rundown; no input pointer comes from user
@@ -22,5 +25,35 @@ BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *instance,
  * until return. The callee cannot prove reference ownership. A stale caller
  * must never purge after relinquishing the claim to another session. */
 NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *instance);
+/* Candidate RX lifetime, never called by the real dispatcher while resolver
+ * is hard-deny. Callers supply an already acquired, trusted session/PnP
+ * reservation and retain it until the indication has returned. */
+typedef struct _KVP_ADAPTER_RX_REF_LAB {
+    KVP_INSTANCE_ENTRY_LAB *instance;
+    PVOID adapter;
+    KVP_ADAPTER_RESOURCES *resources;
+    NDIS_HANDLE miniport;
+} KVP_ADAPTER_RX_REF_LAB;
+typedef struct _KVP_ADAPTER_PAUSE_TICKET_LAB {
+    NDIS_HANDLE miniport;
+} KVP_ADAPTER_PAUSE_TICKET_LAB;
+BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
+    KVP_ADAPTER_RX_REF_LAB *reference);
+/* After the indication returns, transfers an optional one-shot completion
+ * handle into an initially zeroed ticket and releases this RX reference. An
+ * invalid or repeated Finish leaves an existing ticket unchanged. The output
+ * must be independent of reference and remain private until this function returns;
+ * publishing it earlier could complete Pause before the queue is purged.
+ * It does NOT complete Pause. NDIS Pausing must keep the handle live until
+ * PauseComplete. */
+NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
+    KVP_ADAPTER_PAUSE_TICKET_LAB *ticket);
+/* Only after the caller has released session, FILE_OBJECT and dispatch rundown
+ * and completed the IRP, invoke on an independent live ticket. Concurrent
+ * invocations claim the handle at most once; ticket storage must remain valid
+ * until all callers return. No IRP or
+ * adapter memory may be used after completion. CLEANUP/Halt reentrancy from
+ * the indication or IoCompleteRequest remains unproven; do not wire this. */
+VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket);
 #endif
 #endif
