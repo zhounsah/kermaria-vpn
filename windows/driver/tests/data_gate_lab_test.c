@@ -66,6 +66,20 @@ int main(void)
     pthread_mutex_lock(&lock); release_rx = 1; pthread_cond_broadcast(&cond); pthread_mutex_unlock(&lock);
     assert(pthread_join(thread, NULL) == 0 && result == NDIS_STATUS_SUCCESS && indications == 1);
     assert(KvpDataGateActive(&gate) == 0);
+    assert(resources.tx->closed == 0 && resources.tx->count == 0);
+    KvpDataGateDestroy(&gate);
+    /* A new, separately admitted session must be able to use the adapter's
+     * queue. An old KVK1 generation is still refused. */
+    binding.generation = 4;
+    assert(KvpDataGateInitialize(&gate, 123, &binding, &resources, &adapter, mac) == NDIS_STATUS_SUCCESS);
+    gate.authorized = 1; /* TEST ONLY: no production activation API exists. */
+    memset(request, 0, sizeof(request)); memcpy(request, "KVK1", 4);
+    request[4] = 1; request[5] = 1; request[8] = 1; request[24] = 2; request[40] = 3;
+    assert(KvpNdisQueuePushNetBuffer(resources.tx, &buffer) == NDIS_STATUS_SUCCESS);
+    assert(KvpDataGateRequest(&gate, 123, request, 56, output, sizeof(output), &out) == NDIS_STATUS_INVALID_DATA);
+    request[40] = 4;
+    assert(KvpDataGateRequest(&gate, 123, request, 56, output, sizeof(output), &out) == NDIS_STATUS_SUCCESS && out == 60);
+    assert(KvpDataGateClose(&gate) == NDIS_STATUS_SUCCESS);
     KvpDataGateDestroy(&gate); KvpOidStateDestroy(&resources.oid); KvpNdisQueueDestroy(resources.tx);
-    puts("LAB_ONLY data gate: closed default, binding, copies, close and active operation"); return 0;
+    puts("LAB_ONLY data gate: fail closed, copies, close and separately admitted reconnect"); return 0;
 }

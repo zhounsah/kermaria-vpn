@@ -22,9 +22,11 @@ typedef struct _KVP_DATA_GATE_LAB {
 NDIS_STATUS KvpDataGateInitialize(KVP_DATA_GATE_LAB *gate, ULONG64 net_luid,
     const KvpIpcBindingLab *binding, KVP_ADAPTER_RESOURCES *resources,
     NDIS_HANDLE miniport, const UCHAR *mac);
-/* Permanently denies admission, closes and purges the queue. A previously
- * admitted operation can finish after return. Caller must serialize close and
- * destruction, stop publication of the context, and drain admitted users. */
+/* Permanently denies this session, purges the shared adapter TX queue and
+ * invalidates its in-flight staging without permanently closing that queue.
+ * A previously admitted operation can finish after return. Caller must stop
+ * publication, drain admitted users and prevent sends until the next session
+ * has been separately admitted; Halt must close the adapter queue. */
 NDIS_STATUS KvpDataGateClose(KVP_DATA_GATE_LAB *gate);
 /* Returns ~(ULONG)0 for invalid arguments or IRQL. */
 ULONG KvpDataGateActive(KVP_DATA_GATE_LAB *gate);

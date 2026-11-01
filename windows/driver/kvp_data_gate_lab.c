@@ -27,7 +27,11 @@ NDIS_STATUS KvpDataGateClose(KVP_DATA_GATE_LAB *gate)
     gate->closed = 1;
     gate->authorized = 0;
     NdisReleaseSpinLock(&gate->lock);
-    KvpNdisQueueClose(gate->resources->tx);
+    /* The queue belongs to the adapter, not this session. Purge queued
+     * copies and invalidate in-flight staging; a later admitted session can
+     * reuse the still-open queue after external user rundown. Adapter Halt
+     * remains responsible for permanent queue closure. */
+    KvpNdisQueueClear(gate->resources->tx);
     return NDIS_STATUS_SUCCESS;
 }
 
