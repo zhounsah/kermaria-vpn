@@ -87,6 +87,22 @@ int main(void) {
     assert(pthread_join(staged, NULL) == 0);
     assert(gated_status == NDIS_STATUS_PAUSED && queue->count == 0 && queue->staging == 0);
     KvpNdisQueueDestroy(queue);
+    /* A reset invalidates a producer already copying, without dropping later
+     * frames from the next epoch or allowing the older producer to publish. */
+    queue = KvpNdisQueueCreate(); assert(queue != NULL);
+    gate_entered = gate_release = 0;
+    assert(pthread_create(&staged, NULL, staged_producer, NULL) == 0);
+    wait_staged(); KvpNdisQueueClear(queue);
+    assert(KvpNdisQueuePushNetBuffer(queue, &second) == NDIS_STATUS_SUCCESS);
+    resume_staged(); assert(pthread_join(staged, NULL) == 0);
+    assert(gated_status == NDIS_STATUS_PAUSED && queue->count == 1 && queue->staging == 0);
+    assert(KvpNdisQueuePop(queue, frame, sizeof(frame), &length) == NDIS_STATUS_SUCCESS);
+    assert(KvpNdisQueuePop(queue, frame, sizeof(frame), &length) == NDIS_STATUS_FAILURE);
+    /* Generation must never wrap and make a stale producer valid again. */
+    queue->epoch = ~(ULONG64)0;
+    KvpNdisQueueClear(queue);
+    assert(KvpNdisQueuePushNetBuffer(queue, &second) == NDIS_STATUS_PAUSED);
+    KvpNdisQueueDestroy(queue);
     /* Competing inserts fill space after preliminary check, before commit. */
     queue = KvpNdisQueueCreate(); assert(queue != NULL);
     gate_entered = gate_release = 0;

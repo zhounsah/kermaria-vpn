@@ -60,6 +60,7 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
 {
     PNET_BUFFER buffer;
     ULONG count = 0, copied = 0, length, index, i;
+    ULONG64 epoch = 0;
     KVP_NDIS_SLOT *staging;
     PVOID source;
     NDIS_STATUS status = NDIS_STATUS_SUCCESS;
@@ -77,7 +78,7 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
     if (queue->closed) status = NDIS_STATUS_PAUSED;
     else if (queue->staging >= KVP_NDIS_MAX_STAGING ||
              count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
-    else ++queue->staging;
+    else { ++queue->staging; epoch = queue->epoch; }
     NdisReleaseSpinLock(&queue->lock);
     if (status != NDIS_STATUS_SUCCESS) return status;
 
@@ -100,7 +101,7 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
     }
     NdisAcquireSpinLock(&queue->lock);
     if (status == NDIS_STATUS_SUCCESS) {
-        if (queue->closed) status = NDIS_STATUS_PAUSED;
+        if (queue->closed || queue->epoch != epoch) status = NDIS_STATUS_PAUSED;
         else if (count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
         else {
             for (i = 0; i < count; ++i) {
@@ -152,6 +153,8 @@ VOID KvpNdisQueueClear(KVP_NDIS_QUEUE *queue)
 {
     if (queue == NULL) return;
     NdisAcquireSpinLock(&queue->lock);
+    if (queue->epoch == ~(ULONG64)0) queue->closed = 1;
+    else ++queue->epoch;
     NdisZeroMemory(queue->slots, sizeof(queue->slots));
     queue->head = 0;
     queue->count = 0;

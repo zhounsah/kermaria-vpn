@@ -20,6 +20,7 @@ typedef struct _KVP_NDIS_QUEUE {
     ULONG head;
     ULONG count;
     ULONG staging;
+    ULONG64 epoch;
     int closed;
     KVP_NDIS_SLOT slots[KVP_NDIS_QUEUE_CAPACITY];
 } KVP_NDIS_QUEUE;
@@ -45,5 +46,8 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list);
 /* Destination is trusted nonpaged kernel storage, never a user-mode pointer. */
 NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
                             ULONG capacity, ULONG *length);
+/* Purges queued copies and invalidates in-flight staging; does not drain
+ * consumers which already popped a frame or protect object lifetime.
+ * At epoch exhaustion closes permanently instead of wrapping. */
 VOID KvpNdisQueueClear(KVP_NDIS_QUEUE *queue);
 #endif
