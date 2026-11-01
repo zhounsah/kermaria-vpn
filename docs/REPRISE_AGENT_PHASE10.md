@@ -172,3 +172,12 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - scripts/Phase10-Test-ControlPlane.ps1 : controle global read-only prepare, mais execution refusee par controles de l outil ; pas de resultat de campagne globale.
 - Preuves : lab/evidence/phase10-realdata-trial/control-plane-2026-11-01.md.
 - Une fois B configure par un operateur autorise, verifier ping de controle B/serveur, aucun chemin direct A/B, puis reprendre DATA_TRIAL WDK et qualification NDIS. Aucune transmission VPN encore prouvee.
+
+## Phase 10 - binaire serveur Windows natif retrouve et stage (1er novembre au soir)
+- Binaire kvp-server-lab.exe Windows natif du commit Rust 7666a49, SHA256 51543B1C73AEBF4342AF5755C1875D8B65E0DCC608139F3D3C1860FF6DF39E9B, 8501760 octets. Binaire source rev├®rifi├® sur RDC-07 et source Rust identique a la branche lab actuelle (git diff 7666a49 HEAD -- crates Cargo.toml Cargo.lock vide).
+- Copie signalee terminee via Copy-Item -ToSession dans D:\VMs\KVP-P10-SERVER\LAB_ONLY-PACKAGE\kvp-server-lab.exe sur KERMARIA-SRV-01. MAIS verification du SHA256 du staging sur hote refusee par controles de securite : contenu hote non qualifie.
+- Pas de copie dans la VM Server, pas d execution, pas de certificat/politique provisionnes, pas de listener QUIC.
+- La VM Windows Server 2025 ne dispose pas actuellement de cargo/rustc/dotnet dans son PATH ; le binaire natif n en a pas besoin.
+- Voir lab/evidence/phase10-realdata-trial/windows-server-staging-2026-11-01.md. Ne pas executer de binaire staging sans verification de hash dans la VM.
+- Le compte B est admin avec jeton eleve mais B reste sans 198.18.20.2. L utilisateur peut appliquer localement sur RDC-07 le script scripts/Phase10-Configure-PrivateLab.ps1 -Role ClientB -Apply depuis son contexte authentifie.
+- DATA_TRIAL du pilote NDIS reste non compile sur les sources actuelles ; aucun tunnel Windows A/B fonctionnel ou ping NDIS.
