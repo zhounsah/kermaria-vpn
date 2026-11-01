@@ -35,7 +35,7 @@ static NDIS_HANDLE g_driver_handle;
 static NDIS_SPIN_LOCK g_adapter_lock;
 static LIST_ENTRY g_adapters;
 /* Serializes a whole read/generate/reserve/write cycle for two initializers. */
-static FAST_MUTEX g_identity_mutex;
+static KMUTEX g_identity_mutex;
 /* Driver-owned registry: initialized before miniport registration and drained
  * by NDIS Halt callbacks before MiniportUnload. Control remains data-deny. */
 static KVP_INSTANCE_REGISTRY_LAB g_instances;
@@ -355,7 +355,7 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
     characteristics.ShutdownHandlerEx = KvpShutdown;
     NdisAllocateSpinLock(&g_adapter_lock);
     InitializeListHead(&g_adapters);
-    ExInitializeFastMutex(&g_identity_mutex);
+    KeInitializeMutex(&g_identity_mutex, 0);
     if (!NT_SUCCESS(BCryptGenRandom(NULL, (PUCHAR)&generation_seed,
                                      sizeof(generation_seed), BCRYPT_USE_SYSTEM_PREFERRED_RNG)) ||
         KvpInstanceRegistryInitialize(&g_instances, generation_seed) != NDIS_STATUS_SUCCESS) {
@@ -385,6 +385,7 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     KVP_ADAPTER_CONTEXT *adapter;
     NDIS_STATUS status;
     UNREFERENCED_PARAMETER(driver_context);
+    if (KeGetCurrentIrql() != PASSIVE_LEVEL) return NDIS_STATUS_FAILURE;
     if (parameters == NULL || parameters->NetLuid.Value == 0)
         return NDIS_STATUS_INVALID_DATA;
     adapter = (KVP_ADAPTER_CONTEXT *)ExAllocatePool2(POOL_FLAG_NON_PAGED,
@@ -398,13 +399,15 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     adapter->stopping = TRUE; /* Successful initialization starts paused. */
     /* MiniportInitializeEx runs at PASSIVE_LEVEL. Never hold the spin lock
      * while querying the per-device registry or calling the system RNG. */
-    ExAcquireFastMutex(&g_identity_mutex);
+    /* Identity registry and system RNG calls require PASSIVE_LEVEL. A fast
+     * mutex raises to APC_LEVEL; a kernel mutex preserves the caller IRQL. */
+    (VOID)KeWaitForSingleObject(&g_identity_mutex, Executive, KernelMode, FALSE, NULL);
     status = KvpAcquirePersistentIdentity(handle, adapter, KvpReserveIdentity,
                                           KvpReleaseIdentity, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpAcquirePersistentInstanceId(handle, adapter, KvpReserveInstanceId,
                                                 KvpReleaseInstanceId, adapter->instance_id);
-    ExReleaseFastMutex(&g_identity_mutex);
+    (VOID)KeReleaseMutex(&g_identity_mutex, FALSE);
     if (status == NDIS_STATUS_SUCCESS) status = KvpResourcesInitialize(&adapter->resources, handle);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
