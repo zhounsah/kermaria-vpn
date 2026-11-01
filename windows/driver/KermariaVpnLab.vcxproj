@@ -56,6 +56,7 @@
     <ClCompile Include="kvp_data_status_lab.c" />
     <ClCompile Include="kvp_session_lease_lab.c" />
     <ClCompile Include="kvp_session_state_lab.c" />
+    <ClCompile Include="ndis_link_lab.c" />
     <ClInclude Include="ndis_queue_lab.h" />
     <ClInclude Include="ndis_oid_lab.h" />
     <ClInclude Include="ndis_resources_lab.h" />
@@ -75,6 +76,7 @@
     <ClInclude Include="kvp_data_status_lab.h" />
     <ClInclude Include="kvp_session_lease_lab.h" />
     <ClInclude Include="kvp_session_state_lab.h" />
+    <ClInclude Include="ndis_link_lab.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
