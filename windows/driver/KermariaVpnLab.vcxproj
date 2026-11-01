@@ -21,11 +21,14 @@
     <TargetVersion>Windows10</TargetVersion>
     <TargetName>KermariaVpnLabScaffold</TargetName>
     <TargetName Condition="'$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataCandidate</TargetName>
-    <IntDir Condition="'$(KvpLabDataCandidate)' == 'true'">$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\</IntDir>
-    <OutDir Condition="'$(KvpLabDataCandidate)' == 'true'">$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\</OutDir>
     <SignMode>Off</SignMode>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <!-- Cpp.props supplies default paths; set candidate paths after that import. -->
+  <PropertyGroup Condition="'$(KvpLabDataCandidate)' == 'true'">
+    <IntDir>$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
@@ -87,5 +90,10 @@
     <ClInclude Include="ndis_link_lab.h" />
     <ClInclude Include="ndis_data_candidate_lab.h" />
   </ItemGroup>
+  <Target Name="KvpVerifyCandidateIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabDataCandidate)' == 'true'">
+    <Error Condition="'$(TargetName)' != 'KermariaVpnLabDataCandidate'" Text="LAB_ONLY : nom du candidat inattendu ; build refuse." />
+    <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : sortie candidate non isolee ; build refuse." />
+    <Error Condition="'$(IntDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : intermediaires candidats non isoles ; build refuse." />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

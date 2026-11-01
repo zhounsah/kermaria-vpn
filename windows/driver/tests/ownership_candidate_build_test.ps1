@@ -16,9 +16,17 @@ if ($normal.Count -ne 1 -or $normal[0].InnerText -cne 'KermariaVpnLabScaffold' -
     throw 'Les deux noms de sortie ne sont pas strictement séparés.'
 }
 foreach ($name in @('IntDir','OutDir')) {
-    $nodes = @($xml.SelectNodes("//m:$name", $ns) | Where-Object { $_.GetAttribute('Condition') -ceq $expectedCondition })
+    $nodes = @($xml.SelectNodes("//m:$name", $ns) | Where-Object { $_.ParentNode.GetAttribute('Condition') -ceq $expectedCondition })
     if ($nodes.Count -ne 1 -or $nodes[0].InnerText -notmatch 'LAB_ONLY_CANDIDATE') { throw "Répertoire $name candidat absent." }
+    $children = @($xml.DocumentElement.ChildNodes | Where-Object { $_.NodeType -eq [System.Xml.XmlNodeType]::Element })
+    $cppProps = @($children | Where-Object { $_.LocalName -eq 'Import' -and $_.GetAttribute('Project') -eq '$(VCTargetsPath)\Microsoft.Cpp.props' })
+    if ($cppProps.Count -ne 1 -or [array]::IndexOf($children, $nodes[0].ParentNode) -le [array]::IndexOf($children, $cppProps[0])) {
+        throw "Répertoire $name candidat défini avant Microsoft.Cpp.props."
+    }
 }
+$guard = $xml.SelectSingleNode('//m:Target[@Name="KvpVerifyCandidateIsolation"]', $ns)
+if ($null -eq $guard -or $guard.GetAttribute('BeforeTargets') -ne 'PrepareForBuild' -or
+    @($guard.SelectNodes('m:Error', $ns)).Count -lt 3) { throw 'Garde de séparation du build candidat absent.' }
 $defs = @($xml.SelectNodes('//m:PreprocessorDefinitions', $ns) | Where-Object { $_.GetAttribute('Condition') -ceq $expectedCondition })
 if ($defs.Count -ne 1 -or $defs[0].InnerText -notmatch 'KVP_LAB_DATA_CANDIDATE=1' -or
     $defs[0].InnerText -notmatch 'KVP_LAB_CANDIDATE_ISOLATED=1') { throw 'Marqueurs candidats absents.' }
