@@ -3,8 +3,13 @@ use ring::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
+    fs::File,
+    io::Write,
+};
+#[cfg(unix)]
+use std::{
+    fs::OpenOptions,
+    io::{Read, Seek, SeekFrom},
     path::Path,
 };
 
