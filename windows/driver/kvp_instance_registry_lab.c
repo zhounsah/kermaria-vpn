@@ -218,10 +218,10 @@ NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *reg
 {
     ULONG i;
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (retirement_generation) *retirement_generation = 0;
     if (!registry || !luid || !generation || !old_claimant || !retirement_claimant ||
         !retirement_generation || old_claimant == retirement_claimant)
         return NDIS_STATUS_INVALID_DATA;
-    *retirement_generation = 0;
     NdisAcquireSpinLock(&registry->lock);
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];

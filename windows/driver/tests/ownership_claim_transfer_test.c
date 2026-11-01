@@ -44,8 +44,10 @@ int main(void)
     /* Fake Restart only to exercise the registry primitive; no NDIS state. */
     entry.candidate_paused = 0;
     assert(KvpInstanceClaim(&registry, 42, entry.generation, &old_owner) == NDIS_STATUS_SUCCESS);
+    retirement_generation = 123;
     assert(KvpInstanceTransferClaimForRetirement(&registry, 42, entry.generation,
-        &old_owner, &old_owner, &retirement_generation) == NDIS_STATUS_INVALID_DATA);
+        &old_owner, &old_owner, &retirement_generation) == NDIS_STATUS_INVALID_DATA &&
+        retirement_generation == 0);
     assert(KvpInstanceTransferClaimForRetirement(&registry, 42, entry.generation + 1,
         &old_owner, &first_owner, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED &&
         retirement_generation == 0);
