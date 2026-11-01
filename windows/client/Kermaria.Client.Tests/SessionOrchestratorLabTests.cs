@@ -58,8 +58,11 @@ internal static class SessionOrchestratorLabTests
                     options.Binding.Organization == "org-a" && options.Binding.Hub == "hub-a" &&
                     options.Binding.Session != "untrusted-session", "trusted binding construction");
                 return Task.FromResult<IAsyncDisposable>(new Transport(list));
-            }, CancellationToken.None);
-        Check(result == SessionResultLab.DriverDataUnavailable && list.SequenceEqual(["open", "caps", "query", "bind", "admit", "control-close", "transport-close"]), "order and closure");
+            }, CancellationToken.None, proposal => {
+                list.Add("proposal");
+                Check(proposal.BeginActivate(SessionLeaseProtocolLab.MinimumTtl).AsSpan(0, 4).SequenceEqual("KVA1"u8), "lease proposal");
+            });
+        Check(result == SessionResultLab.DriverDataUnavailable && list.SequenceEqual(["open", "caps", "query", "bind", "admit", "proposal", "control-close", "transport-close"]), "order and closure");
 
         foreach (var wrong in new[] { Identity(5, Enumerable.Repeat((byte)7, 16).ToArray()), Identity(5, mac: [2, 0, 0, 0, 0, 2]) })
         {
@@ -78,7 +81,8 @@ internal static class SessionOrchestratorLabTests
         Check(list[^1] == "control-close", "bind failure leaked control");
         list = []; control = new Control(list);
         await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
-            (_, _) => Task.FromException<IAsyncDisposable>(new IOException("admission rejected")), CancellationToken.None));
+            (_, _) => Task.FromException<IAsyncDisposable>(new IOException("admission rejected")), CancellationToken.None,
+            _ => throw new Exception("proposal before admission")));
         Check(list[^1] == "control-close", "admission failure leaked control");
         list = []; control = new Control(list);
         await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
@@ -105,6 +109,12 @@ internal static class SessionOrchestratorLabTests
         await Reject<OperationCanceledException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
             (_, _) => { stopAfterAdmission.Cancel(); return Task.FromResult<IAsyncDisposable>(new Transport(list)); }, stopAfterAdmission.Token));
         Check(list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "cancel after admission leaked resources");
+        using var stopDuringProposal = new CancellationTokenSource();
+        list = []; control = new Control(list);
+        await Reject<OperationCanceledException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), stopDuringProposal.Token,
+            _ => stopDuringProposal.Cancel()));
+        Check(list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "cancel during proposal leaked resources");
         Console.WriteLine("OK: LAB_ONLY PnP/MAC profile, generation, admission ordering and cleanup (mock control and transport; no data)");
     }
 }

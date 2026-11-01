@@ -75,7 +75,7 @@ internal static class SessionOrchestratorLab
     internal static async Task<SessionResultLab> RunCoreAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, Func<ISessionControlLab> openControl,
         Func<QuicTransportOptionsLab, CancellationToken, Task<IAsyncDisposable>> connect,
-        CancellationToken token)
+        CancellationToken token, Action<SessionLeaseProtocolLab>? observePreparedLease = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -104,6 +104,11 @@ internal static class SessionOrchestratorLab
                 profile.Hub, Guid.NewGuid().ToString("N"), bound.Generation);
             transport = await connect(options with { Binding = binding }, token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Transport admis absent");
+            token.ThrowIfCancellationRequested();
+            // Only prepare the local proposal after the connector has completed
+            // double admission. It cannot issue an activation or data IOCTL.
+            using var proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
+            observePreparedLease?.Invoke(proposal);
             token.ThrowIfCancellationRequested();
             // TX/RX have no usable capability or activation in this build.
             return SessionResultLab.DriverDataUnavailable;
