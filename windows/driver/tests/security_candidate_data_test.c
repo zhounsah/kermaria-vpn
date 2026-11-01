@@ -4,6 +4,7 @@
 #include "kvp_data_bridge_contract_lab.h"
 #include "ndis_data_candidate_lab.h"
 #include "ndis_receive_lab.h"
+#include "ndis_rx_worker_lab.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,11 +25,22 @@ static PDRIVER_DISPATCH *dispatch;
 static FILE_OBJECT file;
 static ULONG64 ticks = 100;
 static int mode, effects, finishes, completions, irp_completed, queued, tx_success, rx_success;
+static int reenter_cleanup, resolver_allowed=1, submits;
+static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 int KeGetCurrentIrql(void) { return 0; }
 ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return ticks; }
 void *KvpTestAllocate(size_t n) { return calloc(1,n); }
 void KvpTestFree(void *p) { free(p); }
-void KvpTestComplete(PIRP irp) { ++irp->complete; irp_completed=1; }
+void KvpTestComplete(PIRP irp)
+{
+    ++irp->complete; irp_completed=1;
+    if (reenter_cleanup && irp->stack.MajorFunction==IRP_MJ_DEVICE_CONTROL &&
+        irp->stack.Parameters.DeviceIoControl.IoControlCode==KVP_IOCTL_RX_PUSH_LAB) {
+        reenter_cleanup=0;
+        assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+        assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    }
+}
 BOOLEAN KvpServiceIrpAllowedLab(PIRP irp) { return (BOOLEAN)(irp->RequestorMode==1); }
 NDIS_STATUS NdisRegisterDeviceEx(NDIS_HANDLE h, NDIS_DEVICE_OBJECT_ATTRIBUTES *a,PDEVICE_OBJECT *o,NDIS_HANDLE *r)
 { assert(h && a); dispatch=a->MajorFunctions; *o=&device; *r=&device; return NDIS_STATUS_SUCCESS; }
@@ -36,12 +48,34 @@ VOID NdisDeregisterDeviceEx(NDIS_HANDLE h) { assert(h==&device); }
 void KvpNdisQueueClear(KVP_NDIS_QUEUE *q) { (void)q; queued=0; }
 NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *entry)
 { assert(entry==&instance); queued=0; return NDIS_STATUS_SUCCESS; }
+BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *entry, KVP_ADAPTER_DATA_VIEW_LAB *view)
+{
+    assert(entry==&instance && view);
+    if (!resolver_allowed) return FALSE;
+    if (mode==1) { KvpDataCandidateStopByInstance(&instance); assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS); }
+    if (mode==3) ticks+=10000000;
+    memset(view,0,sizeof(*view)); return TRUE; /* synthetic availability */
+}
+NDIS_STATUS KvpRxWorkerSubmit(KVP_RX_RETIREMENT_LAB *owner,const KVP_RX_RETIREMENT_TICKET *stage,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *worker)
+{
+    KVP_RX_RETIREMENT_WORKER_TICKET submitted={0}; KVP_RX_RETIREMENT_TICKET taken={0};
+    UCHAR frame[1514]; ULONG size=0;
+    assert(irp_completed && effects==0);
+    ++submits;
+    assert(KvpRxRetirementWorkerTransferToSubmit(owner,worker,&submitted)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementCommit(owner,stage,&submitted)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementTake(owner,frame,sizeof(frame),&size,&submitted,&taken)==NDIS_STATUS_SUCCESS);
+    assert(size==60);
+    assert(KvpRxIndicateCopy(&device,&device,frame,size)==NDIS_STATUS_SUCCESS);
+    KvpOidRecordRxSuccess(&resources.oid,frame,size);
+    assert(KvpRxRetirementRelease(owner,&taken)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementWorkerRelease(owner,&submitted)==NDIS_STATUS_SUCCESS);
+    return NDIS_STATUS_SUCCESS;
+}
 BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,KVP_ADAPTER_RX_REF_LAB *ref)
 {
     assert(session->instance==&instance && session->session);
-    /* Simulate a full Pause/Restart immediately before adapter admission. */
-    if (mode==1) { KvpDataCandidateStopByInstance(&instance); assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS); }
-    if (mode==3) ticks+=10000000;
     ref->instance=&instance; ref->adapter=&device; ref->resources=&resources; ref->miniport=&device;
     return TRUE;
 }
@@ -59,7 +93,7 @@ int KvpOidAcceptDestination(KVP_OID_STATE *state,const UCHAR *dst,const UCHAR *m
 { assert(state==&resources.oid && dst && mac); return 1; }
 NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter,NDIS_HANDLE pool,const UCHAR *frame,ULONG len)
 {
-    assert(adapter==&device && pool==&device && frame && len==60); ++effects;
+    assert(irp_completed && adapter==&device && pool==&device && frame && len==60); ++effects;
     /* Simulate a Pause beginning after adapter admission. */
     if(mode==2) KvpDataCandidateStopByInstance(&instance);
     return NDIS_STATUS_SUCCESS;
@@ -123,15 +157,26 @@ int main(void)
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_SUCCESS && info==0);
     queued=1; frame(b,0); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,20,&info)==STATUS_BUFFER_TOO_SMALL && queued);
     frame(b,0); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_SUCCESS && info==60 && !queued && b[0]==0x5a);
-    mode=1; frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==4);
+    resolver_allowed=0; frame(b,1);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED &&
+        effects==0 && submits==0 && ((KVP_RX_RETIREMENT_LAB *)instance.claimant)->pending_stages==0);
+    resolver_allowed=1;
+    mode=1; frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==3);
     close_file(); start(); mode=3; frame(b,1);
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==5);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==3);
     close_file(); start(); mode=0; frame(b,1); put64(b+40,instance.generation+1);
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_INVALID_PARAMETER && effects==0 && finishes==5);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_INVALID_PARAMETER && effects==0 && finishes==3);
     mode=2; frame(b,1);
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_SUCCESS && effects==1 && completions==1 && info==0);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_SUCCESS && effects==1 && completions==0 && info==0);
     assert(tx_success==1 && rx_success==1);
-    close_file(); assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
+    close_file();
+    /* Complete RX by synchronously invoking CLEANUP/CLOSE in the fake I/O
+     * manager. The stage pins the owner until the post-completion discard. */
+    assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
+    start(); mode=0; frame(b,1); reenter_cleanup=1;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_SUCCESS &&
+        !file.FsContext && effects==1 && !reenter_cleanup);
+    assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: TX queue, Pause/Restart lease recheck and RX completion with simulated NDIS"); return 0;
 }
