@@ -1,0 +1,32 @@
+﻿{
+    "SourceCommit":  "dad431e3981f2e1c7b8d4dd79be8a3733e2cfc84",
+    "PackageDirectory":  "C:\\LAB_ONLY\\standard-purge-package-22",
+    "NoCatExitCode":  0,
+    "CatExitCode":  0,
+    "TargetOS":  "10_GE_X64,Server2025_X64",
+    "CandidateFilesOrObjects":  0,
+    "Files":  [
+                  {
+                      "Name":  "kermariavpnlab.cat",
+                      "SHA256":  "D72DC564EDE979B04CAED8C40172F29AA0CE8F5AA085D0B21B9AC310A9EECD61",
+                      "Length":  1245,
+                      "Signature":  "NotSigned"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab.inf",
+                      "SHA256":  "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+                      "Length":  1332,
+                      "Signature":  "UnknownError"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabScaffold.sys",
+                      "SHA256":  "C4BF515C2B728E442D395A2DBA79201E6096B2AF80153F15FB4620B0E8B2C4C5",
+                      "Length":  32256,
+                      "Signature":  "NotSigned"
+                  }
+              ],
+    "PdbPath":  "C:\\LAB_ONLY\\candidate-purge-22\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.pdb",
+    "PdbSHA256":  "1E13E0B6BB76D0BED0425E57C2DF9E4EF50A9D86B1A96999ECE94BFC5B7DAD0F",
+    "Installed":  false,
+    "Signed":  false
+}

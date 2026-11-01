@@ -1,0 +1,15 @@
+﻿{
+    "SourceCommit":  "dad431e3981f2e1c7b8d4dd79be8a3733e2cfc84",
+    "GuestDirectory":  "C:\\LAB_ONLY\\cab-standard-purge-22",
+    "MakeCabExit":  0,
+    "ListExit":  0,
+    "ExtractExit":  0,
+    "MemberCount":  4,
+    "CandidateFilesOrObjects":  0,
+    "SubfolderAndHashesMatch":  true,
+    "CabinetSHA256":  "9110996A3466D692316994B1A576B641BC22FFA9C8D6BDDAEB8F48F49799A24F",
+    "CabinetBytes":  163387,
+    "Signed":  false,
+    "Submitted":  false,
+    "Installed":  false
+}
