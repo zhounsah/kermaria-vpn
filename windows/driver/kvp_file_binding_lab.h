@@ -15,6 +15,7 @@ typedef struct _KVP_FILE_BINDING_LAB {
     KVP_INSTANCE_REGISTRY_LAB *registry;
     ULONG64 luid, generation;
     int attempted, bound, closed;
+    int lease_slot_claimed; /* irreversible for this FILE_OBJECT */
 } KVP_FILE_BINDING_LAB;
 
 /* Caller must serialize initialization and destruction and call close only
