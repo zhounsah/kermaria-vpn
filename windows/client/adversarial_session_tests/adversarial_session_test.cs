@@ -28,6 +28,10 @@ internal static class Program
             if (Interlocked.CompareExchange(ref activeClaim, 1, 0) != 0) throw new IOException("instance déjà réservée");
             claim = true; return new(luid, 8, ExpectedId, ExpectedMac);
         }
+        public void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl) =>
+            throw new InvalidOperationException("fake admission must remain blocked");
+        public void RevokeLease(SessionLeaseProtocolLab proposal) =>
+            throw new InvalidOperationException("fake admission must remain blocked");
         public void Dispose()
         {
             if (claim) Interlocked.Exchange(ref activeClaim, 0);

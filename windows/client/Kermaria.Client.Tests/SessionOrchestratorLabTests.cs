@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using System.Buffers.Binary;
 using Kermaria.Agent;
 
 internal static class SessionOrchestratorLabTests
@@ -15,6 +16,17 @@ internal static class SessionOrchestratorLabTests
         public DriverIdentityLab QueryIdentity(ulong luid) { events.Add("query"); OnQuery?.Invoke(); return Before; }
         public DriverIdentityLab BindIdentity(ulong luid)
         { events.Add("bind"); OnBind?.Invoke(); if (FailBind) throw new IOException("bind refused"); return Bound; }
+        public void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl)
+        {
+            events.Add("activate");
+            var request = proposal.BeginActivate(ttl);
+            Check(request.AsSpan(0, 4).SequenceEqual("KVA1"u8), "activation request");
+            var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
+            BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), 500);
+            proposal.AcceptResponse(response);
+        }
+        public void RevokeLease(SessionLeaseProtocolLab proposal)
+        { events.Add("revoke"); Check(proposal.Revoke().AsSpan(0, 4).SequenceEqual("KVX1"u8), "revoke request"); }
         public void Dispose() => events.Add("control-close");
     }
     private sealed class Transport(List<string> events, bool failClose = false) : IAsyncDisposable
@@ -60,9 +72,9 @@ internal static class SessionOrchestratorLabTests
                 return Task.FromResult<IAsyncDisposable>(new Transport(list));
             }, CancellationToken.None, proposal => {
                 list.Add("proposal");
-                Check(proposal.BeginActivate(SessionLeaseProtocolLab.MinimumTtl).AsSpan(0, 4).SequenceEqual("KVA1"u8), "lease proposal");
+                Check(proposal is not null, "lease proposal missing");
             });
-        Check(result == SessionResultLab.DriverDataUnavailable && list.SequenceEqual(["open", "caps", "query", "bind", "admit", "proposal", "control-close", "transport-close"]), "order and closure");
+        Check(result == SessionResultLab.DriverDataUnavailable && list.SequenceEqual(["open", "caps", "query", "bind", "admit", "proposal", "activate", "revoke", "control-close", "transport-close"]), "order and closure");
 
         foreach (var wrong in new[] { Identity(5, Enumerable.Repeat((byte)7, 16).ToArray()), Identity(5, mac: [2, 0, 0, 0, 0, 2]) })
         {

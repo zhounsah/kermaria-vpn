@@ -49,6 +49,8 @@ internal interface ISessionControlLab : IDisposable
     void VerifyCapabilities();
     DriverIdentityLab QueryIdentity(ulong luid);
     DriverIdentityLab BindIdentity(ulong luid);
+    void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl);
+    void RevokeLease(SessionLeaseProtocolLab proposal);
 }
 
 internal sealed class SessionControlLab(DriverControlLab control) : ISessionControlLab
@@ -56,6 +58,8 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public void VerifyCapabilities() => control.VerifyCapabilities();
     public DriverIdentityLab QueryIdentity(ulong luid) => control.QueryIdentity(luid);
     public DriverIdentityLab BindIdentity(ulong luid) => control.BindIdentity(luid);
+    public void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.ActivateLease(proposal, ttl);
+    public void RevokeLease(SessionLeaseProtocolLab proposal) => control.RevokeLease(proposal);
     public void Dispose() => control.Dispose();
 }
 
@@ -86,6 +90,8 @@ internal static class SessionOrchestratorLab
         token.ThrowIfCancellationRequested();
         ISessionControlLab? control = null;
         IAsyncDisposable? transport = null;
+        SessionLeaseProtocolLab? proposal = null;
+        var activated = false;
         try
         {
             control = openControl() ?? throw new InvalidOperationException("Contrôle pilote absent");
@@ -107,18 +113,27 @@ internal static class SessionOrchestratorLab
             token.ThrowIfCancellationRequested();
             // Only prepare the local proposal after the connector has completed
             // double admission. It cannot issue an activation or data IOCTL.
-            using var proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
+            proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
             observePreparedLease?.Invoke(proposal);
+            token.ThrowIfCancellationRequested();
+            control.ActivateLease(proposal, SessionLeaseProtocolLab.MinimumTtl);
+            activated = true;
             token.ThrowIfCancellationRequested();
             // TX/RX have no usable capability or activation in this build.
             return SessionResultLab.DriverDataUnavailable;
         }
         finally
         {
-            // Release the local reservation before awaiting QUIC shutdown.
+            // A successful lease is explicitly revoked; on an ambiguous or
+            // failed IOCTL, closing the file is the kernel's fallback cleanup.
             // No data IOCTLs can be in flight in this preparatory path.
-            try { control?.Dispose(); }
-            finally { if (transport is not null) await transport.DisposeAsync().ConfigureAwait(false); }
+            try { if (activated && proposal is not null) control?.RevokeLease(proposal); }
+            finally
+            {
+                proposal?.Dispose();
+                try { control?.Dispose(); }
+                finally { if (transport is not null) await transport.DisposeAsync().ConfigureAwait(false); }
+            }
         }
     }
 }

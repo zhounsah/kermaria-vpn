@@ -8,7 +8,7 @@ internal static class DriverControlLabTests
     {
         internal bool Disposed;
         internal int Mode;
-        internal int Queries, IdentityQueries, Binds;
+        internal int Queries, IdentityQueries, Binds, Activations, Renewals, Revocations;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
             if (Disposed) throw new ObjectDisposedException(nameof(FakeIo));
@@ -57,6 +57,42 @@ internal static class DriverControlLabTests
                 if (Mode == 5) throw new IOException("driver denied bind");
                 return 999; // Windows does not define bytesReturned for a no-output IOCTL.
             }
+            if (code == DriverControlLab.ActivateCode)
+            {
+                ++Activations;
+                Check(input.Length == 88 && input.AsSpan(0, 8).SequenceEqual("KVA1\u0001\0\0\0"u8) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(8)) == 42 &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(16)) == 0x1234 &&
+                    input.AsSpan(24, 16).SequenceEqual(Enumerable.Range(1, 16).Select(i => (byte)i).ToArray()) &&
+                    input.AsSpan(40, 6).SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }) &&
+                    input.AsSpan(48, 16).SequenceEqual(OrganizationTagLab.ForId("org-a")) &&
+                    input.AsSpan(64, 16).ToArray().Any(b => b != 0) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(80)) == SessionLeaseProtocolLab.MinimumTtl &&
+                    output?.Length == 16, "activation request");
+                if (Mode == 13) throw new IOException("ambiguous activation");
+                var bytes = output!; "KVR0\u0001\0\0\0"u8.CopyTo(bytes);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), 500);
+                if (Mode == 12) bytes[0] = (byte)'X';
+                return Mode == 11 ? 15u : 16u;
+            }
+            if (code == DriverControlLab.RenewCode)
+            {
+                ++Renewals;
+                Check(input.Length == 40 && input.AsSpan(0, 8).SequenceEqual("KVR1\u0001\0\0\0"u8) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(24)) == 500 &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == SessionLeaseProtocolLab.MaximumTtl &&
+                    output?.Length == 16, "renewal request");
+                var bytes = output!; "KVR0\u0001\0\0\0"u8.CopyTo(bytes);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), 501);
+                return 16;
+            }
+            if (code == DriverControlLab.RevokeCode)
+            {
+                ++Revocations;
+                Check(input.Length == 24 && input.AsSpan(0, 8).SequenceEqual("KVX1\u0001\0\0\0"u8) &&
+                    input.AsSpan(8, 16).ToArray().Any(b => b != 0) && output is null, "revoke request");
+                return 999; // No output: Win32 bytesReturned is ignored.
+            }
             throw new Exception("Unexpected IOCTL");
         }
         public void Dispose() => Disposed = true;
@@ -96,9 +132,34 @@ internal static class DriverControlLabTests
             Reject<InvalidDataException>(() => identityControl.QueryIdentity(42));
         }
         Check(((DriverControlLab.IdentityCode >> 14) & 3) == 1, "identity query needs read access");
+        var leaseIo = new FakeIo();
+        using var leaseControl = new DriverControlLab(leaseIo);
+        var leaseProfile = new AuthorizedSessionProfileLab(42,
+            Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1], "org-a", "hub");
+        using (var proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(leaseProfile,
+            new DriverIdentityLab(42, 0x1234, Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1])))
+        {
+            leaseControl.ActivateLease(proposal, SessionLeaseProtocolLab.MinimumTtl);
+            leaseControl.RenewLease(proposal, SessionLeaseProtocolLab.MaximumTtl);
+            leaseControl.RevokeLease(proposal);
+        }
+        Check(leaseIo.Activations == 1 && leaseIo.Renewals == 1 && leaseIo.Revocations == 1,
+            "lease IOCTL sequence");
+        foreach (var mode in new[] { 11, 12, 13 })
+        {
+            leaseIo.Mode = mode;
+            using var rejected = SessionLeaseProtocolLab.PrepareAfterAdmission(leaseProfile,
+                new DriverIdentityLab(42, 0x1234, Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1]));
+            if (mode == 13) Reject<IOException>(() => leaseControl.ActivateLease(rejected, SessionLeaseProtocolLab.MinimumTtl));
+            else Reject<InvalidDataException>(() => leaseControl.ActivateLease(rejected, SessionLeaseProtocolLab.MinimumTtl));
+            Reject<InvalidOperationException>(() => rejected.BeginRenew(SessionLeaseProtocolLab.MinimumTtl));
+        }
+        Check(((DriverControlLab.ActivateCode >> 14) & 3) == 2 &&
+            ((DriverControlLab.RenewCode >> 14) & 3) == 2 &&
+            ((DriverControlLab.RevokeCode >> 14) & 3) == 2, "lease IOCTLs need write access");
         control.Dispose();
         Check(io.Disposed, "handle not closed");
         Reject<ObjectDisposedException>(control.VerifyCapabilities);
-        Console.WriteLine("OK: LAB_ONLY KVI1/KVI2 identity, MAC, BIND and malformed responses (mock IOCTL)");
+        Console.WriteLine("OK: LAB_ONLY KVI1/KVI2, BIND and KVA1/KVR1/KVX1 IOCTL vectors and refusals (mock IOCTL)");
     }
 }

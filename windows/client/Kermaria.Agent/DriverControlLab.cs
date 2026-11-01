@@ -37,6 +37,9 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint QueryCode = (DeviceType << 16) | (FileReadData << 14) | (0x803u << 2) | MethodBuffered;
     internal const uint BindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x804u << 2) | MethodBuffered;
     internal const uint IdentityCode = (DeviceType << 16) | (FileReadData << 14) | (0x805u << 2) | MethodBuffered;
+    internal const uint ActivateCode = (DeviceType << 16) | (FileWriteData << 14) | (0x806u << 2) | MethodBuffered;
+    internal const uint RenewCode = (DeviceType << 16) | (FileWriteData << 14) | (0x807u << 2) | MethodBuffered;
+    internal const uint RevokeCode = (DeviceType << 16) | (FileWriteData << 14) | (0x808u << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
 
@@ -117,6 +120,40 @@ internal sealed class DriverControlLab : IDisposable
         BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), identity.Generation);
         _ = io.Call(BindCode, input, null);
         return identity;
+    }
+
+    internal void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(proposal);
+        var request = proposal.BeginActivate(ttl);
+        var response = new byte[16];
+        try
+        {
+            if (io.Call(ActivateCode, request, response) != response.Length)
+                throw new InvalidDataException("Réponse d'activation pilote incomplète");
+            proposal.AcceptResponse(response);
+        }
+        catch { _ = proposal.Revoke(); throw; }
+    }
+
+    internal void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(proposal);
+        var request = proposal.BeginRenew(ttl);
+        var response = new byte[16];
+        try
+        {
+            if (io.Call(RenewCode, request, response) != response.Length)
+                throw new InvalidDataException("Réponse de renouvellement pilote incomplète");
+            proposal.AcceptResponse(response);
+        }
+        catch { _ = proposal.Revoke(); throw; }
+    }
+
+    internal void RevokeLease(SessionLeaseProtocolLab proposal)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(proposal);
+        _ = io.Call(RevokeCode, proposal.Revoke(), null);
     }
 
     private void ThrowIfDisposed() { if (disposed) throw new ObjectDisposedException(nameof(DriverControlLab)); }
