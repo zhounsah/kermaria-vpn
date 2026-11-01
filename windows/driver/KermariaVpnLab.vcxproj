@@ -20,6 +20,9 @@
     <PlatformToolset>WindowsKernelModeDriver10.0</PlatformToolset>
     <TargetVersion>Windows10</TargetVersion>
     <TargetName>KermariaVpnLabScaffold</TargetName>
+    <TargetName Condition="'$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataCandidate</TargetName>
+    <IntDir Condition="'$(KvpLabDataCandidate)' == 'true'">$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir Condition="'$(KvpLabDataCandidate)' == 'true'">$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\</OutDir>
     <SignMode>Off</SignMode>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -28,6 +31,7 @@
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
       <PreprocessorDefinitions>NDIS_SUPPORT_NDIS6=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link><AdditionalDependencies>ndis.lib;Cng.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
@@ -58,6 +62,7 @@
     <ClCompile Include="kvp_session_lease_lab.c" />
     <ClCompile Include="kvp_session_state_lab.c" />
     <ClCompile Include="ndis_link_lab.c" />
+    <ClCompile Include="ndis_data_candidate_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
     <ClInclude Include="ndis_queue_lab.h" />
     <ClInclude Include="ndis_oid_lab.h" />
     <ClInclude Include="ndis_resources_lab.h" />
@@ -80,6 +85,7 @@
     <ClInclude Include="kvp_session_lease_lab.h" />
     <ClInclude Include="kvp_session_state_lab.h" />
     <ClInclude Include="ndis_link_lab.h" />
+    <ClInclude Include="ndis_data_candidate_lab.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

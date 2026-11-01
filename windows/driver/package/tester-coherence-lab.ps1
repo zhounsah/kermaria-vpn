@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$Project,
-    [string]$Inx
+    [string]$Inx,
+    [switch]$LabDataCandidate
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Project) { $Project = Join-Path $PSScriptRoot '..\KermariaVpnLab.vcxproj' }
@@ -10,8 +11,21 @@ if (-not $Inx) { $Inx = Join-Path $PSScriptRoot 'KermariaVpnLab.inx' }
 [xml]$projectXml = Get-Content -LiteralPath $Project -Raw
 $ns = [System.Xml.XmlNamespaceManager]::new($projectXml.NameTable)
 $ns.AddNamespace('m', 'http://schemas.microsoft.com/developer/msbuild/2003')
-$target = $projectXml.SelectSingleNode('//m:TargetName', $ns).InnerText
+$targets = @($projectXml.SelectNodes('//m:TargetName', $ns))
+$baseTargets = @($targets | Where-Object { -not $_.GetAttribute('Condition') })
+$conditionalTargets = @($targets | Where-Object { $_.GetAttribute('Condition') })
+if ($baseTargets.Count -ne 1) { throw 'TargetName standard ambigu ou absent.' }
+$target = $baseTargets[0].InnerText
 if ($target -notmatch '^[A-Za-z0-9_-]+$') { throw 'TargetName absent ou non littéral.' }
+if ($conditionalTargets.Count -gt 0) {
+    $expectedCondition = "'`$(KvpLabDataCandidate)' == 'true'"
+    if ($conditionalTargets.Count -ne 1 -or $conditionalTargets[0].GetAttribute('Condition') -cne $expectedCondition -or
+        $conditionalTargets[0].InnerText -cne 'KermariaVpnLabDataCandidate' -or
+        $target -cne 'KermariaVpnLabScaffold') {
+        throw 'TargetName conditionnel candidat inattendu ou ambigu.'
+    }
+}
+if ($LabDataCandidate) { throw 'LAB_ONLY : candidat de données non empaquetable avec cet INX standard.' }
 $driverDir = Split-Path -Parent (Resolve-Path -LiteralPath $Project).Path
 $sources = @($projectXml.SelectNodes('//m:ClCompile[@Include]', $ns))
 if ($sources.Count -eq 0) { throw 'Aucun fichier C dans le projet.' }
@@ -35,4 +49,4 @@ $checks = @{
 foreach ($entry in $checks.GetEnumerator()) {
     if (-not [regex]::IsMatch($infText, $entry.Value)) { throw "Contrôle statique échoué : $($entry.Key)" }
 }
-"LAB_ONLY : $($sources.Count) sources projet présentes ; cohérence littérale INX/projet vérifiée. Aucun paquet ni signature validé."
+"LAB_ONLY : $($sources.Count) sources projet présentes ; cohérence littérale INX/projet en mode standard seulement. Aucun binaire candidat, paquet ni signature validé."
