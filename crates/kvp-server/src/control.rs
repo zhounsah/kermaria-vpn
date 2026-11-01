@@ -165,11 +165,17 @@ impl ControlStore {
         let mut hubs = BTreeSet::new();
         let mut keys = BTreeMap::new();
         let mut last_hash = "0".repeat(64);
-        for (i, line) in data.lines().enumerate() {
+        for (i, line) in data.split_terminator('\n').enumerate() {
             if i >= MAX_RECORDS {
                 return Err(invalid());
             }
             let r: Record = serde_json::from_str(line).map_err(|_| invalid())?;
+            // Treat the stored record as canonical bytes, not merely valid JSON.
+            // str::lines() strips CR and serde_json accepts trailing whitespace,
+            // which otherwise lets a modified journal silently reopen.
+            if serde_json::to_vec(&r).map_err(|_| invalid())?.as_slice() != line.as_bytes() {
+                return Err(invalid());
+            }
             let p = &r.payload;
             if p.version != 1
                 || p.sequence != (i + 1) as u64
@@ -392,6 +398,24 @@ mod tests {
         assert_eq!(store.inspect_action(&r, "hub.delete"), Ok(true));
     }
     #[test]
+    fn crlf_and_whitespace_records_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        store.commit(&request()).unwrap();
+        drop(store);
+        let original = std::fs::read(&path).unwrap();
+        assert_eq!(original.last(), Some(&b'\n'));
+        let mut modified = original.clone();
+        modified.insert(modified.len() - 1, b'\r');
+        std::fs::write(&path, modified).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+        let mut padded = original;
+        padded.insert(padded.len() - 1, b' ');
+        std::fs::write(&path, padded).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
+    }
+    #[test]
     fn changed_valid_record_is_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("control.log");
@@ -424,6 +448,20 @@ mod windows_control_tests {
             reason_hash: sha(b"reason"),
             key: "391a568f-bec0-4924-badd-94c5fa0b8caa".into(),
         }
+    }
+    #[test]
+    fn crlf_record_cannot_be_silently_normalized() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("control.log");
+        std::fs::write(&path, b"").unwrap();
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        store.commit_action(&request(), "hub.create").unwrap();
+        drop(store);
+        let mut bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.last(), Some(&b'\n'));
+        bytes.insert(bytes.len() - 1, b'\r');
+        std::fs::write(&path, bytes).unwrap();
+        assert!(ControlStore::open(config(&path)).is_err());
     }
     #[test]
     fn preprovision_and_exclusive_file_lock() {
