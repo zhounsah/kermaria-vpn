@@ -232,3 +232,12 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Les builds EWDK anciens standard/candidat de 84a45f4 sont obsoletes pour cette revision pilote. Le compile exact `KvpLabDataCandidate=true` + `KvpLabRealDataTrial=true` n a pas ete autorise/valide. Ne pas contourner les blocages execution et ne pas installer pilote non qualifie.
 - Cote serveur, binaire Rust 91b9dbb a ete compile et teste sous Windows sur RDC-07. Il n a PAS ete stage ni deploye dans la VM (nouveau fichier absent sur l hote au controle). L invite KVP-P10-SERVER conserve le binaire anterieur 1ef6260. Config mTLS/policy non transferee en raison des controles execution ; aucun vrai QUIC A/B.
 - Les VM LAB_ONLY, les switches Private, les services de production, le worktree main et les fichiers non suivis RX sur main sont intacts.
+
+## Dernier build WDK standard/candidat du 1er novembre : source 713f26f
+- Revision driver/archive du lanceur EWDK `713f26f2904e96b338ed7c3c75ba9d95e984db1d`, incluant le correctif TX NBL source 269bc86. Archive SHA256 8F22B3A1F5730415D17EB03396DCAC4A0FEED53A9E3FC566732061C6A2EAECD3.
+- Dans KVP-WDK-BUILD-LAB, compilations standard Debug/Release et candidat Debug/Release = 4 codes 0 avec ZERO warning/erreur chacun ; InfVerif-w code 0, INF is VALID, SignMode Off, DriverInstallAttempted False.
+- Hash du SYS candidat Release 7303C3C1E3D321BB47C04C302DB680281547D32C87D442B55FA733E5A8C0A58A, 50176 octets, conserve dans la VM de build. Aucun SYS de cette campagne installe ni signe.
+- Le wrapper RDC-07 a atteint sa limite de 60s pendant la copie des preuves : seulement trois fichiers bruts recuperees localement et hash SHA256 compares VM/RDC. Resume et logs restant dans la VM a `C:\LAB_ONLY\wdk-p10-txchain-713f26f-01`.
+- Preuves honn├¬tement PARTIELLES sur RDC-07 : `lab/evidence/phase10c-wdk/p10-txchain-713f26f-01/README.md` et `observed-summary.json` transcrit depuis guest read-only. Ne pas revendiquer une archive complete.
+- IMPORTANT : le mode `KvpLabRealDataTrial=true` n a PAS ete compile sur ce commit. La compilation standard/candidat prouve seulement le build, pas la transition Link Connected ni NDIS Pause/Halt. Ne pas tenter de contourner les refus d execution du trial.
+- Prochain passage : verification d un build DATA_TRIAL explicitement autorise, qualif PnP/DriverVerifier et vrai echange Ethernet Windows A/B avec checkpoint rollback. La production HOME.BZH est hors perimetre.
