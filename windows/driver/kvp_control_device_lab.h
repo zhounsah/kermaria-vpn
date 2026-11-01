@@ -1,6 +1,9 @@
 #ifndef KVP_CONTROL_DEVICE_LAB_H
 #define KVP_CONTROL_DEVICE_LAB_H
 #include "kvp_ndis.h"
+/* Implemented in the ntifs-only security unit. Keep ndis.h and ntifs.h out
+ * of the same translation unit: WDK defines opaque process types differently. */
+BOOLEAN KvpServiceIrpAllowedLab(PIRP irp);
 #define KVP_IOCTL_CAPS_LAB CTL_CODE(FILE_DEVICE_UNKNOWN, 0x802, METHOD_BUFFERED, FILE_READ_DATA)
 #define KVP_IOCTL_TX_PULL_LAB CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_READ_DATA)
 #define KVP_IOCTL_RX_PUSH_LAB CTL_CODE(FILE_DEVICE_UNKNOWN, 0x801, METHOD_BUFFERED, FILE_WRITE_DATA)

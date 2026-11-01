@@ -1,7 +1,6 @@
 /* LAB_ONLY. Registration remains disconnected from DriverEntry. Data IOCTLs
  * stay closed even for an authenticated service handle. */
 #include "kvp_control_device_lab.h"
-#include "kvp_service_auth_lab.h"
 #include "kvp_caps_lab.h"
 static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
