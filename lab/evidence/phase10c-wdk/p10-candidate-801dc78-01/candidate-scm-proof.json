@@ -1,0 +1,7 @@
+﻿{
+    "Timestamp":  "2026-11-01T12:35:37.1019751+01:00",
+    "Result":  "PASS luid=1689399649632256 generation=15934434950410249737 mac=7E403CAF228E exclusive=True data=Denied",
+    "PSShowComputerName":  true,
+    "PSComputerName":  "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId":  "573be904-26cc-41f2-a748-82168be82590"
+}

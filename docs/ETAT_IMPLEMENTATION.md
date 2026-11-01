@@ -1,5 +1,13 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Premier candidat NDIS charge dans Windows et sous Driver Verifier - 1er novembre 2026
+
+Sur la source figee `801dc78`, la compilation Microsoft EWDK **standard et candidate** a reussi en Debug/Release x64 avec zero avertissement et zero erreur ; InfVerif est valide. Le SYS candidat Release a ete emballe dans un paquet distinct `0.0.1.3`, avec signature de test, INF et CAT coherents et verifier dans la VM de construction.
+
+Dans la seule VM Windows 11 jetable `KVP-P10-NDIS-TEST-01`, ce SYS candidat est **reellement charge** : version 0.0.1.3, `ROOT\NET\0000` PnP OK code 0, SHA-256 du SYS charge identique a celui du paquet, MAC persistante apres reboot et restart cible. Le service SCM a reussi KVI2, la liaison exclusive et les refus attendus de donnees. Un reboot sous Driver Verifier STANDARD OneBoot cible sur ce seul SYS a donne PnP OK, Special Pool observe et aucun bugcheck ou minidump recent dans la fenetre mesuree. Le checkpoint `PRE-PNP-KVP-CANDIDATE-801DC78` est conserve. [Preuves](../lab/evidence/phase10c-wdk/p10-candidate-801dc78-01/README.md).
+
+**Limite :** le resolver TX/RX candidat renvoie toujours `FALSE` et le lien Ethernet est `Disconnected`. Cette preuve est du PnP, du controle noyau et d une premiere stabilite sous Verifier, pas une preuve de transfert Ethernet ou de teardown concurrent exhaustif. Aucun autre environnement ou reseau de production modifie.
+
 ## IPC controle Windows 11 reel et Driver Verifier - 1er novembre 2026
 
 Le service `KermariaVpnLabAgent` a effectue un veritable test SCM dans la VM isolee `KVP-P10-NDIS-TEST-01`. Un administrateur local ne peut pas ouvrir le controle (Win32 5), mais le service LocalSystem avec SID UNRESTRICTED a reussi CAPS, KVI2, KVB1 et le rejet de double binding. Les IOCTL TX/RX sans admission serveur sont refuses. Resultat Windows Application : `PASS ... exclusive=True data=Denied`. Aucun paquet Ethernet transmis.
