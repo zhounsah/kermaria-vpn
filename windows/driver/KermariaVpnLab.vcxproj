@@ -43,6 +43,7 @@
     <ClCompile Include="ndis_attributes_lab.c" />
     <ClCompile Include="ndis_receive_lab.c" />
     <ClCompile Include="ndis_lifecycle_lab.c" />
+    <ClCompile Include="ndis_pause_candidate_lab.c" />
     <ClCompile Include="ndis_datapath_lab.c" />
     <ClCompile Include="ndis_identity_lab.c" />
     <ClCompile Include="ndis_instance_id_lab.c" />
@@ -64,6 +65,7 @@
     <ClInclude Include="ndis_attributes_lab.h" />
     <ClInclude Include="ndis_receive_lab.h" />
     <ClInclude Include="ndis_lifecycle_lab.h" />
+    <ClInclude Include="ndis_pause_candidate_lab.h" />
     <ClInclude Include="ndis_datapath_lab.h" />
     <ClInclude Include="ndis_identity_lab.h" />
     <ClInclude Include="kvp_instance_registry_lab.h" />
