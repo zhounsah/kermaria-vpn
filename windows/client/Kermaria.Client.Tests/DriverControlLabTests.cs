@@ -126,6 +126,15 @@ internal static class DriverControlLabTests
             identity.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }), "identity response");
         Check(identityControl.BindIdentity(42).Generation == 0x1234 &&
             identityIo.IdentityQueries == 2 && identityIo.Binds == 1, "identity bind needs fresh query");
+        var frameBinding = new FrameBridgeBinding(Convert.ToHexString(identity.InstanceId.Span),
+            "org-a", "hub", "session", identity.Generation);
+        var endpoint = identityControl.OpenDataEndpoint(identity, frameBinding);
+        Check(endpoint.Binding == frameBinding, "data endpoint lost PnP binding");
+        endpoint.DisposeAsync().GetAwaiter().GetResult();
+        Reject<InvalidDataException>(() => identityControl.OpenDataEndpoint(identity,
+            frameBinding with { Generation = identity.Generation + 1 }));
+        Reject<InvalidDataException>(() => identityControl.OpenDataEndpoint(identity,
+            frameBinding with { Instance = "wrong" }));
         foreach (var mode in new[] { 6, 7, 8, 9, 10 })
         {
             identityIo.Mode = mode;
@@ -160,6 +169,7 @@ internal static class DriverControlLabTests
         control.Dispose();
         Check(io.Disposed, "handle not closed");
         Reject<ObjectDisposedException>(control.VerifyCapabilities);
+        Reject<ObjectDisposedException>(() => control.OpenDataEndpoint(identity, frameBinding));
         Console.WriteLine("OK: LAB_ONLY KVI1/KVI2, BIND and KVA1/KVR1/KVX1 IOCTL vectors and refusals (mock IOCTL)");
     }
 }

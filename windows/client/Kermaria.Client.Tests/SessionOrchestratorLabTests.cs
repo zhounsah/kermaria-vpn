@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Buffers.Binary;
+using System.Threading.Channels;
 using Kermaria.Agent;
 
 internal static class SessionOrchestratorLabTests
@@ -11,7 +12,9 @@ internal static class SessionOrchestratorLabTests
     {
         internal DriverIdentityLab Before = Identity(5), Bound = Identity(5);
         internal Action? OnQuery, OnBind;
-        internal bool FailBind;
+        internal bool FailBind, FailRenew;
+        private ulong deadline = 500;
+        internal readonly TaskCompletionSource Renewed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void VerifyCapabilities() => events.Add("caps");
         public DriverIdentityLab QueryIdentity(ulong luid) { events.Add("query"); OnQuery?.Invoke(); return Before; }
         public DriverIdentityLab BindIdentity(ulong luid)
@@ -22,8 +25,18 @@ internal static class SessionOrchestratorLabTests
             var request = proposal.BeginActivate(ttl);
             Check(request.AsSpan(0, 4).SequenceEqual("KVA1"u8), "activation request");
             var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
-            BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), 500);
+            BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), deadline);
             proposal.AcceptResponse(response);
+        }
+        public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl)
+        {
+            events.Add("renew");
+            if (FailRenew) throw new IOException("renew refused");
+            Check(proposal.BeginRenew(ttl).AsSpan(0, 4).SequenceEqual("KVR1"u8), "renewal request");
+            var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
+            BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), ++deadline);
+            proposal.AcceptResponse(response);
+            Renewed.TrySetResult();
         }
         public void RevokeLease(SessionLeaseProtocolLab proposal)
         { events.Add("revoke"); Check(proposal.Revoke().AsSpan(0, 4).SequenceEqual("KVX1"u8), "revoke request"); }
@@ -39,6 +52,26 @@ internal static class SessionOrchestratorLabTests
         internal readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async ValueTask DisposeAsync() { Started.SetResult(); await Finish.Task; }
+    }
+    private sealed class FrameEndpoint(FrameBridgeBinding binding, byte[] initial) : ILabFrameEndpoint
+    {
+        private readonly Channel<byte[]> incoming = Channel.CreateUnbounded<byte[]>();
+        internal readonly TaskCompletionSource<byte[]> Written = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public FrameBridgeBinding Binding => binding;
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken token) =>
+            await incoming.Reader.ReadAsync(token);
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Written.TrySetResult(frame.ToArray());
+            return ValueTask.CompletedTask;
+        }
+        internal void Seed() => Check(incoming.Writer.TryWrite(initial), "frame seed refused");
+    }
+    private sealed class DeniedDataIo : IDriverControlIoLab
+    {
+        public uint Call(uint code, byte[] input, byte[]? output) => throw new IOException("kernel data denied");
+        public void Dispose() { }
     }
     private static DriverIdentityLab Identity(ulong generation, byte[]? id = null, byte[]? mac = null) =>
         new(42, generation, id ?? Id, mac ?? Mac);
@@ -127,6 +160,59 @@ internal static class SessionOrchestratorLabTests
             (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), stopDuringProposal.Token,
             _ => stopDuringProposal.Cancel()));
         Check(list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "cancel during proposal leaked resources");
-        Console.WriteLine("OK: LAB_ONLY PnP/MAC profile, generation, admission ordering and cleanup (mock control and transport; no data)");
+        // The same admitted control and QUIC lifetime must enclose both frame
+        // directions and renewals. No real IOCTL or network is used here.
+        using var stopFrames = new CancellationTokenSource();
+        list = []; control = new Control(list);
+        var activeControl = control;
+        var tx = Enumerable.Repeat((byte)0xA1, 60).ToArray();
+        var rx = Enumerable.Repeat((byte)0xB2, 60).ToArray();
+        TaskCompletionSource<byte[]>? toQuic = null, toDriver = null;
+        var flow = SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => activeControl,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), stopFrames.Token,
+            runFrames: async (admitted, identity, binding, _, lease, cancellation) =>
+            {
+                Check(identity.Generation == 5 && binding.Instance == Convert.ToHexString(Id), "data binding changed");
+                var driver = new FrameEndpoint(binding, tx);
+                var quic = new FrameEndpoint(binding, rx);
+                toQuic = quic.Written; toDriver = driver.Written;
+                driver.Seed(); quic.Seed();
+                await SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    driver, quic, cancellation, TimeSpan.FromMilliseconds(20));
+            });
+        await Task.WhenAll(toQuic?.Task ?? Task.FromException<byte[]>(new Exception("No data runner")),
+            toDriver?.Task ?? Task.FromException<byte[]>(new Exception("No data runner"))).WaitAsync(TimeSpan.FromSeconds(3));
+        Check(toQuic!.Task.Result.SequenceEqual(tx) && toDriver!.Task.Result.SequenceEqual(rx), "bidirectional frame copy");
+        await activeControl.Renewed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        stopFrames.Cancel();
+        await Reject<OperationCanceledException>(flow);
+        Check(list.IndexOf("activate") < list.IndexOf("renew") && list.IndexOf("renew") < list.IndexOf("revoke") &&
+              list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "data lifecycle order");
+        list = []; control = new Control(list) { FailRenew = true };
+        var failingControl = control;
+        await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => failingControl,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), CancellationToken.None,
+            runFrames: (admitted, _, binding, _, lease, cancellation) =>
+                SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    new FrameEndpoint(binding, tx), new FrameEndpoint(binding, rx), cancellation,
+                    TimeSpan.FromMilliseconds(20))));
+        Check(list.IndexOf("renew") < list.IndexOf("revoke") &&
+              list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "renewal failure leaked session");
+        list = []; control = new Control(list);
+        var deniedControl = control;
+        await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => deniedControl,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), CancellationToken.None,
+            runFrames: async (admitted, identity, binding, _, lease, cancellation) =>
+            {
+                await using var driver = new DriverFrameEndpointLab(new DeniedDataIo(), identity,
+                    binding.Organization, binding.Hub, binding.Session);
+                var quic = new FrameEndpoint(binding, rx);
+                quic.Seed();
+                await SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    driver, quic, cancellation, TimeSpan.FromMilliseconds(20));
+            }));
+        Check(list.IndexOf("activate") < list.IndexOf("revoke") &&
+              list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "denied data leaked session");
+        Console.WriteLine("OK: LAB_ONLY admission, bidirectional frames, renewal and cleanup (mock control and endpoints; no driver)");
     }
 }

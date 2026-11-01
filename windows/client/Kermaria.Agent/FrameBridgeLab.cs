@@ -11,7 +11,7 @@ public sealed record FrameBridgeBinding(string Instance, string Organization, st
 
 // Implementations must own their returned arrays, honor cancellation, and never
 // return a partial frame. A null read signals a closed endpoint. WriteAsync must
-// finish using its buffer before returning. No endpoint implementation exists yet.
+// finish using its buffer before returning.
 public interface ILabFrameEndpoint
 {
     FrameBridgeBinding Binding { get; }

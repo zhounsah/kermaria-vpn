@@ -3,8 +3,8 @@ using System.IO;
 namespace Kermaria.Agent;
 
 // LAB_ONLY candidate for the synchronous, non-pending data IOCTL contract.
-// The kernel currently denies both codes; no production path creates this
-// endpoint. The caller must keep the bound control handle alive throughout.
+// The kernel currently denies both codes. The caller keeps the bound control
+// handle alive until the two frame pumps have drained.
 internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposable
 {
     private const uint DeviceType = 0x22, MethodBuffered = 0;

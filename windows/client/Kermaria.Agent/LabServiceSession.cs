@@ -84,17 +84,16 @@ internal static class LabServiceSession
             var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
             var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
                 certificates.Root, certificates.Client, binding);
-            var result = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop).ConfigureAwait(false);
-            if (result != SessionResultLab.DriverDataUnavailable) throw new InvalidOperationException("État pilote inattendu");
-            report("data_unavailable");
+            _ = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop).ConfigureAwait(false);
+            throw new InvalidOperationException("Pompe LAB_ONLY terminée sans arrêt demandé");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { report("cancelled"); throw; }
         catch { report("failed"); throw; }
     }
 }
 
-// Inventory remains the long-lived service task. A configured session runs
-// once; its failure fails the service, and its normal end leaves inventory on.
+// Inventory remains the long-lived service task. A configured session has one
+// attempt; its failure fails the service and cancellation drains both workers.
 internal static class LabServiceSupervisor
 {
     internal static async Task RunAsync(LabServiceSettings? settings, Func<CancellationToken, Task> inventory,

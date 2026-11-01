@@ -156,6 +156,17 @@ internal sealed class DriverControlLab : IDisposable
         _ = io.Call(RevokeCode, proposal.Revoke(), null);
     }
 
+    internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(identity);
+        ArgumentNullException.ThrowIfNull(binding);
+        if (!binding.Valid || binding.Instance != Convert.ToHexString(identity.InstanceId.Span) ||
+            binding.Generation != identity.Generation)
+            throw new InvalidDataException("Liaison de données pilote incohérente");
+        return new DriverFrameEndpointLab(io, identity, binding.Organization, binding.Hub, binding.Session);
+    }
+
     private void ThrowIfDisposed() { if (disposed) throw new ObjectDisposedException(nameof(DriverControlLab)); }
     public void Dispose() { if (!disposed) { disposed = true; io.Dispose(); } }
 }

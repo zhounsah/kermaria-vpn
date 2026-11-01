@@ -50,6 +50,7 @@ internal interface ISessionControlLab : IDisposable
     DriverIdentityLab QueryIdentity(ulong luid);
     DriverIdentityLab BindIdentity(ulong luid);
     void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl);
+    void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl);
     void RevokeLease(SessionLeaseProtocolLab proposal);
 }
 
@@ -59,14 +60,17 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public DriverIdentityLab QueryIdentity(ulong luid) => control.QueryIdentity(luid);
     public DriverIdentityLab BindIdentity(ulong luid) => control.BindIdentity(luid);
     public void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.ActivateLease(proposal, ttl);
+    public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.RenewLease(proposal, ttl);
     public void RevokeLease(SessionLeaseProtocolLab proposal) => control.RevokeLease(proposal);
+    internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
+        control.OpenDataEndpoint(identity, binding);
     public void Dispose() => control.Dispose();
 }
 
 internal enum SessionResultLab { DriverDataUnavailable }
 
-// This preparatory path opens only the control device. It always releases both
-// resources after the verified admission and never reports a connected VPN.
+// LAB_ONLY: the SCM path attempts frames only after identity and QUIC admission.
+// The current kernel denies TX/RX, so no connected VPN is ever reported.
 // DeviceIoControl calls are synchronous; cancellation is checked immediately
 // before and after them, not while a driver call is blocked.
 internal static class SessionOrchestratorLab
@@ -74,12 +78,59 @@ internal static class SessionOrchestratorLab
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token) =>
         RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
-            async (config, cancellation) => await QuicTransportLab.ConnectAsync(config, cancellation).ConfigureAwait(false), token);
+            async (config, cancellation) => await QuicTransportLab.ConnectAsync(config, cancellation).ConfigureAwait(false),
+            token, runFrames: RunRealFramesAsync);
+
+    private static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
+        FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
+        CancellationToken token)
+    {
+        if (control is not SessionControlLab local || transport is not ILabFrameEndpoint quic)
+            throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
+        await using var adapter = local.OpenDataEndpoint(identity, binding);
+        await RunFramesWithRenewalAsync(control, lease, binding, adapter, quic, token).ConfigureAwait(false);
+    }
+
+    internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
+        FrameBridgeBinding binding, ILabFrameEndpoint adapter, ILabFrameEndpoint transport,
+        CancellationToken token, TimeSpan? renewalInterval = null)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var bridge = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token);
+        var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token);
+        try
+        {
+            var first = await Task.WhenAny(bridge, renew).ConfigureAwait(false);
+            await first.ConfigureAwait(false);
+            throw new IOException("Pompe de données LAB_ONLY arrêtée sans annulation");
+        }
+        finally
+        {
+            stop.Cancel();
+            try { await Task.WhenAll(bridge, renew).ConfigureAwait(false); }
+            catch { /* The first task's result above remains authoritative. */ }
+        }
+    }
+
+    private static async Task RenewUntilStoppedAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
+        TimeSpan interval, CancellationToken token)
+    {
+        if (interval <= TimeSpan.Zero || interval >= TimeSpan.FromSeconds(30))
+            throw new ArgumentOutOfRangeException(nameof(interval));
+        while (true)
+        {
+            await Task.Delay(interval, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            control.RenewLease(lease, SessionLeaseProtocolLab.MaximumTtl);
+        }
+    }
 
     internal static async Task<SessionResultLab> RunCoreAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, Func<ISessionControlLab> openControl,
         Func<QuicTransportOptionsLab, CancellationToken, Task<IAsyncDisposable>> connect,
-        CancellationToken token, Action<SessionLeaseProtocolLab>? observePreparedLease = null)
+        CancellationToken token, Action<SessionLeaseProtocolLab>? observePreparedLease = null,
+        Func<ISessionControlLab, DriverIdentityLab, FrameBridgeBinding, IAsyncDisposable,
+            SessionLeaseProtocolLab, CancellationToken, Task>? runFrames = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -111,22 +162,22 @@ internal static class SessionOrchestratorLab
             transport = await connect(options with { Binding = binding }, token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Transport admis absent");
             token.ThrowIfCancellationRequested();
-            // Only prepare the local proposal after the connector has completed
-            // double admission. It cannot issue an activation or data IOCTL.
+            // Create the local lease proposal only after double QUIC admission.
             proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
             observePreparedLease?.Invoke(proposal);
             token.ThrowIfCancellationRequested();
-            control.ActivateLease(proposal, SessionLeaseProtocolLab.MinimumTtl);
+            control.ActivateLease(proposal, runFrames is null ? SessionLeaseProtocolLab.MinimumTtl : SessionLeaseProtocolLab.MaximumTtl);
             activated = true;
             token.ThrowIfCancellationRequested();
-            // TX/RX have no usable capability or activation in this build.
+            if (runFrames is not null)
+                await runFrames(control, bound, binding, transport, proposal, token).ConfigureAwait(false);
             return SessionResultLab.DriverDataUnavailable;
         }
         finally
         {
             // A successful lease is explicitly revoked; on an ambiguous or
             // failed IOCTL, closing the file is the kernel's fallback cleanup.
-            // No data IOCTLs can be in flight in this preparatory path.
+            // A data runner must have drained both frame directions before this.
             try { if (activated && proposal is not null) control?.RevokeLease(proposal); }
             finally
             {
