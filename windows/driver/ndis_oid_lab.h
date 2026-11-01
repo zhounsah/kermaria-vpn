@@ -15,6 +15,8 @@ typedef struct _KVP_OID_STATE {
     ULONG mtu;
     ULONG identity_ready;
     ULONG64 tx_ok;
+    ULONG64 tx_service_handoff; /* local dequeue, not successful network TX */
+    ULONG64 tx_service_bytes;
     ULONG64 rx_ok;
     NDIS_STATISTICS_INFO statistics;
 } KVP_OID_STATE;
@@ -30,7 +32,11 @@ NDIS_STATUS KvpOidSet(KVP_OID_STATE *state, NDIS_OID oid, const VOID *buffer,
                       ULONG length, UINT *read, UINT *needed);
 NDIS_STATUS KvpOidQuery(KVP_OID_STATE *state, NDIS_OID oid, VOID *buffer, ULONG capacity,
                         UINT *written, UINT *needed);
-/* Record only actual handoff/indication success; queue admission is not success. */
+/* TX_PULL means local service handoff only: it must not increment OID_GEN_XMIT_OK.
+ * That public counter remains zero until a distinct, validated transport
+ * completion path can establish actual delivery to the tunnel. */
+VOID KvpOidRecordTxServiceHandoff(KVP_OID_STATE *state, ULONG length);
+/* Recording network TX success requires a stronger proof than TX_PULL. */
 VOID KvpOidRecordTxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length);
 VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length);
 VOID KvpOidRecordTxDiscard(KVP_OID_STATE *state);

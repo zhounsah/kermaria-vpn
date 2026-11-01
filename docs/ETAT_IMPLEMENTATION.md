@@ -1,5 +1,9 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Phase 10 : compteur TX local distinct des transmissions confirmees
+
+Le controlleur TX_PULL candidat n incremente plus OID_GEN_XMIT_OK au seul retrait de la file locale. Un compteur interne tx_service_handoff (et bytes) mesure la remise au service ; sans confirmation QUIC/NDIS distante, il est incorrect de compter une transmission reussie. Tests de controle et 12 modeles C passes sous GCC/ASan/UBSan, preuve lab/evidence/phase10-realdata-trial/tx-service-handoff-2026-11-01.md. Le trial reste sans build WDK actuel, ni installation ni tunnel Windows.
+
 ## Phase 10 : durcissement du chemin RX LAB_ONLY (1er novembre 2026)
 
 La branche experimentale lab/p10-realdata-trial-01 refuse maintenant les trames RX marquees 802.1Q/802.1ad ou de plus de 1514 octets hors FCS, des le preflight RX_PUSH du candidat ; la couche d indication NDIS applique la meme regle et signale correctement DISPATCH_LEVEL.

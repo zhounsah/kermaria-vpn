@@ -40,6 +40,8 @@ KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue,
     UCHAR *destination, ULONG capacity, ULONG *length)
 { (void)queue; (void)destination; (void)capacity; (void)length;
   assert(0 && "TX queue pop unexpectedly reached"); return KVP_QUEUE_POP_INVALID; }
+VOID KvpOidRecordTxServiceHandoff(KVP_OID_STATE *state, ULONG length)
+{ (void)state; (void)length; assert(0 && "TX local handoff unexpectedly reached"); }
 VOID KvpOidRecordTxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length)
 { (void)state; (void)destination; (void)length; assert(0 && "TX success unexpectedly reached"); }
 VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length)

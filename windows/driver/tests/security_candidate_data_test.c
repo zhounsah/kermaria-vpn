@@ -24,7 +24,7 @@ static DEVICE_OBJECT device;
 static PDRIVER_DISPATCH *dispatch;
 static FILE_OBJECT file;
 static ULONG64 ticks = 100;
-static int mode, effects, finishes, completions, irp_completed, queued, tx_success, rx_success;
+static int mode, effects, finishes, completions, irp_completed, queued, tx_success, tx_handoffs, rx_success;
 static int reenter_cleanup, resolver_allowed=1, submits;
 static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 int KeGetCurrentIrql(void) { return 0; }
@@ -85,6 +85,8 @@ VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
 { if(ticket->miniport) { assert(irp_completed); ++completions; ticket->miniport=NULL; } }
 NDIS_STATUS KvpOidQuery(KVP_OID_STATE *state,NDIS_OID oid,VOID *buffer,ULONG cap,UINT *written,UINT *needed)
 { assert(state==&resources.oid && oid==OID_GEN_MAXIMUM_TOTAL_SIZE && cap>=sizeof(ULONG)); *(ULONG*)buffer=1514; *written=sizeof(ULONG); *needed=0; return NDIS_STATUS_SUCCESS; }
+VOID KvpOidRecordTxServiceHandoff(KVP_OID_STATE *state,ULONG len)
+{ assert(state==&resources.oid && len==60); ++tx_handoffs; }
 VOID KvpOidRecordTxSuccess(KVP_OID_STATE *state,const UCHAR dst[6],ULONG len)
 { assert(state==&resources.oid && dst && len==60); ++tx_success; }
 VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state,const UCHAR dst[6],ULONG len)
@@ -177,7 +179,7 @@ int main(void)
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_INVALID_PARAMETER && effects==0 && finishes==3);
     mode=2; frame(b,1);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_SUCCESS && effects==1 && completions==0 && info==0);
-    assert(tx_success==1 && rx_success==1);
+    assert(tx_success==0 && tx_handoffs==1 && rx_success==1);
     close_file();
     /* Complete RX by synchronously invoking CLEANUP/CLOSE in the fake I/O
      * manager. The stage pins the owner until the post-completion discard. */

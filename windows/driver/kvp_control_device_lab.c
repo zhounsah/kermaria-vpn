@@ -221,8 +221,7 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                     if (result == KVP_QUEUE_POP_EMPTY) status = STATUS_SUCCESS;
                     else if (result == KVP_QUEUE_POP_FRAME) {
                         /* Handoff to service, not remote tunnel delivery. */
-                        KvpOidRecordTxSuccess(&rx.resources->oid,
-                            (const UCHAR *)irp->AssociatedIrp.SystemBuffer, length);
+                        KvpOidRecordTxServiceHandoff(&rx.resources->oid, length);
                         irp->IoStatus.Information = length;
                         status = STATUS_SUCCESS;
                     } else if (result == KVP_QUEUE_POP_SHORT) status = STATUS_BUFFER_TOO_SMALL;

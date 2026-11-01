@@ -15,6 +15,8 @@
 - Dans KVP-P10-NDIS-TEST-01, releve de controle en lecture seule : ROOT\NET\0000 PnP OK et service KermariaVpnLab Running ; il s agit du candidat precedent, pas du DATA_TRIAL.
 - Bilan source : correctif 3dd120d, archives WDK 708552b ; le commit de preuves n a pas modifie windows/driver.
 
+**Reprise TX/OID :** le retrait TX_PULL n est plus comptabilise comme transmission reussie OID_GEN_XMIT_OK ; tx_service_handoff mesure uniquement la remise au service. Tests controles candidats et 12 modeles : code 0. Voir lab/evidence/phase10-realdata-trial/tx-service-handoff-2026-11-01.md. Aucune preuve de livraison distante ni de data-plane Windows.
+
 ## 1. Objectif et p├®rim├¿tre
 
 Objectif de la phase 10 : deux VM Windows 11 isol├®es qui ├®changent r├®ellement des trames Ethernet (ARP, puis ICMP 3/3 dans les deux sens) ├á travers le miniport NDIS Kermaria, le service Windows et le serveur Rust QUIC/TLS 1.3, **sans chemin r├®seau direct**. Aucun tunnel Windows A/B nÔÇÖa encore ├®t├® test├®.

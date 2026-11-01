@@ -64,6 +64,13 @@ int main(void) {
     assert(KvpOidQuery(&a, OID_GEN_INTERRUPT_MODERATION, &moderation, sizeof(moderation), &read, &needed) == NDIS_STATUS_SUCCESS);
     assert(moderation.InterruptModeration == NdisInterruptModerationNotSupported);
     assert(KvpOidSet(&a, OID_GEN_INTERRUPT_MODERATION, &moderation, sizeof(moderation), &read, &needed) == NDIS_STATUS_INVALID_DATA);
+    KvpOidRecordTxServiceHandoff(&a, 59);
+    KvpOidRecordTxServiceHandoff(&a, 1515);
+    assert(a.tx_service_handoff == 0 && a.tx_service_bytes == 0);
+    KvpOidRecordTxServiceHandoff(&a, 60);
+    assert(a.tx_service_handoff == 1 && a.tx_service_bytes == 60 && a.tx_ok == 0);
+    assert(KvpOidQuery(&a, OID_GEN_XMIT_OK, &counter, sizeof(counter), &read, &needed) == NDIS_STATUS_SUCCESS);
+    assert(counter == 0 && a.statistics.ifHCOutOctets == 0);
     KvpOidRecordTxSuccess(&a, mac, 60);
     KvpOidRecordRxSuccess(&a, broadcast, 60);
     KvpOidRecordTxDiscard(&a);

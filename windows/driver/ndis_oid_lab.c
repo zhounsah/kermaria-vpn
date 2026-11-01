@@ -292,6 +292,16 @@ static VOID KvpOidRecordSuccess(KVP_OID_STATE *state, const UCHAR destination[6]
     NdisReleaseSpinLock(&state->lock);
 }
 
+VOID KvpOidRecordTxServiceHandoff(KVP_OID_STATE *state, ULONG length)
+{
+    /* A successful TX_PULL is only a local handoff, never proof of QUIC TX. */
+    if (state == NULL || length < 60u || length > 1514u) return;
+    NdisAcquireSpinLock(&state->lock);
+    KvpAddCounter(&state->tx_service_handoff, 1);
+    KvpAddCounter(&state->tx_service_bytes, length);
+    NdisReleaseSpinLock(&state->lock);
+}
+
 VOID KvpOidRecordTxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length)
 { KvpOidRecordSuccess(state, destination, length, 1); }
 VOID KvpOidRecordRxSuccess(KVP_OID_STATE *state, const UCHAR destination[6], ULONG length)
