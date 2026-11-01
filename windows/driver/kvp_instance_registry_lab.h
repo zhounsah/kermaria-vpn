@@ -20,6 +20,10 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
     int has_identity;
     PVOID adapter;
     PVOID claimant; /* opaque file token, never dereferenced */
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    struct _KVP_INSTANCE_REGISTRY_LAB *candidate_registry;
+    PVOID candidate_session; /* protected by candidate_registry->lock */
+#endif
     int published;
 } KVP_INSTANCE_ENTRY_LAB;
 typedef struct _KVP_INSTANCE_REGISTRY_LAB {

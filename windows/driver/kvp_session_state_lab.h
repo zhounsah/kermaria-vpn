@@ -51,4 +51,20 @@ NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, struct _K
 NDIS_STATUS KvpSessionStateDrainControlOnly(KVP_SESSION_STATE_LAB *state);
 /* Only after successful drain and external quiescence of every caller. */
 VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
+
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+/* LAB_ONLY candidate. No production path publishes a session yet. Publish
+ * holds only a protected pointer, never a long-lived PnP reference. Caller
+ * owns live state storage, FILE_OBJECT and registry; unpublish/revoke must
+ * precede draining or destroying the state. Actual data effects additionally
+ * require proven NDIS lifecycle, gate ownership and queue purge. */
+NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state);
+VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state);
+/* Caller must hold the miniport's valid adapter context for the whole call.
+ * On TRUE, reservation owns a short PnP/session reference until Release.
+ * No pointer from a user request may be passed as instance. */
+BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
+    KVP_SESSION_RESERVATION_LAB *reservation);
+VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *reservation);
+#endif
 #endif

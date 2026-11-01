@@ -54,6 +54,9 @@ static NDIS_STATUS KvpInstancePublishInternal(KVP_INSTANCE_REGISTRY_LAB *registr
         entry->has_identity = 1;
     }
     entry->generation = registry->next_generation++;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    entry->candidate_registry = registry;
+#endif
     entry->published = 1;
     registry->entries[vacant] = entry;
     status = NDIS_STATUS_SUCCESS;
@@ -192,6 +195,11 @@ NDIS_STATUS KvpInstanceWithdrawAndDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         if (registry->entries[i] == entry && entry->published) {
             entry->published = 0;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+            /* No new lookup can reach the session after Halt withdrawal.
+             * Existing protected reservations drain with entry->users. */
+            entry->candidate_session = NULL;
+#endif
             found = 1;
             break;
         }

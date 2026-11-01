@@ -116,6 +116,9 @@ NDIS_STATUS KvpSessionStateRevoke(KVP_SESSION_STATE_LAB *state)
     if (!state || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
     if (!ExAcquireRundownProtection(&state->operations)) return NDIS_STATUS_NOT_ACCEPTED;
     NdisAcquireSpinLock(&state->lock); state->phase = KVP_SESSION_REVOKED; NdisReleaseSpinLock(&state->lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    KvpDataCandidateUnpublish(state);
+#endif
     status = KvpSessionLeaseRevoke(&state->lease);
     ExReleaseRundownProtection(&state->operations);
     return status;
@@ -147,3 +150,78 @@ VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state)
     KvpSessionLeaseDestroy(&state->lease);
     NdisFreeSpinLock(&state->lock);
 }
+
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
+{
+    KVP_SESSION_RESERVATION_LAB reservation;
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!state || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    if (KvpSessionStateReserve(state, &reservation) != NDIS_STATUS_SUCCESS) return status;
+    entry = reservation.instance;
+    registry = entry->candidate_registry;
+    if (registry != NULL) {
+        NdisAcquireSpinLock(&registry->lock);
+        NdisAcquireSpinLock(&state->lock);
+        if (entry->published && entry->candidate_session == NULL &&
+            entry->claimant == state->lease.file && state->phase == KVP_SESSION_ACTIVE) {
+            entry->candidate_session = state;
+            status = NDIS_STATUS_SUCCESS;
+        }
+        NdisReleaseSpinLock(&state->lock);
+        NdisReleaseSpinLock(&registry->lock);
+    }
+    KvpSessionStateRelease(&reservation);
+    return status;
+}
+VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    ULONG i;
+    if (!state || !state->lease.file || !(registry = state->lease.file->registry)) return;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->candidate_session == state) {
+            entry->candidate_session = NULL;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+}
+BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
+    KVP_SESSION_RESERVATION_LAB *reservation)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    KVP_SESSION_STATE_LAB *state = NULL;
+    NDIS_STATUS status;
+    if (!instance || !reservation || KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
+    NdisZeroMemory(reservation, sizeof(*reservation));
+    registry = instance->candidate_registry;
+    if (!registry) return FALSE;
+    NdisAcquireSpinLock(&registry->lock);
+    if (instance->published && instance->candidate_session != NULL) {
+        KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_session;
+        if (instance->claimant == candidate->lease.file &&
+            ExAcquireRundownProtection(&candidate->operations)) state = candidate;
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    if (!state) return FALSE;
+    /* The temporary rundown reference protects state between registry lookup
+     * and acquiring the independent session+PnP reservation. */
+    status = KvpSessionStateReserve(state, reservation);
+    ExReleaseRundownProtection(&state->operations);
+    if (status != NDIS_STATUS_SUCCESS) return FALSE;
+    if (reservation->instance != instance) {
+        KvpSessionStateRelease(reservation);
+        return FALSE;
+    }
+    return (BOOLEAN)1;
+}
+VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *reservation)
+{
+    KvpSessionStateRelease(reservation);
+}
+#endif
