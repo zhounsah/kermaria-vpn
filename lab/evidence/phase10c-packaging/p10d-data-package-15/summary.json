@@ -1,0 +1,38 @@
+{
+  "Mode": "LAB_ONLY",
+  "SourceCommit": "b854fa01de6889520231cc2a95d2ab346d6c4300",
+  "BuildRunId": "p10d-data-preflight-15",
+  "PackageRunId": "p10d-data-package-15",
+  "GuestComputer": "DESKTOP-SU5F9BA",
+  "OSVersion": "Microsoft Windows NT 10.0.26200.0",
+  "Inf2CatPath": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x86\\Inf2Cat.exe",
+  "TargetOS": "10_GE_X64,Server2025_X64",
+  "NoCatExitCode": 0,
+  "CatalogExitCode": 0,
+  "Inf2CatNoCatLog": ".........................\r\nSignability test complete.\r\n\r\nErrors:\r\nNone\r\n\r\nWarnings:\r\nNone\r\n",
+  "Inf2CatLog": "..........................\r\nSignability test complete.\r\n\r\nErrors:\r\nNone\r\n\r\nWarnings:\r\nNone\r\n\r\nCatalog generation complete.\r\nC:\\LAB_ONLY\\p10d-data-package-15\\kermariavpnlab.cat\r\n",
+  "Files": [
+    {
+      "Name": "kermariavpnlab.cat",
+      "Length": 1245,
+      "SHA256": "0C3541E491E440AD7C1860674B2010AC9DBE712A205A86E97CA21FB8B1BA60C9",
+      "Signature": "NotSigned"
+    },
+    {
+      "Name": "KermariaVpnLab.inf",
+      "Length": 1332,
+      "SHA256": "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+      "Signature": "UnknownError"
+    },
+    {
+      "Name": "KermariaVpnLabScaffold.sys",
+      "Length": 29184,
+      "SHA256": "39BC018F6EA4C3124AFA2BEBA2B66403619B2AFCFFBC61F9FE2689D31D4A6F36",
+      "Signature": "NotSigned"
+    }
+  ],
+  "DriverInstallAttempted": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "35f2edd0-c896-4588-bb82-0d4888f0a002"
+}
