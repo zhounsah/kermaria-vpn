@@ -38,4 +38,9 @@ VOID KvpDataGateDestroy(KVP_DATA_GATE_LAB *gate);
 NDIS_STATUS KvpDataGateRequest(KVP_DATA_GATE_LAB *gate, ULONG64 trusted_luid,
     const UCHAR *input, ULONG input_length, UCHAR *output,
     ULONG output_capacity, ULONG *output_length);
+/* Typed entry point for an IOCTL adapter: opcode must match the IOCTL chosen
+ * by the dispatcher. This check precedes any queue or NDIS side effect. */
+NDIS_STATUS KvpDataGateRequestForOperation(KVP_DATA_GATE_LAB *gate, ULONG64 trusted_luid,
+    UCHAR expected_operation, const UCHAR *input, ULONG input_length, UCHAR *output,
+    ULONG output_capacity, ULONG *output_length);
 #endif

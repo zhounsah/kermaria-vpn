@@ -51,18 +51,30 @@ NDIS_STATUS KvpDataGateRequest(KVP_DATA_GATE_LAB *gate, ULONG64 trusted_luid,
     const UCHAR *input, ULONG input_length, UCHAR *output,
     ULONG output_capacity, ULONG *output_length)
 {
+    /* Legacy isolated tests only. A real IOCTL dispatcher must use the typed
+     * entry point and derive expected_operation from its control code. */
+    return KvpDataGateRequestForOperation(gate, trusted_luid, 0, input, input_length,
+        output, output_capacity, output_length);
+}
+NDIS_STATUS KvpDataGateRequestForOperation(KVP_DATA_GATE_LAB *gate, ULONG64 trusted_luid,
+    UCHAR expected_operation, const UCHAR *input, ULONG input_length, UCHAR *output,
+    ULONG output_capacity, ULONG *output_length)
+{
     NDIS_STATUS status;
     KvpIpcRequestLab request;
     if (KeGetCurrentIrql() > DISPATCH_LEVEL || output_length == NULL) return NDIS_STATUS_INVALID_DATA;
     *output_length = 0;
-    if (gate == NULL || input == NULL) return NDIS_STATUS_INVALID_DATA;
+    if (gate == NULL || input == NULL || (expected_operation != 0 &&
+        expected_operation != KVP_IPC_TX_PULL && expected_operation != KVP_IPC_RX_PUSH))
+        return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&gate->lock);
     if (gate->closed || !gate->authorized || trusted_luid == 0 || trusted_luid != gate->net_luid ||
         gate->active >= KVP_RX_MAX_CONCURRENT) status = NDIS_STATUS_NOT_ACCEPTED;
     else { ++gate->active; status = NDIS_STATUS_SUCCESS; }
     NdisReleaseSpinLock(&gate->lock);
     if (status != NDIS_STATUS_SUCCESS) return status;
-    if (!KvpIpcParseLab(input, input_length, &gate->binding, &request)) status = NDIS_STATUS_INVALID_DATA;
+    if (!KvpIpcParseLab(input, input_length, &gate->binding, &request) ||
+        (expected_operation != 0 && request.operation != expected_operation)) status = NDIS_STATUS_INVALID_DATA;
     else if (request.operation == KVP_IPC_TX_PULL) {
         if (output == NULL) status = NDIS_STATUS_INVALID_DATA;
         else status = KvpNdisQueuePop(gate->resources->tx, output, output_capacity, output_length);

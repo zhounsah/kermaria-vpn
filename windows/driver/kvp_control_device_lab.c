@@ -1,5 +1,5 @@
-/* LAB_ONLY. Registration remains disconnected from DriverEntry. Data IOCTLs
- * stay closed even for an authenticated service handle. */
+/* LAB_ONLY. Control registration is wired to DriverEntry but no driver has
+ * been loaded. Data IOCTLs stay closed for every handle. */
 #include "kvp_control_device_lab.h"
 #include "kvp_caps_lab.h"
 #include "kvp_file_binding_lab.h"
