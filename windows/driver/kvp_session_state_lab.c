@@ -225,17 +225,23 @@ NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
     entry = reservation.instance;
     registry = entry->candidate_registry;
     if (registry != NULL) {
+        KVP_FILE_BINDING_LAB *file = state->lease.file;
+        /* Same order as binding transfer: binding -> registry -> session. */
+        NdisAcquireSpinLock(&file->lock);
         NdisAcquireSpinLock(&registry->lock);
         NdisAcquireSpinLock(&state->lock);
-        if (entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+        if (!file->closed && entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
             entry->candidate_claim_epoch == entry->candidate_epoch && entry->candidate_owner == state &&
             entry->candidate_session == NULL &&
-            entry->claimant == state->lease.file && state->phase == KVP_SESSION_ACTIVE) {
+            entry->claimant == file->candidate_claimant &&
+            entry->candidate_claim_generation == file->candidate_claim_generation &&
+            state->phase == KVP_SESSION_ACTIVE) {
             entry->candidate_session = state;
             status = NDIS_STATUS_SUCCESS;
         }
         NdisReleaseSpinLock(&state->lock);
         NdisReleaseSpinLock(&registry->lock);
+        NdisReleaseSpinLock(&file->lock);
     }
     KvpSessionStateRelease(&reservation);
     return status;
@@ -314,7 +320,7 @@ BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
         instance->candidate_claim_epoch == instance->candidate_epoch && instance->candidate_session != NULL &&
         instance->candidate_owner == instance->candidate_session) {
         KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_session;
-        if (instance->claimant == candidate->lease.file &&
+        if (instance->claimant != NULL &&
             ExAcquireRundownProtection(&candidate->operations)) state = candidate;
     }
     NdisReleaseSpinLock(&registry->lock);
@@ -324,11 +330,22 @@ BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
     status = KvpSessionStateReserve(state, reservation);
     ExReleaseRundownProtection(&state->operations);
     if (status != NDIS_STATUS_SUCCESS) return FALSE;
-    if (reservation->instance != instance) {
-        KvpSessionStateRelease(reservation);
-        return FALSE;
+    if (reservation->instance == instance) {
+        KVP_FILE_BINDING_LAB *file = state->lease.file;
+        BOOLEAN current;
+        NdisAcquireSpinLock(&file->lock);
+        NdisAcquireSpinLock(&registry->lock);
+        current = (BOOLEAN)(!file->closed && instance->published && !instance->candidate_paused &&
+            !instance->candidate_epoch_exhausted && instance->candidate_claim_epoch == instance->candidate_epoch &&
+            instance->candidate_session == state && instance->candidate_owner == state &&
+            instance->claimant == file->candidate_claimant &&
+            instance->candidate_claim_generation == file->candidate_claim_generation);
+        NdisReleaseSpinLock(&registry->lock);
+        NdisReleaseSpinLock(&file->lock);
+        if (current) return (BOOLEAN)1;
     }
-    return (BOOLEAN)1;
+    KvpSessionStateRelease(reservation);
+    return FALSE;
 }
 VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *reservation)
 {

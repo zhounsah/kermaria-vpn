@@ -7,6 +7,9 @@ VOID KvpFileBindingInitialize(KVP_FILE_BINDING_LAB *binding,
     NdisAllocateSpinLock(&binding->lock);
     ExInitializeRundownProtection(&binding->operations);
     binding->registry = registry;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    binding->candidate_claimant = binding;
+#endif
 }
 VOID KvpFileBindingDestroy(KVP_FILE_BINDING_LAB *binding)
 {
@@ -60,8 +63,18 @@ KVP_INSTANCE_ENTRY_LAB *KvpFileBindingAcquire(KVP_FILE_BINDING_LAB *binding)
         return NULL;
     }
     luid = binding->luid; generation = binding->generation;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    /* Transfer and lookup share this lock; never observe a token half-switch. */
+    if (binding->candidate_claim_transferred)
+        entry = KvpInstanceAcquireClaimGeneration(binding->registry, luid, generation,
+            binding->candidate_claimant, binding->candidate_claim_generation);
+    else
+        entry = KvpInstanceAcquireClaim(binding->registry, luid, generation, binding->candidate_claimant);
+    NdisReleaseSpinLock(&binding->lock);
+#else
     NdisReleaseSpinLock(&binding->lock);
     entry = KvpInstanceAcquireClaim(binding->registry, luid, generation, binding);
+#endif
     if (!entry) ExReleaseRundownProtection(&binding->operations);
     return entry;
 }
@@ -84,6 +97,29 @@ NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding)
     return NDIS_STATUS_SUCCESS;
 }
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+NDIS_STATUS KvpFileBindingTransferActiveCandidate(KVP_FILE_BINDING_LAB *binding,
+    PVOID expected_session, PVOID new_owner, ULONG64 *claim_generation)
+{
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    ULONG64 generation = 0;
+    if (!binding || !expected_session || !new_owner || !claim_generation || new_owner == binding)
+        return NDIS_STATUS_INVALID_DATA;
+    *claim_generation = 0;
+    NdisAcquireSpinLock(&binding->lock);
+    if (!binding->closed && binding->bound && !binding->candidate_claim_transferred &&
+        binding->candidate_claimant == binding) {
+        status = KvpInstanceTransferActiveClaim(binding->registry, binding->luid, binding->generation,
+            binding, new_owner, expected_session, &generation);
+        if (status == NDIS_STATUS_SUCCESS) {
+            binding->candidate_claimant = new_owner;
+            binding->candidate_claim_generation = generation;
+            binding->candidate_claim_transferred = 1;
+            *claim_generation = generation;
+        }
+    }
+    NdisReleaseSpinLock(&binding->lock);
+    return status;
+}
 NDIS_STATUS KvpFileBindingCaptureCandidate(KVP_FILE_BINDING_LAB *binding,
     KVP_INSTANCE_ENTRY_LAB **entry, int *retired)
 {
@@ -94,9 +130,24 @@ NDIS_STATUS KvpFileBindingCaptureCandidate(KVP_FILE_BINDING_LAB *binding,
     *entry = NULL; *retired = 0;
     NdisAcquireSpinLock(&binding->lock);
     bound = binding->bound; luid = binding->luid; generation = binding->generation;
-    NdisReleaseSpinLock(&binding->lock);
-    if (!bound) return NDIS_STATUS_SUCCESS;
-    return KvpInstanceAcquireClaimForDrain(binding->registry, luid, generation, binding, entry, retired);
+    if (!bound) { NdisReleaseSpinLock(&binding->lock); return NDIS_STATUS_SUCCESS; }
+    {
+        NDIS_STATUS status = KvpInstanceAcquireClaimForDrain(binding->registry, luid, generation,
+            binding->candidate_claimant, entry, retired);
+        if (status == NDIS_STATUS_SUCCESS && *entry && binding->candidate_claim_transferred) {
+            int matches;
+            NdisAcquireSpinLock(&binding->registry->lock);
+            matches = ((*entry)->claimant == binding->candidate_claimant &&
+                (*entry)->candidate_claim_generation == binding->candidate_claim_generation);
+            NdisReleaseSpinLock(&binding->registry->lock);
+            if (!matches) {
+                KvpInstanceRelease(*entry); *entry = NULL; *retired = 0;
+                status = NDIS_STATUS_NOT_ACCEPTED;
+            }
+        }
+        NdisReleaseSpinLock(&binding->lock);
+        return status;
+    }
 }
 NDIS_STATUS KvpFileBindingStopCandidate(KVP_FILE_BINDING_LAB *binding,
     KVP_INSTANCE_ENTRY_LAB **entry, int *retired)
@@ -127,6 +178,12 @@ NDIS_STATUS KvpFileBindingReleaseClaim(KVP_FILE_BINDING_LAB *binding)
         NdisReleaseSpinLock(&binding->lock);
         return NDIS_STATUS_NOT_ACCEPTED;
     }
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    if (binding->candidate_claim_transferred) {
+        NdisReleaseSpinLock(&binding->lock);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+#endif
     release = !binding->claim_released && binding->bound && binding->registry != NULL;
     binding->claim_released = 1;
     NdisReleaseSpinLock(&binding->lock);

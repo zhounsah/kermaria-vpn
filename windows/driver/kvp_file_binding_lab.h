@@ -16,6 +16,11 @@ typedef struct _KVP_FILE_BINDING_LAB {
     ULONG64 luid, generation;
     int attempted, bound, closed, operations_drained, claim_released;
     int lease_slot_claimed; /* irreversible for this FILE_OBJECT */
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    PVOID candidate_claimant; /* protected by lock; binding until transfer */
+    ULONG64 candidate_claim_generation;
+    int candidate_claim_transferred;
+#endif
 } KVP_FILE_BINDING_LAB;
 
 /* Initialization runs at PASSIVE_LEVEL: it initializes rundown protection.
@@ -43,6 +48,13 @@ VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB
  * The convenience Close is only for a file without a session/data pipeline. */
 NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+/* Caller owns authenticated binding/session rundown and a private, stable
+ * independent owner, which must outlive the claim. Serialize exactly one
+ * transfer with acquisition using binding.lock -> registry.lock. No production
+ * caller: owner initialization, retirement and cleanup are not wired yet.
+ * After transfer ReleaseClaim refuses; the independent owner must retire. */
+NDIS_STATUS KvpFileBindingTransferActiveCandidate(KVP_FILE_BINDING_LAB *binding,
+    PVOID expected_session, PVOID new_owner, ULONG64 *claim_generation);
 /* Stop closes admission atomically with the binding snapshot, takes at most a
  * short independent PnP reference and then drains binding.operations. The
  * caller must release *entry after purge and before releasing the claim. */
