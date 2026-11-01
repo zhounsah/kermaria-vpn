@@ -1,0 +1,12 @@
+.OPTION EXPLICIT
+.Set CabinetNameTemplate=KermariaDraft.cab
+.Set DiskDirectoryTemplate=.
+.Set Cabinet=on
+.Set Compress=on
+.Set CompressionType=MSZIP
+.Set MaxDiskSize=0
+.Set DestinationDir=KermariaLab
+"C:\LAB_ONLY\p10c-session-package-eddc1d8\KermariaVpnLab.inf"
+"C:\LAB_ONLY\p10c-session-package-eddc1d8\KermariaVpnLabScaffold.sys"
+"C:\LAB_ONLY\p10c-session-package-eddc1d8\KermariaVpnLab.cat"
+"C:\LAB_ONLY\analysis-eddc1d8\source\windows\driver\x64\Release\KermariaVpnLabScaffold.pdb"
