@@ -46,6 +46,8 @@
     <ClCompile Include="ndis_datapath_lab.c" />
     <ClCompile Include="ndis_identity_lab.c" />
     <ClCompile Include="kvp_control_device_lab.c" />
+    <ClCompile Include="kvp_service_auth_lab.c" />
+    <ClCompile Include="kvp_caps_lab.c" />
     <ClInclude Include="ndis_queue_lab.h" />
     <ClInclude Include="ndis_oid_lab.h" />
     <ClInclude Include="ndis_resources_lab.h" />
@@ -56,6 +58,8 @@
     <ClInclude Include="ndis_datapath_lab.h" />
     <ClInclude Include="ndis_identity_lab.h" />
     <ClInclude Include="kvp_control_device_lab.h" />
+    <ClInclude Include="kvp_service_auth_lab.h" />
+    <ClInclude Include="kvp_caps_lab.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
