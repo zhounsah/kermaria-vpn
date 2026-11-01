@@ -55,6 +55,9 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     ULONG sends_active;
     BOOLEAN stopping;
     BOOLEAN removed;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    BOOLEAN pause_pending; /* protected by send_lock; sends only, not RX */
+#endif
     KVP_INSTANCE_ENTRY_LAB instance_entry;
 } KVP_ADAPTER_CONTEXT;
 
@@ -245,6 +248,12 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    NdisAcquireSpinLock(&adapter->send_lock);
+    adapter->stopping = TRUE;
+    NdisReleaseSpinLock(&adapter->send_lock);
+    KvpDataCandidateStopByInstance(&adapter->instance_entry);
+#endif
     KvpDrainSends(adapter);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     /* Candidate only: permanently reject/purge copies before adapter rundown.
@@ -275,13 +284,29 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(parameters);
-    KvpDrainSends(adapter);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    /* Candidate only. Purge invalidates staged copies, but does not close the
-     * session or solve NDIS Pause reentrancy. The resolver remains hard-deny. */
-    KvpNdisQueueClear(adapter->resources.tx);
-#endif
+    {
+        BOOLEAN pending;
+        /* The sentinel prevents the last sender from completing Pause while
+         * the callback still revokes publication and accesses its adapter. */
+        NdisAcquireSpinLock(&adapter->send_lock);
+        adapter->stopping = TRUE;
+        if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+        NdisReleaseSpinLock(&adapter->send_lock);
+        KvpDataCandidateStopByInstance(&adapter->instance_entry);
+        NdisAcquireSpinLock(&adapter->send_lock);
+        if (--adapter->sends_active == 0) KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
+        pending = (BOOLEAN)(adapter->sends_active != 0);
+        adapter->pause_pending = pending;
+        NdisReleaseSpinLock(&adapter->send_lock);
+        if (pending) return NDIS_STATUS_PENDING;
+        KvpNdisQueueClear(adapter->resources.tx);
+        return NDIS_STATUS_SUCCESS;
+    }
+#else
+    KvpDrainSends(adapter);
     return NDIS_STATUS_SUCCESS;
+#endif
 }
 
 _Use_decl_annotations_
@@ -292,8 +317,25 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
     UNREFERENCED_PARAMETER(parameters);
     NdisAcquireSpinLock(&adapter->send_lock);
     if (adapter->removed) status = NDIS_STATUS_FAILURE;
+#if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE
     else adapter->stopping = FALSE;
+#endif
     NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    /* NDIS does not issue sends during Restart. Keep TX stopped until the
+     * instance barrier is reopened, and roll it back on surprise removal. */
+    if (status == NDIS_STATUS_SUCCESS) {
+        status = KvpDataCandidateResumeByInstance(&adapter->instance_entry);
+        if (status == NDIS_STATUS_SUCCESS) {
+            NdisAcquireSpinLock(&adapter->send_lock);
+            if (adapter->removed) status = NDIS_STATUS_FAILURE;
+            else adapter->stopping = FALSE;
+            NdisReleaseSpinLock(&adapter->send_lock);
+            if (status != NDIS_STATUS_SUCCESS)
+                KvpDataCandidateStopByInstance(&adapter->instance_entry);
+        } else status = NDIS_STATUS_FAILURE;
+    }
+#endif
     return status;
 }
 
@@ -333,7 +375,9 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
     BOOLEAN removed;
     ULONG complete_flags = 0;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    BOOLEAN stopped, tx_reserved = FALSE, tx_ready = FALSE;
+    BOOLEAN stopped, tracked = FALSE, complete_pause = FALSE, tx_reserved = FALSE, tx_ready = FALSE;
+    NDIS_HANDLE completion_handle;
+    KVP_NDIS_QUEUE *purge_queue = NULL;
     KVP_SESSION_RESERVATION_LAB tx_reservation;
     KVP_ADAPTER_DATA_VIEW_LAB view;
     NdisZeroMemory(&tx_reservation,sizeof(tx_reservation));
@@ -341,7 +385,15 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
 #endif
     UNREFERENCED_PARAMETER(port);
     NdisAcquireSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    if (!adapter->stopping) {
+        if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+        tracked = TRUE;
+    }
+    completion_handle = adapter->miniport_handle;
+#else
     if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+#endif
     removed = adapter->removed;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     stopped = adapter->stopping;
@@ -354,8 +406,13 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
         tx_reserved = TRUE;
         if (tx_reservation.instance != NULL &&
             KvpAdapterCandidateResolve(tx_reservation.instance,&view) &&
-            view.resources == &adapter->resources && view.miniport == adapter->miniport_handle)
-            tx_ready = TRUE;
+            view.resources == &adapter->resources && view.miniport == completion_handle) {
+            /* Session acquisition is not the admission point: serialize the
+             * final TX decision with the Pause transition after acquisition. */
+            NdisAcquireSpinLock(&adapter->send_lock);
+            tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);
+            NdisReleaseSpinLock(&adapter->send_lock);
+        }
     }
 #endif
     for (entry = lists; entry != NULL; entry = NET_BUFFER_LIST_NEXT_NBL(entry)) {
@@ -383,15 +440,36 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
     }
     if ((flags & NDIS_SEND_FLAGS_DISPATCH_LEVEL) != 0)
         complete_flags |= NDIS_SEND_COMPLETE_FLAGS_DISPATCH_LEVEL;
-    NdisMSendNetBufferListsComplete(adapter->miniport_handle, lists, complete_flags);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    /* Candidate only: a reentrant Pause/Halt while this call is on the stack
-     * can still deadlock. This path must not be installed or enabled. */
+    /* Queue copying is finished. Release session/PnP before SendComplete so
+     * reentrant CLEANUP/REVOKE cannot wait for this callback's own token. */
     if (tx_reserved) KvpDataCandidateTxRelease(&tx_reservation);
-#endif
+    NdisMSendNetBufferListsComplete(completion_handle, lists, complete_flags);
+    /* A send rejected after stopping was not counted and has no session ref;
+     * NDIS can reenter Halt here, so do not touch its adapter after completion. */
+    if (!tracked) return;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (--adapter->sends_active == 0) {
+        KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
+        if (adapter->pause_pending) {
+            adapter->pause_pending = FALSE;
+            purge_queue = adapter->resources.tx;
+            complete_pause = TRUE;
+        }
+    }
+    NdisReleaseSpinLock(&adapter->send_lock);
+    if (complete_pause) {
+        /* All previously admitted send effects have drained. The queue is
+         * purged before completing Pause. No adapter access follows NDIS. */
+        KvpNdisQueueClear(purge_queue);
+        NdisMPauseComplete(completion_handle);
+    }
+#else
+    NdisMSendNetBufferListsComplete(adapter->miniport_handle, lists, complete_flags);
     NdisAcquireSpinLock(&adapter->send_lock);
     if (--adapter->sends_active == 0) KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
     NdisReleaseSpinLock(&adapter->send_lock);
+#endif
 }
 
 _Use_decl_annotations_
@@ -427,6 +505,9 @@ VOID KvpDevicePnpEvent(NDIS_HANDLE context, PNET_DEVICE_PNP_EVENT event)
         adapter->removed = TRUE;
         adapter->stopping = TRUE;
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        KvpDataCandidateStopByInstance(&adapter->instance_entry);
+#endif
     }
 }
 
