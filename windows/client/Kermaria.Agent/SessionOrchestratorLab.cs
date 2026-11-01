@@ -136,7 +136,14 @@ internal static class SessionOrchestratorLab
         {
             await Task.Delay(interval, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            control.RenewLease(lease, leaseTtl?.Invoke() ?? SessionLeaseProtocolLab.MaximumTtl);
+            ulong requestedTtl = leaseTtl?.Invoke() ?? SessionLeaseProtocolLab.MaximumTtl;
+            // A capped TTL targets the same absolute policy boundary as the
+            // previous capped lease; KVR1 requires a strictly later deadline.
+            // Let the existing bounded lease expire instead of issuing a
+            // renewal that cannot reliably extend it.
+            if (leaseTtl is not null && requestedTtl < SessionLeaseProtocolLab.MaximumTtl)
+                continue;
+            control.RenewLease(lease, requestedTtl);
             // A synchronous IOCTL can return after the signed admission expires.
             // Force teardown instead of continuing after such a delayed reply.
             _ = leaseTtl?.Invoke();
