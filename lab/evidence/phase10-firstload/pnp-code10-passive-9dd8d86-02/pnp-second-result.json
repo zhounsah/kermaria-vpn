@@ -1,0 +1,18 @@
+﻿[
+    {
+        "KeyName":  "DEVPKEY_Device_ProblemCode",
+        "Data":  10
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_ProblemStatus",
+        "Data":  3221225473
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_DriverInfPath",
+        "Data":  "oem1.inf"
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_DriverVersion",
+        "Data":  "0.0.1.1"
+    }
+]

@@ -1,0 +1,76 @@
+﻿{
+    "At":  "2026-11-01T10:43:13.4255923+01:00",
+    "Computer":  "DESKTOP-L13G3A9",
+    "OS":  {
+               "Caption":  "Microsoft Windows 11 Professionnel",
+               "BuildNumber":  "26200"
+           },
+    "DeviceGuard":  {
+                        "VirtualizationBasedSecurityStatus":  0,
+                        "SecurityServicesConfigured":  [
+                                                           0
+                                                       ],
+                        "SecurityServicesRunning":  [
+                                                        0
+                                                    ]
+                    },
+    "NetworkDevices":  [
+                           {
+                               "Status":  "OK",
+                               "FriendlyName":  "Microsoft Kernel Debug Network Adapter",
+                               "InstanceId":  "ROOT\\KDNIC\\0000"
+                           },
+                           {
+                               "Status":  "OK",
+                               "FriendlyName":  "Microsoft Hyper-V Network Adapter",
+                               "InstanceId":  "VMBUS\\{F8615163-DF3E-46C5-913F-F2D2F965ED0E}\\{0AF64FF1-1237-4AE9-AE9D-2828E4E19957}"
+                           }
+                       ],
+    "Adapters":  [
+                     {
+                         "Name":  "Ethernet (débogueur du noyau)",
+                         "InterfaceDescription":  "Microsoft Kernel Debug Network Adapter",
+                         "InterfaceGuid":  "{BC3DEA8E-167B-425A-8B39-10D4635C9AA9}",
+                         "Status":  "Not Present",
+                         "MacAddress":  ""
+                     },
+                     {
+                         "Name":  "Teredo Tunneling Pseudo-Interface",
+                         "InterfaceDescription":  "",
+                         "InterfaceGuid":  "{93123211-9629-4E04-82F0-EA2E4F221468}",
+                         "Status":  "Not Present",
+                         "MacAddress":  ""
+                     },
+                     {
+                         "Name":  "Ethernet",
+                         "InterfaceDescription":  "Microsoft Hyper-V Network Adapter",
+                         "InterfaceGuid":  "{91A15EFE-FE1C-427E-96F5-EEE1A865F865}",
+                         "Status":  "Up",
+                         "MacAddress":  "00-15-5D-00-D4-46"
+                     },
+                     {
+                         "Name":  "Microsoft IP-HTTPS Platform Interface",
+                         "InterfaceDescription":  "",
+                         "InterfaceGuid":  "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+                         "Status":  "Not Present",
+                         "MacAddress":  ""
+                     },
+                     {
+                         "Name":  "6to4 Adapter",
+                         "InterfaceDescription":  "",
+                         "InterfaceGuid":  "{07374750-E68B-490E-9330-9FD785CD71B6}",
+                         "Status":  "Not Present",
+                         "MacAddress":  ""
+                     }
+                 ],
+    "ExistingTrust":  [
+                          {
+                              "Store":  "Root",
+                              "Present":  false
+                          },
+                          {
+                              "Store":  "TrustedPublisher",
+                              "Present":  false
+                          }
+                      ]
+}

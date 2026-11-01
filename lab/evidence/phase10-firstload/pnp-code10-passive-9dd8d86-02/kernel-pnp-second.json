@@ -1,0 +1,12 @@
+﻿[
+    {
+        "TimeCreated":  "\/Date(1793527091040)\/",
+        "Id":  411,
+        "Message":  "L\u0027appareil ROOT\\NET\\0000 a eu un problème de démarrage.\r\n\r\nNom du pilote : oem1.inf\r\nGUID de classe : {4d36e972-e325-11ce-bfc1-08002be10318}\r\nService : KermariaVpnLab\r\nFiltres inférieurs : \r\nFiltres supérieurs : \r\nProblème : 0xA\r\nÉtat du problème : 0xC0000001"
+    },
+    {
+        "TimeCreated":  "\/Date(1793527090924)\/",
+        "Id":  400,
+        "Message":  "L\u0027ROOT\\NET\\0000 de périphérique a été configurée.\r\n\r\nNom du pilote : oem1.inf\r\nID du package de pilotes : kermariavpnlab.inf_amd64_ba4a1378fe16815f\r\nGUID de classe : {4d36e972-e325-11ce-bfc1-08002be10318}\r\nDate du pilote : 11/01/2026\r\nVersion du pilote : 0.0.1.1\r\nFournisseur de pilotes : Kermaria VPN\r\nSection du pilote : Adapter.Install\r\nRang du pilote : 0xFF0000\r\nID de périphérique correspondant : ROOT\\KERMARIAVPNLAB\r\nPilotes outranked : \r\nPériphérique mis à jour : true\r\nPériphérique parent : HTREE\\ROOT\\0"
+    }
+]

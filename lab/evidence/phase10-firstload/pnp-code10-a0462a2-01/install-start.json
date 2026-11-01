@@ -1,0 +1,8 @@
+﻿{
+    "At":  "2026-11-01T10:45:27.3058775+01:00",
+    "Computer":  "DESKTOP-L13G3A9",
+    "HardwareId":  "ROOT\\KERMARIAVPNLAB",
+    "SourceCommit":  "a0462a2aee8d93d2ef69465173cfed054c200987",
+    "Purpose":  "FIRST_PNP_ONLY_NO_DATAPATH",
+    "Command":  "devcon install KermariaVpnLab.inf ROOT\\KERMARIAVPNLAB"
+}

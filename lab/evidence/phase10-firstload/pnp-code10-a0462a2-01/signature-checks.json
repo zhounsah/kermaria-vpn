@@ -1,0 +1,18 @@
+﻿[
+    {
+        "Check":  "verify-sys",
+        "ExitCode":  0
+    },
+    {
+        "Check":  "verify-cat",
+        "ExitCode":  0
+    },
+    {
+        "Check":  "verify-cat-sys",
+        "ExitCode":  0
+    },
+    {
+        "Check":  "verify-cat-inf",
+        "ExitCode":  0
+    }
+]

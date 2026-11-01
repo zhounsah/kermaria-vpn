@@ -1,0 +1,20 @@
+
+C:\Users\KVPBuild\Documents>if errorlevel 1 exit /b 10 
+
+C:\Users\KVPBuild\Documents>call "D:\BuildEnv\SetupVSEnv.cmd"  1>>"C:\LAB_ONLY\pnp-passive-fix-01\setup-02.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>if errorlevel 1 exit /b 11 
+
+C:\Users\KVPBuild\Documents>"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" "C:\LAB_ONLY\pnp-passive-fix-01\source\windows\driver\KermariaVpnLab.vcxproj" /m:1 /nr:false /nologo /p:Configuration=Debug /p:Platform=x64 /p:SignMode=Off /bl:"C:\LAB_ONLY\pnp-passive-fix-01\Debug-02.binlog"  1>"C:\LAB_ONLY\pnp-passive-fix-01\Debug-02.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>echo 0  1>"C:\LAB_ONLY\pnp-passive-fix-01\Debug-02.exitcode" 
+
+C:\Users\KVPBuild\Documents>"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" "C:\LAB_ONLY\pnp-passive-fix-01\source\windows\driver\KermariaVpnLab.vcxproj" /m:1 /nr:false /nologo /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off /bl:"C:\LAB_ONLY\pnp-passive-fix-01\Release-02.binlog"  1>"C:\LAB_ONLY\pnp-passive-fix-01\Release-02.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>echo 0  1>"C:\LAB_ONLY\pnp-passive-fix-01\Release-02.exitcode" 
+
+C:\Users\KVPBuild\Documents>"D:\Program Files\Windows Kits\10\Tools\10.0.26100.0\x64\InfVerif.exe" /w /v "C:\LAB_ONLY\pnp-passive-fix-01\KermariaVpnLab.inf"  1>"C:\LAB_ONLY\pnp-passive-fix-01\InfVerif-02.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>echo 0  1>"C:\LAB_ONLY\pnp-passive-fix-01\InfVerif-02.exitcode" 
+
+C:\Users\KVPBuild\Documents>exit /b 0 

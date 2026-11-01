@@ -1,0 +1,62 @@
+La génération a démarré 01/11/2026 10:50:46.
+
+Projet "C:\LAB_ONLY\pnp-passive-fix-01\source\windows\driver\KermariaVpnLab.vcxproj" sur le nœud 1 (cibles par défaut).
+DriverBuildNotifications:
+  Building 'KermariaVpnLab' with toolset 'WindowsKernelModeDriver10.0' and the 'Desktop' target platform.
+  Using KMDF 1.15.
+PrepareForBuild:
+  Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+InitializeBuildStatus:
+  Création de "x64\Release\KermariaVpnLab.tlog\unsuccessfulbuild", car "AlwaysCreate" a été spécifié.
+  Mise à jour de l'horodatage "x64\Release\KermariaVpnLab.tlog\unsuccessfulbuild".
+ClCompile:
+  Toutes les sorties sont à jour.
+Link:
+  Toutes les sorties sont à jour.
+  KermariaVpnLab.vcxproj -> C:\LAB_ONLY\pnp-passive-fix-01\source\windows\driver\x64\Release\KermariaVpnLabScaffold.sys
+DriverPackageTarget:
+  Packaging up the following projects for the following configurations:
+  
+   Configuration='' Platform=''
+  
+  
+  The following files will be packaged:
+  
+  File to package:      .
+  Location in Package:  .
+  Requested by project: 
+  
+  
+Inf2Cat:
+  Inf2Cat task was skipped as there were no inf files to process
+  
+DrvCat:
+  DrvCat task was skipped as there was no catalog file to process
+  
+FinalizeBuildStatus:
+  Suppression du fichier "x64\Release\KermariaVpnLab.tlog\unsuccessfulbuild".
+  Mise à jour de l'horodatage "x64\Release\KermariaVpnLab.tlog\KermariaVpnLab.lastbuildstate".
+Génération du projet "C:\LAB_ONLY\pnp-passive-fix-01\source\windows\driver\KermariaVpnLab.vcxproj" terminée (cibles par défaut).
+Messages différés
+  
+  Résumé détaillé de la build
+  ======================
+      
+  
+  ============================== Hiérarchie de build (les ID représentent les configurations) =====================================================
+  Id                  : Temps exclusif   Durée totale   Chemin (Cibles)
+  -----------------------------------------------------------------------------------------------------------------------------------
+  0                   : 1.774s           1.774s       C:\LAB_ONLY\pnp-passive-fix-01\source\windows\driver\KermariaVpnLab.vcxproj () 
+  
+  ============================== Utilisation du nœud (les ID représentent les configurations) ====================================================
+  Horodateur :            1        Durée cumulée
+  -----------------------------------------------------------------------------------------------------------------------------------
+  639291234466449060:   0        1,782s     1,782s ...................................
+  -----------------------------------------------------------------------------------------------------------------------------------
+  Utilisation :          100,0    Utilisation moyenne : 100,0
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:02.00

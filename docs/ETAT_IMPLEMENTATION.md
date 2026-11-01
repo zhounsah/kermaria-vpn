@@ -1,5 +1,14 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Premier chargement Windows PnP confirm├® ÔÇö 1er novembre 2026, 11:07 CET
+
+Dans la seule VM de test autoris├®e `KVP-P10-NDIS-TEST-01` (UUID `d581af1b-7270-4374-a5db-fe4f71283374`), un **pilote standard sign├® pour test est charg├® et son adaptateur d├®marre sans erreur PnP**. Apr├¿s un code 10 initial, deux corrections cibl├®es l├¿vent les blocages : KMUTEX au lieu de FAST_MUTEX afin de pr├®server PASSIVE_LEVEL pendant les acc├¿s registre/RNG, puis *IfType=6/*MediaType=0/*PhysicalMediaType=0 explicites dans INF.
+Les preuves sont dans [phase10-firstload](../lab/evidence/phase10-firstload/README.md). Carte Ethernet 2, MAC `7E-40-3C-AF-22-8E`, PnP `ROOT\NET\0000`, code probl├¿me 0, service Running. La MAC, le GUID et son identit├® opaque sont conserv├®s apr├¿s restart PnP puis red├®marrage Windows. Statut **Disconnected attendu : TX/RX ferm├® ; aucun tunnel Windows test├®**.
+Binaire r├®ellement test├® : base standard a0462a2 avec correctif C 9dd8d86, INF a28b2c3 version 0.0.1.2. Correctifs report├®s dans main par 8eb1678 et 99ff877. **Le main complet et son candidat RX r├®cent ne sont pas les binaires de cette preuve.**
+Test uniquement : Secure Boot Off, TESTSIGNING Yes, vTPM On, HVCI observ├® non actif (non modifi├®). Certificat public de test approuv├® uniquement dans la cible ; aucune confiance h├┤te modifi├®e. Un checkpoint pr├®-installation avec identifiants valides a ├®t├® restaur├® deux fois avec succ├¿s. Les logs ESET montrent la soumission automatique des SYS ├á LiveGuard ; les refus temporaires de lecture disparaissent sans d├®sactivation ni exclusion.
+Aucun trafic VPN, OID exhaustif, Driver Verifier, performance, HVCI, Server 2025, multi-instance ou qualification commerciale ne d├®coule de cette preuve. Les paragraphes suivants conservent le d├®tail et les limites des d├®veloppements ant├®rieurs.
+
+
 ## Premier paquet de test PnP sign├® ÔÇö aucune installation
 Le [paquet standard a0462a2 sign├® pour test](../lab/evidence/phase10-firstload-prep/pnp-testsign-a0462a2-01/README.md) a ├®t├® pr├®par├® dans la VM WDK : signature SYS 0, InfVerif 0, Inf2Cat 0, signature CAT 0. Le certificat de laboratoire et sa cl├® non exportable restent dans cette VM. Aucun magasin de confiance nÔÇÖa ├®t├® modifi├®.
 Les quatre v├®rifications SignTool /pa refusent encore la racine non approuv├®e ; seule la v├®rification cryptographique CMS du CAT r├®ussit. Pas dÔÇÖacceptation Windows, de qualification HVCI, de chargement ou de trafic. Ce paquet PnP standard refuse toujours les donn├®es ; ce nÔÇÖest pas le candidat RX r├®cent.

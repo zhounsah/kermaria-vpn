@@ -1,0 +1,7 @@
+﻿{
+    "TimeCreated":  "\/Date(1793526327891)\/",
+    "Id":  7045,
+    "ProviderName":  "Service Control Manager",
+    "LevelDisplayName":  "Information",
+    "Message":  "Un service a été installé sur le système.\r\n\r\nNom du service :  Kermaria VPN NDIS LAB_ONLY\r\nNom du fichier de service :  \\SystemRoot\\System32\\DriverStore\\FileRepository\\kermariavpnlab.inf_amd64_c1a40e902c7d5e79\\KermariaVpnLabScaffold.sys\r\nType de service :  pilote en mode noyau\r\nType de démarrage du service :  Démarrage à la demande\r\nCompte de service :  "
+}

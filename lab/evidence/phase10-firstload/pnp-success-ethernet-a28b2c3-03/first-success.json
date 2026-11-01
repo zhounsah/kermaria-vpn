@@ -1,0 +1,20 @@
+﻿{
+    "At":  "2026-11-01T11:05:37.9690533+01:00",
+    "Stage":  "FirstSuccessfulInitialize",
+    "InstanceId":  "ROOT\\NET\\0000",
+    "PnpStatus":  "OK",
+    "ProblemCode":  0,
+    "PublishedInf":  "oem1.inf",
+    "Name":  "Ethernet 2",
+    "Status":  "Disconnected",
+    "Mac":  "7E-40-3C-AF-22-8E",
+    "InterfaceGuid":  "{D5C520AE-62A7-4DAD-9413-E68DE27969C9}",
+    "DriverVersion":  "0.0.1.2",
+    "MacRegistry":  "7E-40-3C-AF-22-8E",
+    "OpaqueId":  "32-B6-FC-69-72-B1-AC-76-7E-13-AB-C2-C3-EC-9F-B1",
+    "IfType":  6,
+    "MediaType":  0,
+    "PhysicalMediaType":  0,
+    "Service":  "Running",
+    "HVCIRunning":  false
+}

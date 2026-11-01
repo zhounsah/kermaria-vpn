@@ -1,0 +1,39 @@
+﻿[
+    {
+        "KeyName":  "DEVPKEY_Device_HardwareIds",
+        "Type":  8210,
+        "Data":  [
+                     "ROOT\\KERMARIAVPNLAB"
+                 ]
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_ProblemCode",
+        "Type":  7,
+        "Data":  10
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_ProblemStatus",
+        "Type":  24,
+        "Data":  3221225473
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_DriverInfPath",
+        "Type":  18,
+        "Data":  "oem1.inf"
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_Service",
+        "Type":  18,
+        "Data":  "KermariaVpnLab"
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_Driver",
+        "Type":  18,
+        "Data":  "{4d36e972-e325-11ce-bfc1-08002be10318}\\0002"
+    },
+    {
+        "KeyName":  "DEVPKEY_Device_ClassGuid",
+        "Type":  13,
+        "Data":  "{4D36E972-E325-11CE-BFC1-08002BE10318}"
+    }
+]

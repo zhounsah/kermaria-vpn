@@ -1,0 +1,28 @@
+﻿{
+    "SourceCommit":  "9dd8d86942695c56acd935cb677f987ea56c8b84",
+    "BaseCommit":  "a0462a2aee8d93d2ef69465173cfed054c200987",
+    "Purpose":  "PNP_ONLY_PASSIVE_LEVEL_FIX_NO_DATAPATH",
+    "SignSysExit":  0,
+    "Inf2CatExit":  0,
+    "SignCatExit":  0,
+    "Certificate":  "2703A88BAE3B08D14161EF48D818B35186D0630B",
+    "Files":  [
+                  {
+                      "Name":  "kermariavpnlab.cat",
+                      "Length":  2914,
+                      "SHA256":  "B7A2D65D9D11DABB9BA3DC03F7FE51C999BAF8FCAE1E4D83AE229FAC2EA1E9DD"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab.inf",
+                      "Length":  1332,
+                      "SHA256":  "0E72DF56E5E84DC9F94E848CA348706DC0CFBEA5A0C21AD82BEB097605F7BB56"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabScaffold.sys",
+                      "Length":  34632,
+                      "SHA256":  "DAC1A4E38B49618F0BAA3A05967184D2C1CB1C05783591516011A25F9C85521F"
+                  }
+              ],
+    "DriverInstalled":  false,
+    "At":  "2026-11-01T10:53:19.9505350+01:00"
+}

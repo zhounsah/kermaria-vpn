@@ -1,0 +1,240 @@
+﻿     pol: {Driver package policy check - exit(0x00000000)} 09:22:23.333
+     sto: {Stage Driver Package: C:\Windows\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 09:22:23.335
+     inf:      Provider       = Microsoft
+     inf:      Class GUID     = {4d36e979-e325-11ce-bfc1-08002be10318}
+     inf:      Class Version  = 4.0
+     inf:      Driver Version = 06/21/2006,10.0.26100.4484
+     inf:      Catalog File   = prnms009.cat
+     inf:      Version Flags  = 0x00000003
+     inf:      {Query Configurability: C:\Windows\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 09:22:23.343
+     inf:           Driver package is fully isolated.
+     inf:           Driver package 'prnms009.Inf' is configurable.
+     inf:      {Query Configurability: exit(0x00000000)} 09:22:23.347
+     flq:      {FILE_QUEUE_COMMIT} 09:22:23.351
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\MPDW_devmode_map.xml' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\MPDW_devmode_map.xml'.
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\prnms009.cat' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\prnms009.cat'.
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\prnms009.Inf'.
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\MPDW-PDC.xml' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\MPDW-PDC.xml'.
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\MPDW-manifest.ini' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\MPDW-manifest.ini'.
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\MPDW-pipelineconfig.xml' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\MPDW-pipelineconfig.xml'.
+     flq:           Copying 'C:\Windows\system32\spool\tools\Microsoft Print To PDF\MPDW-constraints.js' to 'C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\MPDW-constraints.js'.
+     flq:      {FILE_QUEUE_COMMIT - exit(0x00000000)} 09:22:23.390
+     sto:      {DRIVERSTORE IMPORT VALIDATE} 09:22:23.392
+     sig:           Driver package catalog is valid.
+     sig:           {_VERIFY_FILE_SIGNATURE} 09:22:23.416
+     sig:                Key      = prnms009.Inf
+     sig:                FilePath = C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\prnms009.Inf
+     sig:                Catalog  = C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}\prnms009.cat
+     sig:                Success: File is signed in catalog.
+     sig:           {_VERIFY_FILE_SIGNATURE exit(0x00000000)} 09:22:23.447
+     sto:      {DRIVERSTORE IMPORT VALIDATE: exit(0x00000000)} 09:22:23.453
+     sig:      Signer Score  = 0x0D000003 (Inbox)
+     sig:      Signer Name   = Microsoft Windows
+     sto:      {Core Driver Package Import: prnms009.inf_amd64_8cdc889b3f73e3da} 09:22:23.457
+     sto:           {DRIVERSTORE IMPORT BEGIN} 09:22:23.457
+     sto:           {DRIVERSTORE IMPORT BEGIN: exit(0x00000000)} 09:22:23.459
+     cpy:           {Copy Directory: C:\Windows\System32\DriverStore\Temp\{82cedff4-b8b8-1f49-9228-fac4b62c9d96}} 09:22:23.459
+     cpy:                Target Path = C:\Windows\System32\DriverStore\FileRepository\prnms009.inf_amd64_8cdc889b3f73e3da
+     cpy:           {Copy Directory: exit(0x00000000)} 09:22:23.465
+     idb:           {Register Driver Package: C:\Windows\System32\DriverStore\FileRepository\prnms009.inf_amd64_8cdc889b3f73e3da\prnms009.Inf} 09:22:23.475
+     idb:                Created driver package object 'prnms009.inf_amd64_8cdc889b3f73e3da' in DRIVERS database node.
+     idb:                Created driver INF file object 'oem0.inf' in DRIVERS database node.
+     idb:                Registered driver package 'prnms009.inf_amd64_8cdc889b3f73e3da' with 'oem0.inf'.
+     idb:           {Register Driver Package: exit(0x00000000)} 09:22:23.481
+     idb:           {Publish Driver Package: C:\Windows\System32\DriverStore\FileRepository\prnms009.inf_amd64_8cdc889b3f73e3da\prnms009.Inf} 09:22:23.483
+     idb:                Activating driver package 'prnms009.inf_amd64_8cdc889b3f73e3da'.
+     cpy:                Published 'prnms009.inf_amd64_8cdc889b3f73e3da\prnms009.inf' to 'oem0.inf'.
+     idb:                Indexed 2 device IDs for 'prnms009.inf_amd64_8cdc889b3f73e3da'.
+     sto:                Flushed driver database node 'DRIVERS'. Time = 0 ms
+     sto:                Flushed driver database node 'SYSTEM'. Time = 16 ms
+     idb:           {Publish Driver Package: exit(0x00000000)} 09:22:23.507
+     sto:           {DRIVERSTORE IMPORT END} 09:22:23.510
+     dvi:                Flushed all driver package files to disk. Time = 2 ms
+     sig:                Installed catalog 'prnms009.cat' as 'oem0.cat'.
+     sto:           {DRIVERSTORE IMPORT END: exit(0x00000000)} 09:22:23.548
+     sto:      {Core Driver Package Import: exit(0x00000000)} 09:22:23.548
+     sto: {Stage Driver Package: exit(0x00000000)} 09:22:23.554
+<<<  Section end 2026/11/01 09:22:23.590
+<<<  [Exit status: SUCCESS]
+
+
+[Boot Session: 2026/11/01 09:23:08.730]
+
+>>>  [Device Install (UpdateDriverForPlugAndPlayDevices) - ROOT\KERMARIAVPNLAB]
+>>>  Section start 2026/11/01 10:45:27.466
+      cmd: "E:\Program Files\Windows Kits\10\Tools\10.0.26100.0\x64\devcon.exe" install C:\LAB_ONLY\firstload-a0462a2-01\KermariaVpnLab.inf ROOT\KERMARIAVPNLAB
+     ndv: INF path: C:\LAB_ONLY\firstload-a0462a2-01\KermariaVpnLab.inf
+     ndv: Install flags: 0x00000001
+     ndv: {Update Device Driver - ROOT\NET\0000}
+     ndv:      Search options: 0x00000080
+     ndv:      Searching single INF 'C:\LAB_ONLY\firstload-a0462a2-01\KermariaVpnLab.inf'
+     dvi:      {Build Driver List} 10:45:27.475
+     dvi:           Searching for hardware ID(s):
+     dvi:                root\kermariavpnlab
+     sig:           {_VERIFY_FILE_SIGNATURE} 10:45:27.502
+     sig:                Key      = kermariavpnlab.inf
+     sig:                FilePath = c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf
+     sig:                Catalog  = c:\lab_only\firstload-a0462a2-01\KermariaVpnLab.cat
+!    sig:                Verifying file against specific (valid) catalog failed.
+     sig:           {_VERIFY_FILE_SIGNATURE exit(0x800b0109)} 10:45:27.527
+     sig:           {_VERIFY_FILE_SIGNATURE} 10:45:27.527
+     sig:                Key      = kermariavpnlab.inf
+     sig:                FilePath = c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf
+     sig:                Catalog  = c:\lab_only\firstload-a0462a2-01\KermariaVpnLab.cat
+     sig:                Success: File is signed in Authenticode(tm) catalog.
+     sig:           {_VERIFY_FILE_SIGNATURE exit(0xe0000241)} 10:45:27.546
+     dvi:           Created Driver Node:
+     dvi:                HardwareID   - ROOT\KERMARIAVPNLAB
+     dvi:                InfName      - c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf
+     dvi:                DevDesc      - Kermaria VPN Ethernet LAB_ONLY
+     dvi:                Section      - Adapter.Install
+     dvi:                Rank         - 0x00ff0000
+     dvi:                Signer Score - Authenticode
+     dvi:                DrvDate      - 10/31/2026
+     dvi:                Version      - 0.0.1.0
+     dvi:      {Build Driver List - exit(0x00000000)} 10:45:27.552
+     dvi:      {DIF_SELECTBESTCOMPATDRV} 10:45:27.552
+     dvi:           Default installer: Enter 10:45:27.552
+     dvi:                {Select Best Driver}
+     dvi:                     Class GUID of device changed to: {4d36e972-e325-11ce-bfc1-08002be10318}.
+     dvi:                     Selected Driver:
+     dvi:                          Description - Kermaria VPN Ethernet LAB_ONLY
+     dvi:                          InfFile     - c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf
+     dvi:                          Section     - Adapter.Install
+     dvi:                {Select Best Driver - exit(0x00000000)}
+     dvi:           Default installer: Exit
+     dvi:      {DIF_SELECTBESTCOMPATDRV - exit(0x00000000)} 10:45:27.559
+     ndv:      Force Installing Driver:
+     ndv:           Inf Name       - kermariavpnlab.inf
+     ndv:           Driver Date    - 10/31/2026
+     ndv:           Driver Version - 0.0.1.0
+     sto:      {Setup Import Driver Package: c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf} 10:45:27.559
+     inf:           Provider: Kermaria VPN
+     inf:           Class GUID: {4d36e972-e325-11ce-bfc1-08002be10318}
+     inf:           Driver Version: 10/31/2026,0.0.1.0
+     inf:           Catalog File: KermariaVpnLab.cat
+     sto:           {Copy Driver Package: c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf} 10:45:27.559
+     sto:                Driver Package = c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf
+     sto:                Flags          = 0x00000007
+     sto:                Destination    = C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}
+     sto:                Copying driver package files to 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}'.
+     flq:                {FILE_QUEUE_COMMIT} 10:45:27.577
+     flq:                     Copying 'c:\lab_only\firstload-a0462a2-01\KermariaVpnLabScaffold.sys' to 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\KermariaVpnLabScaffold.sys'.
+     flq:                     Copying 'c:\lab_only\firstload-a0462a2-01\KermariaVpnLab.cat' to 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\KermariaVpnLab.cat'.
+     flq:                     Copying 'c:\lab_only\firstload-a0462a2-01\kermariavpnlab.inf' to 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\kermariavpnlab.inf'.
+     flq:                {FILE_QUEUE_COMMIT - exit(0x00000000)} 10:45:27.581
+     sto:           {Copy Driver Package: exit(0x00000000)} 10:45:27.581
+     ump:           Import flags: 0x00000008
+     pol:           {Driver package policy check} 10:45:27.592
+     pol:           {Driver package policy check - exit(0x00000000)} 10:45:27.592
+     sto:           {Stage Driver Package: C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\kermariavpnlab.inf} 10:45:27.592
+     inf:                Provider       = Kermaria VPN
+     inf:                Class GUID     = {4d36e972-e325-11ce-bfc1-08002be10318}
+     inf:                Driver Version = 10/31/2026,0.0.1.0
+     inf:                Catalog File   = KermariaVpnLab.cat
+     inf:                Version Flags  = 0x00000003
+     inf:                {Query Configurability: C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\kermariavpnlab.inf} 10:45:27.613
+     inf:                     Driver package is fully isolated.
+     inf:                     Driver package 'kermariavpnlab.inf' is configurable.
+     inf:                {Query Configurability: exit(0x00000000)} 10:45:27.613
+     flq:                {FILE_QUEUE_COMMIT} 10:45:27.613
+     flq:                     Copying 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\KermariaVpnLabScaffold.sys' to 'C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\KermariaVpnLabScaffold.sys'.
+     flq:                     Copying 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\KermariaVpnLab.cat' to 'C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\KermariaVpnLab.cat'.
+     flq:                     Copying 'C:\Users\KVPLAB~1\AppData\Local\Temp\{ae31392a-c29a-a440-9b96-03ed71cbd3cd}\kermariavpnlab.inf' to 'C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\kermariavpnlab.inf'.
+     flq:                {FILE_QUEUE_COMMIT - exit(0x00000000)} 10:45:27.624
+     sto:                {DRIVERSTORE IMPORT VALIDATE} 10:45:27.624
+     sig:                     Driver package catalog is valid.
+     sig:                     {_VERIFY_FILE_SIGNATURE} 10:45:27.646
+     sig:                          Key      = kermariavpnlab.inf
+     sig:                          FilePath = C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\kermariavpnlab.inf
+     sig:                          Catalog  = C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\KermariaVpnLab.cat
+!    sig:                          Verifying file against specific (valid) catalog failed.
+     sig:                     {_VERIFY_FILE_SIGNATURE exit(0x800b0109)} 10:45:27.655
+     sig:                     {_VERIFY_FILE_SIGNATURE} 10:45:27.671
+     sig:                          Key      = kermariavpnlab.inf
+     sig:                          FilePath = C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\kermariavpnlab.inf
+     sig:                          Catalog  = C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}\KermariaVpnLab.cat
+     sig:                          Success: File is signed in Authenticode(tm) catalog.
+     sig:                     {_VERIFY_FILE_SIGNATURE exit(0xe0000241)} 10:45:27.671
+     sto:                {DRIVERSTORE IMPORT VALIDATE: exit(0x00000000)} 10:45:27.671
+     sig:                Signer Score  = 0x0F000000 (Authenticode)
+     sig:                Signer Name   = Kermaria VPN NDIS LAB ONLY 20261101
+     sto:                {Core Driver Package Import: kermariavpnlab.inf_amd64_c1a40e902c7d5e79} 10:45:27.671
+     sto:                     {DRIVERSTORE IMPORT BEGIN} 10:45:27.687
+     sto:                     {DRIVERSTORE IMPORT BEGIN: exit(0x00000000)} 10:45:27.687
+     cpy:                     {Copy Directory: C:\Windows\System32\DriverStore\Temp\{e16742bf-065e-a440-bd4e-897b89979ede}} 10:45:27.687
+     cpy:                          Target Path = C:\Windows\System32\DriverStore\FileRepository\kermariavpnlab.inf_amd64_c1a40e902c7d5e79
+     cpy:                     {Copy Directory: exit(0x00000000)} 10:45:27.689
+     idb:                     {Register Driver Package: C:\Windows\System32\DriverStore\FileRepository\kermariavpnlab.inf_amd64_c1a40e902c7d5e79\kermariavpnlab.inf} 10:45:27.689
+     idb:                          Created driver package object 'kermariavpnlab.inf_amd64_c1a40e902c7d5e79' in DRIVERS database node.
+     idb:                          Created driver INF file object 'oem1.inf' in DRIVERS database node.
+     idb:                          Registered driver package 'kermariavpnlab.inf_amd64_c1a40e902c7d5e79' with 'oem1.inf'.
+     idb:                     {Register Driver Package: exit(0x00000000)} 10:45:27.703
+     idb:                     {Publish Driver Package: C:\Windows\System32\DriverStore\FileRepository\kermariavpnlab.inf_amd64_c1a40e902c7d5e79\kermariavpnlab.inf} 10:45:27.703
+     idb:                          Activating driver package 'kermariavpnlab.inf_amd64_c1a40e902c7d5e79'.
+     cpy:                          Published 'kermariavpnlab.inf_amd64_c1a40e902c7d5e79\kermariavpnlab.inf' to 'oem1.inf'.
+     idb:                          Indexed 2 device IDs for 'kermariavpnlab.inf_amd64_c1a40e902c7d5e79'.
+     sto:                          Flushed driver database node 'DRIVERS'. Time = 0 ms
+     sto:                          Flushed driver database node 'SYSTEM'. Time = 16 ms
+     idb:                     {Publish Driver Package: exit(0x00000000)} 10:45:27.718
+     sto:                     {DRIVERSTORE IMPORT END} 10:45:27.718
+     dvi:                          Flushed all driver package files to disk. Time = 0 ms
+     sig:                          Installed catalog 'KermariaVpnLab.cat' as 'oem1.cat'.
+     sto:                     {DRIVERSTORE IMPORT END: exit(0x00000000)} 10:45:27.814
+     sto:                {Core Driver Package Import: exit(0x00000000)} 10:45:27.814
+     sto:           {Stage Driver Package: exit(0x00000000)} 10:45:27.814
+     sto:      {Setup Import Driver Package - exit (0x00000000)} 10:45:27.850
+     dvi:      Searching for hardware ID(s):
+     dvi:           root\kermariavpnlab
+     dvi:      Class GUID of device changed to: {4d36e972-e325-11ce-bfc1-08002be10318}.
+     ump:      {Plug and Play Service: Device Install for ROOT\NET\0000}
+     dvi:           Install flags: 0x00010201
+     dvi:           {Core Device Install} 10:45:27.870
+     dvi:                {Configure Device - ROOT\NET\0000} 10:45:27.870
+     dvi:                     Device Status: 0x01802001
+     dvi:                     Parent Device: HTREE\ROOT\0
+     sto:                     {Configure Driver Package: C:\Windows\System32\DriverStore\FileRepository\kermariavpnlab.inf_amd64_c1a40e902c7d5e79\kermariavpnlab.inf} 10:45:27.878
+     sto:                          Source Filter  = root\kermariavpnlab
+     inf:                          Config Options = IsolationCompat
+     inf:                          Class GUID     = {4d36e972-e325-11ce-bfc1-08002be10318}
+     inf:                          Class Options  = Configurable
+     inf:                          {Configure Driver: Kermaria VPN Ethernet LAB_ONLY}
+     inf:                               Section Name = Adapter.Install
+     inf:                               {Add Service: KermariaVpnLab}
+     inf:                                    Flags         = 0x2
+     inf:                                    Start Type    = 3
+     inf:                                    Service Type  = 1
+     inf:                                    Error Control = 1
+     inf:                                    Image Path    = \SystemRoot\System32\DriverStore\FileRepository\kermariavpnlab.inf_amd64_c1a40e902c7d5e79\KermariaVpnLabScaffold.sys
+     inf:                                    Display Name  = Kermaria VPN NDIS LAB_ONLY
+     inf:                                    Created new service 'KermariaVpnLab'.
+     inf:                               {Add Service: exit(0x00000000)}
+     inf:                               Hardware Id  = ROOT\KERMARIAVPNLAB
+     inf:                               {Configure Driver Configuration: Adapter.Install}
+     inf:                                    Service Name  = KermariaVpnLab
+     inf:                                    Config Flags  = 0x00000000
+     inf:                               {Configure Driver Configuration: exit(0x00000000)}
+     inf:                          {Configure Driver: exit(0x00000000)}
+     flq:                          {FILE_QUEUE_COMMIT} 10:45:27.895
+     flq:                          {FILE_QUEUE_COMMIT - exit(0x00000000)} 10:45:27.895
+     sto:                          Driver configuration complete.
+     sto:                     {Configure Driver Package: exit(0x00000000)} 10:45:27.899
+     dvi:                     Install Device: Configuring device. 10:45:27.899
+     dvi:                          Configuration: oem1.inf:root\kermariavpnlab,Adapter.Install
+     dvi:                     Install Device: Configuring device completed. 10:45:27.899
+     dvi:                     Device Status: 0x01802001
+     dvi:                     Install Device: Starting device 'ROOT\NET\0000'. 10:45:27.899
+     dvi:                     Install Device: Starting device completed. 10:45:27.911
+!    dvi:                     Device pending start: Device has problem: 0x38 (CM_PROB_NEED_CLASS_CONFIG), problem status: 0x00000000.
+     dvi:                {Configure Device - exit(0x00000000)} 10:45:27.911
+     dvi:           {Core Device Install - exit(0x00000000)} 10:45:27.913
+     dvi:           Waiting for device post-install to complete. 10:45:27.917
+     dvi:           Device post-install completed. 10:45:28.056
+!    dvi:           Device Status: 0x01802401 [0x0a - 0xc0000001]
+     ump:      {Plug and Play Service: Device Install exit(00000000)}
+     ndv: {Update Device Driver - exit(00000000)}
+     ndv: {Install Related Drivers} 10:45:28.056
+     ndv: {Install Related Drivers: exit(0x00000000)} 10:45:28.056
+<<<  Section end 2026/11/01 10:45:28.068
+<<<  [Exit status: SUCCESS]
+

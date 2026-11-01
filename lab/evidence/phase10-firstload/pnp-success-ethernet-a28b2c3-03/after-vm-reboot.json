@@ -1,0 +1,18 @@
+﻿{
+    "At":  "2026-11-01T11:07:18.3793533+01:00",
+    "LastBoot":  "2026-11-01T11:06:26.6476450+01:00",
+    "DifferentBoot":  true,
+    "InstanceId":  "ROOT\\NET\\0000",
+    "PnpStatus":  "OK",
+    "ProblemCode":  0,
+    "AdapterName":  "Ethernet 2",
+    "AdapterStatus":  "Disconnected",
+    "Mac":  "7E-40-3C-AF-22-8E",
+    "InterfaceGuid":  "{D5C520AE-62A7-4DAD-9413-E68DE27969C9}",
+    "SameMac":  true,
+    "SameGuid":  true,
+    "SameOpaqueId":  true,
+    "Service":  "Running",
+    "HVCIRunning":  false,
+    "KermariaAdapterCount":  1
+}

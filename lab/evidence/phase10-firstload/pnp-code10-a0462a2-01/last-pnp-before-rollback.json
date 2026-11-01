@@ -1,0 +1,10 @@
+﻿{
+    "HardwareId":  [
+                       "ROOT\\KERMARIAVPNLAB"
+                   ],
+    "Problem":  10,
+    "Service":  "Running",
+    "PSComputerName":  "KVP-P10-NDIS-TEST-01",
+    "RunspaceId":  "2745edb9-b719-4738-aa6b-b4db6c9b893f",
+    "PSShowComputerName":  true
+}
