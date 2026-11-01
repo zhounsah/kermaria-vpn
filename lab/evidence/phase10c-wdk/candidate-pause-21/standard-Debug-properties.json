@@ -1,0 +1,8 @@
+{
+  "Properties": {
+    "OutDir": "C:\\LAB_ONLY\\candidate-pause-21\\source\\windows\\driver\\x64\\Debug\\",
+    "IntDir": "x64\\Debug\\",
+    "TargetName": "KermariaVpnLabScaffold",
+    "TargetPath": "C:\\LAB_ONLY\\candidate-pause-21\\source\\windows\\driver\\x64\\Debug\\KermariaVpnLabScaffold.sys"
+  }
+}
