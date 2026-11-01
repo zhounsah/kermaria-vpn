@@ -9,7 +9,12 @@
 #include <string.h>
 #include <stdio.h>
 
-typedef struct { EX_RUNDOWN_REF dispatches; KVP_FILE_BINDING_LAB binding; KVP_SESSION_STATE_LAB session; } TEST_FILE;
+typedef struct {
+    EX_RUNDOWN_REF dispatches; KVP_FILE_BINDING_LAB binding; KVP_SESSION_STATE_LAB session;
+    int has_session, revoke_in_progress, revoke_completed;
+    UCHAR revoke_nonce[16]; int candidate_purged; ULONG candidate_rx_active;
+    PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
+} TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
 static KVP_INSTANCE_REGISTRY_LAB registry;
 static KVP_INSTANCE_ENTRY_LAB instance;
@@ -98,6 +103,18 @@ int main(void)
     assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
     assert(KvpControlRegisterWithRegistryLab(&device,&control,&registry)==NDIS_STATUS_SUCCESS);
     start();
+    {
+        TEST_FILE *bound = (TEST_FILE *)file.FsContext;
+        UCHAR bad_revoke[24]={0};
+        assert(instance.claimant == bound->binding.candidate_claimant &&
+               instance.claimant != &bound->binding &&
+               instance.candidate_claim_generation == bound->binding.candidate_claim_generation &&
+               instance.candidate_claim_generation != 0);
+        memcpy(bad_revoke,"KVX1",4); bad_revoke[4]=1; bad_revoke[8]=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,
+               bad_revoke,24,0,NULL)==STATUS_ACCESS_DENIED);
+        assert(bound->candidate_data_ready && !bound->candidate_command_busy);
+    }
     /* Model the ACTIVE-but-not-yet-published ACTIVATE window. */
     KvpDataCandidateUnpublish(&((TEST_FILE *)file.FsContext)->session);
     frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==0);

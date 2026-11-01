@@ -112,8 +112,8 @@ int main(void)
         KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
         puts("LAB_ONLY: ECHEC isolation, trame A visible par B dans la file fictive"); return 2;
     }
-    /* A successful KVX1 purges but does not give away the claim while its
-     * original file is still open. A fresh file can bind only after CLOSE. */
+    /* A successful KVX1 purges and retires the independent claim. A fresh
+     * file can bind before the revoked handle is closed, without old frames. */
     start(&hold,6); atomic_store(&queued,1);
     {
         UCHAR rev[24]={0},bind[24]={0}; memcpy(rev,"KVX1",4); rev[4]=1; rev[8]=6;
@@ -121,7 +121,7 @@ int main(void)
         assert(!atomic_load(&queued));
         assert(issue(&probe,IRP_MJ_CREATE,0,NULL,0,0)==STATUS_SUCCESS);
         memcpy(bind,"KVB1",4); bind[4]=1; write64(bind+8,42); write64(bind+16,instance.generation);
-        assert(issue(&probe,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_BIND_LAB,bind,24,0)==STATUS_ACCESS_DENIED);
+        assert(issue(&probe,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_BIND_LAB,bind,24,0)==STATUS_SUCCESS);
         assert(issue(&probe,IRP_MJ_CLEANUP,0,NULL,0,0)==STATUS_SUCCESS && issue(&probe,IRP_MJ_CLOSE,0,NULL,0,0)==STATUS_SUCCESS);
         assert(issue(&hold,IRP_MJ_CLEANUP,0,NULL,0,0)==STATUS_SUCCESS && issue(&hold,IRP_MJ_CLOSE,0,NULL,0,0)==STATUS_SUCCESS);
         start(&after_hold,7); assert(!atomic_exchange(&queued,0));

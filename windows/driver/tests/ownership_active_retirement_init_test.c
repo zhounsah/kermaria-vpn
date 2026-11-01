@@ -87,6 +87,19 @@ int main(void)
     assert(KvpFileBindingBind(&f.next,42,f.entry.generation)==NDIS_STATUS_SUCCESS);
     assert(KvpFileBindingClose(&f.next)==NDIS_STATUS_SUCCESS);
     finish(&f);
+    prepare(&f);
+    assert(KvpRxRetirementPrepareActive(&f.owner)==NDIS_STATUS_SUCCESS);
+    assert(KvpFileBindingTransferActiveCandidate(&f.file,&f.session,&f.owner,&serial)==NDIS_STATUS_SUCCESS);
+    assert(KvpSessionStateRevoke(&f.session)==NDIS_STATUS_SUCCESS);
+    assert(KvpSessionStateDrainControlOnly(&f.session)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementAbortPreparedTransferred(&f.owner,&f.registry,42,
+        f.entry.generation)==NDIS_STATUS_SUCCESS);
+    assert(KvpRxRetirementPhase(&f.owner)==KVP_RX_RETIRE_DONE);
+    assert(KvpFileBindingStop(&f.file)==NDIS_STATUS_SUCCESS);
+    assert(KvpFileBindingReleaseClaim(&f.file)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpFileBindingBind(&f.next,42,f.entry.generation)==NDIS_STATUS_SUCCESS);
+    assert(KvpFileBindingClose(&f.next)==NDIS_STATUS_SUCCESS);
+    finish(&f);
     puts("LAB_ONLY: owner transfere publie puis retraite; echec Publish libere claim");
     return 0;
 }
