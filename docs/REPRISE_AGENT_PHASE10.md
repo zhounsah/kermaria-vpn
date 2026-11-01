@@ -1,0 +1,109 @@
+# Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
+
+> **├Ç lire avant toute commande.** Ce fichier distingue les preuves r├®ellement obtenues, les sources compil├®es et les essais non effectu├®s. Mise ├á jour initiale : 1er novembre 2026.
+
+## 1. Objectif et p├®rim├¿tre
+
+Objectif de la phase 10 : deux VM Windows 11 isol├®es qui ├®changent r├®ellement des trames Ethernet (ARP, puis ICMP 3/3 dans les deux sens) ├á travers le miniport NDIS Kermaria, le service Windows et le serveur Rust QUIC/TLS 1.3, **sans chemin r├®seau direct**. Aucun tunnel Windows A/B nÔÇÖa encore ├®t├® test├®.
+
+Le projet est en Rust (hub L2, moteur QUIC, politiques Ed25519), C/NDIS (miniport WDK) et .NET 10 (agent SCM). Le banc logiciel KVP3 .NET/Rust a d├®j├á prouv├® lÔÇÖinterop├®rabilit├® et les politiques, **mais sans carte Windows NDIS comme source des trames**. Ne pas r├®p├®ter les anciens bancs comme preuve de r├®seau r├®el.
+
+## 2. ├ëtat valid├® dans Windows
+
+- H├┤te Hyper-V : `KERMARIA-SRV-01.home.bzh` ; VM cliente *uniquement de laboratoire* `KVP-P10-NDIS-TEST-01`, **UUID Hyper-V** `d581af1b-7270-4374-a5db-fe4f71283374` ; UUID **SMBIOS Windows** diff├®rent : `8D73FFA4-A138-4B68-9F42-E1D186FD6860`. Ne jamais confondre ces UUID.
+- vSwitch `vSwitch-KVP-P10-NDIS-TEST` de type **Private**, sans production ; VM Windows 11 Pro 25H2, Secure Boot d├®sactiv├® seulement sur cette VM de test, TESTSIGNING actif, vTPM conserv├®, HVCI observ├® non actif.
+- Pilote Windows install├® : **candidat PnP LAB_ONLY 0.0.1.3**, service noyau `KermariaVpnLab` Running, `ROOT\NET\0000` PnP OK, MAC `7E-40-3C-AF-22-8E`, GUID de carte stable. SHA-256 du **SYS install├® et sign├®** : `56B313190F9561253DC60EEB8C53F3B73A11E0B2757147E23D5A7CAAA42ED49F`.
+- Le service `KermariaVpnLabAgent` sous LocalSystem avec SID de service a r├®ussi les IOCTL KVI2/KVB1, le refus dÔÇÖune seconde liaison et les refus de donn├®es. `PASS ... data=Denied`. Il est actuellement arr├¬t├®.
+- Driver Verifier OneBoot a d├®marr├® et red├®marr├® la carte candidate sans bugcheck/minidump observ├® ; **cela ne d├®montre pas la s├®curit├® des op├®rations TX/RX actives ni du teardown concurrent**.
+- **Le lien Windows est `Disconnected` et les donn├®es sont refus├®es.** Aucune trame ├®mise/inject├®e via NDIS. Ni HVCI ni Windows Server 2025 qualifi├®s.
+
+## 3. R├®f├®rences et checkpoints
+
+- Checkpoint de r├®f├®rence : `BASELINE-WIN11-TESTSIGNING-NO-DRIVER`, UUID `337069f8-cbff-4877-a4c7-d77050be7217`.
+- Checkpoint avant pilote initial : `PRE-PNP-A0462A2-AUTHENTICATED`, UUID `f1ac3eb5-0ea3-419e-97a6-da244a6ea565`.
+- Checkpoint avant agent SCM : `PRE-SCM-KERMARIA-IPC-01`, UUID `c4b2afb4-999d-47a7-87e0-a51dd63bf0d9`.
+- Checkpoint avant candidat 0.0.1.3 : `PRE-PNP-KVP-CANDIDATE-801DC78`, UUID `70ce3e23-541a-41cf-bb02-15e7a4e0b5e4`. Il est **ant├®rieur** ├á lÔÇÖinstallation candidate.
+- Ne pas restaurer un checkpoint sans relever dÔÇÖabord PnP InstanceId, nom INF `oem*.inf`, hash SYS et r├®sultats dÔÇÖessais. Ne jamais supprimer un autre p├®riph├®rique r├®seau.
+
+## 4. Git : o├╣ est le code, et quelle source a vraiment ├®t├® compil├®e ?
+
+- D├®p├┤t principal RDC-07 : `C:\Users\zhounsah\Documents\Dev\Kermaria VPN`. `main` ├á la derni├¿re v├®rification avant cette passation : `720e829` ; nÔÇÖa **pas** les modifications exp├®rimentales `DATA_TRIAL`.
+- Worktree/branche distincte : `C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source`, branche `lab/p10-realdata-trial-01`. **Utiliser ce worktree** plut├┤t que `git switch` directement dans le d├®p├┤t principal : la branche est d├®j├á extraite dans ce worktree.
+- `9d45ebf` : premiers changements de resolver, sortie WDK DATA_TRIAL isol├®e et tests.
+- `e19633a` : contr├┤le additionnel de la session `ACTIVE` non drainante et tests ; **ce code est post├®rieur au premier build WDK DATA_TRIAL**.
+- `0bb7110` : archive les preuves du WDK DATA_TRIAL sur sources exactes `9d45ebf`, sans modifier les sources du pilote.
+- Trois tests RX historiques non suivis existent **uniquement dans le working tree principal**, `windows/driver/tests/ownership_full_rx_pipeline_test.c`, `.sh`, `ownership_full_rx_stubs/`. Les pr├®server : ne pas faire `git clean -fdx` et ne pas les ├®craser.
+- Avant de changer quoi que ce soit : ex├®cuter `git status --short --branch`, `git log -5 --oneline` et `git worktree list`. Adapter les r├®f├®rences si un autre agent a d├®j├á avanc├®.
+
+## 5. VM WDK et compilation prouv├®e
+
+- VM de construction : `KVP-WDK-BUILD-LAB` sur SRV-01, UUID Hyper-V `e44d8b9f-0649-47e4-be63-065f9a761631`, vSwitch Private `vSwitch-KVP-WDK-LAB`, **Secure Boot activ├®**. EWDK `26100.6584`, MSVC `19.44`, MSBuild `17.14`.
+- Chemin de la copie WDK fig├®e dans lÔÇÖinvit├® : `C:\LAB_ONLY\wdk-p10-trial-9d45ebf-01\source\windows\driver`.
+- Debug/Release du pilote **standard** et du **candidat normal** : 4 codes retour `0`, InfVerif `/w /v` `0` sur le commit `9d45ebf`.
+- **DATA_TRIAL a ├®t├® r├®ellement compil├®** avec `KvpLabDataCandidate=true` et `KvpLabRealDataTrial=true` : Debug x64 `0`, Release x64 `0`, **z├®ro avertissement et z├®ro erreur** sur les sources `9d45ebf` ; `SignMode=Off`, **aucun pilote install├®**.
+- SYS trial Release de 50 688 octets, SHA-256 `AAFFF98010DCD57D7909BA5A9492F77E28E0DE887814C3EB571EEA97A1670CB6`. SYS Debug SHA-256 `47F9E8DE630540A5E0BF345714617E71C1221F55C6D6EA6DF57969065498A257`.
+- Journal complet, `.binlog`, codes et manifeste : `lab/evidence/phase10-realdata-trial/wdk-9d45ebf-01/` (sous la branche exp├®rimentale) ; voir `trial-manifest.json` et `README.md`.
+- Le lanceur `trial-build.cmd` a ├®t├® initialement g├®n├®r├® avec des chemins interrompus par des retours ligne. **La copie archiv├®e dans les preuves est corrig├®e et r├®ellement ex├®cut├®e.** Ne pas r├®utiliser le batch malform├® dÔÇÖune autre copie.
+- **Attention : le code `e19633a`/HEAD du trial comporte un contr├┤le de phase/session ajout├® apr├¿s ce build.** Compiler le commit final exact avant signature/installation et inscrire son SHA-256 dans une nouvelle preuve.
+- **Nouvelle campagne sur `22e63b0` :** les quatre builds WDK standard/candidat Debug/Release et InfVerif renvoient encore tous `0`, confirm├® depuis la VM WDK. Preuve : `lab/evidence/phase10-realdata-trial/wdk-22e63b0-existing-modes.json`. **Le troisi├¿me build DATA_TRIAL de `22e63b0` n a pas ├®t├® r├®alis├®** : la commande de pr├®paration de son lanceur a ├®t├® bloqu├®e par les contr├┤les de s├®curit├® d ex├®cution ; aucun contournement. Cette distinction doit ├¬tre maintenue dans tout futur rapport.
+
+## 6. Secrets et acc├¿s autoris├®s
+
+- Depuis RDC-07, credentials DPAPI sous le profil Windows habituel : `%LOCALAPPDATA%\KermariaVPN\KVPBuild.cred.xml` (VM WDK) et `%LOCALAPPDATA%\KermariaVPN\KVPLabTest.cred.xml` (VM Windows 11). Utilisation : `Import-Clixml` sur RDC-07 puis PowerShell Direct **via** une session distante sur SRV-01.
+- Ne jamais imprimer, copier dans Git ou envoyer par chat les identifiants ni les cl├®s priv├®es du certificat de signature de test. Si le fichier de cr├®dentials nÔÇÖest plus disponible/valide, demander ├á lÔÇÖutilisateur une saisie locale plut├┤t que supposer un mot de passe.
+- Le certificat de test Windows et sa cl├® priv├®e non exportable sont confin├®s ├á la VM WDK ; la confiance publique est configur├®e seulement dans la VM de test. Ne jamais signer pour la production avec ce certificat.
+
+## 7. Code critique ├á conna├«tre avant de changer TX/RX
+
+- `windows/driver/ndis_data_candidate_lab.c` : le **candidat normal** retourne toujours `FALSE` dans `KvpAdapterCandidateResolve`, ce qui interdit les effets data.
+- `windows/driver/ndis_adapter_trial_lab.inc` : **variante DATA_TRIAL uniquement**. Retourne une vue noyau si instance vivante, session publi├®e ACTIVE non drainante, claim et g├®n├®ration/epoch coh├®rentes, identit├® MAC, ressources pr├®sentes et adapter non en Pause/Halt.
+- `windows/driver/KermariaVpnLab.vcxproj` : `KvpLabDataCandidate=true` et `KvpLabRealDataTrial=true` sont n├®cessaires pour cette troisi├¿me variante. Les sorties `LAB_ONLY_DATA_TRIAL` doivent ├¬tre distinctes des SYS standard/candidat.
+- `windows/driver/ndis_skeleton.c` : `MiniportInitializeEx`, `MiniportPause`, `MiniportRestart`, `MiniportHalt`, `MiniportSendNetBufferLists`. NBL TX copi├®s en file sous admission, mais **le lien reste d├®connect├®**.
+- `windows/driver/kvp_control_device_lab.c` : contr├┤le NDIS, v├®rification SID de service ├á chaque IOCTL, binding du `FILE_OBJECT`, bail et `KVP_IOCTL_TX_PULL_LAB` / `KVP_IOCTL_RX_PUSH_LAB`. La variante normale refuse ces op├®rations.
+- `windows/driver/ndis_rx_worker_lab.c` : worker RX s├®par├® de lÔÇÖIRP et du contexte fichier ; cycle du propri├®taire, ticket de pause et file ├á v├®rifier sous Windows r├®el.
+- `windows/driver/ndis_receive_lab.c` : `KvpRxIndicateCopy` utilise `NDIS_RECEIVE_FLAGS_RESOURCES`, ce qui autorise la r├®cup├®ration des NBL **apr├¿s le retour** de `NdisMIndicateReceiveNetBufferLists`, mais impose que toutes les indications soient termin├®es avant la fin de `MiniportPause`.
+- `windows/driver/ndis_link_lab.c` : helper de notification `NDIS_STATUS_LINK_STATE` existant, **sans appelant**. Sans transition Connected fond├®e sur une admission KVP3 valide, Windows peut ne pas ├®mettre dÔÇÖARP/ICMP sur cette interface.
+- `windows/client/Kermaria.Agent/LabServiceSession.cs` et `SessionOrchestratorLab.cs` : admission KVP3 via QUIC/TLS 1.3 ; le service ne doit jamais annoncer connect├® sans chemin data fonctionnel.
+- C├┤t├® serveur : la d├®cision dÔÇÖorganisation/hub/port/MAC vient du serveur Rust apr├¿s politique Ed25519 ; le noyau v├®rifie le SID et le contexte dÔÇÖinstance, **pas** la signature de politique. Une donn├®e dÔÇÖIOCTL fournie par lÔÇÖutilisateur ne doit pas ├¬tre consid├®r├®e comme preuve dÔÇÖautorisation.
+
+## 8. Risques NDIS ouverts ÔÇö ne pas les masquer
+
+1. **Pause asynchrone :** chaque `NDIS_STATUS_PENDING` doit ├¬tre suivi dÔÇÖun seul `NdisMPauseComplete` apr├¿s le retour des envois, indications RX et ├®ventuels NBL retourn├®s par NDIS. ├ëviter la compl├®tion pr├®matur├®e et les r├®f├®rences lib├®r├®es.
+2. **CLEANUP/KVX1/Halt r├®entrants :** une fermeture synchrone qui attend un worker ou une r├®ception encore dans sa propre pile peut cr├®er un deadlock. Les contre-exemples actuels sont SIMUL├ëS ; les reproduire/qualifier avec un pilote charg├® et Driver Verifier avant dÔÇÖaffirmer la s├╗ret├®.
+3. **Dur├®e de vie des pointeurs :** le resolver nÔÇÖajoute pas de r├®f├®rence. Ses appelants doivent conserver une acquisition PnP/session authentique jusquÔÇÖ├á la fin de lÔÇÖeffet ; aucun pointeur `FILE_OBJECT` apr├¿s compl├®tion IRP.
+4. **Lien Ethernet :** ne publier `Connected` quÔÇÖapr├¿s admission distante authentifi├®e ET activation r├®elle du datapath ; retirer le lien lors de la r├®vocation/Pause/arr├¬t du service, avec r├®f├®rences valides. Ne pas falsifier lÔÇÖ├®tat de connexion pour obtenir des pings.
+5. **TX :** distinguer succ├¿s de copie vers une file locale de livraison QUIC distante. Pas de NBL gard├® apr├¿s compl├®tion, pas de compl├®tion double ; m├®triques honn├¬tes.
+6. **RX :** v├®rifier MTU/trames VLAN support├®es, SourceHandle, `RESOURCES`, filtres OID, copie born├®e, et politique anti-MAC usurp├®e. Pas de RX inter-organisation.
+7. **Installation :** aucun test de signature Microsoft, Secure Boot, HVCI ou HLK Server 2025 nÔÇÖest acquis ; la signature de test nÔÇÖest valable que dans la VM jetable.
+
+R├®f├®rences Microsoft officielles :
+- [MiniportPause](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_pause)
+- [NdisMPauseComplete](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismpausecomplete)
+- [NdisMIndicateReceiveNetBufferLists](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismindicatereceivenetbufferlists)
+
+## 9. Marche ├á suivre pour le prochain agent : faire avancer, ne pas boucler
+
+**Premi├¿re action, v├®rifiable : recompiler le HEAD exact de DATA_TRIAL avec EWDK.**
+
+1. Depuis RDC-07, lire `AGENTS.md`, ce fichier, `docs/ETAT_IMPLEMENTATION.md`, `windows/driver/TRIAL-RESOLVER-LAB.md` et le dossier de preuves trial. V├®rifier `git status` dans **les deux** worktrees avant tout commit.
+2. Utiliser la branche `lab/p10-realdata-trial-01` d├®j├á extraite au chemin indiqu├® en section 4, ou une copie propre. Geler un commit contenant toute modification du pilote.
+3. Le script `windows/driver/invoke-ewdk-memory-lab.ps1 -GuestCredential $cred -RunId p10-realdata-head-01` sait **transf├®rer une archive Git exacte** dans la VM WDK et produire les quatre builds habituels. Il ne construit pas automatiquement le troisi├¿me `DATA_TRIAL`. Ne pas pr├®tendre le contraire.
+4. Dans la **m├¬me copie fig├®e** sous `C:\LAB_ONLY\wdk-<RunId>\source\windows\driver` de la VM WDK, compiler `DATA_TRIAL` Debug et Release avec `/p:KvpLabDataCandidate=true /p:KvpLabRealDataTrial=true /p:Configuration=Debug|Release /p:Platform=x64 /p:SignMode=Off`. Initialiser auparavant lÔÇÖenvironnement par `D:\BuildEnv\SetupBuildEnv.cmd amd64`, puis `D:\BuildEnv\SetupVSEnv.cmd` dans le m├¬me processus `cmd`.
+5. Pour ├®viter la **boucle du batch cass├®**, la r├®f├®rence corrig├®e, r├®ellement ex├®cut├®e et avec tous ses chemins sur **une seule ligne**, est `lab/evidence/phase10-realdata-trial/wdk-9d45ebf-01/trial-build.cmd`. La recopier et remplacer explicitement **uniquement** le r├®pertoire `C:\LAB_ONLY\wdk-p10-trial-9d45ebf-01` par le nouveau `C:\LAB_ONLY\wdk-<RunId>`. V├®rifier les 10 lignes et les deux commandes MSBuild avant de lancer.
+6. Les codes `trial-Debug.exitcode` et `trial-Release.exitcode` doivent ├¬tre tous deux `0`, avec z├®ro erreur/avertissement, les SYS/PDB dans `LAB_ONLY_DATA_TRIAL`, et un manifeste contenant source SHA, binaire SHA, version WDK, options et horodatage. Archiver les logs de CE run, sans copier SYS/certificats priv├®s dans Git.
+7. Ex├®cuter les tests cibl├®s `trial_adapter_resolver_test.sh`, `trial_build_flags_guard_test.sh`, `ownership_tx_resolver_test.sh`, les bancs RX/Pause et le banc RX complet untracked (sÔÇÖil existe encore). Ne pas extrapoler leurs r├®sultats au noyau Windows.
+8. **Puis examiner une seule course ├á la fois** : Pause pendant worker RX, CLEANUP/KVX1 pendant indication, Halt pendant SendComplete ; corriger lÔÇÖownership et d├®montrer la fin des op├®rations. ├ëviter de refaire des dizaines de bancs ├®quivalents sans ex├®cuter de nouveau contrat Windows.
+9. Pr├®parer un paquet de laboratoire uniquement quand la version DATA_TRIAL finale a un build WDK exact, une strat├®gie de teardown document├®e et un rollback pr├®cis vers `PRE-PNP-KVP-CANDIDATE-801DC78`. Faire contr├┤ler les signatures, puis charger seulement dans la VM jetable explicitement autoris├®e.
+10. **Premier r├®sultat r├®seau attendu :** une trame Ethernet issue ou re├ºue par la pile de Windows (compteurs NDIS + traces du service + preuve de remise), avec lÔÇÖadmission QUIC/KVP3 valable ; pas une simple copie en file, ni des octets envoy├®s depuis un client .NET simul├®. Ensuite seulement pr├®parer deux VM Windows et le serveur de recette sur Private switches distincts.
+
+### Conditions dÔÇÖarr├¬t
+- Si une commande est refus├®e par les contr├┤les dÔÇÖex├®cution, ne pas la reformuler pour contourner le refus ; documenter la limite et poursuivre uniquement le travail ind├®pendant autoris├®.
+- Si la compil source du HEAD nÔÇÖest pas v├®rifi├®e, ne pas signer/charger le trial.
+- Si les tests r├®v├¿lent un deadlock, une UAF ou un doublon de compl├®tion, refermer la porte ; ne pas indiquer `Connected`.
+- Si un pilote provoque un crash dans la VM, arr├¬ter la campagne, r├®cup├®rer les logs/dumps et restaurer uniquement la VM cible au checkpoint identifi├®. Ne pas modifier lÔÇÖh├┤te ni un VLAN.
+- Si les preuves ne suffisent pas, dire explicitement `NON TEST├ë` plut├┤t que d├®clarer une phase termin├®e.
+
+## 10. Ce que le prochain agent doit livrer
+
+Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut├®es, r├®sultats WDK/tests Windows, preuves horodat├®es, fichiers modifi├®s, v├®rification que `main` et les VM de production sont inchang├®s, et **un seul prochain blocage technique pr├®cis**.
+├ëviter les nouvelles sous-phases 10H/10I et les campagnes historiques sans raison. La phase 10 se termine uniquement par le tunnel Windows A/B r├®el.
