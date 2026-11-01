@@ -64,7 +64,7 @@ int main(void)
     int pause_ready; unsigned i; pthread_t rx, cleanup_thread, halt_thread;
     assert(KvpInstanceRegistryInitialize(&registry, 100) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance);
-    assert(KvpInstancePublish(&registry, &instance, 42, &adapter) == NDIS_STATUS_SUCCESS);
+    assert(KvpInstancePublishWithIdentity(&registry, &instance, 42, &adapter, binding.instance, mac) == NDIS_STATUS_SUCCESS);
     binding.generation = instance.generation;
     KvpFileBindingInitialize(&file, &registry);
     assert(KvpFileBindingBind(&file, 42, instance.generation) == NDIS_STATUS_SUCCESS);
@@ -81,6 +81,9 @@ int main(void)
     /* Test-only injection: no production path grants data authorization. */
     gate.authorized = 1;
     assert(KvpNdisQueuePushNbl(resources.tx, &nbl) == NDIS_STATUS_SUCCESS);
+    gate.binding.instance[0] ^= 0x80;
+    assert(KvpDataBridgeRequestLab(&file, resolve, KVP_IPC_TX_PULL, request, 56, out, sizeof(out), &size, &pause_ready) == NDIS_STATUS_NOT_ACCEPTED);
+    gate.binding.instance[0] ^= 0x80;
     request[24] ^= 0x80;
     assert(KvpDataBridgeRequestLab(&file, resolve, KVP_IPC_TX_PULL, request, 56, out, sizeof(out), &size, &pause_ready) == NDIS_STATUS_INVALID_DATA);
     request[24] ^= 0x80; request[40] ^= 0x80;
