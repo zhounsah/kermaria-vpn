@@ -1,0 +1,57 @@
+{
+  "HarnessCommit": "d40255acc0c9f61a2622459bf0893f7da6f7c546",
+  "HarnessArchiveSHA256": "D3BD377D70A05EEDB9C99AF3A4574CC8D5578BBDF24EBFC60E42D26B9531763B",
+  "ServerCommit": "7666a49899aab1257087de6c6b165a85c1d707c4",
+  "ServerSHA256": "51543B1C73AEBF4342AF5755C1875D8B65E0DCC608139F3D3C1860FF6DF39E9B",
+  "ExitCode": 0,
+  "Observations": [
+    {
+      "Pid": 28828,
+      "Image": "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-dual-7666a49\\target\\release\\kvp-server-lab.exe",
+      "ExpectedA": "127.0.0.1:57969",
+      "ExpectedB": "127.0.0.2:57970",
+      "Udp": [
+        {
+          "LocalAddress": "127.0.0.2",
+          "LocalPort": 57970,
+          "OwningProcess": 28828
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 57969,
+          "OwningProcess": 28828
+        }
+      ],
+      "Children": [
+        {
+          "ProcessId": 32040,
+          "Name": "conhost.exe"
+        }
+      ]
+    },
+    {
+      "Pid": 65748,
+      "Image": "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-dual-7666a49\\target\\release\\kvp-server-lab.exe",
+      "ExpectedA": "127.0.0.1:58564",
+      "ExpectedB": "127.0.0.2:58565",
+      "Udp": [
+        {
+          "LocalAddress": "127.0.0.2",
+          "LocalPort": 58565,
+          "OwningProcess": 65748
+        },
+        {
+          "LocalAddress": "127.0.0.1",
+          "LocalPort": 58564,
+          "OwningProcess": 65748
+        }
+      ],
+      "Children": [
+        {
+          "ProcessId": 54220,
+          "Name": "conhost.exe"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+OK LAB_ONLY : journal de politique absent, démarrage natif refusé
+OK LAB_ONLY : second port loopback occupé, refus sans READY ni repli mono-écouteur
+OK LAB_ONLY : même IP, ports demandés 57967 et 57968 distincts, refus sans READY
+LAB_ONLY LIVE : serveur PID 28828, écouteurs 127.0.0.1:57969 et 127.0.0.2:57970
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+{"event":"frame_refused","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+LAB_ONLY : serveur PID 28828, écouteurs 127.0.0.1:57969 et 127.0.0.2:57970, sources 57971 et 57972
+OK LAB_ONLY : deux clients .NET KVP3, deux écouteurs explicites, trames bidirectionnelles et usurpation MAC refusée
+LAB_ONLY LIVE : serveur PID 65748, écouteurs 127.0.0.1:58564 et 127.0.0.2:58565
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+LAB_ONLY : serveur PID 65748, écouteurs 127.0.0.1:58564 et 127.0.0.2:58565, sources 58566 et 58568
+OK LAB_ONLY : mêmes clients et hub, sans ACL les deux trames restent isolées pendant 500 ms

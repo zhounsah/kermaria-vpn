@@ -1,0 +1,9 @@
+{
+  "SourceCommit": "7666a49899aab1257087de6c6b165a85c1d707c4",
+  "ArchiveSHA256": "E462A27D41CDE145BB3F031AA143BE3482C09B743ECD861A788A3D46B33B8C86",
+  "BuildExit": 0,
+  "BinaryPresent": true,
+  "BinaryPath": "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-dual-7666a49\\target\\release\\kvp-server-lab.exe",
+  "BinarySHA256": "51543B1C73AEBF4342AF5755C1875D8B65E0DCC608139F3D3C1860FF6DF39E9B",
+  "RunDirectory": "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-native-dual-7666a49"
+}
