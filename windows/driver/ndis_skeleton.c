@@ -61,6 +61,29 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     KVP_INSTANCE_ENTRY_LAB instance_entry;
 } KVP_ADAPTER_CONTEXT;
 
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *instance)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    ULONG i;
+    if (!instance || !instance->adapter || !instance->luid || !instance->generation ||
+        !instance->has_identity || KeGetCurrentIrql() > DISPATCH_LEVEL)
+        return NDIS_STATUS_INVALID_DATA;
+    /* A real reference held by the caller is a precondition, not something
+     * inferable from EX_RUNDOWN_REF or from values supplied by user mode. */
+    adapter = (KVP_ADAPTER_CONTEXT *)instance->adapter;
+    if (&adapter->instance_entry != instance || !adapter->resources.initialized ||
+        !adapter->resources.tx) return NDIS_STATUS_NOT_ACCEPTED;
+    for (i=0; i<16; ++i)
+        if (adapter->instance_id[i] != instance->instance_id[i]) return NDIS_STATUS_NOT_ACCEPTED;
+    for (i=0; i<6; ++i)
+        if (adapter->current_mac[i] != instance->mac[i]) return NDIS_STATUS_NOT_ACCEPTED;
+    /* Clear invalidates in-flight staging and never reopens a closed queue. */
+    KvpNdisQueueClear(adapter->resources.tx);
+    return NDIS_STATUS_SUCCESS;
+}
+#endif
+
 static NDIS_STATUS KvpReserveMac(KVP_ADAPTER_CONTEXT *adapter)
 {
     PLIST_ENTRY entry;

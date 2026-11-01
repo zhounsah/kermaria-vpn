@@ -17,5 +17,10 @@ typedef struct _KVP_ADAPTER_DATA_VIEW_LAB {
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *instance,
     KVP_ADAPTER_DATA_VIEW_LAB *view);
+/* Control-only cleanup; caller owns a PnP reference for the entire call,
+ * has stopped/drained old-session producers and retains the exclusive claim
+ * until return. The callee cannot prove reference ownership. A stale caller
+ * must never purge after relinquishing the claim to another session. */
+NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *instance);
 #endif
 #endif
