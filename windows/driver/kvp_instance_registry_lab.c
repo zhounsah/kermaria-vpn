@@ -235,6 +235,36 @@ KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaimGeneration(KVP_INSTANCE_REGISTRY_
     NdisReleaseSpinLock(&registry->lock);
     return result;
 }
+KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireActiveDataClaimGeneration(
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
+    PVOID claimant, ULONG64 claim_generation)
+{
+    ULONG i;
+    KVP_INSTANCE_ENTRY_LAB *result = NULL;
+    if (!registry || !luid || !generation || !claimant || !claim_generation) return NULL;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->published && entry->luid == luid &&
+            entry->generation == generation && entry->claimant == claimant &&
+            entry->candidate_claim_generation == claim_generation) {
+            if (!entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+                entry->candidate_claim_epoch == entry->candidate_epoch &&
+                entry->candidate_session != NULL &&
+                entry->candidate_session == entry->candidate_owner) {
+                KVP_SESSION_STATE_LAB *state = (KVP_SESSION_STATE_LAB *)entry->candidate_session;
+                NdisAcquireSpinLock(&state->lock);
+                if (state->phase == KVP_SESSION_ACTIVE && !state->drain_started &&
+                    ExAcquireRundownProtection(&entry->users))
+                    result = entry;
+                NdisReleaseSpinLock(&state->lock);
+            }
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return result;
+}
 NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant,
     ULONG64 *retirement_generation)

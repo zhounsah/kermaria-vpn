@@ -89,6 +89,13 @@ NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     KVP_INSTANCE_ENTRY_LAB **entry, int *retired);
 KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaimGeneration(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant, ULONG64 claim_generation);
+/* Data-only admission, linearized with Stop/Unpublish and session phase under
+ * registry -> session lock. The returned PnP pin protects memory, not a long
+ * permission to indicate: the adapter must separately admit each queued work
+ * item before enqueue and Pause must drain it. */
+KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireActiveDataClaimGeneration(
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
+    PVOID claimant, ULONG64 claim_generation);
 /* Candidate-only ownership handoff after the old file/session has been sealed
  * and drained by its caller. The registry compares opaque tokens under its
  * lock, requires a published instance without a candidate session, and invalidates its

@@ -21,6 +21,7 @@ typedef struct _KVP_RX_RETIREMENT_LAB {
     ULONG pending_stages, worker_refs;
     ULONG64 pending_serials[KVP_RX_DETACHED_CAPACITY];
     ULONG64 next_worker_serial, worker_serials[KVP_RX_DETACHED_CAPACITY];
+    int require_active_session; /* KVA1 owner; legacy model lacks publication */
     KVP_INSTANCE_ENTRY_LAB *worker_entries[KVP_RX_DETACHED_CAPACITY];
     ULONG worker_effects[KVP_RX_DETACHED_CAPACITY];
     ULONG effect_worker_slots[KVP_RX_DETACHED_CAPACITY];
@@ -69,6 +70,11 @@ NDIS_STATUS KvpRxRetirementAdoptTransferred(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
     ULONG64 claim_generation);
 NDIS_STATUS KvpRxRetirementDestroyPrepared(KVP_RX_RETIREMENT_LAB *owner);
+/* Fallback if a transferred claim unexpectedly could not be adopted. No
+ * stage/worker is possible in PREPARED. Caller has revoked/drained session and
+ * purged TX before releasing this claim; owner remains destroyable at DONE. */
+NDIS_STATUS KvpRxRetirementAbortPreparedTransferred(KVP_RX_RETIREMENT_LAB *owner,
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation);
 /* Caller quiesces all entrants and verifies DONE before destruction. */
 VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
