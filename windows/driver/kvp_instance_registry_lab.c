@@ -8,6 +8,9 @@ NDIS_STATUS KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry,
     NdisZeroMemory(registry, sizeof(*registry));
     NdisAllocateSpinLock(&registry->lock);
     registry->next_generation = initial_generation;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    registry->next_retirement_generation = initial_generation;
+#endif
     return NDIS_STATUS_SUCCESS;
 }
 VOID KvpInstanceRegistryDestroy(KVP_INSTANCE_REGISTRY_LAB *registry)
@@ -210,19 +213,22 @@ NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     return status;
 }
 NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *registry,
-    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant)
+    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant,
+    ULONG64 *retirement_generation)
 {
     ULONG i;
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     if (!registry || !luid || !generation || !old_claimant || !retirement_claimant ||
-        old_claimant == retirement_claimant)
+        !retirement_generation || old_claimant == retirement_claimant)
         return NDIS_STATUS_INVALID_DATA;
+    *retirement_generation = 0;
     NdisAcquireSpinLock(&registry->lock);
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->luid == luid && entry->generation == generation) {
             if (entry->published && entry->claimant == old_claimant &&
-                entry->candidate_session == NULL) {
+                entry->candidate_session == NULL && registry->next_retirement_generation != 0) {
+                *retirement_generation = registry->next_retirement_generation++;
                 entry->claimant = retirement_claimant;
                 entry->candidate_owner = NULL;
                 entry->candidate_claim_epoch = 0;

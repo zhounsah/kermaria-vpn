@@ -35,6 +35,9 @@ typedef struct _KVP_INSTANCE_REGISTRY_LAB {
     NDIS_SPIN_LOCK lock;
     KVP_INSTANCE_ENTRY_LAB *entries[KVP_INSTANCE_REGISTRY_CAPACITY];
     ULONG64 next_generation;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    ULONG64 next_retirement_generation; /* unique until exhaustion per registry */
+#endif
 } KVP_INSTANCE_REGISTRY_LAB;
 
 /* Initialize and destroy at PASSIVE_LEVEL with external exclusive ownership.
@@ -88,9 +91,12 @@ NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
  * lock, requires a published instance without a candidate session, and invalidates its
  * publication/epoch in the same critical section. No PnP reference is moved:
  * the caller must separately prove the new owner's storage and Halt lifetime.
- * This primitive alone does not authorize data or make cleanup nonblocking. */
+ * An independent generation is returned for stale-ticket rejection, with
+ * exhaustion closed. This primitive alone does not authorize data or make
+ * cleanup nonblocking. */
 NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *registry,
-    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant);
+    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant,
+    ULONG64 *retirement_generation);
 #endif
 VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant);
