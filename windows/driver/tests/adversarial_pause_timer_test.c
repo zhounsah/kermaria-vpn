@@ -7,8 +7,9 @@ static atomic_int simulated_timer_expired;
 static void *simulated_timer_dpc(void *unused)
 {
     (void)unused;
-    /* A timer expiring independently of the Pause return is NOT proof that
-     * NDIS observed PENDING. This deliberately violates the model contract. */
+    /* A timer expiring independently of the Pause return does not prove that
+     * Begin has returned. This violates the candidate model's precondition;
+     * the test does not establish whether that ordering is invalid in NDIS. */
     atomic_store(&simulated_timer_expired,1);
     KvpPauseCandidateMarkPendingObserved(&candidate);
     assert(KvpPauseCandidateTryComplete(&candidate)==1);
@@ -36,12 +37,12 @@ int main(void)
     assert(pthread_create(&dpc_thread,NULL,simulated_timer_dpc,NULL)==0);
     assert(pthread_join(dpc_thread,NULL)==0);
     assert(atomic_load(&simulated_timer_expired) && !atomic_load(&returned));
-    assert(completions==1 && premature==1);
+    assert(completions==1 && completed_before_return==1);
     assert(pthread_mutex_lock(&lock)==0); resume_begin=1;
     assert(pthread_cond_broadcast(&cond)==0); assert(pthread_mutex_unlock(&lock)==0);
     assert(pthread_join(pause_thread,NULL)==0 && atomic_load(&returned));
     KvpPauseCandidateDestroy(&candidate); KvpLifecycleDestroy(&lifecycle);
     assert(KvpInstanceWithdrawAndDrain(&registry,&entry)==NDIS_STATUS_SUCCESS);
     KvpInstanceRegistryDestroy(&registry);
-    puts("LAB_ONLY: expiration DPC fictive avant retour PENDING ne constitue pas une barriere"); return 0;
+    puts("LAB_ONLY: DPC fictif avant retour C ; validite NDIS de cet ordre non testee"); return 0;
 }

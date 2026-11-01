@@ -1,6 +1,7 @@
 /* LAB_ONLY: fake NDIS, scheduling hook and pthread synchronization.
- * Deliberately violates the documented MarkPendingObserved precondition to
- * demonstrate why that signal cannot be produced by the current driver. */
+ * The test signals PendingObserved before Begin returns, outside this
+ * candidate model's stated precondition. That observed order alone does not
+ * establish whether a real NDIS completion in that order is invalid. */
 #include "ndis_pause_candidate_lab.h"
 #include "kvp_file_binding_lab.h"
 #include <assert.h>
@@ -15,7 +16,7 @@ static KVP_FILE_BINDING_LAB file;
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cond=PTHREAD_COND_INITIALIZER;
 static atomic_int returned;
-static int staged, resume_begin, intercept=1, completions, premature, reenter;
+static int staged, resume_begin, intercept=1, completions, completed_before_return, reenter;
 static int miniport, adapter;
 int KeGetCurrentIrql(void) { return 0; }
 void KvpPauseTestBeforeReturn(KVP_PAUSE_CANDIDATE_LAB *c, NDIS_STATUS status)
@@ -30,7 +31,7 @@ void KvpPauseTestBeforeReturn(KVP_PAUSE_CANDIDATE_LAB *c, NDIS_STATUS status)
 VOID NdisMPauseComplete(NDIS_HANDLE h)
 {
     assert(h==&miniport); ++completions;
-    if (!atomic_load(&returned)) ++premature;
+    if (!atomic_load(&returned)) ++completed_before_return;
     if (reenter) {
         assert(KvpLifecycleHalt(&lifecycle)==NDIS_STATUS_SUCCESS);
         assert(KvpInstanceWithdrawAndDrain(&registry,&entry)==NDIS_STATUS_SUCCESS);
@@ -65,11 +66,11 @@ int main(void)
     assert(KvpLifecycleRestart(&lifecycle)==NDIS_STATUS_FAILURE);
     assert(KvpLifecycleRelease(&lifecycle)==1); KvpPauseCandidateMarkDrained(&candidate);
     assert(!KvpPauseCandidateTryComplete(&candidate) && completions==0);
-    /* Counterexample: a premature producer of the *synthetic* observed signal
-     * lets completion run before Begin returns. This is NOT a permitted use. */
+    /* The synthetic early signal violates the candidate model's own
+     * precondition. The validity of this ordering in NDIS is not tested. */
     KvpPauseCandidateMarkPendingObserved(&candidate);
     assert(KvpPauseCandidateTryComplete(&candidate)==1);
-    assert(completions==1 && premature==1 && !atomic_load(&returned));
+    assert(completions==1 && completed_before_return==1 && !atomic_load(&returned));
     assert(!KvpPauseCandidateTryComplete(&candidate) && completions==1);
     assert(pthread_mutex_lock(&lock)==0); resume_begin=1;
     assert(pthread_cond_broadcast(&cond)==0); assert(pthread_mutex_unlock(&lock)==0);
@@ -85,8 +86,8 @@ int main(void)
     assert(KvpLifecycleRelease(&lifecycle)==1); KvpPauseCandidateMarkDrained(&subsequent);
     assert(!KvpPauseCandidateTryComplete(&subsequent));
     KvpPauseCandidateMarkPendingObserved(&subsequent);
-    assert(KvpPauseCandidateTryComplete(&subsequent)==1 && completions==2 && premature==1);
+    assert(KvpPauseCandidateTryComplete(&subsequent)==1 && completions==2 && completed_before_return==1);
     assert(KvpLifecycleRestart(&lifecycle)==NDIS_STATUS_FAILURE);
     KvpPauseCandidateDestroy(&subsequent); KvpLifecycleDestroy(&lifecycle); KvpInstanceRegistryDestroy(&registry);
-    puts("LAB_ONLY: contre-exemple de signal premature et Halt reentrant simule"); return 0;
+    puts("LAB_ONLY: completion avant retour C et Halt reentrant simules ; validite NDIS non testee"); return 0;
 }
