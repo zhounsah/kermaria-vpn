@@ -1,5 +1,7 @@
 # Consignes permanentes pour Codex — Kermaria VPN
 
+> **Reprise Kermaria VPN / phase 10 (novembre 2026) :** avant tout nouveau chantier pilote NDIS, lire [docs/REPRISE_AGENT_PHASE10.md](docs/REPRISE_AGENT_PHASE10.md) et v├®rifier les commits r├®els. Le test PnP/IPC Windows est valid├®, les donn├®es ne le sont pas. Ne pas r├®p├®ter les campagnes sans un nouveau crit├¿re de validation.
+
 - Langue de la documentation, des rapports et des écrans : français. Code / identifiants techniques en anglais idiomatique.
 - Objectif : logiciel réseau fiable, testable, observable, sécurisé et maintenable. Priorité à l'exactitude plutôt qu'à la vitesse.
 - **Aucune mutation de l'environnement HOME.BZH** (SRV-24/25, UCG-Fiber, VLAN, SoftEther, hyperviseurs, GPO) ; environnement de test uniquement. Demander une approbation explicite et un plan de retour arrière avant tout futur changement réel.
