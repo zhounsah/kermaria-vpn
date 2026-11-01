@@ -135,7 +135,7 @@ NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
     if (!reference->instance || !reference->adapter || !reference->miniport) return NDIS_STATUS_INVALID_DATA;
     /* The caller supplies an empty private ticket; never overwrite a pending
      * completion, even when an invalid/doubled Finish is attempted. */
-    if (ticket->miniport != NULL) return NDIS_STATUS_INVALID_DATA;
+    if (ticket->miniport != NULL || ticket->owner_address != NULL) return NDIS_STATUS_INVALID_DATA;
     adapter = (KVP_ADAPTER_CONTEXT *)reference->adapter;
     pin = reference->instance; miniport = reference->miniport;
     NdisZeroMemory(reference,sizeof(*reference));
@@ -148,6 +148,7 @@ NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
         if (adapter->pause_pending) {
             adapter->pause_pending = FALSE;
             queue = adapter->resources.tx;
+            ticket->owner_address = ticket;
             ticket->miniport = miniport;
         }
     }
@@ -161,7 +162,7 @@ NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
 VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
 {
     NDIS_HANDLE miniport;
-    if (!ticket || KeGetCurrentIrql() > DISPATCH_LEVEL) return;
+    if (!ticket || ticket->owner_address != ticket || KeGetCurrentIrql() > DISPATCH_LEVEL) return;
     miniport = InterlockedExchangePointer((PVOID volatile *)&ticket->miniport,NULL);
     if (!miniport) return;
     NdisMPauseComplete(miniport);

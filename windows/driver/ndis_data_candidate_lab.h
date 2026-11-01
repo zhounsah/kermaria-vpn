@@ -37,6 +37,7 @@ typedef struct _KVP_ADAPTER_RX_REF_LAB {
 } KVP_ADAPTER_RX_REF_LAB;
 typedef struct _KVP_ADAPTER_PAUSE_TICKET_LAB {
     NDIS_HANDLE miniport;
+    PVOID owner_address;
 } KVP_ADAPTER_PAUSE_TICKET_LAB;
 BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
     KVP_ADAPTER_RX_REF_LAB *reference);
@@ -52,7 +53,8 @@ NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
 /* Only after the caller has released session, FILE_OBJECT and dispatch rundown
  * and completed the IRP, invoke on an independent live ticket. The ticket has
  * unique, noncopyable ownership: concurrent invocations on the same object
- * claim the handle at most once; copying it would duplicate completion rights.
+ * claim the handle at most once; a structural copy is refused by its owner
+ * address. This guards accidental copies, not a malicious kernel caller.
  * Ticket storage must remain valid until all callers return. No IRP or
  * adapter memory may be used after completion. CLEANUP/Halt reentrancy from
  * the indication or IoCompleteRequest remains unproven; do not wire this. */

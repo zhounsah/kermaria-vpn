@@ -146,6 +146,11 @@ int main(void)
     }
     assert(KvpAdapterCandidateRxFinish(&rx,&ticket)==NDIS_STATUS_SUCCESS && ticket.miniport==adapter);
     assert(KvpAdapterCandidateRxFinish(&rx,&ticket)==NDIS_STATUS_INVALID_DATA && ticket.miniport==adapter);
+    {
+        KVP_ADAPTER_PAUSE_TICKET_LAB copied=ticket;
+        KvpAdapterCandidatePauseComplete(&copied);
+        assert(!atomic_load(&completion_count) && ticket.miniport==adapter);
+    }
     assert(adapter->resources.tx->count==0);
     KvpFileBindingEndControl(&file);
     ExReleaseRundownProtection(&dispatches);
