@@ -55,6 +55,7 @@ if (-not (Test-Path -LiteralPath $project -PathType Leaf) -or -not (Test-Path -L
 }
 $inf = Join-Path $EvidenceDirectory 'KermariaVpnLab-candidate.inf'
 Copy-Item -LiteralPath $inx -Destination $inf -ErrorAction Stop
+$infHashBefore = (Get-FileHash -LiteralPath $inf -Algorithm SHA256).Hash
 
 # LaunchBuildEnv.cmd lance lui-même un nouveau cmd /k. Pour conserver les
 # variables dans le batch non interactif, appeler son SetupBuildEnv.cmd interne.
@@ -103,6 +104,7 @@ $batchPath = Join-Path $EvidenceDirectory 'run-ewdk.cmd'
 [System.IO.File]::WriteAllText($batchPath, $batch, [System.Text.Encoding]::ASCII)
 & $env:ComSpec /d /c $batchPath *> (Join-Path $EvidenceDirectory 'batch-console.log')
 $batchExit = $LASTEXITCODE
+$infHashAfter = (Get-FileHash -LiteralPath $inf -Algorithm SHA256).Hash
 
 function Read-ExitCode([string]$name) {
     $path = Join-Path $EvidenceDirectory "$name.exitcode"
@@ -138,6 +140,9 @@ $summary = [pscustomobject]@{
     InfVerifWExitCode = Read-ExitCode 'InfVerif-w'
     SignMode = 'Off'
     CandidateInf = $inf
+    InfSHA256Before = $infHashBefore
+    InfSHA256After = $infHashAfter
+    InfUnchanged = ($infHashBefore -eq $infHashAfter)
     Artifacts = $artifacts
     DriverInstallAttempted = $false
 }

@@ -13,6 +13,8 @@ Le [résumé machine 10B](../../../lab/evidence/phase10b-packaging/inf2cat-dff47
 
 Le premier doit réussir et le second échouer. Le 1er novembre 2026, ces résultats ont été observés : 15 sources trouvées et fixture refusée sur `BinaryCopy`.
 
+Le lanceur de packaging `invoke-inf2cat-memory-lab.ps1` exige un résumé de build contenant les empreintes INF relevées avant et après InfVerif, ainsi que leur égalité avec le fichier actuel et sa copie dans le paquet. Les résumés historiques sans ces champs restent des preuves de leur campagne mais ne sont pas acceptés pour un nouveau packaging par ce lanceur : refaire un build pour obtenir une preuve attribuable.
+
 Le [précontrôle en lecture seule](verifier-paquet-lecture-seule.ps1) exige les SHA-256 INF/SYS/CAT issus d'une provenance vérifiée, refuse tout fichier candidat ou objet `.obj`, et vérifie les références standard de l'INF. Avec un `signtool.exe` explicite à signature Authenticode valide et une version cible, il contrôle séparément la politique noyau `/kp` et la version cible `/o`, puis relève les codes et sorties. Exemple pour un dossier et des empreintes **à remplacer par les valeurs vérifiées** :
 
 ```powershell

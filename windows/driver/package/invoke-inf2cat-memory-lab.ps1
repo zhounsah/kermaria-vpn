@@ -46,6 +46,15 @@ try {
                 if ($source.SourceCommit -ne $commit -or $source.ReleaseExitCode -ne 0 -or $source.InfVerifWExitCode -ne 0) {
                     throw 'Build source ou validations incompatibles.'
                 }
+                # Sans empreinte relevée avant et après InfVerif, un ancien
+                # résumé ne prouve pas que cet INF est celui qui a été validé.
+                $infSource = Join-Path $build 'KermariaVpnLab-candidate.inf'
+                if ($source.InfUnchanged -ne $true -or
+                    $source.InfSHA256Before -notmatch '^[0-9A-Fa-f]{64}$' -or
+                    $source.InfSHA256After -ne $source.InfSHA256Before -or
+                    (Get-FileHash -LiteralPath $infSource -Algorithm SHA256).Hash -ne $source.InfSHA256Before) {
+                    throw 'INF non attribuable à la validation InfVerif du build ; reconstruire les preuves.'
+                }
                 $sys = @($source.Artifacts | Where-Object { $_.Path -match '\\Release\\KermariaVpnLabScaffold\.sys$' })
                 if ($sys.Count -ne 1 -or $sys[0].SHA256 -ne $sysHash -or
                     (Get-FileHash -LiteralPath $sys[0].Path -Algorithm SHA256).Hash -ne $sysHash) {
@@ -53,7 +62,10 @@ try {
                 }
                 New-Item -ItemType Directory -Path $package | Out-Null
                 Copy-Item -LiteralPath $sys[0].Path -Destination (Join-Path $package 'KermariaVpnLabScaffold.sys')
-                Copy-Item -LiteralPath (Join-Path $build 'KermariaVpnLab-candidate.inf') -Destination (Join-Path $package 'KermariaVpnLab.inf')
+                Copy-Item -LiteralPath $infSource -Destination (Join-Path $package 'KermariaVpnLab.inf')
+                if ((Get-FileHash -LiteralPath (Join-Path $package 'KermariaVpnLab.inf') -Algorithm SHA256).Hash -ne $source.InfSHA256Before) {
+                    throw 'INF modifié pendant la copie du paquet.'
+                }
                 $os = '/os:10_GE_X64,Server2025_X64'
                 & $tool "/driver:$package" $os /nocat *> (Join-Path $package 'Inf2Cat-nocat.log')
                 $checkCode = $LASTEXITCODE
