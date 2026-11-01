@@ -15,6 +15,9 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
     EX_RUNDOWN_REF users;
     ULONG64 luid;
     ULONG64 generation;
+    UCHAR instance_id[16];
+    UCHAR mac[6];
+    int has_identity;
     PVOID adapter;
     PVOID claimant; /* opaque file token, never dereferenced */
     int published;
@@ -37,6 +40,11 @@ VOID KvpInstanceEntryInitialize(KVP_INSTANCE_ENTRY_LAB *entry);
  * live LUID, zero LUID, exhausted generation or full registry is accepted. */
 NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter);
+/* Production candidate: identity and MAC are copied from trusted PnP setup;
+ * duplicate live IDs or MACs, including entries being drained, are rejected. */
+NDIS_STATUS KvpInstancePublishWithIdentity(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter,
+    const UCHAR instance_id[16], const UCHAR mac[6]);
 /* Lookup and release at <= DISPATCH_LEVEL. Generation must match exactly.
  * Adapter and generation stay immutable until the acquired reference is released. */
 KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquire(KVP_INSTANCE_REGISTRY_LAB *registry,
@@ -46,6 +54,8 @@ VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry);
  * generation atomically because the instance may disappear immediately. */
 NDIS_STATUS KvpInstanceQueryGeneration(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 *generation);
+NDIS_STATUS KvpInstanceQueryIdentity(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 *generation, UCHAR instance_id[16], UCHAR mac[6]);
 /* The registry storage is owned by
  * the miniport driver; no caller may outlive the registry's actual lifecycle. */
 KVP_INSTANCE_REGISTRY_LAB *KvpDriverInstanceRegistryLab(VOID);

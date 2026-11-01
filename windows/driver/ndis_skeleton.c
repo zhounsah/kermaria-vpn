@@ -42,8 +42,10 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle;
     KVP_ADAPTER_RESOURCES resources;
     UCHAR current_mac[6];
+    UCHAR instance_id[16];
     LIST_ENTRY adapter_link;
     BOOLEAN mac_reserved;
+    BOOLEAN instance_id_reserved;
     NDIS_SPIN_LOCK send_lock;
     KEVENT sends_drained;
     ULONG sends_active;
@@ -96,6 +98,35 @@ static VOID KvpReleaseIdentity(PVOID context, const UCHAR mac[6])
     UNREFERENCED_PARAMETER(mac);
     KvpReleaseMac(adapter);
     NdisZeroMemory(adapter->current_mac, sizeof(adapter->current_mac));
+}
+static NDIS_STATUS KvpReserveInstanceId(PVOID context, const UCHAR id[16])
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    PLIST_ENTRY entry;
+    NDIS_STATUS status = NDIS_STATUS_SUCCESS;
+    NdisAcquireSpinLock(&g_adapter_lock);
+    for (entry = g_adapters.Flink; entry != &g_adapters; entry = entry->Flink) {
+        KVP_ADAPTER_CONTEXT *other = CONTAINING_RECORD(entry, KVP_ADAPTER_CONTEXT, adapter_link);
+        if (other->instance_id_reserved && RtlCompareMemory(other->instance_id, id, 16) == 16) {
+            status = NDIS_STATUS_INVALID_DATA;
+            break;
+        }
+    }
+    if (status == NDIS_STATUS_SUCCESS) {
+        NdisMoveMemory(adapter->instance_id, id, 16);
+        adapter->instance_id_reserved = TRUE;
+    }
+    NdisReleaseSpinLock(&g_adapter_lock);
+    return status;
+}
+static VOID KvpReleaseInstanceId(PVOID context, const UCHAR id[16])
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    UNREFERENCED_PARAMETER(id);
+    NdisAcquireSpinLock(&g_adapter_lock);
+    adapter->instance_id_reserved = FALSE;
+    NdisZeroMemory(adapter->instance_id, sizeof(adapter->instance_id));
+    NdisReleaseSpinLock(&g_adapter_lock);
 }
 
 /* No RX or IPC is connected. Wait for synchronous send completions only. */
@@ -183,6 +214,9 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     ExAcquireFastMutex(&g_identity_mutex);
     status = KvpAcquirePersistentIdentity(handle, adapter, KvpReserveIdentity,
                                           KvpReleaseIdentity, adapter->current_mac);
+    if (status == NDIS_STATUS_SUCCESS)
+        status = KvpAcquirePersistentInstanceId(handle, adapter, KvpReserveInstanceId,
+                                                KvpReleaseInstanceId, adapter->instance_id);
     ExReleaseFastMutex(&g_identity_mutex);
     if (status == NDIS_STATUS_SUCCESS) status = KvpResourcesInitialize(&adapter->resources, handle);
     if (status == NDIS_STATUS_SUCCESS)
@@ -190,10 +224,12 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpSetAdapterAttributes(handle, adapter, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS)
-        status = KvpInstancePublish(&g_instances, &adapter->instance_entry,
-                                    parameters->NetLuid.Value, adapter);
+        status = KvpInstancePublishWithIdentity(&g_instances, &adapter->instance_entry,
+                                    parameters->NetLuid.Value, adapter,
+                                    adapter->instance_id, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS) return status;
     KvpResourcesDestroy(&adapter->resources);
+    KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     NdisFreeSpinLock(&adapter->send_lock);
     ExFreePoolWithTag(adapter, KVP_ADAPTER_TAG);
@@ -208,6 +244,7 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
     KvpDrainSends(adapter);
     /* Keep the LUID reserved until users have drained, before freeing adapter. */
     (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
+    KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
     NdisFreeSpinLock(&adapter->send_lock);

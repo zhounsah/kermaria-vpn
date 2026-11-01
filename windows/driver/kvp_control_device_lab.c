@@ -27,20 +27,37 @@ static VOID KvpControlWrite64(UCHAR *p, ULONG64 value)
     ULONG i;
     for (i = 0; i < 8; ++i) p[i] = (UCHAR)(value >> (i * 8));
 }
-static BOOLEAN KvpControlHeader(const UCHAR *p, const char *magic)
+static BOOLEAN KvpControlHeader(const UCHAR *p, const char *magic, UCHAR version)
 {
     return (BOOLEAN)(p[0] == (UCHAR)magic[0] && p[1] == (UCHAR)magic[1] &&
         p[2] == (UCHAR)magic[2] && p[3] == (UCHAR)magic[3] &&
-        p[4] == 1 && p[5] == 0 && p[6] == 0 && p[7] == 0);
+        p[4] == version && p[5] == 0 && p[6] == 0 && p[7] == 0);
 }
 static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     ULONG code, ULONG in_size, ULONG out_size)
 {
     UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
     ULONG64 luid, generation;
+    UCHAR id[16], mac[6];
+    ULONG i;
     if (buffer == NULL) return STATUS_INVALID_PARAMETER;
+    if (code == KVP_IOCTL_INSTANCE_IDENTITY_LAB) {
+        if (in_size != 16 || out_size < 48 || !KvpControlHeader(buffer, "KVI2", 2))
+            return STATUS_INVALID_PARAMETER;
+        luid = KvpControlRead64(buffer + 8);
+        if (KvpInstanceQueryIdentity(file->binding.registry, luid, &generation, id, mac) != NDIS_STATUS_SUCCESS)
+            return STATUS_NOT_FOUND;
+        buffer[0] = 'K'; buffer[1] = 'V'; buffer[2] = 'O'; buffer[3] = '2';
+        buffer[4] = 2; buffer[5] = buffer[6] = buffer[7] = 0;
+        KvpControlWrite64(buffer + 8, luid); KvpControlWrite64(buffer + 16, generation);
+        for (i = 0; i < 16; ++i) buffer[24 + i] = id[i];
+        for (i = 0; i < 6; ++i) buffer[40 + i] = mac[i];
+        buffer[46] = buffer[47] = 0;
+        irp->IoStatus.Information = 48;
+        return STATUS_SUCCESS;
+    }
     if (code == KVP_IOCTL_INSTANCE_QUERY_LAB) {
-        if (in_size != 16 || out_size < 24 || !KvpControlHeader(buffer, "KVI1"))
+        if (in_size != 16 || out_size < 24 || !KvpControlHeader(buffer, "KVI1", 1))
             return STATUS_INVALID_PARAMETER;
         luid = KvpControlRead64(buffer + 8);
         if (KvpInstanceQueryGeneration(file->binding.registry, luid, &generation) != NDIS_STATUS_SUCCESS)
@@ -52,7 +69,7 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         irp->IoStatus.Information = 24;
         return STATUS_SUCCESS;
     }
-    if (in_size != 24 || out_size != 0 || !KvpControlHeader(buffer, "KVB1"))
+    if (in_size != 24 || out_size != 0 || !KvpControlHeader(buffer, "KVB1", 1))
         return STATUS_INVALID_PARAMETER;
     luid = KvpControlRead64(buffer + 8);
     generation = KvpControlRead64(buffer + 16);
@@ -113,10 +130,10 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
             }
         } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
             ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
-            if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB &&
+            if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB && code != KVP_IOCTL_INSTANCE_IDENTITY_LAB &&
                 code != KVP_IOCTL_BIND_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
                 code != KVP_IOCTL_RX_PUSH_LAB) status = STATUS_INVALID_DEVICE_REQUEST;
-            else if ((code == KVP_IOCTL_CAPS_LAB || code == KVP_IOCTL_INSTANCE_QUERY_LAB ||
+            else if ((code == KVP_IOCTL_CAPS_LAB || code == KVP_IOCTL_INSTANCE_QUERY_LAB || code == KVP_IOCTL_INSTANCE_IDENTITY_LAB ||
                       code == KVP_IOCTL_BIND_LAB) && file != NULL &&
                      (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp)) {
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;

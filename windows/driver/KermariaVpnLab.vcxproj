@@ -45,6 +45,7 @@
     <ClCompile Include="ndis_lifecycle_lab.c" />
     <ClCompile Include="ndis_datapath_lab.c" />
     <ClCompile Include="ndis_identity_lab.c" />
+    <ClCompile Include="ndis_instance_id_lab.c" />
     <ClCompile Include="kvp_instance_registry_lab.c" />
     <ClCompile Include="kvp_file_binding_lab.c" />
     <ClCompile Include="kvp_control_device_lab.c" />

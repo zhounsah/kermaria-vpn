@@ -7,6 +7,7 @@
 typedef void VOID;
 typedef void *PVOID;
 typedef unsigned char BOOLEAN;
+typedef unsigned char UCHAR;
 typedef uint32_t ULONG;
 typedef uint64_t ULONG64;
 typedef int NDIS_STATUS;

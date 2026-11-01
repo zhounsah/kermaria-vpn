@@ -13,4 +13,10 @@ typedef NDIS_STATUS (*KVP_IDENTITY_RESERVE)(PVOID context, const UCHAR mac[6]);
 typedef VOID (*KVP_IDENTITY_RELEASE)(PVOID context, const UCHAR mac[6]);
 NDIS_STATUS KvpAcquirePersistentIdentity(NDIS_HANDLE adapter, PVOID context,
     KVP_IDENTITY_RESERVE reserve, KVP_IDENTITY_RELEASE release, UCHAR mac[6]);
+/* A distinct opaque per-PnP value; never copied from user mode. The same
+ * serialization and reservation rules as the MAC identity apply. */
+typedef NDIS_STATUS (*KVP_INSTANCE_ID_RESERVE)(PVOID context, const UCHAR id[16]);
+typedef VOID (*KVP_INSTANCE_ID_RELEASE)(PVOID context, const UCHAR id[16]);
+NDIS_STATUS KvpAcquirePersistentInstanceId(NDIS_HANDLE adapter, PVOID context,
+    KVP_INSTANCE_ID_RESERVE reserve, KVP_INSTANCE_ID_RELEASE release, UCHAR id[16]);
 #endif

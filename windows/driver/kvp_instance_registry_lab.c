@@ -19,21 +19,40 @@ VOID KvpInstanceEntryInitialize(KVP_INSTANCE_ENTRY_LAB *entry)
     NdisZeroMemory(entry, sizeof(*entry));
     ExInitializeRundownProtection(&entry->users);
 }
-NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
-    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter)
+static int KvpInstanceBytesEqual(const UCHAR *a, const UCHAR *b, ULONG length)
+{
+    ULONG i; for (i = 0; i < length; ++i) if (a[i] != b[i]) return 0; return 1;
+}
+static NDIS_STATUS KvpInstancePublishInternal(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter,
+    const UCHAR *instance_id, const UCHAR *mac)
 {
     ULONG i, vacant = KVP_INSTANCE_REGISTRY_CAPACITY;
+    UCHAR id_nonzero = 0;
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     if (!registry || !entry || !luid || !adapter) return NDIS_STATUS_INVALID_DATA;
+    if ((instance_id == NULL) != (mac == NULL)) return NDIS_STATUS_INVALID_DATA;
+    if (instance_id) {
+        for (i = 0; i < 16; ++i) id_nonzero = (UCHAR)(id_nonzero | instance_id[i]);
+        if (!id_nonzero || (mac[0] & 3u) != 2u) return NDIS_STATUS_INVALID_DATA;
+    }
     NdisAcquireSpinLock(&registry->lock);
     if (entry->published || entry->generation || !registry->next_generation) goto done;
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         if (!registry->entries[i]) vacant = i;
-        else if (registry->entries[i]->luid == luid) goto done;
+        else if (registry->entries[i]->luid == luid || (instance_id &&
+            registry->entries[i]->has_identity &&
+            (KvpInstanceBytesEqual(registry->entries[i]->instance_id, instance_id, 16) ||
+             KvpInstanceBytesEqual(registry->entries[i]->mac, mac, 6)))) goto done;
     }
     if (vacant == KVP_INSTANCE_REGISTRY_CAPACITY) goto done;
     entry->luid = luid;
     entry->adapter = adapter;
+    if (instance_id) {
+        for (i = 0; i < 16; ++i) entry->instance_id[i] = instance_id[i];
+        for (i = 0; i < 6; ++i) entry->mac[i] = mac[i];
+        entry->has_identity = 1;
+    }
     entry->generation = registry->next_generation++;
     entry->published = 1;
     registry->entries[vacant] = entry;
@@ -41,6 +60,18 @@ NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
 done:
     NdisReleaseSpinLock(&registry->lock);
     return status;
+}
+NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter)
+{
+    return KvpInstancePublishInternal(registry, entry, luid, adapter, NULL, NULL);
+}
+NDIS_STATUS KvpInstancePublishWithIdentity(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter,
+    const UCHAR instance_id[16], const UCHAR mac[6])
+{
+    if (!instance_id || !mac) return NDIS_STATUS_INVALID_DATA;
+    return KvpInstancePublishInternal(registry, entry, luid, adapter, instance_id, mac);
 }
 KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquire(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation)
@@ -74,6 +105,26 @@ NDIS_STATUS KvpInstanceQueryGeneration(KVP_INSTANCE_REGISTRY_LAB *registry,
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->published && entry->luid == luid) {
             *generation = entry->generation;
+            status = NDIS_STATUS_SUCCESS;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return status;
+}
+NDIS_STATUS KvpInstanceQueryIdentity(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 *generation, UCHAR instance_id[16], UCHAR mac[6])
+{
+    ULONG i, j;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!registry || !luid || !generation || !instance_id || !mac) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->published && entry->luid == luid && entry->has_identity) {
+            *generation = entry->generation;
+            for (j = 0; j < 16; ++j) instance_id[j] = entry->instance_id[j];
+            for (j = 0; j < 6; ++j) mac[j] = entry->mac[j];
             status = NDIS_STATUS_SUCCESS;
             break;
         }

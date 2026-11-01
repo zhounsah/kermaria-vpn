@@ -17,12 +17,12 @@ int main(void)
     KVP_FILE_BINDING_LAB file;
     KVP_ADAPTER_RESOURCES resources;
     KvpIpcBindingLab binding={{1},{2},0};
-    UCHAR mac[6]={2,0,0,0,0,1}, frame[60]={0}, buffer[1518]={0};
+    UCHAR mac[6]={2,0,0,0,0,1}, id[16]={1}, frame[60]={0}, buffer[1518]={0};
     NET_BUFFER nb={sizeof(frame),frame,NULL};
     ULONG out; int pause_ready;
     memset(&resources,0,sizeof(resources));
     assert(KvpInstanceRegistryInitialize(&registry,1)==NDIS_STATUS_SUCCESS); KvpInstanceEntryInitialize(&instance);
-    assert(KvpInstancePublish(&registry,&instance,42,&adapter)==NDIS_STATUS_SUCCESS);
+    assert(KvpInstancePublishWithIdentity(&registry,&instance,42,&adapter,id,mac)==NDIS_STATUS_SUCCESS);
     KvpFileBindingInitialize(&file,&registry);
     assert(KvpFileBindingBind(&file,42,instance.generation)==NDIS_STATUS_SUCCESS);
     binding.generation=instance.generation;
@@ -43,6 +43,12 @@ int main(void)
     gate.binding.generation++;
     assert(KvpDataBridgeRequestLab(&file,resolve,KVP_IPC_TX_PULL,buffer,56,buffer,sizeof(buffer),&out,&pause_ready)==NDIS_STATUS_NOT_ACCEPTED);
     gate.binding.generation--;
+    gate.binding.instance[0]=9;
+    assert(KvpDataBridgeRequestLab(&file,resolve,KVP_IPC_TX_PULL,buffer,56,buffer,sizeof(buffer),&out,&pause_ready)==NDIS_STATUS_NOT_ACCEPTED);
+    gate.binding.instance[0]=1;
+    gate.mac[5] ^= 1;
+    assert(KvpDataBridgeRequestLab(&file,resolve,KVP_IPC_TX_PULL,buffer,56,buffer,sizeof(buffer),&out,&pause_ready)==NDIS_STATUS_NOT_ACCEPTED);
+    gate.mac[5] ^= 1;
     assert(KvpDataBridgeRequestLab(&file,resolve,KVP_IPC_TX_PULL,buffer,56,buffer,sizeof(buffer),&out,&pause_ready)==NDIS_STATUS_SUCCESS);
     assert(out==60 && resources.tx->count==0 && !pause_ready);
     assert(KvpFileBindingClose(&file)==NDIS_STATUS_SUCCESS);
