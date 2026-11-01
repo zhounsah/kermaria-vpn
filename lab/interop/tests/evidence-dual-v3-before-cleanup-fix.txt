@@ -1,0 +1,92 @@
+   Compiling libc v0.2.191
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling pin-project-lite v0.2.17
+   Compiling bytes v1.12.1
+   Compiling itoa v1.0.18
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.229
+   Compiling rand_core v0.10.1
+   Compiling cc v1.10.0
+   Compiling cfg_aliases v0.2.2
+   Compiling untrusted v0.9.0
+   Compiling once_cell v1.21.4
+   Compiling futures-core v0.3.34
+   Compiling thiserror v2.0.21
+   Compiling slab v0.4.12
+   Compiling getrandom v0.4.3
+   Compiling http v1.5.0
+   Compiling zeroize v1.9.1
+   Compiling tracing-core v0.1.36
+   Compiling rustls-pki-types v1.15.1
+   Compiling serde v1.0.229
+   Compiling zmij v1.0.23
+   Compiling syn v3.0.9
+   Compiling http-body v1.1.0
+   Compiling rustls v0.23.46
+   Compiling cpufeatures v0.3.1
+   Compiling httparse v1.10.1
+   Compiling chacha20 v0.10.2
+   Compiling tracing v0.1.44
+   Compiling ring v0.17.14
+   Compiling quinn-udp v0.5.16
+   Compiling tower-service v0.3.3
+   Compiling serde_json v1.0.154
+   Compiling subtle v2.6.1
+   Compiling rand_pcg v0.10.2
+   Compiling quinn v0.11.12
+   Compiling socket2 v0.6.5
+   Compiling getrandom v0.2.17
+   Compiling mio v1.2.4
+   Compiling rand v0.10.3
+   Compiling tower-layer v0.3.3
+   Compiling lru-slab v0.1.3
+   Compiling percent-encoding v2.3.2
+   Compiling futures-task v0.3.34
+   Compiling smallvec v1.16.4
+   Compiling rustc-hash v2.1.3
+   Compiling httpdate v1.0.3
+   Compiling atomic-waker v1.1.2
+   Compiling sync_wrapper v1.0.2
+   Compiling memchr v2.8.3
+   Compiling tinyvec v1.13.3
+   Compiling futures-util v0.3.34
+   Compiling form_urlencoded v1.2.2
+   Compiling http-body-util v0.1.5
+   Compiling mime v0.3.17
+   Compiling ryu v1.0.23
+   Compiling axum-core v0.5.6
+   Compiling serde_path_to_error v0.1.20
+   Compiling matchit v0.8.4
+   Compiling kvp-switch v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-switch)
+   Compiling kvp-router v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-router)
+   Compiling tokio-macros v2.7.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling tokio v1.54.1
+   Compiling rustls-webpki v0.103.16
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-policy v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-policy)
+   Compiling hyper v1.12.0
+   Compiling tower v0.5.3
+   Compiling quinn-proto v0.11.19
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling kvp-transport-quic v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (/mnt/c/Users/zhounsah/Documents/Dev/Kermaria VPN/crates/kvp-server)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 29.27s
+LAB_ONLY : relais localhost indisponible en allow, tentative 1 échouée ; nouvelle tentative bornée
+LAB_ONLY : relais localhost indisponible en allow, tentative 2 échouée ; nouvelle tentative bornée
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+{"event":"frame_refused","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+LAB_ONLY : ports source UDP WSL distincts 33991 et 46659
+OK LAB_ONLY : deux clients .NET KVP3, MAC/ports distincts, trames bidirectionnelles et usurpation MAC refusée sur serveur Rust WSL réel
+LAB_ONLY : relais localhost indisponible en deny, tentative 1 échouée ; nouvelle tentative bornée
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+LAB_ONLY : ports source UDP WSL distincts 59186 et 35279
+OK LAB_ONLY : mêmes clients et hub, sans ACL les deux trames restent isolées pendant 500 ms

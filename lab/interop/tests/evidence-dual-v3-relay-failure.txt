@@ -1,0 +1,14 @@
+Unhandled exception. System.OperationCanceledException: The operation was canceled.
+   at System.Threading.CancellationToken.ThrowOperationCanceledException()
+   at System.Threading.CancellationToken.ThrowIfCancellationRequested()
+   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)
+   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.System.Threading.Tasks.Sources.IValueTaskSource.GetResult(Int16 token)
+   at System.Net.Sockets.TcpClient.CompleteConnectAsync(ValueTask task)
+   at FullServerRelay.StartAsync(Int32 port, CancellationToken token) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\FullServerRelay.cs:line 22
+   at DualV3.Scenario(String helper, String server, String[] paths, String mode, X509Certificate2 ca, X509Certificate2 a, X509Certificate2 b, CancellationToken token) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_v3.cs.test:line 67
+   at DualV3.Scenario(String helper, String server, String[] paths, String mode, X509Certificate2 ca, X509Certificate2 a, X509Certificate2 b, CancellationToken token) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_v3.cs.test:line 88
+   at DualV3.Scenario(String helper, String server, String[] paths, String mode, X509Certificate2 ca, X509Certificate2 a, X509Certificate2 b, CancellationToken token)
+   at DualV3.Scenario(String helper, String server, String[] paths, String mode, X509Certificate2 ca, X509Certificate2 a, X509Certificate2 b, CancellationToken token) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_v3.cs.test:line 101
+   at DualV3.Main(String[] args) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_v3.cs.test:line 144
+   at DualV3.Main(String[] args) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_v3.cs.test:line 147
+   at DualV3.<Main>(String[] args)

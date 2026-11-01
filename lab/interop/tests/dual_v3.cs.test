@@ -1,0 +1,172 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using Kermaria.Agent;
+
+// LAB_ONLY: two .NET client sessions on Windows loopback, two separate relays
+// and the actual Rust policy server under WSL. No adapter or VM is involved.
+internal static class DualV3
+{
+    private static void Check(bool condition,string message) { if(!condition) throw new InvalidOperationException(message); }
+    private static async Task<string> WslPath(string path,CancellationToken token)
+    {
+        var start=new ProcessStartInfo("wsl.exe") { UseShellExecute=false, RedirectStandardOutput=true, RedirectStandardError=true, CreateNoWindow=true };
+        foreach(var x in new[]{"--exec","wslpath","-a",path}) start.ArgumentList.Add(x);
+        using var p=Process.Start(start) ?? throw new Exception("wslpath absent");
+        var result=(await p.StandardOutput.ReadToEndAsync(token)).Trim(); await p.WaitForExitAsync(token);
+        Check(p.ExitCode==0 && result.StartsWith('/'),"wslpath failed"); return result;
+    }
+    private sealed class ClientKey : IDisposable
+    {
+        internal CngKey Key { get; }
+        internal ClientKey()
+        {
+            var p=new CngKeyCreationParameters { Provider=CngProvider.MicrosoftSoftwareKeyStorageProvider, ExportPolicy=CngExportPolicies.AllowExport };
+            p.Parameters.Add(new CngProperty("Length",BitConverter.GetBytes(2048),CngPropertyOptions.None));
+            Key=CngKey.Create(CngAlgorithm.Rsa,"KVP-DualV3-LAB-"+Guid.NewGuid().ToString("N"),p);
+        }
+        public void Dispose() { try { Key.Delete(); } finally { Key.Dispose(); } }
+    }
+    private static X509Certificate2 MakeClient(X509Certificate2 ca,RSA key,DateTimeOffset now,int index)
+    {
+        var req=new CertificateRequest("CN=KVP dual client "+index,key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
+        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature,true));
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.2") },false));
+        using var pub=req.Create(ca,now.AddMinutes(-1),now.AddMinutes(30),RandomNumberGenerator.GetBytes(16));
+        return pub.CopyWithPrivateKey(key);
+    }
+    private static byte[] Frame(int source,byte marker)
+    {
+        var frame=new byte[60]; Array.Fill(frame,(byte)0xff,0,6);
+        frame[6]=2; frame[11]=(byte)source; frame[12]=8; frame[13]=6; frame[59]=marker; return frame;
+    }
+    private static async Task ReadNothing(QuicTransportLab session,CancellationToken token)
+    {
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(TimeSpan.FromMilliseconds(500));
+        try { var unexpected=await session.ReadAsync(timeout.Token); throw new InvalidDataException("Trame interdite reçue : "+unexpected?.Length); }
+        catch(OperationCanceledException) when(timeout.IsCancellationRequested && !token.IsCancellationRequested) { }
+    }
+    private static async Task Scenario(string helper,string server,string[] paths,string mode,
+        X509Certificate2 ca,X509Certificate2 a,X509Certificate2 b,CancellationToken token)
+    {
+        for(var attempt=1;attempt<=3;++attempt) {
+            try { await ScenarioAttempt(helper,server,paths,mode,ca,a,b,token); return; }
+            catch(OperationCanceledException) when(!token.IsCancellationRequested && attempt<3) {
+                Console.WriteLine($"LAB_ONLY : relais localhost indisponible en {mode}, tentative {attempt} échouée ; nouvelle tentative bornée");
+            }
+        }
+        throw new InvalidOperationException("Relais localhost indisponible après trois tentatives");
+    }
+    private static async Task ScenarioAttempt(string helper,string server,string[] paths,string mode,
+        X509Certificate2 ca,X509Certificate2 a,X509Certificate2 b,CancellationToken token)
+    {
+        var start=new ProcessStartInfo("wsl.exe") { UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true };
+        foreach(var x in new[]{"--exec","python3",helper,server}) start.ArgumentList.Add(x);
+        foreach(var x in paths) start.ArgumentList.Add(await WslPath(x,token)); start.ArgumentList.Add(mode);
+        using var process=Process.Start(start) ?? throw new Exception("serveur absent");
+        var stderr=process.StandardError.ReadToEndAsync(token);
+        try {
+            var line=await process.StandardOutput.ReadLineAsync(token); var parts=line?.Split(' ');
+            Check(parts is { Length:5 } && parts[0]=="READY","relais non prêts : "+line);
+            int first=int.Parse(parts![1]),second=int.Parse(parts[2]);
+            Check(parts[3]!=parts[4],"ports source UDP WSL identiques");
+            await using(var relayA=new FullServerRelay()) await using(var relayB=new FullServerRelay()) {
+                await relayA.StartAsync(first,token); await relayB.StartAsync(second,token);
+                Check(relayA.Port!=relayB.Port,"ports UDP Windows identiques");
+                QuicTransportOptionsLab Config(X509Certificate2 client,int port,string session) => new(
+                    new(IPAddress.Loopback,0),new(IPAddress.Loopback,port),"localhost",ca,client,
+                    new("instance-"+session,"lab-org","lab",session,1));
+                await using var one=await QuicTransportLab.ConnectV3Async(Config(a,relayA.Port,"a"),token);
+                await using var two=await QuicTransportLab.ConnectV3Async(Config(b,relayB.Port,"b"),token);
+                var admitA=one.AdmissionV3 ?? throw new InvalidOperationException("admission A absente");
+                var admitB=two.AdmissionV3 ?? throw new InvalidOperationException("admission B absente");
+                Check(admitA is { Port:1, Vlan:10 } && admitA.Mac.Span.SequenceEqual(new byte[]{2,0,0,0,0,1}),"liaison A invalide");
+                Check(admitB is { Port:2, Vlan:10 } && admitB.Mac.Span.SequenceEqual(new byte[]{2,0,0,0,0,2}),"liaison B invalide");
+                Check(!admitA.SessionId.Span.SequenceEqual(admitB.SessionId.Span),"générations identiques");
+                var ab=Frame(1,0xa1); var ba=Frame(2,0xb2);
+                await one.WriteAsync(ab,token); await two.WriteAsync(ba,token);
+                if(mode=="allow") {
+                    var fromA=await two.ReadAsync(token); var fromB=await one.ReadAsync(token);
+                    Check(fromA is not null && fromA.SequenceEqual(ab) && fromB is not null && fromB.SequenceEqual(ba),"commutation bidirectionnelle incorrecte");
+                    // Client A cannot impersonate the MAC assigned to B.
+                    await one.WriteAsync(Frame(2,0xee),token);
+                    await ReadNothing(two,token);
+                } else await Task.WhenAll(ReadNothing(one,token),ReadNothing(two,token));
+            }
+            process.StandardInput.Close(); await process.WaitForExitAsync(token);
+            var logs=await stderr;
+            var opened=logs.Split('\n',StringSplitOptions.RemoveEmptyEntries).Where(x=>x.Contains("\"event\":\"session_open\"")).ToArray();
+            Check(process.ExitCode==0 && opened.Length==2 && opened.Any(x=>x.Contains("\"port_id\":1")) &&
+                  opened.Any(x=>x.Contains("\"port_id\":2")),"sessions serveur non prouvées : "+logs);
+            if(mode=="allow") Check(logs.Contains("\"event\":\"frame_refused\""),"usurpation MAC non journalisée");
+            foreach(var item in opened) Console.WriteLine(item.Trim());
+            if(mode=="allow") foreach(var item in logs.Split('\n',StringSplitOptions.RemoveEmptyEntries).Where(x=>x.Contains("\"event\":\"frame_refused\""))) Console.WriteLine(item.Trim());
+            Console.WriteLine($"LAB_ONLY : ports source UDP WSL distincts {parts[3]} et {parts[4]}");
+            Console.WriteLine(mode=="allow"
+                ? "OK LAB_ONLY : deux clients .NET KVP3, MAC/ports distincts, trames bidirectionnelles et usurpation MAC refusée sur serveur Rust WSL réel"
+                : "OK LAB_ONLY : mêmes clients et hub, sans ACL les deux trames restent isolées pendant 500 ms");
+        } finally {
+            if(!process.HasExited) {
+                // Let the WSL helper remove its temporary key material before
+                // a forced termination; a failed relay can leave it waiting.
+                process.StandardInput.Close();
+                using var shutdown=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await process.WaitForExitAsync(shutdown.Token); }
+                catch(OperationCanceledException) {
+                    process.Kill(entireProcessTree:true);
+                    await process.WaitForExitAsync(CancellationToken.None);
+                }
+            }
+        }
+    }
+    private static async Task Main(string[] args)
+    {
+        Check(args.Length==2,"usage: DualV3 <script WSL> <serveur WSL>");
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(90)); var token=deadline.Token;
+        var temp=Directory.CreateTempSubdirectory("kvp-dual-v3-lab-");
+        using var listener=new TcpListener(IPAddress.Loopback,0); listener.Start();
+        var crlPath="/"+Guid.NewGuid().ToString("N")+".crl"; int port=((IPEndPoint)listener.LocalEndpoint).Port;
+        using var caKey=RSA.Create(2048); var now=DateTimeOffset.UtcNow;
+        var caReq=new CertificateRequest("CN=KVP dual CA",caKey,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        caReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(true,false,0,true));
+        caReq.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign|X509KeyUsageFlags.CrlSign,true));
+        caReq.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(caReq.PublicKey,false));
+        using var ca=caReq.CreateSelfSigned(now.AddMinutes(-5),now.AddHours(1));
+        using var serverKey=RSA.Create(2048); var req=new CertificateRequest("CN=localhost",serverKey,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));
+        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature,true));
+        req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection{new("1.3.6.1.5.5.7.3.1")},false));
+        var san=new SubjectAlternativeNameBuilder(); san.AddDnsName("localhost"); req.CertificateExtensions.Add(san.Build());
+        req.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([$"http://127.0.0.1:{port}{crlPath}"]));
+        using var cert=req.Create(ca,now.AddMinutes(-1),now.AddMinutes(30),RandomNumberGenerator.GetBytes(16));
+        using var keyAOwner=new ClientKey(); using var keyBOwner=new ClientKey();
+        using var keyA=new RSACng(keyAOwner.Key); using var keyB=new RSACng(keyBOwner.Key);
+        using var clientA=MakeClient(ca,keyA,now,1); using var clientB=MakeClient(ca,keyB,now,2);
+        var crl=new CertificateRevocationListBuilder().Build(ca,1,now.AddMinutes(30),HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1,now.AddMinutes(-1));
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(token); int requests=0;
+        var crlServer=Task.Run(async()=>{
+            try { while(!stop.IsCancellationRequested) {
+                using var socket=await listener.AcceptTcpClientAsync(stop.Token); using var stream=socket.GetStream();
+                var input=new byte[4096]; int size=await stream.ReadAsync(input,stop.Token);
+                if(!Encoding.ASCII.GetString(input,0,size).StartsWith("GET "+crlPath+" ",StringComparison.Ordinal)) continue;
+                Interlocked.Increment(ref requests);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {crl.Length}\r\nConnection: close\r\n\r\n"),stop.Token);
+                await stream.WriteAsync(crl,stop.Token);
+            }} catch(OperationCanceledException) when(stop.IsCancellationRequested) { }
+            catch(SocketException) when(stop.IsCancellationRequested) { }
+        });
+        try {
+            string[] paths=[Path.Combine(temp.FullName,"ca.der"),Path.Combine(temp.FullName,"server.der"),Path.Combine(temp.FullName,"key.der"),Path.Combine(temp.FullName,"a.der"),Path.Combine(temp.FullName,"b.der")];
+            await File.WriteAllBytesAsync(paths[0],ca.RawData,token); await File.WriteAllBytesAsync(paths[1],cert.RawData,token);
+            await File.WriteAllBytesAsync(paths[2],serverKey.ExportPkcs8PrivateKey(),token);
+            await File.WriteAllBytesAsync(paths[3],clientA.RawData,token); await File.WriteAllBytesAsync(paths[4],clientB.RawData,token);
+            await Scenario(args[0],args[1],paths,"allow",ca,clientA,clientB,token);
+            await Scenario(args[0],args[1],paths,"deny",ca,clientA,clientB,token);
+            Check(Volatile.Read(ref requests)>0,"CRL locale non consultée");
+        } finally { stop.Cancel(); listener.Stop(); try { await crlServer; } catch(OperationCanceledException) { } Directory.Delete(temp.FullName,true); }
+    }
+}
