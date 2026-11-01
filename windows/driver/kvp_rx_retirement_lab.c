@@ -28,6 +28,69 @@ static int KvpRxRetirementWorkerMatchesLocked(KVP_RX_RETIREMENT_LAB *owner,
         owner->worker_serials[worker->slot] == worker->serial &&
         owner->worker_entries[worker->slot] == worker->instance && worker->instance;
 }
+NDIS_STATUS KvpRxRetirementPrepareActive(KVP_RX_RETIREMENT_LAB *owner)
+{
+    if (!owner) return NDIS_STATUS_INVALID_DATA;
+    NdisZeroMemory(owner, sizeof(*owner));
+    NdisAllocateSpinLock(&owner->lock);
+    KvpRxDetachedInitialize(&owner->queue);
+    if (KvpRxDetachedOpen(&owner->queue) != NDIS_STATUS_SUCCESS) {
+        KvpRxDetachedDestroy(&owner->queue);
+        NdisFreeSpinLock(&owner->lock);
+        NdisZeroMemory(owner, sizeof(*owner));
+        return NDIS_STATUS_FAILURE;
+    }
+    owner->phase = KVP_RX_RETIRE_PREPARED;
+    return NDIS_STATUS_SUCCESS;
+}
+NDIS_STATUS KvpRxRetirementAdoptTransferred(KVP_RX_RETIREMENT_LAB *owner,
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
+    ULONG64 claim_generation)
+{
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!owner || !registry || !luid || !generation || !claim_generation)
+        return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&owner->lock);
+    if (owner->phase == KVP_RX_RETIRE_PREPARED) {
+        owner->registry = registry; owner->claimant = owner;
+        owner->luid = luid; owner->generation = generation;
+        owner->incarnation = claim_generation;
+        owner->next_worker_serial = 1;
+        owner->phase = KVP_RX_RETIRE_LIVE;
+        status = NDIS_STATUS_SUCCESS;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return status;
+}
+NDIS_STATUS KvpRxRetirementDestroyPrepared(KVP_RX_RETIREMENT_LAB *owner)
+{
+    int prepared;
+    if (!owner) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&owner->lock);
+    prepared = owner->phase == KVP_RX_RETIRE_PREPARED;
+    NdisReleaseSpinLock(&owner->lock);
+    if (!prepared) return NDIS_STATUS_NOT_ACCEPTED;
+    KvpRxDetachedDestroy(&owner->queue);
+    NdisFreeSpinLock(&owner->lock);
+    NdisZeroMemory(owner, sizeof(*owner));
+    return NDIS_STATUS_SUCCESS;
+}
+NDIS_STATUS KvpRxRetirementInitializeTransferred(KVP_RX_RETIREMENT_LAB *owner,
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
+    ULONG64 claim_generation)
+{
+    NDIS_STATUS status;
+    if (!owner || !registry || !luid || !generation || !claim_generation)
+        return NDIS_STATUS_INVALID_DATA;
+    status = KvpRxRetirementPrepareActive(owner);
+    if (status == NDIS_STATUS_SUCCESS)
+        status = KvpRxRetirementAdoptTransferred(owner, registry, luid, generation, claim_generation);
+    if (status != NDIS_STATUS_SUCCESS) {
+        (VOID)KvpRxRetirementDestroyPrepared(owner);
+        KvpInstanceReleaseClaim(registry, luid, generation, owner);
+    }
+    return status;
+}
 NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation, PVOID old_claimant)
 {
@@ -39,24 +102,10 @@ NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
     if (!entry) return NDIS_STATUS_NOT_ACCEPTED;
     status = KvpInstanceTransferClaimForRetirement(registry, luid, generation, old_claimant, owner,
         &incarnation);
-    if (status != NDIS_STATUS_SUCCESS) { KvpInstanceRelease(entry); return status; }
-    NdisZeroMemory(owner, sizeof(*owner));
-    NdisAllocateSpinLock(&owner->lock);
-    KvpRxDetachedInitialize(&owner->queue);
-    owner->registry = registry; owner->claimant = owner;
-    owner->luid = luid; owner->generation = generation;
-    owner->incarnation = incarnation;
-    owner->next_worker_serial = 1;
-    owner->phase = KVP_RX_RETIRE_LIVE;
-    if (KvpRxDetachedOpen(&owner->queue) != NDIS_STATUS_SUCCESS) {
-        KvpRxDetachedDestroy(&owner->queue);
-        NdisFreeSpinLock(&owner->lock);
-        KvpInstanceReleaseClaim(registry, luid, generation, owner);
-        KvpInstanceRelease(entry);
-        return NDIS_STATUS_FAILURE;
-    }
+    if (status == NDIS_STATUS_SUCCESS)
+        status = KvpRxRetirementInitializeTransferred(owner, registry, luid, generation, incarnation);
     KvpInstanceRelease(entry);
-    return NDIS_STATUS_SUCCESS;
+    return status;
 }
 VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner)
 {

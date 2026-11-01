@@ -10,6 +10,7 @@
 #define KVP_RX_RETIRE_SEALED 2
 #define KVP_RX_RETIRE_FINALIZING 3
 #define KVP_RX_RETIRE_DONE 4
+#define KVP_RX_RETIRE_PREPARED 5
 
 typedef struct _KVP_RX_RETIREMENT_LAB {
     NDIS_SPIN_LOCK lock;
@@ -51,6 +52,23 @@ typedef struct _KVP_RX_RETIREMENT_WORKER_TICKET {
  * or callbacks after driver unload. Halt integration is still unproven. */
 NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation, PVOID old_claimant);
+/* Immediately after a successful TransferActiveClaim to this exact owner,
+ * initialize its queue without a second transfer or long PnP pin. The caller
+ * owns a binding operation and must Seal this owner on every later KVA1 or
+ * Publish failure. A concurrent Halt may already have withdrawn the entry;
+ * initialization itself therefore does not assert that data can flow. */
+NDIS_STATUS KvpRxRetirementInitializeTransferred(KVP_RX_RETIREMENT_LAB *owner,
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
+    ULONG64 claim_generation);
+/* KVA1 can prepare all fallible queue/lock state before changing the registry
+ * claimant, then adopt the already transferred claim without allocation.
+ * DestroyPrepared is valid only if transfer was refused; after transfer the
+ * owner must be adopted and retired, never silently discarded. */
+NDIS_STATUS KvpRxRetirementPrepareActive(KVP_RX_RETIREMENT_LAB *owner);
+NDIS_STATUS KvpRxRetirementAdoptTransferred(KVP_RX_RETIREMENT_LAB *owner,
+    KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
+    ULONG64 claim_generation);
+NDIS_STATUS KvpRxRetirementDestroyPrepared(KVP_RX_RETIREMENT_LAB *owner);
 /* Caller quiesces all entrants and verifies DONE before destruction. */
 VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
