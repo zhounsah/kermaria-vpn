@@ -1,0 +1,26 @@
+﻿{
+    "Vm":  "KVP-P10-NDIS-TEST-01",
+    "VmId":  "d581af1b-7270-4374-a5db-fe4f71283374",
+    "VmState":  "Running",
+    "Switch":  "vSwitch-KVP-P10-NDIS-TEST",
+    "Checkpoint":  "c4b2afb4-999d-47a7-87e0-a51dd63bf0d9",
+    "Guest":  {
+                  "Boot":  "2026-11-01T11:53:52.8014470+01:00",
+                  "Pnp":  "OK",
+                  "Adapter":  "Ethernet 2",
+                  "Mac":  "7E-40-3C-AF-22-8E",
+                  "Link":  "Disconnected",
+                  "Driver":  "Running",
+                  "Agent":  "Stopped",
+                  "VerifierLiveHasTarget":  true,
+                  "VerifierOneBootConsumed":  true,
+                  "RecentCrashEvents":  0,
+                  "RecentDumpCount":  0,
+                  "PSComputerName":  "KVP-P10-NDIS-TEST-01",
+                  "RunspaceId":  "06d12a62-27c0-433b-bc8d-ba9cc6c62bf0",
+                  "PSShowComputerName":  true
+              },
+    "PSComputerName":  "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId":  "0e917c13-81f3-43af-a6ea-6bb46a9d7e28",
+    "PSShowComputerName":  true
+}

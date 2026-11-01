@@ -1,5 +1,12 @@
 # Agent Windows — LAB_ONLY
 
+## Validation de controle noyau sous Windows (01/11/2026)
+
+Sur une seule VM Windows 11 `LAB_ONLY` avec pilote NDIS standard charge, `KermariaVpnLabAgent` (LocalSystem et SID de service unrestricted) a execute un test SCM : CAPS, lecture KVI2, binding exclusif KVB1 et refus des IOCTL TX/RX hors admission. Le controle est inaccessible au compte administrateur local (Win32 5). L evennement Application `kernel_ipc_probe` indique `PASS` et le service s arrete proprement. La variante de diagnostic exige `KVPN_LAB_CONTROL_SELFTEST=LAB_ONLY` et ne lance aucun tunnel. Voir [preuve](../../../lab/evidence/phase10-ipc-scm-01/README.md). Les indications plus anciennes ci-dessous decrivent les etats des phases precedentes.
+
+Le script `service-lab.ps1` attend `-ExpectedGuestSmbiosUuid` (ancien `-ExpectedVmUuid` reste accepte comme alias) : cette valeur correspond a `Win32_ComputerSystemProduct.UUID` de la VM, **pas** a son `Get-VM.Id` Hyper-V.
+
+
 L'agent expose l'inventaire local via le protocole IPC de lecture v1 décrit dans [l'ADR-012](../../../docs/ADR-012-CLIENT-WINDOWS.md). Une tentative de contrôle, de bail et de pompe de trames peut être explicitement configurée en laboratoire. Il ne fournit aucune connexion VPN ni modification de route ou DNS. `IAdapterProvider` refuse toute ouverture : il ne constitue pas un contrat IOCTL de données.
 
 `DriverProtocolLab` encode le candidat borné [IPC noyau de phase 10A](../../driver/IPC-LAB.md) ; c'est une fonction pure, non reliée au fournisseur ni à un périphérique. Les identités et la génération sont des données de liaison à contrôler par un contexte noyau autorisé, jamais une preuve d'autorisation en elles-mêmes. Aucun état connecté ne découle de cet encodeur.

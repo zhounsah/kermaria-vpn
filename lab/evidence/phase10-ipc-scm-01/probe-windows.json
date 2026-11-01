@@ -1,0 +1,40 @@
+﻿{
+    "HyperVUuid":  "d581af1b-7270-4374-a5db-fe4f71283374",
+    "VMName":  "KVP-P10-NDIS-TEST-01",
+    "Network":  "vSwitch-KVP-P10-NDIS-TEST",
+    "CheckpointId":  "c4b2afb4-999d-47a7-87e0-a51dd63bf0d9",
+    "Guest":  {
+                  "SmbiosUuid":  "8D73FFA4-A138-4B68-9F42-E1D186FD6860",
+                  "Adapter":  "Ethernet 2",
+                  "Pnp":  "OK",
+                  "Mac":  "7E-40-3C-AF-22-8E",
+                  "NetLuid":  1689399649632256,
+                  "AgentState":  "Stopped",
+                  "AgentExitCode":  0,
+                  "AgentAccount":  "LocalSystem",
+                  "DriverService":  "Running",
+                  "Events":  [
+                                 {
+                                     "LocalTimestamp":  "2026-11-01T11:47:40.3903118+01:00",
+                                     "Event":  "service_stop",
+                                     "Result":  "stopped"
+                                 },
+                                 {
+                                     "LocalTimestamp":  "2026-11-01T11:47:40.3896584+01:00",
+                                     "Event":  "kernel_ipc_probe",
+                                     "Result":  "PASS luid=1689399649632256 generation=13379995653645514521 mac=7E403CAF228E exclusive=True data=Denied"
+                                 },
+                                 {
+                                     "LocalTimestamp":  "2026-11-01T11:47:40.3522802+01:00",
+                                     "Event":  "service_start",
+                                     "Result":  "starting"
+                                 }
+                             ],
+                  "PSComputerName":  "KVP-P10-NDIS-TEST-01",
+                  "RunspaceId":  "11e044ca-51f4-4a55-8823-b378e2c422ef",
+                  "PSShowComputerName":  true
+              },
+    "PSComputerName":  "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId":  "6dff875b-a596-43f4-b9e5-cbdb434dacd5",
+    "PSShowComputerName":  true
+}

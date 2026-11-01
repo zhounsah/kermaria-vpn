@@ -1,5 +1,13 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## IPC controle Windows 11 reel et Driver Verifier - 1er novembre 2026
+
+Le service `KermariaVpnLabAgent` a effectue un veritable test SCM dans la VM isolee `KVP-P10-NDIS-TEST-01`. Un administrateur local ne peut pas ouvrir le controle (Win32 5), mais le service LocalSystem avec SID UNRESTRICTED a reussi CAPS, KVI2, KVB1 et le rejet de double binding. Les IOCTL TX/RX sans admission serveur sont refuses. Resultat Windows Application : `PASS ... exclusive=True data=Denied`. Aucun paquet Ethernet transmis.
+
+Un checkpoint `PRE-SCM-KERMARIA-IPC-01` precede cette installation de service. Driver Verifier standard OneBoot, cible unique `KermariaVpnLabScaffold.sys`, a accompagne un demarrage Windows : carte PnP OK, MAC constante, allocations Special Pool observees, aucun bugcheck ou minidump recent constate. Le nouveau demarrage du service sous Verifier a ete refuse par les controles d execution et **non execute** ; aucune tentative alternative. La verification concurrente NDIS/Unload reste ouverte.
+
+L UUID SMBIOS invite differe de l UUID Hyper-V de la VM ; le script de gestion precise maintenant la bonne identite a fournir. Voir [preuves SCM et Verifier](../lab/evidence/phase10-ipc-scm-01/README.md). Ces preuves ne valident ni TX/RX du candidat, ni liaison QUIC, ni ARP ou ping Windows.
+
 ## Premier chargement Windows PnP confirm├® ÔÇö 1er novembre 2026, 11:07 CET
 
 Dans la seule VM de test autoris├®e `KVP-P10-NDIS-TEST-01` (UUID `d581af1b-7270-4374-a5db-fe4f71283374`), un **pilote standard sign├® pour test est charg├® et son adaptateur d├®marre sans erreur PnP**. Apr├¿s un code 10 initial, deux corrections cibl├®es l├¿vent les blocages : KMUTEX au lieu de FAST_MUTEX afin de pr├®server PASSIVE_LEVEL pendant les acc├¿s registre/RNG, puis *IfType=6/*MediaType=0/*PhysicalMediaType=0 explicites dans INF.

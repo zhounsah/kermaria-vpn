@@ -1,15 +1,16 @@
 [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
 param(
     [Parameter(Mandatory)][ValidateSet('Install','Uninstall','Start','Stop','Status')][string]$Action,
-    [Parameter(Mandatory)][string]$ExpectedVmUuid,
+    [Parameter(Mandatory)][Alias('ExpectedVmUuid')][string]$ExpectedGuestSmbiosUuid,
     [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
     [string]$PublishDirectory
 )
 $ErrorActionPreference = 'Stop'
 if ($env:COMPUTERNAME -iin @('RDC-07','SRV-01','KERMARIA-SRV-01')) { throw 'Hôte interdit : VM de laboratoire autorisée obligatoire.' }
 $parsedUuid = [guid]::Empty
-if (-not [guid]::TryParse($ExpectedVmUuid, [ref]$parsedUuid) -or $parsedUuid -eq [guid]::Empty) { throw 'UUID de VM invalide.' }
+if (-not [guid]::TryParse($ExpectedGuestSmbiosUuid, [ref]$parsedUuid) -or $parsedUuid -eq [guid]::Empty) { throw "UUID SMBIOS du systeme invite invalide, distinct de l'UUID Hyper-V." }
 $computer = Get-CimInstance Win32_ComputerSystem
+# Validate the guest SMBIOS UUID, which differs from Get-VM.Id on Hyper-V.
 $uuid = (Get-CimInstance Win32_ComputerSystemProduct).UUID
 if (-not $computer.HypervisorPresent -or $uuid -ne $parsedUuid.ToString()) { throw 'VM et UUID attendus non vérifiés.' }
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrateur local requis.' }
