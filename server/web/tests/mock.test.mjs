@@ -1,0 +1,33 @@
+﻿import test from "node:test";
+import assert from "node:assert/strict";
+import { mockTokens } from "../src/mock.ts";
+import { loadDashboard, createHub, createEngineHub, deleteEngineHub, sessionTargets, disconnectSession } from "../src/api.ts";
+
+test("UI-MOCK: r├┤les et actions sont simul├®s sans aucune requ├¬te HTTP", async (t) => {
+  const oldWindow = globalThis.window;
+  const oldFetch = globalThis.fetch;
+  globalThis.window = { location: { search: "?ui_mock=LAB_ONLY" } };
+  let fetchCount = 0;
+  globalThis.fetch = async () => { fetchCount++; throw new Error("mock tried to access the network"); };
+  t.after(() => { globalThis.window = oldWindow; globalThis.fetch = oldFetch; });
+  const admin = await loadDashboard(mockTokens.admin);
+  assert.equal(admin.capabilities.role, "admin");
+  assert.equal(admin.engine.mode, "LAB_ONLY");
+  assert.equal(admin.engine.sessions.length, 2);
+  const auditor = await loadDashboard(mockTokens.auditor);
+  assert.equal(auditor.capabilities.role, "auditor");
+  assert.equal(auditor.capabilities.engineControlConfigured, false);
+  await assert.rejects(loadDashboard("invalid-token"), /unauthorized/);
+  await assert.rejects(createEngineHub(mockTokens.auditor, "denied", "No", "test", "key"), /forbidden/);
+  await createHub(mockTokens.admin, "simulation-test", "Hub simul├®", "test UI");
+  assert.ok((await loadDashboard(mockTokens.admin)).hubs.some(h => h.id === "simulation-test"));
+  await createEngineHub(mockTokens.admin, "hub-crud-test", "Hub d├®mo", "test UI", "key-a");
+  assert.ok((await loadDashboard(mockTokens.admin)).engine.hubs.some(h => h.id === "hub-crud-test"));
+  await deleteEngineHub(mockTokens.admin, "hub-crud-test", "test UI", "key-b");
+  assert.ok(!(await loadDashboard(mockTokens.admin)).engine.hubs.some(h => h.id === "hub-crud-test"));
+  const targets = await sessionTargets(mockTokens.admin, "org-demo");
+  assert.equal(targets.length, 2);
+  await disconnectSession(mockTokens.admin, targets[0], "test UI", "key-c");
+  assert.equal((await loadDashboard(mockTokens.admin)).engine.sessions.length, 1);
+  assert.equal(fetchCount, 0, "demonstration must not contact actual API");
+});

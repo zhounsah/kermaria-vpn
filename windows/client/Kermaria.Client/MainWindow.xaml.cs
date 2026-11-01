@@ -7,16 +7,21 @@ public partial class MainWindow : Window
 {
     bool english;
     AgentSnapshot? snapshot;
-    readonly ProfileStore store = new(ProfileStore.DefaultPath);
+    readonly bool mockUi = Environment.GetEnvironmentVariable("KVPN_UI_MOCK") == "LAB_ONLY";
+    readonly ProfileStore store = new(Environment.GetEnvironmentVariable("KVPN_UI_MOCK") == "LAB_ONLY"
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kermaria VPN", "UI-MOCK", "profiles.json")
+        : ProfileStore.DefaultPath);
     List<VpnProfile> localProfiles = new();
     bool profilesReadable = true;
     readonly System.Windows.Forms.NotifyIcon tray = new() { Icon = System.Drawing.SystemIcons.Application, Text = "Kermaria VPN — LAB_ONLY", Visible = true };
     public MainWindow()
     {
         InitializeComponent();
+        if (mockUi) { Title = "Kermaria VPN ÔÇö UI-MOCK / sans tunnel"; modeBadge.Text = "UI-MOCK / donn├®es fictives"; }
         tray.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); };
         Closed += (_, _) => tray.Dispose();
         try { localProfiles = store.Load().ToList(); } catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException) { profilesReadable = false; profileMessage.Text = "Lecture des profils impossible : " + ex.Message; }
+        if (mockUi && profilesReadable && localProfiles.Count == 0) localProfiles.Add(new VpnProfile("Bureau (d├®mo)", "vpn-bureau.example", "vpn-secours.example", false));
         newProfile.IsEnabled = saveProfile.IsEnabled = deleteProfile.IsEnabled = profilesReadable;
         Render(); Navigate(overviewPanel); Loaded += async (_, _) => await LoadAsync();
     }
@@ -26,10 +31,10 @@ public partial class MainWindow : Window
         navOverview.Content = T("⌂   Vue d’ensemble", "⌂   Overview"); navProfiles.Content = T("▤   Profils VPN", "▤   VPN profiles"); profilesTitle.Text = T("Profils VPN", "VPN profiles");
         navAdapters.Content = T("▣   Adaptateurs réseau", "▣   Network adapters"); adaptersTitle.Text = T("Adaptateurs réseau", "Network adapters"); navAdmin.Content = T("⚙   Administration", "⚙   Administration"); adminTitle.Text = T("Administration locale", "Local administration");
         language.Content = english ? "Français" : "English"; refresh.Content = T("Actualiser", "Refresh");
-        status.Text = AgentStatus(snapshot is not null, english);
-        detail.Text = AgentDetail(snapshot is not null, english);
+        status.Text = mockUi ? T("D├ëMONSTRATION ÔÇö VPN d├®connect├®", "DEMO ÔÇö VPN disconnected") : AgentStatus(snapshot is not null, english);
+        detail.Text = mockUi ? T("Donn├®es fictives. Aucun service, pilote ou serveur VPN contact├®.", "Sample data. No VPN service, driver or server contacted.") : AgentDetail(snapshot is not null, english);
         overviewText.Text = T("Les profils locaux sont des paramètres préparatoires. Aucune connexion automatique, route ou modification DNS n’est active.", "Local profiles are preparatory settings. No automatic connection, route or DNS change is active.");
-        adminText.Text = AgentAdminDetail(snapshot is not null, english);
+        adminText.Text = mockUi ? T("Mode UI-MOCK local : aucune commande privil├®gi├®e ni connexion r├®seau.", "Local UI-MOCK mode: no privileged commands or network connection.") : AgentAdminDetail(snapshot is not null, english);
         nameLabel.Text = T("Nom du profil", "Profile name"); primaryLabel.Text = T("Serveur principal (nom DNS)", "Primary server (DNS name)"); secondaryLabel.Text = T("Serveur secondaire facultatif (nom DNS)", "Optional secondary server (DNS name)");
         autoConnect.Content = T("Prévoir la connexion automatique (inactive)", "Plan automatic connection (inactive)"); newProfile.Content = T("Nouveau", "New"); saveProfile.Content = T("Enregistrer", "Save"); deleteProfile.Content = T("Supprimer", "Delete");
         adapters.Text = snapshot is null ? T("Inventaire indisponible", "Inventory unavailable") : snapshot.Adapters.Length == 0 ? T("Aucun adaptateur détecté", "No adapters detected") : string.Join("\n", snapshot.Adapters.Select(a => $"{a.Name} — {TranslateState(a.State, english)}"));
@@ -83,7 +88,7 @@ public partial class MainWindow : Window
         try { return await read(); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or OperationCanceledException or JsonException) { return null; }
     }
-    async Task LoadAsync() { var wasAvailable = snapshot is not null; snapshot = await ReadAgentOrUnavailableAsync(() => Agent.ReadSnapshotAsync(service: true)); Render(); if (wasAvailable && snapshot is null) { tray.BalloonTipTitle = "Kermaria VPN"; tray.BalloonTipText = T("Agent indisponible", "Agent unavailable"); tray.ShowBalloonTip(3000); } }
+    async Task LoadAsync() { if (mockUi) { snapshot = new AgentSnapshot("LAB_ONLY", "disconnected", new[] { new AdapterInfo("Kermaria Ethernet (d├®mo)", "Down"), new AdapterInfo("Wi-Fi fictif (d├®mo)", "Up") }); Render(); return; } var wasAvailable = snapshot is not null; snapshot = await ReadAgentOrUnavailableAsync(() => Agent.ReadSnapshotAsync(service: true)); Render(); if (wasAvailable && snapshot is null) { tray.BalloonTipTitle = "Kermaria VPN"; tray.BalloonTipText = T("Agent indisponible", "Agent unavailable"); tray.ShowBalloonTip(3000); } }
     async void Refresh(object sender, RoutedEventArgs e) => await LoadAsync();
     void ChangeLanguage(object sender, RoutedEventArgs e) { english = !english; Render(); }
 }

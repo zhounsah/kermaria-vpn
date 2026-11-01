@@ -9,7 +9,7 @@
   <Style TargetType="ListView"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="White"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/></Style>
  </Window.Resources>
  <DockPanel>
-  <Border DockPanel.Dock="Top" Background="#0872CE" Padding="20,13"><DockPanel><TextBlock Text="Kermaria VPN" FontSize="20" Foreground="White" FontWeight="SemiBold"/><TextBlock Text="LAB_ONLY" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="#D8EEFF" VerticalAlignment="Center" FontSize="11" FontWeight="Bold"/></DockPanel></Border>
+  <Border DockPanel.Dock="Top" Background="#0872CE" Padding="20,13"><DockPanel><TextBlock Text="Kermaria VPN" FontSize="20" Foreground="White" FontWeight="SemiBold"/><TextBlock x:Name="modeBadge" Text="LAB_ONLY" DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="#D8EEFF" VerticalAlignment="Center" FontSize="11" FontWeight="Bold"/></DockPanel></Border>
   <DockPanel DockPanel.Dock="Left" Width="190" Background="#E8F3FB">
    <TextBlock DockPanel.Dock="Bottom" Text="Kermaria VPN&#10;LAB_ONLY" Foreground="#687E9A" Margin="20" LineHeight="22"/>
    <StackPanel Margin="0,26,0,0">

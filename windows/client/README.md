@@ -1,5 +1,7 @@
 # Client Windows — prototype LAB_ONLY
 
+Pour tester les ├®crans avec des donn├®es fictives, d├®finir `KVPN_UI_MOCK=LAB_ONLY` avant `dotnet run`. Les profils sont isol├®s sous `UI-MOCK` ; aucun agent ou pilote VPN nÔÇÖest contact├®. Voir [tester les interfaces](../../docs/TEST_INTERFACES_UI_MOCK.md).
+
 ## État réel
 
 Application WPF .NET 10 compilée sous Windows. Navigation entre vue d’ensemble, profils, inventaire et administration locale ; français/anglais ; état explicite d’agent indisponible ou de VPN non connecté. Les profils utilisateur peuvent être créés, modifiés et supprimés dans `%LOCALAPPDATA%\Kermaria VPN\LAB_ONLY\profiles.json` : nom unique, noms DNS principal et secondaire optionnel, préférence de connexion automatique inactive. Aucun secret ne doit être saisi dans ces champs. Validation bornée, écriture par remplacement après fichier temporaire, et désactivation des modifications si la lecture initiale échoue. Ce stockage ne fournit ni chiffrement, ni politique machine, ni garantie de durabilité après panne, ni protection contre un utilisateur local hostile. Il ne lit ni ne modifie SoftEther.

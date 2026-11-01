@@ -20,3 +20,5 @@
 - Éviter la dépendance à un runtime Docker/Linux en production serveur ; cible serveurs : Windows Server 2025. Docker de laboratoire peut être utilisé pour tests.
 - Si aucun compilateur Windows/WDK présent, ne pas prétendre que le pilote a été compilé ni installé ; livrer un plan de build reproductible.
 - Démarrer par `backlog/LOTS_CODEX.md`, tenir `docs/ETAT_IMPLEMENTATION.md` à jour et distinguer « compilé », « testé », « prototype » et « non développé ».
+
+- Pour une d├®monstration de lÔÇÖinterface WPF ou Web sans moteur, lire `docs/TEST_INTERFACES_UI_MOCK.md` : les modes `KVPN_UI_MOCK=LAB_ONLY` et `?ui_mock=LAB_ONLY` utilisent des donn├®es fictives et ne constituent pas une validation VPN.

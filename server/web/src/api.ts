@@ -1,3 +1,4 @@
+import { isMockUi, mockDashboard, mockCreateHub, mockCreateEngineHub, mockDeleteEngineHub, mockSessionTargets, mockDisconnectSession } from "./mock.ts";
 export type Hub = { id: string; name: string; organization: string; state: string };
 export type Audit = { At: string; Actor: string; Action: string; Target: string; Result: string };
 type HubList = { organization: string; hubs: Hub[] };
@@ -8,6 +9,7 @@ export function canUse(capabilities: Capabilities | undefined, permission: strin
   return !!capabilities && capabilities.permissions.includes(permission) && (!engineControl || capabilities.engineControlConfigured);
 }
 export async function loadDashboard(token: string): Promise<{ organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; capabilities: Capabilities }> {
+  if (isMockUi()) return mockDashboard(token);
   const headers = { Authorization: "Bearer " + token };
   const responses = await Promise.all(["/api/v1/health", "/api/v1/hubs", "/api/v1/audit", "/api/v1/capabilities"].map(url => fetch(url, { headers, cache: "no-store" })));
   if (responses.some(r => !r.ok)) throw new Error(responses.some(r => r.status === 401) ? "unauthorized" : "unavailable");
@@ -53,11 +55,13 @@ export async function loadDashboard(token: string): Promise<{ organization: stri
   return { organization: hubs.organization, hubs: hubs.hubs, audit: audit.entries.map(entry => JSON.parse(entry) as Audit).reverse(), engine, capabilities };
 }
 export async function createHub(token: string, id: string, name: string, reason: string): Promise<void> {
+  if (isMockUi()) { mockCreateHub(token, id, name, reason); return; }
   const response = await fetch("/api/v1/hubs", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
 }
 
 export async function createEngineHub(token: string, id: string, name: string, reason: string, key: string): Promise<void> {
+  if (isMockUi()) { mockCreateEngineHub(token, id, name, reason); return; }
   const response = await fetch("/api/v1/engine/hubs", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
@@ -65,6 +69,7 @@ export async function createEngineHub(token: string, id: string, name: string, r
 }
 
 export async function deleteEngineHub(token: string, id: string, reason: string, key: string): Promise<void> {
+  if (isMockUi()) { mockDeleteEngineHub(token, id, reason); return; }
   const response = await fetch("/api/v1/engine/hubs/delete", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name: id }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
@@ -73,6 +78,7 @@ export async function deleteEngineHub(token: string, id: string, reason: string,
 
 export type SessionTarget = { hubId: string; portId: number; generation: string };
 export async function sessionTargets(token: string, organization: string): Promise<SessionTarget[]> {
+  if (isMockUi()) return mockSessionTargets(token, organization);
   const response = await fetch("/api/v1/engine/session-targets", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; sessions?: SessionTarget[]};
@@ -80,6 +86,7 @@ export async function sessionTargets(token: string, organization: string): Promi
   return result.sessions;
 }
 export async function disconnectSession(token: string, target: SessionTarget, reason: string, key: string): Promise<void> {
+  if (isMockUi()) { mockDisconnectSession(token, target, reason); return; }
   const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(target) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
