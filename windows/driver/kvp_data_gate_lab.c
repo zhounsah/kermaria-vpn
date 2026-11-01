@@ -91,12 +91,25 @@ NDIS_STATUS KvpDataGateRequestForOperation(KVP_DATA_GATE_LAB *gate, ULONG64 trus
     else if (request.operation == KVP_IPC_TX_PULL) {
         if (output == NULL) status = NDIS_STATUS_INVALID_DATA;
         else status = KvpNdisQueuePop(gate->resources->tx, output, output_capacity, output_length);
-    } else if (!KvpOidAcceptDestination(&gate->resources->oid, request.frame, gate->mac)) {
-        status = NDIS_STATUS_NOT_ACCEPTED;
     } else {
-        /* Copy and synchronous RESOURCES indication; no NBL escapes this call. */
-        status = KvpRxIndicateCopy(gate->miniport, gate->resources->rx_nbl_pool,
-            request.frame, (ULONG)request.frame_length);
+        ULONG max_total = 0;
+        UINT written = 0, needed = 0;
+        /* Never indicate a packet larger than the maximum total size the
+         * same miniport reports to bound protocols. This is an NDIS boundary,
+         * independent of the transport or the remote switch's validation. */
+        status = KvpOidQuery(&gate->resources->oid, OID_GEN_MAXIMUM_TOTAL_SIZE,
+                             &max_total, sizeof(max_total), &written, &needed);
+        if (status != NDIS_STATUS_SUCCESS || written != sizeof(max_total) || max_total == 0)
+            status = NDIS_STATUS_NOT_ACCEPTED;
+        else if (request.frame_length > max_total)
+            status = NDIS_STATUS_INVALID_LENGTH;
+        else if (!KvpOidAcceptDestination(&gate->resources->oid, request.frame, gate->mac))
+            status = NDIS_STATUS_NOT_ACCEPTED;
+        else {
+            /* Copy and synchronous RESOURCES indication; no NBL escapes this call. */
+            status = KvpRxIndicateCopy(gate->miniport, gate->resources->rx_nbl_pool,
+                request.frame, (ULONG)request.frame_length);
+        }
     }
     NdisAcquireSpinLock(&gate->lock);
     --gate->active;
