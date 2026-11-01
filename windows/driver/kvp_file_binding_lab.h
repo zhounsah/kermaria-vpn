@@ -1,0 +1,37 @@
+#ifndef KVP_FILE_BINDING_LAB_H
+#define KVP_FILE_BINDING_LAB_H
+#include "kvp_instance_registry_lab.h"
+
+/* LAB_ONLY; neither called by CREATE nor connected to data IOCTLs. A binding
+ * confers no authentication: the caller must verify CREATE's security context,
+ * choose a server-authorized actual PnP instance and protect against handle
+ * transfer before using this module. The identity is scoped to this registry
+ * lifetime; it is not a durable identity, certificate or authorization.
+ * Storage and registry must be nonpaged and outlive every possible callback.
+ * OS/file-object lifetime and rundown of late dispatch entry are external. */
+typedef struct _KVP_FILE_BINDING_LAB {
+    NDIS_SPIN_LOCK lock;
+    EX_RUNDOWN_REF operations;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    ULONG64 luid, generation;
+    int attempted, bound, closed;
+} KVP_FILE_BINDING_LAB;
+
+/* Caller must serialize initialization and destruction and call close only
+ * once. Destroy only after close returns and all possible entrants are gone. */
+VOID KvpFileBindingInitialize(KVP_FILE_BINDING_LAB *binding,
+    KVP_INSTANCE_REGISTRY_LAB *registry);
+VOID KvpFileBindingDestroy(KVP_FILE_BINDING_LAB *binding);
+/* One well-formed attempt per file. Success means exclusive ownership of an
+ * exact live LUID/generation at the instant of claim; a concurrent Halt can
+ * immediately invalidate it. A failed attempt cannot be retried. */
+NDIS_STATUS KvpFileBindingBind(KVP_FILE_BINDING_LAB *binding,
+    ULONG64 luid, ULONG64 generation);
+/* Returns a temporary reference; caller must release it before accessing the
+ * file context after release. Never store adapter or entry beyond that point. */
+KVP_INSTANCE_ENTRY_LAB *KvpFileBindingAcquire(KVP_FILE_BINDING_LAB *binding);
+VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB *entry);
+/* PASSIVE_LEVEL: deny new operations, wait existing operations, then release
+ * the claim by identity. No adapter reference is held during handle lifetime. */
+NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding);
+#endif

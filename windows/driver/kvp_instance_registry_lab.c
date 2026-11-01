@@ -60,6 +60,56 @@ VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry)
 {
     ExReleaseRundownProtection(&entry->users);
 }
+NDIS_STATUS KvpInstanceClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant)
+{
+    ULONG i;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!registry || !luid || !generation || !claimant) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->published && entry->luid == luid && entry->generation == generation) {
+            if (!entry->claimant) { entry->claimant = claimant; status = NDIS_STATUS_SUCCESS; }
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return status;
+}
+KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant)
+{
+    ULONG i;
+    KVP_INSTANCE_ENTRY_LAB *result = NULL;
+    if (!registry || !luid || !generation || !claimant) return NULL;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->published && entry->luid == luid &&
+            entry->generation == generation && entry->claimant == claimant) {
+            if (ExAcquireRundownProtection(&entry->users)) result = entry;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return result;
+}
+VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant)
+{
+    ULONG i;
+    if (!registry || !luid || !generation || !claimant) return;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->luid == luid && entry->generation == generation && entry->claimant == claimant) {
+            entry->claimant = NULL;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+}
 NDIS_STATUS KvpInstanceWithdrawAndDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     KVP_INSTANCE_ENTRY_LAB *entry)
 {

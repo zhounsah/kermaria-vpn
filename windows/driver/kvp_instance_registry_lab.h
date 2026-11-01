@@ -15,6 +15,7 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
     ULONG64 luid;
     ULONG64 generation;
     PVOID adapter;
+    PVOID claimant; /* opaque file token, never dereferenced */
     int published;
 } KVP_INSTANCE_ENTRY_LAB;
 typedef struct _KVP_INSTANCE_REGISTRY_LAB {
@@ -37,6 +38,15 @@ NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
 KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquire(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation);
 VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Internal primitives for file bindings: a claim holds no instance reference.
+ * Only an authenticated file context may use its stable address as claimant.
+ * Its owner must drain operations before releasing the claim. */
+NDIS_STATUS KvpInstanceClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant);
+KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant);
+VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant);
 /* Called once by the owner at PASSIVE_LEVEL, with no reference held by caller.
  * Unpublishes under the lookup lock before waiting for acquired users. The
  * LUID remains reserved until drain completes, preventing overlapping owners.

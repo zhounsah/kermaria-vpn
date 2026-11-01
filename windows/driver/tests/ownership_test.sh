@@ -7,3 +7,8 @@ trap 'rm -f "$binary"' EXIT
     -I "$root/tests/ownership_stubs" -I "$root" \
     "$root/kvp_instance_registry_lab.c" "$root/tests/ownership_registry_test.c" -o "$binary"
 "$binary"
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -pthread \
+    -I "$root/tests/ownership_stubs" -I "$root" \
+    "$root/kvp_instance_registry_lab.c" "$root/kvp_file_binding_lab.c" \
+    "$root/tests/ownership_binding_test.c" -o "$binary"
+"$binary"
