@@ -70,7 +70,7 @@ NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination
     KVP_RX_RETIREMENT_TICKET *ticket);
 /* After IRP completion, acquire before Commit and enqueue while the Stage
  * ticket still protects the owner. The ticket pins the exact claimed instance
- * until Release, or rollback; failure after PnP withdrawal is closed. This
+ * until Release, or rollback; failure after PnP withdrawal is closed.
  * A worker with active Take effects cannot be released. This pin is not an
  * adapter Pause reservation and is not an unload barrier. */
 NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
