@@ -1,6 +1,6 @@
 //! Service autonome LAB_ONLY. Toutes les entrées proviennent de fichiers explicites.
 use kvp_server::{ControlConfig, PolicySource, Server, StatusConfig};
-use kvp_transport_quic::{server_endpoint, server_endpoint_isolated_lab};
+use kvp_transport_quic::{server_endpoint_policy_isolated_lab, server_endpoint_policy_lab};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 
 #[tokio::main]
@@ -44,9 +44,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(std::fs::read(&args[3])?));
     let ca = CertificateDer::from(std::fs::read(&args[4])?);
     let endpoint = if allowed_peers.is_some() {
-        server_endpoint_isolated_lab(address_arg, chain, key, ca)?
+        server_endpoint_policy_isolated_lab(address_arg, chain, key, ca)?
     } else {
-        server_endpoint(address_arg, chain, key, ca)?
+        server_endpoint_policy_lab(address_arg, chain, key, ca)?
     };
     let address = endpoint.local_addr()?;
     let mut server = if let Some(peers) = allowed_peers {

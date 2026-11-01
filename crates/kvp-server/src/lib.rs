@@ -10,7 +10,8 @@ use std::{
 
 use kvp_switch::{Fabric, Limits, Port, PortKind};
 use kvp_transport_quic::{
-    accept_with_identity, accept_with_identity_isolated_lab, is_isolated_lab_ip, Grant, Session,
+    accept_policy_with_identity, is_isolated_lab_ip, AdmissionBindingV3, AdmissionRequest, Grant,
+    Session,
 };
 use quinn::Endpoint;
 use rustls::pki_types::CertificateDer;
@@ -289,13 +290,9 @@ fn start_accept(
     let endpoint = endpoint.clone();
     let grants = grants.to_vec();
     let peers = peers.clone();
-    tokio::spawn(async move {
-        if let Some(peers) = peers {
-            accept_with_identity_isolated_lab(&endpoint, &grants, &peers).await
-        } else {
-            accept_with_identity(&endpoint, &grants).await
-        }
-    })
+    tokio::spawn(
+        async move { accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await },
+    )
 }
 
 impl Server {
@@ -500,7 +497,33 @@ impl Server {
                     }
                 };
                 if let Some(epoch) = admitted_epoch {
-                    if authenticated.session.send_admission(true).await.is_err() {
+                    let result = match authenticated.admission {
+                        AdmissionRequest::V2 => authenticated.session.send_admission(true).await,
+                        AdmissionRequest::V3 { nonce } => {
+                            let digest = ring::digest::digest(
+                                &ring::digest::SHA256,
+                                authenticated.certificate.as_ref(),
+                            );
+                            let mut certificate_sha256 = [0u8; 32];
+                            certificate_sha256.copy_from_slice(digest.as_ref());
+                            authenticated
+                                .session
+                                .send_admission_v3(&AdmissionBindingV3 {
+                                    nonce,
+                                    mac: binding.source_mac,
+                                    vlan: binding.vlan_id,
+                                    port: binding.port_id,
+                                    revision: self.policy.policy().revision,
+                                    expires_at: self.policy.policy().expires_at,
+                                    session_id: generation,
+                                    certificate_sha256,
+                                    organization_id: &binding.organization_id,
+                                    hub_id: &binding.hub_id,
+                                })
+                                .await
+                        }
+                    };
+                    if result.is_err() {
                         let mut state = self.state.lock().expect("state lock");
                         remove_session_generation(&mut state.sessions, &key, generation);
                         authenticated.session.close();
@@ -517,7 +540,9 @@ impl Server {
                     ));
                 } else {
                     event("session_quota_or_duplicate", &key.0, &key.1, key.2);
-                    let _ = authenticated.session.send_admission(false).await;
+                    if authenticated.admission == AdmissionRequest::V2 {
+                        let _ = authenticated.session.send_admission(false).await;
+                    }
                     authenticated.session.close();
                 }
             } else {

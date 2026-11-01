@@ -21,6 +21,7 @@ use rustls::{
 use thiserror::Error;
 
 const ALPN: &[u8] = b"kermaria-lab/2";
+pub const ALPN_V3: &[u8] = b"kermaria-lab/3";
 const MAGIC: &[u8; 4] = b"KVP2";
 const VERSION: u16 = 2;
 const MAX_ID: usize = 64;
@@ -85,7 +86,30 @@ pub struct AuthenticatedSession {
     pub organization_id: String,
     pub hub_id: String,
     pub certificate: CertificateDer<'static>,
+    /// V3 requires the caller to send an authorized binding before frames.
+    pub admission: AdmissionRequest,
     pub session: Session,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdmissionRequest {
+    V2,
+    V3 { nonce: [u8; 16] },
+}
+
+/// The server must derive these values from its verified policy and reserved
+/// session. The transport alone does not establish their provenance.
+pub struct AdmissionBindingV3<'a> {
+    pub nonce: [u8; 16],
+    pub mac: [u8; 6],
+    pub vlan: u16,
+    pub port: u32,
+    pub revision: u64,
+    pub expires_at: u64,
+    pub session_id: [u8; 16],
+    pub certificate_sha256: [u8; 32],
+    pub organization_id: &'a str,
+    pub hub_id: &'a str,
 }
 
 /// Moitiés indépendantes : aucune lecture partielle n'est annulée par une écriture.
@@ -148,7 +172,7 @@ pub fn server_endpoint(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca, None)
+    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false)
 }
 
 /// Ouverture explicite sur 198.18.0.0/15, uniquement dans un réseau isolé.
@@ -159,7 +183,7 @@ pub fn server_endpoint_isolated_lab(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca, None)
+    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false)
 }
 
 /// MTU de chemin déclaré par l'opérateur du banc isolé, non détecté automatiquement.
@@ -186,7 +210,29 @@ pub fn server_endpoint_isolated_lab_fixed_mtu(
     mtu: LabPathMtu,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, Some(mtu))
+    build_server_endpoint(addr, chain, key, ca, Some(mtu), false)
+}
+
+/// Endpoint du serveur de politique : V2 historique et V3 sans repli client.
+pub fn server_endpoint_policy_lab(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, None, true)
+}
+
+/// Même négociation, exclusivement sur le réseau de laboratoire explicite.
+pub fn server_endpoint_policy_isolated_lab(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_lab_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, None, true)
 }
 
 fn configure_lab_mtu(transport: &mut quinn::TransportConfig, mtu: Option<LabPathMtu>) {
@@ -202,6 +248,7 @@ fn build_server_endpoint(
     server_key: PrivateKeyDer<'static>,
     client_ca: CertificateDer<'static>,
     lab_mtu: Option<LabPathMtu>,
+    policy_v3: bool,
 ) -> Result<Endpoint, Error> {
     let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?))
         .build()
@@ -210,7 +257,11 @@ fn build_server_endpoint(
         .with_client_cert_verifier(verifier)
         .with_single_cert(server_chain, server_key)
         .map_err(|_| Error::TlsConfiguration)?;
-    tls.alpn_protocols = vec![ALPN.to_vec()];
+    tls.alpn_protocols = if policy_v3 {
+        vec![ALPN_V3.to_vec(), ALPN.to_vec()]
+    } else {
+        vec![ALPN.to_vec()]
+    };
     tls.max_early_data_size = 0;
     let crypto = QuicServerConfig::try_from(tls).map_err(|_| Error::TlsConfiguration)?;
     let mut config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
@@ -241,7 +292,7 @@ pub async fn accept_with_identity(
     endpoint: &Endpoint,
     grants: &[Grant],
 ) -> Result<AuthenticatedSession, Error> {
-    accept_with_identity_allowed(endpoint, grants, None).await
+    accept_with_identity_allowed(endpoint, grants, None, false).await
 }
 
 /// Refuse toute source non explicitement listée, même avec un certificat valide.
@@ -256,13 +307,29 @@ pub async fn accept_with_identity_isolated_lab(
     {
         return Err(Error::LabAddressDenied);
     }
-    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers)).await
+    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers), false).await
+}
+
+/// Exclusivement pour un serveur qui applique ensuite la politique et envoie
+/// une réponse V3 après réservation. Aucun succès V3 n'est émis ici.
+pub async fn accept_policy_with_identity(
+    endpoint: &Endpoint,
+    grants: &[Grant],
+    allowed_peers: Option<&[IpAddr]>,
+) -> Result<AuthenticatedSession, Error> {
+    if let Some(peers) = allowed_peers {
+        if peers.is_empty() || peers.len() > 32 || !peers.iter().all(|ip| is_isolated_lab_ip(*ip)) {
+            return Err(Error::LabAddressDenied);
+        }
+    }
+    accept_with_identity_allowed(endpoint, grants, allowed_peers, true).await
 }
 
 async fn accept_with_identity_allowed(
     endpoint: &Endpoint,
     grants: &[Grant],
     allowed_peers: Option<&[IpAddr]>,
+    policy_v3: bool,
 ) -> Result<AuthenticatedSession, Error> {
     let incoming = tokio::time::timeout(DEADLINE, endpoint.accept())
         .await
@@ -272,6 +339,16 @@ async fn accept_with_identity_allowed(
         .await
         .map_err(|_| Error::Timeout)?
         .map_err(|_| Error::Transport)?;
+    let negotiated = connection
+        .handshake_data()
+        .and_then(|data| data.downcast::<quinn::crypto::rustls::HandshakeData>().ok())
+        .and_then(|data| data.protocol.clone())
+        .ok_or(Error::Protocol)?;
+    let is_v3 = negotiated == ALPN_V3 && policy_v3;
+    if negotiated != ALPN && !is_v3 {
+        connection.close(1u8.into(), b"ALPN denied");
+        return Err(Error::Protocol);
+    }
     let remote = connection.remote_address();
     if let Some(peers) = allowed_peers {
         if !is_isolated_lab_ip(remote.ip()) || !peers.contains(&remote.ip()) {
@@ -291,41 +368,81 @@ async fn accept_with_identity_allowed(
         .map_err(|_| Error::Timeout)?
         .map_err(|_| Error::Transport)?;
     let mut header = [0u8; 8];
-    read_exact(&mut recv, &mut header).await?;
-    if &header[..4] != MAGIC
-        || u16::from_be_bytes([header[4], header[5]]) != VERSION
+    if let Err(error) = read_exact(&mut recv, &mut header).await {
+        connection.close(1u8.into(), b"incomplete header");
+        return Err(error);
+    }
+    if (&header[..4] != if is_v3 { b"KVP3" } else { MAGIC })
+        || u16::from_be_bytes([header[4], header[5]]) != if is_v3 { 3 } else { VERSION }
         || header[6] == 0
         || usize::from(header[6]) > MAX_ID
         || header[7] == 0
         || usize::from(header[7]) > MAX_ID
     {
-        let _ = tokio::time::timeout(DEADLINE, send.write_all(&[0])).await;
+        if !is_v3 {
+            let _ = tokio::time::timeout(DEADLINE, send.write_all(&[0])).await;
+        }
+        connection.close(1u8.into(), b"protocol denied");
         return Err(Error::Protocol);
     }
+    let admission = if is_v3 {
+        let mut nonce = [0u8; 16];
+        if let Err(error) = read_exact(&mut recv, &mut nonce).await {
+            connection.close(1u8.into(), b"incomplete nonce");
+            return Err(error);
+        }
+        if nonce.iter().all(|byte| *byte == 0) {
+            connection.close(1u8.into(), b"nonce denied");
+            return Err(Error::Protocol);
+        }
+        AdmissionRequest::V3 { nonce }
+    } else {
+        AdmissionRequest::V2
+    };
     let mut organization = vec![0u8; usize::from(header[6])];
     let mut hub = vec![0u8; usize::from(header[7])];
-    read_exact(&mut recv, &mut organization).await?;
-    read_exact(&mut recv, &mut hub).await?;
-    let organization_id = String::from_utf8(organization).map_err(|_| Error::Protocol)?;
-    let hub_id = String::from_utf8(hub).map_err(|_| Error::Protocol)?;
-    validate_id(&organization_id)?;
-    validate_id(&hub_id)?;
+    if let Err(error) = read_exact(&mut recv, &mut organization).await {
+        connection.close(1u8.into(), b"incomplete organization");
+        return Err(error);
+    }
+    if let Err(error) = read_exact(&mut recv, &mut hub).await {
+        connection.close(1u8.into(), b"incomplete hub");
+        return Err(error);
+    }
+    let (organization_id, hub_id) = match (String::from_utf8(organization), String::from_utf8(hub))
+    {
+        (Ok(organization_id), Ok(hub_id))
+            if validate_id(&organization_id).is_ok() && validate_id(&hub_id).is_ok() =>
+        {
+            (organization_id, hub_id)
+        }
+        _ => {
+            connection.close(1u8.into(), b"scope denied");
+            return Err(Error::Protocol);
+        }
+    };
     if !grants.iter().any(|grant| {
         grant.certificate == *leaf
             && grant.organization_id == organization_id
             && grant.hub_id == hub_id
     }) {
-        let _ = tokio::time::timeout(DEADLINE, send.write_all(&[0])).await;
+        if !is_v3 {
+            let _ = tokio::time::timeout(DEADLINE, send.write_all(&[0])).await;
+        }
+        connection.close(1u8.into(), b"binding denied");
         return Err(Error::Unauthorized);
     }
-    tokio::time::timeout(DEADLINE, send.write_all(&[1]))
-        .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(|_| Error::Transport)?;
+    if !is_v3 {
+        tokio::time::timeout(DEADLINE, send.write_all(&[1]))
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(|_| Error::Transport)?;
+    }
     Ok(AuthenticatedSession {
         organization_id,
         hub_id,
         certificate: leaf.clone(),
+        admission,
         session: Session {
             connection,
             send,
@@ -501,6 +618,40 @@ async fn read_exact(recv: &mut RecvStream, data: &mut [u8]) -> Result<(), Error>
     Ok(())
 }
 
+/// Réponse de succès KVP3. Sa provenance est garantie par l'appelant, pas par
+/// cet encodeur. Entiers réseau ; l'identité PnP n'est pas dans policy v2.
+pub fn encode_admission_v3(binding: &AdmissionBindingV3<'_>) -> Result<Vec<u8>, Error> {
+    validate_id(binding.organization_id)?;
+    validate_id(binding.hub_id)?;
+    if binding.nonce.iter().all(|b| *b == 0)
+        || binding.mac == [0; 6]
+        || binding.mac[0] & 1 != 0
+        || !(1..=4094).contains(&binding.vlan)
+        || binding.port == 0
+        || binding.revision == 0
+        || binding.expires_at == 0
+        || binding.session_id.iter().all(|b| *b == 0)
+        || binding.certificate_sha256.iter().all(|b| *b == 0)
+    {
+        return Err(Error::Protocol);
+    }
+    let mut out = Vec::with_capacity(102 + binding.organization_id.len() + binding.hub_id.len());
+    out.extend_from_slice(b"KVA3\x03\x01\x00\x00");
+    out.extend_from_slice(&binding.nonce);
+    out.extend_from_slice(&binding.mac);
+    out.extend_from_slice(&binding.vlan.to_be_bytes());
+    out.extend_from_slice(&binding.port.to_be_bytes());
+    out.extend_from_slice(&binding.revision.to_be_bytes());
+    out.extend_from_slice(&binding.expires_at.to_be_bytes());
+    out.extend_from_slice(&binding.session_id);
+    out.extend_from_slice(&binding.certificate_sha256);
+    out.push(binding.organization_id.len() as u8);
+    out.push(binding.hub_id.len() as u8);
+    out.extend_from_slice(binding.organization_id.as_bytes());
+    out.extend_from_slice(binding.hub_id.as_bytes());
+    Ok(out)
+}
+
 impl Session {
     pub fn close_handle(&self) -> SessionCloseHandle {
         SessionCloseHandle(self.connection.clone())
@@ -508,6 +659,17 @@ impl Session {
     /// Contrôle applicatif distinct du handshake : appelé après réservation du port.
     pub async fn send_admission(&mut self, admitted: bool) -> Result<(), Error> {
         tokio::time::timeout(DEADLINE, self.send.write_all(&[u8::from(admitted)]))
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(|_| Error::Transport)
+    }
+
+    pub async fn send_admission_v3(
+        &mut self,
+        binding: &AdmissionBindingV3<'_>,
+    ) -> Result<(), Error> {
+        let response = encode_admission_v3(binding)?;
+        tokio::time::timeout(DEADLINE, self.send.write_all(&response))
             .await
             .map_err(|_| Error::Timeout)?
             .map_err(|_| Error::Transport)

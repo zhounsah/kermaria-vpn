@@ -300,6 +300,48 @@ async fn incompatible_version_is_rejected() {
 }
 
 #[tokio::test]
+async fn v3_only_client_never_falls_back_to_v2_endpoint() {
+    use std::sync::Arc;
+    let m = material();
+    let endpoint = server_endpoint(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![m.server],
+        key(&m.server_key),
+        m.ca.clone(),
+    )
+    .unwrap();
+    let grants = vec![Grant {
+        certificate: m.client.clone(),
+        organization_id: "lab-org".into(),
+        hub_id: "lab".into(),
+    }];
+    let server = accept(&endpoint, &grants);
+    let client = async {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(m.ca).unwrap();
+        let mut tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_client_auth_cert(vec![m.client], key(&m.client_key))
+            .unwrap();
+        tls.alpn_protocols = vec![b"kermaria-lab/3".to_vec()];
+        let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+        ep.set_default_client_config(quinn::ClientConfig::new(Arc::new(
+            quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap(),
+        )));
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            ep.connect(endpoint.local_addr().unwrap(), "localhost")
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .is_err()
+    };
+    let (result, denied) = tokio::join!(server, client);
+    assert!(result.is_err() && denied);
+}
+
+#[tokio::test]
 async fn non_loopback_is_rejected_before_binding() {
     let m = material();
     let result = server_endpoint(

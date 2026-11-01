@@ -327,6 +327,119 @@ impl Fixture {
 }
 
 #[test]
+fn v3_binding_is_from_signed_policy_and_v2_still_exchanges_frames() {
+    use quinn::crypto::rustls::QuicClientConfig;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use std::sync::Arc;
+
+    let f = Fixture::new();
+    let server = f.server();
+    let ready = server.line();
+    let addr: std::net::SocketAddr = ready
+        .strip_prefix("LAB_ONLY READY ")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut legacy = f.client(&addr.to_string(), 8, "org-a");
+    assert_eq!(legacy.line(), "LAB_ONLY CONNECTED");
+    server.event("session_open");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from(std::fs::read(&f.paths[2]).unwrap()))
+            .unwrap();
+        let cert = std::fs::read(&f.paths[6]).unwrap();
+        let key: PrivateKeyDer<'static> =
+            PrivatePkcs8KeyDer::from(std::fs::read(&f.paths[7]).unwrap()).into();
+        let mut tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_client_auth_cert(vec![CertificateDer::from(cert.clone())], key)
+            .unwrap();
+        tls.alpn_protocols = vec![b"kermaria-lab/3".to_vec()];
+        tls.enable_early_data = false;
+        let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+        endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(
+            QuicClientConfig::try_from(tls).unwrap(),
+        )));
+        let connection = endpoint.connect(addr, "localhost").unwrap().await.unwrap();
+        let (mut send, mut recv) = connection.open_bi().await.unwrap();
+        let nonce = [0x5a; 16];
+        let mut request = b"KVP3\x00\x03\x05\x03".to_vec();
+        request.extend_from_slice(&nonce);
+        request.extend_from_slice(b"org-alab");
+        send.write_all(&request).await.unwrap();
+        let mut response = [0u8; 102];
+        tokio::time::timeout(Duration::from_secs(5), recv.read_exact(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&response[..8], b"KVA3\x03\x01\x00\x00");
+        assert_eq!(&response[8..24], &nonce);
+        assert_eq!(&response[24..30], &f.policy.bindings[0].source_mac);
+        assert_eq!(u16::from_be_bytes(response[30..32].try_into().unwrap()), 10);
+        assert_eq!(u32::from_be_bytes(response[32..36].try_into().unwrap()), 1);
+        assert_eq!(
+            u64::from_be_bytes(response[36..44].try_into().unwrap()),
+            f.policy.revision
+        );
+        assert_eq!(
+            u64::from_be_bytes(response[44..52].try_into().unwrap()),
+            f.policy.expires_at
+        );
+        assert_ne!(&response[52..68], &[0; 16]);
+        assert_eq!(
+            &response[68..100],
+            ring::digest::digest(&ring::digest::SHA256, &cert).as_ref()
+        );
+        assert_eq!(&response[100..102], &[5, 3]);
+        let mut scope = [0u8; 8];
+        recv.read_exact(&mut scope).await.unwrap();
+        assert_eq!(&scope, b"org-alab");
+        server.event("session_open");
+        let frame = ethernet(1, [255; 6], 0x0806);
+        send.write_all(&(frame.len() as u16).to_be_bytes())
+            .await
+            .unwrap();
+        send.write_all(&frame).await.unwrap();
+        legacy.send("RECV");
+        assert_eq!(legacy.line(), format!("FRAME {}", hex(&frame)));
+
+        // The same certificate cannot use another organization, and a
+        // second live connection cannot reserve the already owned port.
+        for (org, nonce, magic) in [
+            ("org-a", [0u8; 16], b"KVP3"),
+            ("org-a", [0x7a; 16], b"KVP2"),
+            ("org-b", [0x7a; 16], b"KVP3"),
+            ("org-a", [0x7a; 16], b"KVP3"),
+        ] {
+            let second = endpoint.connect(addr, "localhost").unwrap().await.unwrap();
+            let (mut s, mut r) = second.open_bi().await.unwrap();
+            let mut req = magic.to_vec();
+            req.extend_from_slice(b"\x00\x03\x05\x03");
+            req.extend_from_slice(&nonce);
+            req.extend_from_slice(org.as_bytes());
+            req.extend_from_slice(b"lab");
+            s.write_all(&req).await.unwrap();
+            let mut one = [0u8; 1];
+            assert!(
+                tokio::time::timeout(Duration::from_secs(5), r.read_exact(&mut one))
+                    .await
+                    .unwrap()
+                    .is_err()
+            );
+            second.close(0u8.into(), b"test done");
+        }
+        connection.close(0u8.into(), b"test done");
+        endpoint.close(0u8.into(), b"test done");
+    });
+}
+
+#[test]
 fn signature_is_required_and_invalid_topologies_fail_closed() {
     let f = Fixture::new();
     let doc = std::fs::read(&f.paths[3]).unwrap();

@@ -11,6 +11,8 @@ aucune association n'est autorisée implicitement. ALPN `kermaria-lab/2`, entêt
 hub demandés par le client sont vérifiés ensemble côté serveur avant que la
 session soit exposée à l'appelant. La version 1 est incompatible et refusée.
 
+Le serveur de politique dispose aussi de `kermaria-lab/3` et du cadrage KVP3 décrit dans [son contrat](../kvp-server/README.md). Le transport n'émet pas de succès V3 lui-même : le serveur doit d'abord vérifier le binding signé et réserver le port. Les endpoints de transport génériques restent V2 ; ils ne constituent pas un serveur de politique V3.
+
 Une session utilise un flux QUIC bidirectionnel fiable et ordonné : un entier
 16 bits en ordre réseau précède chaque trame Ethernet de 14 à 1522 octets sans
 FCS. Aucun accès direct à une interface réseau ou bridge n'est prévu. Les délais
