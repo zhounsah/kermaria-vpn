@@ -22,6 +22,9 @@ typedef struct _KVP_RX_RETIREMENT_LAB {
     ULONG64 pending_serials[KVP_RX_DETACHED_CAPACITY];
     ULONG64 next_worker_serial, worker_serials[KVP_RX_DETACHED_CAPACITY];
     int require_active_session; /* KVA1 owner; legacy model lacks publication */
+    VOID (*on_done)(struct _KVP_RX_RETIREMENT_LAB *, PVOID);
+    PVOID done_context;
+    int file_detached, destruction_claimed;
     KVP_INSTANCE_ENTRY_LAB *worker_entries[KVP_RX_DETACHED_CAPACITY];
     ULONG worker_effects[KVP_RX_DETACHED_CAPACITY];
     ULONG effect_worker_slots[KVP_RX_DETACHED_CAPACITY];
@@ -70,6 +73,15 @@ NDIS_STATUS KvpRxRetirementAdoptTransferred(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation,
     ULONG64 claim_generation);
 NDIS_STATUS KvpRxRetirementDestroyPrepared(KVP_RX_RETIREMENT_LAB *owner);
+/* Before active transfer, install a nonblocking completion callback that
+ * frees only owner storage. DetachFile is called exactly once after CLOSE has
+ * stopped using the owner; the callback fires once when both DetachFile and
+ * DONE have occurred, regardless of their order. Neither path may dereference
+ * owner after invoking the callback. External dispatch/worker rundown must
+ * exclude stale callers; this is not a driver-unload barrier. */
+NDIS_STATUS KvpRxRetirementSetFinalizer(KVP_RX_RETIREMENT_LAB *owner,
+    VOID (*on_done)(KVP_RX_RETIREMENT_LAB *, PVOID), PVOID context);
+NDIS_STATUS KvpRxRetirementDetachFile(KVP_RX_RETIREMENT_LAB *owner);
 /* Fallback if a transferred claim unexpectedly could not be adopted. No
  * stage/worker is possible in PREPARED. Caller has revoked/drained session and
  * purged TX before releasing this claim; owner remains destroyable at DONE. */

@@ -286,21 +286,29 @@ static BOOLEAN KvpControlCandidateSealOwner(KVP_CONTROL_FILE_LAB *file)
         (VOID)KvpRxRetirementAbortPreparedTransferred(owner, file->binding.registry,
             file->binding.luid, file->binding.generation);
     else KvpRxRetirementSeal(owner);
-    return (BOOLEAN)(KvpRxRetirementPhase(owner) == KVP_RX_RETIRE_DONE);
+    phase = KvpRxRetirementPhase(owner);
+    return (BOOLEAN)(phase == KVP_RX_RETIRE_SEALED ||
+        phase == KVP_RX_RETIRE_FINALIZING || phase == KVP_RX_RETIRE_DONE);
 }
 static BOOLEAN KvpControlCandidateClaimReleased(KVP_CONTROL_FILE_LAB *file)
 {
     if (file->candidate_owner)
-        return (BOOLEAN)(KvpRxRetirementPhase(file->candidate_owner) == KVP_RX_RETIRE_DONE);
+        return KvpControlCandidateSealOwner(file); /* claim retained by owner until DONE */
     return (BOOLEAN)(KvpFileBindingReleaseClaim(&file->binding) == NDIS_STATUS_SUCCESS);
+}
+static VOID KvpControlOwnerFinalizer(KVP_RX_RETIREMENT_LAB *owner, PVOID context)
+{
+    UNREFERENCED_PARAMETER(context);
+    /* No wait or adapter access: the last owner reference claimed this call. */
+    KvpRxRetirementDestroy(owner);
+    ExFreePoolWithTag(owner, KVP_CONTROL_OWNER_TAG);
 }
 static VOID KvpControlCandidateDestroyOwner(KVP_CONTROL_FILE_LAB *file)
 {
     KVP_RX_RETIREMENT_LAB *owner = file->candidate_owner;
     if (!owner) return;
-    /* Caller has drained file dispatches and proved DONE. */
-    KvpRxRetirementDestroy(owner);
-    ExFreePoolWithTag(owner, KVP_CONTROL_OWNER_TAG);
+    /* CLOSE drops its last pointer; a live worker owns later finalization. */
+    (VOID)KvpRxRetirementDetachFile(owner);
     file->candidate_owner = NULL;
 }
 static NDIS_STATUS KvpControlCandidateActivate(KVP_CONTROL_FILE_LAB *file,
@@ -317,6 +325,11 @@ static NDIS_STATUS KvpControlCandidateActivate(KVP_CONTROL_FILE_LAB *file,
     if (status != NDIS_STATUS_SUCCESS) {
         ExFreePoolWithTag(owner, KVP_CONTROL_OWNER_TAG);
         return status;
+    }
+    if (KvpRxRetirementSetFinalizer(owner, KvpControlOwnerFinalizer, NULL) != NDIS_STATUS_SUCCESS) {
+        (VOID)KvpRxRetirementDestroyPrepared(owner);
+        ExFreePoolWithTag(owner, KVP_CONTROL_OWNER_TAG);
+        return NDIS_STATUS_NOT_ACCEPTED;
     }
     NdisAcquireSpinLock(&file->binding.lock);
     luid = file->binding.luid; generation = file->binding.generation;
@@ -432,6 +445,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
             return STATUS_DEVICE_BUSY;
         }
         if (drain_entry) KvpInstanceRelease(drain_entry);
+        if (file->candidate_owner &&
+            KvpRxRetirementPhase(file->candidate_owner) != KVP_RX_RETIRE_DONE)
+            return STATUS_DEVICE_BUSY;
 #else
         if (KvpSessionStateRevoke(&file->session) != NDIS_STATUS_SUCCESS ||
             KvpSessionStateDrainControlOnly(&file->session) != NDIS_STATUS_SUCCESS)

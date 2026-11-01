@@ -3,13 +3,20 @@
 
 static VOID KvpRxRetirementFinish(KVP_RX_RETIREMENT_LAB *owner)
 {
+    VOID (*on_done)(KVP_RX_RETIREMENT_LAB *, PVOID) = NULL;
+    PVOID done_context = NULL;
     /* The queue was sealed and purged before this function was selected.
      * No owner lock is held while taking the registry lock. Owner and registry
      * lifetime is externally protected, including during this call. */
     KvpInstanceReleaseClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
     NdisAcquireSpinLock(&owner->lock);
     owner->phase = KVP_RX_RETIRE_DONE;
+    if (owner->file_detached && !owner->destruction_claimed && owner->on_done) {
+        owner->destruction_claimed = 1;
+        on_done = owner->on_done; done_context = owner->done_context;
+    }
     NdisReleaseSpinLock(&owner->lock);
+    if (on_done) on_done(owner, done_context); /* no owner access follows */
 }
 static int KvpRxRetirementTryFinishLocked(KVP_RX_RETIREMENT_LAB *owner)
 {
@@ -84,10 +91,44 @@ NDIS_STATUS KvpRxRetirementDestroyPrepared(KVP_RX_RETIREMENT_LAB *owner)
     NdisZeroMemory(owner, sizeof(*owner));
     return NDIS_STATUS_SUCCESS;
 }
+NDIS_STATUS KvpRxRetirementSetFinalizer(KVP_RX_RETIREMENT_LAB *owner,
+    VOID (*on_done)(KVP_RX_RETIREMENT_LAB *, PVOID), PVOID context)
+{
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!owner || !on_done) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&owner->lock);
+    if (owner->phase == KVP_RX_RETIRE_PREPARED && !owner->on_done) {
+        owner->on_done = on_done; owner->done_context = context;
+        status = NDIS_STATUS_SUCCESS;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return status;
+}
+NDIS_STATUS KvpRxRetirementDetachFile(KVP_RX_RETIREMENT_LAB *owner)
+{
+    VOID (*on_done)(KVP_RX_RETIREMENT_LAB *, PVOID) = NULL;
+    PVOID done_context = NULL;
+    if (!owner) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&owner->lock);
+    if (owner->file_detached || !owner->on_done) {
+        NdisReleaseSpinLock(&owner->lock);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+    owner->file_detached = 1;
+    if (owner->phase == KVP_RX_RETIRE_DONE && !owner->destruction_claimed) {
+        owner->destruction_claimed = 1;
+        on_done = owner->on_done; done_context = owner->done_context;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    if (on_done) on_done(owner, done_context); /* no owner access follows */
+    return NDIS_STATUS_SUCCESS;
+}
 NDIS_STATUS KvpRxRetirementAbortPreparedTransferred(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation)
 {
     int prepared;
+    VOID (*on_done)(KVP_RX_RETIREMENT_LAB *, PVOID) = NULL;
+    PVOID done_context = NULL;
     if (!owner || !registry || !luid || !generation) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
     prepared = owner->phase == KVP_RX_RETIRE_PREPARED;
@@ -97,7 +138,12 @@ NDIS_STATUS KvpRxRetirementAbortPreparedTransferred(KVP_RX_RETIREMENT_LAB *owner
     KvpInstanceReleaseClaim(registry, luid, generation, owner);
     NdisAcquireSpinLock(&owner->lock);
     owner->phase = KVP_RX_RETIRE_DONE;
+    if (owner->file_detached && !owner->destruction_claimed && owner->on_done) {
+        owner->destruction_claimed = 1;
+        on_done = owner->on_done; done_context = owner->done_context;
+    }
     NdisReleaseSpinLock(&owner->lock);
+    if (on_done) on_done(owner, done_context); /* no owner access follows */
     return NDIS_STATUS_SUCCESS;
 }
 NDIS_STATUS KvpRxRetirementInitializeTransferred(KVP_RX_RETIREMENT_LAB *owner,
