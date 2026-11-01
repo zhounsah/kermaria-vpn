@@ -181,3 +181,11 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Voir lab/evidence/phase10-realdata-trial/windows-server-staging-2026-11-01.md. Ne pas executer de binaire staging sans verification de hash dans la VM.
 - Le compte B est admin avec jeton eleve mais B reste sans 198.18.20.2. L utilisateur peut appliquer localement sur RDC-07 le script scripts/Phase10-Configure-PrivateLab.ps1 -Role ClientB -Apply depuis son contexte authentifie.
 - DATA_TRIAL du pilote NDIS reste non compile sur les sources actuelles ; aucun tunnel Windows A/B fonctionnel ou ping NDIS.
+
+## Controle plane LAB_ONLY A/B valide (1er novembre 2026 a 20h53)
+- CLIENT-B configure par l utilisateur sur RDC-07 en 198.18.20.2/24, sans gateway ; confirme ensuite independamment via PowerShell Direct. Le compte admin et la pulsation Hyper-V sont OK.
+- A 198.18.10.2/24 Ôåö serveur 198.18.10.1/24 : controles ICMP reussis. B 198.18.20.2/24 Ôåö serveur 198.18.20.1/24 : pings 3/3 dans chaque sens apres ajout d une regle ICMPv4 entrante limitee au seul segment B sur CLIENT-B.
+- A Ôåö B en direct : pings echouent dans les deux sens et aucune route intersegment ni passerelle par defaut sur A et B. Hote : deux vSwitch Private, exactement quatre ports invites et aucun port ManagementOS. Serveur : Forwarding IPv4 Disabled.
+- Secure Boot + vTPM actifs dans B et serveur ; VBS/HVCI non actifs (Win32_DeviceGuard VirtualizationBasedSecurityStatus 0). Il faudra qualifier cette exigence sur les pilotes. A conserve Secure Boot Off historique.
+- Preuves et horodatage : lab/evidence/phase10-realdata-trial/control-plane-2026-11-01.md. Le controle plane est pret ; IL NE DEMONTRE PAS de tunnel Kermaria.
+- Prochain blocage : DATA_TRIAL du dernier pilote non compile/qualifie ; verifier ensuite l integrite du serveur Rust dans l invite et provisionner TLS/QUIC. Ne pas fusionner main ni installer de pilote non qualifie.

@@ -40,3 +40,16 @@
 - Puis verifier ping B -> 198.18.20.1 et serveur -> 198.18.20.2 avec deux regles de pare-feu limitees au lab ; confirmer aucun chemin direct A/B dans les routes et les port-switches Hyper-V.
 - DATA_TRIAL du code pilote 84a45f4 reste NON COMPILE dans ce mode, et aucun nouveau pilote n a ete signe, installe ou charge.
 - Ne pas restaurer les checkpoints ni modifier les VM de production.
+
+## Actualisation a 20h48-20h53 CET : controle reseau complet en lecture ciblee
+- L utilisateur a execute localement sur RDC-07 Phase10-Configure-PrivateLab.ps1 -Role ClientB -Apply. La capture de sa console montre 198.18.20.2/24, interface Ethernet, Gateway NONE.
+- PowerShell Direct sur B a confirme ensuite 198.18.20.2/24, MAC 00-15-5D-00-D4-49, DHCP Disabled, Forwarding Disabled et aucune route par defaut.
+- Ping B vers le serveur 198.18.20.1 : 3/3 reponses ; MAC ARP du serveur B 00-15-5D-00-D4-4B.
+- Regle de pare-feu ajoutee UNIQUEMENT a B : KVP-P10-ICMPv4-Client-B-Only, ICMPv4 type 8 entrant, local 198.18.20.2, distant 198.18.20.1, interface Ethernet, pare-feu conserve actif.
+- Ping serveur 198.18.20.1 vers B 198.18.20.2 : 3/3 reponses ; MAC ARP de B 00-15-5D-00-D4-49.
+- Ping A directement vers B 198.18.20.2 : False ; ping B directement vers A 198.18.10.2 : False. Les deux clients ont seulement leur route locale /24 et aucune route par defaut ou route vers le sous-reseau oppose.
+- Controle hote : vSwitch-KVP-P10-NDIS-TEST et vSwitch-KVP-P10-B restent Private avec leurs UUID attendus, quatre ports invites au total, aucun port ManagementOS associe.
+- Serveur : Forwarding Disabled sur Ethernet et Ethernet 2, aucune route 0.0.0.0/0 ; les deux segments de controle ne sont pas routes.
+- Audit de securite dans B et serveur : Confirm-SecureBootUEFI True, TPM present/ready/enabled True. Win32_DeviceGuard VirtualizationBasedSecurityStatus=0 et SecurityServicesRunning={0} : VBS/HVCI non actifs, qualification future requise.
+- Les tests ciblant chaque interface ont reussi ; le script global Phase10-Test-ControlPlane.ps1 ne doit toujours pas etre declare execute puisqu il a ete refuse par les controles des outils.
+- Ces preuves concernent les cartes Hyper-V et non les miniports Kermaria. DATA_TRIAL actuel non compile dans son mode, aucun lien NDIS Connected, aucun flux QUIC entre VM.
