@@ -18,6 +18,9 @@ typedef struct _KVP_RX_RETIREMENT_LAB {
     KVP_INSTANCE_ENTRY_LAB *entry;
     PVOID claimant;
     ULONG64 luid, generation, incarnation;
+    ULONG pending_stages, worker_refs;
+    ULONG64 pending_serials[KVP_RX_DETACHED_CAPACITY];
+    ULONG64 next_worker_serial, worker_serials[KVP_RX_DETACHED_CAPACITY];
     int phase;
 } KVP_RX_RETIREMENT_LAB;
 typedef struct _KVP_RX_RETIREMENT_TICKET {
@@ -25,6 +28,11 @@ typedef struct _KVP_RX_RETIREMENT_TICKET {
     ULONG64 incarnation;
     KVP_RX_DETACHED_TICKET inner;
 } KVP_RX_RETIREMENT_TICKET;
+typedef struct _KVP_RX_RETIREMENT_WORKER_TICKET {
+    KVP_RX_RETIREMENT_LAB *owner;
+    ULONG64 incarnation, serial;
+    ULONG slot;
+} KVP_RX_RETIREMENT_WORKER_TICKET;
 /* Caller owns the old exclusive claim, has unpublished its session, has drained
  * all producers outside this queue, and keeps this distinct, uninitialized
  * owner private until Init returns. This unit does not enforce those steps.
@@ -44,15 +52,25 @@ NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
 VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
     ULONG length, KVP_RX_RETIREMENT_TICKET *ticket);
-/* Dispatch owns proof that IRP completion and file/session release preceded Commit. */
+/* A successful Stage holds the owner until exactly one Commit or Discard,
+ * including after Seal. Commit after Seal refuses publication but ACKs the
+ * stage. Dispatch must release file/session/IRP ownership before Commit. */
 NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket);
 NDIS_STATUS KvpRxRetirementDiscard(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket);
 NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
     ULONG capacity, ULONG *length, KVP_RX_RETIREMENT_TICKET *ticket);
-/* Seal is nonblocking. Existing Take reservations may finish; the last
- * Release performs exactly one purge-before-claim-release and unpins PnP. */
+/* Acquire before Commit and before queueing an NDIS work item. Its unique
+ * ticket keeps owner storage until the callback's final Release, or until
+ * explicit rollback if queueing fails. Worker scheduling remains external. */
+NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
+    KVP_RX_RETIREMENT_WORKER_TICKET *ticket);
+NDIS_STATUS KvpRxRetirementWorkerRelease(KVP_RX_RETIREMENT_LAB *owner,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *ticket);
+/* Seal is nonblocking. Existing stages, Take reservations and queued workers
+ * may finish; their last ACK/Release completes purge-before-claim-release and
+ * unpins PnP. It is not an adapter Pause/Halt barrier. */
 VOID KvpRxRetirementSeal(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
     const KVP_RX_RETIREMENT_TICKET *ticket);
