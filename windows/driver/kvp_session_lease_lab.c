@@ -134,6 +134,31 @@ NDIS_STATUS KvpSessionLeaseInspect(KVP_SESSION_LEASE_LAB *lease, KVP_SESSION_SNA
     KvpFileBindingRelease(lease->file,entry);
     return status;
 }
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease,
+    const KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    ULONG64 now;
+    BOOLEAN accepted = FALSE;
+    if (!lease || !entry || KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&lease->lock);
+    if (lease->active && !lease->sealed) {
+        now = KvpLeaseTime();
+        if (now < lease->last_time || now >= lease->session.deadline ||
+            !entry->has_identity || entry->luid != lease->session.luid ||
+            entry->generation != lease->session.instance_generation ||
+            !KvpLeaseEqual(entry->instance_id, lease->session.instance_id, 16) ||
+            !KvpLeaseEqual(entry->mac, lease->session.mac, 6)) {
+            KvpLeaseSealLocked(lease);
+        } else {
+            lease->last_time = now;
+            accepted = (BOOLEAN)1;
+        }
+    }
+    NdisReleaseSpinLock(&lease->lock);
+    return accepted;
+}
+#endif
 NDIS_STATUS KvpSessionLeaseRevoke(KVP_SESSION_LEASE_LAB *lease)
 {
     if (!lease || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;

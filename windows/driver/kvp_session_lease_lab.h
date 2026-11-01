@@ -45,6 +45,14 @@ NDIS_STATUS KvpSessionLeaseRenew(KVP_SESSION_LEASE_LAB *lease,
  * operations on revocation. This API cannot guarantee any such side effect. */
 NDIS_STATUS KvpSessionLeaseInspect(KVP_SESSION_LEASE_LAB *lease,
     KVP_SESSION_SNAPSHOT_LAB *snapshot);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+/* Internal data admission only. Caller already holds registry.lock and the
+ * owning session lock, so no binding lookup is allowed here. Seals on expiry,
+ * clock rollback or PnP identity drift. This is a point-in-time gate; Pause
+ * and worker reservations still guard the actual indication. */
+BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease,
+    const KVP_INSTANCE_ENTRY_LAB *entry);
+#endif
 /* Terminal and idempotent. This denies future Inspect/Renew/Admit, but does
  * not stop or drain an operation already admitted elsewhere. Not connected to
  * CLEANUP, Pause, Halt, a timer, policy expiry or QUIC. */

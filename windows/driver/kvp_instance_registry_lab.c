@@ -255,6 +255,7 @@ KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireActiveDataClaimGeneration(
                 KVP_SESSION_STATE_LAB *state = (KVP_SESSION_STATE_LAB *)entry->candidate_session;
                 NdisAcquireSpinLock(&state->lock);
                 if (state->phase == KVP_SESSION_ACTIVE && !state->drain_started &&
+                    KvpSessionLeaseCurrentForData(&state->lease, entry) &&
                     ExAcquireRundownProtection(&entry->users))
                     result = entry;
                 NdisReleaseSpinLock(&state->lock);
