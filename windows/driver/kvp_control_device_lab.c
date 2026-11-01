@@ -136,6 +136,7 @@ NDIS_STATUS KvpControlRegisterLab(NDIS_HANDLE driver, KVP_CONTROL_DEVICE_LAB *co
     attributes.DefaultSDDLString = &sddl;
     status = NdisRegisterDeviceEx(driver, &attributes, &object, &registration);
     if (status == NDIS_STATUS_SUCCESS) control->registration = registration;
+    else NdisFreeSpinLock(&control->file_lock); /* No dispatch was published. */
     /* On failure, retain static control and never attempt re-registration. */
     return status;
 }
@@ -147,6 +148,9 @@ VOID KvpControlDeregisterLab(KVP_CONTROL_DEVICE_LAB *control)
         ExWaitForRundownProtectionRelease(&control->dispatches);
         NdisDeregisterDeviceEx(control->registration);
         control->registration = NULL;
+        /* Keep file_lock and static control storage until the I/O manager's
+         * driver unload boundary: deregistration alone does not document a
+         * return barrier for a callback that already entered. */
     }
 }
 
