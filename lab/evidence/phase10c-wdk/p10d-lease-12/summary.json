@@ -1,0 +1,49 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "e60ff2210aa4383543d68e671b8334d3cb6a3ed6",
+    "SourceArchiveSHA256":  "9F6BEA2F0B3828DA24222F6E5A41F3AEEAD13ADBEC116949C17B86AEB01DD4C7",
+    "ComputerName":  "DESKTOP-SU5F9BA",
+    "OSVersion":  "Microsoft Windows NT 10.0.26200.0",
+    "EvidenceDirectory":  "C:\\LAB_ONLY\\wdk-p10d-lease-12",
+    "BatchExitCode":  0,
+    "SetupBuildEnvExitCode":  0,
+    "SetupVsExitCode":  0,
+    "DebugExitCode":  0,
+    "ReleaseExitCode":  0,
+    "InfVerifWExitCode":  0,
+    "SignMode":  "Off",
+    "CandidateInf":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\KermariaVpnLab-candidate.inf",
+    "Artifacts":  [
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\source\\windows\\driver\\x64\\Debug\\KermariaVpnLabScaffold.pdb",
+                          "Length":  634880,
+                          "SHA256":  "AD40A239D393EAD43017D39333A555E7C5EFD1232B924E1A93A4858B6F50EC9E"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\source\\windows\\driver\\x64\\Debug\\KermariaVpnLabScaffold.sys",
+                          "Length":  22528,
+                          "SHA256":  "9C0AB3406709DE884DE0B3FC9FDC0B6B6399697782BFB3517D545457136D3C02"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\source\\windows\\driver\\x64\\Debug\\vc143.pdb",
+                          "Length":  241664,
+                          "SHA256":  "49A38FEB9D4F402308E80CC84C14FAD787C79769EA7CB153D77ACE92E1A47B6C"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.pdb",
+                          "Length":  634880,
+                          "SHA256":  "7232EDFFECAC05879ED2F62C477E42EEA2BBDD65438BD85377FE0B67CB980ED6"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.sys",
+                          "Length":  22528,
+                          "SHA256":  "1405E0B20504DA6E886C241F20095F8F9124D2186F6F17F361FFEA3C84394936"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10d-lease-12\\source\\windows\\driver\\x64\\Release\\vc143.pdb",
+                          "Length":  241664,
+                          "SHA256":  "D13F3ADF34EACCECF86FDAAEDD602362C7507ED8C8A1D502217812BC76ADDA74"
+                      }
+                  ],
+    "DriverInstallAttempted":  false
+}
