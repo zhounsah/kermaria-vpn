@@ -30,5 +30,6 @@ Avant toute installation future distinctement autorisée : checkpoint cohérent 
 
 - `inventaire-hote-lab.ps1` : lecture locale uniquement ; les refus Hyper-V apparaissent comme avertissements. À exécuter sur l'hôte de laboratoire identifié, ou dans une session distante explicitement choisie ; ne crée aucun fichier.
 - `inspecter-paquet-lab.ps1 -Path <fichiers>` : inspection en lecture seule d'INF/INX/SYS/CAT explicitement nommés, empreinte de ces seuls fichiers, ACL et signature Authenticode. Aucun ISO n'est accepté.
+- `valider-plan-reseau-lab.ps1 -Path <relevé.json>` : contrôle hors ligne des rôles, attaches proposées et adresses `198.18/15` du relevé exporté ; le résultat ne démontre ni l'état actuel de l'hôte ni l'isolation réelle, et ne constitue aucune autorisation. Le test `valider-plan-reseau-lab.test.ps1` couvre notamment les collisions et les adresses incohérentes.
 
 Scripts exécutés sur RDC-07 : inventaire et refus des commandes Hyper-V correctement remontés ; INX inspecté ; fichier `.toml` refusé. Ce contrôle ne vaut pas validation WDK, signature noyau ou recette Windows.
