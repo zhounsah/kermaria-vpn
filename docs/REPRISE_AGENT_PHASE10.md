@@ -199,3 +199,18 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Ne pas confondre le banc loopback avec des flux QUIC effectifs dans le laboratoire a trois VM. La preuve des VM A/B exige un client reel sur chaque NIC Private et la surveillance des sockets du processus exact.
 - Blocage majeur demeure : la variante pilote `KvpLabRealDataTrial=true` du code actuel n est ni compilee sur EWDK source exacte, ni installee ni qualifiee en Pause/Halt. Les ping via le miniport Kermaria ne sont PAS valides ; HVCI B/serveur est encore inactif, A historique Secure Boot Off.
 - Le worktree main, ses trois fichiers de tests RX non suivis et tous les services HOME.BZH sont hors perimetre de ce commit.
+
+## Preuve invite Windows Server 2025 : binaire Rust 1ef6260
+- Hyper-V KVP-P10-SERVER UUID c31f4734-7a60-4851-8925-a4c70175a0e1. Le binaire Release natif 1ef6260 a ete transfere via RDC-07 -> KERMARIA-SRV-01 -> PowerShell Direct invite, uniquement dans un dossier LAB_ONLY.
+- Nouveau fichier exact dans invite : C:\LAB_ONLY\KermariaVPN-Phase10\kvp-server-lab-1ef6260.exe ; taille 8538624 octets, SHA256 F03CE6DEF5C6EF25E8E2299971E564A011997F3E31F4CA5DAE1F9B5EC6E25BDC. Les trois empreintes RDC/host/guest correspondent.
+- Essai CLI sans arguments execute dans invite, code 1 et JSON startup_failed avec Usage attendu : executable Windows Server fonctionnel mais refus fail-closed sans configuration ; aucun listener ni service lance par ce test.
+- Voir lab/evidence/phase10-native-server-build/1ef6260/guest-transfer.md. Aucun pilote DATA_TRIAL, signature, VM de production ou service HOME.BZH modifie.
+
+## Reprise du 1er novembre 22h46 - dossier config protege, transfert refuse
+- Dans KVP-P10-SERVER, `C:\LAB_ONLY\KermariaVPN-Phase10\config` est vide et sa DACL est protegee, SYSTEM et Administrateurs FullControl exclusivement. Screenshot utilisateur et lecture via PowerShell Direct concordants.
+- Sur RDC-07, 13 fichiers de campagne LAB_ONLY generes par `lab/interop/tests/phase10_guest_fixture.py` sous `%TEMP%\kvp-p10-guest-fixtures-20261101`, racine ACL protegee. Le depot ne contient aucune cle privee.
+- Tests independants : signature Ed25519 valide, certificat serveur coherent avec sa cle, SAN des deux IP Private, chaine des 3 certificats signee par CA labo, bindings des clients et regles ACL coherents.
+- Tentative de transfert du premier certificat `ca.der` dans la VM REFUSEE par controle d execution. Aucun autre transfert ou contournement ; le dossier invite est toujours vide. Une tentative de test local avec ces memes fixtures n a pas rapporte de sortie exploitable : statut non valide.
+- La campagne est ephemere, politique revision 1 validite initiale 2h, environ 3553 secondes restantes a 22h46 ; re-creer une nouvelle campagne si expiration.
+- Faits, blocage et gates : lab/evidence/phase10-native-server-build/1ef6260/fixture-preflight.md.
+- Ne pas declarer le serveur demarre ni le tunnel operationnel. L etape du build DATA_TRIAL exact reste bloquante, independamment des certificats.

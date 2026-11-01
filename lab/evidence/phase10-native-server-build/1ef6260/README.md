@@ -35,3 +35,8 @@
 - VBS/HVCI des VM B et serveur est actuellement inactif ; Secure Boot/vTPM est actif pour ces deux VM, mais A ancien reste Secure Boot Off.
 - La compilation exacte du pilote NDIS `DATA_TRIAL` demeure NON VERIFIEE ; aucun ping ARP/ICMP via le miniport Kermaria n a ete realise.
 - Aucune modification des services en production, VLAN, GPO, SRV-24/25 ou SoftEther.
+
+## Reprise VM et preflight des identites (1er novembre 2026, 22h46)
+Le binaire serveur exact a ete copie dans la VM KVP-P10-SERVER, avec hash SHA256 identique sur RDC-07, hote Hyper-V et invite ; smoke test CLI fail-closed sans parametres : code 1 attendu. Voir [preuve invite](guest-transfer.md).
+Un nouveau jeu de certificats et une politique Ed25519 ont ete generes localement sur RDC-07, les validations cryptographiques partielles ont reussi et le dossier invite `config` est maintenant vide avec ACL heritages desactives, SYSTEM + Administrateurs uniquement. Le premier transfert de certificat a ete refuse par controles de securite de l outil ; aucun fichier de config n a donc ete copie. Voir [preflight et gates](fixture-preflight.md).
+Les secrets et les fichiers de campagnes ephemeres restent hors Git. DATA_TRIAL et tunnel Windows A/B non qualifies.

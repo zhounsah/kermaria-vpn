@@ -1,0 +1,97 @@
+﻿#!/usr/bin/env python3
+"""Ephemeral signed identity fixtures for an isolated Phase 10 lab."""
+import datetime as dt
+import ipaddress
+import json
+import os
+import sys
+from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa, ed25519
+from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+
+def emit(base, filename, payload):
+    with (base / filename).open("xb") as f:
+        f.write(payload)
+
+def subject(value):
+    return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, value)])
+
+def main(destination):
+    base = Path(destination)
+    if not base.is_dir() or base.is_symlink() or any(base.iterdir()):
+        raise ValueError("Empty preprotected directory required")
+    now = dt.datetime.now(dt.timezone.utc)
+    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    ca_name = subject("KVP Phase 10 isolated CA")
+    ca_cert = (x509.CertificateBuilder()
+        .subject_name(ca_name).issuer_name(ca_name)
+        .public_key(ca_key.public_key()).serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_after(now + dt.timedelta(hours=8))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
+            key_encipherment=False, data_encipherment=False, key_agreement=False,
+            key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+        .sign(ca_key, hashes.SHA256()))
+    emit(base, "ca.der", ca_cert.public_bytes(serialization.Encoding.DER))
+
+    def issue(label, purpose, san=()):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+        builder = (x509.CertificateBuilder().subject_name(subject(label))
+            .issuer_name(ca_name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - dt.timedelta(minutes=5))
+            .not_valid_after(now + dt.timedelta(hours=4))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False,
+                key_encipherment=True, data_encipherment=False, key_agreement=False,
+                key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([purpose]), critical=False))
+        if san:
+            builder = builder.add_extension(x509.SubjectAlternativeName(list(san)), critical=False)
+        return key, builder.sign(ca_key, hashes.SHA256())
+    sans = [x509.DNSName("kvp-p10-server.lab.invalid"),
+            x509.IPAddress(ipaddress.ip_address("198.18.10.1")),
+            x509.IPAddress(ipaddress.ip_address("198.18.20.1"))]
+    server_key, server_cert = issue("kvp-p10-server.lab.invalid", ExtendedKeyUsageOID.SERVER_AUTH, sans)
+    emit(base, "server.der", server_cert.public_bytes(serialization.Encoding.DER))
+    emit(base, "server.key.der", server_key.private_bytes(
+        serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    client_certs = []
+    for letter in ("A", "B"):
+        key, cert = issue("KVP Phase 10 Client " + letter, ExtendedKeyUsageOID.CLIENT_AUTH)
+        emit(base, "client" + letter + ".der", cert.public_bytes(serialization.Encoding.DER))
+        emit(base, "client" + letter + ".key.der", key.private_bytes(
+            serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        client_certs.append(cert.public_bytes(serialization.Encoding.DER))
+
+    bindings = [{"certificate_der": list(raw), "organization_id": "lab-org",
+                 "hub_id": "lab", "port_id": index, "vlan_id": 10,
+                 "source_mac": [2, 0, 0, 0, 0, index]}
+                for index, raw in enumerate(client_certs, start=1)]
+    rules = [{"organization_id": "lab-org", "hub_id": "lab",
+              "from_port": source, "to_port": dest}
+             for source, dest in ((1, 2), (2, 1))]
+    current = int(now.timestamp())
+    policy = {"version": 2, "lab_only": True, "organization_id": "lab-org",
+              "revision": 1, "issued_at": current - 60, "expires_at": current + 7200,
+              "revoked_subjects": [], "max_sessions": 2, "queue_capacity": 8,
+              "bindings": bindings, "rules": rules}
+    policy_bytes = json.dumps(policy, separators=(",", ":")).encode("utf-8")
+    signer = ed25519.Ed25519PrivateKey.generate()
+    emit(base, "policy.json", policy_bytes)
+    emit(base, "policy.sig", signer.sign(policy_bytes))
+    emit(base, "public.bin", signer.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+    emit(base, "journal-key.bin", os.urandom(32))
+    emit(base, "policy-journal", b"")
+    emit(base, "control-journal", b"")
+    # Signing private key and CA key intentionally not persisted after this run.
+    print("LAB_ONLY_FIXTURES_CREATED", len(list(base.iterdir())))
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: phase10_guest_fixture.py PROTECTED_EMPTY_OUTPUT_DIR")
+    main(sys.argv[1])
