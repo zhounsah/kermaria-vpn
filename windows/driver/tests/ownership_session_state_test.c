@@ -1,4 +1,5 @@
 #include "kvp_session_state_lab.h"
+#include "ndis_queue_lab.h"
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>

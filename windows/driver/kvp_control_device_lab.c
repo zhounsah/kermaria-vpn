@@ -3,10 +3,15 @@
 #include "kvp_control_device_lab.h"
 #include "kvp_caps_lab.h"
 #include "kvp_file_binding_lab.h"
+#include "kvp_session_state_lab.h"
 #define KVP_CONTROL_FILE_TAG 'fPvK'
 typedef struct _KVP_CONTROL_FILE_LAB {
     EX_RUNDOWN_REF dispatches;
     KVP_FILE_BINDING_LAB binding;
+    KVP_SESSION_STATE_LAB session;
+    int has_session;
+    int revoke_in_progress, revoke_completed;
+    UCHAR revoke_nonce[16];
 } KVP_CONTROL_FILE_LAB;
 static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
@@ -75,7 +80,107 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     generation = KvpControlRead64(buffer + 16);
     if (KvpFileBindingBind(&file->binding, luid, generation) != NDIS_STATUS_SUCCESS)
         return STATUS_ACCESS_DENIED;
+    if (KvpSessionStateInitialize(&file->session, &file->binding) != NDIS_STATUS_SUCCESS)
+        return STATUS_ACCESS_DENIED;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    file->has_session = 1;
+    NdisReleaseSpinLock(&g_control->file_lock);
     return STATUS_SUCCESS;
+}
+/* Session commands are broker assertions, not cryptographic server proofs.
+ * All data remains denied. Fixed lengths keep METHOD_BUFFERED parsing bounded. */
+static NTSTATUS KvpControlSessionRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
+    ULONG code, ULONG in_size, ULONG out_size)
+{
+    UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
+    KVP_SESSION_SNAPSHOT_LAB snapshot;
+    ULONG64 deadline = 0;
+    NDIS_STATUS status;
+    ULONG i;
+    int has_session, revoke_state;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    has_session = file->has_session;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    if (!has_session) return STATUS_ACCESS_DENIED;
+    if (!buffer) return STATUS_INVALID_PARAMETER;
+    if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB) {
+        if (in_size != 88 || out_size < 16 || !KvpControlHeader(buffer,"KVA1",1) ||
+            buffer[46] || buffer[47]) return STATUS_INVALID_PARAMETER;
+        status = KvpSessionStateActivate(&file->session, buffer + 24, buffer + 40,
+            KvpControlRead64(buffer + 8), KvpControlRead64(buffer + 16),
+            buffer + 48, buffer + 64, KvpControlRead64(buffer + 80), &deadline);
+    } else if (code == KVP_IOCTL_SESSION_RENEW_LAB) {
+        if (in_size != 40 || out_size < 16 || !KvpControlHeader(buffer,"KVR1",1))
+            return STATUS_INVALID_PARAMETER;
+        status = KvpSessionStateRenew(&file->session,buffer + 8,KvpControlRead64(buffer + 24),
+            KvpControlRead64(buffer + 32), &deadline);
+    } else {
+        if (in_size != 24 || out_size != 0 || !KvpControlHeader(buffer,"KVX1",1))
+            return STATUS_INVALID_PARAMETER;
+        NdisAcquireSpinLock(&g_control->file_lock);
+        revoke_state = file->revoke_completed ? 1 : (file->revoke_in_progress ? 2 : 0);
+        if (revoke_state && RtlCompareMemory(file->revoke_nonce,buffer + 8,16) != 16) revoke_state = 3;
+        NdisReleaseSpinLock(&g_control->file_lock);
+        if (revoke_state == 1) return STATUS_SUCCESS;
+        if (revoke_state == 2) return STATUS_DEVICE_BUSY;
+        if (revoke_state == 3) return STATUS_ACCESS_DENIED;
+        status = KvpSessionLeaseInspect(&file->session.lease,&snapshot);
+        if (status != NDIS_STATUS_SUCCESS) {
+            (VOID)KvpSessionStateRevoke(&file->session);
+            return STATUS_ACCESS_DENIED;
+        }
+        for (i = 0; i < 16; ++i)
+            if (buffer[8 + i] != snapshot.nonce[i]) return STATUS_ACCESS_DENIED;
+        NdisAcquireSpinLock(&g_control->file_lock);
+        revoke_state = file->revoke_completed ? 1 : (file->revoke_in_progress ? 2 : 0);
+        if (revoke_state && RtlCompareMemory(file->revoke_nonce,buffer + 8,16) != 16) revoke_state = 3;
+        if (!revoke_state) {
+            NdisMoveMemory(file->revoke_nonce,buffer + 8,16);
+            file->revoke_in_progress = 1;
+        }
+        NdisReleaseSpinLock(&g_control->file_lock);
+        if (revoke_state == 1) return STATUS_SUCCESS;
+        if (revoke_state == 2) return STATUS_DEVICE_BUSY;
+        if (revoke_state == 3) return STATUS_ACCESS_DENIED;
+        if (KvpSessionStateRevoke(&file->session) != NDIS_STATUS_SUCCESS ||
+            KvpSessionStateDrainControlOnly(&file->session) != NDIS_STATUS_SUCCESS)
+            return STATUS_ACCESS_DENIED;
+        NdisAcquireSpinLock(&g_control->file_lock);
+        file->revoke_in_progress = 0; file->revoke_completed = 1;
+        NdisReleaseSpinLock(&g_control->file_lock);
+        return STATUS_SUCCESS;
+    }
+    if (status != NDIS_STATUS_SUCCESS) return STATUS_ACCESS_DENIED;
+    buffer[0] = 'K'; buffer[1] = 'V'; buffer[2] = 'R'; buffer[3] = '0';
+    buffer[4] = 1; buffer[5] = buffer[6] = buffer[7] = 0;
+    KvpControlWrite64(buffer + 8,deadline);
+    irp->IoStatus.Information = 16;
+    return STATUS_SUCCESS;
+}
+/* Caller has drained the file's admitted operations. A failed or competing
+ * drain is not proof of completion. In that abnormal case retain the storage
+ * rather than destroying live state. This is control-only: no queue is used. */
+static BOOLEAN KvpControlCloseSession(KVP_CONTROL_FILE_LAB *file, BOOLEAN destroy)
+{
+    int drained;
+    int has_session;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    has_session = file->has_session;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    if (!has_session) return TRUE;
+    (VOID)KvpSessionStateRevoke(&file->session);
+    (VOID)KvpSessionStateDrainControlOnly(&file->session);
+    NdisAcquireSpinLock(&file->session.lock);
+    drained = file->session.drained;
+    NdisReleaseSpinLock(&file->session.lock);
+    if (!drained) return FALSE;
+    if (destroy) {
+        KvpSessionStateDestroy(&file->session);
+        NdisAcquireSpinLock(&g_control->file_lock);
+        file->has_session = 0;
+        NdisReleaseSpinLock(&g_control->file_lock);
+    }
+    return TRUE;
 }
 _Use_decl_annotations_
 static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
@@ -131,14 +236,19 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
         } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
             ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
             if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB && code != KVP_IOCTL_INSTANCE_IDENTITY_LAB &&
+                code != KVP_IOCTL_SESSION_ACTIVATE_LAB && code != KVP_IOCTL_SESSION_RENEW_LAB && code != KVP_IOCTL_SESSION_REVOKE_LAB &&
                 code != KVP_IOCTL_BIND_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
                 code != KVP_IOCTL_RX_PUSH_LAB) status = STATUS_INVALID_DEVICE_REQUEST;
             else if ((code == KVP_IOCTL_CAPS_LAB || code == KVP_IOCTL_INSTANCE_QUERY_LAB || code == KVP_IOCTL_INSTANCE_IDENTITY_LAB ||
+                      code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB || code == KVP_IOCTL_SESSION_REVOKE_LAB ||
                       code == KVP_IOCTL_BIND_LAB) && file != NULL &&
                      (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp)) {
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
                 ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
-                if (code != KVP_IOCTL_CAPS_LAB)
+                if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
+                    code == KVP_IOCTL_SESSION_REVOKE_LAB)
+                    status = KvpControlSessionRequest(file,irp,code,in_size,out_size);
+                else if (code != KVP_IOCTL_CAPS_LAB)
                     status = KvpControlInstanceRequest(file, irp, code, in_size, out_size);
                 else if (irp->AssociatedIrp.SystemBuffer != NULL &&
                     KvpCapsLab((const KvpIpcByte *)irp->AssociatedIrp.SystemBuffer, in_size,
@@ -150,14 +260,17 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
         }
     }
     if (stack->MajorFunction == IRP_MJ_CLEANUP) {
-        if (file != NULL) (VOID)KvpFileBindingClose(&file->binding);
+        if (file != NULL && KvpFileBindingClose(&file->binding) == NDIS_STATUS_SUCCESS)
+            (VOID)KvpControlCloseSession(file,FALSE);
         status = STATUS_SUCCESS;
     } else if (stack->MajorFunction == IRP_MJ_CLOSE) {
         if (file != NULL) {
             ExWaitForRundownProtectionRelease(&file->dispatches);
             (VOID)KvpFileBindingClose(&file->binding);
-            KvpFileBindingDestroy(&file->binding);
-            ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);
+            if (KvpControlCloseSession(file,TRUE)) {
+                KvpFileBindingDestroy(&file->binding);
+                ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);
+            }
             file = NULL;
         }
         status = STATUS_SUCCESS;

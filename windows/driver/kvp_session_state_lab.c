@@ -1,5 +1,6 @@
-/* LAB_ONLY: no dispatch, transport, NBL or NDIS lifecycle integration. */
+/* LAB_ONLY: control-only dispatch; no transport, NBL or NDIS lifecycle integration. */
 #include "kvp_session_state_lab.h"
+#include "ndis_queue_lab.h"
 NDIS_STATUS KvpSessionStateInitialize(KVP_SESSION_STATE_LAB *state, KVP_FILE_BINDING_LAB *file)
 {
     NDIS_STATUS status;
@@ -119,18 +120,27 @@ NDIS_STATUS KvpSessionStateRevoke(KVP_SESSION_STATE_LAB *state)
     ExReleaseRundownProtection(&state->operations);
     return status;
 }
-NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, KVP_NDIS_QUEUE *queue)
+static NDIS_STATUS KvpSessionStateDrainInternal(KVP_SESSION_STATE_LAB *state, KVP_NDIS_QUEUE *queue)
 {
     int admitted = 0;
-    if (!state || !queue || KeGetCurrentIrql() != PASSIVE_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    if (!state || KeGetCurrentIrql() != PASSIVE_LEVEL) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&state->lock);
     if (state->phase == KVP_SESSION_REVOKED && !state->drain_started) { state->drain_started = 1; admitted = 1; }
     NdisReleaseSpinLock(&state->lock);
     if (!admitted) return NDIS_STATUS_NOT_ACCEPTED;
     ExWaitForRundownProtectionRelease(&state->operations);
-    KvpNdisQueueClear(queue);
+    if (queue) KvpNdisQueueClear(queue);
     NdisAcquireSpinLock(&state->lock); state->drained = 1; NdisReleaseSpinLock(&state->lock);
     return NDIS_STATUS_SUCCESS;
+}
+NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, KVP_NDIS_QUEUE *queue)
+{
+    if (!queue) return NDIS_STATUS_INVALID_DATA;
+    return KvpSessionStateDrainInternal(state,queue);
+}
+NDIS_STATUS KvpSessionStateDrainControlOnly(KVP_SESSION_STATE_LAB *state)
+{
+    return KvpSessionStateDrainInternal(state,NULL);
 }
 VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state)
 {

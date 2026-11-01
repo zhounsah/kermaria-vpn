@@ -27,12 +27,15 @@
 #define STATUS_DELETE_PENDING (-6)
 #define STATUS_INSUFFICIENT_RESOURCES (-7)
 #define STATUS_NOT_FOUND (-9)
+#define STATUS_DEVICE_BUSY (-10)
 #define NDIS_STATUS_INVALID_DATA (-3)
 #define NDIS_STATUS_SUCCESS 0
 #define NDIS_STATUS_NOT_ACCEPTED (-8)
 #define FALSE 0
 #define TRUE 1
 #define POOL_FLAG_NON_PAGED 1
+#define PASSIVE_LEVEL 0
+#define DISPATCH_LEVEL 2
 #define IO_NO_INCREMENT 0
 #define NDIS_OBJECT_TYPE_DEVICE_OBJECT_ATTRIBUTES 0x80
 #define NDIS_DEVICE_OBJECT_ATTRIBUTES_REVISION_1 1
@@ -47,6 +50,8 @@ typedef uint64_t ULONG64;
 typedef uintptr_t ULONG_PTR;
 typedef unsigned char UCHAR;
 typedef unsigned char BOOLEAN;
+typedef struct _NET_BUFFER NET_BUFFER, *PNET_BUFFER;
+typedef struct _NET_BUFFER_LIST NET_BUFFER_LIST, *PNET_BUFFER_LIST;
 typedef pthread_mutex_t NDIS_SPIN_LOCK;
 typedef struct { pthread_mutex_t lock; pthread_cond_t zero; int active; int closing; } EX_RUNDOWN_REF;
 static inline void NdisAllocateSpinLock(NDIS_SPIN_LOCK *p) { pthread_mutex_init(p, NULL); }
@@ -80,6 +85,9 @@ typedef NTSTATUS DRIVER_DISPATCH(PDEVICE_OBJECT, PIRP);
 typedef DRIVER_DISPATCH *PDRIVER_DISPATCH;
 typedef struct { struct { unsigned char Type, Revision; unsigned short Size; } Header; NDIS_STRING *DeviceName, *SymbolicName; PDRIVER_DISPATCH *MajorFunctions; ULONG ExtensionSize; UNICODE_STRING *DefaultSDDLString; const void *DeviceClassGuid; } NDIS_DEVICE_OBJECT_ATTRIBUTES;
 #define NdisZeroMemory(p,n) memset((p),0,(n))
+#define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
+int KeGetCurrentIrql(void);
+ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc);
 #define IoGetCurrentIrpStackLocation(i) (&(i)->stack)
 void KvpTestComplete(PIRP irp);
 #define IoCompleteRequest(i,n) ((void)(n), KvpTestComplete(i))

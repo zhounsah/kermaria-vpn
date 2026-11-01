@@ -1,9 +1,9 @@
 #ifndef KVP_SESSION_STATE_LAB_H
 #define KVP_SESSION_STATE_LAB_H
 #include "kvp_session_lease_lab.h"
-#include "ndis_queue_lab.h"
+struct _KVP_NDIS_QUEUE;
 
-/* LAB_ONLY: isolated state machine; never called by the active driver. The
+/* LAB_ONLY: used by control-only lease IOCTLs, never by the data path. The
  * control layer must authenticate the broker on EACH operation and the broker
  * must verify policy and server admission. Nothing here proves those facts.
  * The only live session per adapter is enforced by the file's exclusive PnP
@@ -44,7 +44,11 @@ NDIS_STATUS KvpSessionStateRevoke(KVP_SESSION_STATE_LAB *state);
  * except tracked reservations, queue stays valid, and blocking cannot reenter
  * NDIS Pause. Waits all reservations/activation/renewal then purges the queue.
  * This model must not be called from NDIS Pause while its safety is unproven. */
-NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, KVP_NDIS_QUEUE *queue);
+NDIS_STATUS KvpSessionStateDrainAndPurge(KVP_SESSION_STATE_LAB *state, struct _KVP_NDIS_QUEUE *queue);
+/* Control-only wiring while TX/RX and every producer remain disconnected.
+ * Waits once for tracked control operations, without purging any queue. Never
+ * use this variant after any data producer or consumer has been connected. */
+NDIS_STATUS KvpSessionStateDrainControlOnly(KVP_SESSION_STATE_LAB *state);
 /* Only after successful drain and external quiescence of every caller. */
 VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
 #endif
