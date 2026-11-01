@@ -74,13 +74,12 @@ int main(void)
         child=fork(); assert(child>=0);
         if(child==0) exercise(which);
         assert(waitpid(child,&status,0)==child && WIFEXITED(status));
-        /* 90: the injected dependency reached its drain and then blocked;
-         * 0: it returned. Any other exit means this harness did not establish
-         * the advertised scheduling point. */
-        assert(WEXITSTATUS(status)==90 || WEXITSTATUS(status)==0);
-        printf("LAB_ONLY: attente inter-thread injectee %s : %s\n",
-               which==1 ? "CLEANUP" : which==2 ? "KVX1" : "retrait PnP",
-               WEXITSTATUS(status)==90 ? "cycle observe" : "terminee");
+        /* 90 means the injected dependency reached its drain and then
+         * blocked. If a later change makes it return, this counterexample
+         * must fail so its interpretation is explicitly revisited. */
+        assert(WEXITSTATUS(status)==90);
+        printf("LAB_ONLY: cycle inter-thread injecte %s observe\n",
+               which==1 ? "CLEANUP" : which==2 ? "KVX1" : "retrait PnP");
     }
     return 0;
 }
