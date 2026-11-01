@@ -83,8 +83,11 @@ NDIS_STATUS KvpRxRetirementInitializeTransferred(KVP_RX_RETIREMENT_LAB *owner,
     if (!owner || !registry || !luid || !generation || !claim_generation)
         return NDIS_STATUS_INVALID_DATA;
     status = KvpRxRetirementPrepareActive(owner);
-    if (status == NDIS_STATUS_SUCCESS)
-        status = KvpRxRetirementAdoptTransferred(owner, registry, luid, generation, claim_generation);
+    if (status != NDIS_STATUS_SUCCESS) {
+        KvpInstanceReleaseClaim(registry, luid, generation, owner);
+        return status;
+    }
+    status = KvpRxRetirementAdoptTransferred(owner, registry, luid, generation, claim_generation);
     if (status != NDIS_STATUS_SUCCESS) {
         (VOID)KvpRxRetirementDestroyPrepared(owner);
         KvpInstanceReleaseClaim(registry, luid, generation, owner);
