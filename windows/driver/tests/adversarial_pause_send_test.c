@@ -63,7 +63,7 @@ static void KeSetEvent(KEVENT *event, int increment, int wait)
 static void KeWaitForSingleObject(KEVENT *event, int reason, int mode_arg, int alertable, void *timeout)
 {
     (void)reason; (void)mode_arg; (void)alertable; (void)timeout;
-    if (mode==1) atomic_store(&child_pause_entered,1);
+    if (mode==1 || mode==2) atomic_store(&child_pause_entered,1);
     else {
         assert(pthread_mutex_lock(&sync_lock)==0); wait_entered=1;
         assert(pthread_cond_broadcast(&sync_cond)==0); assert(pthread_mutex_unlock(&sync_lock)==0);
@@ -85,6 +85,13 @@ static void NdisMSendNetBufferListsComplete(NDIS_HANDLE handle, PNET_BUFFER_LIST
     if(mode==1) {
         /* Deliberate scheduler hypothesis: same-thread synchronous reentry. */
         (void)KvpPause(adapter,NULL);
+    } else if(mode==2) {
+        /* Deliberately injected cross-thread dependency: Complete waits for
+         * Pause, while Pause waits for the send. This is not an NDIS claim. */
+        assert(pthread_mutex_lock(&sync_lock)==0); completion_entered=1;
+        assert(pthread_cond_broadcast(&sync_cond)==0);
+        while(!pause_done) assert(pthread_cond_wait(&sync_cond,&sync_lock)==0);
+        assert(pthread_mutex_unlock(&sync_lock)==0);
     } else if (late_send) {
         assert(pthread_mutex_lock(&sync_lock)==0); late_entered=1;
         assert(pthread_cond_broadcast(&sync_cond)==0);
@@ -134,6 +141,22 @@ int main(void)
     assert(WEXITSTATUS(status)==90 || WEXITSTATUS(status)==0);
     if (WEXITSTATUS(status)==90) puts("LAB_ONLY: reentree synchrone simulee bloquee");
     else puts("LAB_ONLY: reentree synchrone simulee terminee");
+    child=fork(); assert(child>=0);
+    if(child==0) {
+        KVP_ADAPTER_CONTEXT local; pthread_t cross_sender, cross_pauser;
+        signal(SIGALRM,timeout_child); alarm(1); mode=2; init_adapter(&local);
+        assert(pthread_create(&cross_sender,NULL,send_worker,&local)==0);
+        assert(pthread_mutex_lock(&sync_lock)==0);
+        while(!completion_entered) assert(pthread_cond_wait(&sync_cond,&sync_lock)==0);
+        assert(pthread_mutex_unlock(&sync_lock)==0);
+        assert(pthread_create(&cross_pauser,NULL,pause_worker,&local)==0);
+        assert(pthread_join(cross_sender,NULL)==0 && pthread_join(cross_pauser,NULL)==0);
+        _exit(0);
+    }
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status));
+    assert(WEXITSTATUS(status)==90 || WEXITSTATUS(status)==0);
+    if(WEXITSTATUS(status)==90) puts("LAB_ONLY: dependance croisee injectee bloquee");
+    else puts("LAB_ONLY: dependance croisee injectee terminee");
     mode=0; init_adapter(&parent);
     assert(pthread_create(&sender,NULL,send_worker,&parent)==0);
     assert(pthread_mutex_lock(&sync_lock)==0);
