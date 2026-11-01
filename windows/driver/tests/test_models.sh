@@ -2,7 +2,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 dir=$(mktemp -d)
-trap 'rm -f "$dir/adapter_model" "$dir/ipc_frame" "$dir/ndis_queue" "$dir/ndis_oid" "$dir/ndis_resources" "$dir/ndis_send" "$dir/ndis_attributes" "$dir/ndis_receive" "$dir/ndis_lifecycle" "$dir/ndis_datapath" "$dir/ndis_lifecycle_concurrency" "$dir/ndis_queue_close"; rmdir "$dir"' EXIT
+trap 'rm -f "$dir/adapter_model" "$dir/ipc_frame" "$dir/ndis_queue" "$dir/ndis_oid" "$dir/ndis_resources" "$dir/ndis_send" "$dir/ndis_attributes" "$dir/ndis_receive" "$dir/ndis_lifecycle" "$dir/ndis_datapath" "$dir/ndis_lifecycle_concurrency" "$dir/ndis_queue_close" "$dir/ndis_queue_mutation"; rmdir "$dir"' EXIT
 for test in adapter_model ipc_frame; do
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
         -I "$root/prototype" "$root/prototype/frame_queue.c" \
@@ -51,3 +51,8 @@ done
     -I "$root/tests/stubs" -I "$root" "$root/ndis_queue_lab.c" \
     "$root/tests/ndis_queue_close_test.c" -o "$dir/ndis_queue_close"
 "$dir/ndis_queue_close"
+
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Wno-multichar -DKVP_STUB_QUEUE_HOOK -fsanitize=address,undefined -pthread \
+    -I "$root/tests/stubs" -I "$root" "$root/ndis_queue_lab.c" \
+    "$root/tests/adversarial_tx_chain_mutation_test.c" -o "$dir/ndis_queue_mutation"
+"$dir/ndis_queue_mutation"

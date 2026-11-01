@@ -122,7 +122,12 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
         NdisZeroMemory(staging, count * sizeof(*staging));
         for (buffer = NET_BUFFER_LIST_FIRST_NB(list); buffer != NULL;
              buffer = NET_BUFFER_NEXT_NB(buffer)) {
+            /* The second traversal must not escape the reserved staging batch. */
+            if (copied >= count) { status = NDIS_STATUS_INVALID_DATA; break; }
             length = NET_BUFFER_DATA_LENGTH(buffer);
+            if (length < KVP_NDIS_ETHERNET_HEADER_SIZE || length > KVP_NDIS_TX_FRAME_MAX) {
+                status = NDIS_STATUS_INVALID_LENGTH; break;
+            }
             source = NdisGetDataBuffer(buffer, length, staging[copied].bytes, 1, 0);
             if (source == NULL) { status = NDIS_STATUS_RESOURCES; break; }
             if (source != staging[copied].bytes)
@@ -136,6 +141,8 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
         }
     }
     NdisAcquireSpinLock(&queue->lock);
+    /* Inconsistent traversals must never publish uninitialized queue entries. */
+    if (status == NDIS_STATUS_SUCCESS && copied != count) status = NDIS_STATUS_INVALID_DATA;
     if (status == NDIS_STATUS_SUCCESS) {
         if (queue->closed || queue->epoch != epoch) status = NDIS_STATUS_PAUSED;
         else if (count > KVP_NDIS_QUEUE_CAPACITY - queue->count) status = NDIS_STATUS_RESOURCES;
