@@ -14,7 +14,6 @@ $evidence = Join-Path $repo "lab\evidence\phase10c-wdk\$RunId"
 $archive = Join-Path ([System.IO.Path]::GetTempPath()) "kvp-wdk-$RunId.zip"
 $guestArchive = "C:\LAB_ONLY\LAB_ONLY-source-$RunId.zip"
 $guestEvidence = "C:\LAB_ONLY\wdk-$RunId"
-$runner = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'run-staged-ewdk-lab.ps1') -Raw -Encoding UTF8
 if (Test-Path -LiteralPath $evidence) { throw 'Le dossier de preuve local existe déjà.' }
 if (Test-Path -LiteralPath $archive) { throw 'Archive temporaire deja presente.' }
 if (@(git -C $repo status --porcelain --untracked-files=all -- windows/driver).Count -ne 0) {
@@ -24,10 +23,21 @@ $commit = (git -C $repo rev-parse --verify HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Commit source invalide.' }
 $hostSession = $null
 try {
-    git -C $repo archive --format=zip --output=$archive HEAD windows/driver
+    # Le commit sélectionné est immuable même si HEAD change pendant l'archive.
+    git -C $repo archive --format=zip --output=$archive $commit windows/driver
     if ($LASTEXITCODE -ne 0) { throw 'Archive Git impossible.' }
     $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
     $archiveBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($archive))
+    # Le lanceur exécuté dans l'invité doit provenir de cette même archive,
+    # pas d'un fichier de travail susceptible de changer après le contrôle Git.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+    try {
+        $entry = $zip.GetEntry('windows/driver/run-staged-ewdk-lab.ps1')
+        if ($null -eq $entry) { throw 'Lanceur invité absent de cette archive.' }
+        $reader = [IO.StreamReader]::new($entry.Open(), [Text.Encoding]::UTF8, $true)
+        try { $runner = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    } finally { $zip.Dispose() }
     $hostSession = New-PSSession -ComputerName 'KERMARIA-SRV-01' -ErrorAction Stop
     $result = Invoke-Command -Session $hostSession -ArgumentList $GuestCredential,$vmId,$vmName,$guestArchive,$guestEvidence,$archiveBase64,$archiveHash,$commit,$runner -ScriptBlock {
         param($credential,$expectedId,$expectedName,$sourcePath,$proofPath,$sourceBase64,$sourceHash,$sourceCommit,$runnerText)
