@@ -54,7 +54,7 @@ static void run_round(void)
     unsigned i;
     held = done = 0;
     release_readers = withdraw_finished = 0;
-    KvpInstanceRegistryInitialize(&registry);
+    assert(KvpInstanceRegistryInitialize(&registry, 0x1000) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&old_entry);
     KvpInstanceEntryInitialize(&replacement);
     assert(KvpInstancePublish(&registry, &old_entry, 7, &old_adapter) == NDIS_STATUS_SUCCESS);

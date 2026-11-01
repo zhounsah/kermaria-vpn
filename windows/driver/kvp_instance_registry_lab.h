@@ -9,7 +9,8 @@
  * Registry itself outlives every caller and every entry, including releases.
  * No caller may retain entry data after Release. Never use an IOCTL value as
  * proof of identity: the owner obtains the LUID from the actual NDIS instance.
- * Generation is unique only within one initialized registry lifetime. */
+ * Generation starts from a CNG-generated per-load value and is unique within
+ * one initialized registry lifetime. It is not an authorization token. */
 #define KVP_INSTANCE_REGISTRY_CAPACITY 16
 typedef struct _KVP_INSTANCE_ENTRY_LAB {
     EX_RUNDOWN_REF users;
@@ -27,7 +28,10 @@ typedef struct _KVP_INSTANCE_REGISTRY_LAB {
 
 /* Initialize and destroy at PASSIVE_LEVEL with external exclusive ownership.
  * Destroy requires all entries drained and no current or future caller. */
-VOID KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry);
+/* The caller supplies a nonzero system RNG value at PASSIVE_LEVEL. Failure
+ * to obtain one must fail DriverEntry; never fall back to a fixed value. */
+NDIS_STATUS KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 initial_generation);
 VOID KvpInstanceRegistryDestroy(KVP_INSTANCE_REGISTRY_LAB *registry);
 VOID KvpInstanceEntryInitialize(KVP_INSTANCE_ENTRY_LAB *entry);
 /* Publish only once per initialized entry, at <= DISPATCH_LEVEL. No duplicate

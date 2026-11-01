@@ -9,6 +9,7 @@
 #include "ndis_identity_lab.h"
 #include "kvp_instance_registry_lab.h"
 #include "kvp_control_device_lab.h"
+#include <bcrypt.h>
 
 #define KVP_ADAPTER_TAG 'aPvK'
 
@@ -113,6 +114,7 @@ _Use_decl_annotations_
 NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
 {
     NDIS_MINIPORT_DRIVER_CHARACTERISTICS characteristics;
+    ULONG64 generation_seed = 0;
     NdisZeroMemory(&characteristics, sizeof(characteristics));
     characteristics.Header.Type = NDIS_OBJECT_TYPE_MINIPORT_DRIVER_CHARACTERISTICS;
     characteristics.Header.Revision = NDIS_MINIPORT_DRIVER_CHARACTERISTICS_REVISION_1;
@@ -136,7 +138,12 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
     NdisAllocateSpinLock(&g_adapter_lock);
     InitializeListHead(&g_adapters);
     ExInitializeFastMutex(&g_identity_mutex);
-    KvpInstanceRegistryInitialize(&g_instances);
+    if (!NT_SUCCESS(BCryptGenRandom(NULL, (PUCHAR)&generation_seed,
+                                     sizeof(generation_seed), BCRYPT_USE_SYSTEM_PREFERRED_RNG)) ||
+        KvpInstanceRegistryInitialize(&g_instances, generation_seed) != NDIS_STATUS_SUCCESS) {
+        NdisFreeSpinLock(&g_adapter_lock);
+        return NDIS_STATUS_FAILURE;
+    }
     {
         NDIS_STATUS status = NdisMRegisterMiniportDriver(driver, registry_path, NULL,
                                                          &characteristics, &g_driver_handle);

@@ -42,7 +42,7 @@ int main(void)
     KVP_INSTANCE_ENTRY_LAB old_entry, new_entry;
     FILE_OBJECT a={0}, b={0}, stale={0};
     int adapter_a, adapter_b; UCHAR data[24]; ULONG_PTR n; ULONG64 gen;
-    KvpInstanceRegistryInitialize(&registry);
+    assert(KvpInstanceRegistryInitialize(&registry, 0x1000) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&old_entry); KvpInstanceEntryInitialize(&new_entry);
     assert(KvpInstancePublish(&registry,&old_entry,42,&adapter_a)==NDIS_STATUS_SUCCESS);
     gen=old_entry.generation;

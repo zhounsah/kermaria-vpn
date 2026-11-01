@@ -125,7 +125,7 @@ int main(void)
     UCHAR buffer[24], expected[24]; ULONG info; ULONG64 old_generation;
     int adapter, adapter2, winners = 0; unsigned i; pthread_t bind_thread, clean_thread, close_thread;
     TEST_FILE *context;
-    KvpInstanceRegistryInitialize(&registry);
+    assert(KvpInstanceRegistryInitialize(&registry, 0x1000) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance); KvpInstanceEntryInitialize(&replacement);
     assert(KvpInstancePublish(&registry, &instance, 42, &adapter) == NDIS_STATUS_SUCCESS);
     old_generation = instance.generation;

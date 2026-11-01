@@ -1,11 +1,14 @@
 /* LAB_ONLY; no external publication or control device dependency. */
 #include "kvp_instance_registry_lab.h"
 
-VOID KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry)
+NDIS_STATUS KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 initial_generation)
 {
+    if (registry == NULL || initial_generation == 0) return NDIS_STATUS_INVALID_DATA;
     NdisZeroMemory(registry, sizeof(*registry));
     NdisAllocateSpinLock(&registry->lock);
-    registry->next_generation = 1;
+    registry->next_generation = initial_generation;
+    return NDIS_STATUS_SUCCESS;
 }
 VOID KvpInstanceRegistryDestroy(KVP_INSTANCE_REGISTRY_LAB *registry)
 {

@@ -31,7 +31,7 @@ int main(void)
     ULONG64 generation;
     pthread_t close_thread, halt_thread;
     int adapter_a, adapter_b;
-    KvpInstanceRegistryInitialize(&registry);
+    assert(KvpInstanceRegistryInitialize(&registry, 0x1000) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance_a); KvpInstanceEntryInitialize(&instance_b);
     assert(KvpInstancePublish(&registry, &instance_a, 42, &adapter_a) == NDIS_STATUS_SUCCESS);
     generation = instance_a.generation;
