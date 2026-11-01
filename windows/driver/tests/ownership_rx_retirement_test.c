@@ -32,7 +32,7 @@ int main(void)
 {
     KVP_INSTANCE_REGISTRY_LAB registry;
     KVP_INSTANCE_ENTRY_LAB entry;
-    KVP_RX_RETIREMENT_TICKET staged, ready;
+    KVP_RX_RETIREMENT_TICKET staged, ready, stale;
     UCHAR frame[60]={1}, out[1514], id[16]={1}, mac[6]={2,0,0,0,0,1};
     ULONG length; int adapter, claimant_a, claimant_b; pthread_t worker;
     assert(KvpInstanceRegistryInitialize(&registry,10)==NDIS_STATUS_SUCCESS);
@@ -48,6 +48,7 @@ int main(void)
     assert(KvpRxRetirementStage(&owner,frame,60,&ready)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementCommit(&owner,&ready)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementTake(&owner,out,sizeof(out),&length,&active)==NDIS_STATUS_SUCCESS && length==60);
+    stale=active;
     {
         KVP_RX_RETIREMENT_TICKET foreign = active;
         foreign.owner = (KVP_RX_RETIREMENT_LAB *)&registry;
@@ -83,6 +84,9 @@ int main(void)
     assert(KvpRxRetirementStage(&owner,frame,60,&ready)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementCommit(&owner,&ready)==NDIS_STATUS_SUCCESS);
     assert(KvpRxRetirementTake(&owner,out,sizeof(out),&length,&active)==NDIS_STATUS_SUCCESS);
+    assert(active.owner==stale.owner && active.inner.slot==stale.inner.slot &&
+           active.inner.serial==stale.inner.serial && active.incarnation!=stale.incarnation);
+    assert(KvpRxRetirementRelease(&owner,&stale)==NDIS_STATUS_NOT_ACCEPTED);
     withdraw_registry=&registry; withdraw_entry=&entry; atomic_init(&withdraw_done,0);
     assert(!pthread_create(&worker,NULL,withdraw_instance,NULL));
     for (;;) {

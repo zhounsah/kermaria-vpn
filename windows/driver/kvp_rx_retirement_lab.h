@@ -17,11 +17,12 @@ typedef struct _KVP_RX_RETIREMENT_LAB {
     KVP_INSTANCE_REGISTRY_LAB *registry;
     KVP_INSTANCE_ENTRY_LAB *entry;
     PVOID claimant;
-    ULONG64 luid, generation;
+    ULONG64 luid, generation, incarnation;
     int phase;
 } KVP_RX_RETIREMENT_LAB;
 typedef struct _KVP_RX_RETIREMENT_TICKET {
     KVP_RX_RETIREMENT_LAB *owner;
+    ULONG64 incarnation;
     KVP_RX_DETACHED_TICKET inner;
 } KVP_RX_RETIREMENT_TICKET;
 /* Caller owns the old exclusive claim, has unpublished its session, has drained
@@ -34,9 +35,9 @@ typedef struct _KVP_RX_RETIREMENT_TICKET {
  * through the transfer; after success the owner itself is the new token. The
  * owner and registry must outlive every method invocation, including late
  * entrants; DONE is not an I/O manager or driver-unload rundown barrier.
- * Tickets must never outlive their owner or be used with another owner, even
- * if that owner's address is reused. The owner is not safe to connect to Halt
- * until same-stack drain is resolved. */
+ * Ticket incarnations prevent accidental reuse after reinitialization within
+ * one registry lifetime, but do not permit dereferencing freed owner storage
+ * or callbacks after driver unload. Halt integration is still unproven. */
 NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
     KVP_INSTANCE_REGISTRY_LAB *registry, ULONG64 luid, ULONG64 generation, PVOID old_claimant);
 /* Caller quiesces all entrants and verifies DONE before destruction. */

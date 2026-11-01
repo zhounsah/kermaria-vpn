@@ -17,16 +17,19 @@ NDIS_STATUS KvpRxRetirementInitialize(KVP_RX_RETIREMENT_LAB *owner,
 {
     KVP_INSTANCE_ENTRY_LAB *entry;
     NDIS_STATUS status;
+    ULONG64 incarnation = 0;
     if (!owner || !registry || !old_claimant || old_claimant == owner) return NDIS_STATUS_INVALID_DATA;
     entry = KvpInstanceAcquireClaim(registry, luid, generation, old_claimant);
     if (!entry) return NDIS_STATUS_NOT_ACCEPTED;
-    status = KvpInstanceTransferClaimForRetirement(registry, luid, generation, old_claimant, owner);
+    status = KvpInstanceTransferClaimForRetirement(registry, luid, generation, old_claimant, owner,
+        &incarnation);
     if (status != NDIS_STATUS_SUCCESS) { KvpInstanceRelease(entry); return status; }
     NdisZeroMemory(owner, sizeof(*owner));
     NdisAllocateSpinLock(&owner->lock);
     KvpRxDetachedInitialize(&owner->queue);
     owner->registry = registry; owner->entry = entry; owner->claimant = owner;
     owner->luid = luid; owner->generation = generation;
+    owner->incarnation = incarnation;
     owner->phase = KVP_RX_RETIRE_LIVE;
     if (KvpRxDetachedOpen(&owner->queue) != NDIS_STATUS_SUCCESS) {
         KvpRxDetachedDestroy(&owner->queue);
@@ -52,7 +55,9 @@ NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *fram
     NdisAcquireSpinLock(&owner->lock);
     if (owner->phase == KVP_RX_RETIRE_LIVE)
         status = KvpRxDetachedStage(&owner->queue, frame, length, &ticket->inner);
-    if (status == NDIS_STATUS_SUCCESS) ticket->owner = owner;
+    if (status == NDIS_STATUS_SUCCESS) {
+        ticket->owner = owner; ticket->incarnation = owner->incarnation;
+    }
     NdisReleaseSpinLock(&owner->lock);
     return status;
 }
@@ -62,7 +67,7 @@ NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
-    if (owner->phase == KVP_RX_RETIRE_LIVE)
+    if (owner->phase == KVP_RX_RETIRE_LIVE && ticket->incarnation == owner->incarnation)
         status = KvpRxDetachedCommit(&owner->queue, &ticket->inner);
     NdisReleaseSpinLock(&owner->lock);
     return status;
@@ -75,7 +80,9 @@ NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination
     NdisAcquireSpinLock(&owner->lock);
     if (owner->phase == KVP_RX_RETIRE_LIVE)
         status = KvpRxDetachedTake(&owner->queue, destination, capacity, length, &ticket->inner);
-    if (status == NDIS_STATUS_SUCCESS) ticket->owner = owner;
+    if (status == NDIS_STATUS_SUCCESS) {
+        ticket->owner = owner; ticket->incarnation = owner->incarnation;
+    }
     NdisReleaseSpinLock(&owner->lock);
     return status;
 }
@@ -85,7 +92,7 @@ NDIS_STATUS KvpRxRetirementDiscard(KVP_RX_RETIREMENT_LAB *owner,
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
-    if (owner->phase == KVP_RX_RETIRE_LIVE)
+    if (owner->phase == KVP_RX_RETIRE_LIVE && ticket->incarnation == owner->incarnation)
         status = KvpRxDetachedDiscard(&owner->queue, &ticket->inner);
     NdisReleaseSpinLock(&owner->lock);
     return status;
@@ -110,7 +117,8 @@ NDIS_STATUS KvpRxRetirementRelease(KVP_RX_RETIREMENT_LAB *owner,
     NDIS_STATUS status;
     if (!owner || !ticket || ticket->owner != owner) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&owner->lock);
-    status = KvpRxDetachedRelease(&owner->queue, &ticket->inner);
+    status = ticket->incarnation == owner->incarnation
+        ? KvpRxDetachedRelease(&owner->queue, &ticket->inner) : NDIS_STATUS_NOT_ACCEPTED;
     if (status == NDIS_STATUS_SUCCESS && owner->phase == KVP_RX_RETIRE_SEALED &&
         KvpRxDetachedStop(&owner->queue) == 0) {
         owner->phase = KVP_RX_RETIRE_FINALIZING; finish = 1;
