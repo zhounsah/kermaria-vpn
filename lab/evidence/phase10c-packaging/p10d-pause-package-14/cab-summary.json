@@ -1,0 +1,14 @@
+﻿{
+    "SourceCommit":  "1dfe29e2d2fbc763fbe9ab2235b25deae2303bb5",
+    "GuestDirectory":  "C:\\LAB_ONLY\\cab-draft-1dfe29e",
+    "MakeCabExit":  0,
+    "ListExit":  0,
+    "ExtractExit":  0,
+    "MemberCount":  4,
+    "SubfolderAndHashesMatch":  true,
+    "CabinetSHA256":  "A626149C93CB384160D1706AB5D17CB381A454C1C805D3B7394991C2DD03547C",
+    "CabinetBytes":  153615,
+    "Signed":  false,
+    "Submitted":  false,
+    "Installed":  false
+}
