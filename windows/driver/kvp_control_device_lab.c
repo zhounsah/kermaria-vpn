@@ -2,6 +2,12 @@
  * stay closed even for an authenticated service handle. */
 #include "kvp_control_device_lab.h"
 #include "kvp_caps_lab.h"
+#include "kvp_file_binding_lab.h"
+#define KVP_CONTROL_FILE_TAG 'fPvK'
+typedef struct _KVP_CONTROL_FILE_LAB {
+    EX_RUNDOWN_REF dispatches;
+    KVP_FILE_BINDING_LAB binding;
+} KVP_CONTROL_FILE_LAB;
 static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 /* Static control storage must survive until the driver's actual unload. */
@@ -13,8 +19,22 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     PIO_STACK_LOCATION stack = IoGetCurrentIrpStackLocation(irp);
     KVP_CONTROL_DEVICE_LAB *control = g_control;
     BOOLEAN admitted = ExAcquireRundownProtection(&control->dispatches);
+    KVP_CONTROL_FILE_LAB *file = NULL;
+    BOOLEAN operation = FALSE;
     NTSTATUS status = STATUS_DELETE_PENDING;
     UNREFERENCED_PARAMETER(device);
+    irp->IoStatus.Information = 0;
+    /* FsContext publication, acquisition and detachment share one lock.
+     * CLOSE detaches before waiting, so no later lookup can see freed memory. */
+    if (stack->FileObject != NULL && stack->MajorFunction != IRP_MJ_CREATE) {
+        NdisAcquireSpinLock(&control->file_lock);
+        file = (KVP_CONTROL_FILE_LAB *)stack->FileObject->FsContext;
+        if (file != NULL) {
+            if (stack->MajorFunction == IRP_MJ_CLOSE) stack->FileObject->FsContext = NULL;
+            else if (!ExAcquireRundownProtection(&file->dispatches)) file = NULL;
+        }
+        NdisReleaseSpinLock(&control->file_lock);
+    }
     if (admitted) {
         status = STATUS_ACCESS_DENIED;
         if (stack->MajorFunction == IRP_MJ_CREATE) {
@@ -23,22 +43,33 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
              * must not inherit service authority. No PnP binding exists yet. */
             if (stack->FileObject != NULL &&
                 stack->FileObject->FileName.Length == 0 &&
-                stack->FileObject->FsContext == NULL &&
                 KvpServiceIrpAllowedLab(irp)) {
-                stack->FileObject->FsContext = control;
-                status = STATUS_SUCCESS;
+                KVP_CONTROL_FILE_LAB *created = (KVP_CONTROL_FILE_LAB *)
+                    ExAllocatePool2(POOL_FLAG_NON_PAGED, sizeof(*created), KVP_CONTROL_FILE_TAG);
+                if (created == NULL) status = STATUS_INSUFFICIENT_RESOURCES;
+                else {
+                    ExInitializeRundownProtection(&created->dispatches);
+                    KvpFileBindingInitialize(&created->binding, NULL);
+                    NdisAcquireSpinLock(&control->file_lock);
+                    if (stack->FileObject->FsContext == NULL) {
+                        stack->FileObject->FsContext = created;
+                        created = NULL;
+                        status = STATUS_SUCCESS;
+                    }
+                    NdisReleaseSpinLock(&control->file_lock);
+                    if (created != NULL) {
+                        (VOID)KvpFileBindingClose(&created->binding);
+                        KvpFileBindingDestroy(&created->binding);
+                        ExFreePoolWithTag(created, KVP_CONTROL_FILE_TAG);
+                    }
+                }
             }
-        } else if (stack->MajorFunction == IRP_MJ_CLOSE ||
-                   stack->MajorFunction == IRP_MJ_CLEANUP) {
-            if (stack->FileObject != NULL && stack->FileObject->FsContext == control)
-                stack->FileObject->FsContext = NULL;
-            status = STATUS_SUCCESS;
         } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
             ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
             if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
                 code != KVP_IOCTL_RX_PUSH_LAB) status = STATUS_INVALID_DEVICE_REQUEST;
-            else if (code == KVP_IOCTL_CAPS_LAB && stack->FileObject != NULL &&
-                     stack->FileObject->FsContext == control && KvpServiceIrpAllowedLab(irp)) {
+            else if (code == KVP_IOCTL_CAPS_LAB && file != NULL &&
+                     (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp)) {
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
                 ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
                 if (irp->AssociatedIrp.SystemBuffer != NULL &&
@@ -50,11 +81,27 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
             }
         }
     }
-    if (stack->MajorFunction == IRP_MJ_CLOSE || stack->MajorFunction == IRP_MJ_CLEANUP)
+    if (stack->MajorFunction == IRP_MJ_CLEANUP) {
+        if (file != NULL) (VOID)KvpFileBindingClose(&file->binding);
         status = STATUS_SUCCESS;
+    } else if (stack->MajorFunction == IRP_MJ_CLOSE) {
+        if (file != NULL) {
+            ExWaitForRundownProtectionRelease(&file->dispatches);
+            (VOID)KvpFileBindingClose(&file->binding);
+            KvpFileBindingDestroy(&file->binding);
+            ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);
+            file = NULL;
+        }
+        status = STATUS_SUCCESS;
+    }
     irp->IoStatus.Status = status;
     if (status != STATUS_SUCCESS || stack->MajorFunction != IRP_MJ_DEVICE_CONTROL)
         irp->IoStatus.Information = 0;
+    /* Completion may re-enter CLOSE synchronously; do not retain a file lock
+     * or rundown reference over IoCompleteRequest. No file/IRP buffer access
+     * follows these releases. These synchronous handlers never pend an IRP. */
+    if (operation) KvpFileBindingEndControl(&file->binding);
+    if (file != NULL) ExReleaseRundownProtection(&file->dispatches);
     IoCompleteRequest(irp, IO_NO_INCREMENT);
     /* Last access to control; the code after release still has to return. */
     if (admitted) ExReleaseRundownProtection(&control->dispatches);
@@ -72,6 +119,7 @@ NDIS_STATUS KvpControlRegisterLab(NDIS_HANDLE driver, KVP_CONTROL_DEVICE_LAB *co
     if (driver == NULL || control == NULL || g_control != NULL)
         return NDIS_STATUS_INVALID_DATA;
     ExInitializeRundownProtection(&control->dispatches);
+    NdisAllocateSpinLock(&control->file_lock);
     g_control = control;
     NdisZeroMemory(g_dispatch, sizeof(g_dispatch));
     g_dispatch[IRP_MJ_CREATE] = KvpControlDispatch;

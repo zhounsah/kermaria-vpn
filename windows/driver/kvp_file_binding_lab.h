@@ -2,7 +2,7 @@
 #define KVP_FILE_BINDING_LAB_H
 #include "kvp_instance_registry_lab.h"
 
-/* LAB_ONLY; neither called by CREATE nor connected to data IOCTLs. A binding
+/* LAB_ONLY; a binding is not connected to data IOCTLs. A binding
  * confers no authentication: the caller must verify CREATE's security context,
  * choose a server-authorized actual PnP instance and protect against handle
  * transfer before using this module. The identity is scoped to this registry
@@ -27,6 +27,10 @@ VOID KvpFileBindingDestroy(KVP_FILE_BINDING_LAB *binding);
  * immediately invalidate it. A failed attempt cannot be retried. */
 NDIS_STATUS KvpFileBindingBind(KVP_FILE_BINDING_LAB *binding,
     ULONG64 luid, ULONG64 generation);
+/* Protect a synchronous control operation, even while no instance is bound.
+ * The caller must separately protect binding storage from concurrent CLOSE. */
+BOOLEAN KvpFileBindingBeginControl(KVP_FILE_BINDING_LAB *binding);
+VOID KvpFileBindingEndControl(KVP_FILE_BINDING_LAB *binding);
 /* Returns a temporary reference; caller must release it before accessing the
  * file context after release. Never store adapter or entry beyond that point. */
 KVP_INSTANCE_ENTRY_LAB *KvpFileBindingAcquire(KVP_FILE_BINDING_LAB *binding);

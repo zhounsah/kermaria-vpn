@@ -12,6 +12,7 @@ BOOLEAN KvpServiceIrpAllowedLab(PIRP irp);
 typedef struct KVP_CONTROL_DEVICE_LAB {
     NDIS_HANDLE registration;
     EX_RUNDOWN_REF dispatches;
+    NDIS_SPIN_LOCK file_lock;
 } KVP_CONTROL_DEVICE_LAB;
 NDIS_STATUS KvpControlRegisterLab(NDIS_HANDLE driver, KVP_CONTROL_DEVICE_LAB *control);
 VOID KvpControlDeregisterLab(KVP_CONTROL_DEVICE_LAB *control);

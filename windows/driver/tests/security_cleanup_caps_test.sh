@@ -5,5 +5,6 @@ binary=$(mktemp "${TMPDIR:-/tmp}/kvp-cleanup-caps.XXXXXXXX")
 trap 'rm -f "$binary"' EXIT
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -pthread \
     -I "$root/tests/control_stubs" -I "$root" "$root/kvp_control_device_lab.c" \
-    "$root/kvp_caps_lab.c" "$root/tests/security_cleanup_caps_test.c" -o "$binary"
+    "$root/kvp_caps_lab.c" "$root/kvp_file_binding_lab.c" "$root/kvp_instance_registry_lab.c" \
+    "$root/tests/security_cleanup_caps_test.c" -Wno-multichar -o "$binary"
 "$binary"

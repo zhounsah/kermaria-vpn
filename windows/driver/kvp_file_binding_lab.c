@@ -12,6 +12,19 @@ VOID KvpFileBindingDestroy(KVP_FILE_BINDING_LAB *binding)
 {
     NdisFreeSpinLock(&binding->lock);
 }
+BOOLEAN KvpFileBindingBeginControl(KVP_FILE_BINDING_LAB *binding)
+{
+    BOOLEAN admitted;
+    if (!binding) return FALSE;
+    NdisAcquireSpinLock(&binding->lock);
+    admitted = (BOOLEAN)(!binding->closed && ExAcquireRundownProtection(&binding->operations));
+    NdisReleaseSpinLock(&binding->lock);
+    return admitted;
+}
+VOID KvpFileBindingEndControl(KVP_FILE_BINDING_LAB *binding)
+{
+    ExReleaseRundownProtection(&binding->operations);
+}
 NDIS_STATUS KvpFileBindingBind(KVP_FILE_BINDING_LAB *binding,
     ULONG64 luid, ULONG64 generation)
 {
@@ -59,13 +72,13 @@ VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB
 }
 NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding)
 {
-    if (!binding || !binding->registry) return NDIS_STATUS_INVALID_DATA;
+    if (!binding) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&binding->lock);
     if (binding->closed) { NdisReleaseSpinLock(&binding->lock); return NDIS_STATUS_NOT_ACCEPTED; }
     binding->closed = 1;
     NdisReleaseSpinLock(&binding->lock);
     ExWaitForRundownProtectionRelease(&binding->operations);
-    if (binding->bound)
+    if (binding->bound && binding->registry)
         KvpInstanceReleaseClaim(binding->registry, binding->luid, binding->generation, binding);
     return NDIS_STATUS_SUCCESS;
 }

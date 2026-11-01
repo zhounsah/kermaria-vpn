@@ -6,6 +6,7 @@
 #include <string.h>
 typedef void VOID;
 typedef void *PVOID;
+typedef unsigned char BOOLEAN;
 typedef uint32_t ULONG;
 typedef uint64_t ULONG64;
 typedef int NDIS_STATUS;
@@ -14,6 +15,8 @@ typedef struct { pthread_mutex_t lock; pthread_cond_t zero; unsigned int users; 
 #define NDIS_STATUS_SUCCESS 0
 #define NDIS_STATUS_INVALID_DATA 1
 #define NDIS_STATUS_NOT_ACCEPTED 2
+#define FALSE 0
+#define TRUE 1
 #define NdisZeroMemory(p,n) memset((p),0,(n))
 static inline void NdisAllocateSpinLock(NDIS_SPIN_LOCK *p) { pthread_mutex_init(p, 0); }
 static inline void NdisFreeSpinLock(NDIS_SPIN_LOCK *p) { pthread_mutex_destroy(p); }
