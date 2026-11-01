@@ -324,6 +324,21 @@ fn restart_accept(
     });
 }
 
+fn valid_listener_addresses(addresses: &[std::net::SocketAddr], isolated: bool) -> bool {
+    if addresses.is_empty() || addresses.len() > 2 {
+        return false;
+    }
+    let mut ips = BTreeSet::new();
+    addresses.iter().all(|address| {
+        ips.insert(address.ip())
+            && if isolated {
+                is_isolated_lab_ip(address.ip())
+            } else {
+                address.ip().is_loopback()
+            }
+    })
+}
+
 impl Server {
     /// Vue de supervision en lecture seule, liée à une seule organisation du labo.
     pub fn status_service(&self, config: StatusConfig) -> Result<StatusService, ServerError> {
@@ -376,22 +391,15 @@ impl Server {
         verified: VerifiedPolicy,
         allowed_lab_peers: Option<Vec<IpAddr>>,
     ) -> Result<Self, ServerError> {
-        if endpoints.is_empty() || endpoints.len() > 2 {
-            return Err(ServerError::InvalidPolicy);
-        }
-        let mut addresses = std::collections::BTreeSet::new();
+        let mut addresses = Vec::with_capacity(endpoints.len());
         for endpoint in &endpoints {
             let address = endpoint
                 .local_addr()
                 .map_err(|_| ServerError::InvalidPolicy)?;
-            if !addresses.insert(address)
-                || !match &allowed_lab_peers {
-                    Some(_) => is_isolated_lab_ip(address.ip()),
-                    None => address.ip().is_loopback(),
-                }
-            {
-                return Err(ServerError::InvalidPolicy);
-            }
+            addresses.push(address);
+        }
+        if !valid_listener_addresses(&addresses, allowed_lab_peers.is_some()) {
+            return Err(ServerError::InvalidPolicy);
         }
         let policy = verified.policy();
         let (fabric, grants) = build_fabric(policy)?;
@@ -724,6 +732,27 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+    #[test]
+    fn dual_listener_addresses_require_distinct_ips() {
+        let addr = |s: &str| s.parse().unwrap();
+        assert!(!valid_listener_addresses(
+            &[addr("127.0.0.1:1000"), addr("127.0.0.1:2000")],
+            false
+        ));
+        assert!(valid_listener_addresses(
+            &[addr("127.0.0.1:1000"), addr("127.0.0.2:1000")],
+            false
+        ));
+        assert!(valid_listener_addresses(
+            &[addr("198.18.0.1:1000"), addr("198.18.0.2:1000")],
+            true
+        ));
+        assert!(!valid_listener_addresses(&[addr("0.0.0.0:1000")], false));
+        assert!(!valid_listener_addresses(
+            &[addr("127.0.0.1:1000"), addr("198.18.0.2:1000")],
+            false
+        ));
+    }
     #[test]
     fn stale_generation_cannot_remove_reconnected_session() {
         let key = ("org".into(), "hub".into(), 1);

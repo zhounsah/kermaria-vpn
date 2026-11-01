@@ -150,10 +150,10 @@ fn verified(f: &Fixture) -> VerifiedPolicy {
     )
     .unwrap()
 }
-fn endpoint(f: &Fixture) -> quinn::Endpoint {
+fn endpoint(f: &Fixture, address: &str) -> quinn::Endpoint {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
     kvp_transport_quic::server_endpoint_policy_lab(
-        "127.0.0.1:0".parse().unwrap(),
+        address.parse().unwrap(),
         vec![CertificateDer::from(std::fs::read(&f.paths[0]).unwrap())],
         PrivateKeyDer::from(PrivatePkcs8KeyDer::from(
             std::fs::read(&f.paths[1]).unwrap(),
@@ -196,11 +196,18 @@ fn ethernet(source: u8, destination: u8) -> Vec<u8> {
 async fn both_listeners_share_acl_claims_and_close_on_shutdown() {
     let f = Fixture::new();
     let policy = verified(&f);
-    let first = endpoint(&f);
-    let second = endpoint(&f);
+    let first = endpoint(&f, "127.0.0.1:0");
+    let second = endpoint(&f, "127.0.0.2:0");
     let a = first.local_addr().unwrap();
     let b = second.local_addr().unwrap();
-    assert_ne!(a, b);
+    assert_ne!(a.ip(), b.ip());
+    let same_ip_other_port = endpoint(&f, "127.0.0.1:0");
+    assert_ne!(a.port(), same_ip_other_port.local_addr().unwrap().port());
+    assert!(kvp_server::Server::new_multi_lab(
+        vec![first.clone(), same_ip_other_port],
+        policy.clone()
+    )
+    .is_err());
     assert!(kvp_server::Server::new_multi_lab(vec![], policy.clone()).is_err());
     assert!(
         kvp_server::Server::new_multi_lab(vec![first.clone(), first.clone()], policy.clone())
@@ -293,8 +300,8 @@ async fn policy_reload_revokes_and_restarts_both_accept_loops() {
         &[7; 32],
     )
     .unwrap();
-    let first = endpoint(&f);
-    let second = endpoint(&f);
+    let first = endpoint(&f, "127.0.0.1:0");
+    let second = endpoint(&f, "127.0.0.2:0");
     let a = first.local_addr().unwrap();
     let b = second.local_addr().unwrap();
     let mut server = kvp_server::Server::new_multi_lab(vec![first, second], policy).unwrap();
