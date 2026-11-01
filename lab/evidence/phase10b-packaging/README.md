@@ -1,6 +1,8 @@
 # Phase 10B — paquet et qualification Windows `LAB_ONLY`
 
-## Complément après compilation EWDK `edea667`
+## Paquet final et essai intermédiaire
+
+Le [build final 10B `dff4732`](../phase10b-wdk/README.md) a ensuite été assemblé dans `C:\LAB_ONLY\p10b-package-dff4732`. [Inf2Cat final](inf2cat-dff4732/summary.json) a de nouveau réussi `/nocat` puis la génération pour `10_GE_X64,Server2025_X64` (codes 0, aucune erreur ou avertissement). Le nouveau CAT de 1 245 octets est **non signé** ; SHA-256 `B85237091187E4136C446F0F48EB1A1B910D9DF6430A340C48061743094F7DD8`. Le SYS Release du même dossier vaut 13 824 octets, SHA-256 `5B42D68BE39DD94514D26F5AC6D5312D3E0ADC8394D4001959F19D08EA46D6DA`, `NotSigned`. Ce paquet final remplace le paquet intermédiaire `edea667` comme candidat de qualification ; aucun binaire n'a été exporté.
 
 La [campagne WDK 10B](../phase10b-wdk/README.md) a produit un SYS Release de 13 824 octets dans la VM de construction. `Inf2Cat.exe` **est présent dans cet invité** au chemin `D:\Program Files\Windows Kits\10\bin\10.0.26100.0\x86\Inf2Cat.exe` ; son aide accepte `10_GE_X64` et `Server2025_X64`. Un dossier neuf `C:\LAB_ONLY\p10b-package-edea667` a reçu uniquement l'INF candidat de **ce** build et le SYS Release correspondant. [Inf2Cat `/nocat`, puis sans `/nocat`](inf2cat-edea667/summary.json), avec `/os:10_GE_X64,Server2025_X64`, ont chacun rendu le code 0, `Errors: None`, `Warnings: None`. Le CAT non signé `kermariavpnlab.cat` de 1 245 octets a été créé dans la VM ; SHA-256 `B2E0587D80A2E95F32297CB6B0603BE5C275C154EAF1BDFD5D77BDCEAC9CEB21`. Le SYS est également `NotSigned`. Aucun artefact binaire n'a été exporté, aucune signature ni installation tentée.
 

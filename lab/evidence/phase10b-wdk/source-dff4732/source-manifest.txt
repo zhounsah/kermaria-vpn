@@ -1,0 +1,8 @@
+LAB_ONLY - phase 10B
+Commit: dff47323779fbabdde7f51145b91b6c35822a2eb
+Archive: sources-driver-dff4732.zip
+Archive SHA-256: 15994C9E5A9EA187560DDDE2B8C15AFF9A729B41A78F1833E5281168D4310266
+Archive files: 83 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-dff4732-p10b05
+WDK evidence: C:\LAB_ONLY\wdk-p10b-wdk-05
+Aucun hash ISO, secret, installation, chargement ou signature.

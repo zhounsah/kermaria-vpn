@@ -1,0 +1,25 @@
+windows/driver/kvp_data_gate_lab.c: In function ‘KvpDataGateInitialize’:
+windows/driver/kvp_data_gate_lab.c:8:9: error: implicit declaration of function ‘KeGetCurrentIrql’ [-Wimplicit-function-declaration]
+    8 |     if (KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+      |         ^~~~~~~~~~~~~~~~
+windows/driver/kvp_data_gate_lab.c:8:30: error: ‘DISPATCH_LEVEL’ undeclared (first use in this function)
+    8 |     if (KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+      |                              ^~~~~~~~~~~~~~
+windows/driver/kvp_data_gate_lab.c:8:30: note: each undeclared identifier is reported only once for each function it appears in
+windows/driver/kvp_data_gate_lab.c: In function ‘KvpDataGateClose’:
+windows/driver/kvp_data_gate_lab.c:25:46: error: ‘DISPATCH_LEVEL’ undeclared (first use in this function)
+   25 |     if (gate == NULL || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+      |                                              ^~~~~~~~~~~~~~
+windows/driver/kvp_data_gate_lab.c: In function ‘KvpDataGateActive’:
+windows/driver/kvp_data_gate_lab.c:37:46: error: ‘DISPATCH_LEVEL’ undeclared (first use in this function)
+   37 |     if (gate == NULL || KeGetCurrentIrql() > DISPATCH_LEVEL) return ~(ULONG)0;
+      |                                              ^~~~~~~~~~~~~~
+windows/driver/kvp_data_gate_lab.c: In function ‘KvpDataGateRequest’:
+windows/driver/kvp_data_gate_lab.c:56:30: error: ‘DISPATCH_LEVEL’ undeclared (first use in this function)
+   56 |     if (KeGetCurrentIrql() > DISPATCH_LEVEL || output_length == NULL) return NDIS_STATUS_INVALID_DATA;
+      |                              ^~~~~~~~~~~~~~
+windows/driver/tests/data_gate_lab_test.c: In function ‘main’:
+windows/driver/tests/data_gate_lab_test.c:43:17: error: ‘DISPATCH_LEVEL’ undeclared (first use in this function)
+   43 |     test_irql = DISPATCH_LEVEL + 1; out = 99;
+      |                 ^~~~~~~~~~~~~~
+windows/driver/tests/data_gate_lab_test.c:43:17: note: each undeclared identifier is reported only once for each function it appears in

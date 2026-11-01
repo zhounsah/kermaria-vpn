@@ -1,0 +1,21 @@
+OK: invalid IPC response and availability text
+{"timestamp":"2026-11-01T00:18:28.1919765+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+{"timestamp":"2026-11-01T00:18:28.2009249+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-11-01T00:18:28.2024209+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-11-01T00:18:28.2061922+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-11-01T00:18:28.4361045+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-11-01T00:18:28.6347324+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent
+OK: profile persistence, validation, corruption and removal
+{"timestamp":"2026-11-01T00:18:31.6600627+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+OK: untrusted service identity rejected
+OK: serialized SCM state transitions and initial failure propagation (no SCM installation)
+OK: oversized request recovery and occupied service pipe fails closed
+OK: bounded inventory and unexpected service termination
+OK: adapter provider refuses unavailable driver and engine, invalid bounds and cancellation
+OK: bounded shutdown and clean cancellation (without SCM)
+{"timestamp":"2026-11-01T00:18:31.7706143+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+OK: actual service pipe DACL is protected and has expected individual rights (same process)
+OK: LAB_ONLY service codec fixed vectors and rejected bounds (no device)
+OK: LAB_ONLY bidirectional pump, binding, size, backpressure, disconnect and cancellation (mock endpoints)
+OK: LAB_ONLY QUIC frame codec vectors, partial reads, bounds, truncation and cancellation (mock stream)
