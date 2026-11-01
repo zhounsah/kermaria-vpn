@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="adversarial_pump_test.cs" />
+    <Compile Include="../../client/Kermaria.Agent/SessionOrchestratorLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/SessionLeaseProtocolLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/DriverControlLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/DriverProtocolLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/DriverFrameEndpointLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/FrameBridgeLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/QuicFrameCodecLab.cs" />
+    <Compile Include="../../client/Kermaria.Agent/QuicTransportLab.cs" />
+  </ItemGroup>
+</Project>
