@@ -14,6 +14,7 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/QuicAdmissionV3Lab.cs" Link="QuicAdmissionV3Lab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/SessionOrchestratorLab.cs" Link="SessionOrchestratorLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/SessionLeaseProtocolLab.cs" Link="SessionLeaseProtocolLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/LabServiceSession.cs" Link="LabServiceSession.cs" /></ItemGroup>

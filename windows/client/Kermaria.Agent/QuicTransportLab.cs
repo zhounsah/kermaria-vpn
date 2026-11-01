@@ -50,19 +50,24 @@ internal static class QuicAdmissionLab
 
 internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
 {
-    private static readonly SslApplicationProtocol Alpn = new("kermaria-lab/2");
+    private static readonly SslApplicationProtocol AlpnV2 = new("kermaria-lab/2");
+    private static readonly SslApplicationProtocol AlpnV3 = new("kermaria-lab/3");
     private readonly QuicConnection connection;
     private readonly QuicStream stream;
     private readonly QuicFrameCodecLab codec;
     private int closing;
     public FrameBridgeBinding Binding { get; }
+    internal QuicAdmissionV3Lab? AdmissionV3 { get; }
 
-    private QuicTransportLab(QuicConnection connection, QuicStream stream, FrameBridgeBinding binding)
+    private QuicTransportLab(QuicConnection connection, QuicStream stream, FrameBridgeBinding binding,
+        QuicAdmissionV3Lab? admissionV3)
     {
         this.connection = connection;
         this.stream = stream;
         codec = new QuicFrameCodecLab(stream, ownsStream: false);
-        Binding = binding;
+        AdmissionV3 = admissionV3;
+        Binding = admissionV3 is null ? binding :
+            binding with { Session = Convert.ToHexString(admissionV3.SessionId.Span) };
     }
 
     internal static bool IsLabPair(IPEndPoint local, IPEndPoint remote)
@@ -77,7 +82,11 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
               local.AddressFamily == remote.AddressFamily) || (Bench(local.Address) && Bench(remote.Address)));
     }
 
-    internal static QuicClientConnectionOptions CreateOptions(QuicTransportOptionsLab options)
+    internal static QuicClientConnectionOptions CreateOptions(QuicTransportOptionsLab options) =>
+        CreateOptions(options, AlpnV2);
+
+    private static QuicClientConnectionOptions CreateOptions(QuicTransportOptionsLab options,
+        SslApplicationProtocol alpn)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (!IsLabPair(options.LocalEndPoint, options.RemoteEndPoint))
@@ -115,7 +124,7 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
             {
                 TargetHost = options.ServerName,
                 EnabledSslProtocols = SslProtocols.Tls13,
-                ApplicationProtocols = [Alpn],
+                ApplicationProtocols = [alpn],
                 ClientCertificates = new X509CertificateCollection { options.ClientCertificate },
                 CertificateChainPolicy = chain,
                 // Never relax platform validation. A root presented as the
@@ -128,22 +137,36 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
         };
     }
 
-    internal static async Task<QuicTransportLab> ConnectAsync(QuicTransportOptionsLab options, CancellationToken token)
+    internal static Task<QuicTransportLab> ConnectAsync(QuicTransportOptionsLab options, CancellationToken token) =>
+        ConnectCoreAsync(options, token, useV3: false);
+
+    internal static Task<QuicTransportLab> ConnectV3Async(QuicTransportOptionsLab options, CancellationToken token) =>
+        ConnectCoreAsync(options, token, useV3: true);
+
+    private static async Task<QuicTransportLab> ConnectCoreAsync(QuicTransportOptionsLab options,
+        CancellationToken token, bool useV3)
     {
-        var config = CreateOptions(options);
+        var alpn = useV3 ? AlpnV3 : AlpnV2;
+        var config = CreateOptions(options, alpn);
         if (!QuicConnection.IsSupported) throw new PlatformNotSupportedException("QUIC indisponible");
         QuicConnection? connection = null;
         QuicStream? stream = null;
         try
         {
             connection = await QuicConnection.ConnectAsync(config, token).ConfigureAwait(false);
-            if (connection.SslProtocol != SslProtocols.Tls13 || connection.NegotiatedApplicationProtocol != Alpn)
+            if (connection.SslProtocol != SslProtocols.Tls13 || connection.NegotiatedApplicationProtocol != alpn)
                 throw new AuthenticationException("Négociation TLS ou ALPN invalide");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             stream = await connection.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, timeout.Token).ConfigureAwait(false);
-            await QuicAdmissionLab.AdmitAsync(stream, options.Binding.Organization, options.Binding.Hub, timeout.Token).ConfigureAwait(false);
-            return new QuicTransportLab(connection, stream, options.Binding);
+            QuicAdmissionV3Lab? admissionV3 = null;
+            if (useV3)
+                admissionV3 = await QuicAdmissionV3Lab.AdmitAsync(stream, options.Binding.Organization,
+                    options.Binding.Hub, options.ClientCertificate.RawData, timeout.Token).ConfigureAwait(false);
+            else
+                await QuicAdmissionLab.AdmitAsync(stream, options.Binding.Organization,
+                    options.Binding.Hub, timeout.Token).ConfigureAwait(false);
+            return new QuicTransportLab(connection, stream, options.Binding, admissionV3);
         }
         catch
         {

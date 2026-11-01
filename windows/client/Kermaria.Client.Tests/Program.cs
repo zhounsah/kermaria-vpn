@@ -204,6 +204,7 @@ await FrameBridgeLabTests.RunAsync();
 
 await QuicFrameCodecLabTests.RunAsync();
 await QuicTransportLabTests.RunAsync();
+QuicAdmissionV3LabTests.Run();
 await SessionOrchestratorLabTests.RunAsync();
 await SessionLeaseProtocolLabTests.RunAsync();
 await LabServiceSessionTests.RunAsync();

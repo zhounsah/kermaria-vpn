@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Buffers.Binary;
+using System.Security.Authentication;
 using System.Threading.Channels;
 using Kermaria.Agent;
 
@@ -108,6 +109,14 @@ internal static class SessionOrchestratorLabTests
                 Check(proposal is not null, "lease proposal missing");
             });
         Check(result == SessionResultLab.DriverDataUnavailable && list.SequenceEqual(["open", "caps", "query", "bind", "admit", "proposal", "activate", "revoke", "control-close", "transport-close"]), "order and closure");
+
+        list = []; control = new Control(list);
+        await Reject<AuthenticationException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
+            (_, _) => { list.Add("admit"); return Task.FromResult<IAsyncDisposable>(new Transport(list)); },
+            CancellationToken.None, verifyAdmission: (_, _, _, _) =>
+                throw new AuthenticationException("server policy MAC differs")));
+        Check(list.SequenceEqual(["caps", "query", "bind", "admit", "control-close", "transport-close"]),
+            "policy mismatch activated or leaked resources");
 
         foreach (var wrong in new[] { Identity(5, Enumerable.Repeat((byte)7, 16).ToArray()), Identity(5, mac: [2, 0, 0, 0, 0, 2]) })
         {

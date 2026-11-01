@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../windows/client/Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/QuicAdmissionV3Lab.cs" Link="QuicAdmissionV3Lab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" />

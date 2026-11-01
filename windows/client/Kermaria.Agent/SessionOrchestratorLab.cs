@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -78,8 +79,19 @@ internal static class SessionOrchestratorLab
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token) =>
         RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
-            async (config, cancellation) => await QuicTransportLab.ConnectAsync(config, cancellation).ConfigureAwait(false),
-            token, runFrames: RunRealFramesAsync);
+            async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
+            token, runFrames: RunRealFramesAsync, verifyAdmission: VerifyRealAdmission);
+
+    private static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
+        AuthorizedSessionProfileLab profile, DriverIdentityLab identity, FrameBridgeBinding requested)
+    {
+        if (transport is not QuicTransportLab quic || quic.AdmissionV3 is not { } admission ||
+            !admission.Matches(profile, identity) || quic.Binding.Instance != requested.Instance ||
+            quic.Binding.Organization != requested.Organization || quic.Binding.Hub != requested.Hub ||
+            quic.Binding.Generation != requested.Generation)
+            throw new AuthenticationException("Liaison QUIC/politique et identité PnP incohérentes");
+        return quic.Binding;
+    }
 
     private static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
         FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
@@ -130,7 +142,9 @@ internal static class SessionOrchestratorLab
         Func<QuicTransportOptionsLab, CancellationToken, Task<IAsyncDisposable>> connect,
         CancellationToken token, Action<SessionLeaseProtocolLab>? observePreparedLease = null,
         Func<ISessionControlLab, DriverIdentityLab, FrameBridgeBinding, IAsyncDisposable,
-            SessionLeaseProtocolLab, CancellationToken, Task>? runFrames = null)
+            SessionLeaseProtocolLab, CancellationToken, Task>? runFrames = null,
+        Func<IAsyncDisposable, AuthorizedSessionProfileLab, DriverIdentityLab,
+            FrameBridgeBinding, FrameBridgeBinding>? verifyAdmission = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -162,6 +176,12 @@ internal static class SessionOrchestratorLab
             transport = await connect(options with { Binding = binding }, token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Transport admis absent");
             token.ThrowIfCancellationRequested();
+            if (verifyAdmission is not null)
+                binding = verifyAdmission(transport, profile, bound, binding);
+            if (!binding.Valid || binding.Instance != Convert.ToHexString(bound.InstanceId.Span) ||
+                binding.Organization != profile.Organization || binding.Hub != profile.Hub ||
+                binding.Generation != bound.Generation)
+                throw new AuthenticationException("Liaison de session après admission invalide");
             // Create the local lease proposal only after double QUIC admission.
             proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
             observePreparedLease?.Invoke(proposal);
