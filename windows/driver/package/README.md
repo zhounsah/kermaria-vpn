@@ -2,7 +2,7 @@
 
 `KermariaVpnLab.inx` décrit un adaptateur Ethernet virtuel racine x64, identifié par `ROOT\KERMARIAVPNLAB`, sans bridge physique. Son commentaire selon lequel l'initialisation échoue systématiquement est périmé : le code 10B acquiert une identité MAC persistante, mais aucune initialisation par NDIS n'a été observée. L'INX est conservé intact pour préserver l'identité de la preuve ; toute correction impose une nouvelle validation de l'INF.
 
-Le [dernier build WDK](../../../lab/evidence/phase10c-wdk/p10d-control-13/README.md) porte sur `be19836` et réussit Debug/Release/InfVerif. Le [CAT correspondant](../../../lab/evidence/phase10c-packaging/p10d-control-package-13/README.md) assemble l'INF et le SYS Release exact de ce build : Inf2Cat `/nocat` et la génération pour `10_GE_X64,Server2025_X64` ont réussi. Le [CAB brouillon et l'analyse statique](../../../lab/evidence/phase10c-code-analysis-be19836/README.md) portent aussi sur cette révision, avec extraction/empreintes et règles WDK recommandées vérifiées. CAT, SYS et CAB sont **non signés** et aucun binaire n'a été exporté de la VM. Le catalogue ne prouve pas le chargement ; toute modification du SYS ou de l'INF impose un nouveau paquet. La [campagne 10B](../../../lab/evidence/phase10b-packaging/README.md) reste une preuve historique distincte.
+Le [build WDK intégré](../../../lab/evidence/phase10c-wdk/candidate-bridge-26/README.md) porte sur `a0462a2` et réussit Debug/Release/InfVerif pour les variantes standard et candidate. Le [paquet standard correspondant](../../../lab/evidence/phase10c-packaging/standard-bridge-26/README.md) assemble l'INF et le SYS Release standard exact de ce build : Inf2Cat `/nocat` et la génération pour `10_GE_X64,Server2025_X64` ont réussi ; l'extraction du CAB brouillon confirme ses quatre membres. CAT, SYS et CAB sont **non signés** et les binaires restent dans la VM. Le standard refuse toujours les données TX/RX : sa signature éventuelle ne fournirait pas un tunnel. Le candidat a un nom de SYS distinct, sans paquet installable, et ses durées de vie et résolveurs restent à qualifier. Toute modification du SYS ou de l'INF impose un nouveau paquet.
 
 Le [résumé machine 10B](../../../lab/evidence/phase10b-packaging/inf2cat-dff4732/summary.json) consigne les empreintes et les codes de retour. Le contrôle local ci-dessous vérifie seulement des littéraux et la présence de sources, pas la sémantique INF ni la signabilité :
 
@@ -12,6 +12,16 @@ Le [résumé machine 10B](../../../lab/evidence/phase10b-packaging/inf2cat-dff47
 ```
 
 Le premier doit réussir et le second échouer. Le 1er novembre 2026, ces résultats ont été observés : 15 sources trouvées et fixture refusée sur `BinaryCopy`.
+
+Le [précontrôle en lecture seule](verifier-paquet-lecture-seule.ps1) exige les SHA-256 INF/SYS/CAT issus d'une provenance vérifiée, refuse tout fichier candidat ou objet `.obj`, et vérifie les références standard de l'INF. Avec un `signtool.exe` explicite à signature Authenticode valide et une version cible, il contrôle séparément la politique noyau `/kp` et la version cible `/o`, puis relève les codes et sorties. Exemple pour un dossier et des empreintes **à remplacer par les valeurs vérifiées** :
+
+```powershell
+.\windows\driver\package\verifier-paquet-lecture-seule.ps1 -PackageDirectory $packagePath -ExpectedInfSha256 $infHash -ExpectedSysSha256 $sysHash -ExpectedCatSha256 $catHash -SignToolPath $signToolPath -TargetVersion '2:10.0.26100'
+```
+
+Sans SignTool et version cible, la vérification de signature est marquée `NON_EXECUTEE`. Avec SignTool, chaque code autre que 0 est un échec, y compris le code 2 d'avertissement. Le script ne vérifie pas l'origine Microsoft ou l'EKU du certificat retourné ; l'opérateur doit contrôler la provenance de SignTool, la chaîne et l'EKU, ainsi que les données de révocation disponibles. Il ne crée ni ne modifie de magasin de pilotes ; la vérification de chaîne peut consulter le réseau. Son résultat conserve toujours `Qualification=NON_ETABLIE` et ne remplace ni qualification HLK ni acceptation effective sur cible.
+
+Le 1er novembre, le banc [avec fichiers fictifs](tests/verifier-paquet-lecture-seule.test.ps1) a confirmé les refus d'empreinte incohérente, de candidat, d'objet et de SYS supplémentaire. Dans la VM WDK, le précontrôle sur le paquet standard `a0462a2` a retrouvé les trois empreintes et le catalogue `NotSigned` ; les cinq vérifications SignTool ont échoué avec `No signature found`, comme attendu. Aucune signature valide n'était disponible pour tester le cas positif. Les cinq vérifications restent nécessaires sur le paquet signé retourné, avec la version exacte de chaque cible.
 
 ## Signature Microsoft et qualification
 
