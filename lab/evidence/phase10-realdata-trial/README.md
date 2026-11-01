@@ -13,3 +13,4 @@
 - Gate avant installation trial : WDK du HEAD exact (avec phase ACTIVE), qualification du cycle de vie et du worker, paquet signe, checkpoint cible et restauration precise.
 - Un tunnel Ethernet Windows A/B n existe toujours pas.
 - Nouveau commit 3dd120d : 4 builds EWDK standard/candidat Debug/Release reussis sans avertissement ni erreur ; InfVerif valide, preuves dans ../phase10c-wdk/p10-rxaccess-3dd120d-01/. DATA_TRIAL de ce commit toujours non compile, sans signature ni installation.
+- Source 84a45f4 : compteur TX remise au service et non livraison distante ; WDK standard/candidat valide, traces ../phase10c-wdk/p10-txstats-84a45f4-01/ ; DATA_TRIAL encore non compile.

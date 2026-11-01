@@ -2,7 +2,7 @@
 
 ## Phase 10 : compteur TX local distinct des transmissions confirmees
 
-Le controlleur TX_PULL candidat n incremente plus OID_GEN_XMIT_OK au seul retrait de la file locale. Un compteur interne tx_service_handoff (et bytes) mesure la remise au service ; sans confirmation QUIC/NDIS distante, il est incorrect de compter une transmission reussie. Tests de controle et 12 modeles C passes sous GCC/ASan/UBSan, preuve lab/evidence/phase10-realdata-trial/tx-service-handoff-2026-11-01.md. Le trial reste sans build WDK actuel, ni installation ni tunnel Windows.
+Le controlleur TX_PULL candidat n incremente plus OID_GEN_XMIT_OK au seul retrait de la file locale. Un compteur interne tx_service_handoff (et bytes) mesure la remise au service ; sans confirmation QUIC/NDIS distante, il est incorrect de compter une transmission reussie. Tests de controle et 12 modeles C passes sous GCC/ASan/UBSan, preuve lab/evidence/phase10-realdata-trial/tx-service-handoff-2026-11-01.md. Le commit 84a45f4 a ensuite passe WDK standard/candidat Debug/Release : quatre codes 0, zero avertissement, zero erreur, InfVerif valide ; preuve lab/evidence/phase10c-wdk/p10-txstats-84a45f4-01/README.md. La variante DATA_TRIAL reste sans build WDK de cette source, ni installation ni tunnel Windows.
 
 ## Phase 10 : durcissement du chemin RX LAB_ONLY (1er novembre 2026)
 

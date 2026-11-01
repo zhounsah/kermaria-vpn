@@ -18,3 +18,4 @@
 - TX_SERVICE_HANDEOFF est un compteur noyau non expose publiquement par OID ; une instrumentation de recette restera necessaire.
 - Aucune confirmation de livraison QUIC depuis le noyau ; XMIT_OK reste a zero dans le vrai chemin tant que cette preuve manque.
 - DATA_TRIAL du dernier commit reste NON COMPILE, NON SIGNE, NON INSTALLE ; ne pas utiliser les anciens binaire pour affirmer le contraire.
+- Compilation Microsoft WDK sur source exacte 84a45f4 : standard/candidat Debug/Release 0, zero erreur/avertissement ; InfVerif 0. Dossier ../phase10c-wdk/p10-txstats-84a45f4-01/. DATA_TRIAL exclu de ce build.
