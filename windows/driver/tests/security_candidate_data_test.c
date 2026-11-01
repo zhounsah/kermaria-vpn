@@ -9,6 +9,7 @@
 #include <string.h>
 #include <stdio.h>
 
+typedef struct { EX_RUNDOWN_REF dispatches; KVP_FILE_BINDING_LAB binding; KVP_SESSION_STATE_LAB session; } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
 static KVP_INSTANCE_REGISTRY_LAB registry;
 static KVP_INSTANCE_ENTRY_LAB instance;
@@ -96,7 +97,12 @@ int main(void)
     assert(KvpInstancePublishWithIdentity(&registry,&instance,42,&device,id,mac)==NDIS_STATUS_SUCCESS);
     assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
     assert(KvpControlRegisterWithRegistryLab(&device,&control,&registry)==NDIS_STATUS_SUCCESS);
-    start(); frame(b,0); info=99;
+    start();
+    /* Model the ACTIVE-but-not-yet-published ACTIVATE window. */
+    KvpDataCandidateUnpublish(&((TEST_FILE *)file.FsContext)->session);
+    frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==0);
+    assert(KvpDataCandidatePublish(&((TEST_FILE *)file.FsContext)->session)==NDIS_STATUS_SUCCESS);
+    frame(b,0); info=99;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_SUCCESS && info==0);
     queued=1; frame(b,0); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,20,&info)==STATUS_BUFFER_TOO_SMALL && queued);
     frame(b,0); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_SUCCESS && info==60 && !queued && b[0]==0x5a);

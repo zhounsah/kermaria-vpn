@@ -160,9 +160,15 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
             status = STATUS_INVALID_PARAMETER;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
         else {
+            KVP_SESSION_RESERVATION_LAB published = {0};
             int admitted = 0;
+            int published_held = KvpDataCandidateTxAcquire(reservation.instance, &published);
+            /* A lease can become ACTIVE before ACTIVATE publishes it. Require
+             * the exclusive session actually published for this instance. */
             NdisAcquireSpinLock(&g_control->file_lock);
-            if (file->candidate_rx_active < KVP_RX_MAX_CONCURRENT) {
+            if (published_held && published.session == &file->session &&
+                published.instance == reservation.instance &&
+                file->candidate_rx_active < KVP_RX_MAX_CONCURRENT) {
                 ++file->candidate_rx_active;
                 admitted = 1;
             }
@@ -213,6 +219,7 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                 --file->candidate_rx_active;
                 NdisReleaseSpinLock(&g_control->file_lock);
             }
+            if (published_held) KvpDataCandidateTxRelease(&published);
         }
 #else
         else {
