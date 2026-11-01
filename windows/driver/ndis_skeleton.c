@@ -8,6 +8,7 @@
 #include "ndis_attributes_lab.h"
 #include "ndis_identity_lab.h"
 #include "kvp_instance_registry_lab.h"
+#include "kvp_control_device_lab.h"
 
 #define KVP_ADAPTER_TAG 'aPvK'
 
@@ -31,8 +32,9 @@ static LIST_ENTRY g_adapters;
 /* Serializes a whole read/generate/reserve/write cycle for two initializers. */
 static FAST_MUTEX g_identity_mutex;
 /* Driver-owned registry: initialized before miniport registration and drained
- * by NDIS Halt callbacks before MiniportUnload. Control is not registered. */
+ * by NDIS Halt callbacks before MiniportUnload. Control remains data-deny. */
 static KVP_INSTANCE_REGISTRY_LAB g_instances;
+static KVP_CONTROL_DEVICE_LAB g_control_device;
 KVP_INSTANCE_REGISTRY_LAB *KvpDriverInstanceRegistryLab(VOID) { return &g_instances; }
 
 typedef struct _KVP_ADAPTER_CONTEXT {
@@ -138,6 +140,11 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
     {
         NDIS_STATUS status = NdisMRegisterMiniportDriver(driver, registry_path, NULL,
                                                          &characteristics, &g_driver_handle);
+        if (status == NDIS_STATUS_SUCCESS) {
+            status = KvpControlRegisterWithRegistryLab(g_driver_handle, &g_control_device,
+                                                       &g_instances);
+            if (status != NDIS_STATUS_SUCCESS) NdisMDeregisterMiniportDriver(g_driver_handle);
+        }
         if (status != NDIS_STATUS_SUCCESS) {
             KvpInstanceRegistryDestroy(&g_instances);
             NdisFreeSpinLock(&g_adapter_lock);
@@ -204,6 +211,7 @@ _Use_decl_annotations_
 VOID KvpUnload(PDRIVER_OBJECT driver)
 {
     UNREFERENCED_PARAMETER(driver);
+    KvpControlDeregisterLab(&g_control_device);
     NdisMDeregisterMiniportDriver(g_driver_handle);
     KvpInstanceRegistryDestroy(&g_instances);
     NdisFreeSpinLock(&g_adapter_lock);
