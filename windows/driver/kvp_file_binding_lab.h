@@ -14,7 +14,7 @@ typedef struct _KVP_FILE_BINDING_LAB {
     EX_RUNDOWN_REF operations;
     KVP_INSTANCE_REGISTRY_LAB *registry;
     ULONG64 luid, generation;
-    int attempted, bound, closed;
+    int attempted, bound, closed, operations_drained, claim_released;
     int lease_slot_claimed; /* irreversible for this FILE_OBJECT */
 } KVP_FILE_BINDING_LAB;
 
@@ -36,7 +36,11 @@ VOID KvpFileBindingEndControl(KVP_FILE_BINDING_LAB *binding);
  * file context after release. Never store adapter or entry beyond that point. */
 KVP_INSTANCE_ENTRY_LAB *KvpFileBindingAcquire(KVP_FILE_BINDING_LAB *binding);
 VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB *entry);
-/* PASSIVE_LEVEL: deny new operations, wait existing operations, then release
- * the claim by identity. No adapter reference is held during handle lifetime. */
+/* PASSIVE_LEVEL: Stop denies new operations and waits existing operations but
+ * retains the exclusive claim. After session revoke/drain/purge, ReleaseClaim
+ * releases it. Calls to Stop/ReleaseClaim/Destroy must be externally serialized.
+ * The convenience Close is only for a file without a session/data pipeline. */
+NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding);
+NDIS_STATUS KvpFileBindingReleaseClaim(KVP_FILE_BINDING_LAB *binding);
 NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding);
 #endif

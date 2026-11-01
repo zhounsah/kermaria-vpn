@@ -260,14 +260,17 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
         }
     }
     if (stack->MajorFunction == IRP_MJ_CLEANUP) {
-        if (file != NULL && KvpFileBindingClose(&file->binding) == NDIS_STATUS_SUCCESS)
-            (VOID)KvpControlCloseSession(file,FALSE);
+        if (file != NULL && KvpFileBindingStop(&file->binding) == NDIS_STATUS_SUCCESS &&
+            KvpControlCloseSession(file,FALSE))
+            (VOID)KvpFileBindingReleaseClaim(&file->binding);
         status = STATUS_SUCCESS;
     } else if (stack->MajorFunction == IRP_MJ_CLOSE) {
         if (file != NULL) {
             ExWaitForRundownProtectionRelease(&file->dispatches);
-            (VOID)KvpFileBindingClose(&file->binding);
-            if (KvpControlCloseSession(file,TRUE)) {
+            (VOID)KvpFileBindingStop(&file->binding);
+            if (KvpControlCloseSession(file,FALSE) &&
+                KvpFileBindingReleaseClaim(&file->binding) == NDIS_STATUS_SUCCESS &&
+                KvpControlCloseSession(file,TRUE)) {
                 KvpFileBindingDestroy(&file->binding);
                 ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);
             }

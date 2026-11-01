@@ -70,7 +70,7 @@ VOID KvpFileBindingRelease(KVP_FILE_BINDING_LAB *binding, KVP_INSTANCE_ENTRY_LAB
     KvpInstanceRelease(entry);
     ExReleaseRundownProtection(&binding->operations);
 }
-NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding)
+NDIS_STATUS KvpFileBindingStop(KVP_FILE_BINDING_LAB *binding)
 {
     if (!binding) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&binding->lock);
@@ -78,7 +78,30 @@ NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding)
     binding->closed = 1;
     NdisReleaseSpinLock(&binding->lock);
     ExWaitForRundownProtectionRelease(&binding->operations);
-    if (binding->bound && binding->registry)
+    NdisAcquireSpinLock(&binding->lock);
+    binding->operations_drained = 1;
+    NdisReleaseSpinLock(&binding->lock);
+    return NDIS_STATUS_SUCCESS;
+}
+NDIS_STATUS KvpFileBindingReleaseClaim(KVP_FILE_BINDING_LAB *binding)
+{
+    int release;
+    if (!binding) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&binding->lock);
+    if (!binding->closed || !binding->operations_drained) {
+        NdisReleaseSpinLock(&binding->lock);
+        return NDIS_STATUS_NOT_ACCEPTED;
+    }
+    release = !binding->claim_released && binding->bound && binding->registry != NULL;
+    binding->claim_released = 1;
+    NdisReleaseSpinLock(&binding->lock);
+    if (release)
         KvpInstanceReleaseClaim(binding->registry, binding->luid, binding->generation, binding);
     return NDIS_STATUS_SUCCESS;
+}
+NDIS_STATUS KvpFileBindingClose(KVP_FILE_BINDING_LAB *binding)
+{
+    NDIS_STATUS status = KvpFileBindingStop(binding);
+    if (status != NDIS_STATUS_SUCCESS) return status;
+    return KvpFileBindingReleaseClaim(binding);
 }
