@@ -1,5 +1,11 @@
 # Phase 10B — paquet et qualification Windows `LAB_ONLY`
 
+## Complément après compilation EWDK `edea667`
+
+La [campagne WDK 10B](../phase10b-wdk/README.md) a produit un SYS Release de 13 824 octets dans la VM de construction. `Inf2Cat.exe` **est présent dans cet invité** au chemin `D:\Program Files\Windows Kits\10\bin\10.0.26100.0\x86\Inf2Cat.exe` ; son aide accepte `10_GE_X64` et `Server2025_X64`. Un dossier neuf `C:\LAB_ONLY\p10b-package-edea667` a reçu uniquement l'INF candidat de **ce** build et le SYS Release correspondant. [Inf2Cat `/nocat`, puis sans `/nocat`](inf2cat-edea667/summary.json), avec `/os:10_GE_X64,Server2025_X64`, ont chacun rendu le code 0, `Errors: None`, `Warnings: None`. Le CAT non signé `kermariavpnlab.cat` de 1 245 octets a été créé dans la VM ; SHA-256 `B2E0587D80A2E95F32297CB6B0603BE5C275C154EAF1BDFD5D77BDCEAC9CEB21`. Le SYS est également `NotSigned`. Aucun artefact binaire n'a été exporté, aucune signature ni installation tentée.
+
+Ce contrôle de signabilité ne vaut ni signature Microsoft, ni acceptation Secure Boot/HVCI, ni certification, ni fonctionnement réseau. Le reste de cette note conserve le relevé antérieur au build 10B pour distinguer les observations dans le temps.
+
 Relevé du 1er novembre 2026 sur le poste et les preuves archivées, sources du dépôt `7c0bc9f`. Préparation seulement : aucune VM créée ou démarrée, aucun pilote installé ou chargé, aucune modification de confiance et aucune soumission. Les deux futures VM de recette ne sont pas identifiées ; la VM WDK n'est pas une cible de recette.
 
 ## Identité des artefacts et limites

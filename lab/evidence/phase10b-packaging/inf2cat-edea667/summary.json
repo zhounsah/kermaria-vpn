@@ -1,0 +1,29 @@
+{
+  "SourceCommit": "edea667a378f142c624016a16a681f2ff93947b4",
+  "Tool": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x86\\Inf2Cat.exe",
+  "Package": "C:\\LAB_ONLY\\p10b-package-edea667",
+  "NoCatExit": 0,
+  "CatExit": 0,
+  "Files": [
+    {
+      "Name": "kermariavpnlab.cat",
+      "Length": 1245,
+      "SHA256": "B2E0587D80A2E95F32297CB6B0603BE5C275C154EAF1BDFD5D77BDCEAC9CEB21",
+      "Signature": "NotSigned"
+    },
+    {
+      "Name": "KermariaVpnLab.inf",
+      "Length": 1332,
+      "SHA256": "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+      "Signature": "UnknownError"
+    },
+    {
+      "Name": "KermariaVpnLabScaffold.sys",
+      "Length": 13824,
+      "SHA256": "425347639B7631CCCF0953E2A8B93D85DC2BE9F8D3379609E7F84B40336AA2D7",
+      "Signature": "NotSigned"
+    }
+  ],
+  "Installed": false,
+  "Signed": false
+}

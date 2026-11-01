@@ -1,0 +1,8 @@
+LAB_ONLY - phase 10B
+Commit: a5315b98b94e6a9f3b60a769f2935a3026e769a9
+Archive: sources-driver-a5315b9.zip
+Archive SHA-256: 8E231276B56C3E60834045ED26683FD6FBC8AE8594D641D9A1231DC8DB47E363
+Archive files: 72 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-a5315b9-p10b01
+WDK evidence: C:\LAB_ONLY\wdk-p10b-wdk-01
+Aucun hash ISO, secret, installation, chargement ou signature.

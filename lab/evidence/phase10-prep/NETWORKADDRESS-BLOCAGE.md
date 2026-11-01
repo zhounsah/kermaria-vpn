@@ -1,5 +1,7 @@
 # Blocage : provisionnement de l'identité MAC par instance — LAB_ONLY
 
+> **Historique 10A.** Le candidat 10B ne lit plus `NetworkAddress` ; il utilise une valeur privée par instance PnP et la génère dans le miniport. Voir [la décision et les preuves 10B](IDENTITE-10B.md). Les essais PnP, la persistance et l'unicité globale restent à effectuer.
+
 **Création de NIC bloquée.** L'implémentation phase 10A prévoit que `MiniportInitializeEx` exige une valeur `NetworkAddress` fournie par instance, valide sur 6 octets, localement administrée et unicast, sans repli par défaut ; elle doit refuser les doublons actifs. Aucun parcours de provisionnement avant la première initialisation n'a été démontré pour l'instance racine candidate. Le build, la signature et l'accord d'installation ne lèvent pas ce blocage. Aucun périphérique n'est créé par ce document.
 
 ## Ce que les sources établissent

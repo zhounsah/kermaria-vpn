@@ -1,0 +1,8 @@
+LAB_ONLY - phase 10B
+Commit: edea667a378f142c624016a16a681f2ff93947b4
+Archive: sources-driver-edea667.zip
+Archive SHA-256: 26DB3336D34799430DEE5DB27F91143B67C1D002127EFE3C85D6E267BF3849CE
+Archive files: 79 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-edea667-p10b04
+WDK evidence: C:\LAB_ONLY\wdk-p10b-wdk-04
+Aucun hash ISO, secret, installation, chargement ou signature.

@@ -1,0 +1,57 @@
+; LAB_ONLY source candidate. Not validated, signed, packaged or approved for install.
+; The miniport always fails initialization. Do not install this file.
+[Version]
+Signature="$Windows NT$"
+Class=Net
+ClassGuid={4d36e972-e325-11ce-bfc1-08002be10318}
+Provider=%Provider%
+DriverVer=10/31/2026,0.0.1.0
+CatalogFile=KermariaVpnLab.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTamd64.10.0...25319
+
+[Models.NTamd64.10.0...25319]
+%AdapterName%=Adapter.Install,ROOT\KERMARIAVPNLAB
+
+[ControlFlags]
+ExcludeFromSelect=ROOT\KERMARIAVPNLAB
+
+[Adapter.Install]
+Characteristics=0x1
+CopyFiles=Driver.Copy
+AddReg=Adapter.Ndi
+
+[Adapter.Ndi]
+HKR,Ndi,Service,0,"KermariaVpnLab"
+HKR,Ndi\Interfaces,UpperRange,0,"ndis5"
+HKR,Ndi\Interfaces,LowerRange,0,"ethernet"
+
+[Adapter.Install.Services]
+AddService=KermariaVpnLab,0x00000002,Service.Install
+
+[Service.Install]
+DisplayName=%ServiceName%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\KermariaVpnLabScaffold.sys
+
+[DestinationDirs]
+Driver.Copy=13
+
+[SourceDisksNames]
+1=%DiskName%,,,
+
+[SourceDisksFiles]
+KermariaVpnLabScaffold.sys=1
+
+[Driver.Copy]
+KermariaVpnLabScaffold.sys
+
+[Strings]
+Provider="Kermaria VPN"
+AdapterName="Kermaria VPN Ethernet LAB_ONLY"
+ServiceName="Kermaria VPN NDIS LAB_ONLY"
+DiskName="Kermaria VPN LAB_ONLY"

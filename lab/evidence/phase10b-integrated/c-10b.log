@@ -1,0 +1,6 @@
+identity policy LAB_ONLY: OK
+identity WDK adapter stubs LAB_ONLY: OK
+OK: fail-closed dispatch and stopping with simplified stubs; no concurrency proof
+OK: explicit service SID check wiring and failure injection with stubs only
+OK: caps codec malformed input, bounds and in-place buffer
+OK: bounded IPC contract, binding, malformed inputs and generation (no kernel)

@@ -1,0 +1,8 @@
+LAB_ONLY - phase 10B
+Commit: 4dadb8271c25238a24d00244fc5164fc453ed277
+Archive: sources-driver-4dadb82.zip
+Archive SHA-256: EBA803B85E691D6A92CCE1CA47E19066148CD7AA506B4235A6E65528AFCB66AA
+Archive files: 72 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-4dadb82-p10b02
+WDK evidence: C:\LAB_ONLY\wdk-p10b-wdk-02
+Aucun hash ISO, secret, installation, chargement ou signature.

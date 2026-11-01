@@ -1,0 +1,8 @@
+LAB_ONLY - phase 10B
+Commit: cd07f3d3ca48c23e0c2a7018d3d8c1410f6efa8a
+Archive: sources-driver-cd07f3d.zip
+Archive SHA-256: 2EFEAD94F5F2F2A517EDD984414704510EA74D0EF459CB3D2AB80AD77A846608
+Archive files: 72 fichiers suivis sous windows/driver
+Destination invite: C:\LAB_ONLY\LAB_ONLY-source-cd07f3d-p10b03
+WDK evidence: C:\LAB_ONLY\wdk-p10b-wdk-03
+Aucun hash ISO, secret, installation, chargement ou signature.
