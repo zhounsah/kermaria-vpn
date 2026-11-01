@@ -1,0 +1,1 @@
+﻿Rustfmt 1.88.0 --check --edition 2021 control.rs status.rs: exit 0

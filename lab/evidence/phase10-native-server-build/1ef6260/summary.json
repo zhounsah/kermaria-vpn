@@ -1,0 +1,63 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "1ef62603e6e41db92b0e304c116f00348c2f01cd",
+    "HostTarget":  "x86_64-pc-windows-gnu",
+    "RustToolchain":  "1.88.0",
+    "LlvmMingw":  "23.1.4",
+    "BuildProfile":  "Release",
+    "OfflineCargo":  true,
+    "LockedCargo":  true,
+    "BinaryPath":  "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-p10-server-1ef6260\\release\\kvp-server-lab.exe",
+    "BinaryBytes":  8538624,
+    "BinarySHA256":  "F03CE6DEF5C6EF25E8E2299971E564A011997F3E31F4CA5DAE1F9B5EC6E25BDC",
+    "Authenticode":  "NotSigned",
+    "BuildExitCode":  0,
+    "NativeWindowsServerTestsPassed":  7,
+    "NativeWindowsPolicyTestsPassed":  4,
+    "LinuxServerTestsPassed":  8,
+    "QuicLoopbackExitCode":  0,
+    "RustfmtExitCode":  0,
+    "ServerVmDeploymentAttempted":  false,
+    "DataTrialDriverBuilt":  false,
+    "VpnTunnelValidated":  false,
+    "RecordedUtc":  "2026-11-01T20:26:42.2786740Z",
+    "HarnessCommit":  "18c94387da37553d3bdf5a9573b6439b69e7d68d",
+    "QuicLoopbackWithAdminJournalExitCode":  0,
+    "EvidenceLogFiles":  [
+                             {
+                                 "Name":  "build.log",
+                                 "Bytes":  426,
+                                 "SHA256":  "96F568E4F5178A40F437527D55A98361D3BE5FB7DD40595F787ABDF2DF285EBE"
+                             },
+                             {
+                                 "Name":  "linux-server-tests.log",
+                                 "Bytes":  4722,
+                                 "SHA256":  "A4B9600667AE0814EA44B235720FCC2937356FE1BBB51ADA69707C02EF593816"
+                             },
+                             {
+                                 "Name":  "quic-loopback-kvp3.log",
+                                 "Bytes":  1360,
+                                 "SHA256":  "A6DBFA577054B75A31916AEB3D81A8CFB60BDEEA4B2E91D99ABA1D273204370B"
+                             },
+                             {
+                                 "Name":  "quic-loopback-with-control.log",
+                                 "Bytes":  1360,
+                                 "SHA256":  "8A711E42D6875605A7E6FF0CAF441B57F8F9D3AD9D8D4D4412AB0909E3164C6E"
+                             },
+                             {
+                                 "Name":  "rustfmt-check.log",
+                                 "Bytes":  71,
+                                 "SHA256":  "785389614546A1DBFA9A4D96DEF0BF6C735DB89EE94E9FDB8A0195F4349D65E8"
+                             },
+                             {
+                                 "Name":  "windows-policy-tests.log",
+                                 "Bytes":  1419,
+                                 "SHA256":  "292319C6F12E48344F61B1685B7998CB14D7CAF02CF8268FD2172FD5F3228597"
+                             },
+                             {
+                                 "Name":  "windows-server-tests.log",
+                                 "Bytes":  1703,
+                                 "SHA256":  "8D53C94E2D94496A35865DF937DB82E97024EC5EAE18E7C7ABEBBFCAD44AACAB"
+                             }
+                         ]
+}

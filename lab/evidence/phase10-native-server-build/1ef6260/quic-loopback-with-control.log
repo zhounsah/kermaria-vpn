@@ -1,0 +1,14 @@
+﻿OK LAB_ONLY : journal de politique absent, d├®marrage natif refus├®
+OK LAB_ONLY : second port loopback occup├®, refus sans READY ni repli mono-├®couteur
+OK LAB_ONLY : m├¬me IP, ports demand├®s 56264 et 56265 distincts, refus sans READY
+LAB_ONLY LIVE : serveur PID 63988, ├®couteurs 127.0.0.1:57967 et 127.0.0.2:57968
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+{"event":"frame_refused","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+LAB_ONLY : serveur PID 63988, ├®couteurs 127.0.0.1:57967 et 127.0.0.2:57968, sources 57969 et 57970
+OK LAB_ONLY : deux clients .NET KVP3, deux ├®couteurs explicites, trames bidirectionnelles et usurpation MAC refus├®e
+LAB_ONLY LIVE : serveur PID 60716, ├®couteurs 127.0.0.1:57972 et 127.0.0.2:57973
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+LAB_ONLY : serveur PID 60716, ├®couteurs 127.0.0.1:57972 et 127.0.0.2:57973, sources 57974 et 57975
+OK LAB_ONLY : m├¬mes clients et hub, sans ACL les deux trames restent isol├®es pendant 500 ms
