@@ -1,0 +1,12 @@
+﻿{
+    "SourceCommit":  "b854fa01de6889520231cc2a95d2ab346d6c4300",
+    "ArchiveSHA256":  "10410E2A0828668BF0205C26F1C58B8B7FF81095BBE549FFE91A0C57C3EE8D61",
+    "ExitCode":  0,
+    "CodeAnalysisXmlCount":  25,
+    "HasRecommendedRules":  true,
+    "Aggregate":  "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cDEFECTS /\u003e",
+    "Diagnostics":  [
+
+                    ],
+    "GuestDirectory":  "C:\\LAB_ONLY\\analysis-b854fa0"
+}

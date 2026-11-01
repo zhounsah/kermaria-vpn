@@ -1,0 +1,7 @@
+# Analyse statique WDK — `b854fa0` — LAB_ONLY
+
+Le 1er novembre 2026, la VM de construction existante `KVP-WDK-BUILD-LAB`, UUID `e44d8b9f-0649-47e4-be63-065f9a761631`, a analysé une extraction neuve de l'archive Git `b854fa01de6889520231cc2a95d2ab346d6c4300`. Son SHA-256 a été vérifié dans l'invité : `10410E2A0828668BF0205C26F1C58B8B7FF81095BBE549FFE91A0C57C3EE8D61`. L'unique carte était sur le vSwitch de construction `Private` et Secure Boot actif. Aucun pilote n'a été installé ou chargé.
+
+EWDK `26100.6584`, WDK `10.0.26100.0`, MSVC `19.44.35209` et MSBuild `17.14.10.27608` ont été utilisés. La reconstruction Release x64 avec `/analyze` et `DriverRecommendedRules.ruleset` rend **0**, avec **0 avertissement et 0 erreur**. Le [journal complet](analysis.log) montre les plugins WDK et les 24 unités C du projet, notamment `kvp_data_gate_lab.c`, `kvp_control_device_lab.c` et `ndis_pause_candidate_lab.c` ; le [XML agrégé](nativecodeanalysis.xml) contient `<DEFECTS />`. Le [résumé](summary.json), la commande et les journaux sont archivés ici après transfert en mémoire et vérification SHA-256. Les XML individuels et le binlog restent dans `C:\LAB_ONLY\analysis-b854fa0` dans l'invité.
+
+Cette analyse est distincte du [build et paquet de référence](../phase10c-packaging/p10d-data-package-15/README.md). SDV et CodeQL n'ont pas été exécutés. L'absence de défaut signalé ne prouve ni la sûreté des courses noyau, ni l'exécution Windows réelle, et ne remplace pas HLK ou Driver Verifier. Le candidat Pause reste non raccordé et sa course de complétion non résolue.
