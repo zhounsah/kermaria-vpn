@@ -9,6 +9,12 @@ param(
     [ValidatePattern('^2:10\.0\.[0-9]+$')][string]$TargetVersion
 )
 $ErrorActionPreference = 'Stop'
+function Get-AttestationEkuIndicator([bool]$HasSigner, [bool]$EkuRead, [string[]]$Oids) {
+    if (-not $HasSigner) { return 'SIGNATAIRE_ABSENT' }
+    if (-not $EkuRead) { return 'INDETERMINE' }
+    if ($Oids -contains '1.3.6.1.4.1.311.10.3.5.1') { return 'ATTESTATION_EKU_OBSERVE' }
+    return 'ATTESTATION_EKU_NON_OBSERVE'
+}
 if ([bool]$SignToolPath -ne [bool]$TargetVersion) {
     throw 'Fournir ensemble SignToolPath et TargetVersion, ou aucun des deux.'
 }
@@ -50,7 +56,26 @@ if ($infText -notmatch '(?im)^\s*CatalogFile\s*=\s*KermariaVpnLab\.cat\s*$' -or
     $infText -notmatch '(?im)^\s*ServiceBinary\s*=\s*%13%\\KermariaVpnLabScaffold\.sys\s*$') {
     throw 'INF incompatible avec le SYS ou le catalogue standard.'
 }
-$signatureStatus = (Get-AuthenticodeSignature -LiteralPath $cat.Path).Status.ToString()
+$catalogSignature = Get-AuthenticodeSignature -LiteralPath $cat.Path
+$signatureStatus = $catalogSignature.Status.ToString()
+$ekuOids = @()
+$ekuRead = $false
+if ($null -ne $catalogSignature.SignerCertificate) {
+    try {
+        $extensions = @($catalogSignature.SignerCertificate.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' })
+        if ($extensions.Count -gt 0) {
+            foreach ($extension in $extensions) {
+                $eku = [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($extension, $extension.Critical)
+                $ekuOids += @($eku.EnhancedKeyUsages | ForEach-Object { $_.Value })
+            }
+            $ekuRead = $true
+        }
+    } catch {
+        $ekuOids = @()
+        $ekuRead = $false
+    }
+}
+$attestationIndicator = Get-AttestationEkuIndicator -HasSigner ($null -ne $catalogSignature.SignerCertificate) -EkuRead $ekuRead -Oids $ekuOids
 $checks = @()
 $toolInfo = $null
 if ($SignToolPath) {
@@ -89,6 +114,8 @@ foreach ($file in $files) {
     Mode = 'LAB_ONLY'
     Files = @($files | Select-Object Name, SHA256, Length)
     CatalogAuthenticodeStatus = $signatureStatus
+    CatalogSignerEkuOids = $ekuOids
+    CatalogAttestationEkuIndicator = $attestationIndicator
     SignTool = $toolInfo
     TargetVersion = if ($SignToolPath) { $TargetVersion } else { $null }
     SignatureVerification = if ($SignToolPath) { 'EXECUTEE' } else { 'NON_EXECUTEE' }
