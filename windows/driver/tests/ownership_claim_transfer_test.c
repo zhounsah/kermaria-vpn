@@ -1,6 +1,7 @@
 /* LAB_ONLY: atomic opaque-claim handoff under a fake NDIS registry lock.
  * No FILE_OBJECT, NDIS callback, Halt or real deferred retirement is tested. */
 #include "kvp_instance_registry_lab.h"
+#include "kvp_session_state_lab.h"
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>
@@ -9,7 +10,8 @@
 
 static KVP_INSTANCE_REGISTRY_LAB registry;
 static KVP_INSTANCE_ENTRY_LAB entry;
-static int adapter, old_owner, first_owner, second_owner, contender, session_owner;
+static int adapter, old_owner, first_owner, second_owner, contender;
+static KVP_SESSION_STATE_LAB active_session;
 static atomic_int start;
 static NDIS_STATUS results[2];
 static ULONG64 race_generations[2];
@@ -40,6 +42,8 @@ int main(void)
     ULONG64 retirement_generation = 123;
     assert(KvpInstanceRegistryInitialize(&registry, 10) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&entry);
+    NdisAllocateSpinLock(&active_session.lock);
+    active_session.phase = KVP_SESSION_ACTIVE;
     assert(KvpInstancePublishWithIdentity(&registry, &entry, 42, &adapter, id, mac) == NDIS_STATUS_SUCCESS);
     /* Fake Restart only to exercise the registry primitive; no NDIS state. */
     entry.candidate_paused = 0;
@@ -70,21 +74,25 @@ int main(void)
     assert(KvpInstanceClaim(&registry, 42, entry.generation, &contender) == NDIS_STATUS_NOT_ACCEPTED);
     KvpInstanceReleaseClaim(&registry, 42, entry.generation, &first_owner);
     assert(KvpInstanceClaim(&registry, 42, entry.generation, &old_owner) == NDIS_STATUS_SUCCESS);
-    entry.candidate_owner = &session_owner;
+    entry.candidate_owner = &active_session;
     assert(KvpInstanceTransferActiveClaim(&registry, 42, entry.generation,
         &old_owner, &first_owner, &old_owner, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED);
-    entry.candidate_session = &session_owner;
+    entry.candidate_session = &active_session;
     assert(KvpInstanceTransferActiveClaim(&registry, 42, entry.generation,
-        &old_owner, &first_owner, &session_owner, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED);
+        &old_owner, &first_owner, &active_session, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED);
     entry.candidate_session = NULL;
     entry.candidate_paused = 1;
     assert(KvpInstanceTransferActiveClaim(&registry, 42, entry.generation,
-        &old_owner, &first_owner, &session_owner, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED);
+        &old_owner, &first_owner, &active_session, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED);
     entry.candidate_paused = 0;
+    active_session.phase = KVP_SESSION_REVOKED;
     assert(KvpInstanceTransferActiveClaim(&registry, 42, entry.generation,
-        &old_owner, &first_owner, &session_owner, &retirement_generation) == NDIS_STATUS_SUCCESS &&
+        &old_owner, &first_owner, &active_session, &retirement_generation) == NDIS_STATUS_NOT_ACCEPTED);
+    active_session.phase = KVP_SESSION_ACTIVE;
+    assert(KvpInstanceTransferActiveClaim(&registry, 42, entry.generation,
+        &old_owner, &first_owner, &active_session, &retirement_generation) == NDIS_STATUS_SUCCESS &&
         retirement_generation == 11);
-    assert(entry.claimant == &first_owner && entry.candidate_owner == &session_owner &&
+    assert(entry.claimant == &first_owner && entry.candidate_owner == &active_session &&
         entry.candidate_session == NULL && entry.candidate_claim_epoch == entry.candidate_epoch);
     assert(KvpInstanceAcquireClaim(&registry, 42, entry.generation, &old_owner) == NULL);
     pin = KvpInstanceAcquireClaim(&registry, 42, entry.generation, &first_owner);
@@ -132,6 +140,7 @@ int main(void)
     KvpInstanceRelease(pin);
     assert(pthread_join(a, NULL) == 0);
     KvpInstanceRegistryDestroy(&registry);
+    NdisFreeSpinLock(&active_session.lock);
     puts("LAB_ONLY: transfert atomique refuse session publiee, ancien owner et second transfert");
     return 0;
 }

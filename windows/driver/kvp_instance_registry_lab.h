@@ -28,6 +28,7 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
     int candidate_epoch_exhausted;
     ULONG64 candidate_epoch; /* changed on every Stop, never wraps */
     ULONG64 candidate_claim_epoch; /* captured atomically with claimant */
+    ULONG64 candidate_claim_generation; /* unique after owner transfer */
 #endif
     int published;
 } KVP_INSTANCE_ENTRY_LAB;
@@ -86,6 +87,8 @@ KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaim(KVP_INSTANCE_REGISTRY_LAB *regis
 NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant,
     KVP_INSTANCE_ENTRY_LAB **entry, int *retired);
+KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaimGeneration(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID claimant, ULONG64 claim_generation);
 /* Candidate-only ownership handoff after the old file/session has been sealed
  * and drained by its caller. The registry compares opaque tokens under its
  * lock, requires a published instance without a candidate session, and invalidates its
