@@ -1,0 +1,135 @@
+﻿[
+    {
+        "GuestFile":  "certificate.json",
+        "GuestBytes":  493,
+        "GuestSHA256":  "F1D49A434FC8733FCD50D50BF977E9AE64EE268A11DA1BA2B60A5E29B2429889",
+        "LocalTextFile":  "certificate.json",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "Inf2Cat.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+        "LocalTextFile":  "Inf2Cat.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "Inf2Cat.log",
+        "GuestBytes":  382,
+        "GuestSHA256":  "030CA309440282D4761762A89FDABC14F5F7ADE5DB5AF7D6F76740C39EDE50CB",
+        "LocalTextFile":  "Inf2Cat.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "InfVerif.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+        "LocalTextFile":  "InfVerif.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "InfVerif.log",
+        "GuestBytes":  280,
+        "GuestSHA256":  "6E1A336C23721DE5AFF1A93355B41240E7B26BD40963BBC3FA8FEA3653171F48",
+        "LocalTextFile":  "InfVerif.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "sign-cat.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+        "LocalTextFile":  "sign-cat.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "sign-cat.log",
+        "GuestBytes":  934,
+        "GuestSHA256":  "4717A9EA94B479AAF98823D6D0E0139C3A79755ABFBE91E8857CDED3DC5371F1",
+        "LocalTextFile":  "sign-cat.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "sign-sys.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+        "LocalTextFile":  "sign-sys.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "sign-sys.log",
+        "GuestBytes":  950,
+        "GuestSHA256":  "6B39C6D133E7262C64C7CCB1C356DC54855A5F3A809542A3ECD374DE6BA03C6C",
+        "LocalTextFile":  "sign-sys.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "source.json",
+        "GuestBytes":  495,
+        "GuestSHA256":  "D4856254DA4D643698B18314B7923BB6F09A1A93BE858A77A71F0A550F5439B6",
+        "LocalTextFile":  "source.json",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "summary.json",
+        "GuestBytes":  3657,
+        "GuestSHA256":  "27E6CF6B3A10DC77B75BF396B4E4ADD8ACAC128D1D9CE51A744A8881A414CA83",
+        "LocalTextFile":  "summary.json",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-cat-inf.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+        "LocalTextFile":  "verify-cat-inf.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-cat-inf.log",
+        "GuestBytes":  831,
+        "GuestSHA256":  "9F879D171BFB401B035A3C8D0409427AB9CF95C3E272EF5ABBD579C580E1A1A6",
+        "LocalTextFile":  "verify-cat-inf.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-cat-sys.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+        "LocalTextFile":  "verify-cat-sys.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-cat-sys.log",
+        "GuestBytes":  847,
+        "GuestSHA256":  "1665B47B4BA83A663CB1998B5305E2A51544E584C121124B7D2401C5D6DEE940",
+        "LocalTextFile":  "verify-cat-sys.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-cat.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+        "LocalTextFile":  "verify-cat.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-cat.log",
+        "GuestBytes":  702,
+        "GuestSHA256":  "47CC80C37D4F154A163FDE4E3192D604D7067948D0B8523FDB50BD614DFB05B9",
+        "LocalTextFile":  "verify-cat.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-sys.exitcode",
+        "GuestBytes":  3,
+        "GuestSHA256":  "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+        "LocalTextFile":  "verify-sys.exitcode",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    },
+    {
+        "GuestFile":  "verify-sys.log",
+        "GuestBytes":  710,
+        "GuestSHA256":  "5D257263A90AB19BE891DDC3E27C6997CB8AA0F202D4B9CBE7C4429BA6DEA0B1",
+        "LocalTextFile":  "verify-sys.log.txt",
+        "Note":  "Text decoded from guest log and saved UTF-8; originals retained in build VM"
+    }
+]

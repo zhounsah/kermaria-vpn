@@ -1,0 +1,20 @@
+The following certificate was selected:
+    Issued to: Kermaria VPN NDIS LAB ONLY 20261101
+
+    Issued by: Kermaria VPN NDIS LAB ONLY 20261101
+
+    Expires:   Tue Dec 01 09:56:32 2026
+
+    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B
+
+
+Done Adding Additional Store
+Successfully signed: C:\LAB_ONLY\p10-pnp-testsign-a0462a2-01\package\kermariavpnlab.cat
+
+
+Number of files successfully Signed: 1
+
+Number of warnings: 0
+
+Number of errors: 0
+

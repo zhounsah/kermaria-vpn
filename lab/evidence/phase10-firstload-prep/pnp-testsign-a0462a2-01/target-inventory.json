@@ -1,0 +1,17 @@
+﻿{
+    "ObservedAt":  "2026-11-01T10:01:24.7733431+01:00",
+    "VMName":  "KVP-P10-NDIS-TEST-01",
+    "VMId":  "d581af1b-7270-4374-a5db-fe4f71283374",
+    "State":  "Running",
+    "SwitchName":  "vSwitch-KVP-P10-NDIS-TEST",
+    "SwitchType":  "Private",
+    "SecureBoot":  "Off",
+    "TpmEnabled":  true,
+    "CheckpointName":  "BASELINE-WIN11-TESTSIGNING-NO-DRIVER",
+    "CheckpointId":  "337069f8-cbff-4877-a4c7-d77050be7217",
+    "CheckpointType":  "Standard",
+    "DiskPath":  "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_B1CBF57E-D433-4280-992F-DC69DD61365D.avhdx",
+    "HVCI":  "NOT_OBSERVED_IN_GUEST",
+    "MutationsInTargetByThisRun":  "NONE",
+    "CheckpointRestoreTested":  false
+}

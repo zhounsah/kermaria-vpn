@@ -1,0 +1,77 @@
+{
+    "PreparedAt":  "2026-11-01T09:58:37.7875975+01:00",
+    "BuildVM":  "KVP-WDK-BUILD-LAB",
+    "BuildVmId":  "e44d8b9f-0649-47e4-be63-065f9a761631",
+    "SourceCommit":  "a0462a2aee8d93d2ef69465173cfed054c200987",
+    "PackagePurpose":  "STANDARD_PNP_ONLY_NO_DATAPATH",
+    "Latest29edeafBuildAttempt":  "LAUNCH_BLOCKED_NOT_EXECUTED",
+    "PackageDirectory":  "C:\\LAB_ONLY\\p10-pnp-testsign-a0462a2-01\\package",
+    "Certificate":  {
+                        "Thumbprint":  "2703A88BAE3B08D14161EF48D818B35186D0630B",
+                        "Subject":  "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+                        "NotBefore":  "2026-11-01T09:51:32.0000000+01:00",
+                        "NotAfter":  "2026-12-01T09:56:32.0000000+01:00",
+                        "Store":  "CurrentUser\\My in KVP-WDK-BUILD-LAB only",
+                        "KeyExportPolicy":  "NonExportable",
+                        "RootStoreModified":  false,
+                        "TrustedPublisherModified":  false,
+                        "PrivateKeyExported":  false,
+                        "Timestamp":  "NONE_OFFLINE_LAB"
+                    },
+    "ActualPrivateKeyExportPolicy":  "None",
+    "SysSignExitCode":  0,
+    "InfVerifExitCode":  0,
+    "Inf2CatExitCode":  0,
+    "CatSignExitCode":  0,
+    "CatCmsSignatureOnlyValid":  true,
+    "TrustVerification":  [
+                              {
+                                  "Name":  "verify-sys",
+                                  "ExitCode":  1,
+                                  "UntrustedRootReported":  true,
+                                  "HashMismatchReported":  false
+                              },
+                              {
+                                  "Name":  "verify-cat",
+                                  "ExitCode":  1,
+                                  "UntrustedRootReported":  true,
+                                  "HashMismatchReported":  false
+                              },
+                              {
+                                  "Name":  "verify-cat-sys",
+                                  "ExitCode":  1,
+                                  "UntrustedRootReported":  true,
+                                  "HashMismatchReported":  false
+                              },
+                              {
+                                  "Name":  "verify-cat-inf",
+                                  "ExitCode":  1,
+                                  "UntrustedRootReported":  true,
+                                  "HashMismatchReported":  false
+                              }
+                          ],
+    "Files":  [
+                  {
+                      "Name":  "kermariavpnlab.cat",
+                      "Bytes":  2914,
+                      "SHA256":  "F722181FA1A98CE979C4BFA3E09081D337BE61D7400CA8374CD586230E086DDB"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab.inf",
+                      "Bytes":  1332,
+                      "SHA256":  "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5"
+                  },
+                  {
+                      "Name":  "KermariaVpnLabScaffold.sys",
+                      "Bytes":  34632,
+                      "SHA256":  "185106D97CF2B3C7A99F44CC7F75E44A0BDAA2CAA2E145D34E4AC8A513520976"
+                  }
+              ],
+    "TrustEstablished":  false,
+    "TargetHVCIVerified":  false,
+    "TargetDriverInstalled":  false,
+    "CodeLoaded":  false,
+    "HostTrustModified":  false,
+    "PrivateKeyExported":  false,
+    "BinaryExportAttempted":  false
+}

@@ -1,0 +1,11 @@
+........................
+Signability test complete.
+
+Errors:
+None
+
+Warnings:
+None
+
+Catalog generation complete.
+C:\LAB_ONLY\p10-pnp-testsign-a0462a2-01\package\kermariavpnlab.cat

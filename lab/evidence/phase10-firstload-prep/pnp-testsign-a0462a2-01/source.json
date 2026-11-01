@@ -1,0 +1,10 @@
+{
+    "SourceCommit":  "a0462a2aee8d93d2ef69465173cfed054c200987",
+    "Mode":  "STANDARD_PNP_ONLY_NO_DATAPATH",
+    "SourceDir":  "C:\\LAB_ONLY\\standard-bridge-package-26",
+    "TargetDir":  "C:\\LAB_ONLY\\p10-pnp-testsign-a0462a2-01",
+    "SysSHA256Before":  "03EE94AE7EB6983EE1662F5A56DC673B27A59F4DF3075D848015869FCA95BAAB",
+    "InfSHA256":  "FFAEB053653830B728EEDE53E941E1ACDEA5C7EEF25263AB4F0A93EF9108E5E5",
+    "DriverInstalled":  false,
+    "SignatureAttempted":  false
+}

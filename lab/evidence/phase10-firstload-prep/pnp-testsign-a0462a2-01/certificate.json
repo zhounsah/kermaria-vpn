@@ -1,0 +1,12 @@
+{
+    "Thumbprint":  "2703A88BAE3B08D14161EF48D818B35186D0630B",
+    "Subject":  "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+    "NotBefore":  "2026-11-01T09:51:32.0000000+01:00",
+    "NotAfter":  "2026-12-01T09:56:32.0000000+01:00",
+    "Store":  "CurrentUser\\My in KVP-WDK-BUILD-LAB only",
+    "KeyExportPolicy":  "NonExportable",
+    "RootStoreModified":  false,
+    "TrustedPublisherModified":  false,
+    "PrivateKeyExported":  false,
+    "Timestamp":  "NONE_OFFLINE_LAB"
+}

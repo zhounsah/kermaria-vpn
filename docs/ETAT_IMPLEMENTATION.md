@@ -1,5 +1,12 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Premier paquet de test PnP sign├® ÔÇö aucune installation
+Le [paquet standard a0462a2 sign├® pour test](../lab/evidence/phase10-firstload-prep/pnp-testsign-a0462a2-01/README.md) a ├®t├® pr├®par├® dans la VM WDK : signature SYS 0, InfVerif 0, Inf2Cat 0, signature CAT 0. Le certificat de laboratoire et sa cl├® non exportable restent dans cette VM. Aucun magasin de confiance nÔÇÖa ├®t├® modifi├®.
+Les quatre v├®rifications SignTool /pa refusent encore la racine non approuv├®e ; seule la v├®rification cryptographique CMS du CAT r├®ussit. Pas dÔÇÖacceptation Windows, de qualification HVCI, de chargement ou de trafic. Ce paquet PnP standard refuse toujours les donn├®es ; ce nÔÇÖest pas le candidat RX r├®cent.
+La tentative de lancement du build de la r├®vision suivie 29edeaf a ├®t├® bloqu├®e avant ex├®cution. La copie Git fig├®e est conserv├®e s├®par├®ment, et les tests non suivis du d├®p├┤t principal sont pr├®serv├®s. **Aucun nouveau build WDK de 29edeaf nÔÇÖest revendiqu├®.**
+La cible de test d581af1b-7270-4374-a5db-fe4f71283374 et son checkpoint 337069f8-cbff-4877-a4c7-d77050be7217 ont ├®t├® rev├®rifi├®s en lecture seule. LÔÇÖimport du certificat sur la cible et lÔÇÖinstallation du pilote n├®cessitent un accord distinct.
+
+
 ## Phase 10 — jalons 10C à 10G : G1 et G2 encore ouverts
 
 **Intégration du 1er novembre, après `5e0e0d1`.** Un nouveau banc C sous ASan/UBSan injecte trois cycles inter-threads entre un callback RX fictif et `CLEANUP`, `KVX1` ou le retrait PnP ; les trois expirent sur le watchdog après atteinte du drainage. Le banc de réentrée sur la même pile reste positif. Ces contre-exemples conditionnels n'établissent aucune réentrée NDIS réelle : ils justifient de garder le résolveur TX/RX fermé tant que la retraite de session, la claim et la fin de Pause/Halt ne sont pas sûres. Le service borne maintenant les TTL KVA1/KVR1 à l'expiration KVP3 avec marge, refuse les échéances trop proches et évite les renouvellements qui n'étendraient pas le bail ; les tests .NET passent, mais un IOCTL synchrone bloqué et un recul de l'horloge empêchent toute garantie absolue de deadline noyau. Un précontrôle en lecture seule du paquet **standard** vérifie empreintes et composition ; sur le CAT non signé existant, les cinq vérifications SignTool ont échoué avec `No signature found`. Ce standard refuse toujours TX/RX et ne constituerait pas un tunnel même signé. Le candidat n'a pas de paquet installable. Aucun pilote ni VM de recette n'a été chargé ou démarré.

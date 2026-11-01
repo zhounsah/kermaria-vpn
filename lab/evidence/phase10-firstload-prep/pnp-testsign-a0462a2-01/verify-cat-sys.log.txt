@@ -1,0 +1,20 @@
+
+Verifying: C:\LAB_ONLY\p10-pnp-testsign-a0462a2-01\package\KermariaVpnLabScaffold.sys
+File is signed in catalog: C:\LAB_ONLY\p10-pnp-testsign-a0462a2-01\package\kermariavpnlab.cat
+Hash of file (sha1): 7BFCEB854FE0E2CF7C9926FC10DE3430CCA528BF
+
+Signing Certificate Chain:
+    Issued to: Kermaria VPN NDIS LAB ONLY 20261101
+    Issued by: Kermaria VPN NDIS LAB ONLY 20261101
+    Expires:   Tue Dec 01 09:56:32 2026
+    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B
+
+File is not timestamped.
+
+
+Number of files successfully Verified: 0
+Number of warnings: 0
+Number of errors: 1
+SignTool Error: A certificate chain processed, but terminated in a root
+	certificate which is not trusted by the trust provider.
+SignTool Error: File not valid: C:\LAB_ONLY\p10-pnp-testsign-a0462a2-01\package\KermariaVpnLabScaffold.sys
