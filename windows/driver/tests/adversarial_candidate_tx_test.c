@@ -15,11 +15,12 @@ typedef struct NBL { PNET_BUFFER first; struct NBL *next; NDIS_STATUS status; } 
 typedef pthread_mutex_t NDIS_SPIN_LOCK;
 typedef struct { pthread_mutex_t lock; pthread_cond_t cond; int signaled; } KEVENT;
 typedef struct { int oid; int *tx; } RESOURCES;
+typedef int KVP_NDIS_QUEUE;
 typedef struct { void *instance; } KVP_SESSION_RESERVATION_LAB;
 typedef struct { RESOURCES *resources; NDIS_HANDLE miniport; } KVP_ADAPTER_DATA_VIEW_LAB;
 typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle; RESOURCES resources; NDIS_SPIN_LOCK send_lock;
-    KEVENT sends_drained; ULONG sends_active; BOOLEAN stopping,removed; int instance_entry;
+    KEVENT sends_drained; ULONG sends_active; BOOLEAN stopping,removed,pause_pending; int instance_entry;
 } KVP_ADAPTER_CONTEXT;
 #define TRUE 1
 #define FALSE 0
@@ -31,6 +32,7 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 #define NDIS_STATUS_RESOURCES 3
 #define NDIS_STATUS_INVALID_LENGTH 4
 #define NDIS_STATUS_FAILURE 5
+#define NDIS_STATUS_PENDING 6
 #define NDIS_SEND_FLAGS_DISPATCH_LEVEL 1
 #define NDIS_SEND_COMPLETE_FLAGS_DISPATCH_LEVEL 1
 #define IO_NO_INCREMENT 0
@@ -45,6 +47,7 @@ static int allow, resolve, acquired, released, push_calls, complete_calls, queue
 static pthread_mutex_t sync_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sync_cond=PTHREAD_COND_INITIALIZER;
 static int hold_completion, completion_entered, resume_completion, pause_done, pause_wait_entered;
+static int pause_status,pause_completions,stop_calls;
 static int reenter_pause;
 static volatile sig_atomic_t entered_wait;
 static void NdisAcquireSpinLock(NDIS_SPIN_LOCK *p) { assert(pthread_mutex_lock(p)==0); }
@@ -64,20 +67,22 @@ static BOOLEAN KvpAdapterCandidateResolve(void *entry,KVP_ADAPTER_DATA_VIEW_LAB 
 static NDIS_STATUS KvpNdisQueuePushNbl(int *queue,PNET_BUFFER_LIST list)
 { assert(queue && list); ++push_calls; if(queue_count>=queue_limit) return NDIS_STATUS_RESOURCES; ++queue_count; return NDIS_STATUS_SUCCESS; }
 static VOID KvpNdisQueueClear(int *queue) { assert(queue); queue_count=0; }
+static VOID KvpDataCandidateStopByInstance(int *entry) { assert(entry==&adapter.instance_entry); ++stop_calls; }
+static VOID NdisMPauseComplete(NDIS_HANDLE handle) { assert(handle==&adapter); ++pause_completions; }
 #endif
 static void NdisMSendNetBufferListsComplete(NDIS_HANDLE handle,PNET_BUFFER_LIST list,ULONG flags);
 #include "adversarial_candidate_tx_extracted.inc"
 static void NdisMSendNetBufferListsComplete(NDIS_HANDLE handle,PNET_BUFFER_LIST list,ULONG flags)
 {
     assert(handle==&adapter && list && flags==0); ++complete_calls;
-    if(reenter_pause) { (void)KvpPause(&adapter,NULL); return; }
+    if(reenter_pause) { assert(KvpPause(&adapter,NULL)==NDIS_STATUS_PENDING); return; }
     pthread_mutex_lock(&sync_lock); if(hold_completion) {
         completion_entered=1; pthread_cond_broadcast(&sync_cond);
         while(!resume_completion) pthread_cond_wait(&sync_cond,&sync_lock);
     } pthread_mutex_unlock(&sync_lock);
 }
 static void *send_thread(void *p) { KvpSend(&adapter,p,0,0); return NULL; }
-static void *pause_thread(void *p) { (void)p; assert(KvpPause(&adapter,NULL)==NDIS_STATUS_SUCCESS); pthread_mutex_lock(&sync_lock); pause_done=1; pthread_cond_broadcast(&sync_cond); pthread_mutex_unlock(&sync_lock); return NULL; }
+static void *pause_thread(void *p) { (void)p; pause_status=KvpPause(&adapter,NULL); pthread_mutex_lock(&sync_lock); pause_done=1; pthread_cond_broadcast(&sync_cond); pthread_mutex_unlock(&sync_lock); return NULL; }
 static void alarm_child(int signal_number) { (void)signal_number; _exit(entered_wait ? 90 : 91); }
 int main(void)
 {
@@ -98,22 +103,22 @@ int main(void)
     /* Hypothetical NDIS same-thread reentry, isolated in a bounded child.
      * It does not establish whether real NDIS can produce this call chain. */
     child=fork(); assert(child>=0);
-    if(child==0) { signal(SIGALRM,alarm_child); alarm(1); reenter_pause=1; KvpSend(&adapter,&first,0,0); _exit(0); }
+    if(child==0) { signal(SIGALRM,alarm_child); alarm(1); reenter_pause=1; KvpSend(&adapter,&first,0,0); assert(pause_completions==1); _exit(0); }
     assert(waitpid(child,&status,0)==child && WIFEXITED(status));
-    assert(WEXITSTATUS(status)==90 || WEXITSTATUS(status)==0);
-    if(WEXITSTATUS(status)==90) puts("LAB_ONLY: reentree Pause candidate simulee bloquee");
-    else puts("LAB_ONLY: reentree Pause candidate simulee terminee");
+    assert(WEXITSTATUS(status)==0);
+    puts("LAB_ONLY: reentree Pause candidate simulee, completion unique");
     assert(pthread_create(&send,NULL,send_thread,&first)==0);
     pthread_mutex_lock(&sync_lock); while(!completion_entered) pthread_cond_wait(&sync_cond,&sync_lock); pthread_mutex_unlock(&sync_lock);
-    assert(acquired==4 && released==2);
+    assert(acquired==4 && released==3);
     assert(pthread_create(&pause,NULL,pause_thread,NULL)==0);
-    pthread_mutex_lock(&sync_lock); while(!pause_wait_entered) pthread_cond_wait(&sync_cond,&sync_lock);
-    assert(!pause_done && released==2); resume_completion=1; pthread_cond_broadcast(&sync_cond); pthread_mutex_unlock(&sync_lock);
+    pthread_mutex_lock(&sync_lock); while(!pause_done) pthread_cond_wait(&sync_cond,&sync_lock);
+    assert(pause_status==NDIS_STATUS_PENDING && pause_completions==0 && released==3);
+    resume_completion=1; pthread_cond_broadcast(&sync_cond); pthread_mutex_unlock(&sync_lock);
     assert(pthread_join(send,NULL)==0 && pthread_join(pause,NULL)==0);
-    assert(released==3 && pause_done && queue_count==0);
+    assert(released==3 && pause_done && pause_completions==1 && stop_calls==1 && queue_count==0);
     puts("LAB_ONLY: candidat TX simule, saturation, refus et Pause drainee");
 #else
-    (void)queue_count;(void)queue_limit;(void)acquired;(void)released;(void)push_calls;(void)send;(void)pause;(void)child;(void)status;
+    (void)queue_count;(void)queue_limit;(void)acquired;(void)released;(void)push_calls;(void)send;(void)pause;(void)child;(void)status;(void)pause_completions;(void)stop_calls;
     assert(first.status==NDIS_STATUS_PAUSED && second.status==NDIS_STATUS_PAUSED && complete_calls==1 && adapter.resources.oid==2);
     assert(acquired==0 && released==0 && push_calls==0 && queue_count==0);
     puts("LAB_ONLY: build sans macro rejette toute la chaine TX");
