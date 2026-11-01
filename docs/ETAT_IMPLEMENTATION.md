@@ -1,4 +1,19 @@
-# État d'implémentation — phase 10B, 1er novembre 2026
+# État d'implémentation — phase 10 en cours, 1er novembre 2026
+
+## Phase 10C — sécurité et durée de vie : travaux préparatoires, G1 fermé
+
+Les commits `36fc62f`, `69ad45f`, `171f03d`, `69756f8` et `8deea4a` ajoutent des tests concurrents de la porte de données, corrigent le verrouillage du contexte de sécurité du service, préparent un registre d'instances avec retrait et drainage, testent la réservation du LUID pendant ce drainage et actualisent le dossier de signature. Le registre est **autonome, non raccordé au miniport et absent du projet WDK**. Son compteur de génération est local à la durée de vie du registre ; il n'est pas une identité persistante. Le contrôle NDIS reste non enregistré, `CREATE` et les IOCTL restent refusés, TX/RX et QUIC ne sont pas raccordés au service Windows.
+
+| Décision et risque 10C | État vérifié | Condition avant activation |
+|---|---|---|
+| Durée de vie d'une instance | Le registre expérimental refuse les doublons de LUID, retire la publication puis attend les lecteurs acquis tout en réservant le LUID. Tests avec doublures pthread, ASan/UBSan. | Obtenir le LUID du contexte NDIS réel, intégrer publication et retrait aux transitions PnP, prouver la durée de vie de l'adaptateur et de chaque poignée. |
+| Provenance et droits du service | Le helper SID verrouille désormais le contexte fourni pendant `SeAccessCheck`. Tests d'erreurs et d'équilibre du verrou avec doublures. | Établir la provenance OS du sujet de chaque requête ; empêcher l'usage sensible d'une poignée dupliquée, définir la liaison serveur d'organisation/session/instance et auditer l'autorisation. |
+| Extinction du contrôle | Le dispatch fermé utilise un rundown, sans opération de données. | Prouver l'absence de callback tardif après désenregistrement et avant libération du stockage, y compris `CLEANUP`/`CLOSE` et unload. Le seul rundown interne ne l'établit pas. |
+| Paquet et signature | La preuve WDK Debug/Release et InfVerif reste celle des sources `dff4732` de 10B ; le CAT 10B est non signé. La voie Microsoft 11/Server est inventoriée. | Recompiler les sources intégrées au WDK, refaire InfVerif et Inf2Cat, puis obtenir un paquet signé adapté à la cible. |
+
+**Vérifications de cette intégration.** Les douze bancs C historiques ont réussi sous WSL GCC avec ASan/UBSan après normalisation des fins de ligne du script à l'exécution. Les nouveaux tests `ownership_test.sh`, `adversarial_registry_test.sh` et `adversarial_data_gate_test.sh` ont réussi ; les deux derniers effectuent 25 cycles concurrents chacun. Le contrôle de cohérence INX/projet réussit sur les 15 sources actuellement listées. Ces résultats sont des **tests avec doublures**, sans exécution noyau. `cl.exe`, MSBuild et InfVerif sont absents du PATH local ; aucun build WDK ni essai PnP sur les nouvelles sources n'est revendiqué. Aucun pilote n'a été installé ou chargé, aucune VM de recette créée ou démarrée, aucun environnement HOME.BZH modifié.
+
+**Suite.** G1 reste fermé tant que la provenance du jeton, la liaison de la poignée à une instance PnP et l'extinction des dispatchs ne sont pas démontrées. La connexion TX/RX aux IOCTL est donc fermée ; les travaux indépendants de préparation du paquet et de la recette continuent dans la phase 10 sans créer de nouveau jalon.
 
 ## Phase 10B — identité Ethernet compilée ; IPC de données encore fermé
 
