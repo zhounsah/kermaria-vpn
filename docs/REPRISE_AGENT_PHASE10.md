@@ -145,3 +145,10 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Microsoft Learn confirme : NDIS_IO_WORKITEM libere depuis le callback est autorise ; l indicateur NDIS_RECEIVE_FLAGS_RESOURCES permet la liberation synchrone des NBL apres indication ; NDIS_STATUS_PAUSED est effectivement utilise par le rejecteur TX. Voir lab/evidence/phase10-realdata-trial/ndis-contrats-documentes-2026-11-01.md.
 - Une tentative de preparation d analyse WDK dans un nouveau dossier de la VM a ete bloquee par les controles de securite, avant compilation. Aucun rapport WDK code analysis sur cette revision ; ne pas contourner ce refus.
 - Reprise prioritaire : approbation de la compilation exacte DATA_TRIAL et preparation Windows A/B sans route directe. Le statut NDIS runtime reste NON VALIDE.
+
+## Option de recette a 2 nouvelles VM (read-only, 1er novembre)
+- KVP-P10-NDIS-TEST-01 (UUID d581af1b-7270-4374-a5db-fe4f71283374) peut servir de Windows A de prerecette sur vSwitch-KVP-P10-NDIS-TEST Private deja present. Il conserve un Secure Boot Off historique, donc cela ne vaut pas qualification de securite finale.
+- Plan de 2 VM au lieu de 3 : nouveau Windows B, serveur QUIC a 2 NIC Private (A existant, B nouveau), un seul nouveau vSwitch Private, aucun routage/bridge physique. Noms des VM/dossiers et switch B absents au releve.
+- Chaine AVHDX de A active, quatre checkpoints existants ; aucun clonage, merge ou restore ne doit etre improvise.
+- Voir lab/evidence/phase10-realdata-trial/topologie-reutilisation-a-2026-11-01.md. Rien n est cree ; demander accord explicite avant creation de VM et accord distinct avant installation de pilote.
+- Le build DATA_TRIAL exact et la qualification Pause/Halt restent toujours les gates prioritaires.

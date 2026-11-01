@@ -296,3 +296,6 @@ Gate de verification read-only DATA_TRIAL ajoute : scripts/Test-DataTrialBuildEv
 
 ## Phase 10 - verification documentaire des API NDIS
 Relecture des API NDIS (Microsoft Learn) : NdisFreeIoWorkItem dans le callback et restitution immediate des RX NBL avec RESOURCES sont des usages pris en charge ; le rejet des envois NDIS pendant Pause est deja configure sur NDIS_STATUS_PAUSED. Source : lab/evidence/phase10-realdata-trial/ndis-contrats-documentes-2026-11-01.md. Ce controle ne prouve pas le cycle de vie noyau en activite. La copie des sources destinee a une analyse WDK plus pousse a ete refusee par les controles des outils ; aucun resultat de cette analyse a revendiquer.
+
+## Phase 10 - topologie alternative reutilisant le client A
+L inventaire Hyper-V confirme que KVP-P10-NDIS-TEST-01 et son vSwitch Private (b1d46dbf-e293-474a-a455-07abfa885d3d) existent, avec sauvegardes de laboratoire ; deux nouvelles VM et un seul nouveau vSwitch Private suffiraient pour une prerecette fonctionnelle sans chemin Ethernet direct A/B. Plan detaille : lab/evidence/phase10-realdata-trial/topologie-reutilisation-a-2026-11-01.md. Secure Boot de A est Off, donc la preuve fonctionnelle ne permettrait pas a elle seule de valider les exigences de securite. Plan et controles sont en lecture seule : aucun nouveau role ni vSwitch cree et aucune installation de pilote autorisee.
