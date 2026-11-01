@@ -1,0 +1,14 @@
+﻿{
+    "SourceCommit":  "c101ec28a6bb7aeac97a4fcdd54b432cfeeba621",
+    "ArchiveSHA256":  "C5974F4449929A3203E793781B86015112D7277DDD895F5044C6C31BBF215621",
+    "ExitCode":  0,
+    "CodeAnalysisXmlCount":  26,
+    "HasRecommendedRules":  true,
+    "HasCandidateDefine":  true,
+    "AggregatePath":  "C:\\LAB_ONLY\\analysis-candidate-c101ec2\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\obj\\x64\\Release\\vc.nativecodeanalysis.all.xml",
+    "Aggregate":  "\u003c?xml version=\"1.0\" encoding=\"utf-8\"?\u003e\u003cDEFECTS /\u003e",
+    "Diagnostics":  [
+
+                    ],
+    "GuestDirectory":  "C:\\LAB_ONLY\\analysis-candidate-c101ec2"
+}

@@ -1,0 +1,8 @@
+{
+  "Properties": {
+    "OutDir": "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\",
+    "IntDir": "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\obj\\x64\\Debug\\",
+    "TargetName": "KermariaVpnLabDataCandidate",
+    "TargetPath": "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\KermariaVpnLabDataCandidate.sys"
+  }
+}

@@ -1,0 +1,63 @@
+﻿{
+    "SourceCommit":  "c101ec28a6bb7aeac97a4fcdd54b432cfeeba621",
+    "ArchiveSHA256":  "C5974F4449929A3203E793781B86015112D7277DDD895F5044C6C31BBF215621",
+    "GuestDirectory":  "C:\\LAB_ONLY\\candidate-rx-24",
+    "BatchExitCode":  0,
+    "standard-DebugExitCode":  "0",
+    "standard-ReleaseExitCode":  "0",
+    "candidate-DebugExitCode":  "0",
+    "candidate-ReleaseExitCode":  "0",
+    "overrideExitCode":  "1",
+    "InfVerif-wExitCode":  "0",
+    "standard-DebugSummary":  [
+                                  "    0 Avertissement(s)",
+                                  "    0 Erreur(s)"
+                              ],
+    "standard-DebugHasCandidateDefine":  false,
+    "standard-DebugErrors":  [
+
+                             ],
+    "standard-ReleaseSummary":  [
+                                    "    0 Avertissement(s)",
+                                    "    0 Erreur(s)"
+                                ],
+    "standard-ReleaseHasCandidateDefine":  false,
+    "standard-ReleaseErrors":  [
+
+                               ],
+    "candidate-DebugSummary":  [
+                                   "    0 Avertissement(s)",
+                                   "    0 Erreur(s)"
+                               ],
+    "candidate-DebugHasCandidateDefine":  true,
+    "candidate-DebugErrors":  [
+
+                              ],
+    "candidate-ReleaseSummary":  [
+                                     "    0 Avertissement(s)",
+                                     "    0 Erreur(s)"
+                                 ],
+    "candidate-ReleaseHasCandidateDefine":  true,
+    "candidate-ReleaseErrors":  [
+
+                                ],
+    "InfValid":  true,
+    "SysFiles":  [
+                     {
+                         "Path":  "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\KermariaVpnLabDataCandidate.sys",
+                         "SHA256":  "D11C86D870AACAFD564DDE8084E9C817280AD7601FD209C074FE92ADFB7CDE23"
+                     },
+                     {
+                         "Path":  "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Release\\KermariaVpnLabDataCandidate.sys",
+                         "SHA256":  "0BFC15273791EDC768B35AF5457867D81BF913356D471A38CC4A1AB64004A968"
+                     },
+                     {
+                         "Path":  "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\x64\\Debug\\KermariaVpnLabScaffold.sys",
+                         "SHA256":  "7BCAADF4897341DE57A1DE76A0793047202B11AF8A0A559CEFD17D10018DF4BC"
+                     },
+                     {
+                         "Path":  "C:\\LAB_ONLY\\candidate-rx-24\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.sys",
+                         "SHA256":  "6832D71D74D2C6B6FB0C71F04A7EBE254D88973CB50AC3C47F6EE5321975B897"
+                     }
+                 ]
+}
