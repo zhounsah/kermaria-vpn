@@ -296,6 +296,20 @@ static BOOLEAN KvpControlCandidateClaimReleased(KVP_CONTROL_FILE_LAB *file)
         return KvpControlCandidateSealOwner(file); /* claim retained by owner until DONE */
     return (BOOLEAN)(KvpFileBindingReleaseClaim(&file->binding) == NDIS_STATUS_SUCCESS);
 }
+static BOOLEAN KvpControlCandidateRevocationComplete(KVP_CONTROL_FILE_LAB *file)
+{
+    int purged, drained;
+    KVP_RX_RETIREMENT_LAB *owner;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    purged = file->candidate_purged;
+    owner = file->candidate_owner;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    NdisAcquireSpinLock(&file->session.lock);
+    drained = file->session.drained;
+    NdisReleaseSpinLock(&file->session.lock);
+    return (BOOLEAN)(purged && drained &&
+        (!owner || KvpRxRetirementPhase(owner) == KVP_RX_RETIRE_DONE));
+}
 static VOID KvpControlOwnerFinalizer(KVP_RX_RETIREMENT_LAB *owner, PVOID context)
 {
     UNREFERENCED_PARAMETER(context);
@@ -404,7 +418,17 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
         if (revoke_state && RtlCompareMemory(file->revoke_nonce,buffer + 8,16) != 16) revoke_state = 3;
         NdisReleaseSpinLock(&g_control->file_lock);
         if (revoke_state == 1) return STATUS_SUCCESS;
-        if (revoke_state == 2) return STATUS_DEVICE_BUSY;
+        if (revoke_state == 2) {
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+            if (KvpControlCandidateRevocationComplete(file)) {
+                NdisAcquireSpinLock(&g_control->file_lock);
+                file->revoke_in_progress = 0; file->revoke_completed = 1;
+                NdisReleaseSpinLock(&g_control->file_lock);
+                return STATUS_SUCCESS;
+            }
+#endif
+            return STATUS_DEVICE_BUSY;
+        }
         if (revoke_state == 3) return STATUS_ACCESS_DENIED;
         status = KvpSessionLeaseInspect(&file->session.lease,&snapshot);
         if (status != NDIS_STATUS_SUCCESS) {
