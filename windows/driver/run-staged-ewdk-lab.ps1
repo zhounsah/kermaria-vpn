@@ -85,6 +85,12 @@ echo %debug_rc% > "__EVIDENCE__\Debug.exitcode"
 "__MSBUILD__" "__PROJECT__" /m:2 /nologo /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /bl:"__EVIDENCE__\Release.binlog" > "__EVIDENCE__\Release.log" 2>&1
 set "release_rc=%ERRORLEVEL%"
 echo %release_rc% > "__EVIDENCE__\Release.exitcode"
+"__MSBUILD__" "__PROJECT__" /m:2 /nologo /p:Configuration=Debug /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /p:KvpLabDataCandidate=true /bl:"__EVIDENCE__\candidate-Debug.binlog" > "__EVIDENCE__\candidate-Debug.log" 2>&1
+set "candidate_debug_rc=%ERRORLEVEL%"
+echo %candidate_debug_rc% > "__EVIDENCE__\candidate-Debug.exitcode"
+"__MSBUILD__" "__PROJECT__" /m:2 /nologo /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /p:KvpLabDataCandidate=true /bl:"__EVIDENCE__\candidate-Release.binlog" > "__EVIDENCE__\candidate-Release.log" 2>&1
+set "candidate_release_rc=%ERRORLEVEL%"
+echo %candidate_release_rc% > "__EVIDENCE__\candidate-Release.exitcode"
 "__INFVERIF__" /w /v "__INF__" > "__EVIDENCE__\InfVerif-w.log" 2>&1
 set "infverif_rc=%ERRORLEVEL%"
 echo %infverif_rc% > "__EVIDENCE__\InfVerif-w.exitcode"
@@ -127,6 +133,8 @@ $summary = [pscustomobject]@{
     SetupVsExitCode = Read-ExitCode 'setup-vs'
     DebugExitCode = Read-ExitCode 'Debug'
     ReleaseExitCode = Read-ExitCode 'Release'
+    CandidateDebugExitCode = Read-ExitCode 'candidate-Debug'
+    CandidateReleaseExitCode = Read-ExitCode 'candidate-Release'
     InfVerifWExitCode = Read-ExitCode 'InfVerif-w'
     SignMode = 'Off'
     CandidateInf = $inf
