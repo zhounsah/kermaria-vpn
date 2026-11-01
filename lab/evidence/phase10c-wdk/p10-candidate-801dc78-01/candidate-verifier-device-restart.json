@@ -1,0 +1,12 @@
+﻿{
+    "DriverVersion":  "0.0.1.3",
+    "PnP":  "OK",
+    "Mac":  "7E-40-3C-AF-22-8E",
+    "Service":  "Running",
+    "VerifierActive":  true,
+    "RestartLog":  "ROOT\\NET\\0000                                               : Restarted; 1 device(s) restarted.",
+    "Boot":  "2026-11-01T12:38:32.9649320+01:00",
+    "PSShowComputerName":  true,
+    "PSComputerName":  "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId":  "33c9e687-6610-4466-be7e-0e306ac8ea11"
+}

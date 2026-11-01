@@ -30,3 +30,4 @@
 - Les tests avec doublures et les premiers essais sous Driver Verifier ne constituent pas une preuve exhaustive de synchronisation Pause/Halt/retire.
 - Pas de validation Secure Boot/HVCI/Windows Server 2025. Aucune modification de SRV-24/25, SoftEther, VLAN, Wi-Fi ou reseau de production.
 - Prochaine etape : concevoir et qualifier une admission au datapath ancree sur references d instance et de session, sans changer le refus par defaut avant validation.
+- Complement sous Driver Verifier actif : `devcon restart @ROOT\NET\0000` rend code 0, 1 seul peripherique redemarre, PnP OK, version 0.0.1.3, MAC inchangee, service noyau Running et SYS toujours surveille. Voir `candidate-verifier-device-restart.json`. Ce test ne comporte aucun trafic NDIS.
