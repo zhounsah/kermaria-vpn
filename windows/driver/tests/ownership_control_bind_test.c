@@ -35,6 +35,8 @@ static void format(UCHAR *buf, const char *magic, ULONG64 luid, ULONG64 generati
 }
 int main(void)
 {
+    /* BIND mutates local ownership and must require a write-capable handle. */
+    assert(((KVP_IOCTL_BIND_LAB >> 14) & 3u) == FILE_WRITE_DATA);
     static KVP_CONTROL_DEVICE_LAB control;
     KVP_INSTANCE_REGISTRY_LAB registry;
     KVP_INSTANCE_ENTRY_LAB old_entry, new_entry;
