@@ -23,6 +23,7 @@ static void setup(FIXTURE *f)
     assert(KvpInstanceRegistryInitialize(&f->registry,10)==NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&f->entry);
     assert(KvpInstancePublishWithIdentity(&f->registry,&f->entry,42,&f->adapter,id,mac)==NDIS_STATUS_SUCCESS);
+    assert(KvpDataCandidateResumeByInstance(&f->entry)==NDIS_STATUS_SUCCESS);
     KvpFileBindingInitialize(&f->file,&f->registry);
     assert(KvpFileBindingBind(&f->file,42,f->entry.generation)==NDIS_STATUS_SUCCESS);
     assert(KvpSessionStateInitialize(&f->state,&f->file)==NDIS_STATUS_SUCCESS);
