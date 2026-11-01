@@ -12,3 +12,4 @@
 - L activation de la resolution ne prouve pas le lien Up, ni l envoi par la pile Windows, ni la surete de Pause/Halt en presence de callbacks reentrants.
 - Gate avant installation trial : WDK du HEAD exact (avec phase ACTIVE), qualification du cycle de vie et du worker, paquet signe, checkpoint cible et restauration precise.
 - Un tunnel Ethernet Windows A/B n existe toujours pas.
+- Nouveau commit 3dd120d : 4 builds EWDK standard/candidat Debug/Release reussis sans avertissement ni erreur ; InfVerif valide, preuves dans ../phase10c-wdk/p10-rxaccess-3dd120d-01/. DATA_TRIAL de ce commit toujours non compile, sans signature ni installation.

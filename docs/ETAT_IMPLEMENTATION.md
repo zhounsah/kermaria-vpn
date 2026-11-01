@@ -4,7 +4,7 @@
 
 La branche experimentale lab/p10-realdata-trial-01 refuse maintenant les trames RX marquees 802.1Q/802.1ad ou de plus de 1514 octets hors FCS, des le preflight RX_PUSH du candidat ; la couche d indication NDIS applique la meme regle et signale correctement DISPATCH_LEVEL.
 Les 12 tests C NDIS de modele, le controle candidat, les tests de resolver, worker, retraite et Pause ont reussi sous WSL avec doublures et ASan/UBSan. Le banc ownership_rx_retirement a necessite un stub de bail manquant, sans toucher au comportement du pilote. Preuve : lab/evidence/phase10-realdata-trial/rx-access-2026-11-01.md.
-Aucune compilation WDK de ces changements, aucun pilote trial charge et aucune trame issue de Windows : G1/G2 et le tunnel Windows A/B restent non valides. Les builds et validations PnP precedentes gardent leur portee originale.
+Le commit 3dd120d a ensuite passe les builds EWDK standard et candidat Debug/Release x64 (4 codes 0, 0 avertissement, 0 erreur) et InfVerif (code 0, INF is VALID). Preuve : lab/evidence/phase10c-wdk/p10-rxaccess-3dd120d-01/README.md. DATA_TRIAL du commit exact reste NON COMPILE, aucun pilote trial charge et aucune trame issue de Windows : G1/G2 et le tunnel Windows A/B restent non valides. Les builds et validations PnP precedentes gardent leur portee originale.
 
 ## Premier candidat NDIS charge dans Windows et sous Driver Verifier - 1er novembre 2026
 

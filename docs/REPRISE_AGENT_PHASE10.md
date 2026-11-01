@@ -8,6 +8,7 @@
 - Le controle RX_PUSH candidat rejette ces trames avant staging ; standard/candidat normal restent sans permission de donnees.
 - Tests WSL/GCC avec ASan/UBSan : RX unitaire, 12 modeles NDIS, controle candidat, resolver trial, RX worker, Pause et retrait PnP : code 0. Preuve : lab/evidence/phase10-realdata-trial/rx-access-2026-11-01.md.
 - Le banc de retraite RX avait un stub de bail manquant ; ce stub de test refuse les admissions et le banc a ensuite passe.
+- Le commit 3dd120d a passe les quatre builds WDK standard/candidat Debug/Release (0 erreur, 0 avertissement) et InfVerif (code 0). Preuve : lab/evidence/phase10c-wdk/p10-rxaccess-3dd120d-01/README.md.
 - IMPORTANT : aucun build WDK DATA_TRIAL de ces nouvelles sources, aucune installation, aucun trafic Ethernet Windows. Reprendre la compilation exacte autorisee puis qualifier Pause/Halt/reentrance, pas les anciens tests PnP.
 
 ## 1. Objectif et p├®rim├¿tre
