@@ -70,6 +70,11 @@ int main(void)
     pin = KvpInstanceAcquireClaim(&registry, 42, entry.generation, &first_owner);
     assert(pin == &entry);
     KvpInstanceRelease(pin);
+    assert(KvpInstanceAcquireClaimGeneration(&registry, 42, entry.generation,
+        &first_owner, retirement_generation - 1) == NULL);
+    pin = KvpInstanceAcquireClaimGeneration(&registry, 42, entry.generation,
+        &first_owner, retirement_generation);
+    assert(pin == &entry); KvpInstanceRelease(pin);
     KvpInstanceReleaseClaim(&registry, 42, entry.generation, &old_owner);
     assert(KvpInstanceClaim(&registry, 42, entry.generation, &contender) == NDIS_STATUS_NOT_ACCEPTED);
     KvpInstanceReleaseClaim(&registry, 42, entry.generation, &first_owner);
@@ -96,6 +101,11 @@ int main(void)
         entry.candidate_session == NULL && entry.candidate_claim_epoch == entry.candidate_epoch);
     assert(KvpInstanceAcquireClaim(&registry, 42, entry.generation, &old_owner) == NULL);
     pin = KvpInstanceAcquireClaim(&registry, 42, entry.generation, &first_owner);
+    assert(pin == &entry); KvpInstanceRelease(pin);
+    assert(KvpInstanceAcquireClaimGeneration(&registry, 42, entry.generation,
+        &first_owner, retirement_generation - 1) == NULL);
+    pin = KvpInstanceAcquireClaimGeneration(&registry, 42, entry.generation,
+        &first_owner, retirement_generation);
     assert(pin == &entry); KvpInstanceRelease(pin);
     KvpInstanceReleaseClaim(&registry, 42, entry.generation, &first_owner);
     entry.candidate_owner = NULL;

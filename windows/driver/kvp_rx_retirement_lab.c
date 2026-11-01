@@ -102,7 +102,8 @@ NDIS_STATUS KvpRxRetirementCommit(KVP_RX_RETIREMENT_LAB *owner,
         owner->pending_serials[ticket->inner.slot] = 0;
         --owner->pending_stages;
         if (owner->phase == KVP_RX_RETIRE_LIVE && KvpRxRetirementWorkerMatchesLocked(owner, worker)) {
-            check = KvpInstanceAcquireClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
+            check = KvpInstanceAcquireClaimGeneration(owner->registry, owner->luid,
+                owner->generation, owner->claimant, owner->incarnation);
             if (check && check == worker->instance)
                 status = KvpRxDetachedCommit(&owner->queue, &ticket->inner);
             if (check) KvpInstanceRelease(check);
@@ -125,7 +126,8 @@ NDIS_STATUS KvpRxRetirementTake(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination
     *length = 0;
     NdisAcquireSpinLock(&owner->lock);
     if (owner->phase == KVP_RX_RETIRE_LIVE && KvpRxRetirementWorkerMatchesLocked(owner, worker)) {
-        check = KvpInstanceAcquireClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
+        check = KvpInstanceAcquireClaimGeneration(owner->registry, owner->luid,
+            owner->generation, owner->claimant, owner->incarnation);
         if (check && check == worker->instance)
             status = KvpRxDetachedTake(&owner->queue, destination, capacity, length, &ticket->inner);
         if (check) KvpInstanceRelease(check);
@@ -172,7 +174,8 @@ NDIS_STATUS KvpRxRetirementWorkerAcquire(KVP_RX_RETIREMENT_LAB *owner,
         status = NDIS_STATUS_RESOURCES;
         for (i = 0; i < KVP_RX_DETACHED_CAPACITY; ++i) {
             if (owner->worker_serials[i]) continue;
-            entry = KvpInstanceAcquireClaim(owner->registry, owner->luid, owner->generation, owner->claimant);
+            entry = KvpInstanceAcquireClaimGeneration(owner->registry, owner->luid,
+                owner->generation, owner->claimant, owner->incarnation);
             if (!entry) { status = NDIS_STATUS_NOT_ACCEPTED; break; }
             ticket->owner = owner; ticket->incarnation = owner->incarnation;
             ticket->slot = i; ticket->serial = owner->next_worker_serial++;
