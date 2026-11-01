@@ -1,0 +1,5 @@
+# Build WDK du candidat Pause — LAB_ONLY
+
+Sources figées `1dfe29e2d2fbc763fbe9ab2235b25deae2303bb5`, archive Git SHA-256 `BDB078DB1D478CE73E33A2B546A404835566B9A2F5D4D0908A6E7A796F1F46DB`. Dans la VM de construction déjà démarrée `KVP-WDK-BUILD-LAB`, SetupBuildEnv, SetupVSEnv, MSBuild Debug x64, MSBuild Release x64 et InfVerif `/w /v` ont tous retourné 0. Les deux builds indiquent zéro avertissement et zéro erreur ; InfVerif indique `INF is VALID`. Les journaux, binlogs, codes de sortie et empreintes sont conservés ici. Le SYS Release de 27 648 octets, resté dans la VM, vaut SHA-256 `4953F63C11DD8113AC397B16F949741C3C821943E8D92B48594DE00E65A7F3EF`.
+
+Le projet compile le candidat `ndis_pause_candidate_lab.c`, mais `MiniportPause` ne l'appelle pas. Le banc adversarial montre qu'un signal fictif « retour PENDING observé » émis trop tôt permettrait une complétion prématurée. Ce build ne valide donc ni la Pause asynchrone réelle, ni le chargement du pilote, ni le trafic TX/RX. Aucun pilote n'a été installé ou chargé.
