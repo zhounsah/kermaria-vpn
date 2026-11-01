@@ -1,7 +1,6 @@
 /* LAB_ONLY. Admission fermée : SID de service non vérifié ni provisionné.
  * Le code des capacités est réservé, sans endpoint accessible. */
 #include "kvp_control_device_lab.h"
-#include <wdmsec.h>
 static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 /* Static control storage must survive until the driver's actual unload. */
@@ -41,7 +40,7 @@ NDIS_STATUS KvpControlRegisterLab(NDIS_HANDLE driver, KVP_CONTROL_DEVICE_LAB *co
     NDIS_DEVICE_OBJECT_ATTRIBUTES attributes;
     NDIS_STRING device_name = RTL_CONSTANT_STRING(L"\\Device\\KermariaVpnLabControl");
     NDIS_STRING symbolic_name = RTL_CONSTANT_STRING(L"\\DosDevices\\KermariaVpnLabControl");
-    UNICODE_STRING sddl = RTL_CONSTANT_STRING(SDDL_DEVOBJ_SYS_ALL);
+    UNICODE_STRING sddl = RTL_CONSTANT_STRING(L"D:P(A;;GA;;;SY)");
     PDEVICE_OBJECT object = NULL;
     NDIS_HANDLE registration = NULL;
     NDIS_STATUS status;
