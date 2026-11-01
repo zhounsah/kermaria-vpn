@@ -167,6 +167,20 @@ internal sealed class DriverControlLab : IDisposable
         return new DriverFrameEndpointLab(io, identity, binding.Organization, binding.Hub, binding.Session);
     }
 
+    internal void VerifyUnadmittedDataDeniedLab()
+    {
+        ThrowIfDisposed();
+        foreach (var code in new[] { DriverFrameEndpointLab.TxPullCode, DriverFrameEndpointLab.RxPushCode })
+        {
+            try
+            {
+                _ = io.Call(code, new byte[56], code == DriverFrameEndpointLab.TxPullCode ? new byte[64] : null);
+                throw new InvalidDataException("Data IOCTL unexpectedly accepted before server admission");
+            }
+            catch (IOException ex) when (ex.InnerException is Win32Exception w && w.NativeErrorCode == 5) { }
+        }
+    }
+
     private void ThrowIfDisposed() { if (disposed) throw new ObjectDisposedException(nameof(DriverControlLab)); }
     public void Dispose() { if (!disposed) { disposed = true; io.Dispose(); } }
 }

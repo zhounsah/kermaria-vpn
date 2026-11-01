@@ -74,6 +74,14 @@ static class Scm
         try
         {
             Set(StartPending); Agent.AuditSink = WriteEvent; Log("service_start", "starting");
+            var diagnostic = Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_SELFTEST");
+            if (diagnostic is not null)
+            {
+                if (diagnostic != "LAB_ONLY") throw new InvalidOperationException("Invalid LAB_ONLY diagnostic opt-in");
+                Set(Running);
+                LabKernelControlProbe.Run(result => Log("kernel_ipc_probe", result));
+                return;
+            }
             var settings = LabServiceSettings.Read(Environment.GetEnvironmentVariable);
             var task = LabServiceSupervisor.RunAsync(settings,
                 token => Agent.RunAsync(token, service: true),
