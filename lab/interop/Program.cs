@@ -13,6 +13,7 @@ if (args.Length == 1 && Path.IsPathFullyQualified(args[0]) && File.Exists(args[0
 {
     await RunScenario(args[0], revoked: false, deadline.Token);
     await RunScenario(args[0], revoked: true, deadline.Token);
+    await RunScenario(args[0], revoked: false, deadline.Token, bridge: true);
 }
 else if (args.Length == 3 && args[0] == "--full-wsl")
     await RunScenario(args[1], revoked: false, deadline.Token, args[2]);
@@ -29,7 +30,8 @@ static async Task<string> WslPath(string path, CancellationToken token)
     return result;
 }
 
-static async Task RunScenario(string executable, bool revoked, CancellationToken token, string? fullServer = null)
+static async Task RunScenario(string executable, bool revoked, CancellationToken token,
+    string? fullServer = null, bool bridge = false)
 {
     var temp = Directory.CreateTempSubdirectory("kvp-interop-lab-");
     using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -170,6 +172,27 @@ static async Task RunScenario(string executable, bool revoked, CancellationToken
             catch (System.Net.Quic.QuicException) { }
             if (Volatile.Read(ref crlRequests) == 0) throw new InvalidOperationException("CRL révoquée non consultée");
             Console.WriteLine("OK LAB_ONLY : certificat serveur révoqué refusé après consultation CRL locale");
+        }
+        else if (bridge)
+        {
+            var io = new BridgeInteropIoLab();
+            var identity = new DriverIdentityLab(42, 7, BridgeInteropIoLab.InstanceId,
+                [2, 0, 0, 0, 0, 1]);
+            await using var adapter = new DriverFrameEndpointLab(io, identity, "lab-org", "lab", "bridge-session");
+            options = options with { Binding = adapter.Binding };
+            await using var transport = await QuicTransportLab.ConnectAsync(options, token);
+            using var stopPump = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var pump = FrameBridgeLab.RunAsync(adapter.Binding, adapter, transport, stopPump.Token);
+            var result = await process.StandardOutput.ReadLineAsync(token);
+            if (result is null || !result.StartsWith("OK KVP2", StringComparison.Ordinal))
+                throw new InvalidDataException("Pont de trames sans preuve serveur : " + result);
+            stopPump.Cancel();
+            try { await pump; } catch (OperationCanceledException) when (stopPump.IsCancellationRequested) { }
+            if (!io.ReceivedExpectedFrame || io.TxFrames != 2)
+                throw new InvalidDataException("Pont de trames IOCTL fictif incomplet");
+            await process.WaitForExitAsync(token);
+            if (process.ExitCode != 0) throw new InvalidOperationException("Échec serveur : " + await stderr);
+            Console.WriteLine("OK LAB_ONLY : faux IOCTL KVK1 ↔ pompe .NET ↔ QUIC Rust, trames 42/43/44 sur Windows loopback");
         }
         else
         {

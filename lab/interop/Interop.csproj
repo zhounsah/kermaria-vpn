@@ -10,5 +10,8 @@
     <Compile Include="../../windows/client/Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/DriverControlLab.cs" Link="DriverControlLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/SessionOrchestratorLab.cs" Link="SessionOrchestratorLab.cs" />
+    <Compile Include="../../windows/client/Kermaria.Agent/DriverFrameEndpointLab.cs" Link="DriverFrameEndpointLab.cs" />
   </ItemGroup>
 </Project>

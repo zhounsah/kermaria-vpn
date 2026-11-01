@@ -1,0 +1,4 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+OK LAB_ONLY : .NET Windows ↔ Rust, TLS 1.3/mTLS, ALPN, CRL, deux admissions et trames bidirectionnelles
+OK LAB_ONLY : certificat serveur révoqué refusé après consultation CRL locale
+OK LAB_ONLY : faux IOCTL KVK1 ↔ pompe .NET ↔ QUIC Rust, trames 42/43/44 sur Windows loopback
