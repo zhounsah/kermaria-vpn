@@ -16,6 +16,7 @@ typedef struct _KVP_DATA_GATE_LAB {
     UCHAR mac[6];
     ULONG active;
     int closed;
+    int purge_pending;
     int authorized; /* initialized to zero; this module has NO activation API */
 } KVP_DATA_GATE_LAB;
 
@@ -26,7 +27,10 @@ NDIS_STATUS KvpDataGateInitialize(KVP_DATA_GATE_LAB *gate, ULONG64 net_luid,
  * invalidates its in-flight staging without permanently closing that queue.
  * A previously admitted operation can finish after return. Caller must stop
  * publication, drain admitted users and prevent sends until the next session
- * has been separately admitted; Halt must close the adapter queue. */
+ * has been separately admitted; Halt must close the adapter queue. A second
+ * call while the first purge is running returns NOT_ACCEPTED; after it ends,
+ * repeated calls succeed without touching the shared queue. The owner must
+ * not start a new session merely because another close call was attempted. */
 NDIS_STATUS KvpDataGateClose(KVP_DATA_GATE_LAB *gate);
 /* Returns ~(ULONG)0 for invalid arguments or IRQL. */
 ULONG KvpDataGateActive(KVP_DATA_GATE_LAB *gate);

@@ -24,7 +24,13 @@ NDIS_STATUS KvpDataGateClose(KVP_DATA_GATE_LAB *gate)
 {
     if (gate == NULL || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&gate->lock);
+    if (gate->closed) {
+        NDIS_STATUS result = gate->purge_pending ? NDIS_STATUS_NOT_ACCEPTED : NDIS_STATUS_SUCCESS;
+        NdisReleaseSpinLock(&gate->lock);
+        return result;
+    }
     gate->closed = 1;
+    gate->purge_pending = 1;
     gate->authorized = 0;
     NdisReleaseSpinLock(&gate->lock);
     /* The queue belongs to the adapter, not this session. Purge queued
@@ -32,6 +38,9 @@ NDIS_STATUS KvpDataGateClose(KVP_DATA_GATE_LAB *gate)
      * reuse the still-open queue after external user rundown. Adapter Halt
      * remains responsible for permanent queue closure. */
     KvpNdisQueueClear(gate->resources->tx);
+    NdisAcquireSpinLock(&gate->lock);
+    gate->purge_pending = 0;
+    NdisReleaseSpinLock(&gate->lock);
     return NDIS_STATUS_SUCCESS;
 }
 
