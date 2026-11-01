@@ -91,7 +91,10 @@ BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
     KVP_ADAPTER_CONTEXT *adapter;
     BOOLEAN accepted = FALSE;
     if (!reference || KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
-    NdisZeroMemory(reference,sizeof(*reference));
+    /* The caller owns one zeroed reference. Never overwrite an outstanding
+     * pin: losing it would leave Pause/Halt waiting for an unreachable count. */
+    if (reference->instance || reference->adapter || reference->resources || reference->miniport)
+        return FALSE;
     if (!session || !session->session || !(source = session->instance) || !source->candidate_registry)
         return FALSE;
     NdisZeroMemory(&view,sizeof(view));
@@ -158,7 +161,7 @@ NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
 VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
 {
     NDIS_HANDLE miniport;
-    if (!ticket) return;
+    if (!ticket || KeGetCurrentIrql() > DISPATCH_LEVEL) return;
     miniport = InterlockedExchangePointer((PVOID volatile *)&ticket->miniport,NULL);
     if (!miniport) return;
     NdisMPauseComplete(miniport);

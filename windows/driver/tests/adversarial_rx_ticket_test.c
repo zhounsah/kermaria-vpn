@@ -31,9 +31,9 @@ static KVP_ADAPTER_CONTEXT *adapter;
 static KVP_INSTANCE_REGISTRY_LAB registry;
 static atomic_int pins,indications,completions,irp_completed,session_released,file_released,freed;
 static int allow_pin=1, indication_active, mismatch;
-static int simulate_halt_drain;
+static int simulate_halt_drain, mock_irql;
 static volatile sig_atomic_t halt_wait_entered;
-int KeGetCurrentIrql(void) { return 0; }
+int KeGetCurrentIrql(void) { return mock_irql; }
 static void KeClearEvent(KEVENT *e) { pthread_mutex_lock(&e->lock); e->signaled=0; pthread_mutex_unlock(&e->lock); }
 static void KeSetEvent(KEVENT *e,int i,int w) { (void)i;(void)w; pthread_mutex_lock(&e->lock); e->signaled=1; pthread_cond_broadcast(&e->cond); pthread_mutex_unlock(&e->lock); }
 static void KeWaitForSingleObject(KEVENT *e,int r,int m,int a,void *t)
@@ -109,7 +109,7 @@ static void setup_adapter(int *pool)
 int main(void)
 {
     KVP_SESSION_STATE_LAB state; KVP_SESSION_RESERVATION_LAB session;
-    KVP_ADAPTER_RX_REF_LAB reference,denied; KVP_ADAPTER_PAUSE_TICKET_LAB ticket;
+    KVP_ADAPTER_RX_REF_LAB reference={0},denied={0}; KVP_ADAPTER_PAUSE_TICKET_LAB ticket;
     UCHAR frame[60]={42},queued_frame[60]={0x77}; NET_BUFFER queued_nb={60,queued_frame,NULL};
     pthread_t workers[WORKERS]; int i,pool,child_status; pid_t child;
     /* Hypothetical same-stack Halt drain from the indication. It is bounded
@@ -134,6 +134,8 @@ int main(void)
     assert(KvpRxIndicateCopy(adapter,&pool,frame,1519)==NDIS_STATUS_INVALID_LENGTH);
     assert(KvpNdisQueuePushNetBuffer(adapter->resources.tx,&queued_nb)==NDIS_STATUS_SUCCESS);
     assert(KvpAdapterCandidateRxAcquire(&session,&reference) && atomic_load(&pins)==1);
+    assert(!KvpAdapterCandidateRxAcquire(&session,&reference) && atomic_load(&pins)==1 &&
+           reference.instance==&adapter->instance_entry);
     assert(KvpRxIndicateCopy(adapter,&pool,frame,60)==NDIS_STATUS_SUCCESS && atomic_load(&indications)==1);
     assert(adapter->resources.tx->count==1);
     assert(KvpAdapterCandidateRxFinish(&reference,&ticket)==NDIS_STATUS_SUCCESS && ticket.miniport==adapter);
@@ -142,6 +144,10 @@ int main(void)
     assert(KvpAdapterCandidateRxFinish(&reference,&ticket)==NDIS_STATUS_INVALID_DATA && ticket.miniport==adapter);
     /* These flags model caller work, not actual IRP or FILE_OBJECT cleanup. */
     atomic_store(&session_released,1); atomic_store(&file_released,1); atomic_store(&irp_completed,1);
+    mock_irql=DISPATCH_LEVEL+1;
+    KvpAdapterCandidatePauseComplete(&ticket);
+    assert(ticket.miniport==adapter && atomic_load(&completions)==0);
+    mock_irql=0;
     for(i=0;i<WORKERS;++i) assert(pthread_create(&workers[i],NULL,complete_worker,&ticket)==0);
     for(i=0;i<WORKERS;++i) assert(pthread_join(workers[i],NULL)==0);
     assert(atomic_load(&completions)==1 && atomic_load(&freed));

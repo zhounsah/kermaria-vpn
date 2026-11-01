@@ -93,7 +93,7 @@ static void *complete_ticket(void *arg)
 int main(void)
 {
     KVP_SESSION_RESERVATION_LAB session_ref;
-    KVP_ADAPTER_RX_REF_LAB rx;
+    KVP_ADAPTER_RX_REF_LAB rx={0};
     KVP_ADAPTER_PAUSE_TICKET_LAB ticket={0};
     UCHAR id[16]={1}, mac[6]={2,0,0,0,0,1}, org[16]={2}, nonce[16]={3}, frame[60]={0};
     NET_BUFFER old_frame={.length=60,.data=frame,.next=NULL};

@@ -27,7 +27,8 @@ BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *instance,
 NDIS_STATUS KvpAdapterCandidatePurge(KVP_INSTANCE_ENTRY_LAB *instance);
 /* Candidate RX lifetime, never called by the real dispatcher while resolver
  * is hard-deny. Callers supply an already acquired, trusted session/PnP
- * reservation and retain it until the indication has returned. */
+ * reservation and retain it until the indication has returned. Each caller
+ * owns a zero-initialized reference; Acquire refuses to overwrite a live one. */
 typedef struct _KVP_ADAPTER_RX_REF_LAB {
     KVP_INSTANCE_ENTRY_LAB *instance;
     PVOID adapter;
@@ -49,9 +50,10 @@ BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
 NDIS_STATUS KvpAdapterCandidateRxFinish(KVP_ADAPTER_RX_REF_LAB *reference,
     KVP_ADAPTER_PAUSE_TICKET_LAB *ticket);
 /* Only after the caller has released session, FILE_OBJECT and dispatch rundown
- * and completed the IRP, invoke on an independent live ticket. Concurrent
- * invocations claim the handle at most once; ticket storage must remain valid
- * until all callers return. No IRP or
+ * and completed the IRP, invoke on an independent live ticket. The ticket has
+ * unique, noncopyable ownership: concurrent invocations on the same object
+ * claim the handle at most once; copying it would duplicate completion rights.
+ * Ticket storage must remain valid until all callers return. No IRP or
  * adapter memory may be used after completion. CLEANUP/Halt reentrancy from
  * the indication or IoCompleteRequest remains unproven; do not wire this. */
 VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket);
