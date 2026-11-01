@@ -180,7 +180,8 @@ static NDIS_STATUS KvpDataCandidateAssociate(KVP_SESSION_STATE_LAB *state)
     registry = entry->candidate_registry;
     if (registry != NULL) {
         NdisAcquireSpinLock(&registry->lock);
-        if (entry->published && !entry->candidate_paused && !entry->candidate_owner &&
+        if (entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+            entry->candidate_claim_epoch == entry->candidate_epoch && !entry->candidate_owner &&
             entry->claimant == state->lease.file) {
             entry->candidate_owner = state;
             status = NDIS_STATUS_SUCCESS;
@@ -219,7 +220,8 @@ NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
     if (registry != NULL) {
         NdisAcquireSpinLock(&registry->lock);
         NdisAcquireSpinLock(&state->lock);
-        if (entry->published && !entry->candidate_paused && entry->candidate_owner == state &&
+        if (entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+            entry->candidate_claim_epoch == entry->candidate_epoch && entry->candidate_owner == state &&
             entry->candidate_session == NULL &&
             entry->claimant == state->lease.file && state->phase == KVP_SESSION_ACTIVE) {
             entry->candidate_session = state;
@@ -254,6 +256,8 @@ VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
         !(registry = instance->candidate_registry)) return;
     NdisAcquireSpinLock(&registry->lock);
     instance->candidate_paused = 1;
+    if (instance->candidate_epoch == ~(ULONG64)0) instance->candidate_epoch_exhausted = 1;
+    else ++instance->candidate_epoch;
     instance->candidate_session = NULL;
     if (instance->candidate_owner != NULL) {
         KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_owner;
@@ -281,7 +285,7 @@ NDIS_STATUS KvpDataCandidateResumeByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
     if (!instance || KeGetCurrentIrql() > DISPATCH_LEVEL ||
         !(registry = instance->candidate_registry)) return NDIS_STATUS_INVALID_DATA;
     NdisAcquireSpinLock(&registry->lock);
-    if (instance->published && instance->candidate_paused) {
+    if (instance->published && instance->candidate_paused && !instance->candidate_epoch_exhausted) {
         instance->candidate_paused = 0;
         status = NDIS_STATUS_SUCCESS;
     }
@@ -299,7 +303,8 @@ BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
     registry = instance->candidate_registry;
     if (!registry) return FALSE;
     NdisAcquireSpinLock(&registry->lock);
-    if (instance->published && !instance->candidate_paused && instance->candidate_session != NULL &&
+    if (instance->published && !instance->candidate_paused && !instance->candidate_epoch_exhausted &&
+        instance->candidate_claim_epoch == instance->candidate_epoch && instance->candidate_session != NULL &&
         instance->candidate_owner == instance->candidate_session) {
         KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_session;
         if (instance->claimant == candidate->lease.file &&

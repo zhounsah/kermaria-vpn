@@ -22,15 +22,20 @@ int main(void)
     assert(KvpInstanceRegistryInitialize(&registry, 1) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance);
     assert(KvpInstancePublishWithIdentity(&registry, &instance, 42, &adapter, id, mac) == NDIS_STATUS_SUCCESS);
-    /* BIND can precede Pause or the first Restart. The following association
-     * must not create an active lease on that already paused instance. */
+    /* The adapter starts paused; no candidate claim may be created yet. */
     KvpFileBindingInitialize(&paused_file, &registry);
-    assert(KvpFileBindingBind(&paused_file, 42, instance.generation) == NDIS_STATUS_SUCCESS);
-    KvpDataCandidateStopByInstance(&instance);
-    assert(KvpSessionStateInitialize(&session, &paused_file) == NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpFileBindingBind(&paused_file, 42, instance.generation) == NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpFileBindingClose(&paused_file) == NDIS_STATUS_SUCCESS);
     KvpFileBindingDestroy(&paused_file);
     assert(KvpDataCandidateResumeByInstance(&instance) == NDIS_STATUS_SUCCESS);
+    /* A claim made before Pause cannot associate even after a later Restart. */
+    KvpFileBindingInitialize(&paused_file, &registry);
+    assert(KvpFileBindingBind(&paused_file, 42, instance.generation) == NDIS_STATUS_SUCCESS);
+    KvpDataCandidateStopByInstance(&instance);
+    assert(KvpDataCandidateResumeByInstance(&instance) == NDIS_STATUS_SUCCESS);
+    assert(KvpSessionStateInitialize(&session, &paused_file) == NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpFileBindingClose(&paused_file) == NDIS_STATUS_SUCCESS);
+    KvpFileBindingDestroy(&paused_file);
     KvpFileBindingInitialize(&file, &registry);
     assert(KvpFileBindingBind(&file, 42, instance.generation) == NDIS_STATUS_SUCCESS);
     test_irql = DISPATCH_LEVEL;
@@ -55,6 +60,16 @@ int main(void)
     KvpSessionStateDestroy(&session);
     assert(KvpFileBindingClose(&file) == NDIS_STATUS_SUCCESS);
     KvpFileBindingDestroy(&file);
+    /* Exhaustion never wraps to an older epoch or reopens this instance. */
+    NdisAcquireSpinLock(&registry.lock);
+    instance.candidate_epoch = ~(ULONG64)0; /* test-only injection */
+    NdisReleaseSpinLock(&registry.lock);
+    KvpDataCandidateStopByInstance(&instance);
+    assert(KvpDataCandidateResumeByInstance(&instance) == NDIS_STATUS_NOT_ACCEPTED);
+    KvpFileBindingInitialize(&paused_file, &registry);
+    assert(KvpFileBindingBind(&paused_file, 42, instance.generation) == NDIS_STATUS_NOT_ACCEPTED);
+    assert(KvpFileBindingClose(&paused_file) == NDIS_STATUS_SUCCESS);
+    KvpFileBindingDestroy(&paused_file);
     assert(KvpInstanceWithdrawAndDrain(&registry, &instance) == NDIS_STATUS_SUCCESS);
     KvpNdisQueueDestroy(queue); KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: Stop scelle sans attendre sa propre reservation; reprise exige une nouvelle session");

@@ -57,6 +57,7 @@ static NDIS_STATUS KvpInstancePublishInternal(KVP_INSTANCE_REGISTRY_LAB *registr
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     entry->candidate_registry = registry;
     entry->candidate_paused = 1;
+    entry->candidate_epoch = 1;
 #endif
     entry->published = 1;
     registry->entries[vacant] = entry;
@@ -146,7 +147,17 @@ NDIS_STATUS KvpInstanceClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->published && entry->luid == luid && entry->generation == generation) {
-            if (!entry->claimant) { entry->claimant = claimant; status = NDIS_STATUS_SUCCESS; }
+            if (!entry->claimant
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+                && !entry->candidate_paused && !entry->candidate_epoch_exhausted && entry->candidate_epoch != 0
+#endif
+                ) {
+                entry->claimant = claimant;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+                entry->candidate_claim_epoch = entry->candidate_epoch;
+#endif
+                status = NDIS_STATUS_SUCCESS;
+            }
             break;
         }
     }
@@ -181,6 +192,9 @@ VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->luid == luid && entry->generation == generation && entry->claimant == claimant) {
             entry->claimant = NULL;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+            entry->candidate_claim_epoch = 0;
+#endif
             break;
         }
     }

@@ -25,6 +25,9 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
     PVOID candidate_session; /* protected by candidate_registry->lock */
     PVOID candidate_owner; /* associated FILE_OBJECT session, same lock */
     int candidate_paused; /* closed until successful miniport Restart */
+    int candidate_epoch_exhausted;
+    ULONG64 candidate_epoch; /* changed on every Stop, never wraps */
+    ULONG64 candidate_claim_epoch; /* captured atomically with claimant */
 #endif
     int published;
 } KVP_INSTANCE_ENTRY_LAB;
