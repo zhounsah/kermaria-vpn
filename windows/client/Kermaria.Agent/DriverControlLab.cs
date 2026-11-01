@@ -9,6 +9,20 @@ namespace Kermaria.Agent;
 // LAB_ONLY: this control handle reserves an adapter locally. It never proves
 // organization, server admission or a working tunnel. TX/RX remain unavailable.
 internal readonly record struct DriverInstanceLab(ulong Luid, ulong Generation);
+internal sealed class DriverIdentityLab
+{
+    private readonly byte[] instanceId, mac;
+    internal ulong Luid { get; }
+    internal ulong Generation { get; }
+    internal ReadOnlyMemory<byte> InstanceId => instanceId;
+    internal ReadOnlyMemory<byte> Mac => mac;
+    internal DriverIdentityLab(ulong luid, ulong generation, byte[] instanceId, byte[] mac)
+    {
+        Luid = luid; Generation = generation;
+        this.instanceId = (byte[])instanceId.Clone();
+        this.mac = (byte[])mac.Clone();
+    }
+}
 
 internal interface IDriverControlIoLab : IDisposable
 {
@@ -22,6 +36,7 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint CapsCode = (DeviceType << 16) | (FileReadData << 14) | (0x802u << 2) | MethodBuffered;
     internal const uint QueryCode = (DeviceType << 16) | (FileReadData << 14) | (0x803u << 2) | MethodBuffered;
     internal const uint BindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x804u << 2) | MethodBuffered;
+    internal const uint IdentityCode = (DeviceType << 16) | (FileReadData << 14) | (0x805u << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
 
@@ -68,6 +83,40 @@ internal sealed class DriverControlLab : IDisposable
         BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), instance.Generation);
         _ = io.Call(BindCode, input, null);
         return instance;
+    }
+
+    internal DriverIdentityLab QueryIdentity(ulong luid)
+    {
+        ThrowIfDisposed();
+        if (luid == 0) throw new ArgumentOutOfRangeException(nameof(luid));
+        var input = new byte[16];
+        "KVI2"u8.CopyTo(input); input[4] = 2;
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(8), luid);
+        var output = new byte[48];
+        var written = io.Call(IdentityCode, input, output);
+        if (written != output.Length || !output.AsSpan(0, 4).SequenceEqual("KVO2"u8) ||
+            output[4] != 2 || output[5] != 0 || output[6] != 0 || output[7] != 0 ||
+            BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(8)) != luid ||
+            output[46] != 0 || output[47] != 0)
+            throw new InvalidDataException("Réponse d'identité pilote invalide");
+        var generation = BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(16));
+        var instanceId = output.AsSpan(24, 16).ToArray();
+        var mac = output.AsSpan(40, 6).ToArray();
+        if (generation == 0 || instanceId.All(b => b == 0) || (mac[0] & 3) != 2)
+            throw new InvalidDataException("Identité ou MAC pilote invalide");
+        return new DriverIdentityLab(luid, generation, instanceId, mac);
+    }
+
+    internal DriverIdentityLab BindIdentity(ulong luid)
+    {
+        ThrowIfDisposed();
+        var identity = QueryIdentity(luid);
+        var input = new byte[24];
+        "KVB1"u8.CopyTo(input); input[4] = 1;
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(8), identity.Luid);
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), identity.Generation);
+        _ = io.Call(BindCode, input, null);
+        return identity;
     }
 
     private void ThrowIfDisposed() { if (disposed) throw new ObjectDisposedException(nameof(DriverControlLab)); }

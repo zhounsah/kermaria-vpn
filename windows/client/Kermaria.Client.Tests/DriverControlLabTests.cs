@@ -8,7 +8,7 @@ internal static class DriverControlLabTests
     {
         internal bool Disposed;
         internal int Mode;
-        internal int Queries, Binds;
+        internal int Queries, IdentityQueries, Binds;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
             if (Disposed) throw new ObjectDisposedException(nameof(FakeIo));
@@ -29,6 +29,23 @@ internal static class DriverControlLabTests
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(8)) + (Mode == 3 ? 1UL : 0UL));
                 BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), Mode == 4 ? 0UL : 0x1234UL);
                 return 24;
+            }
+            if (code == DriverControlLab.IdentityCode)
+            {
+                ++IdentityQueries;
+                Check(input.Length == 16 && input.AsSpan(0, 8).SequenceEqual("KVI2\u0002\0\0\0"u8) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(8)) == 42 && output?.Length == 48,
+                    "identity request");
+                var bytes = output!;
+                "KVO2\u0002\0\0\0"u8.CopyTo(bytes);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), 42);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(16), Mode == 10 ? 0UL : 0x1234UL);
+                for (var i = 0; i < 16; ++i) bytes[24 + i] = Mode == 7 ? (byte)0 : (byte)(i + 1);
+                bytes[40] = Mode == 8 ? (byte)0 : (byte)2;
+                bytes[45] = 1;
+                if (Mode == 6) bytes[0] = (byte)'X';
+                if (Mode == 9) bytes[47] = 1;
+                return 48;
             }
             if (code == DriverControlLab.BindCode)
             {
@@ -65,9 +82,23 @@ internal static class DriverControlLabTests
         io.Mode = 3; Reject<InvalidDataException>(() => control.QueryInstance(42));
         io.Mode = 4; Reject<InvalidDataException>(() => control.BindInstance(42));
         io.Mode = 5; Reject<IOException>(() => control.BindInstance(42));
+        var identityIo = new FakeIo();
+        using var identityControl = new DriverControlLab(identityIo);
+        var identity = identityControl.QueryIdentity(42);
+        Check(identity.Luid == 42 && identity.Generation == 0x1234 &&
+            identity.InstanceId.Span.SequenceEqual(Enumerable.Range(1, 16).Select(i => (byte)i).ToArray()) &&
+            identity.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }), "identity response");
+        Check(identityControl.BindIdentity(42).Generation == 0x1234 &&
+            identityIo.IdentityQueries == 2 && identityIo.Binds == 1, "identity bind needs fresh query");
+        foreach (var mode in new[] { 6, 7, 8, 9, 10 })
+        {
+            identityIo.Mode = mode;
+            Reject<InvalidDataException>(() => identityControl.QueryIdentity(42));
+        }
+        Check(((DriverControlLab.IdentityCode >> 14) & 3) == 1, "identity query needs read access");
         control.Dispose();
         Check(io.Disposed, "handle not closed");
         Reject<ObjectDisposedException>(control.VerifyCapabilities);
-        Console.WriteLine("OK: LAB_ONLY driver control vectors, stale/malformed responses and denied BIND (mock IOCTL)");
+        Console.WriteLine("OK: LAB_ONLY KVI1/KVI2 identity, MAC, BIND and malformed responses (mock IOCTL)");
     }
 }
