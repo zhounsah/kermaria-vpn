@@ -5,6 +5,14 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10-access"))
+{
+    DriverProtocolLabTests.Run();
+    await FrameBridgeLabTests.RunAsync();
+    await DriverFrameEndpointLabTests.RunAsync();
+    return;
+}
+
 if (args.Contains("--probe"))
 {
     var value = await Agent.ReadSnapshotAsync();

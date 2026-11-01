@@ -31,7 +31,7 @@ internal static class FrameBridgeLabTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var run = FrameBridgeLab.RunAsync(binding, adapter, transport, timeout.Token);
         var tx = Enumerable.Repeat((byte)0x12, 60).ToArray();
-        var rx = Enumerable.Repeat((byte)0x34, 1518).ToArray();
+        var rx = Enumerable.Repeat((byte)0x34, DriverProtocolLab.MaximumAccessFrame).ToArray();
         await adapter.Input.Writer.WriteAsync(tx);
         await transport.Input.Writer.WriteAsync(rx);
         Check((await transport.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(tx), "TX");
@@ -46,13 +46,22 @@ internal static class FrameBridgeLabTests
             Check(mismatched.Reads == 0, "mismatch started reading");
         }
         await ExpectFailure<InvalidOperationException>(FrameBridgeLab.RunAsync(binding with { Generation = 0 }, new Endpoint(binding), new Endpoint(binding), timeout.Token));
-        foreach (int size in new[] { 0, 59, 1519 })
+        foreach (int size in new[] { 0, 59, 1515, 1518, 1519 })
         {
             adapter = new Endpoint(binding); transport = new Endpoint(binding);
             run = FrameBridgeLab.RunAsync(binding, adapter, transport, timeout.Token);
             await adapter.Input.Writer.WriteAsync(new byte[size]);
             await ExpectFailure<InvalidDataException>(run);
             Check(!transport.Output.Reader.TryRead(out _), "invalid frame forwarded");
+        }
+        foreach (var tag in new[] { (byte)0x81, (byte)0x88 })
+        {
+            adapter = new Endpoint(binding); transport = new Endpoint(binding);
+            run = FrameBridgeLab.RunAsync(binding, adapter, transport, timeout.Token);
+            var tagged = new byte[60]; tagged[12] = tag; tagged[13] = tag == 0x81 ? (byte)0x00 : (byte)0xa8;
+            await transport.Input.Writer.WriteAsync(tagged);
+            await ExpectFailure<InvalidDataException>(run);
+            Check(!adapter.Output.Reader.TryRead(out _), "VLAN frame forwarded to miniport");
         }
         adapter = new Endpoint(binding); transport = new Endpoint(binding) { WriteGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         using var stop = new CancellationTokenSource();

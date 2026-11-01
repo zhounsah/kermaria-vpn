@@ -36,7 +36,7 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
     public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
     {
         await Task.Yield();
-        var output = new byte[DriverProtocolLab.MaximumFrame];
+        var output = new byte[DriverProtocolLab.MaximumAccessFrame];
         while (true)
         {
             ThrowIfClosed(); token.ThrowIfCancellationRequested();
@@ -47,16 +47,19 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
                 await Task.Delay(EmptyDelay, token).ConfigureAwait(false);
                 continue;
             }
-            if (written is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumFrame)
+            if (written is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumAccessFrame)
                 throw new InvalidDataException("Taille TX pilote invalide");
-            return output.AsSpan(0, checked((int)written)).ToArray();
+            var frame = output.AsSpan(0, checked((int)written));
+            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame))
+                throw new InvalidDataException("Trame TX access invalide ou VLAN non autorise");
+            return frame.ToArray();
         }
     }
 
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
         ThrowIfClosed(); token.ThrowIfCancellationRequested();
-        if (frame.Length is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumFrame)
+        if (!DriverProtocolLab.IsUntaggedAccessFrame(frame.Span))
             throw new InvalidDataException("Taille RX pilote invalide");
         var request = DriverProtocolLab.RxPush(instanceId, organizationTag, generation, frame.Span);
         _ = io.Call(RxPushCode, request, null);

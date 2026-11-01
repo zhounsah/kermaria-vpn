@@ -55,7 +55,7 @@ public static class FrameBridgeLab
             var frame = await source.ReadAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (frame is null) throw new IOException("LAB_ONLY endpoint closed");
-            if (frame.Length is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumFrame)
+            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame))
                 throw new InvalidDataException("LAB_ONLY invalid frame length");
             await destination.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
         }

@@ -289,3 +289,7 @@ La [fiche de preuve complète](../lab/evidence/phase3-qemu-two-vms/README.md) in
 5. **Administration et commercialisation** : renforcer authentification interne, contrôles d'organisation par principal, RBAC, audit durable et séparation Web/moteur, puis CI distante sur un remote autorisé. L'installation autonome, les licences et Windows Server 2025 restent à qualifier.
 
 Les dossiers temporaires de la campagne QEMU contiennent encore des **clés privées de test** hors dépôt : l'effacement demandé par l'agent a été refusé par la revue automatique (`blocked by policy`), y compris sous une forme ciblée. Leur suppression manuelle est nécessaire ; aucune clé n'a été ajoutée au dépôt.
+
+## Phase 10 - alignement des limites agent/miniport (1er novembre 2026)
+L agent .NET et la pompe FrameBridge refusent desormais les trames Ethernet access de plus de 1514 octets ou taguees 802.1Q/802.1ad avant IOCTL, en coherence avec le code NDIS. Le codec KVK1 accepte toujours 1518 dans le format de trame generique. Build .NET Agent Release et trois tests .NET cibles OK. La suite generale a echoue sur un pipe nomme, donc pas de statut de reussite globale. Evidence : lab/evidence/phase10-realdata-trial/windows-access-bridge-2026-11-01.md.
+Gate de verification read-only DATA_TRIAL ajoute : scripts/Test-DataTrialBuildEvidence.ps1, resultat actuel MISSING_FOR_CURRENT_SOURCES (code 2 attendu). Pilote en VM non modifie. DATA_TRIAL et tunnel Windows A/B restent non valides.

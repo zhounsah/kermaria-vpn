@@ -133,3 +133,10 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Deux blockers supplementaires independants : le lien NDIS ne passe pas Connected en production du prototype (helper sans appelant) et la recette Windows A/B requiert encore deux clients et un serveur avec segments Private distincts.
 - Ne pas signer, installer ou charger DATA_TRIAL sans compilation exacte, qualification Pause/Halt et rollback cible.
 - Les 3 tests RX non suivis dans main et les travaux UI concurrents ne sont pas modifies par cette branche.
+
+## Reprise Windows agent : coherence Ethernet access
+- Le pilote C impose 60..1514 octets non tagues ; le service .NET utilisait 1518. Correctif introduit MaximumAccessFrame=1514 et validation VLAN 802.1Q/802.1ad en lecture TX_PULL, ecriture RX_PUSH et pompe FrameBridge, sans modifier le format KVK1.
+- dotnet build Release du service Agent : succes 0 erreur/avertissement. Trois tests cibles codec/pompe/endpoint .NET passent (option --phase10-access), mais ce sont des doublures sans trafic Windows.
+- La suite complete .NET a echoue auparavant sur UnauthorizedAccessException d un pipe nomme avant ces tests ; ne pas revendiquer sa reussite.
+- Garde de build read-only : scripts/Test-DataTrialBuildEvidence.ps1, code 2 attendu et JSON MISSING_FOR_CURRENT_SOURCES tant que la variante DATA_TRIAL de 84a45f4 est absente.
+- Preuves : lab/evidence/phase10-realdata-trial/windows-access-bridge-2026-11-01.md. Les travaux main sont exclus ; pas de fusion.

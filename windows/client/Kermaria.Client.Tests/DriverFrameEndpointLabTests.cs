@@ -8,6 +8,7 @@ internal static class DriverFrameEndpointLabTests
     {
         internal int EmptyLeft = 2, TxCalls, RxCalls;
         internal uint InvalidTxLength;
+        internal bool InjectTaggedTx;
         internal byte[]? LastRx;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
@@ -18,10 +19,11 @@ internal static class DriverFrameEndpointLabTests
             if (code == DriverFrameEndpointLab.TxPullCode)
             {
                 ++TxCalls;
-                Check(input.Length == 56 && input[5] == 1 && output?.Length == 1518, "TX request");
+                Check(input.Length == 56 && input[5] == 1 && output?.Length == DriverProtocolLab.MaximumAccessFrame, "TX request");
                 if (EmptyLeft-- > 0) return 0;
                 if (InvalidTxLength != 0) return InvalidTxLength;
                 Array.Fill(output!, (byte)0x42, 0, 64);
+                if (InjectTaggedTx) { output![12] = 0x81; output[13] = 0; }
                 return 64;
             }
             if (code == DriverFrameEndpointLab.RxPushCode)
@@ -52,6 +54,18 @@ internal static class DriverFrameEndpointLabTests
         Check(io.RxCalls == 1 && io.LastRx is { Length: 64 } && io.LastRx.All(b => b == 0x43), "RX frame");
         try { await endpoint.WriteAsync(new byte[59], CancellationToken.None); throw new Exception("short RX accepted"); }
         catch (InvalidDataException) { }
+        var oversizedRx = new byte[1515];
+        try { await endpoint.WriteAsync(oversizedRx, CancellationToken.None); throw new Exception("oversized RX accepted"); }
+        catch (InvalidDataException) { }
+        var vlanRx = new byte[60]; vlanRx[12] = 0x81; vlanRx[13] = 0x00;
+        try { await endpoint.WriteAsync(vlanRx, CancellationToken.None); throw new Exception("VLAN RX accepted"); }
+        catch (InvalidDataException) { }
+        Check(io.RxCalls == 1, "invalid RX reached IOCTL");
+        io.InjectTaggedTx = true;
+        await Reject<InvalidDataException>(endpoint.ReadAsync(CancellationToken.None).AsTask());
+        io.InjectTaggedTx = false;
+        io.InvalidTxLength = 1515;
+        await Reject<InvalidDataException>(endpoint.ReadAsync(CancellationToken.None).AsTask());
         io.InvalidTxLength = 1519;
         await Reject<InvalidDataException>(endpoint.ReadAsync(CancellationToken.None).AsTask());
         io.InvalidTxLength = 0; io.EmptyLeft = int.MaxValue;
