@@ -66,8 +66,7 @@ static void start(FILE_OBJECT *file,UCHAR nonce)
     memset(b,0,sizeof(b)); memcpy(b,"KVA1",4); b[4]=1; write64(b+8,42); write64(b+16,instance.generation);
     b[24]=1; b[40]=2; b[45]=1; b[48]=2; b[64]=nonce; write64(b+80,10000000);
     assert(issue(file,IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,b,88,16)==STATUS_SUCCESS);
-    /* Publication is injected only by this model; production resolver remains closed. */
-    assert(KvpDataCandidatePublish(&((TEST_FILE *)file->FsContext)->session)==NDIS_STATUS_SUCCESS);
+    /* Candidate KVA1 publishes the session; effects still use fake endpoints. */
 }
 static void *revoke_worker(void *unused)
 {

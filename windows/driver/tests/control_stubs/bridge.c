@@ -26,6 +26,10 @@ NDIS_STATUS KvpRxIndicateCopy(NDIS_HANDLE adapter, NDIS_HANDLE pool,
     const UCHAR *frame, ULONG length)
 { (void)adapter; (void)pool; (void)frame; (void)length;
   assert(0 && "RX indication unexpectedly reached"); return NDIS_STATUS_INVALID_DATA; }
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue,
+    UCHAR *destination, ULONG capacity, ULONG *length)
+{ (void)queue; (void)destination; (void)capacity; (void)length;
+  assert(0 && "TX queue pop unexpectedly reached"); return KVP_QUEUE_POP_INVALID; }
 #endif
 NDIS_STATUS KvpDataBridgeRequestLab(KVP_FILE_BINDING_LAB *file,
     KVP_DATA_GATE_RESOLVER_LAB resolver, UCHAR expected_operation,
