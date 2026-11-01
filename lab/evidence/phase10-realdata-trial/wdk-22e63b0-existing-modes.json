@@ -1,0 +1,20 @@
+﻿{
+    "RunId":  "p10-realdata-head-22e63b0",
+    "SourceCommit":  "22e63b05f6676826bfea616c9e6a58e6e50e169d",
+    "SourceArchiveSHA256":  "8F21B69B7BC81F88BCA504D68968B3039540AD4EF5D65508D871E9D484CAB2E5",
+    "DebugExitCode":  0,
+    "ReleaseExitCode":  0,
+    "CandidateDebugExitCode":  0,
+    "CandidateReleaseExitCode":  0,
+    "InfVerifWExitCode":  0,
+    "SignMode":  "Off",
+    "DriverInstallAttempted":  false,
+    "TrialBuildCompleted":  false,
+    "CandidateReleaseSha256":  [
+                                   "A95D43A5FA3C2D0F41A45CC29261EAC94FCC4A91BCBA5DDF67A7D6027CF9A910"
+                               ],
+    "LabRoot":  "C:\\LAB_ONLY\\wdk-p10-realdata-head-22e63b0",
+    "PSShowComputerName":  true,
+    "PSComputerName":  "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId":  "8977c206-9bc3-4fd3-9243-8b30736a968e"
+}

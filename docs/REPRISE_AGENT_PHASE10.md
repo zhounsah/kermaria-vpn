@@ -1,4 +1,4 @@
-﻿# Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
+# Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
 > **├Ç lire avant toute commande.** Ce fichier distingue les preuves r├®ellement obtenues, les sources compil├®es et les essais non effectu├®s. Mise ├á jour initiale : 1er novembre 2026.
 
@@ -45,6 +45,7 @@ Le projet est en Rust (hub L2, moteur QUIC, politiques Ed25519), C/NDIS (minipor
 - Journal complet, `.binlog`, codes et manifeste : `lab/evidence/phase10-realdata-trial/wdk-9d45ebf-01/` (sous la branche exp├®rimentale) ; voir `trial-manifest.json` et `README.md`.
 - Le lanceur `trial-build.cmd` a ├®t├® initialement g├®n├®r├® avec des chemins interrompus par des retours ligne. **La copie archiv├®e dans les preuves est corrig├®e et r├®ellement ex├®cut├®e.** Ne pas r├®utiliser le batch malform├® dÔÇÖune autre copie.
 - **Attention : le code `e19633a`/HEAD du trial comporte un contr├┤le de phase/session ajout├® apr├¿s ce build.** Compiler le commit final exact avant signature/installation et inscrire son SHA-256 dans une nouvelle preuve.
+- **Nouvelle campagne sur `22e63b0` :** les quatre builds WDK standard/candidat Debug/Release et InfVerif renvoient encore tous `0`, confirm├® depuis la VM WDK. Preuve : `lab/evidence/phase10-realdata-trial/wdk-22e63b0-existing-modes.json`. **Le troisi├¿me build DATA_TRIAL de `22e63b0` n a pas ├®t├® r├®alis├®** : la commande de pr├®paration de son lanceur a ├®t├® bloqu├®e par les contr├┤les de s├®curit├® d ex├®cution ; aucun contournement. Cette distinction doit ├¬tre maintenue dans tout futur rapport.
 
 ## 6. Secrets et acc├¿s autoris├®s
 
