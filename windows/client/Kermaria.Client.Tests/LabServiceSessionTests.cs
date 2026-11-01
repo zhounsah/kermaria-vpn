@@ -1,0 +1,81 @@
+using System.IO;
+using Kermaria.Agent;
+
+internal static class LabServiceSessionTests
+{
+    private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+    private static async Task Reject<T>(Task task) where T : Exception
+    { try { await task; } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
+    private static void Reject<T>(Action action) where T : Exception
+    { try { action(); } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
+    private static Dictionary<string, string> Valid() => new()
+    {
+        ["KVPN_LAB_SESSION_ENABLED"] = "LAB_ONLY",
+        ["KVPN_LAB_SESSION_LOCAL_IP"] = "127.0.0.1", ["KVPN_LAB_SESSION_REMOTE_IP"] = "127.0.0.1",
+        ["KVPN_LAB_SESSION_REMOTE_PORT"] = "4433", ["KVPN_LAB_SESSION_LUID"] = "42",
+        ["KVPN_LAB_SESSION_INSTANCE_ID"] = "0102030405060708090A0B0C0D0E0F10",
+        ["KVPN_LAB_SESSION_MAC"] = "020000000001", ["KVPN_LAB_SESSION_ORGANIZATION"] = "org-a",
+        ["KVPN_LAB_SESSION_HUB"] = "hub-a", ["KVPN_LAB_SESSION_SERVER_NAME"] = "lab.invalid",
+        ["KVPN_LAB_SESSION_ROOT_SHA256"] = new string('A', 64), ["KVPN_LAB_SESSION_CLIENT_SHA256"] = new string('B', 64),
+    };
+    private static LabServiceSettings? Read(Dictionary<string, string> values) =>
+        LabServiceSettings.Read(key => values.TryGetValue(key, out var value) ? value : null);
+
+    internal static async Task RunAsync()
+    {
+        Check(Read([]) is null, "session enabled by default");
+        var values = Valid(); var settings = Read(values)!;
+        Check(settings.Profile.Luid == 42 && settings.Profile.Organization == "org-a" && settings.Remote.Port == 4433 &&
+              settings.RootSha256.Length == 32 && settings.ClientSha256.Length == 32, "valid LAB_ONLY configuration");
+        foreach (var (field, bad) in new[] {
+            ("ENABLED", "yes"), ("REMOTE_IP", "10.0.0.1"), ("LOCAL_IP", "0.0.0.0"),
+            ("REMOTE_PORT", "0"), ("LUID", "0"), ("INSTANCE_ID", new string('0', 32)),
+            ("MAC", "010000000001"), ("ORGANIZATION", "org/a"), ("ROOT_SHA256", "short") })
+        {
+            var invalid = Valid(); invalid["KVPN_LAB_SESSION_" + field] = bad;
+            Reject<Exception>(() => Read(invalid));
+        }
+        var missing = Valid(); missing.Remove("KVPN_LAB_SESSION_CLIENT_SHA256");
+        Reject<InvalidDataException>(() => Read(missing));
+
+        using (var stop = new CancellationTokenSource())
+        {
+            var jobCalled = false;
+            var host = LabServiceSupervisor.RunAsync(null, t => Task.Delay(Timeout.Infinite, t),
+                (_, _) => { jobCalled = true; return Task.CompletedTask; }, stop.Token);
+            Check(!host.IsCompleted && !jobCalled, "disabled session ran");
+            stop.Cancel(); await Reject<OperationCanceledException>(host);
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            var ran = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var host = LabServiceSupervisor.RunAsync(settings, t => Task.Delay(Timeout.Infinite, t),
+                (_, _) => { ran.TrySetResult(); return Task.CompletedTask; }, stop.Token);
+            await ran.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(!host.IsCompleted, "inventory stopped after one-shot session");
+            stop.Cancel(); await Reject<OperationCanceledException>(host);
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            var inventoryStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task Inventory(CancellationToken t)
+            { try { await Task.Delay(Timeout.Infinite, t); } finally { inventoryStopped.TrySetResult(); } }
+            var host = LabServiceSupervisor.RunAsync(settings, Inventory,
+                (_, _) => Task.FromException(new IOException("injected")), stop.Token);
+            await Reject<IOException>(host);
+            Check(inventoryStopped.Task.IsCompleted, "session error did not cancel inventory");
+        }
+        using (var stop = new CancellationTokenSource())
+        using (var unblocked = new ManualResetEventSlim())
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var host = LabServiceSupervisor.RunAsync(settings, t => Task.Delay(Timeout.Infinite, t), (_, _) => {
+                entered.TrySetResult(); unblocked.Wait(); return Task.CompletedTask;
+            }, stop.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(!host.IsCompleted, "synchronous session blocked startup or completed early");
+            stop.Cancel(); unblocked.Set(); await Reject<OperationCanceledException>(host);
+        }
+        Console.WriteLine("OK: LAB_ONLY service opt-in, configuration validation and supervisor lifecycle (no SCM or driver)");
+    }
+}

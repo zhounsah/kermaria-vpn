@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+namespace Kermaria.Agent;
+
+// LAB_ONLY, opt-in and single attempt. The service's machine environment and
+// certificate stores must be writable only by trusted administrators.
+internal sealed record LabServiceSettings(
+    AuthorizedSessionProfileLab Profile, IPEndPoint Local, IPEndPoint Remote,
+    string ServerName, byte[] RootSha256, byte[] ClientSha256)
+{
+    internal static LabServiceSettings? Read(Func<string, string?> get)
+    {
+        string? enabled = get("KVPN_LAB_SESSION_ENABLED");
+        if (string.IsNullOrEmpty(enabled)) return null;
+        if (enabled != "LAB_ONLY") throw new InvalidDataException("Activation LAB_ONLY invalide");
+        string Required(string name) => get("KVPN_LAB_SESSION_" + name) is { Length: > 0 } value && value.Length <= 253
+            ? value : throw new InvalidDataException("Configuration LAB_ONLY incomplète");
+        byte[] Hex(string name, int length)
+        {
+            var raw = Required(name);
+            if (raw.Length != length * 2 || !raw.All(Uri.IsHexDigit)) throw new InvalidDataException("Identité LAB_ONLY invalide");
+            return Convert.FromHexString(raw);
+        }
+        if (!IPAddress.TryParse(Required("LOCAL_IP"), out var local) ||
+            !IPAddress.TryParse(Required("REMOTE_IP"), out var remote) ||
+            !ushort.TryParse(Required("REMOTE_PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port == 0 ||
+            !ulong.TryParse(Required("LUID"), NumberStyles.None, CultureInfo.InvariantCulture, out var luid) || luid == 0)
+            throw new InvalidDataException("Adresse ou interface LAB_ONLY invalide");
+        var localEndpoint = new IPEndPoint(local, 0); var remoteEndpoint = new IPEndPoint(remote, port);
+        if (!QuicTransportLab.IsLabPair(localEndpoint, remoteEndpoint)) throw new InvalidDataException("Réseau LAB_ONLY refusé");
+        var profile = new AuthorizedSessionProfileLab(luid, Hex("INSTANCE_ID", 16), Hex("MAC", 6), Required("ORGANIZATION"), Required("HUB"));
+        return new(profile, localEndpoint, remoteEndpoint, Required("SERVER_NAME"), Hex("ROOT_SHA256", 32), Hex("CLIENT_SHA256", 32));
+    }
+}
+
+internal sealed class LabServiceCertificates : IDisposable
+{
+    internal X509Certificate2 Root { get; }
+    internal X509Certificate2 Client { get; }
+    private LabServiceCertificates(X509Certificate2 root, X509Certificate2 client) { Root = root; Client = client; }
+
+    private static X509Certificate2 Find(StoreName name, byte[] expected, bool requirePrivateKey)
+    {
+        using var store = new X509Store(name, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+        X509Certificate2? selected = null;
+        try
+        {
+            foreach (var candidate in store.Certificates)
+            {
+                using (candidate)
+                {
+                    if (!CryptographicOperations.FixedTimeEquals(candidate.GetCertHash(HashAlgorithmName.SHA256), expected)) continue;
+                    if (selected is not null || (requirePrivateKey && !candidate.HasPrivateKey))
+                        throw new InvalidDataException("Certificat LAB_ONLY ambigu ou sans clé privée");
+                    // Copy the native certificate context while retaining its key provider.
+                    selected = new X509Certificate2(candidate);
+                }
+            }
+            return selected ?? throw new InvalidDataException("Certificat LAB_ONLY introuvable");
+        }
+        catch { selected?.Dispose(); throw; }
+    }
+    internal static LabServiceCertificates Open(LabServiceSettings settings)
+    {
+        var root = Find(StoreName.Root, settings.RootSha256, requirePrivateKey: false);
+        try { return new(root, Find(StoreName.My, settings.ClientSha256, requirePrivateKey: true)); }
+        catch { root.Dispose(); throw; }
+    }
+    public void Dispose() { Client.Dispose(); Root.Dispose(); }
+}
+
+internal static class LabServiceSession
+{
+    internal static async Task RunOnceAsync(LabServiceSettings settings, Action<string> report, CancellationToken stop)
+    {
+        try
+        {
+            using var certificates = LabServiceCertificates.Open(settings);
+            var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
+            var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
+                certificates.Root, certificates.Client, binding);
+            var result = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop).ConfigureAwait(false);
+            if (result != SessionResultLab.DriverDataUnavailable) throw new InvalidOperationException("État pilote inattendu");
+            report("data_unavailable");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { report("cancelled"); throw; }
+        catch { report("failed"); throw; }
+    }
+}
+
+// Inventory remains the long-lived service task. A configured session runs
+// once; its failure fails the service, and its normal end leaves inventory on.
+internal static class LabServiceSupervisor
+{
+    internal static async Task RunAsync(LabServiceSettings? settings, Func<CancellationToken, Task> inventory,
+        Func<LabServiceSettings, CancellationToken, Task> session, CancellationToken stop)
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        Task inventoryTask = inventory(cancel.Token);
+        Task? sessionTask = null;
+        try
+        {
+            if (settings is not null)
+            {
+                // The driver calls are synchronous; never block the SCM startup thread.
+                sessionTask = Task.Run(() => session(settings, cancel.Token), CancellationToken.None);
+                if (await Task.WhenAny(inventoryTask, sessionTask).ConfigureAwait(false) == sessionTask)
+                    await sessionTask.ConfigureAwait(false);
+            }
+            await inventoryTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            cancel.Cancel();
+            try { await inventoryTask.ConfigureAwait(false); } catch { }
+            if (sessionTask is not null) { try { await sessionTask.ConfigureAwait(false); } catch { } }
+        }
+    }
+}

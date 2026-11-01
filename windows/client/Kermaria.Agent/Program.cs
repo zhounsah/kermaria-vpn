@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Kermaria.Client;
+using Kermaria.Agent;
 
 // LAB_ONLY: no adapter, route, DNS, or VPN mutations.
 if (args.SequenceEqual(new[] { "--process-lab" }))
@@ -73,7 +74,11 @@ static class Scm
         try
         {
             Set(StartPending); Agent.AuditSink = WriteEvent; Log("service_start", "starting");
-            var task = Agent.RunAsync(Stop.Token, service: true);
+            var settings = LabServiceSettings.Read(Environment.GetEnvironmentVariable);
+            var task = LabServiceSupervisor.RunAsync(settings,
+                token => Agent.RunAsync(token, service: true),
+                (config, token) => LabServiceSession.RunOnceAsync(config, result => Log("lab_session", result), token),
+                Stop.Token);
             error = Lifecycle.Run(task, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
             if (error != 0) Log("service_failure", "failed");
         }
