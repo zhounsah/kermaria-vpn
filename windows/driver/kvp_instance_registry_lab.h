@@ -1,0 +1,46 @@
+#ifndef KVP_INSTANCE_REGISTRY_LAB_H
+#define KVP_INSTANCE_REGISTRY_LAB_H
+#include "kvp_ndis.h"
+
+/* LAB_ONLY: this registry is not connected to the miniport or to IOCTLs.
+ * Owner initializes each entry once, keeps it nonpaged and alive through
+ * WithdrawAndDrain, and serializes publication/withdrawal for that entry.
+ * Registry itself outlives every caller and every entry, including releases.
+ * No caller may retain entry data after Release. Never use an IOCTL value as
+ * proof of identity: the owner obtains the LUID from the actual NDIS instance.
+ * Generation is unique only within one initialized registry lifetime. */
+#define KVP_INSTANCE_REGISTRY_CAPACITY 16
+typedef struct _KVP_INSTANCE_ENTRY_LAB {
+    EX_RUNDOWN_REF users;
+    ULONG64 luid;
+    ULONG64 generation;
+    PVOID adapter;
+    int published;
+} KVP_INSTANCE_ENTRY_LAB;
+typedef struct _KVP_INSTANCE_REGISTRY_LAB {
+    NDIS_SPIN_LOCK lock;
+    KVP_INSTANCE_ENTRY_LAB *entries[KVP_INSTANCE_REGISTRY_CAPACITY];
+    ULONG64 next_generation;
+} KVP_INSTANCE_REGISTRY_LAB;
+
+/* Initialize and destroy at PASSIVE_LEVEL with external exclusive ownership.
+ * Destroy requires all entries drained and no current or future caller. */
+VOID KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry);
+VOID KvpInstanceRegistryDestroy(KVP_INSTANCE_REGISTRY_LAB *registry);
+VOID KvpInstanceEntryInitialize(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Publish only once per initialized entry, at <= DISPATCH_LEVEL. No duplicate
+ * live LUID, zero LUID, exhausted generation or full registry is accepted. */
+NDIS_STATUS KvpInstancePublish(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, PVOID adapter);
+/* Lookup and release at <= DISPATCH_LEVEL. Generation must match exactly.
+ * Adapter and generation stay immutable until the acquired reference is released. */
+KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquire(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation);
+VOID KvpInstanceRelease(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Called once by the owner at PASSIVE_LEVEL, with no reference held by caller.
+ * Unpublishes under the lookup lock before waiting for acquired users. The
+ * LUID remains reserved until drain completes, preventing overlapping owners.
+ * A false return leaves storage ownership and cleanup with the caller. */
+NDIS_STATUS KvpInstanceWithdrawAndDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry);
+#endif
