@@ -114,34 +114,54 @@ internal sealed class QuicAdmissionV3Lab
     // One second is reserved for dispatch latency; an IOCTL blocked longer
     // can still start its kernel TTL after this deadline. The caller closes
     // the handle on ambiguity and the server independently enforces expiry.
+    internal ulong LeaseTtlNow(ulong maximumTtl) =>
+        LeaseTtlFromClock(maximumTtl, static () => DateTimeOffset.UtcNow, static () => Stopwatch.GetTimestamp());
+
+    // Read both clocks only after serializing callers. Reading them before the
+    // lock lets a preempted watcher appear to run backwards behind a renewal.
+    internal ulong LeaseTtlFromClock(ulong maximumTtl, Func<DateTimeOffset> wallClock, Func<long> monotonicClock)
+    {
+        ArgumentNullException.ThrowIfNull(wallClock);
+        ArgumentNullException.ThrowIfNull(monotonicClock);
+        lock (clockLock)
+        {
+            long timestamp = monotonicClock();
+            DateTimeOffset now = wallClock();
+            return LeaseTtlLocked(now, maximumTtl, timestamp);
+        }
+    }
+
+    // Explicit samples are retained for deterministic boundary tests.
     internal ulong LeaseTtlAt(DateTimeOffset now, ulong maximumTtl, long? monotonicTimestamp = null)
+    {
+        lock (clockLock)
+            return LeaseTtlLocked(now, maximumTtl, monotonicTimestamp ?? Stopwatch.GetTimestamp());
+    }
+
+    private ulong LeaseTtlLocked(DateTimeOffset now, ulong maximumTtl, long timestamp)
     {
         if (maximumTtl is < SessionLeaseProtocolLab.MinimumTtl or > SessionLeaseProtocolLab.MaximumTtl)
             throw new ArgumentOutOfRangeException(nameof(maximumTtl));
         long nowMilliseconds = now.ToUnixTimeMilliseconds();
-        long timestamp = monotonicTimestamp ?? Stopwatch.GetTimestamp();
-        lock (clockLock)
+        if (clockFailed) throw new AuthenticationException("Admission KVP3 scellée");
+        if (nowMilliseconds < 0 || nowMilliseconds < lastWallMilliseconds || timestamp < lastTimestamp)
         {
-            if (clockFailed) throw new AuthenticationException("Admission KVP3 scellée");
-            if (nowMilliseconds < 0 || nowMilliseconds < lastWallMilliseconds || timestamp < lastTimestamp)
-            {
-                clockFailed = true;
-                throw new AuthenticationException("Horloge KVP3 reculée ou invalide");
-            }
-            lastWallMilliseconds = nowMilliseconds; lastTimestamp = timestamp;
-            long elapsedMilliseconds = Stopwatch.GetElapsedTime(admissionTimestamp, timestamp).Ticks / TimeSpan.TicksPerMillisecond;
-            long monotonicRemaining = admissionRemainingMilliseconds - elapsedMilliseconds;
-            long wallRemaining = ExpiresAtUnixSeconds > (ulong)(long.MaxValue / 1000)
-                ? long.MaxValue : checked((long)ExpiresAtUnixSeconds * 1000 - nowMilliseconds);
-            long remainingMilliseconds = Math.Min(monotonicRemaining, wallRemaining) - 1000;
-            if (remainingMilliseconds < 1000)
-            {
-                clockFailed = true;
-                throw new AuthenticationException("Admission KVP3 expirée ou trop proche de l'expiration");
-            }
-            ulong maxMilliseconds = maximumTtl / 10_000;
-            return checked((ulong)Math.Min(remainingMilliseconds, (long)maxMilliseconds) * 10_000);
+            clockFailed = true;
+            throw new AuthenticationException("Horloge KVP3 reculée ou invalide");
         }
+        lastWallMilliseconds = nowMilliseconds; lastTimestamp = timestamp;
+        long elapsedMilliseconds = Stopwatch.GetElapsedTime(admissionTimestamp, timestamp).Ticks / TimeSpan.TicksPerMillisecond;
+        long monotonicRemaining = admissionRemainingMilliseconds - elapsedMilliseconds;
+        long wallRemaining = ExpiresAtUnixSeconds > (ulong)(long.MaxValue / 1000)
+            ? long.MaxValue : checked((long)ExpiresAtUnixSeconds * 1000 - nowMilliseconds);
+        long remainingMilliseconds = Math.Min(monotonicRemaining, wallRemaining) - 1000;
+        if (remainingMilliseconds < 1000)
+        {
+            clockFailed = true;
+            throw new AuthenticationException("Admission KVP3 expirée ou trop proche de l'expiration");
+        }
+        ulong maxMilliseconds = maximumTtl / 10_000;
+        return checked((ulong)Math.Min(remainingMilliseconds, (long)maxMilliseconds) * 10_000);
     }
 
     internal bool Matches(AuthorizedSessionProfileLab profile, DriverIdentityLab identity) =>

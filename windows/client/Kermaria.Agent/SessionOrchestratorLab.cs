@@ -103,7 +103,7 @@ internal static class SessionOrchestratorLab
         if (transport is not QuicTransportLab { AdmissionV3: { } admission })
             throw new AuthenticationException("Admission KVP3 absente");
         await RunFramesWithRenewalAsync(control, lease, binding, adapter, quic, token,
-            leaseTtl: () => admission.LeaseTtlAt(DateTimeOffset.UtcNow, SessionLeaseProtocolLab.MaximumTtl)).ConfigureAwait(false);
+            leaseTtl: () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl)).ConfigureAwait(false);
     }
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
@@ -215,11 +215,11 @@ internal static class SessionOrchestratorLab
             token.ThrowIfCancellationRequested();
             ulong requestedTtl = runFrames is null ? SessionLeaseProtocolLab.MinimumTtl : SessionLeaseProtocolLab.MaximumTtl;
             if (transport is QuicTransportLab { AdmissionV3: { } admission })
-                requestedTtl = admission.LeaseTtlAt(DateTimeOffset.UtcNow, requestedTtl);
+                requestedTtl = admission.LeaseTtlNow(requestedTtl);
             control.ActivateLease(proposal, requestedTtl);
             activated = true;
             if (transport is QuicTransportLab { AdmissionV3: { } afterAdmission })
-                _ = afterAdmission.LeaseTtlAt(DateTimeOffset.UtcNow, SessionLeaseProtocolLab.MinimumTtl);
+                _ = afterAdmission.LeaseTtlNow(SessionLeaseProtocolLab.MinimumTtl);
             token.ThrowIfCancellationRequested();
             if (runFrames is not null)
                 await runFrames(control, bound, binding, transport, proposal, token).ConfigureAwait(false);

@@ -69,6 +69,44 @@ internal static class QuicAdmissionV3LabTests
             anchor - 1));
         Reject(() => monotonicBackwards.LeaseTtlAt(wall.AddSeconds(2), SessionLeaseProtocolLab.MaximumTtl,
             anchor + 2 * Stopwatch.Frequency));
+        // Counterexample for sampling before serialization: later samples
+        // committed first make an earlier, still valid sample look like rollback.
+        var unordered = ClockFixture();
+        var earlierWall = wall.AddSeconds(1); var earlierTick = anchor + Stopwatch.Frequency;
+        var laterWall = wall.AddSeconds(2); var laterTick = anchor + 2 * Stopwatch.Frequency;
+        _ = unordered.LeaseTtlAt(laterWall, SessionLeaseProtocolLab.MaximumTtl, laterTick);
+        Reject(() => unordered.LeaseTtlAt(earlierWall, SessionLeaseProtocolLab.MaximumTtl, earlierTick));
+
+        // Model a preempted watcher and concurrent renewal. The second
+        // caller must not sample a later clock value before the first commits.
+        var concurrent = ClockFixture();
+        using var firstSampleEntered = new ManualResetEventSlim();
+        using var releaseFirstSample = new ManualResetEventSlim();
+        using var secondStarted = new ManualResetEventSlim();
+        using var secondSampleEntered = new ManualResetEventSlim();
+        var firstCall = Task.Factory.StartNew(() => concurrent.LeaseTtlFromClock(
+            SessionLeaseProtocolLab.MaximumTtl, () => wall.AddSeconds(1), () =>
+            {
+                firstSampleEntered.Set();
+                if (!releaseFirstSample.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException();
+                return anchor + Stopwatch.Frequency;
+            }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        Check(firstSampleEntered.Wait(TimeSpan.FromSeconds(3)), "first clock sample not reached");
+        var secondCall = Task.Factory.StartNew(() =>
+        {
+            secondStarted.Set();
+            return concurrent.LeaseTtlFromClock(SessionLeaseProtocolLab.MaximumTtl,
+                () => wall.AddSeconds(2), () => { secondSampleEntered.Set(); return anchor + 2 * Stopwatch.Frequency; });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            Check(secondStarted.Wait(TimeSpan.FromSeconds(3)), "second caller not started");
+            Check(!secondSampleEntered.Wait(TimeSpan.FromMilliseconds(100)), "clock samples escaped serialization");
+        }
+        finally { releaseFirstSample.Set(); }
+        Check(Task.WaitAll([firstCall, secondCall], TimeSpan.FromSeconds(3)), "clock calls did not complete");
+        Check(firstCall.Result == SessionLeaseProtocolLab.MaximumTtl && secondCall.Result == SessionLeaseProtocolLab.MaximumTtl,
+            "preempted concurrent clock check rejected a valid admission");
         foreach (var offset in new[] { 0, 4, 5, 6, 8, 24, 68, 100 })
         {
             var tampered = (byte[])response.Clone(); tampered[offset] ^= 0x01;
