@@ -23,6 +23,7 @@ typedef struct _KVP_SESSION_RESERVATION_LAB {
     KVP_INSTANCE_ENTRY_LAB *instance;
 } KVP_SESSION_RESERVATION_LAB;
 
+/* PASSIVE_LEVEL: initializes rundown protection and candidate association. */
 NDIS_STATUS KvpSessionStateInitialize(KVP_SESSION_STATE_LAB *state, KVP_FILE_BINDING_LAB *file);
 NDIS_STATUS KvpSessionStateActivate(KVP_SESSION_STATE_LAB *state,
     const UCHAR id[16], const UCHAR mac[6], ULONG64 luid, ULONG64 generation,
@@ -60,6 +61,15 @@ VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
  * require proven NDIS lifecycle, gate ownership and queue purge. */
 NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state);
 VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state);
+/* Nonblocking stop for Pause/Halt. Caller owns a live miniport instance and
+ * registry through the call. Unpublishes and seals the current session; no
+ * waiting, queue purge or PnP reference is performed here. The revoked lease
+ * cannot resume after Restart; a new file/session requires fresh admission. */
+VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *instance);
+/* Only the miniport after a successful Restart may reopen the instance for
+ * a NEW session. The caller must serialize this against Pause/Halt and keep
+ * the instance alive. A previously revoked lease stays revoked. */
+NDIS_STATUS KvpDataCandidateResumeByInstance(KVP_INSTANCE_ENTRY_LAB *instance);
 /* Caller must hold the miniport's valid adapter context for the whole call.
  * On TRUE, reservation owns a short PnP/session reference until Release.
  * No pointer from a user request may be passed as instance. */

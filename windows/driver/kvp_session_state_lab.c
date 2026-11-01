@@ -1,16 +1,31 @@
 /* LAB_ONLY: control-only dispatch; no transport, NBL or NDIS lifecycle integration. */
 #include "kvp_session_state_lab.h"
 #include "ndis_queue_lab.h"
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+static NDIS_STATUS KvpDataCandidateAssociate(KVP_SESSION_STATE_LAB *state);
+static VOID KvpDataCandidateForget(KVP_SESSION_STATE_LAB *state);
+#endif
 NDIS_STATUS KvpSessionStateInitialize(KVP_SESSION_STATE_LAB *state, KVP_FILE_BINDING_LAB *file)
 {
     NDIS_STATUS status;
-    if (!state || !file || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
+    /* ExInitializeRundownProtection requires <= APC_LEVEL; this control path
+     * initializes at PASSIVE_LEVEL and deliberately refuses higher IRQL. */
+    if (!state || !file || KeGetCurrentIrql() != PASSIVE_LEVEL) return NDIS_STATUS_INVALID_DATA;
     NdisZeroMemory(state,sizeof(*state));
     status = KvpSessionLeaseInitialize(&state->lease,file);
     if (status != NDIS_STATUS_SUCCESS) return status;
     NdisAllocateSpinLock(&state->lock);
     ExInitializeRundownProtection(&state->operations);
     state->phase = KVP_SESSION_NEW;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    status = KvpDataCandidateAssociate(state);
+    if (status != NDIS_STATUS_SUCCESS) {
+        (VOID)KvpSessionLeaseRevoke(&state->lease);
+        KvpSessionLeaseDestroy(&state->lease);
+        NdisFreeSpinLock(&state->lock);
+        return status;
+    }
+#endif
     return NDIS_STATUS_SUCCESS;
 }
 NDIS_STATUS KvpSessionStateActivate(KVP_SESSION_STATE_LAB *state,
@@ -147,11 +162,50 @@ NDIS_STATUS KvpSessionStateDrainControlOnly(KVP_SESSION_STATE_LAB *state)
 }
 VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state)
 {
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    KvpDataCandidateForget(state);
+#endif
     KvpSessionLeaseDestroy(&state->lease);
     NdisFreeSpinLock(&state->lock);
 }
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+static NDIS_STATUS KvpDataCandidateAssociate(KVP_SESSION_STATE_LAB *state)
+{
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    entry = KvpFileBindingAcquire(state->lease.file);
+    if (!entry) return status;
+    registry = entry->candidate_registry;
+    if (registry != NULL) {
+        NdisAcquireSpinLock(&registry->lock);
+        if (entry->published && !entry->candidate_paused && !entry->candidate_owner &&
+            entry->claimant == state->lease.file) {
+            entry->candidate_owner = state;
+            status = NDIS_STATUS_SUCCESS;
+        }
+        NdisReleaseSpinLock(&registry->lock);
+    }
+    KvpFileBindingRelease(state->lease.file, entry);
+    return status;
+}
+static VOID KvpDataCandidateForget(KVP_SESSION_STATE_LAB *state)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    ULONG i;
+    if (!state || !state->lease.file || !(registry = state->lease.file->registry)) return;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->candidate_owner == state) {
+            entry->candidate_session = NULL;
+            entry->candidate_owner = NULL;
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+}
 NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
 {
     KVP_SESSION_RESERVATION_LAB reservation;
@@ -165,7 +219,8 @@ NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
     if (registry != NULL) {
         NdisAcquireSpinLock(&registry->lock);
         NdisAcquireSpinLock(&state->lock);
-        if (entry->published && entry->candidate_session == NULL &&
+        if (entry->published && !entry->candidate_paused && entry->candidate_owner == state &&
+            entry->candidate_session == NULL &&
             entry->claimant == state->lease.file && state->phase == KVP_SESSION_ACTIVE) {
             entry->candidate_session = state;
             status = NDIS_STATUS_SUCCESS;
@@ -191,6 +246,48 @@ VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
     }
     NdisReleaseSpinLock(&registry->lock);
 }
+VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    KVP_SESSION_STATE_LAB *state = NULL;
+    if (!instance || KeGetCurrentIrql() > DISPATCH_LEVEL ||
+        !(registry = instance->candidate_registry)) return;
+    NdisAcquireSpinLock(&registry->lock);
+    instance->candidate_paused = 1;
+    instance->candidate_session = NULL;
+    if (instance->candidate_owner != NULL) {
+        KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_owner;
+        if (ExAcquireRundownProtection(&candidate->operations)) {
+            /* Publish takes locks in this same order. Mark revoked before
+             * dropping registry lock so it cannot publish this lease again. */
+            NdisAcquireSpinLock(&candidate->lock);
+            candidate->phase = KVP_SESSION_REVOKED;
+            NdisReleaseSpinLock(&candidate->lock);
+            state = candidate;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    if (state != NULL) {
+        /* Do not acquire operations again: a concurrent drain may already
+         * have closed rundown and be waiting for our temporary reference. */
+        (VOID)KvpSessionLeaseRevoke(&state->lease);
+        ExReleaseRundownProtection(&state->operations);
+    }
+}
+NDIS_STATUS KvpDataCandidateResumeByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!instance || KeGetCurrentIrql() > DISPATCH_LEVEL ||
+        !(registry = instance->candidate_registry)) return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&registry->lock);
+    if (instance->published && instance->candidate_paused) {
+        instance->candidate_paused = 0;
+        status = NDIS_STATUS_SUCCESS;
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return status;
+}
 BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
     KVP_SESSION_RESERVATION_LAB *reservation)
 {
@@ -202,7 +299,8 @@ BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
     registry = instance->candidate_registry;
     if (!registry) return FALSE;
     NdisAcquireSpinLock(&registry->lock);
-    if (instance->published && instance->candidate_session != NULL) {
+    if (instance->published && !instance->candidate_paused && instance->candidate_session != NULL &&
+        instance->candidate_owner == instance->candidate_session) {
         KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_session;
         if (instance->claimant == candidate->lease.file &&
             ExAcquireRundownProtection(&candidate->operations)) state = candidate;

@@ -18,8 +18,9 @@ typedef struct _KVP_FILE_BINDING_LAB {
     int lease_slot_claimed; /* irreversible for this FILE_OBJECT */
 } KVP_FILE_BINDING_LAB;
 
-/* Caller must serialize initialization and destruction and call close only
- * once. Destroy only after close returns and all possible entrants are gone. */
+/* Initialization runs at PASSIVE_LEVEL: it initializes rundown protection.
+ * Caller serializes initialization/destruction and calls close only once.
+ * Destroy only after close returns and all possible entrants are gone. */
 VOID KvpFileBindingInitialize(KVP_FILE_BINDING_LAB *binding,
     KVP_INSTANCE_REGISTRY_LAB *registry);
 VOID KvpFileBindingDestroy(KVP_FILE_BINDING_LAB *binding);

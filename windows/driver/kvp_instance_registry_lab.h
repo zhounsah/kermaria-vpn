@@ -23,6 +23,8 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     struct _KVP_INSTANCE_REGISTRY_LAB *candidate_registry;
     PVOID candidate_session; /* protected by candidate_registry->lock */
+    PVOID candidate_owner; /* associated FILE_OBJECT session, same lock */
+    int candidate_paused; /* closed until successful miniport Restart */
 #endif
     int published;
 } KVP_INSTANCE_ENTRY_LAB;
@@ -39,6 +41,7 @@ typedef struct _KVP_INSTANCE_REGISTRY_LAB {
 NDIS_STATUS KvpInstanceRegistryInitialize(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 initial_generation);
 VOID KvpInstanceRegistryDestroy(KVP_INSTANCE_REGISTRY_LAB *registry);
+/* PASSIVE_LEVEL: initializes rundown protection before publication. */
 VOID KvpInstanceEntryInitialize(KVP_INSTANCE_ENTRY_LAB *entry);
 /* Publish only once per initialized entry, at <= DISPATCH_LEVEL. No duplicate
  * live LUID, zero LUID, exhausted generation or full registry is accepted. */
