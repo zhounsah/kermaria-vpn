@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+binary=$(mktemp "${TMPDIR:-/tmp}/kvp-cleanup-caps.XXXXXXXX")
+trap 'rm -f "$binary"' EXIT
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -pthread \
+    -I "$root/tests/control_stubs" -I "$root" "$root/kvp_control_device_lab.c" \
+    "$root/kvp_caps_lab.c" "$root/tests/security_cleanup_caps_test.c" -o "$binary"
+"$binary"
