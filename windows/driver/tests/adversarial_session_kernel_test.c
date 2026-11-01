@@ -1,6 +1,7 @@
 /* LAB_ONLY: deterministic scheduling with pthread, fake NDIS and fake time.
  * This is not a real NDIS callback, signed admission or Windows IOCTL test. */
 #include "kvp_session_state_lab.h"
+#include "ndis_queue_lab.h"
 #include <assert.h>
 #include <pthread.h>
 #include <sched.h>
