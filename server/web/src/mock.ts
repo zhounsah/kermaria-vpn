@@ -1,11 +1,11 @@
-﻿import type { Audit, Capabilities, EngineSnapshot, Hub, SessionTarget } from "./api";
+import type { Audit, Capabilities, EngineSnapshot, Hub, SessionTarget } from "./api";
 
 // UI-MOCK is explicit and never performs an HTTP request.
 export const mockTokens = { admin: "KVP-DEMO-ADMIN-AAAAAAAAAAAAAAAAAAAA", auditor: "KVP-DEMO-AUDITOR-BBBBBBBBBBBBBBBBBBBB" };
 export const isMockUi = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("ui_mock") === "LAB_ONLY";
 const organization = "org-demo";
 const counters = () => ({ received: "126", receivedBytes: "7560", forwarded: "118", forwardedBytes: "7080", dropped: "8", rateLimited: "1", macFlaps: "0" });
-let hubs: Hub[] = [{ id: "accueil-demo", name: "Accueil (d├®mo)", organization, state: "simulated" }];
+let hubs: Hub[] = [{ id: "accueil-demo", name: "Accueil (démo)", organization, state: "simulated" }];
 let engineHubs: EngineSnapshot["hubs"] = [{ id: "hub-bureau", ports: [{ id: 1, state: "connected" }, { id: 2, state: "connected" }], counters: counters() }, { id: "hub-sauvegarde", ports: [], counters: counters() }];
 let sessions: SessionTarget[] = [{ hubId: "hub-bureau", portId: 1, generation: "11111111111111111111111111111111" }, { hubId: "hub-bureau", portId: 2, generation: "22222222222222222222222222222222" }];
 let audit: Audit[] = [{ At: new Date().toISOString(), Actor: "SYSTEM-MOCK", Action: "demo.init", Target: organization, Result: "simulated" }];

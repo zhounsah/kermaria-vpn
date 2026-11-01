@@ -1,4 +1,4 @@
-﻿# Kermaria VPN ÔÇö tester les interfaces en mode UI-MOCK
+# Kermaria VPN ÔÇö tester les interfaces en mode UI-MOCK
 
 > D├®monstration locale uniquement sur RDC-07. Aucun serveur Rust, service SCM, pilote NDIS, route, DNS ou VLAN nÔÇÖest utilis├®.
 
@@ -16,9 +16,22 @@ try {
 }
 ```
 
-La fen├¬tre affiche **UI-MOCK / donn├®es fictives**, un profil de d├®monstration et deux interfaces simul├®es. La fen├¬tre nÔÇÖouvre aucun pipe du service : le mode d├®mo se contente dÔÇÖun `AgentSnapshot` local.
-Les quatre ├®crans WPF (Accueil, Profils, Adaptateurs, Administration) et la langue FR/EN sont testables ; aucun bouton ne connecte le VPN.
-Les profils que tu modifies sont uniquement stock├®s dans `%LOCALAPPDATA%\Kermaria VPN\UI-MOCK\profiles.json`, distinct du vrai dossier `LAB_ONLY\profiles.json`. Fermer la fen├¬tre pour quitter.
+La fenêtre affiche une **interface UI-MOCK complète**, distincte du client VPN normal, avec huit rubriques issues des maquettes : **Accueil, Connexions VPN, Hubs virtuels, Réseau et adaptateurs, Règles d'accès, Journaux, Paramètres et Administration**.
+
+Le tableau de bord présente une connexion, des profils, des adaptateurs, des statistiques et un graphique **entièrement fictifs**. Les boutons de connexion/déconnexion, d'ajout de profil, de hub et de règle, ainsi que l'effacement des journaux, modifient uniquement les collections en mémoire de cette fenêtre. Aucun agent, pilote, service, socket ou réseau réel n'est contacté.
+
+**Aucun profil n'est enregistré sur disque par cette nouvelle fenêtre.** Les données mock sont réinitialisées à chaque lancement. Fermer la fenêtre pour quitter.
+
+### Lanceur recommande quand Kermaria.Client.exe est deja ouvert
+
+Le script suivant compile le mock dans un dossier de sortie unique, sans fermer la fenetre existante :
+
+```powershell
+cd "C:\Users\zhounsah\Documents\Dev\Kermaria VPN"
+.\scripts\ouvrir-ui-mock-windows.ps1
+```
+
+Il ne demarre aucun service VPN ni pilote NDIS. Fermer la fenetre mock pour quitter le lanceur.
 
 ## Console Web React
 
@@ -39,6 +52,8 @@ La page affiche `UI-MOCK ┬À DONN├ëES FICTIVES`. Deux boutons permettent de
 
 - **Admin d├®mo** : visualiser les hubs/sessions/compteurs, cr├®er un hub simul├®, cr├®er ou supprimer un hub moteur vide, fermer une session simul├®e et afficher le journal.
 - **Auditeur d├®mo** : consulter les m├¬mes ├®crans mais sans autorisation de cr├®ation, suppression ou d├®connexion.
+
+La console Web comporte maintenant aussi des vues de démonstration pour **Serveurs/HA, Identités, Politiques/ACL et Paramètres**. Dans le mock, l'administrateur peut ajouter un utilisateur ou une règle fictive ; l'auditeur ne peut que consulter. Les choix de paramètres sont locaux à la page et n'ont aucun effet sur Windows ou sur les serveurs. Depuis l'adresse sans paramètre (?ui_mock absent), un lien **Ouvrir UI-MOCK** permet d'accéder directement à la démonstration.
 
 Toutes les mutations nÔÇÖexistent que dans la m├®moire de cet onglet. **Recharger la page r├®initialise les donn├®es de d├®monstration.** Pour arr├¬ter Vite, revenir au terminal et presser `Ctrl+C`.
 
@@ -64,6 +79,5 @@ Contr├┤les valid├®s au moment de la cr├®ation du mock : WPF Release sa
 - Ne pas utiliser de jeton de production dans les champs de d├®monstration.
 - Sans `ui_mock=LAB_ONLY`, le frontend reprend son comportement r├®el et tente dÔÇÖacc├®der ├á lÔÇÖAPI locale `127.0.0.1:5088`. Il ne faut pas le confondre avec le mode mock.
 
-Pour supprimer uniquement les profils WPF de test : `Remove-Item "$env:LOCALAPPDATA\Kermaria VPN\UI-MOCK\profiles.json"` (apr├¿s fermeture de lÔÇÖinterface).
 
 Les sources sont dans `windows/client/Kermaria.Client/` et `server/web/src/mock.ts`. Les tests mock sont dans `server/web/tests/mock.test.mjs`.

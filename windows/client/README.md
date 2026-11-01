@@ -1,6 +1,6 @@
 # Client Windows — prototype LAB_ONLY
 
-Pour tester les ├®crans avec des donn├®es fictives, d├®finir `KVPN_UI_MOCK=LAB_ONLY` avant `dotnet run`. Les profils sont isol├®s sous `UI-MOCK` ; aucun agent ou pilote VPN nÔÇÖest contact├®. Voir [tester les interfaces](../../docs/TEST_INTERFACES_UI_MOCK.md).
+Pour tester les huit rubriques de la maquette dans une fen├¬tre distincte, d├®finir `KVPN_UI_MOCK=LAB_ONLY` avant de lancer le client. `MockWindow.xaml` affiche des profils, ├®tats, hubs, ACL et statistiques enti├¿rement fictifs et conserv├®s uniquement en m├®moire ; aucun agent ou pilote n'est contact├®. Voir [tester les interfaces](../../docs/TEST_INTERFACES_UI_MOCK.md).
 
 ## État réel
 

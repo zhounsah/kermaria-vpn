@@ -13,7 +13,8 @@ public partial class App : System.Windows.Application
             Shutdown(); return;
         }
         base.OnStartup(e);
-        new MainWindow().Show();
+        if (Environment.GetEnvironmentVariable("KVPN_UI_MOCK") == "LAB_ONLY") new MockWindow().Show();
+        else new MainWindow().Show();
     }
 }
 
