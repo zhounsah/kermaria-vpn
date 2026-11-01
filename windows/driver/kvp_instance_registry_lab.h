@@ -36,7 +36,7 @@ typedef struct _KVP_INSTANCE_REGISTRY_LAB {
     KVP_INSTANCE_ENTRY_LAB *entries[KVP_INSTANCE_REGISTRY_CAPACITY];
     ULONG64 next_generation;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    ULONG64 next_retirement_generation; /* unique until exhaustion per registry */
+    ULONG64 next_retirement_generation; /* unique claim-owner serial until exhaustion */
 #endif
 } KVP_INSTANCE_REGISTRY_LAB;
 
@@ -97,6 +97,15 @@ NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
 NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant,
     ULONG64 *retirement_generation);
+/* KVA1 candidate handoff before publishing the active session. Unlike final
+ * retirement this preserves candidate_owner and claim_epoch, so the exact
+ * associated session may continue to acquire its binding and publish once.
+ * Caller serializes binding token replacement with all file operations and
+ * must roll back/revoke if publication fails. The returned owner serial is
+ * unique for this registry lifetime, not a server authorization. */
+NDIS_STATUS KvpInstanceTransferActiveClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID new_claimant,
+    PVOID expected_session, ULONG64 *claim_generation);
 #endif
 VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant);
