@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="dual_native_v3.cs.test" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/QuicTransportLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/QuicAdmissionV3Lab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/QuicFrameCodecLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/FrameBridgeLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/DriverProtocolLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/DriverControlLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/DriverFrameEndpointLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/SessionOrchestratorLab.cs" />
+    <Compile Include="../../../windows/client/Kermaria.Agent/SessionLeaseProtocolLab.cs" />
+  </ItemGroup>
+</Project>

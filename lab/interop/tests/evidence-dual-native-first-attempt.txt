@@ -1,0 +1,15 @@
+Unhandled exception. System.InvalidOperationException: Refus du journal absent non établi : {"event":"startup_failed","mode":"LAB_ONLY","reason":"stockage anti-rejeu indisponible ou corrompu"}
+Traceback (most recent call last):
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3_server.py", line 68, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3_server.py", line 57, in main
+    raise RuntimeError("serveur non pr�t : " + line)
+RuntimeError: serveur non pr�t : 
+
+   at DualV3.Check(Boolean condition, String message) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3.cs.test:line 15
+   at DualV3.Scenario(String helper, String server, String[] paths, String mode, X509Certificate2 ca, X509Certificate2 a, X509Certificate2 b, CancellationToken token) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3.cs.test:line 61
+   at DualV3.Scenario(String helper, String server, String[] paths, String mode, X509Certificate2 ca, X509Certificate2 a, X509Certificate2 b, CancellationToken token) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3.cs.test:line 125
+   at DualV3.Main(String[] args) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3.cs.test:line 179
+   at DualV3.Main(String[] args) in C:\Users\zhounsah\Documents\Dev\Kermaria VPN\lab\interop\tests\dual_native_v3.cs.test:line 183
+   at DualV3.<Main>(String[] args)

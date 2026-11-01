@@ -1,0 +1,32 @@
+   Compiling kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-policy)
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\crates\kvp-server)
+warning: unused imports: `OpenOptions`, `SeekFrom`, `Seek`, and `path::Path`
+ --> crates\kvp-server\src\control.rs:6:16
+  |
+6 |     fs::{File, OpenOptions},
+  |                ^^^^^^^^^^^
+7 |     io::{Read, Seek, SeekFrom, Write},
+  |                ^^^^  ^^^^^^^^
+8 |     path::Path,
+  |     ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` on by default
+
+warning: unused import: `Read`
+ --> crates\kvp-server\src\control.rs:7:10
+  |
+7 |     io::{Read, Seek, SeekFrom, Write},
+  |          ^^^^
+
+warning: `kvp-server` (lib) generated 2 warnings (run `cargo fix --lib -p kvp-server` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.13s
+OK LAB_ONLY : journal de politique absent, démarrage natif refusé
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+{"event":"frame_refused","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+LAB_ONLY : ports source UDP Windows demandes distincts 57969 et 57970
+OK LAB_ONLY : deux clients .NET KVP3, trames bidirectionnelles et usurpation MAC refusée sur serveur Rust Windows natif
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":2}
+LAB_ONLY : ports source UDP Windows demandes distincts 56251 et 56252
+OK LAB_ONLY : mêmes clients et hub, sans ACL les deux trames restent isolées pendant 500 ms
