@@ -1,0 +1,16 @@
+La génération a démarré 01/11/2026 04:56:29.
+
+Projet "C:\LAB_ONLY\candidate-purge-22\source\windows\driver\KermariaVpnLab.vcxproj" sur le nœud 1 (Build cible(s)).
+C:\LAB_ONLY\candidate-purge-22\source\windows\driver\KermariaVpnLab.vcxproj(95,5): error : LAB_ONLY : sortie candidate non isolee ; build refuse.
+Génération du projet "C:\LAB_ONLY\candidate-purge-22\source\windows\driver\KermariaVpnLab.vcxproj" terminée (Build cible(s)) -- ÉCHEC.
+
+ÉCHEC de la build.
+
+"C:\LAB_ONLY\candidate-purge-22\source\windows\driver\KermariaVpnLab.vcxproj" (Build cible) (1) ->
+(KvpVerifyCandidateIsolation cible) -> 
+  C:\LAB_ONLY\candidate-purge-22\source\windows\driver\KermariaVpnLab.vcxproj(95,5): error : LAB_ONLY : sortie candidate non isolee ; build refuse.
+
+    0 Avertissement(s)
+    1 Erreur(s)
+
+Temps écoulé 00:00:01.36
