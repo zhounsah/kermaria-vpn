@@ -46,6 +46,14 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list);
 /* Destination is trusted nonpaged kernel storage, never a user-mode pointer. */
 NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
                             ULONG capacity, ULONG *length);
+/* Typed variant distinguishes an empty queue from internal failure, with the
+ * same all-or-nothing copy and non-consuming short-buffer behavior. */
+typedef enum _KVP_QUEUE_POP_RESULT_LAB {
+    KVP_QUEUE_POP_FRAME, KVP_QUEUE_POP_EMPTY, KVP_QUEUE_POP_SHORT,
+    KVP_QUEUE_POP_CLOSED, KVP_QUEUE_POP_INVALID
+} KVP_QUEUE_POP_RESULT_LAB;
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG *length);
 /* Purges queued copies and invalidates in-flight staging; does not drain
  * consumers which already popped a frame or protect object lifetime.
  * At epoch exhaustion closes permanently instead of wrapping. */

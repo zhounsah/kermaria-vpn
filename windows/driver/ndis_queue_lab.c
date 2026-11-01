@@ -123,21 +123,33 @@ NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *queue, PNET_BUFFER_LIST list)
 NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
                             ULONG capacity, ULONG *length)
 {
+    switch (KvpNdisQueueTryPop(queue, destination, capacity, length)) {
+    case KVP_QUEUE_POP_FRAME: return NDIS_STATUS_SUCCESS;
+    case KVP_QUEUE_POP_EMPTY: return NDIS_STATUS_FAILURE;
+    case KVP_QUEUE_POP_SHORT: return NDIS_STATUS_BUFFER_TOO_SHORT;
+    case KVP_QUEUE_POP_CLOSED: return NDIS_STATUS_PAUSED;
+    default: return NDIS_STATUS_INVALID_DATA;
+    }
+}
+
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
+    ULONG capacity, ULONG *length)
+{
     KVP_NDIS_SLOT *slot;
-    NDIS_STATUS status = NDIS_STATUS_SUCCESS;
+    KVP_QUEUE_POP_RESULT_LAB result = KVP_QUEUE_POP_FRAME;
     if (queue == NULL || destination == NULL || length == NULL)
-        return NDIS_STATUS_INVALID_DATA;
+        return KVP_QUEUE_POP_INVALID;
     *length = 0;
     NdisAcquireSpinLock(&queue->lock);
     if (queue->closed) {
-        status = NDIS_STATUS_PAUSED;
+        result = KVP_QUEUE_POP_CLOSED;
     } else if (queue->count == 0) {
-        status = NDIS_STATUS_FAILURE;
+        result = KVP_QUEUE_POP_EMPTY;
     } else {
         slot = &queue->slots[queue->head];
         *length = slot->length;
         if (capacity < slot->length) {
-            status = NDIS_STATUS_BUFFER_TOO_SHORT;
+            result = KVP_QUEUE_POP_SHORT;
         } else {
             NdisMoveMemory(destination, slot->bytes, slot->length);
             NdisZeroMemory(slot, sizeof(*slot));
@@ -146,7 +158,7 @@ NDIS_STATUS KvpNdisQueuePop(KVP_NDIS_QUEUE *queue, UCHAR *destination,
         }
     }
     NdisReleaseSpinLock(&queue->lock);
-    return status;
+    return result;
 }
 
 VOID KvpNdisQueueClear(KVP_NDIS_QUEUE *queue)
