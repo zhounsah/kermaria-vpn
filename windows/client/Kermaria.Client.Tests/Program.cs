@@ -130,6 +130,7 @@ using (var fakeStop = new CancellationTokenSource())
     var fake = Agent.RunAsync(fakeStop.Token, service: true);
     try { await Agent.ReadSnapshotAsync(service: true); throw new Exception("non-SYSTEM server accepted"); }
     catch (IOException) { }
+    catch (UnauthorizedAccessException) { } // ACL rejection at Connect is also fail-closed.
     fakeStop.Cancel();
     try { await fake; } catch (OperationCanceledException) { }
 }
