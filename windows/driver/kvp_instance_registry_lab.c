@@ -209,6 +209,30 @@ NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     NdisReleaseSpinLock(&registry->lock);
     return status;
 }
+NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant)
+{
+    ULONG i;
+    NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
+    if (!registry || !luid || !generation || !old_claimant || !retirement_claimant ||
+        old_claimant == retirement_claimant)
+        return NDIS_STATUS_INVALID_DATA;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->luid == luid && entry->generation == generation) {
+            if (entry->claimant == old_claimant && entry->candidate_session == NULL) {
+                entry->claimant = retirement_claimant;
+                entry->candidate_owner = NULL;
+                entry->candidate_claim_epoch = 0;
+                status = NDIS_STATUS_SUCCESS;
+            }
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return status;
+}
 #endif
 VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant)

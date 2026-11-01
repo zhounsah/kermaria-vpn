@@ -83,6 +83,14 @@ KVP_INSTANCE_ENTRY_LAB *KvpInstanceAcquireClaim(KVP_INSTANCE_REGISTRY_LAB *regis
 NDIS_STATUS KvpInstanceAcquireClaimForDrain(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant,
     KVP_INSTANCE_ENTRY_LAB **entry, int *retired);
+/* Candidate-only ownership handoff after the old file/session has been sealed
+ * and drained by its caller. The registry compares opaque tokens under its
+ * lock, rejects a still-published candidate session, and invalidates its
+ * publication/epoch in the same critical section. No PnP reference is moved:
+ * the caller must separately prove the new owner's storage and Halt lifetime.
+ * This primitive alone does not authorize data or make cleanup nonblocking. */
+NDIS_STATUS KvpInstanceTransferClaimForRetirement(KVP_INSTANCE_REGISTRY_LAB *registry,
+    ULONG64 luid, ULONG64 generation, PVOID old_claimant, PVOID retirement_claimant);
 #endif
 VOID KvpInstanceReleaseClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
     ULONG64 luid, ULONG64 generation, PVOID claimant);
