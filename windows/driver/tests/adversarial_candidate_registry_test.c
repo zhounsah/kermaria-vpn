@@ -79,6 +79,10 @@ int main(void)
     KvpDataCandidateTxRelease(&held);
     assert(pthread_join(a,NULL)==0 && pthread_join(b,NULL)==0 && pthread_join(c,NULL)==0);
     assert(atomic_load(&cleanup_done) && atomic_load(&halt_done) && atomic_load(&drain_done));
+    /* The old generation cannot be re-acquired after withdrawal, while its
+     * test storage is still valid. Never dereference a freed NDIS context. */
+    assert(!KvpDataCandidateTxAcquire(&fixture.entry,&denied));
+    assert(KvpDataCandidatePublish(&fixture.state)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpNdisQueuePop(fixture.queue,out,sizeof(out),&length)==NDIS_STATUS_FAILURE);
     assert(KvpFileBindingReleaseClaim(&fixture.file)==NDIS_STATUS_SUCCESS);
     KvpSessionStateDestroy(&fixture.state); KvpFileBindingDestroy(&fixture.file);
