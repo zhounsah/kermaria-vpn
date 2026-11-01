@@ -11,6 +11,10 @@
 - Le commit 3dd120d a passe les quatre builds WDK standard/candidat Debug/Release (0 erreur, 0 avertissement) et InfVerif (code 0). Preuve : lab/evidence/phase10c-wdk/p10-rxaccess-3dd120d-01/README.md.
 - IMPORTANT : aucun build WDK DATA_TRIAL de ces nouvelles sources, aucune installation, aucun trafic Ethernet Windows. Reprendre la compilation exacte autorisee puis qualifier Pause/Halt/reentrance, pas les anciens tests PnP.
 
+- Concurrence constatee a 16h30 CET : main est passe a 4c13f2e par un autre commit de demo UI (sans source pilote modifiee dans ce commit) ; notre branche trial reste independante et propre. Ne pas fusionner main implicitement.
+- Dans KVP-P10-NDIS-TEST-01, releve de controle en lecture seule : ROOT\NET\0000 PnP OK et service KermariaVpnLab Running ; il s agit du candidat precedent, pas du DATA_TRIAL.
+- Bilan source : correctif 3dd120d, archives WDK 708552b ; le commit de preuves n a pas modifie windows/driver.
+
 ## 1. Objectif et p├®rim├¿tre
 
 Objectif de la phase 10 : deux VM Windows 11 isol├®es qui ├®changent r├®ellement des trames Ethernet (ARP, puis ICMP 3/3 dans les deux sens) ├á travers le miniport NDIS Kermaria, le service Windows et le serveur Rust QUIC/TLS 1.3, **sans chemin r├®seau direct**. Aucun tunnel Windows A/B nÔÇÖa encore ├®t├® test├®.
