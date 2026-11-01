@@ -10,6 +10,7 @@
 #include "ndis_data_candidate_lab.h"
 #include "ndis_receive_lab.h"
 #include "kvp_rx_retirement_lab.h"
+#include "ndis_rx_worker_lab.h"
 #endif
 #define KVP_CONTROL_FILE_TAG 'fPvK'
 #define KVP_CONTROL_OWNER_TAG 'oPvK'
@@ -113,13 +114,15 @@ static struct _KVP_DATA_GATE_LAB *KvpControlResolveClosedLab(PVOID adapter)
 }
 #endif
 /* Authenticate and validate before data effects. The standard build uses a
- * hard-deny resolver. The isolated candidate tracks session and adapter work
- * through the effect and completes a pending Pause only after IRP completion.
- * Its NDIS and reentrancy behavior remains unqualified. */
+ * hard-deny resolver. Candidate RX copies into an owner-held stage, with no
+ * FILE_OBJECT/PnP pin in the later indication. The real adapter resolver is
+ * still closed; NDIS and unload reentrancy remain unqualified. */
 static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     ULONG code, ULONG input_length, ULONG output_length
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    , KVP_ADAPTER_PAUSE_TICKET_LAB *pause_ticket
+    , KVP_ADAPTER_PAUSE_TICKET_LAB *pause_ticket,
+    KVP_RX_RETIREMENT_LAB **deferred_owner,
+    KVP_RX_RETIREMENT_TICKET *deferred_stage
 #endif
     )
 {
@@ -139,6 +142,8 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     KVP_ADAPTER_RX_REF_LAB rx = {0};
     int session_released = 0;
+    *deferred_owner = NULL;
+    NdisZeroMemory(deferred_stage, sizeof(*deferred_stage));
 #endif
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
@@ -181,39 +186,41 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                 admitted = 1;
             }
             NdisReleaseSpinLock(&g_control->file_lock);
-            if (admitted && KvpAdapterCandidateRxAcquire(&reservation, &rx)) {
+            if (admitted && expected == KVP_IPC_RX_PUSH && file->candidate_owner != NULL) {
+                KVP_ADAPTER_DATA_VIEW_LAB ready_view = {0};
+                /* Stage owns a private nonpaged copy until post-completion
+                 * Commit or Discard. The two session/PnP reservations below
+                 * end before IoCompleteRequest; no NDIS callback runs here.
+                 * The real resolver stays FALSE, so a candidate binary must
+                 * not acknowledge a frame that it cannot schedule. */
+                if (KvpAdapterCandidateResolve(reservation.instance, &ready_view) &&
+                    KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS) {
+                    bridge_status = KvpRxRetirementStage(file->candidate_owner,
+                        request.frame, (ULONG)request.frame_length, deferred_stage);
+                    if (bridge_status == NDIS_STATUS_SUCCESS) {
+                        *deferred_owner = file->candidate_owner;
+                        status = STATUS_SUCCESS; /* copied, not delivered */
+                    } else if (bridge_status == NDIS_STATUS_INVALID_LENGTH)
+                        status = STATUS_INVALID_PARAMETER;
+                    else if (bridge_status == NDIS_STATUS_RESOURCES)
+                        status = STATUS_INSUFFICIENT_RESOURCES;
+                }
+            } else if (admitted && expected == KVP_IPC_TX_PULL &&
+                       KvpAdapterCandidateRxAcquire(&reservation, &rx)) {
                 /* A reservation acquired before Pause must not cross a
                  * completed Pause/Restart into the new adapter epoch. */
                 if (KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS) {
-                    if (expected == KVP_IPC_RX_PUSH) {
-                        ULONG max_total = 0;
-                        UINT written = 0, needed = 0;
-                        bridge_status = KvpOidQuery(&rx.resources->oid, OID_GEN_MAXIMUM_TOTAL_SIZE,
-                            &max_total, sizeof(max_total), &written, &needed);
-                        if (bridge_status == NDIS_STATUS_SUCCESS && written == sizeof(max_total) &&
-                            max_total != 0 && request.frame_length <= max_total &&
-                            KvpOidAcceptDestination(&rx.resources->oid, request.frame, snapshot.mac)) {
-                            bridge_status = KvpRxIndicateCopy(rx.miniport, rx.resources->rx_nbl_pool,
-                                request.frame, (ULONG)request.frame_length);
-                            if (bridge_status == NDIS_STATUS_SUCCESS) {
-                                KvpOidRecordRxSuccess(&rx.resources->oid, request.frame,
-                                    (ULONG)request.frame_length);
-                                status = STATUS_SUCCESS;
-                            }
-                        }
-                    } else {
-                        ULONG length = 0;
-                        KVP_QUEUE_POP_RESULT_LAB result = KvpNdisQueueTryPop(rx.resources->tx,
-                            (UCHAR *)irp->AssociatedIrp.SystemBuffer, output_length, &length);
-                        if (result == KVP_QUEUE_POP_EMPTY) status = STATUS_SUCCESS;
-                        else if (result == KVP_QUEUE_POP_FRAME) {
-                            /* Handoff to service, not remote tunnel delivery. */
-                            KvpOidRecordTxSuccess(&rx.resources->oid,
-                                (const UCHAR *)irp->AssociatedIrp.SystemBuffer, length);
-                            irp->IoStatus.Information = length;
-                            status = STATUS_SUCCESS;
-                        } else if (result == KVP_QUEUE_POP_SHORT) status = STATUS_BUFFER_TOO_SMALL;
-                    }
+                    ULONG length = 0;
+                    KVP_QUEUE_POP_RESULT_LAB result = KvpNdisQueueTryPop(rx.resources->tx,
+                        (UCHAR *)irp->AssociatedIrp.SystemBuffer, output_length, &length);
+                    if (result == KVP_QUEUE_POP_EMPTY) status = STATUS_SUCCESS;
+                    else if (result == KVP_QUEUE_POP_FRAME) {
+                        /* Handoff to service, not remote tunnel delivery. */
+                        KvpOidRecordTxSuccess(&rx.resources->oid,
+                            (const UCHAR *)irp->AssociatedIrp.SystemBuffer, length);
+                        irp->IoStatus.Information = length;
+                        status = STATUS_SUCCESS;
+                    } else if (result == KVP_QUEUE_POP_SHORT) status = STATUS_BUFFER_TOO_SMALL;
                 }
                 /* The queue operation or indication has returned. Keep the
                  * adapter count until the session reference is released. */
@@ -563,6 +570,8 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     BOOLEAN operation = FALSE;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     KVP_ADAPTER_PAUSE_TICKET_LAB pause_ticket = {0};
+    KVP_RX_RETIREMENT_LAB *deferred_owner = NULL;
+    KVP_RX_RETIREMENT_TICKET deferred_stage = {0};
 #endif
     NTSTATUS status = STATUS_DELETE_PENDING;
     UNREFERENCED_PARAMETER(device);
@@ -622,7 +631,7 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 if (code == KVP_IOCTL_TX_PULL_LAB || code == KVP_IOCTL_RX_PUSH_LAB)
                     status = KvpControlDataPreflight(file, irp, code, in_size, out_size
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-                        , &pause_ticket
+                        , &pause_ticket, &deferred_owner, &deferred_stage
 #endif
                         );
                 else if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
@@ -713,6 +722,16 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     if (file != NULL) ExReleaseRundownProtection(&file->dispatches);
     IoCompleteRequest(irp, IO_NO_INCREMENT);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    if (deferred_owner != NULL) {
+        KVP_RX_RETIREMENT_WORKER_TICKET worker = {0};
+        /* The Stage is the only owner reference across completion. CLEANUP,
+         * CLOSE, Pause or expiry may have sealed it meanwhile. Both paths
+         * consume that reference; neither permits owner/IRP/file access
+         * afterward. A successful IOCTL reported a copy, not delivery. */
+        if (KvpRxRetirementWorkerAcquire(deferred_owner, &worker) == NDIS_STATUS_SUCCESS)
+            (VOID)KvpRxWorkerSubmit(deferred_owner, &deferred_stage, &worker);
+        else (VOID)KvpRxRetirementDiscard(deferred_owner, &deferred_stage);
+    }
     /* Ticket contains no IRP, file or adapter pointer owned by this dispatch. */
     KvpAdapterCandidatePauseComplete(&pause_ticket);
 #endif

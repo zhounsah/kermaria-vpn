@@ -4,6 +4,16 @@
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 #include "../../ndis_data_candidate_lab.h"
 #include "../../ndis_receive_lab.h"
+#include "../../ndis_rx_worker_lab.h"
+BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *entry,
+    KVP_ADAPTER_DATA_VIEW_LAB *view)
+{ (void)entry; if(view) memset(view,0,sizeof(*view)); return FALSE; }
+NDIS_STATUS KvpRxWorkerSubmit(KVP_RX_RETIREMENT_LAB *owner,
+    const KVP_RX_RETIREMENT_TICKET *stage,
+    const KVP_RX_RETIREMENT_WORKER_TICKET *worker)
+{ (void)owner; (void)stage; (void)worker;
+  assert(0 && "worker unexpectedly scheduled while resolver is closed");
+  return NDIS_STATUS_NOT_ACCEPTED; }
 /* The legacy control tests deliberately keep every candidate RX effect
  * closed. A separate RX integration bench supplies real helper callbacks. */
 BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
