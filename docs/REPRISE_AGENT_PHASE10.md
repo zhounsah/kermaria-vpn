@@ -160,3 +160,15 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Outils pret a executer APRES OS : scripts/Phase10-Inspect-PrivateLab.ps1 et scripts/Phase10-Configure-PrivateLab.ps1 (-Role, puis -Apply avec credentials locaux DPAPI). Tous les dry runs sont verifies ; pas de configuration IP appliquee ni cred nouvelles VM disponibles au dernier releve.
 - Plan controle + identifiants : lab/evidence/phase10-realdata-trial/hyperv-os-prep-2026-11-01.md.
 - Le dernier build WDK DATA_TRIAL reste NON VERIFIE ; ne pas installer, signer ou activer le datapath sur les VM en preparant les OS.
+
+## Reprise du 1er novembre vers 19h47 : trois invites installes, reseau prive partiel
+- Client A Windows 11 Pro 26200 et serveur Windows Server 2025 Standard 26100 : controle IP A 198.18.10.2/24 et serveur 198.18.10.1/24 + 198.18.20.1/24. ARP A/serveur et pings de controle verifies, sans route par defaut.
+- Client B Windows 11 Pro 26200 : compte local sauvegarde DPAPI maintenant membre Administrateurs et jeton eleve TRUE. Cependant B est toujours en IP automatique 169.254.137.97, pas 198.18.20.2.
+- Tentative de configuration B -Apply refusee par les controles de securite de l outil ; lecture seule apres refus montre pas de mutation. Ne pas contourner ce refus.
+- Hyper-V deux switches type Private, exactement 4 ports raccordes : A + serveur A sur switch A ; B + serveur B sur switch B. Le forwarding IPv4 est desactive et le serveur ne dispose d aucune route par defaut.
+- Pare-feu A et serveur A : regles ICMPv4 echo limitees aux deux IP et au seul adaptateur Ethernet ; regle serveur B limitee 198.18.20.2 -> 198.18.20.1 sur Ethernet 2.
+- Checkpoints Standard B et serveur PRE-IP-KVP-P10-20261101 respectivement UUID a0c9d331-ffbf-44bc-a8c4-59a6e954ae91 et 857fa01c-42d3-4a79-80bd-de1fe42c691f ; aucune restauration.
+- Scripts Phase10-Inspect-PrivateLab.ps1 et Phase10-Configure-PrivateLab.ps1 : corrections variables et deserialisation JSON, verification privil├¿ge administrateur avant mutation.
+- scripts/Phase10-Test-ControlPlane.ps1 : controle global read-only prepare, mais execution refusee par controles de l outil ; pas de resultat de campagne globale.
+- Preuves : lab/evidence/phase10-realdata-trial/control-plane-2026-11-01.md.
+- Une fois B configure par un operateur autorise, verifier ping de controle B/serveur, aucun chemin direct A/B, puis reprendre DATA_TRIAL WDK et qualification NDIS. Aucune transmission VPN encore prouvee.

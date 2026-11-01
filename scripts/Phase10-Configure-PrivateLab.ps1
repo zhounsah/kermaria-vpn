@@ -38,9 +38,12 @@ $result = Invoke-Command -ComputerName 'KERMARIA-SRV-01' -ArgumentList $plan.Id,
   if($vm.State -ne 'Running'){throw 'Guest stopped before configuration'}
   Invoke-Command -VMId $vm.Id -Credential $creds -ArgumentList $map -ScriptBlock {
     param([string]$json)
-    $targets = @(ConvertFrom-Json -InputObject $json)
+    $targets = ConvertFrom-Json -InputObject $json
+    if(@($targets).Count -lt 1 -or @($targets).Count -gt 2){throw 'Unexpected guest target count'}
     $os = Get-CimInstance Win32_OperatingSystem
     $machine = Get-CimInstance Win32_ComputerSystem
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'LAB_ONLY needs elevated local administrator token'}
     if($machine.PartOfDomain){throw 'LAB_ONLY refuses domain joined guest'}
     if($os.Caption -notmatch 'Windows (11|Server 2025)'){throw 'Unexpected guest OS'}
     $adapters = @(Get-NetAdapter -ErrorAction Stop)

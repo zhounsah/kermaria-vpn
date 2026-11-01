@@ -1,4 +1,4 @@
-﻿# LAB_ONLY : audit strict et en lecture seule du laboratoire Phase 10.
+# LAB_ONLY : audit strict et en lecture seule du laboratoire Phase 10.
 [CmdletBinding()]
 param([switch]$Guests)
 $ErrorActionPreference = 'Stop'
@@ -35,11 +35,12 @@ $vmData = Invoke-Command -ComputerName 'KERMARIA-SRV-01' -ScriptBlock {
 Write-Output ($vmData | ConvertTo-Json -Depth 5)
 if (-not $Guests) { return }
 $root = Join-Path $env:LOCALAPPDATA 'KermariaVPN'
-$guests = @(
+$guestSpecs = @(
+  @('KVP-P10-NDIS-TEST-01','d581af1b-7270-4374-a5db-fe4f71283374','KVPLabTest.cred.xml'),
   @('KVP-P10-CLIENT-B','6ccfd791-95fb-407e-8836-0f16d4f20d7e','KVPP10ClientB.cred.xml'),
   @('KVP-P10-SERVER','c31f4734-7a60-4851-8925-a4c70175a0e1','KVPP10Server.cred.xml')
 )
-foreach ($entry in $guests) {
+foreach ($entry in $guestSpecs) {
   $path = Join-Path $root $entry[2]
   if (-not (Test-Path -LiteralPath $path)) { throw ('Missing local encrypted credential: ' + $entry[2]) }
   $credential = Import-Clixml -LiteralPath $path
@@ -54,9 +55,15 @@ foreach ($entry in $guests) {
       $computer = Get-CimInstance Win32_ComputerSystem
       $secureBoot = try { Confirm-SecureBootUEFI -ErrorAction Stop } catch { $null }
       $tpm = try { (Get-Tpm -ErrorAction Stop).TpmPresent } catch { $null }
+      $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+      $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+      $membership = try { @((Get-LocalGroupMember -SID ([Security.Principal.SecurityIdentifier]'S-1-5-32-544') -ErrorAction Stop) | Where-Object {$_.SID.Value -eq $identity.User.Value}).Count -gt 0 } catch { $null }
       [pscustomobject]@{
         GuestComputer=$env:COMPUTERNAME; OS=$os.Caption; Build=$os.BuildNumber
         DomainMember=$computer.PartOfDomain; SecureBoot=$secureBoot; TpmPresent=$tpm
+        ElevatedAdminToken=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        AdminGroupMember=$membership
+        HasAdminGroupSid=(@($identity.Groups | Where-Object { $_.Value -eq 'S-1-5-32-544' }).Count -gt 0)
         Adapters=@(Get-NetAdapter | Select-Object Name,InterfaceDescription,MacAddress,Status,ifIndex)
         IPv4=@(Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias,IPAddress,PrefixLength,PrefixOrigin)
         Routes=@(Get-NetRoute -AddressFamily IPv4 | Select-Object InterfaceAlias,DestinationPrefix,NextHop)
