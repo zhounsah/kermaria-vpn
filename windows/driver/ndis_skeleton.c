@@ -7,6 +7,7 @@
 #include "ndis_send_lab.h"
 #include "ndis_attributes_lab.h"
 #include "ndis_identity_lab.h"
+#include "kvp_instance_registry_lab.h"
 
 #define KVP_ADAPTER_TAG 'aPvK'
 
@@ -29,6 +30,9 @@ static NDIS_SPIN_LOCK g_adapter_lock;
 static LIST_ENTRY g_adapters;
 /* Serializes a whole read/generate/reserve/write cycle for two initializers. */
 static FAST_MUTEX g_identity_mutex;
+/* Driver-owned registry: initialized before miniport registration and drained
+ * by NDIS Halt callbacks before MiniportUnload. No control-device lookup yet. */
+static KVP_INSTANCE_REGISTRY_LAB g_instances;
 
 typedef struct _KVP_ADAPTER_CONTEXT {
     NDIS_HANDLE miniport_handle;
@@ -41,6 +45,7 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     ULONG sends_active;
     BOOLEAN stopping;
     BOOLEAN removed;
+    KVP_INSTANCE_ENTRY_LAB instance_entry;
 } KVP_ADAPTER_CONTEXT;
 
 static NDIS_STATUS KvpReserveMac(KVP_ADAPTER_CONTEXT *adapter)
@@ -128,10 +133,14 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT driver, PUNICODE_STRING registry_path)
     NdisAllocateSpinLock(&g_adapter_lock);
     InitializeListHead(&g_adapters);
     ExInitializeFastMutex(&g_identity_mutex);
+    KvpInstanceRegistryInitialize(&g_instances);
     {
         NDIS_STATUS status = NdisMRegisterMiniportDriver(driver, registry_path, NULL,
                                                          &characteristics, &g_driver_handle);
-        if (status != NDIS_STATUS_SUCCESS) NdisFreeSpinLock(&g_adapter_lock);
+        if (status != NDIS_STATUS_SUCCESS) {
+            KvpInstanceRegistryDestroy(&g_instances);
+            NdisFreeSpinLock(&g_adapter_lock);
+        }
         return status;
     }
 }
@@ -143,12 +152,14 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     KVP_ADAPTER_CONTEXT *adapter;
     NDIS_STATUS status;
     UNREFERENCED_PARAMETER(driver_context);
-    UNREFERENCED_PARAMETER(parameters);
+    if (parameters == NULL || parameters->NetLuid.Value == 0)
+        return NDIS_STATUS_INVALID_DATA;
     adapter = (KVP_ADAPTER_CONTEXT *)ExAllocatePool2(POOL_FLAG_NON_PAGED,
                                                     sizeof(*adapter), KVP_ADAPTER_TAG);
     if (adapter == NULL) return NDIS_STATUS_RESOURCES;
     NdisZeroMemory(adapter, sizeof(*adapter));
     adapter->miniport_handle = handle;
+    KvpInstanceEntryInitialize(&adapter->instance_entry);
     NdisAllocateSpinLock(&adapter->send_lock);
     KeInitializeEvent(&adapter->sends_drained, NotificationEvent, TRUE);
     adapter->stopping = TRUE; /* Successful initialization starts paused. */
@@ -163,6 +174,9 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
         status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpSetAdapterAttributes(handle, adapter, adapter->current_mac);
+    if (status == NDIS_STATUS_SUCCESS)
+        status = KvpInstancePublish(&g_instances, &adapter->instance_entry,
+                                    parameters->NetLuid.Value, adapter);
     if (status == NDIS_STATUS_SUCCESS) return status;
     KvpResourcesDestroy(&adapter->resources);
     KvpReleaseMac(adapter);
@@ -177,6 +191,9 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
     KvpDrainSends(adapter);
+    /* No data/control user can currently acquire this entry. Keep the LUID
+     * reserved until future users have drained, before freeing adapter. */
+    (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
     NdisFreeSpinLock(&adapter->send_lock);
@@ -188,6 +205,7 @@ VOID KvpUnload(PDRIVER_OBJECT driver)
 {
     UNREFERENCED_PARAMETER(driver);
     NdisMDeregisterMiniportDriver(g_driver_handle);
+    KvpInstanceRegistryDestroy(&g_instances);
     NdisFreeSpinLock(&g_adapter_lock);
 }
 
