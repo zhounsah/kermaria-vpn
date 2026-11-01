@@ -1,0 +1,100 @@
+La génération a démarré 01/11/2026 02:10:08.
+
+     1>Projet "C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\KermariaVpnLab.vcxproj" sur le nœud 1 (cibles par défaut).
+     1>DriverBuildNotifications:
+         Building 'KermariaVpnLab' with toolset 'WindowsKernelModeDriver10.0' and the 'Desktop' target platform.
+         Using KMDF 1.15.
+       PrepareForBuild:
+         Création du répertoire "x64\Debug\".
+         Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+         Création du répertoire "x64\Debug\KermariaVpnLab.tlog\".
+       InitializeBuildStatus:
+         Création de "x64\Debug\KermariaVpnLab.tlog\unsuccessfulbuild", car "AlwaysCreate" a été spécifié.
+         Mise à jour de l'horodatage "x64\Debug\KermariaVpnLab.tlog\unsuccessfulbuild".
+       ClCompile:
+         D:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX86\x64\CL.exe /c /Ix64\Debug\ /Zi /nologo /W4 /WX /diagnostics:column /Ox /Os /Oy- /D NDIS_SUPPORT_NDIS6=1 /D _WIN64 /D _AMD64_ /D AMD64 /D _WIN32_WINNT=0x0A00 /D WINVER=0x0A00 /D WINNT=1 /D NTDDI_VERSION=0xA000010 /GF /Gm- /Zp8 /GS /guard:cf /Gy /fp:precise /Qspectre /Zc:wchar_t- /Zc:forScope /Zc:inline /GR- /Fo"x64\Debug\\" /Fd"x64\Debug\vc143.pdb" /external:W4 /Gz /wd4603 /wd4627 /wd4986 /wd4987 /FI"D:\Program Files\Windows Kits\10\Include\10.0.26100.0\shared\warning.h" /FC /errorReport:queue /kernel -cbstring -d2epilogunwind  /d1nodatetime /d1import_no_registry /d2AllowCompatibleILVersions /d2Zi+ kvp_ipc_contract_lab.c ndis_skeleton.c ndis_queue_lab.c ndis_oid_lab.c ndis_resources_lab.c ndis_send_lab.c ndis_attributes_lab.c ndis_receive_lab.c ndis_lifecycle_lab.c ndis_datapath_lab.c ndis_identity_lab.c kvp_instance_registry_lab.c kvp_file_binding_lab.c kvp_control_device_lab.c kvp_service_auth_lab.c kvp_caps_lab.c kvp_data_gate_lab.c
+         kvp_ipc_contract_lab.c
+         ndis_skeleton.c
+         ndis_queue_lab.c
+         ndis_oid_lab.c
+         ndis_resources_lab.c
+         ndis_send_lab.c
+         ndis_attributes_lab.c
+         ndis_receive_lab.c
+         ndis_lifecycle_lab.c
+         ndis_datapath_lab.c
+         ndis_identity_lab.c
+         kvp_instance_registry_lab.c
+         kvp_file_binding_lab.c
+         kvp_control_device_lab.c
+         kvp_service_auth_lab.c
+         kvp_caps_lab.c
+         kvp_data_gate_lab.c
+         Generating Code...
+       Link:
+         D:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\HostX86\x64\link.exe /ERRORREPORT:QUEUE /OUT:"C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\x64\Debug\KermariaVpnLabScaffold.sys" /VERSION:"10.0" /INCREMENTAL:NO /NOLOGO /WX /SECTION:"INIT,d" ndis.lib Cng.lib "D:\Program Files\Windows Kits\10\lib\10.0.26100.0\km\x64\BufferOverflowFastFailK.lib" "D:\Program Files\Windows Kits\10\lib\10.0.26100.0\km\x64\ntoskrnl.lib" "D:\Program Files\Windows Kits\10\lib\10.0.26100.0\km\x64\hal.lib" "D:\Program Files\Windows Kits\10\lib\10.0.26100.0\km\x64\wmilib.lib" /NODEFAULTLIB /MANIFEST:NO /DEBUG /PDB:"C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\x64\Debug\KermariaVpnLabScaffold.pdb" /SUBSYSTEM:NATIVE,"10.00" /Driver /OPT:REF /OPT:ICF /ENTRY:"GsDriverEntry" /RELEASE /IMPLIB:"C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\x64\Debug\KermariaVpnLabScaffold.lib" /MERGE:"_TEXT=.text;_PAGE=PAGE" /MACHINE:X64 /PROFILE /guard:cf /kernel /IGNORE:4198,4010,4037,4039,4065,4070,4078,4087,4089,4221,4108,4088,4218,4218,4235 /osversion:10.0 /pdbcompress /debugtype:pdata x64\Debug\kvp_ipc_contract_lab.obj
+         x64\Debug\ndis_skeleton.obj
+         x64\Debug\ndis_queue_lab.obj
+         x64\Debug\ndis_oid_lab.obj
+         x64\Debug\ndis_resources_lab.obj
+         x64\Debug\ndis_send_lab.obj
+         x64\Debug\ndis_attributes_lab.obj
+         x64\Debug\ndis_receive_lab.obj
+         x64\Debug\ndis_lifecycle_lab.obj
+         x64\Debug\ndis_datapath_lab.obj
+         x64\Debug\ndis_identity_lab.obj
+         x64\Debug\kvp_instance_registry_lab.obj
+         x64\Debug\kvp_file_binding_lab.obj
+         x64\Debug\kvp_control_device_lab.obj
+         x64\Debug\kvp_service_auth_lab.obj
+         x64\Debug\kvp_caps_lab.obj
+         x64\Debug\kvp_data_gate_lab.obj
+         KermariaVpnLab.vcxproj -> C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\x64\Debug\KermariaVpnLabScaffold.sys
+       DriverPackageTarget:
+         Packaging up the following projects for the following configurations:
+         
+          Configuration='' Platform=''
+         
+         
+         The following files will be packaged:
+         
+         File to package:      .
+         Location in Package:  .
+         Requested by project: 
+         
+         
+       Inf2Cat:
+         Inf2Cat task was skipped as there were no inf files to process
+         
+       DrvCat:
+         DrvCat task was skipped as there was no catalog file to process
+         
+       FinalizeBuildStatus:
+         Suppression du fichier "x64\Debug\KermariaVpnLab.tlog\unsuccessfulbuild".
+         Mise à jour de l'horodatage "x64\Debug\KermariaVpnLab.tlog\KermariaVpnLab.lastbuildstate".
+     1>Génération du projet "C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\KermariaVpnLab.vcxproj" terminée (cibles par défaut).
+Messages différés
+         
+         Résumé détaillé de la build
+         ======================
+             
+         
+         ============================== Hiérarchie de build (les ID représentent les configurations) =====================================================
+         Id                  : Temps exclusif   Durée totale   Chemin (Cibles)
+         -----------------------------------------------------------------------------------------------------------------------------------
+         0                   : 2.271s           2.271s       C:\LAB_ONLY\wdk-p10c-file-05\source\windows\driver\KermariaVpnLab.vcxproj () 
+         
+         ============================== Utilisation du nœud (les ID représentent les configurations) ====================================================
+         Horodateur :            1        Durée cumulée
+         -----------------------------------------------------------------------------------------------------------------------------------
+         639290922087578542:   0        1,572s     1,572s ...............................
+         639290922103296349:   |        4,414s     5,986s ........................................................................................
+         639290922147435261:   |        0,715s     6,701s ..............
+         -----------------------------------------------------------------------------------------------------------------------------------
+         Utilisation :          100,0    Utilisation moyenne : 100,0
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:06.93
