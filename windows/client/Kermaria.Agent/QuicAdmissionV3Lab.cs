@@ -92,6 +92,25 @@ internal sealed class QuicAdmissionV3Lab
             organization, hub, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
     }
 
+    // One second is reserved for dispatch latency; an IOCTL blocked longer
+    // can still start its kernel TTL after this deadline. The caller closes
+    // the handle on ambiguity and the server independently enforces expiry.
+    internal ulong LeaseTtlAt(DateTimeOffset now, ulong maximumTtl)
+    {
+        if (maximumTtl is < SessionLeaseProtocolLab.MinimumTtl or > SessionLeaseProtocolLab.MaximumTtl)
+            throw new ArgumentOutOfRangeException(nameof(maximumTtl));
+        long nowMilliseconds = now.ToUnixTimeMilliseconds();
+        if (nowMilliseconds < 0) throw new AuthenticationException("Horloge KVP3 invalide");
+        if (ExpiresAtUnixSeconds > (ulong)(long.MaxValue / 1000)) return maximumTtl;
+        long remainingMilliseconds = checked((long)ExpiresAtUnixSeconds * 1000 - nowMilliseconds);
+        // Subtract before converting to 100 ns units to avoid overflow and
+        // avoid requesting even the minimum lease at the expiry boundary.
+        remainingMilliseconds -= 1000;
+        if (remainingMilliseconds < 1000) throw new AuthenticationException("Admission KVP3 expirée ou trop proche de l'expiration");
+        ulong maxMilliseconds = maximumTtl / 10_000;
+        return checked((ulong)Math.Min(remainingMilliseconds, (long)maxMilliseconds) * 10_000);
+    }
+
     internal bool Matches(AuthorizedSessionProfileLab profile, DriverIdentityLab identity) =>
         profile.Matches(identity) && identity.Mac.Span.SequenceEqual(mac);
 }

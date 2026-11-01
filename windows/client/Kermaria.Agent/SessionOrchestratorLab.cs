@@ -100,16 +100,19 @@ internal static class SessionOrchestratorLab
         if (control is not SessionControlLab local || transport is not ILabFrameEndpoint quic)
             throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
         await using var adapter = local.OpenDataEndpoint(identity, binding);
-        await RunFramesWithRenewalAsync(control, lease, binding, adapter, quic, token).ConfigureAwait(false);
+        if (transport is not QuicTransportLab { AdmissionV3: { } admission })
+            throw new AuthenticationException("Admission KVP3 absente");
+        await RunFramesWithRenewalAsync(control, lease, binding, adapter, quic, token,
+            leaseTtl: () => admission.LeaseTtlAt(DateTimeOffset.UtcNow, SessionLeaseProtocolLab.MaximumTtl)).ConfigureAwait(false);
     }
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
         FrameBridgeBinding binding, ILabFrameEndpoint adapter, ILabFrameEndpoint transport,
-        CancellationToken token, TimeSpan? renewalInterval = null)
+        CancellationToken token, TimeSpan? renewalInterval = null, Func<ulong>? leaseTtl = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var bridge = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token);
-        var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token);
+        var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
         try
         {
             var first = await Task.WhenAny(bridge, renew).ConfigureAwait(false);
@@ -125,7 +128,7 @@ internal static class SessionOrchestratorLab
     }
 
     private static async Task RenewUntilStoppedAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
-        TimeSpan interval, CancellationToken token)
+        TimeSpan interval, CancellationToken token, Func<ulong>? leaseTtl)
     {
         if (interval <= TimeSpan.Zero || interval >= TimeSpan.FromSeconds(30))
             throw new ArgumentOutOfRangeException(nameof(interval));
@@ -133,7 +136,10 @@ internal static class SessionOrchestratorLab
         {
             await Task.Delay(interval, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            control.RenewLease(lease, SessionLeaseProtocolLab.MaximumTtl);
+            control.RenewLease(lease, leaseTtl?.Invoke() ?? SessionLeaseProtocolLab.MaximumTtl);
+            // A synchronous IOCTL can return after the signed admission expires.
+            // Force teardown instead of continuing after such a delayed reply.
+            _ = leaseTtl?.Invoke();
         }
     }
 
@@ -186,8 +192,13 @@ internal static class SessionOrchestratorLab
             proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
             observePreparedLease?.Invoke(proposal);
             token.ThrowIfCancellationRequested();
-            control.ActivateLease(proposal, runFrames is null ? SessionLeaseProtocolLab.MinimumTtl : SessionLeaseProtocolLab.MaximumTtl);
+            ulong requestedTtl = runFrames is null ? SessionLeaseProtocolLab.MinimumTtl : SessionLeaseProtocolLab.MaximumTtl;
+            if (transport is QuicTransportLab { AdmissionV3: { } admission })
+                requestedTtl = admission.LeaseTtlAt(DateTimeOffset.UtcNow, requestedTtl);
+            control.ActivateLease(proposal, requestedTtl);
             activated = true;
+            if (transport is QuicTransportLab { AdmissionV3: { } afterAdmission })
+                _ = afterAdmission.LeaseTtlAt(DateTimeOffset.UtcNow, SessionLeaseProtocolLab.MinimumTtl);
             token.ThrowIfCancellationRequested();
             if (runFrames is not null)
                 await runFrames(control, bound, binding, transport, proposal, token).ConfigureAwait(false);

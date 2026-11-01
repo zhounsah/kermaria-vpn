@@ -38,6 +38,16 @@ internal static class QuicAdmissionV3LabTests
         Check(accepted.Port == 7 && accepted.Vlan == 10 && accepted.Revision == 9 &&
               accepted.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }) &&
               accepted.SessionId.Length == 16, "KVA3 binding decoded");
+        var fiveSecondsBefore = DateTimeOffset.FromUnixTimeSeconds(checked((long)future - 5));
+        Check(accepted.LeaseTtlAt(fiveSecondsBefore, SessionLeaseProtocolLab.MaximumTtl) == 40_000_000,
+            "lease exceeds policy lifetime less dispatch margin");
+        Check(accepted.LeaseTtlAt(fiveSecondsBefore.AddMilliseconds(500), SessionLeaseProtocolLab.MaximumTtl) == 35_000_000,
+            "fractional seconds must be accounted for");
+        Check(accepted.LeaseTtlAt(fiveSecondsBefore.AddMinutes(-1), SessionLeaseProtocolLab.MaximumTtl) == SessionLeaseProtocolLab.MaximumTtl,
+            "lease exceeds requested maximum");
+        Reject(() => accepted.LeaseTtlAt(DateTimeOffset.FromUnixTimeSeconds(checked((long)future - 1)), SessionLeaseProtocolLab.MaximumTtl));
+        Reject(() => accepted.LeaseTtlAt(DateTimeOffset.FromUnixTimeSeconds(checked((long)future)), SessionLeaseProtocolLab.MaximumTtl));
+        Reject(() => accepted.LeaseTtlAt(DateTimeOffset.FromUnixTimeSeconds(-1), SessionLeaseProtocolLab.MaximumTtl));
         foreach (var offset in new[] { 0, 4, 5, 6, 8, 24, 68, 100 })
         {
             var tampered = (byte[])response.Clone(); tampered[offset] ^= 0x01;

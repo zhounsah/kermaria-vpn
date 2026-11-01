@@ -14,6 +14,7 @@ internal static class SessionOrchestratorLabTests
         internal DriverIdentityLab Before = Identity(5), Bound = Identity(5);
         internal Action? OnQuery, OnBind;
         internal bool FailBind, FailRenew;
+        internal ulong LastRenewTtl;
         private ulong deadline = 500;
         internal readonly TaskCompletionSource Renewed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void VerifyCapabilities() => events.Add("caps");
@@ -31,7 +32,7 @@ internal static class SessionOrchestratorLabTests
         }
         public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl)
         {
-            events.Add("renew");
+            events.Add("renew"); LastRenewTtl = ttl;
             if (FailRenew) throw new IOException("renew refused");
             Check(proposal.BeginRenew(ttl).AsSpan(0, 4).SequenceEqual("KVR1"u8), "renewal request");
             var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
@@ -187,16 +188,39 @@ internal static class SessionOrchestratorLabTests
                 toQuic = quic.Written; toDriver = driver.Written;
                 driver.Seed(); quic.Seed();
                 await SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
-                    driver, quic, cancellation, TimeSpan.FromMilliseconds(20));
+                    driver, quic, cancellation, TimeSpan.FromMilliseconds(20),
+                    leaseTtl: () => 2 * SessionLeaseProtocolLab.MinimumTtl);
             });
         await Task.WhenAll(toQuic?.Task ?? Task.FromException<byte[]>(new Exception("No data runner")),
             toDriver?.Task ?? Task.FromException<byte[]>(new Exception("No data runner"))).WaitAsync(TimeSpan.FromSeconds(3));
         Check(toQuic!.Task.Result.SequenceEqual(tx) && toDriver!.Task.Result.SequenceEqual(rx), "bidirectional frame copy");
         await activeControl.Renewed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Check(activeControl.LastRenewTtl == 2 * SessionLeaseProtocolLab.MinimumTtl, "renewal ignored policy expiry limit");
         stopFrames.Cancel();
         await Reject<OperationCanceledException>(flow);
         Check(list.IndexOf("activate") < list.IndexOf("renew") && list.IndexOf("renew") < list.IndexOf("revoke") &&
               list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "data lifecycle order");
+        list = []; control = new Control(list);
+        var expiredControl = control;
+        await Reject<AuthenticationException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => expiredControl,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), CancellationToken.None,
+            runFrames: (admitted, _, binding, _, lease, cancellation) =>
+                SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    new FrameEndpoint(binding, tx), new FrameEndpoint(binding, rx), cancellation,
+                    TimeSpan.FromMilliseconds(20), leaseTtl: () => throw new AuthenticationException("policy expired"))));
+        Check(!list.Contains("renew") && list.IndexOf("activate") < list.IndexOf("revoke") &&
+              list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "expired policy renewed or leaked session");
+        list = []; control = new Control(list);
+        var lateControl = control; int ttlChecks = 0;
+        await Reject<AuthenticationException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => lateControl,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), CancellationToken.None,
+            runFrames: (admitted, _, binding, _, lease, cancellation) =>
+                SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    new FrameEndpoint(binding, tx), new FrameEndpoint(binding, rx), cancellation,
+                    TimeSpan.FromMilliseconds(20), leaseTtl: () => ++ttlChecks == 1
+                        ? SessionLeaseProtocolLab.MinimumTtl : throw new AuthenticationException("policy expired during IOCTL"))));
+        Check(list.IndexOf("renew") < list.IndexOf("revoke") && ttlChecks == 2 &&
+              list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "late renewal reply did not close session");
         list = []; control = new Control(list) { FailRenew = true };
         var failingControl = control;
         await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => failingControl,
