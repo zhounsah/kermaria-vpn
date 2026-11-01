@@ -123,3 +123,13 @@ R├®f├®rences Microsoft officielles :
 
 Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut├®es, r├®sultats WDK/tests Windows, preuves horodat├®es, fichiers modifi├®s, v├®rification que `main` et les VM de production sont inchang├®s, et **un seul prochain blocage technique pr├®cis**.
 ├ëviter les nouvelles sous-phases 10H/10I et les campagnes historiques sans raison. La phase 10 se termine uniquement par le tunnel Windows A/B r├®el.
+
+## Point de blocage confirme apres demande de deblocage (1er novembre 2026)
+- Dernier commit experimental au controle : d68211a. Code pilote identique au commit WDK 84a45f4.
+- Dans la VM WDK, les fichiers trial-Debug.exitcode et trial-Release.exitcode pour wdk-p10-txstats-84a45f4-01 sont absents (lecture seule).
+- Le build normal/candidat reste confirme par quatre codes 0 et InfVerif 0. Cela ne valide pas DATA_TRIAL.
+- La tentative precedente de preparation du lanceur trial n a laisse aucun lanceur/artefact. La cause exacte du non-lancement ne peut pas etre determinee avec les sorties disponibles.
+- Aucun contournement des controles d execution, des protections de Windows, ni nouveau canal de commande ne doit etre tente. Demander une autorisation d execution par la voie administrative normale.
+- Deux blockers supplementaires independants : le lien NDIS ne passe pas Connected en production du prototype (helper sans appelant) et la recette Windows A/B requiert encore deux clients et un serveur avec segments Private distincts.
+- Ne pas signer, installer ou charger DATA_TRIAL sans compilation exacte, qualification Pause/Halt et rollback cible.
+- Les 3 tests RX non suivis dans main et les travaux UI concurrents ne sont pas modifies par cette branche.
