@@ -84,7 +84,8 @@ BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
     if (adapter != NULL && &adapter->instance_entry == pinned && pinned->has_identity &&
         adapter->resources.initialized && adapter->resources.tx &&
         adapter->resources.rx_nbl_pool &&
-        view.resources == &adapter->resources && view.miniport == adapter->miniport_handle &&
+        view.resources == &adapter->resources && view.miniport != NULL &&
+        view.miniport == adapter->miniport_handle &&
         view.luid == pinned->luid && view.generation == pinned->generation &&
         RtlCompareMemory(view.instance_id, pinned->instance_id, 16) == 16 &&
         RtlCompareMemory(view.mac, pinned->mac, 6) == 6 &&

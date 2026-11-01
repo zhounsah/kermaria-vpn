@@ -132,6 +132,10 @@ int main(void)
     assert(!KvpAdapterCandidateWorkAcquire(detached_pin,&detached) &&
            adapter->sends_active==0 && atomic_load(&pins)==1);
     allow_pin=1;
+    adapter->miniport_handle=NULL;
+    assert(!KvpAdapterCandidateWorkAcquire(detached_pin,&detached) &&
+           adapter->sends_active==0 && atomic_load(&pins)==1);
+    adapter->miniport_handle=adapter;
     for(mismatch=1;mismatch<=4;++mismatch)
         assert(!KvpAdapterCandidateWorkAcquire(detached_pin,&detached) &&
                adapter->sends_active==0 && atomic_load(&pins)==1);
