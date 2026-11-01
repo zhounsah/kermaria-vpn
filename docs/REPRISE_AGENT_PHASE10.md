@@ -152,3 +152,11 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Chaine AVHDX de A active, quatre checkpoints existants ; aucun clonage, merge ou restore ne doit etre improvise.
 - Voir lab/evidence/phase10-realdata-trial/topologie-reutilisation-a-2026-11-01.md. Rien n est cree ; demander accord explicite avant creation de VM et accord distinct avant installation de pilote.
 - Le build DATA_TRIAL exact et la qualification Pause/Halt restent toujours les gates prioritaires.
+
+## Phase 10 - laboratoire cree et prise en charge installation OS (1er novembre 2026)
+- Apres accord utilisateur, cree sur KERMARIA-SRV-01 : vSwitch-KVP-P10-B Private (UUID f0e42b40-096d-4807-aa63-e3dc077f5a96), VM B UUID 6ccfd791-95fb-407e-8836-0f16d4f20d7e, VM serveur UUID c31f4734-7a60-4851-8925-a4c70175a0e1.
+- Les deux VM ont Secure Boot + vTPM, disques distincts D:\VMs de 64 Gio logiques, ISO locaux montes, et seules les cartes de controle Private autorisees. Elles sont Running mais aucun OS n etait encore confirme installe au dernier inventaire.
+- L utilisateur effectue la partie Windows Setup ; index Pro Windows 11 = 5, index Server Standard Experience utilisateur = 2. NE PAS recreer les VM ni modifier les checkpoint de A.
+- Outils pret a executer APRES OS : scripts/Phase10-Inspect-PrivateLab.ps1 et scripts/Phase10-Configure-PrivateLab.ps1 (-Role, puis -Apply avec credentials locaux DPAPI). Tous les dry runs sont verifies ; pas de configuration IP appliquee ni cred nouvelles VM disponibles au dernier releve.
+- Plan controle + identifiants : lab/evidence/phase10-realdata-trial/hyperv-os-prep-2026-11-01.md.
+- Le dernier build WDK DATA_TRIAL reste NON VERIFIE ; ne pas installer, signer ou activer le datapath sur les VM en preparant les OS.
