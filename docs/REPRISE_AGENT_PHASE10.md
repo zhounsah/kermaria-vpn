@@ -279,3 +279,8 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Serveur : hash du binaire local `91b9dbb` revérifié `1912DFC0DCD14D5223758F22FA26692953BB6FB63EB9CFA1DC9E8AA240E9764A`. Une lecture seule de la VM a retourné 1 sans résultat exploitable ; son état actuel et les ACL ne sont pas confirmés. Le transfert de certificat précédemment refusé n'a pas été retenté ni contourné. Aucune session QUIC inter-VM n'est prouvée.
 - Rapport et commandes : `lab/evidence/phase10-realdata-trial/orchestrator-2026-11-02.md` et `orchestrator-b/rapport-2026-11-02.md`. Phase 10 toujours EN COURS ; pas de nouveau pilote installé, ni trafic Ethernet Windows A/B validé.
 - Prochaine action prioritaire : prévol et builds DATA_TRIAL Debug/Release par la console autorisée de la VM WDK, puis vérification des preuves ; clarification administrative séparée du refus de transfert des certificats avant toute reprise de cette opération.
+
+
+## Prévol WDK distant du 2 novembre — lecture seule
+
+PowerShell Direct via SRV-01 a confirmé la VM WDK attendue, son switch Private et Secure Boot actif ; archive source `24a9b7e` SHA-256 `3CB10966358841865A96074CD99404203D0019311C1E3D84A40DAC4492DBB76B` et 297 fichiers archivés identiques aux copies extraites. EWDK et MSBuild présents ; codes DATA_TRIAL et répertoire de sortie toujours absents. L'accès en lecture seule ne prouve pas une autorisation d'exécuter DATA_TRIAL à distance : guide opérateur console et refus antérieur de préparation du lanceur. Aucune tentative de build ni nouveau refus. Détails et autorisation administrative nécessaire : `lab/evidence/phase10-realdata-trial/preflight-distant-2026-11-02.md`.
