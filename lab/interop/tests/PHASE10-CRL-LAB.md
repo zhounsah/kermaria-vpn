@@ -24,6 +24,20 @@ Après autorisation explicite de la voie de provisionnement et des actions dans 
 
 ### Hôte public préparé
 
+**Cible Windows Server 2025 :** l'orchestrateur a relevé dans `KVP-P10-SERVER` que `python`, `py`, `pwsh` et `dotnet` ne sont pas disponibles sur le PATH. Ce constat n'a pas été réexécuté ici. Utiliser le binaire Rust autonome `kvp-crl-host-lab.exe` préparé pour Windows, plutôt que supposer un runtime Python dans l'invité. Le binaire Release testé localement se trouve hors Git sous `%TEMP%\kvp-p10-crl-rust-target\release\kvp-crl-host-lab.exe` ; son SHA-256 est `6AE2679A31B77422E697A97332DBC90537D7314E15F2BB8E47627ED640FCB10D`. Les imports PE observés sont des bibliothèques Windows système, sans Python, .NET ni DLL MinGW externe. Cela ne prouve pas son démarrage sur l'invité Server 2025.
+
+Après autorisation explicite de la voie de provisionnement et de l'exécution dans la VM désignée, avec un dossier public préalablement contrôlé et contenant uniquement `ca.crl` et `crl-endpoints.json`, la forme est :
+
+```text
+kvp-crl-host-lab.exe --lab-only LAB_ONLY --public-dir <REPERTOIRE_PUBLIC_DEDIE> --sha256 <SHA256_CRL> --provisioning-authorization <REFERENCE_AUTORISATION>
+```
+
+Le binaire refuse le répertoire contenant d'autres objets, les fichiers ou répertoire finaux de type réanalyse, une empreinte CRL différente et des URL incohérentes. Les deux URL doivent utiliser exactement `198.18.10.1` et `198.18.20.1`, un même port explicite non nul et un même chemin aléatoire `kvp-p10-<32 hex>.crl`. Aucun dossier n'est exposé en HTTP ; seul le contenu du fichier chargé en mémoire répond au `GET` du chemin exact. Il ne crée ni pare-feu, ni certificat, ni copie. `Ctrl+C` déclenche l'arrêt des deux listeners ; le mode `--stop-on-stdin-eof` permet aussi une fermeture supervisée. La référence est une déclaration d'opérateur et ne constitue pas une vérification indépendante de l'autorisation.
+
+Le binaire Rust compare le SHA-256 mais **ne vérifie pas lui-même** la syntaxe DER, la signature ou l'expiration de la CRL : les contrôler avant le lancement avec la CA publique, surveiller `nextUpdate` et arrêter l'hôte avant cette échéance. Les clients Windows doivent continuer à vérifier la chaîne et la révocation. Il ne vérifie pas les ACL effectives ni les réanalyses dans les parents ; un compte privilégié ou une modification concurrente des fichiers demande des contrôles d'environnement séparés. L'arrêt des connexions actives est borné à cinq secondes avant abandon des tâches HTTP ; un éventuel dépassement est signalé comme erreur. Voir la [preuve locale Windows](../../evidence/phase10-crl-rust-host/README.md).
+
+### Référence Python locale
+
 `phase10_crl_host_lab.py` charge en mémoire exclusivement `ca.crl` et `crl-endpoints.json` depuis un répertoire dédié contenant exactement ces deux fichiers publics. Il refuse fichiers ou répertoire finaux de type réanalyse, hash absent ou différent, contenu DER invalide ou périmé, URL modifiées, wildcard, chemin différent ou adresses autres que `198.18.10.1` et `198.18.20.1`. Il n'ouvre pas de fichier de clé, ne parcourt pas de répertoire servi et répond uniquement au `GET` du chemin exact, sans paramètre de requête. Les deux sockets sont liées avant l'annonce `ready` ; en cas d'échec du second bind, la première est fermée. Après `nextUpdate`, l'hôte répond 503 ; arrêter ensuite le processus. La vérification de signature de la CRL et les ACL du répertoire et de ses parents restent des prérequis de l'opérateur, tout comme l'exclusion d'une modification concurrente par un administrateur privilégié.
 
 Une fois la voie et l'exécution sur la VM serveur expressément autorisées, avec une copie publique déjà présente et son hash indépendant vérifié, la forme de commande est :
