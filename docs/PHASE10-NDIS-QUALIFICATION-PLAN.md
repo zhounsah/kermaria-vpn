@@ -1,5 +1,11 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
+## Jalon du 2 novembre 2026
+
+Le transport synthétique inter-VM est maintenant prouvé : A et B ont reçu respectivement 118 et 117 trames attendues par le serveur Rust Windows, sans chemin IP direct entre leurs réseaux de contrôle. [Preuves](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md). Cette recette ne livre aucun paquet NDIS Windows. Les fichiers temporaires, certificats, sockets et règles ont été retirés ; une nouvelle campagne mTLS/Ed25519 sera requise pour le futur essai pilote.
+
+La [revue NDIS indépendante](../lab/evidence/phase10-realdata-trial/ndis-review-02.md) a reproduit sous doublures un TX rejeté tardivement après `PauseComplete`, puis complété une seule fois, sans établir de défaut Windows ni de use-after-free. Elle recommande une trace conjointe du callback TX, de `SendComplete`, de `PauseComplete` et de Halt sous NDIS réel. Aucun correctif pilote n'a été apporté sur cette seule hypothèse. Le build EWDK DATA_TRIAL validé reste celui de `24a9b7e` ; il ne couvre pas les sources courantes. KVL1/Admit et les IOCTL de données restent fermés.
+
 ## État pilote intégré après `3439b0f`
 
 Une indication RX DATA_TRIAL tient désormais une référence d'effet du propriétaire du lien. Le timer et la notification de drainage Pause attendent son retour, et une révocation ne laisse pas réadmettre de nouvelle opération. Cette protection a été vérifiée sur doublures C ; l'admission demeure refusée, et aucune trame NDIS réelle n'a été indiquée. L'incertitude de l'ordre `MiniportPause`/`NdisMPauseComplete` subsiste. La prochaine qualification doit couvrir la course du retour `PENDING` et la durée de vie de l'adaptateur sous NDIS réel, avant tout déverrouillage de KVL1 ou du datapath. Le dernier build EWDK DATA_TRIAL validé reste celui des sources `24a9b7e` ; toute révision pilote ultérieure nécessite une compilation exacte avant signature ou installation, puis autorisation distincte pour ces dernières opérations.
