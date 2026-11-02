@@ -10,6 +10,7 @@ static int timer_token, miniport, states[8], count, stop_during_indication, canc
 static pthread_mutex_t sync_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sync_cond=PTHREAD_COND_INITIALIZER;
 static int block_indication, entered, release_indication, callback_running, cancel_entered;
+static atomic_int pause_completed;
 int KeGetCurrentIrql(void) { return 0; }
 ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return atomic_load(&ticks); }
 NDIS_STATUS NdisAllocateTimerObject(NDIS_HANDLE h, NDIS_TIMER_CHARACTERISTICS *c, NDIS_HANDLE *t)
@@ -45,6 +46,11 @@ static void *run_tick(void *p)
 static void *destroy_owner(void *p) { (void)p; KvpLinkOwnerTrialDestroy(&owner); return 0; }
 static void *renew_expired(void *p)
 { (void)p; assert(!KvpLinkOwnerTrialRenew(&owner,1,200,300)); return 0; }
+static void pause_drained(PVOID p)
+{
+    assert(p==&owner && !owner.indicating && !owner.indicated);
+    assert(atomic_fetch_add(&pause_completed,1)==0);
+}
 /* Inject the not-yet-supported future state only in this test. */
 static ULONG64 simulate_admit(ULONG64 deadline)
 {
@@ -87,7 +93,9 @@ int main(void)
     pthread_mutex_unlock(&sync_lock);
     /* A hypothetical future admission shows the existing Pause gap: Stop
      * returns while Connected is still on this fake NDIS stack. */
-    KvpLinkOwnerTrialStop(&owner);
+    assert(KvpLinkOwnerTrialBeginPause(&owner,pause_drained,&owner)==1);
+    assert(!atomic_load(&pause_completed));
+    assert(KvpLinkOwnerTrialBeginPause(&owner,pause_drained,&owner)==-1);
     assert(!KvpLinkOwnerTrialResume(&owner));
     assert(pthread_create(&destroyer,0,destroy_owner,0)==0);
     pthread_mutex_lock(&sync_lock); while(!cancel_entered) pthread_cond_wait(&sync_cond,&sync_lock);
@@ -95,6 +103,7 @@ int main(void)
     pthread_mutex_unlock(&sync_lock);
     assert(pthread_join(worker,0)==0 && pthread_join(destroyer,0)==0);
     assert(cancelled && count==2 && states[0]==1 && states[1]==0);
+    assert(atomic_load(&pause_completed)==1);
     cancelled=cancel_entered=count=block_indication=0; atomic_store(&ticks,100);
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
     assert(KvpLinkOwnerTrialResume(&owner));

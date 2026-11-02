@@ -11,7 +11,7 @@ remove = source[source.index("VOID KvpDevicePnpEvent("):source.index("VOID KvpSh
 assert init.index("KvpSetAdapterAttributes(") < init.index("KvpLinkOwnerTrialInitialize(") < init.index("KvpInstancePublishWithIdentity(")
 assert "if (adapter->trial_link_initialized) KvpLinkOwnerTrialDestroy(" in init
 assert halt.index("KvpInstanceWithdrawAndDrain(") < halt.index("KvpLinkOwnerTrialDestroy(") < halt.index("KvpResourcesDestroy(")
-assert "KvpLinkOwnerTrialStop(&adapter->trial_link_owner)" in pause
+assert "KvpLinkOwnerTrialBeginPause(&adapter->trial_link_owner" in pause
 assert "KvpLinkOwnerTrialResume(&adapter->trial_link_owner)" in restart
 assert "KvpLinkOwnerTrialRemove(&adapter->trial_link_owner)" in remove
 assert "KvpLinkOwnerTrialAdmit(" not in source

@@ -17,6 +17,8 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
     KVP_LINK_OWNER_TRIAL_LAB *owner = (KVP_LINK_OWNER_TRIAL_LAB *)context;
     ULONG64 now;
     int target;
+    VOID (*drained)(PVOID) = NULL;
+    PVOID drained_context = NULL;
     UNREFERENCED_PARAMETER(a); UNREFERENCED_PARAMETER(b); UNREFERENCED_PARAMETER(c);
     NdisAcquireSpinLock(&owner->lock);
     if (owner->indicating) { NdisReleaseSpinLock(&owner->lock); return; }
@@ -36,7 +38,12 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
         NdisAcquireSpinLock(&owner->lock);
     }
     owner->indicating = 0;
+    if (owner->stopped && !owner->indicated && !owner->force_disconnect && owner->pause_drained) {
+        drained = owner->pause_drained; drained_context = owner->pause_context;
+        owner->pause_drained = NULL; owner->pause_context = NULL;
+    }
     NdisReleaseSpinLock(&owner->lock);
+    if (drained) drained(drained_context); /* no owner access after callback */
 }
 
 NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HANDLE miniport)
@@ -65,9 +72,8 @@ NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HA
 
 ULONG64 KvpLinkOwnerTrialAdmit(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 deadline)
 {
-    /* MiniportPause currently does not wait for a callback that has already
-     * dropped owner->lock to indicate Connected. A caller-provided deadline is
-     * not proof of QUIC, live pumps or the kernel lease either. */
+    /* A caller-provided deadline is not proof of QUIC, live pumps or the
+     * kernel lease. Pause drainage is experimental and not Windows-qualified. */
     UNREFERENCED_PARAMETER(owner);
     UNREFERENCED_PARAMETER(deadline);
     return 0;
@@ -95,12 +101,29 @@ VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner)
     NdisReleaseSpinLock(&owner->lock);
 }
 
+int KvpLinkOwnerTrialBeginPause(KVP_LINK_OWNER_TRIAL_LAB *owner,
+                                VOID (*drained)(PVOID), PVOID context)
+{
+    int pending;
+    if (!owner || !drained || !context) return -1;
+    NdisAcquireSpinLock(&owner->lock);
+    if (owner->pause_drained) {
+        NdisReleaseSpinLock(&owner->lock);
+        return -1;
+    }
+    owner->stopped = 1; owner->active = 0;
+    pending = owner->indicating || owner->indicated || owner->force_disconnect;
+    if (pending) { owner->pause_drained = drained; owner->pause_context = context; }
+    NdisReleaseSpinLock(&owner->lock);
+    return pending;
+}
+
 int KvpLinkOwnerTrialResume(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     int resumed = 0;
     NdisAcquireSpinLock(&owner->lock);
     if (!owner->removed && owner->stopped && !owner->active &&
-        !owner->indicating && !owner->indicated && !owner->force_disconnect) {
+        !owner->indicating && !owner->indicated && !owner->force_disconnect && !owner->pause_drained) {
         owner->stopped = 0;
         resumed = 1;
     }
@@ -111,8 +134,11 @@ int KvpLinkOwnerTrialResume(KVP_LINK_OWNER_TRIAL_LAB *owner)
 VOID KvpLinkOwnerTrialRemove(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     NdisAcquireSpinLock(&owner->lock);
+    /* Once Pause has already stopped a disconnected owner, do not enqueue a
+     * fresh indication behind its drain completion. */
+    if (!owner->stopped || owner->indicated || owner->indicating)
+        owner->force_disconnect = 1;
     owner->removed = 1; owner->stopped = 1; owner->active = 0;
-    owner->force_disconnect = 1;
     NdisReleaseSpinLock(&owner->lock);
 }
 

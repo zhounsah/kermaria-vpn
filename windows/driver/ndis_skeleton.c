@@ -64,12 +64,15 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     KVP_LINK_OWNER_TRIAL_LAB trial_link_owner;
     BOOLEAN trial_link_initialized;
+    KVP_ADAPTER_WORK_REF_LAB trial_pause_ref;
+    NDIS_HANDLE trial_pause_workitem;
+    NDIS_HANDLE trial_pause_miniport;
 #endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
     KVP_LINK_ADMISSION_LAB link_admission; /* readiness only: no Connected status */
 #endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    BOOLEAN pause_pending; /* protected by send_lock; sends only, not RX */
+    BOOLEAN pause_pending; /* send_lock; completed after tracked TX/RX/link work */
 #endif
     KVP_INSTANCE_ENTRY_LAB instance_entry;
 } KVP_ADAPTER_CONTEXT;
@@ -110,7 +113,7 @@ BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
         RtlCompareMemory(adapter->current_mac, pinned->mac, 6) == 6) {
         NdisAcquireSpinLock(&adapter->send_lock);
         if (!adapter->stopping && !adapter->removed &&
-            adapter->sends_active < ~(ULONG)0 - 1) {
+            adapter->sends_active < ~(ULONG)0 - 2) {
             if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
             reference->owner_address = reference;
             reference->adapter = adapter;
@@ -200,7 +203,7 @@ BOOLEAN KvpAdapterCandidateRxAcquire(KVP_SESSION_RESERVATION_LAB *session,
         RtlCompareMemory(adapter->current_mac,pin->mac,6) == 6) {
         NdisAcquireSpinLock(&adapter->send_lock);
         /* Leave space for the Pause sentinel; never wrap the work counter. */
-        if (!adapter->stopping && !adapter->removed && adapter->sends_active < ~(ULONG)0 - 1) {
+        if (!adapter->stopping && !adapter->removed && adapter->sends_active < ~(ULONG)0 - 2) {
             if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
             reference->instance=pin; reference->adapter=adapter;
             reference->resources=&adapter->resources; reference->miniport=adapter->miniport_handle;
@@ -256,6 +259,33 @@ VOID KvpAdapterCandidatePauseComplete(KVP_ADAPTER_PAUSE_TICKET_LAB *ticket)
     NdisMPauseComplete(miniport);
     /* NDIS may have reentered Halt; no adapter/IRP access follows. */
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+NDIS_IO_WORKITEM_FUNCTION KvpTrialLinkPauseWorker;
+_Use_decl_annotations_
+VOID KvpTrialLinkPauseWorker(PVOID context, NDIS_HANDLE workitem)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    NDIS_HANDLE miniport = adapter->trial_pause_miniport;
+    adapter->trial_pause_workitem = NULL;
+    adapter->trial_pause_miniport = NULL;
+    NdisFreeIoWorkItem(workitem);
+    NdisMPauseComplete(miniport);
+    /* NDIS may have freed adapter; no access follows. */
+}
+static VOID KvpTrialLinkPauseDrained(PVOID context)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    KVP_ADAPTER_PAUSE_TICKET_LAB ticket = {0};
+    if (KvpAdapterCandidateWorkFinish(&adapter->trial_pause_ref, &ticket) != NDIS_STATUS_SUCCESS)
+        return; /* preserve the outstanding pause on invariant failure */
+    if (ticket.miniport != NULL) {
+        NDIS_HANDLE workitem = adapter->trial_pause_workitem;
+        adapter->trial_pause_miniport = ticket.miniport;
+        /* No context access after queue: worker may run immediately. */
+        NdisQueueIoWorkItem(workitem, KvpTrialLinkPauseWorker, adapter);
+    }
+}
+#endif
 #endif
 
 static NDIS_STATUS KvpReserveMac(KVP_ADAPTER_CONTEXT *adapter)
@@ -438,6 +468,10 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
         status = KvpLinkOwnerTrialInitialize(&adapter->trial_link_owner, handle);
         if (status == NDIS_STATUS_SUCCESS) adapter->trial_link_initialized = TRUE;
     }
+    if (status == NDIS_STATUS_SUCCESS) {
+        adapter->trial_pause_workitem = NdisAllocateIoWorkItem(handle);
+        if (!adapter->trial_pause_workitem) status = NDIS_STATUS_RESOURCES;
+    }
 #endif
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpInstancePublishWithIdentity(&g_instances, &adapter->instance_entry,
@@ -445,6 +479,7 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
                                     adapter->instance_id, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS) return status;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (adapter->trial_pause_workitem) NdisFreeIoWorkItem(adapter->trial_pause_workitem);
     if (adapter->trial_link_initialized) KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
 #endif
     KvpResourcesDestroy(&adapter->resources);
@@ -483,6 +518,7 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
     (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
+    if (adapter->trial_pause_workitem) NdisFreeIoWorkItem(adapter->trial_pause_workitem);
 #endif
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
@@ -517,9 +553,22 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
         NdisAcquireSpinLock(&adapter->send_lock);
         adapter->stopping = TRUE;
         if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        ++adapter->sends_active;
+        adapter->trial_pause_ref.owner_address = &adapter->trial_pause_ref;
+        adapter->trial_pause_ref.adapter = adapter;
+        adapter->trial_pause_ref.resources = &adapter->resources;
+        adapter->trial_pause_ref.miniport = adapter->miniport_handle;
+#endif
         NdisReleaseSpinLock(&adapter->send_lock);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-        KvpLinkOwnerTrialStop(&adapter->trial_link_owner);
+        {
+            int link_pending = KvpLinkOwnerTrialBeginPause(&adapter->trial_link_owner,
+                KvpTrialLinkPauseDrained, adapter);
+            if (link_pending == 0) KvpTrialLinkPauseDrained(adapter);
+            /* A duplicate registration is an invariant failure: retain the
+             * reference and leave Pause pending rather than free live state. */
+        }
 #endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
         KvpLinkAdmissionInvalidate(&adapter->link_admission);
@@ -549,6 +598,12 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     NDIS_STATUS status = NDIS_STATUS_SUCCESS;
     UNREFERENCED_PARAMETER(parameters);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (!adapter->trial_pause_workitem) {
+        adapter->trial_pause_workitem = NdisAllocateIoWorkItem(adapter->miniport_handle);
+        if (!adapter->trial_pause_workitem) return NDIS_STATUS_RESOURCES;
+    }
+#endif
     NdisAcquireSpinLock(&adapter->send_lock);
     if (adapter->removed) status = NDIS_STATUS_FAILURE;
 #if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE
@@ -643,7 +698,7 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
     UNREFERENCED_PARAMETER(port);
     NdisAcquireSpinLock(&adapter->send_lock);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    if (!adapter->stopping && adapter->sends_active < ~(ULONG)0 - 1) {
+    if (!adapter->stopping && adapter->sends_active < ~(ULONG)0 - 2) {
         if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
         tracked = TRUE;
     } else if (!adapter->stopping) counter_full = TRUE;
