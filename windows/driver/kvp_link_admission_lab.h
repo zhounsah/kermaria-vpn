@@ -23,6 +23,10 @@ int KvpLinkAdmissionLeaseActive(KVP_LINK_ADMISSION_LAB *state,
     ULONG64 epoch, ULONG64 instance_generation);
 int KvpLinkAdmissionConsumersRunning(KVP_LINK_ADMISSION_LAB *state,
     ULONG64 epoch, ULONG64 instance_generation, int tx, int rx);
+/* A consumer failure revokes the entire epoch. A delayed notification from
+ * an older epoch must never revoke a newer session. */
+int KvpLinkAdmissionConsumerStopped(KVP_LINK_ADMISSION_LAB *state,
+    ULONG64 epoch, ULONG64 instance_generation);
 int KvpLinkAdmissionIsReady(KVP_LINK_ADMISSION_LAB *state, ULONG64 epoch);
 VOID KvpLinkAdmissionInvalidate(KVP_LINK_ADMISSION_LAB *state);
 VOID KvpLinkAdmissionRemove(KVP_LINK_ADMISSION_LAB *state);

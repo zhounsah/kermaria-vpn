@@ -10,6 +10,20 @@ static int ready_locked(const KVP_LINK_ADMISSION_LAB *s)
         s->tx_consumer_running && s->rx_consumer_running;
 }
 
+static VOID invalidate_locked(KVP_LINK_ADMISSION_LAB *state)
+{
+    state->paused = 1;
+    state->quic_authenticated = 0;
+    state->lease_active = 0;
+    state->tx_consumer_running = 0;
+    state->rx_consumer_running = 0;
+    state->generation = 0;
+    if (state->epoch == ~(ULONG64)0) {
+        state->removed = 1;
+        state->epoch = 0;
+    } else if (state->epoch != 0) ++state->epoch;
+}
+
 VOID KvpLinkAdmissionInitialize(KVP_LINK_ADMISSION_LAB *state)
 {
     NdisZeroMemory(state, sizeof(*state));
@@ -90,19 +104,24 @@ int KvpLinkAdmissionIsReady(KVP_LINK_ADMISSION_LAB *state, ULONG64 epoch)
     return ready;
 }
 
+int KvpLinkAdmissionConsumerStopped(KVP_LINK_ADMISSION_LAB *state,
+    ULONG64 epoch, ULONG64 instance_generation)
+{
+    int accepted = 0;
+    NdisAcquireSpinLock(&state->lock);
+    if (!state->paused && !state->removed && epoch && epoch == state->epoch &&
+        instance_generation && instance_generation == state->generation) {
+        invalidate_locked(state);
+        accepted = 1;
+    }
+    NdisReleaseSpinLock(&state->lock);
+    return accepted;
+}
+
 VOID KvpLinkAdmissionInvalidate(KVP_LINK_ADMISSION_LAB *state)
 {
     NdisAcquireSpinLock(&state->lock);
-    state->paused = 1;
-    state->quic_authenticated = 0;
-    state->lease_active = 0;
-    state->tx_consumer_running = 0;
-    state->rx_consumer_running = 0;
-    state->generation = 0;
-    if (state->epoch == ~(ULONG64)0) {
-        state->removed = 1;
-        state->epoch = 0; /* fail closed instead of wrapping an old epoch */
-    } else if (state->epoch != 0) ++state->epoch;
+    invalidate_locked(state);
     NdisReleaseSpinLock(&state->lock);
 }
 
