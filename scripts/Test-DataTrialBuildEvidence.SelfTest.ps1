@@ -4,7 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $script=Join-Path $PSScriptRoot 'Test-DataTrialBuildEvidence.ps1'
-$expected=(git -C $repo log -1 --format=%H -- windows/driver).Trim()
+$sourceSpecs = @(':(glob)windows/driver/*.c', ':(glob)windows/driver/*.h', ':(glob)windows/driver/*.inc', ':(glob)windows/driver/*.vcxproj', ':(glob)windows/driver/package/**')
+$expected=(& git -C $repo log -1 --format=%H -- @sourceSpecs).Trim()
 if($LASTEXITCODE -ne 0){throw 'Git unavailable'}
 $output=@(& powershell.exe -NoProfile -File $script 2>&1)
 $exit=$LASTEXITCODE

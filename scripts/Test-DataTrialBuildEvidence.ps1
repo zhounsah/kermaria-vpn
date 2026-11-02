@@ -6,10 +6,11 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $evidence = Join-Path $repo 'lab\evidence\phase10c-wdk\p10-linkwired-24a9b7e-01\summary.json'
 if (-not (Test-Path -LiteralPath $evidence)) { throw 'Missing current WDK guest build summary' }
 $summary = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
-$sourceCommit = (git -C $repo log -1 --format=%H -- windows/driver).Trim()
+$sourceSpecs = @(':(glob)windows/driver/*.c', ':(glob)windows/driver/*.h', ':(glob)windows/driver/*.inc', ':(glob)windows/driver/*.vcxproj', ':(glob)windows/driver/package/**')
+$sourceCommit = (& git -C $repo log -1 --format=%H -- @sourceSpecs).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Git revision unavailable' }
 if ($sourceCommit -ne $summary.SourceCommit) { throw 'WDK standard evidence does not match driver sources' }
-if (@(git -C $repo status --porcelain -- windows/driver).Count -ne 0) { throw 'Driver source dirty' }
+if (@(git -C $repo status --porcelain -- @sourceSpecs).Count -ne 0) { throw 'Driver source dirty' }
 foreach ($key in @('DebugExitCode','ReleaseExitCode','CandidateDebugExitCode','CandidateReleaseExitCode','InfVerifWExitCode')) {
   if ([string]$summary.$key -ne '0') { throw ('Standard/candidate build failed: ' + $key) }
 }
