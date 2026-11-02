@@ -1,4 +1,4 @@
-﻿# LAB_ONLY: regression test of the read-only DATA_TRIAL evidence gate.
+# LAB_ONLY: regression test of the read-only DATA_TRIAL evidence gate.
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
@@ -11,11 +11,12 @@ $exit=$LASTEXITCODE
 if($exit -ne 2){throw ('Expected missing DATA_TRIAL exit=2, got '+$exit)}
 $record=($output -join [Environment]::NewLine)|ConvertFrom-Json
 if($record.SourceCommit -ne $expected -or
-   $record.StandardCandidateWdk -ne 'PASS_GUEST_OBSERVED_PARTIAL_LOCAL' -or
+   $record.StandardCandidateWdk -ne 'PASS_COMPLETE_LOCAL_EVIDENCE' -or
    $record.TrialBuild -ne 'MISSING_FOR_CURRENT_SOURCES' -or
    $record.MatchingTrialManifests -ne 0 -or
-   $record.LocalWdkEvidenceComplete -ne $false -or
+   $record.LocalWdkEvidenceComplete -ne $true -or
    $record.TrialInstallAuthorized -ne $false -or $record.ReadOnly -ne $true){
   throw 'Readiness gate unexpectedly claims DATA_TRIAL qualification'
 }
 Write-Output ('LAB_ONLY gate self-test PASS; source '+$expected.Substring(0,7)+'; DATA_TRIAL unavailable as expected')
+exit 0

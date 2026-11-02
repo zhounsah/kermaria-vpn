@@ -1,0 +1,151 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "24a9b7edc05a940e98ee391de49fc18e88385564",
+    "RemoteGuest":  "KVP-WDK-BUILD-LAB",
+    "RunId":  "p10-linkwired-24a9b7e-01",
+    "GuestSummarySHA256":  "36493C2258D1268C4F5D663413123B449D9F31E83D187D03252BE417E2545717",
+    "RemoteHashComparedOnTransfer":  true,
+    "Files":  [
+                  {
+                      "Name":  "batch-console.log",
+                      "Bytes":  7786,
+                      "SHA256":  "9AEC7317BFEC538FC47B42B5AE4DDD89EA4AC367723A37742B0FEB6931354B67"
+                  },
+                  {
+                      "Name":  "candidate-Debug.binlog",
+                      "Bytes":  325866,
+                      "SHA256":  "9CCA37580CEE779FA14416F4F2DB8177E60BBDE340AF985A9BE5C16EF7C0D786"
+                  },
+                  {
+                      "Name":  "candidate-Debug.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "candidate-Debug.log",
+                      "Bytes":  12047,
+                      "SHA256":  "C527FC09A4A4047418DFDA4DCF6CA7122788DC51B9D892D67BEB7A08DD3E41CF"
+                  },
+                  {
+                      "Name":  "candidate-Release.binlog",
+                      "Bytes":  325801,
+                      "SHA256":  "6A9359891F17F16316AE0F8766C01F3819CC25D1B56C4160495A38AE415920F6"
+                  },
+                  {
+                      "Name":  "candidate-Release.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "candidate-Release.log",
+                      "Bytes":  12132,
+                      "SHA256":  "4EC93C2B905F7197DB41228C64E4010C94F3F8F39AA44C54FFE7853283D47169"
+                  },
+                  {
+                      "Name":  "cl-version.txt",
+                      "Bytes":  1312,
+                      "SHA256":  "ED62BF5433761BB1DA28B69A414137BB7AC41FB4A5ED25D4FAE96B0241B73E63"
+                  },
+                  {
+                      "Name":  "Debug.binlog",
+                      "Bytes":  324334,
+                      "SHA256":  "649BD2C3C22689B28A5279BA4FFF4A8971192AE8B2F92816877FD7442203B8A7"
+                  },
+                  {
+                      "Name":  "Debug.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "Debug.log",
+                      "Bytes":  7951,
+                      "SHA256":  "2EB1763B1601089E0E1F28392309DF85D6AC70D705F2E028008CF9EFEA942173"
+                  },
+                  {
+                      "Name":  "ewdk-environment.txt",
+                      "Bytes":  79,
+                      "SHA256":  "5E7FA5F39FC75EB027BF07122650E105CDB886EE45AB8C68CDE29299CB641C1C"
+                  },
+                  {
+                      "Name":  "infverif-path.txt",
+                      "Bytes":  70,
+                      "SHA256":  "EA1CB9B5DCA5C4F7354C4A7D2A4216A7308C78C27E6CAA73EF70F61978C1189A"
+                  },
+                  {
+                      "Name":  "InfVerif-w.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "InfVerif-w.log",
+                      "Bytes":  149,
+                      "SHA256":  "21DE145EFE9FCE33C0951F6C10903AA3A218E831E8943897FA509ADF7DE9BF8B"
+                  },
+                  {
+                      "Name":  "KermariaVpnLab-candidate.inf",
+                      "Bytes":  1403,
+                      "SHA256":  "97292846EDB5488E26E94E5AADAC8B85B7BE3F860483042F19FE94862DCD0215"
+                  },
+                  {
+                      "Name":  "msbuild-path.txt",
+                      "Bytes":  90,
+                      "SHA256":  "319E875F16CD4208C95525244A230355447B35DA551D96C6C23FEF68ACEBD7B5"
+                  },
+                  {
+                      "Name":  "msbuild-version.txt",
+                      "Bytes":  16,
+                      "SHA256":  "BFE4D94E2525870E3439D6E7C25EF76176F2EF5AE4C511749B653882FE179C49"
+                  },
+                  {
+                      "Name":  "Release.binlog",
+                      "Bytes":  325015,
+                      "SHA256":  "1965439DB63D98172386EF0AE3067354586BA0C3DA2D93DD0E0BB606759D098F"
+                  },
+                  {
+                      "Name":  "Release.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "Release.log",
+                      "Bytes":  8023,
+                      "SHA256":  "60B6470E85B65439A8216DC13C29B9908690E54AF2046F91568B8F8410D52E35"
+                  },
+                  {
+                      "Name":  "run-ewdk.cmd",
+                      "Bytes":  3994,
+                      "SHA256":  "26B10C2134E8A23ACC9A7838554149621460A3F32CCE1C57F2301A41BD2E1E49"
+                  },
+                  {
+                      "Name":  "setup-build-env.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "setup-build-env.log",
+                      "Bytes":  420,
+                      "SHA256":  "9CA0098005358334A0885E9B5065BBB5E7B02213CE2B5D1CD9D177EB833A0164"
+                  },
+                  {
+                      "Name":  "setup-vs.exitcode",
+                      "Bytes":  4,
+                      "SHA256":  "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+                  },
+                  {
+                      "Name":  "setup-vs.log",
+                      "Bytes":  0,
+                      "SHA256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+                  },
+                  {
+                      "Name":  "summary.json",
+                      "Bytes":  5326,
+                      "SHA256":  "36493C2258D1268C4F5D663413123B449D9F31E83D187D03252BE417E2545717"
+                  },
+                  {
+                      "Name":  "where-cl.txt",
+                      "Bytes":  107,
+                      "SHA256":  "87130CA84A80241FAE8B702A32FF7FB3021D2CAB3C7AFC0FD755B7D12065CFF4"
+                  }
+              ],
+    "RecordedUtc":  "2026-11-02T08:12:16.1793493Z"
+}

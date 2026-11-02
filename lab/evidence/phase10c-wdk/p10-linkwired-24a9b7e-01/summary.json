@@ -1,0 +1,84 @@
+﻿{
+    "Mode":  "LAB_ONLY",
+    "SourceCommit":  "24a9b7edc05a940e98ee391de49fc18e88385564",
+    "SourceArchiveSHA256":  "3CB10966358841865A96074CD99404203D0019311C1E3D84A40DAC4492DBB76B",
+    "ComputerName":  "DESKTOP-SU5F9BA",
+    "OSVersion":  "Microsoft Windows NT 10.0.26200.0",
+    "EvidenceDirectory":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01",
+    "BatchExitCode":  0,
+    "SetupBuildEnvExitCode":  0,
+    "SetupVsExitCode":  0,
+    "DebugExitCode":  0,
+    "ReleaseExitCode":  0,
+    "CandidateDebugExitCode":  0,
+    "CandidateReleaseExitCode":  0,
+    "InfVerifWExitCode":  0,
+    "SignMode":  "Off",
+    "CandidateInf":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\KermariaVpnLab-candidate.inf",
+    "InfSHA256Before":  "97292846EDB5488E26E94E5AADAC8B85B7BE3F860483042F19FE94862DCD0215",
+    "InfSHA256After":  "97292846EDB5488E26E94E5AADAC8B85B7BE3F860483042F19FE94862DCD0215",
+    "InfUnchanged":  true,
+    "Artifacts":  [
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\KermariaVpnLabDataCandidate.pdb",
+                          "Length":  806912,
+                          "SHA256":  "2D96950BA6F9B6BCAA4DEEC856A03490F3400016C4A63E6B2816E51B5265379F"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Debug\\KermariaVpnLabDataCandidate.sys",
+                          "Length":  50688,
+                          "SHA256":  "A907FAB34236502871BACF83F831FA0CB76F2A9C255399A517047C83C65DDA17"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Release\\KermariaVpnLabDataCandidate.pdb",
+                          "Length":  806912,
+                          "SHA256":  "AE875D769D8E6CE58F847E3B9D89309A750B6D6616C8A917A747BD01E24E5309"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\bin\\x64\\Release\\KermariaVpnLabDataCandidate.sys",
+                          "Length":  50688,
+                          "SHA256":  "03004C56A7FD708DEB7D86BA0733161C507476CCF99253FA1AC9F63F2EB6C5C3"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\obj\\x64\\Debug\\vc143.pdb",
+                          "Length":  258048,
+                          "SHA256":  "2312F126B4C5C4174E31772D90BC8B8C5B81E9D53F0F4A9324AE5D97C8C2720F"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\LAB_ONLY_CANDIDATE\\obj\\x64\\Release\\vc143.pdb",
+                          "Length":  258048,
+                          "SHA256":  "C6F881F2345145F011209927E3924C9340AABB12C6477DC8CCEDA4C84B07D982"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\x64\\Debug\\KermariaVpnLabScaffold.pdb",
+                          "Length":  700416,
+                          "SHA256":  "5832188A3CAD0E1DEAD7708E4253AFF29D21A3E75F80DC8E0C34D95A869DB74F"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\x64\\Debug\\KermariaVpnLabScaffold.sys",
+                          "Length":  32768,
+                          "SHA256":  "C1E71DCBFD3A72E3A87CBD39861C23CE10959F2E12FA1E761161B46F6978698E"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\x64\\Debug\\vc143.pdb",
+                          "Length":  249856,
+                          "SHA256":  "D76F259BB86CD0B8091BBB9842A3BC38E8A0771B8AA4E620C6067B348AF1C763"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.pdb",
+                          "Length":  700416,
+                          "SHA256":  "17152F5B4E3EBDAB5E5964B30478F660FA4A91B276AB53369BA055F6EF72E3A0"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\x64\\Release\\KermariaVpnLabScaffold.sys",
+                          "Length":  32768,
+                          "SHA256":  "E872A9F3327547DB63A50C37665DE284BFC4876470CBC0CD111725C80E33AEDC"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-p10-linkwired-24a9b7e-01\\source\\windows\\driver\\x64\\Release\\vc143.pdb",
+                          "Length":  249856,
+                          "SHA256":  "F706DCF7F3A8DA61657EC69D852FD9A3F7BF709AD6FA782F0A2EC9908133B7DE"
+                      }
+                  ],
+    "DriverInstallAttempted":  false
+}
