@@ -160,15 +160,19 @@ BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease,
 }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 BOOLEAN KvpSessionLeaseMatchTrial(KVP_SESSION_LEASE_LAB *lease,
-    const KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *deadline)
+    const KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *deadline,
+    BOOLEAN *terminal)
 {
     ULONG64 now;
     BOOLEAN accepted = FALSE;
-    if (!deadline) return FALSE;
-    *deadline = 0;
+    if (!deadline || !terminal) return FALSE;
+    *deadline = 0; *terminal = FALSE;
     if (!lease || !entry || !nonce || KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
     NdisAcquireSpinLock(&lease->lock);
-    if (lease->active && !lease->sealed) {
+    if (!lease->active || lease->sealed) {
+        KvpLeaseSealLocked(lease);
+        *terminal = (BOOLEAN)1;
+    } else {
         now = KvpLeaseTime();
         if (now < lease->last_time || now >= lease->session.deadline ||
             !entry->has_identity || entry->luid != lease->session.luid ||
@@ -176,6 +180,7 @@ BOOLEAN KvpSessionLeaseMatchTrial(KVP_SESSION_LEASE_LAB *lease,
             !KvpLeaseEqual(entry->instance_id, lease->session.instance_id, 16) ||
             !KvpLeaseEqual(entry->mac, lease->session.mac, 6)) {
             KvpLeaseSealLocked(lease);
+            *terminal = (BOOLEAN)1;
         } else {
             lease->last_time = now;
             if (KvpLeaseEqual(nonce,lease->session.nonce,16)) {

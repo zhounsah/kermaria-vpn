@@ -66,6 +66,13 @@ BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry);
 BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
     const UCHAR nonce[16], ULONG64 *deadline);
+/* Same caller-held pins and lock transaction as matching. Returns the epoch
+ * and lease deadline from one protected observation; distinct output storage.
+ * Query and Match terminally unpublish/revoke the exact owner if the bound
+ * lease has expired, regressed or become sealed. Wrong live nonce/epoch only
+ * denies the request. Neither success is an admission or readiness ACK. */
+BOOLEAN KvpDataCandidateQueryReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline);
 #endif
 /* LAB_ONLY candidate. No production path publishes a session yet. Publish
  * holds only a protected pointer, never a long-lived PnP reference. Caller

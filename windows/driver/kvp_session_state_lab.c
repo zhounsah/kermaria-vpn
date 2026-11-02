@@ -258,6 +258,21 @@ NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
     KvpSessionStateRelease(&reservation);
     return status;
 }
+/* Registry lock held; session is an opaque identity, not a caller reference.
+ * Invalidating the exact publication is shared by Stop and terminal readiness
+ * observations. No indication, wait or rundown acquisition occurs here. */
+static VOID KvpDataCandidateUnpublishEntryLocked(KVP_INSTANCE_ENTRY_LAB *entry, PVOID session)
+{
+    if (!session || entry->candidate_session != session) return;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (!entry->trial_revocation_session) {
+        entry->trial_revocation_session = session;
+        entry->trial_revocation_claim_generation = entry->candidate_claim_generation;
+    }
+    if (entry->published) KvpDriverTrialSessionRevoked(entry);
+#endif
+    entry->candidate_session = NULL;
+}
 VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
 {
     KVP_INSTANCE_REGISTRY_LAB *registry;
@@ -267,15 +282,7 @@ VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->candidate_session == state) {
-#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-            /* Fence precedes unpublication and survives RX claim retirement. */
-            if (!entry->trial_revocation_session) {
-                entry->trial_revocation_session = state;
-                entry->trial_revocation_claim_generation = entry->candidate_claim_generation;
-            }
-            if (entry->published) KvpDriverTrialSessionRevoked(entry);
-#endif
-            entry->candidate_session = NULL;
+            KvpDataCandidateUnpublishEntryLocked(entry, state);
             break;
         }
     }
@@ -291,18 +298,7 @@ VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
     instance->candidate_paused = 1;
     if (instance->candidate_epoch == ~(ULONG64)0) instance->candidate_epoch_exhausted = 1;
     else ++instance->candidate_epoch;
-#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-    if (instance->candidate_session) {
-        if (!instance->trial_revocation_session) {
-            instance->trial_revocation_session = instance->candidate_session;
-            instance->trial_revocation_claim_generation = instance->candidate_claim_generation;
-        }
-        /* Invalidate while the exact session is still published. A later
-         * Revoke cannot find it once Stop has cleared candidate_session. */
-        if (instance->published) KvpDriverTrialSessionRevoked(instance);
-    }
-#endif
-    instance->candidate_session = NULL;
+    KvpDataCandidateUnpublishEntryLocked(instance, instance->candidate_session);
     if (instance->candidate_owner != NULL) {
         KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_owner;
         if (ExAcquireRundownProtection(&candidate->operations)) {
@@ -379,16 +375,16 @@ BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
     return FALSE;
 }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
-    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
-    const UCHAR nonce[16], ULONG64 *deadline)
+static BOOLEAN KvpDataCandidateObserveReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 expected_epoch,
+    const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline)
 {
     KVP_FILE_BINDING_LAB *file;
     KVP_INSTANCE_REGISTRY_LAB *registry;
-    BOOLEAN matches = FALSE;
-    if (!deadline) return FALSE;
-    *deadline = 0;
-    if (!state || !entry || !nonce || !luid || !generation || !epoch ||
+    BOOLEAN matches = FALSE, terminal = FALSE;
+    if (!deadline || !epoch || deadline == epoch) return FALSE;
+    *deadline = 0; *epoch = 0;
+    if (!state || !entry || !nonce || !luid || !generation ||
         KeGetCurrentIrql() > DISPATCH_LEVEL || !(file = state->lease.file) ||
         !(registry = file->registry)) return FALSE;
     /* Same lock order as publication/claim transfer. All three are held while
@@ -400,16 +396,46 @@ BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
     if (!file->closed && file->bound && file->luid == luid && file->generation == generation &&
         entry->candidate_registry == registry && entry->published && entry->luid == luid &&
         entry->generation == generation && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
-        entry->candidate_epoch == epoch && entry->candidate_claim_epoch == epoch &&
+        entry->candidate_epoch && (!expected_epoch || entry->candidate_epoch == expected_epoch) &&
+        entry->candidate_claim_epoch == entry->candidate_epoch && !entry->trial_revocation_session &&
         entry->candidate_session == state && entry->candidate_owner == state &&
         entry->claimant == file->candidate_claimant &&
         entry->candidate_claim_generation == file->candidate_claim_generation &&
-        state->phase == KVP_SESSION_ACTIVE && !state->drain_started)
-        matches = KvpSessionLeaseMatchTrial(&state->lease,entry,nonce,deadline);
+        state->phase == KVP_SESSION_ACTIVE && !state->drain_started) {
+        matches = KvpSessionLeaseMatchTrial(&state->lease,entry,nonce,deadline,&terminal);
+        if (terminal) {
+            /* The caller's existing session/PnP reservation survives concurrent
+             * rundown closure. Do not reacquire rundown or recursively lock
+             * the registry here. Seal the same publication before unlocking. */
+            state->phase = KVP_SESSION_REVOKED;
+            KvpDataCandidateUnpublishEntryLocked(entry, state);
+        } else if (matches) *epoch = entry->candidate_epoch;
+    }
     NdisReleaseSpinLock(&state->lock);
     NdisReleaseSpinLock(&registry->lock);
     NdisReleaseSpinLock(&file->lock);
     return matches;
+}
+BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], ULONG64 *deadline)
+{
+    ULONG64 observed_epoch = 0;
+    if (deadline) *deadline = 0;
+    if (!epoch) return FALSE; /* zero is reserved for internal query semantics */
+    return KvpDataCandidateObserveReadinessTrial(state,entry,luid,generation,epoch,
+        nonce,&observed_epoch,deadline);
+}
+BOOLEAN KvpDataCandidateQueryReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline)
+{
+    if (!entry) {
+        if (epoch) *epoch = 0;
+        if (deadline) *deadline = 0;
+        return FALSE;
+    }
+    return KvpDataCandidateObserveReadinessTrial(state,entry,entry->luid,entry->generation,0,
+        nonce,epoch,deadline);
 }
 #endif
 VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *reservation)

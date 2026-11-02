@@ -31,6 +31,46 @@ atomique opérationnelle session/epoch/bail : les gardes KVL1, Admit et données
 restent fermées, sans nouvel ACK. Preuve :
 `lab/evidence/phase10-realdata-trial/ndis-integration-03.md`.
 
+### Reprise depuis 3fd7b36 : observation et invalidation terminale communes
+
+KVE1 et le matching KVL1 utilisent maintenant la même observation protégée par
+les verrous liaison → registre → session → bail, avec les réservations existantes
+de fichier, session et instance. L'epoch et la deadline de KVE0 proviennent de
+cette observation commune. Ce partage retire la duplication des contrôles KVE1 ;
+il n'ajoute aucune permission de données.
+
+Si le bail de la session exacte est expiré, régresse, dérive d'identité ou est
+déjà scellé, le matching ferme maintenant aussi la phase de session, sa
+publication et son propriétaire avant de relâcher les verrous extérieurs. La
+barrière de révocation est conservée. Ce chemin ne reprend aucun rundown, ne
+récursive aucun verrou du registre et n'appelle aucune indication NDIS.
+Un mauvais nonce sur un bail vivant ou un mauvais epoch refuse la requête sans
+révoquer la session courante. Une réservation antérieure reste nécessaire au
+drainage ; un effet RX déjà admis conserve sa référence jusqu'à son retour.
+
+Cette fermeture ne fournit pas une admission atomique pour les effets : le
+propriétaire et les producteurs n'ont toujours pas de transaction commune avec
+une readiness authentifiée. La vérification KVL1 n'atteste pas l'identifiant
+KVP3 reçu ni l'exécution continue des pompes. L'ordre de durée de vie autour
+d'un `NdisMPauseComplete` concurrent du retour physique PENDING reste à justifier.
+Le refus Admit/data reste inconditionnel ; aucun ACK de succès n'est défini.
+
+Contrat binaire conservé pour le chantier client, sans dépendre d'une ouverture :
+
+| Message | Offsets et tailles en octets |
+| --- | --- |
+| KVE1, entrée exacte 24 | 0..3 ASCII `KVE1`, 4 version 1, 5..7 zéros, 8..23 nonce opaque de 16 octets. |
+| KVE0, 32 octets rendus | 0..3 ASCII `KVE0`, 4 version 1, 5..7 zéros, 8..15 epoch u64 LE, 16..23 génération PnP u64 LE, 24..31 deadline u64 LE en ticks de 100 ns d'horloge d'interruption. Capacité de sortie au moins 32 ; Information=32 au succès. |
+| KVL1, entrée exacte 72 | 0..3 ASCII `KVL1`, 4 version 1, 5..7 zéros ; LUID u64 LE à 8 ; génération PnP u64 LE à 16 ; epoch u64 LE à 24 ; nonce opaque de 16 octets à 32 ; ID KVP3 opaque de 16 octets à 48 ; flags u32 LE exactement 7 à 64 ; u32 réservé nul à 68. |
+| KVL1, sortie | Capacité exigée zéro, aucun ACK, Information=0 ; syntaxe valide refusée avec STATUS_ACCESS_DENIED. Les identifiants et sélecteurs doivent être non nuls ; syntaxe invalide après authentification : STATUS_INVALID_PARAMETER. |
+
+Les IOCTL restent `METHOD_BUFFERED`, fonctions `0x809` pour KVL1 avec
+`FILE_WRITE_DATA`, `0x80A` pour KVE1 avec `FILE_READ_DATA | FILE_WRITE_DATA`.
+Les octets opaques ne sont pas des entiers et ne subissent aucune conversion
+d'endianness. LUID et génération restent des sélecteurs, sans valeur de preuve
+QUIC. Un succès KVE0, même versionné, reste un instantané et ne doit jamais être
+traité comme l'ACK d'admission manquant.
+
 ## Prototype de propriétaire de lien isolé
 
 `ndis_link_owner_trial_lab.c` est compilé uniquement dans le projet DATA_TRIAL et instancié par le miniport ; le dispatch ne lui transmet aucune admission. Son timer NDIS périodique relit le temps d'interruption et sérialise les indications dans son callback. Un renouvellement vérifie l'epoch et l'échéance précédente. `Stop` est réversible par `Restart` si aucune indication n'est en cours ; le retrait est terminal. `Destroy` suppose les autres appels déjà drainés et annule le timer à PASSIVE_LEVEL avant de libérer le contexte. L'annulation périodique attend les DPC selon [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndiscanceltimerobject). Le déclenchement reste soumis à l'ordonnancement Windows, sans garantie d'indication exactement à l'échéance.

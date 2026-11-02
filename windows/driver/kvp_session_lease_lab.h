@@ -54,9 +54,12 @@ BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease,
     const KVP_INSTANCE_ENTRY_LAB *entry);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 /* Caller holds registry and session locks. A successful snapshot authorizes
- * no later effect; deadline is meaningful only while its protection lasts. */
+ * no later effect. On terminal=TRUE, the lease is sealed: the caller must
+ * revoke its exact publication/owner before releasing those outer locks.
+ * A mismatched nonce on a live lease is nonterminal and must not revoke it. */
 BOOLEAN KvpSessionLeaseMatchTrial(KVP_SESSION_LEASE_LAB *lease,
-    const KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *deadline);
+    const KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *deadline,
+    BOOLEAN *terminal);
 #endif
 #endif
 /* Terminal and idempotent. This denies future Inspect/Renew/Admit, but does

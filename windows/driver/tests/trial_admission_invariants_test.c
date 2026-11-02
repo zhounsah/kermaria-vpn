@@ -44,6 +44,8 @@ static atomic_int stop_started, stop_done;
 static _Thread_local int hold_rollback_unlock;
 static int rollback_entered, release_rollback;
 static atomic_int drain_done;
+static atomic_int renew_started, renew_done;
+static ULONG64 renewed_deadline;
 
 void KvpTrialAfterUnlock(NDIS_SPIN_LOCK *lock)
 {
@@ -156,6 +158,22 @@ static void *stop_thread(void *p)
     KvpDataCandidateStopByInstance(&adapter.instance_entry);
     atomic_store(&stop_done, 1); return NULL;
 }
+static void *query_thread(void *p)
+{
+    ULONG64 epoch = 0, checked = 0;
+    (void)p; hold_match_clock = 1;
+    assert(KvpDataCandidateQueryReadinessTrial(&session, &adapter.instance_entry,
+        nonce, &epoch, &checked));
+    assert(epoch == adapter.instance_entry.candidate_epoch && checked == deadline);
+    return NULL;
+}
+static void *renew_thread(void *p)
+{
+    (void)p; atomic_store(&renew_started, 1);
+    assert(KvpSessionStateRenew(&session, nonce, deadline, KVP_LEASE_MAX_TICKS,
+        &renewed_deadline) == NDIS_STATUS_SUCCESS);
+    atomic_store(&renew_done, 1); return NULL;
+}
 static void *rollback_thread(void *p)
 {
     KVP_SESSION_RESERVATION_LAB r = {0};
@@ -223,6 +241,60 @@ int main(int argc, char **argv)
         KvpDataCandidateTxRelease(&reservation);
         KvpFileBindingEndControl(&file);
         puts("PASS LAB_ONLY: match/Stop serialized; stale epoch cannot republish after Restart");
+    } else if (!strcmp(argv[1], "expiry-match")) {
+        KVP_SESSION_RESERVATION_LAB reservation = {0};
+        ULONG64 checked = 77;
+        assert(KvpFileBindingBeginControl(&file));
+        assert(KvpDataCandidateTxAcquire(&adapter.instance_entry, &reservation));
+        inject_link();
+        assert(KvpLinkOwnerTrialRxBegin(&adapter.link));
+        /* The reservation precedes expiration. The final matching itself,
+         * not a later IOCTL or timer, must close the whole publication. */
+        atomic_store(&ticks, deadline);
+        assert(!KvpDataCandidateMatchReadinessTrial(&session, &adapter.instance_entry,
+            42, adapter.instance_entry.generation, adapter.instance_entry.candidate_epoch,
+            nonce, &checked) && !checked);
+        assert_invalidated();
+        assert(!KvpLinkOwnerTrialRevocationDrained(&adapter.link));
+        KvpLinkOwnerTrialRxEnd(&adapter.link);
+        assert(KvpLinkOwnerTrialRevocationDrained(&adapter.link));
+        /* Already sealed observations are idempotent, with zero outputs. */
+        checked = 99;
+        assert(!KvpDataCandidateMatchReadinessTrial(&session, &adapter.instance_entry,
+            42, adapter.instance_entry.generation, adapter.instance_entry.candidate_epoch,
+            nonce, &checked) && !checked && revocations == 1);
+        KvpDataCandidateTxRelease(&reservation); KvpFileBindingEndControl(&file);
+        puts("PASS LAB_ONLY: expiration au matching ferme session et proprietaire avant retour");
+    } else if (!strcmp(argv[1], "query-renew")) {
+        pthread_t querying, renewing;
+        KVP_SESSION_RESERVATION_LAB reservation = {0};
+        ULONG64 epoch = 99, checked = 99;
+        UCHAR wrong_nonce[16] = {99};
+        assert(KvpFileBindingBeginControl(&file));
+        assert(KvpDataCandidateTxAcquire(&adapter.instance_entry, &reservation));
+        assert(!KvpDataCandidateQueryReadinessTrial(&session, &adapter.instance_entry,
+            wrong_nonce, &epoch, &checked) && !epoch && !checked);
+        assert(!KvpDataCandidateMatchReadinessTrial(&session, &adapter.instance_entry,
+            42, adapter.instance_entry.generation, adapter.instance_entry.candidate_epoch + 1,
+            nonce, &checked) && !checked);
+        assert(session.phase == KVP_SESSION_ACTIVE && session.lease.active && !revocations);
+        assert(!pthread_create(&querying, NULL, query_thread, NULL));
+        pthread_mutex_lock(&schedule_lock);
+        while (!match_entered) pthread_cond_wait(&schedule_cond, &schedule_lock);
+        pthread_mutex_unlock(&schedule_lock);
+        assert(!pthread_create(&renewing, NULL, renew_thread, NULL));
+        while (!atomic_load(&renew_started)) sched_yield();
+        assert(!atomic_load(&renew_done));
+        pthread_mutex_lock(&schedule_lock); release_match = 1;
+        pthread_cond_broadcast(&schedule_cond); pthread_mutex_unlock(&schedule_lock);
+        assert(!pthread_join(querying, NULL) && !pthread_join(renewing, NULL));
+        assert(renewed_deadline > deadline);
+        assert(KvpDataCandidateQueryReadinessTrial(&session, &adapter.instance_entry,
+            nonce, &epoch, &checked) && checked == renewed_deadline);
+        assert(epoch == adapter.instance_entry.candidate_epoch && !adapter.link.active);
+        assert(!KvpLinkOwnerTrialAdmit(&adapter.link, renewed_deadline));
+        KvpDataCandidateTxRelease(&reservation); KvpFileBindingEndControl(&file);
+        puts("PASS LAB_ONLY: snapshot et renouvellement serialises; mauvais token sans revocation");
     } else if (!strcmp(argv[1], "rollback-drain")) {
         pthread_t reserving, draining;
         inject_link();

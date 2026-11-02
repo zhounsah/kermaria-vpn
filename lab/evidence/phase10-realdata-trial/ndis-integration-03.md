@@ -1,5 +1,10 @@
 # Agent A — intégration NDIS 03, LAB_ONLY
 
+Les sections initiales ci-dessous décrivent la livraison `3fd7b36`. La reprise
+depuis ce commit, son nouveau correctif et ses validations sont consignés à la
+fin du fichier ; leurs empreintes remplacent celles de la livraison initiale
+pour les fichiers modifiés.
+
 ## Livraison et décision
 
 Base exacte vérifiée : `6a35d71406a9511b70accb9ae7cfca287fe1d1f4`,
@@ -193,3 +198,148 @@ atomiques jusqu'aux effets ; preuve du contrat Pause/complétion et des durées
 de vie Windows. Les corrections livrées améliorent la fermeture et son
 drainage, sans prétendre avoir satisfait ces conditions. L'absence de preuve
 maintient le refus, sans nouvel ACK pour le client.
+
+## Reprise du 3 novembre depuis 3fd7b36 — fermeture terminale au matching
+
+Nouvelle demande : examiner KVL1 → ACK noyau versionné → TX/RX/lien, sans
+admission sur une simple assertion, et livrer tôt une correction exploitable
+si les garanties ne permettent pas une ouverture sûre. Même branche et même
+worktree, propres à `3fd7b367f6b6268cc3b520cf484772fcd248123c` au départ.
+
+### Décision et plus petit invariant absent
+
+**Aucun ACK de succès ni admission n'est ajouté.** Le verrouillage existant
+permet d'observer et de fermer un état cohérent ; il ne fournit pas l'objet de
+readiness authentifiée auquel tous les producteurs et le propriétaire devraient
+se référer. KVL1 contient un ID KVP3 et des bits QUIC/TX/RX déclaratifs, sans
+preuve conservée de leur validité. Le SID et les réservations prouvent l'accès
+et la durée de vie locale, pas ces préconditions distantes.
+
+Le plus petit invariant nécessaire au commit d'admission est : **tout effet
+TX/RX ou indication Connected doit posséder une réservation du même propriétaire
+d'admission authentifiée, liée à l'instance, à l'epoch, à la session et au bail ;
+l'invalidation ferme atomiquement les nouvelles réservations et le drainage
+attend le retour des réservations existantes avant libération.** Ce propriétaire
+commun manque encore. `KvpDriverTrialRxEffectBegin` ne vérifie notamment que
+le propriétaire de lien, séparément du bail et du registre ; verrouiller le
+registre ne suffit donc pas à prouver l'exclusion d'un effet futur.
+
+La course PauseComplete/retour physique PENDING reste un second prérequis de
+durée de vie : ni la page Microsoft de NdisMPauseComplete relue à cette reprise,
+ni les verrous applicatifs n'apportent de barrière de retour. Aucune nouvelle
+simulation de cette course n'a été ajoutée. La voie synchrone n'est pas
+substituée arbitrairement, car les dépendances de réentrée ne sont pas exclues.
+Le refus est conservé sans en déduire que Windows interdit ou accepte cette
+course. Références Microsoft : liens MiniportPause et NdisMPauseComplete de la
+section précédente, relus à cette reprise.
+
+### Correctif de source livré
+
+Défaut reproduit sur `3fd7b36` : après une réservation obtenue avant l'échéance,
+`KvpDataCandidateMatchReadinessTrial` pouvait constater l'expiration et sceller
+le bail, tout en laissant `phase=ACTIVE`, `candidate_session` publié et le
+propriétaire injecté actif. Le nouveau scénario `expiry-match`, exécuté avant
+correctif, échoue sur l'assertion de révocation globale, retour subprocess `-6`.
+Il ne provoque aucun Connected ni activation d'Admit.
+
+Le helper de bail distingue maintenant un rejet non terminal (mauvais nonce
+sur un bail vivant) d'un état terminal (expiration, régression d'horloge,
+dérive d'identité ou bail déjà scellé). Dans le second cas, l'observation de la
+session exacte met sa phase à REVOKED, pose la barrière, invalide son propriétaire
+et retire sa publication avant de libérer les verrous extérieurs.
+
+Le chemin garde les réservations déjà détenues, sans nouvelle acquisition de
+rundown, verrouillage récursif, attente ou indication NDIS. Le helper de
+dépublication sous verrou est partagé avec Unpublish et Stop, pour conserver
+la comparaison de l'identité exacte et la barrière de la livraison précédente.
+
+KVE1 et le matching KVL1 partagent désormais une même observation interne
+liaison → registre → session → bail. KVE1 renvoie l'epoch et la deadline issus
+de cette observation ; la duplication de ses contrôles séparés est supprimée.
+Ce partage prépare la transaction, sans revendiquer un bug de linéarisabilité
+supplémentaire sur l'ancien KVE1 et sans transformer son succès en permission.
+Un effet RX déjà admis continue à retenir sa référence jusqu'au retour ; cette
+fermeture n'est pas une annulation rétroactive ni un ACK de drainage.
+
+### Contrat stable pour B et coordination
+
+Le contrat binaire complet, offsets et endianness, figure dans
+`windows/driver/DATA-TRIAL-READINESS-LAB.md`, section « Reprise depuis 3fd7b36 » :
+
+- KVE1 : entrée exacte 24, KVE0 32 octets rendus dans une capacité au moins 32.
+  Epoch/génération/deadline u64 little-endian aux offsets 8/16/24 ; nonce brut
+  de 16 octets à 8 dans l'entrée.
+- KVL1 : entrée exacte 72, sortie exigée zéro ; layout existant inchangé.
+  Aucun ACK de readiness ; syntaxe valide refusée ACCESS_DENIED, Information=0.
+- Aucun changement d'IOCTL, de version ou de parseur client requis ; les
+  résultats KVE0 sont des instantanés périssables, jamais une admission.
+- Admit, TX natif DATA_TRIAL et IOCTL de données restent fermés.
+
+La tentative de message direct vers le chat orchestrateur
+`01a19be7-c721-7953-9f97-7dcc46322b32` a été refusée par le connecteur : cible
+« native ancestor », à joindre par le canal natif ou la réponse finale.
+Aucun outil de message vers le parent n'est exposé dans cette session. Le
+contrat a été annoncé en commentaire et est inclus dans cette remise ; ne pas
+présenter la tentative comme un envoi réussi.
+
+L'orchestrateur a annoncé l'INF distinct de `615efc7` et ses validations
+InfVerif/Inf2Cat. Son commit exact vérifié en lecture seule est
+`615efc76e238cacc9783ec46f7d6e8eaedd9b661`. Aucun fichier de
+`windows/driver/package/**` n'est modifié ici. Le futur build doit porter sur
+la source combinant cet INF et le patch noyau ; le gate MISSING annoncé reste
+attendu jusque-là. Aucun gate WDK n'a été exécuté par A à cette reprise.
+
+### Validation ciblée, sans répétition de la qualification complète
+
+Deux scénarios ajoutés au banc existant, sans nouveau banc équivalent :
+
+1. `expiry-match` : réservation avant échéance, effet RX conservé, matching à
+   échéance, bail/session/publication/propriétaire fermés avant retour ; pas de
+   nouvelle admission RX, drainage encore faux tant que l'effet est détenu,
+   libération et observation répétée idempotente ensuite. RED avant correction,
+   GREEN après.
+2. `query-renew` : mauvais nonce/epoch sans révocation du bail vivant, puis
+   snapshot verrouillé concurrent d'un renouvellement ; observation précédente
+   et nouvelle deadline cohérentes, propriétaire toujours inactif. L'ordre est
+   imposé par conditions et verrous des doublures, sans délai arbitraire.
+
+Commande : `python3 windows/driver/tests/trial_admission_invariants_test.py`.
+Résultat global **0**, les sept scénarios (cinq antérieurs + deux nouveaux)
+terminent chacun à zéro, compilation utilisateur GCC avec ASan/UBSan et pthread.
+Aucun diagnostic de sanitizer sur le correctif final. Ces tests ne prouvent pas
+l'ordonnancement ou l'IRQL Windows.
+
+Les onze régressions ciblées supplémentaires suivantes ont toutes terminé à
+zéro sous WSL Ubuntu-26.04 ; la suite complète des 21 points d'entrée de la
+livraison précédente n'a pas été répétée :
+
+```text
+security_trial_data_closed_test.sh
+trial_link_revoke_gap_test.sh
+readiness_contract_trial_test.sh
+security_candidate_data_test.sh
+ownership_session_state_test.sh
+ownership_session_drain_test.sh
+adversarial_session_kernel_test.sh
+adversarial_lease_test.sh
+link_owner_wiring_test.py
+link_guard_wiring_test.py
+trial_build_flags_guard_test.sh
+```
+
+Empreintes SHA-256 de la nouvelle source et du banc :
+
+| Fichier | SHA-256 |
+| --- | --- |
+| `windows/driver/kvp_session_state_lab.c` | `C54E1E54A1C418D52B4A584C4AA8F11293A81AA6BEFD96D5409CEF20D8386CC4` |
+| `windows/driver/kvp_session_lease_lab.c` | `BFA874E6891D30282AD82AAB0A58A0837E5F96441B3C59B88BFBA8774183191E` |
+| `windows/driver/kvp_control_device_lab.c` | `8BBA3CDAAA62A67F3BBBD4E4478B36D887255BEB3A1BB787123219CA618DAFA3` |
+| `windows/driver/tests/trial_admission_invariants_test.c` | `B08A59197E95E7754E8F9825C812E8CF689DAE109AB5142224B04E2C721AF41C` |
+| `windows/driver/tests/trial_admission_invariants_test.py` | `C3591B78C4F77C0DE5597DA70D2136B748F24F19D3A60699AE0A3352C95084C8` |
+
+Périmètre conservé : driver hors package et ce fichier de preuves uniquement.
+Aucune modification client, `docs/ETAT_IMPLEMENTATION.md` ou main, aucun accès
+VM, WDK, signature, installation, chargement ou relance QUIC. Le correctif est
+une fermeture de source exploitable pour l'intégration ; l'admission effective
+et son ACK restent **non développés**, le datapath Windows **non qualifié**,
+sans gate provisoire.

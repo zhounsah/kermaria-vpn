@@ -97,17 +97,16 @@ static BOOLEAN KvpControlHeader(const UCHAR *p, const char *magic, UCHAR version
         p[4] == version && p[5] == 0 && p[6] == 0 && p[7] == 0);
 }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-/* Read-only candidate epoch snapshot for the bound lease. This response is
- * never an admission and can be invalidated before the IRP completes. */
+/* Candidate epoch observation for the bound lease. Terminal lease detection
+ * revokes publication/owner; success is never an admission and can be
+ * invalidated before the IRP completes. */
 static NTSTATUS KvpControlReadinessQueryTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                                               ULONG input_length, ULONG output_length)
 {
     UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
     KVP_SESSION_RESERVATION_LAB reservation = {0};
-    KVP_SESSION_SNAPSHOT_LAB snapshot;
     KVP_INSTANCE_ENTRY_LAB *entry;
-    KVP_INSTANCE_REGISTRY_LAB *registry;
-    ULONG64 epoch = 0;
+    ULONG64 epoch = 0, deadline = 0;
     int has_session;
     NTSTATUS status = STATUS_ACCESS_DENIED;
     if (!buffer || input_length != 24 || output_length < 32 ||
@@ -120,30 +119,18 @@ static NTSTATUS KvpControlReadinessQueryTrial(KVP_CONTROL_FILE_LAB *file, PIRP i
     if (!entry) return status;
     if (KvpDataCandidateTxAcquire(entry, &reservation)) {
         if (reservation.session == &file->session && reservation.instance == entry &&
-            KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS &&
-            RtlCompareMemory(snapshot.nonce, buffer + 8, 16) == 16 &&
-            snapshot.luid == entry->luid && snapshot.instance_generation == entry->generation &&
-            (registry = entry->candidate_registry) != NULL) {
-            NdisAcquireSpinLock(&registry->lock);
-            if (entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
-                entry->candidate_session == &file->session && entry->candidate_owner == &file->session &&
-                entry->candidate_claim_epoch == entry->candidate_epoch)
-                epoch = entry->candidate_epoch;
-            NdisReleaseSpinLock(&registry->lock);
-            if (epoch) {
-                buffer[0] = 'K'; buffer[1] = 'V'; buffer[2] = 'E'; buffer[3] = '0';
-                buffer[4] = 1; buffer[5] = buffer[6] = buffer[7] = 0;
-                KvpControlWrite64(buffer + 8, epoch);
-                KvpControlWrite64(buffer + 16, entry->generation);
-                KvpControlWrite64(buffer + 24, snapshot.deadline);
-                irp->IoStatus.Information = 32;
-                status = STATUS_SUCCESS;
-            }
+            KvpDataCandidateQueryReadinessTrial(&file->session,entry,buffer + 8,&epoch,&deadline)) {
+            buffer[0] = 'K'; buffer[1] = 'V'; buffer[2] = 'E'; buffer[3] = '0';
+            buffer[4] = 1; buffer[5] = buffer[6] = buffer[7] = 0;
+            KvpControlWrite64(buffer + 8, epoch);
+            KvpControlWrite64(buffer + 16, entry->generation);
+            KvpControlWrite64(buffer + 24, deadline);
+            irp->IoStatus.Information = 32;
+            status = STATUS_SUCCESS;
         }
         KvpDataCandidateTxRelease(&reservation);
     }
     KvpFileBindingRelease(&file->binding, entry);
-    NdisZeroMemory(&snapshot, sizeof(snapshot));
     return status;
 }
 #endif
