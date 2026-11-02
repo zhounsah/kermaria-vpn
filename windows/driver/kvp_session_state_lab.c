@@ -233,6 +233,9 @@ NDIS_STATUS KvpDataCandidatePublish(KVP_SESSION_STATE_LAB *state)
         if (!file->closed && entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
             entry->candidate_claim_epoch == entry->candidate_epoch && entry->candidate_owner == state &&
             entry->candidate_session == NULL &&
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            !entry->trial_revocation_session &&
+#endif
             entry->claimant == file->candidate_claimant &&
             entry->candidate_claim_generation == file->candidate_claim_generation &&
             state->phase == KVP_SESSION_ACTIVE) {
@@ -256,6 +259,11 @@ VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->candidate_session == state) {
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            /* Fence precedes unpublication and survives RX claim retirement. */
+            if (!entry->trial_revocation_session) {
+                entry->trial_revocation_session = state;
+                entry->trial_revocation_claim_generation = entry->candidate_claim_generation;
+            }
             if (entry->published) KvpDriverTrialSessionRevoked(entry);
 #endif
             entry->candidate_session = NULL;
@@ -274,6 +282,12 @@ VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
     instance->candidate_paused = 1;
     if (instance->candidate_epoch == ~(ULONG64)0) instance->candidate_epoch_exhausted = 1;
     else ++instance->candidate_epoch;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (instance->candidate_session && !instance->trial_revocation_session) {
+        instance->trial_revocation_session = instance->candidate_session;
+        instance->trial_revocation_claim_generation = instance->candidate_claim_generation;
+    }
+#endif
     instance->candidate_session = NULL;
     if (instance->candidate_owner != NULL) {
         KVP_SESSION_STATE_LAB *candidate = (KVP_SESSION_STATE_LAB *)instance->candidate_owner;

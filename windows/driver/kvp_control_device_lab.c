@@ -422,6 +422,30 @@ static BOOLEAN KvpControlTrialLinkRevocationDrained(KVP_CONTROL_FILE_LAB *file)
     /* Missing publication is not proof that a concurrent Halt has finished. */
     return drained;
 }
+/* Called only by CLOSE after dispatch rundown and complete session/queue/RX
+ * drainage. The link snapshot is checked again under the registry lock. This
+ * depends on TrialAdmit remaining hard-denied: future admission must use the
+ * same registry lock, otherwise this snapshot cannot authorize fence release.
+ * A failed check intentionally quarantines this instance until withdrawal. */
+static VOID KvpControlTrialReleaseRevocationFence(KVP_CONTROL_FILE_LAB *file)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry = file->binding.registry;
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    ULONG64 luid = file->binding.luid, generation = file->binding.generation;
+    ULONG64 claim_generation = file->binding.candidate_claim_generation;
+    if (!registry || !luid || !generation) return;
+    entry = KvpInstanceAcquire(registry, luid, generation);
+    if (!entry) return;
+    NdisAcquireSpinLock(&registry->lock);
+    if (entry->published && entry->trial_revocation_session == &file->session &&
+        entry->trial_revocation_claim_generation == claim_generation &&
+        KvpDriverTrialLinkRevocationDrained(entry)) {
+        entry->trial_revocation_session = NULL;
+        entry->trial_revocation_claim_generation = 0;
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    KvpInstanceRelease(entry);
+}
 #endif
 static BOOLEAN KvpControlCandidateRevocationComplete(KVP_CONTROL_FILE_LAB *file)
 {
@@ -833,6 +857,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
                 int retired = 0;
                 BOOLEAN drained = FALSE;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                BOOLEAN trial_releasable = FALSE;
+#endif
                 NDIS_STATUS capture = KvpFileBindingStopCandidate(&file->binding, &drain_entry, &retired);
                 if (capture == NDIS_STATUS_NOT_ACCEPTED) {
                     if (KvpControlCandidatePurgeComplete(file)) capture = NDIS_STATUS_SUCCESS;
@@ -841,8 +868,15 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 if (capture == NDIS_STATUS_SUCCESS)
                     drained = KvpControlCloseSession(file, FALSE, drain_entry, retired);
                 if (drain_entry) KvpInstanceRelease(drain_entry);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                if (drained && file->has_session)
+                    trial_releasable = KvpControlCandidateRevocationComplete(file);
+#endif
                 if (drained && KvpControlCandidateClaimReleased(file) &&
                     KvpControlCloseSession(file, TRUE, NULL, 0)) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                    if (trial_releasable) KvpControlTrialReleaseRevocationFence(file);
+#endif
                     KvpControlCandidateDestroyOwner(file);
                     KvpFileBindingDestroy(&file->binding);
                     ExFreePoolWithTag(file, KVP_CONTROL_FILE_TAG);

@@ -174,6 +174,9 @@ static void *kvl_cleanup_worker(void *arg)
 int main(void)
 {
     UCHAR id[16]={1},mac[6]={2,0,0,0,0,1},b[128]; ULONG info;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    int competing_claimant;
+#endif
     resources.tx=(KVP_NDIS_QUEUE*)&device; resources.rx_nbl_pool=&device;
     assert(KvpInstanceRegistryInitialize(&registry,1)==NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance);
@@ -210,11 +213,18 @@ int main(void)
     memset(b,0,sizeof(b)); memcpy(b,"KVX1",4); b[4]=1; b[8]=3;
     trial_link_drained=0;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_DEVICE_BUSY);
+    assert(instance.trial_revocation_session && !instance.claimant);
+    assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_DEVICE_BUSY);
     trial_link_drained=1;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_SUCCESS);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_SUCCESS);
-    close_file(); start();
+    assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    assert(!instance.trial_revocation_session);
+    start();
     /* A bound authenticated handle can read only a snapshot of its epoch;
      * the response must not open readiness or either data IOCTL. */
     memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3; info=0;
@@ -273,9 +283,18 @@ int main(void)
     memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_SUCCESS);
     KvpDataCandidateStopByInstance(&instance);
+    assert(instance.trial_revocation_session);
+    assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
+    assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
     memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED && info==0);
+    /* CLOSE without proven link drainage must quarantine, even if the timer
+     * would finish later: no FILE_OBJECT remains to certify the transition. */
+    trial_link_drained=0;
     close_file();
+    trial_link_drained=1;
+    assert(instance.trial_revocation_session);
+    assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
     assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: KVL1 concurrent CLEANUP, rundown du fichier simule");

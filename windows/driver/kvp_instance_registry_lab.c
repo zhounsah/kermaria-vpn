@@ -156,6 +156,9 @@ NDIS_STATUS KvpInstanceClaim(KVP_INSTANCE_REGISTRY_LAB *registry,
             if (!entry->claimant
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
                 && !entry->candidate_paused && !entry->candidate_epoch_exhausted && entry->candidate_epoch != 0
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                && !entry->trial_revocation_session
+#endif
 #endif
                 ) {
                 entry->claimant = claimant;

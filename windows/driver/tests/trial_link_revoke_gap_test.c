@@ -25,7 +25,7 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
 int main(void)
 {
     KVP_INSTANCE_REGISTRY_LAB registry; KVP_INSTANCE_ENTRY_LAB entry;
-    KVP_FILE_BINDING_LAB file, successor_file; KVP_SESSION_STATE_LAB session, successor;
+    KVP_FILE_BINDING_LAB file, successor_file; KVP_SESSION_STATE_LAB session;
     KVP_SESSION_RESERVATION_LAB reservation = {0};
     KVP_LINK_OWNER_TRIAL_LAB link;
     UCHAR id[16]={1}, mac[6]={2,0,0,0,0,1}, org[16]={2}, nonce[16]={3};
@@ -79,22 +79,12 @@ int main(void)
     assert(KvpSessionStateDrainControlOnly(&session)==NDIS_STATUS_SUCCESS);
     assert(KvpFileBindingClose(&file)==NDIS_STATUS_SUCCESS);
     KvpFileBindingInitialize(&successor_file,&registry);
-    assert(KvpFileBindingBind(&successor_file,42,entry.generation)==NDIS_STATUS_SUCCESS);
-    assert(KvpSessionStateInitialize(&successor,&successor_file)==NDIS_STATUS_SUCCESS);
-    nonce[0]=4;
-    assert(KvpSessionStateActivate(&successor,id,mac,42,entry.generation,org,nonce,KVP_LEASE_MIN_TICKS,&deadline)==NDIS_STATUS_SUCCESS);
-    assert(KvpDataCandidatePublish(&successor)==NDIS_STATUS_SUCCESS);
-    NdisAcquireSpinLock(&link.lock); link.active=1; ++link.epoch; link.deadline=deadline; NdisReleaseSpinLock(&link.lock);
-    callback(NULL,callback_context,NULL,NULL);
-    assert(indications==3 && last_state==1);
-    KvpDataCandidateUnpublish(&session); /* late call for old FILE_OBJECT */
-    assert(link.active && revocations==1 && entry.candidate_session==&successor);
-    assert(KvpSessionStateRevoke(&successor)==NDIS_STATUS_SUCCESS && revocations==2 && !link.active);
-    callback(NULL,callback_context,NULL,NULL);
-    assert(indications==4 && last_state==0);
+    /* This low-level fixture bypasses CLOSE dispatch, so it cannot prove
+     * drainage or release the fence; a successor must remain denied. */
+    assert(KvpFileBindingBind(&successor_file,42,entry.generation)==NDIS_STATUS_NOT_ACCEPTED);
+    KvpDataCandidateUnpublish(&session);
+    assert(revocations==1 && !entry.candidate_session && entry.trial_revocation_session==&session);
     KvpLinkOwnerTrialDestroy(&link);
-    assert(KvpSessionStateDrainControlOnly(&successor)==NDIS_STATUS_SUCCESS);
-    KvpSessionStateDestroy(&successor);
     assert(KvpFileBindingClose(&successor_file)==NDIS_STATUS_SUCCESS);
     KvpFileBindingDestroy(&successor_file);
     KvpSessionStateDestroy(&session);

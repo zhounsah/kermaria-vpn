@@ -29,6 +29,10 @@ typedef struct _KVP_INSTANCE_ENTRY_LAB {
     ULONG64 candidate_epoch; /* changed on every Stop, never wraps */
     ULONG64 candidate_claim_epoch; /* captured atomically with claimant */
     ULONG64 candidate_claim_generation; /* unique after owner transfer */
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    PVOID trial_revocation_session; /* opaque; registry lock, never dereferenced */
+    ULONG64 trial_revocation_claim_generation;
+#endif
 #endif
     int published;
 } KVP_INSTANCE_ENTRY_LAB;
