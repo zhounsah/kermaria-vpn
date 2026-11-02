@@ -241,3 +241,21 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - Preuves honn├¬tement PARTIELLES sur RDC-07 : `lab/evidence/phase10c-wdk/p10-txchain-713f26f-01/README.md` et `observed-summary.json` transcrit depuis guest read-only. Ne pas revendiquer une archive complete.
 - IMPORTANT : le mode `KvpLabRealDataTrial=true` n a PAS ete compile sur ce commit. La compilation standard/candidat prouve seulement le build, pas la transition Link Connected ni NDIS Pause/Halt. Ne pas tenter de contourner les refus d execution du trial.
 - Prochain passage : verification d un build DATA_TRIAL explicitement autorise, qualif PnP/DriverVerifier et vrai echange Ethernet Windows A/B avec checkpoint rollback. La production HOME.BZH est hors perimetre.
+
+## Phase 10 - reprise du 2 novembre : gate WDK corrige, livraison encore bloquee
+- `scripts/Test-DataTrialBuildEvidence.ps1` pointait toujours vers le build historique 84a45f4 ; il echouait a tort avant de controler les artefacts du pilote courant. Correction : source pilote 713f26f et preuve read-only `lab/evidence/phase10c-wdk/p10-txchain-713f26f-01/observed-summary.json`.
+- Le gate verifie les codes de compilation standard/candidat, absence de signature/installation, statut INF, et la provenance explicite `GuestReadOnlyObserved_NotRawSummaryCopy` (seulement 3 fichiers locaux de preuves). Il ne declare pas une archive WDK complete.
+- Test read-only `scripts/Test-DataTrialBuildEvidence.SelfTest.ps1` : PASS. Code de sortie du gate principal = 2 et JSON `TrialBuild=MISSING_FOR_CURRENT_SOURCES`, `MatchingTrialManifests=0`, `TrialInstallAuthorized=false`.
+- Lecture direct dans KVP-WDK-BUILD-LAB : `wdk-p10-txchain-713f26f-01` contient le projet source et le SYS candidat Release normal, mais AUCUN `trial-Debug.exitcode`, `trial-Release.exitcode` ou SYS dans `LAB_ONLY_DATA_TRIAL`. Ne pas presenter le candidat normal comme DATA_TRIAL.
+- Dans le client A KVP-P10-NDIS-TEST-01, carte Kermaria VPN Ethernet LAB_ONLY PnP OK mais Media Disconnected / LinkSpeed 0 bps, IP de controle Hyper-V 198.18.10.2/24. Server KVP-P10-SERVER : IP 198.18.10.1/24 et 198.18.20.1/24, aucun processus QUIC et dossier config vide.
+- Code confirme : `KvpNdisIndicateLinkStateLab` a un test unitaire mais AUCUN appelant NDIS ; `KvpDataGateInitialize` laisse authorized=0, aucun chemin dans ce module ne le met a 1. Ces helpers dormants ne suffisent pas a activer un chemin Windows complet.
+- Pour autoriser la recette finale, fournir un build exact DATA_TRIAL depuis le mecanisme d execution normal de la VM WDK, puis qualifier Pause/Halt et relier la liaison Connected uniquement a une session QUIC authentifiee avec data path RX/TX reel.
+- Les controles d execution avaient refuse le transfert des CA et certains launchers, AUCUNE tentative de contournement dans cette reprise. La politique de test generee le 1er novembre est courte (2h) et expiree au 2 novembre : ne jamais reutiliser une politique expiree.
+- Aucun pilote, service de production, VLAN/GPO, commutateur ou checkpoint n a ete modifie. Main a conserve ses trois fichiers non suivis RX.
+
+## Proc├®dure de build exact DATA_TRIAL, 2 novembre 2026
+- Proc├®dure d ex├®cution normale op├®rateur WDK pr├®par├®e : `docs/PHASE10-DATA-TRIAL-BUILD-OPERATEUR.md`. R├®utilise UNIQUEMENT la VM KVP-WDK-BUILD-LAB et les sources fig├®es 713f26f dont le hash d archive a ├®t├® v├®rifi├® ; aucun pilote n est sign├® ou install├® par cette proc├®dure.
+- Aucune ex├®cution DATA_TRIAL n a ├®t├® accomplie dans cette reprise : `trial-Debug.exitcode`, `trial-Release.exitcode` et SYS LAB_ONLY_DATA_TRIAL toujours absents dans la VM de build au contr├┤le.
+- Les confirmations des builds standard/candidat ne permettent PAS d inventer un r├®sultat DATA_TRIAL. Ne pas contourner les contr├┤les d ex├®cution ; si le m├®canisme normal refuse, obtenir une autorisation administrative tra├ºable.
+- `scripts/Test-DataTrialBuildEvidence.SelfTest.ps1` passe et v├®rifie que le gate actuel renvoie code 2 et MISSING_FOR_CURRENT_SOURCES.
+- Le lien Windows LAB_ONLY client A reste Disconnected ├á 0 bit/s, sans IP VPN : il manque un lien de confiance entre l admission QUIC, l activation contr├┤l├®e des interfaces et l arr├¬t synchronis├® Pause/Halt.
