@@ -1,10 +1,11 @@
 ﻿#!/usr/bin/env python3
 """Ephemeral signed identity fixtures for an isolated Phase 10 lab."""
 import datetime as dt
+import argparse
 import ipaddress
 import json
 import os
-import sys
+import re
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -18,13 +19,28 @@ def emit(base, filename, payload):
 def subject(value):
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, value)])
 
-def main(destination, retain_signer=False):
+def parse_mac(value):
+    if not re.fullmatch(r"[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}", value):
+        raise ValueError("MAC LAB_ONLY invalide")
+    mac = bytes(int(part, 16) for part in re.split("[:-]", value))
+    if mac == bytes(6) or mac[0] & 1:
+        raise ValueError("MAC LAB_ONLY n'est pas une adresse unicast valide")
+    return list(mac)
+
+
+def main(destination, retain_signer=False, mac_a=None, mac_b=None):
     base = Path(destination)
     if not base.is_dir() or base.is_symlink() or any(base.iterdir()):
         raise ValueError("Empty preprotected directory required")
     if retain_signer:
         if os.name != "nt" or base.resolve().parent != (Path(os.environ["LOCALAPPDATA"]) / "KermariaVPN" / "Phase10PolicySigning").resolve():
             raise ValueError("Retained signer requires the dedicated Windows LAB_ONLY directory")
+    if (mac_a is None) != (mac_b is None):
+        raise ValueError("Les deux MAC LAB_ONLY doivent être fournies ensemble")
+    macs = ([parse_mac(mac_a), parse_mac(mac_b)] if mac_a is not None else
+            [[2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2]])
+    if macs[0] == macs[1]:
+        raise ValueError("MAC LAB_ONLY A et B identiques")
     now = dt.datetime.now(dt.timezone.utc)
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     ca_name = subject("KVP Phase 10 isolated CA")
@@ -72,7 +88,7 @@ def main(destination, retain_signer=False):
 
     bindings = [{"certificate_der": list(raw), "organization_id": "lab-org",
                  "hub_id": "lab", "port_id": index, "vlan_id": 10,
-                 "source_mac": [2, 0, 0, 0, 0, index]}
+                 "source_mac": macs[index - 1]}
                 for index, raw in enumerate(client_certs, start=1)]
     rules = [{"organization_id": "lab-org", "hub_id": "lab",
               "from_port": source, "to_port": dest}
@@ -99,6 +115,10 @@ def main(destination, retain_signer=False):
     print("LAB_ONLY_FIXTURES_CREATED", len(list(base.iterdir())))
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--retain-signer"):
-        raise SystemExit("Usage: phase10_guest_fixture.py PROTECTED_EMPTY_OUTPUT_DIR [--retain-signer]")
-    main(sys.argv[1], len(sys.argv) == 3)
+    parser = argparse.ArgumentParser(description="Identités éphémères LAB_ONLY")
+    parser.add_argument("destination")
+    parser.add_argument("--retain-signer", action="store_true")
+    parser.add_argument("--mac-a")
+    parser.add_argument("--mac-b")
+    args = parser.parse_args()
+    main(args.destination, args.retain_signer, args.mac_a, args.mac_b)

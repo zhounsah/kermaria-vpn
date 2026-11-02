@@ -1,10 +1,16 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Init','Revoke')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$RunId,
-    [ValidateSet('A','B')][string]$Client = 'A'
+    [ValidateSet('A','B')][string]$Client = 'A',
+    [ValidatePattern('^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$')][string]$MacA,
+    [ValidatePattern('^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$')][string]$MacB
 )
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'LAB_ONLY : Windows requis.' }
+$hasMacA = $PSBoundParameters.ContainsKey('MacA')
+$hasMacB = $PSBoundParameters.ContainsKey('MacB')
+if ($hasMacA -ne $hasMacB) { throw 'Les deux MAC doivent être fournies ensemble.' }
+if ($Action -eq 'Revoke' -and $hasMacA) { throw 'Les MAC sont figées à Init.' }
 $root = Join-Path $env:LOCALAPPDATA 'KermariaVPN\Phase10PolicySigning'
 $base = Join-Path $root $RunId
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -55,7 +61,9 @@ Assert-RestrictedAcl $base $true
 & git -C $base rev-parse --is-inside-work-tree 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) { throw 'Dossier de campagne dans un dépôt Git.' }
 if ($Action -eq 'Init') {
-    & python (Join-Path $PSScriptRoot 'phase10_guest_fixture.py') $base '--retain-signer'
+    $fixtureArgs = @($base, '--retain-signer')
+    if ($hasMacA) { $fixtureArgs += @('--mac-a', $MacA, '--mac-b', $MacB) }
+    & python (Join-Path $PSScriptRoot 'phase10_guest_fixture.py') @fixtureArgs
 } else {
     foreach ($item in Get-ChildItem -LiteralPath $base -Force) {
         if ($item.PSIsContainer) { throw 'Sous-dossier interdit.' }
