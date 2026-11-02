@@ -4,6 +4,12 @@ Dans `KvpControlDispatch`, après la vérification du SID et l'acquisition de l'
 
 Le garde est volontairement sans option de contournement. Le test `tests/security_trial_data_closed_test.sh` compile le dispatch avec les trois drapeaux du trial et vérifie, avec doubles NDIS, le refus des deux IOCTL après un KVA1 réussi ; il vérifie aussi l'absence de retrait de la file et d'indication RX. Ce test n'est pas une preuve noyau Windows.
 
+## Prototype de propriétaire de lien isolé
+
+`ndis_link_owner_trial_lab.c` est compilé uniquement dans le projet DATA_TRIAL, mais aucun code du miniport ou du dispatch ne l'instancie. Son timer NDIS périodique relit le temps d'interruption, expire le bail même sans trafic et sérialise les indications dans son callback. Un renouvellement vérifie l'epoch et l'échéance précédente. `Stop` est terminal ; `Destroy` suppose les autres appels déjà drainés et annule le timer à PASSIVE_LEVEL avant de libérer le contexte. L'annulation périodique attend les DPC selon [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndiscanceltimerobject). Le déclenchement reste soumis à l'ordonnancement Windows, sans garantie d'indication exactement à l'échéance.
+
+Ce prototype ne suffit pas pour activer le lien : une indication Connected déjà commencée peut chevaucher Stop et être suivie d'une indication Disconnected ; Stop n'attend pas cette seconde indication. Le branchement à Pause doit assurer ce drainage sans attendre sa propre pile, et Halt doit intervenir seulement après ce drainage. Le contrat n'est pas lié au bail/session réel ni aux pompes, et les appels externes doivent être exclus avant Destroy. `tests/link_owner_trial_test.sh` vérifie ces séquences avec un timer et des indications simulés ; il ne démontre pas les garanties NDIS. Les IOCTL demeurent fermés.
+
 ## Raccordement futur, avant retrait du refus
 
 1. Dans le contexte d'adaptateur de `ndis_skeleton.c`, créer et initialiser avant publication PnP un propriétaire de disponibilité et une minuterie préallouée. Lier l'état à l'instance PnP, à l'epoch de `KvpLinkAdmission`, à la session publiée et au bail noyau courant. Le handle de fichier et le SID ne prouvent pas la politique distante : le service devra attester explicitement l'admission KVP3 et les deux pompes pour cette même génération.
