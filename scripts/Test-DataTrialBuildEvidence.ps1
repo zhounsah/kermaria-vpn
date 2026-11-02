@@ -9,8 +9,8 @@ $summary = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
 $sourceSpecs = @(':(glob)windows/driver/*.c', ':(glob)windows/driver/*.h', ':(glob)windows/driver/*.inc', ':(glob)windows/driver/*.vcxproj', ':(glob)windows/driver/package/**')
 $sourceCommit = (& git -C $repo log -1 --format=%H -- @sourceSpecs).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Git revision unavailable' }
-if ($sourceCommit -ne $summary.SourceCommit) { throw 'WDK standard evidence does not match driver sources' }
-if (@(git -C $repo status --porcelain -- @sourceSpecs).Count -ne 0) { throw 'Driver source dirty' }
+$sourceMatches = $sourceCommit -eq $summary.SourceCommit
+$sourceDirty = @(git -C $repo status --porcelain -- @sourceSpecs).Count -ne 0
 foreach ($key in @('DebugExitCode','ReleaseExitCode','CandidateDebugExitCode','CandidateReleaseExitCode','InfVerifWExitCode')) {
   if ([string]$summary.$key -ne '0') { throw ('Standard/candidate build failed: ' + $key) }
 }
@@ -23,7 +23,7 @@ if ($summary.SourceArchiveSHA256 -ne '3CB10966358841865A96074CD99404203D0019311C
 $manifestPath = Join-Path (Split-Path -Parent $evidence) 'files-sha256.json'
 if (-not (Test-Path -LiteralPath $manifestPath)) { throw 'Missing complete WDK evidence hash manifest' }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.SourceCommit -ne $sourceCommit -or $manifest.Files.Count -ne 28 -or
+if ($manifest.SourceCommit -ne $summary.SourceCommit -or $manifest.Files.Count -ne 28 -or
     $manifest.GuestSummarySHA256 -ne '36493C2258D1268C4F5D663413123B449D9F31E83D187D03252BE417E2545717') {
   throw 'WDK guest provenance or complete file list invalid'
 }
@@ -54,15 +54,16 @@ $matching = @($manifests | Where-Object {
 })
 $result = [pscustomobject]@{
   SourceCommit = $sourceCommit
-  StandardCandidateWdk = 'PASS_COMPLETE_LOCAL_EVIDENCE'
-  TrialBuild = if ($matching.Count -gt 0) { 'MATCHING_MANIFEST_REQUIRES_GUEST_HASH_CHECK' } else { 'MISSING_FOR_CURRENT_SOURCES' }
+  StandardCandidateWdk = if ($sourceDirty) { 'SOURCE_DIRTY' } elseif ($sourceMatches) { 'PASS_COMPLETE_LOCAL_EVIDENCE' } else { 'STALE_FOR_CURRENT_SOURCES' }
+  TrialBuild = if ($sourceDirty) { 'SOURCE_DIRTY' } elseif ($matching.Count -gt 0) { 'MATCHING_MANIFEST_REQUIRES_GUEST_HASH_CHECK' } else { 'MISSING_FOR_CURRENT_SOURCES' }
   LatestWdkEvidenceFile = $evidence
   LocalWdkEvidenceComplete = $true
+  LocalWdkEvidenceMatchesCurrentSource = ($sourceMatches -and -not $sourceDirty)
   MatchingTrialManifests = $matching.Count
   OldTrialManifests = $manifests.Count - $matching.Count
   TrialInstallAuthorized = $false
   ReadOnly = $true
 }
 Write-Output ($result | ConvertTo-Json -Compress)
-if ($matching.Count -eq 0) { exit 2 }
+if ($sourceDirty -or -not $sourceMatches -or $matching.Count -eq 0) { exit 2 }
 exit 0
