@@ -5,6 +5,13 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10-ipc-lifetime"))
+{
+    await DriverEndpointLifetimeLabTests.RunAsync();
+    await DriverFrameEndpointLabTests.RunAsync();
+    await ReadinessServicePathTests.RunAsync();
+    return;
+}
 if (args.Contains("--phase10-transport-lifetime"))
 {
     await TransportLifetimeLabTests.RunAsync();
@@ -253,3 +260,4 @@ await SessionLeaseProtocolLabTests.RunAsync();
 await LabServiceSessionTests.RunAsync();
 DriverControlLabTests.Run();
 await DriverFrameEndpointLabTests.RunAsync();
+await DriverEndpointLifetimeLabTests.RunAsync();

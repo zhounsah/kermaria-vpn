@@ -1,5 +1,18 @@
 # Agent Windows — LAB_ONLY
 
+## Reprise ciblée ACK/IPC — 3 novembre, 00:18 CET
+
+Le contrat pilote examiné au commit intégré `e612bc065cb28b453210113eb3d02d30ddd296f3` ne définit toujours aucun ACK : KVL1 72 octets exige une sortie vide et refuse l'admission ; KVE1 24 → KVE0 32 reste un instantané. Aucun décodeur de succès ou nouveau format n'est ajouté au client. Les gardes de capacité et de recovery SCM demeurent fermées. Une nouvelle négociation versionnée devra être établie avec le noyau avant de modifier `DriverControlLab` ou `ReadinessContractLab`.
+
+Le vrai endpoint commun aux deux pompes, `DriverFrameEndpointLab`, retient maintenant chaque opération TX_PULL/RX_PUSH et fait attendre une unique complétion de fermeture à tous ses appelants. La fermeture interdit de nouvelles opérations, annule le polling et attend le retour des IOCTL synchrones déjà engagés. Chaque direction n'accepte qu'un appel actif, tout en permettant TX et RX simultanés. Les réponses tardives après annulation sont refusées ; un RX déjà mis en traitement côté noyau ne peut pas être annulé par cette vérification. L'endpoint emprunte le handle de la session et ne le ferme jamais lui-même. Ce drainage local ne fournit aucun ACK ni preuve de drainage NDIS.
+
+```powershell
+dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-ipc-lifetime
+python windows/client/Kermaria.Client.Tests/test-service-real-local-03.py <chemin-absolu-kvp-server-lab.exe> --no-ack-only
+```
+
+La garde `SessionOwnershipGuardLab` est uniquement en mémoire : elle ne constitue aucune preuve durable après arrêt du processus ou redémarrage Windows. La recovery fence actuelle refuse toute réconciliation ; ni KVI2/KVE0, ni un fichier « arrêt propre », ni un ancien ACK ne pourraient justifier une reprise. Les prérequis précis d'un ACK et d'une récupération sûre sont dans l'actualisation du [rapport service](../../../lab/evidence/phase10-realdata-trial/service-integration-03.md).
+
 ## Reprise du 3 novembre : fermeture du transport avant toute reprise
 
 La reconnexion automatique du SCM reste fermée faute de recovery fence noyau. Le correctif de cycle de vie depuis `6d3d7ce` fait partager à tous les appelants de `QuicTransportLab.DisposeAsync` **la même tâche de fermeture**, y compris son échec. Un second appel ne signifie plus que le premier a terminé. La fermeture annule les deux directions, tente de fermer connexion puis flux même si l'une échoue, et attend également le retour des opérations de trames avant de terminer. Une trame retournée tardivement après annulation est refusée. Les certificats et la propriété de session restent ainsi retenus par l'orchestrateur jusqu'à cette complétion ; un échec entraîne la quarantaine existante.

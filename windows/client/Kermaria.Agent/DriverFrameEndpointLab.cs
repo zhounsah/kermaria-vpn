@@ -15,6 +15,11 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
     private readonly IDriverControlIoLab io;
     private readonly byte[] instanceId, organizationTag, txRequest;
     private readonly ulong generation;
+    private readonly object sync = new();
+    private readonly CancellationTokenSource stop = new();
+    private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource? disposal;
+    private bool txActive, rxActive;
     private int closed;
     public FrameBridgeBinding Binding { get; }
 
@@ -35,39 +40,95 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
 
     public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
     {
-        await Task.Yield();
-        var output = new byte[DriverProtocolLab.MaximumAccessFrame];
-        while (true)
+        Enter(tx: true, token);
+        try
         {
-            ThrowIfClosed(); token.ThrowIfCancellationRequested();
-            // Synchronous DeviceIoControl cannot be interrupted mid-call.
-            var written = io.Call(TxPullCode, txRequest, output);
-            if (written == 0)
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            await Task.Yield();
+            var output = new byte[DriverProtocolLab.MaximumAccessFrame];
+            while (true)
             {
-                await Task.Delay(EmptyDelay, token).ConfigureAwait(false);
-                continue;
+                linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+                // A synchronous IOCTL cannot be interrupted mid-call. Disposal
+                // waits for this operation; a late reply is never handed onward.
+                var written = io.Call(TxPullCode, txRequest, output);
+                linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+                if (written == 0)
+                {
+                    await Task.Delay(EmptyDelay, linked.Token).ConfigureAwait(false);
+                    continue;
+                }
+                if (written is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumAccessFrame)
+                    throw new InvalidDataException("Taille TX pilote invalide");
+                var frame = output.AsSpan(0, checked((int)written));
+                if (!DriverProtocolLab.IsUntaggedAccessFrame(frame))
+                    throw new InvalidDataException("Trame TX access invalide ou VLAN non autorise");
+                return frame.ToArray();
             }
-            if (written is < DriverProtocolLab.MinimumFrame or > DriverProtocolLab.MaximumAccessFrame)
-                throw new InvalidDataException("Taille TX pilote invalide");
-            var frame = output.AsSpan(0, checked((int)written));
-            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame))
-                throw new InvalidDataException("Trame TX access invalide ou VLAN non autorise");
-            return frame.ToArray();
         }
+        finally { Leave(tx: true); }
     }
 
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
     {
-        ThrowIfClosed(); token.ThrowIfCancellationRequested();
-        if (!DriverProtocolLab.IsUntaggedAccessFrame(frame.Span))
-            throw new InvalidDataException("Taille RX pilote invalide");
-        var request = DriverProtocolLab.RxPush(instanceId, organizationTag, generation, frame.Span);
-        _ = io.Call(RxPushCode, request, null);
-        return ValueTask.CompletedTask;
+        Enter(tx: false, token);
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame.Span))
+                throw new InvalidDataException("Taille RX pilote invalide");
+            var request = DriverProtocolLab.RxPush(instanceId, organizationTag, generation, frame.Span);
+            _ = io.Call(RxPushCode, request, null);
+            // This cannot undo a kernel-side enqueue that already happened.
+            // It prevents reporting a late success after local revocation.
+            linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
+            return ValueTask.CompletedTask;
+        }
+        finally { Leave(tx: false); }
     }
 
+    private void Enter(bool tx, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        lock (sync)
+        {
+            ThrowIfClosed();
+            if (tx ? txActive : rxActive) throw new InvalidOperationException("Direction IOCTL déjà utilisée");
+            if (tx) txActive = true; else rxActive = true;
+        }
+    }
+    private void Leave(bool tx)
+    {
+        lock (sync)
+        {
+            if (tx) txActive = false; else rxActive = false;
+            if (closed != 0 && !txActive && !rxActive) drained.TrySetResult();
+        }
+    }
     private void ThrowIfClosed()
     { if (Volatile.Read(ref closed) != 0) throw new ObjectDisposedException(nameof(DriverFrameEndpointLab)); }
-    // The owning session closes the control handle only after its pump drains.
-    public ValueTask DisposeAsync() { Interlocked.Exchange(ref closed, 1); return ValueTask.CompletedTask; }
+    // This endpoint borrows the authenticated handle. Only its session may
+    // close that handle, after this same completion has drained both directions.
+    public ValueTask DisposeAsync()
+    {
+        TaskCompletionSource completion;
+        lock (sync)
+        {
+            if (disposal is not null) return new ValueTask(disposal.Task);
+            disposal = completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref closed, 1);
+            if (!txActive && !rxActive) drained.TrySetResult();
+        }
+        _ = CancelAndDrainAsync(completion);
+        return new ValueTask(completion.Task);
+    }
+    private async Task CancelAndDrainAsync(TaskCompletionSource completion)
+    {
+        Exception? failure = null;
+        try { stop.Cancel(); } catch (Exception error) { failure = error; }
+        await drained.Task.ConfigureAwait(false);
+        stop.Dispose();
+        if (failure is null) completion.TrySetResult(); else completion.TrySetException(failure);
+    }
 }

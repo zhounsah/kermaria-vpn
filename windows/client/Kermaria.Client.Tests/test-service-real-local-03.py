@@ -109,12 +109,13 @@ def scenario(server, mode, dll):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--loss-only") or os.name != "nt" or not Path(sys.argv[1]).is_file():
-        raise SystemExit("Usage Windows: test-service-real-local-03.py SERVER_EXE_LOCAL [--loss-only]")
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("--loss-only", "--no-ack-only")) or os.name != "nt" or not Path(sys.argv[1]).is_file():
+        raise SystemExit("Usage Windows: test-service-real-local-03.py SERVER_EXE_LOCAL [--loss-only|--no-ack-only]")
     server = Path(sys.argv[1]).resolve()
     dll = Path(__file__).parent / "bin/Release/net10.0-windows/Kermaria.Client.Tests.dll"
     if not dll.is_file():
         raise SystemExit("Compiler les tests .NET Release au préalable")
     print("Serveur Rust local SHA256=" + hashlib.sha256(server.read_bytes()).hexdigest(), flush=True)
-    for mode in (("loss",) if len(sys.argv) == 3 else ("denied", "no-ack")):
+    modes = ("denied", "no-ack") if len(sys.argv) == 2 else (("loss",) if sys.argv[2] == "--loss-only" else ("no-ack",))
+    for mode in modes:
         scenario(server, mode, dll)

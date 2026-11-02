@@ -1,6 +1,6 @@
 # Intégration service Windows 03 — LAB_ONLY
 
-**Actualisation du 3 novembre à 00:03 CET :** reprise depuis `6d3d7ce`, correction du cycle de vie QUIC et test de perte distante réelle détaillés en fin de rapport. Les résultats du 2 novembre ci-dessous sont conservés comme historique ; aucune nouvelle ouverture du datapath.
+**Actualisation du 3 novembre à 00:18 CET :** la dernière reprise depuis `b778b36` vérifie l'absence d'ACK au commit intégré `e612bc0`, corrige le drainage de l'endpoint TX/RX et précise les prérequis de recovery fence en fin de rapport. La reprise précédente depuis `6d3d7ce` a corrigé le cycle de vie QUIC et testé une perte distante réelle. Les résultats antérieurs restent historiques ; aucune nouvelle ouverture du datapath.
 
 Le 2 novembre 2026, vérifications locales sur Windows avec SDK .NET `10.0.403` ; dernier relevé 23:31 CET. Base exacte `6a35d71406a9511b70accb9ae7cfca287fe1d1f4`, branche source `lab/p10-realdata-trial-01`. Nouveau worktree `C:\Users\zhounsah\Documents\Dev\p10-final-service-03`, créé avant toute édition sur `codex/p10-final-service-03`. Le SHA de livraison est celui du commit contenant ce rapport, à relever avec `git rev-parse HEAD`.
 
@@ -113,3 +113,55 @@ La correction de cycle de vie est compilée et testée dans le composant employ�
 `DriverControlLab.cs`, `ReadinessContractLab.cs`, `windows/driver/**` et `docs/ETAT_IMPLEMENTATION.md` sont inchangés depuis `6d3d7ce`. Aucun accès VM, signature, installation ou mutation réseau. `main` reste à `47346a82057d21c2c5a0ef1f64c5f802ef5a10fa`. Aucun commit de la branche d'intégration d'A n'est fusionné ou réécrit.
 
 Le prochain blocage reste le contrat noyau d'ACK/readiness et de recovery fence sûr. Aucune boucle de reconnexion automatique n'est livrée sur la seule foi des tests de doubles ou de la fin d'une connexion QUIC.
+
+## Reprise ciblée ACK et deux pompes — 3 novembre, 00:18 CET
+
+Travail dans le même worktree service distinct, depuis `b778b36700d77de2f44cf702d160e6c9f7b5ade1`. Comparaison en lecture seule au commit intégré `e612bc065cb28b453210113eb3d02d30ddd296f3` : sources `windows/client/**` identiques à notre point de départ ; `b778b36` y est intégré sous `69b1d8c`. Aucun rebase, merge ou changement des sources pilote de ce worktree. Cette livraison est un nouveau commit client autonome à reprendre sur la branche intégrée.
+
+### Contrat réellement disponible
+
+Lecture de `e612bc0:windows/driver/kvp_control_device_lab.c`, `kvp_readiness_contract_trial_lab.h`, `DATA-TRIAL-READINESS-LAB.md` et du jalon courant de `docs/REPRISE_AGENT_PHASE10.md` :
+
+- KVL1 conserve 72 octets, version 1, sortie de capacité zéro, `Information=0` ; une syntaxe valide ne produit aucun succès d'admission et reste `STATUS_ACCESS_DENIED`.
+- KVE1 24 → KVE0 32 expose epoch/génération/deadline, périssables immédiatement après observation. Ce n'est pas un ACK et l'ID KVP3 n'est pas authentifié par ce seul contrat noyau.
+- Aucun ACK de succès versionné, capacité négociable associée ou recovery fence de reprise n'est défini dans les sources examinées. Les gardes TX/RX et `Admit` restent fermées.
+
+**Conséquence appliquée :** pas de parser d'ACK inventé, aucune nouvelle version supposée, aucun changement de `DriverControlLab.cs` ou `ReadinessContractLab.cs`. Leur refus actuel des réponses vides et inconnues demeure. Le SCM n'obtient aucune voie d'ouverture.
+
+### Code utile livré pour les deux pompes
+
+Le raccordement préparé existe déjà : `RunRealFramesAsync` exige le vrai `QuicTransportLab` et son admission KVP3 authentifiée ; `RunReadinessFramesAsync` prépare TX pilote → QUIC et RX QUIC → pilote sur la même liaison et le même bail, puis attend l'admission. La préparation de délégués n'atteste pas une consommation continue et ne remplace pas un ACK sûr. Il n'est pas possible de valider un transfert réel entre ces deux pompes et NDIS avec le contrat actuel.
+
+Le prérequis de durée de vie manquant côté endpoint est maintenant corrigé : `DriverFrameEndpointLab.DisposeAsync` ne se contente plus de marquer `closed` et de retourner pendant un IOCTL en cours. Les deux directions retiennent chacune leur opération jusqu'au retour ; la fermeture partage une tâche unique, interdit les nouvelles entrées et attend toutes les opérations engagées. Le polling vide est annulé. TX et RX peuvent être simultanés sur le même handle, avec refus d'un deuxième appel de la même direction. Les retours tardifs sont contrôlés avant remise de trame ou succès local. L'endpoint ne possède pas le handle et ne le ferme pas : son propriétaire peut attendre ce drainage sans qu'un enfant ferme le contrôle commun.
+
+**Limite d'effet :** si RX_PUSH a déjà mis une trame en traitement noyau avant le retour tardif, l'annulation locale ne retire pas cette trame. Elle empêche d'en annoncer une réussite tardive, sans prouver son annulation ni sa livraison. KVX1 et le rundown noyau demeurent indispensables.
+
+### Vérifications ciblées exécutées
+
+| Commande | Résultat |
+|---|---|
+| `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-ipc-lifetime` | Code 0 : nouveaux tests de durée de vie d'endpoint, régression de l'endpoint existant et parcours readiness négatifs affectés ; compilation sans avertissement/erreur |
+| `dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release` | Code 0, zéro avertissement/erreur |
+| `dotnet build lab/interop/Interop.csproj -c Release` | Code 0, zéro avertissement/erreur ; consommateur des sources partagées |
+| `python windows/client/Kermaria.Client.Tests/test-service-real-local-03.py C:/Users/zhounsah/AppData/Local/Temp/kvp-p10-split-cdp-target/release/kvp-server-lab.exe --no-ack-only` | Code 0 : vraie admission QUIC/mTLS/KVP3 Rust ; succès KVL1 simulé sans ACK refusé ; zéro donnée et nettoyage terminé |
+| `git diff --check` ; diff des fichiers exclus contre `b778b36` | Codes 0 |
+
+Les nouveaux tests bloquent réellement les méthodes de l'endpoint sur des IOCTL doublés TX et RX en parallèle. Ils vérifient qu'aucun doublon de direction ne rejoint le contrôle, que le retour de TX seul ne libère pas RX, que deux appels de fermeture attendent la même tâche, que les succès tardifs ne sont pas transmis, que le handle emprunté n'est pas fermé, et qu'un refus IOCTL ne laisse aucune opération retenue. Le cas RX modélise explicitement une mise en traitement déjà appliquée avant annulation. Ce sont des tests .NET avec doubles, pas des appels noyau.
+
+Le seul scénario QUIC rejoué pour ce changement est `--no-ack-only` ; les autres campagnes ne sont pas relancées. Session serveur observée `7D89BBFFFB7624B3624E1A438BAD728E`, génération locale simulée 5, epoch simulé 9. Sortie : `stage=candidate`, `stage=pumps_prepared`, aucun `stage=acknowledged`, `tx_pull=0 quic_write=0 quic_read=0 rx_push=0 delivery_remote=not_measured`. Deux KVX1 sur double et fermeture complète. Serveur préexistant de SHA-256 `7F2E97A3D8B508C0013E75A5D08B5DC95FBED80C5C68E1B1369DA75510DACC65` ; aucune compilation serveur ni validation NDIS nouvelle.
+
+DLL finales locales : Agent `637C3AD41CE5F309D9C6274A451D38D694F6CDDAD1B6067022D9154FD20F0EF7` ; tests `680CD79AAC2C56FF7982F3076BB61B32D07396D7FEADA9E7016E44CF85E8A651`. Binaires ignorés par Git.
+
+### Prérequis précis avant ACK positif et reprise SCM
+
+Cette liste décrit les garanties nécessaires ; elle **ne propose pas de wire format** ni une nouvelle autorité cliente.
+
+1. **Négociation noyau explicite :** version, capacité reconnue, codes/accès IOCTL, tailles exactes, champs réservés et sémantique des erreurs. Succès vide, version inconnue, réponse tronquée, erreur/timeout et réponse ambiguë doivent rester fermés.
+2. **ACK lié à la transaction réelle :** même handle authentifié, instance/LUID/génération PnP, epoch de disponibilité, bail courant et admission KVP3. L'expiration acceptée doit être celle du bail noyau. Il faut définir quels champs sont effectivement vérifiés, qui fait confiance au service et comment tout ACK tardif/périmé est refusé. Un simple écho de champs utilisateur n'est pas une preuve.
+3. **Admission et invalidation atomiques :** réserver les ressources et consommateurs TX/RX avec le propriétaire de lien, sans effet avant validation ; invalider cette même transaction sur perte QUIC, arrêt de pompe, expiration, KVX1, CLEANUP, Pause/Halt/retrait. L'ordre d'indication et le drainage des effets déjà engagés doivent être spécifiés et qualifiés. Aucun booléen de préparation ou test sur doubles ne garantit ces effets Windows.
+4. **Recovery fence faisant autorité après redémarrage du service :** réconcilier ou révoquer l'ancien propriétaire et sa génération, empêcher une nouvelle admission pendant cette opération, puis confirmer le drainage des anciens IOCTL, files, indications et références. La réponse doit être liée au propriétaire exact et ne pas être un instantané réutilisable après libération de l'exclusion. Un KVX1 sur une autre session ne suffit pas.
+5. **Redémarrage Windows et absence de preuve durable :** `SessionOwnershipGuardLab` n'est que statique en mémoire ; il disparaît avec le processus. Le client ne possède ni preuve persistante protégée contre rejeu/rollback ni requête noyau de récupération valable pour un nouveau processus/boot. KVI2/KVE0, l'écoulement d'un TTL utilisateur et un éventuel fichier « arrêt propre » ne prouvent pas le drainage. Il faut définir l'autorité d'une incarnation noyau et la stratégie de récupération durable ou de réconciliation après crash ; aucune n'est simulée ici.
+
+Aujourd'hui `UnavailableKernelReadinessGateLab` et `UnavailableKernelRecoveryFenceLab` refusent ces étapes. Cette fermeture est conservée, y compris après un arrêt local apparemment propre. Aucun journal local nouveau n'est présenté comme une preuve durable.
+
+Périmètre : uniquement `windows/client/**` et ce rapport. Aucun fichier pilote, `DriverControlLab.cs`, `ReadinessContractLab.cs` ou `docs/ETAT_IMPLEMENTATION.md` modifié. Aucun accès VM, signature, installation, chargement de pilote ni production. `main` demeure à `47346a82057d21c2c5a0ef1f64c5f802ef5a10fa` ; aucune branche d'intégration n'est modifiée.
