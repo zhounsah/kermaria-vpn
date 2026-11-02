@@ -17,6 +17,10 @@ loopback ; son entrée SCM reste fermée faute d'ACK noyau sûr. Aucun pilote de
 ce build n'a été signé, installé ou chargé. Aucun lien Connected ni trafic
 Ethernet issu de Windows n'a été observé. La preuve QUIC synthétique ci-dessous
 reste distincte. La phase 10 reste **EN COURS**.
+CLIENT-B a Secure Boot actif et l'administrateur confirme n'avoir aucune voie
+Microsoft Hardware Developer Center. La signature de test imposerait de
+désactiver une protection, ce qui est interdit ici. Aucun transfert,
+installation ou chargement dans A/B n'a été tenté.
 
 ## Preuve QUIC inter-VM du 2 novembre 2026
 

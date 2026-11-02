@@ -18,6 +18,17 @@ La VM B a Secure Boot actif ; la [politique Microsoft de signature noyau](https:
 doit être respectée sans désactiver une protection. Aucun chemin de signature
 compatible n'a été démontré pour ce SYS non signé.
 
+L'administrateur a confirmé ne disposer d'**aucun accès Microsoft Hardware
+Developer Center** pour cette campagne. Microsoft précise que `TESTSIGNING`
+nécessite la désactivation de Secure Boot et que la signature préproduction
+avec Secure Boot actif passe par le Hardware Developer Center
+([chargement test signé](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option),
+[préproduction et Secure Boot](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/preproduction-driver-signing-and-install)).
+La consigne du laboratoire interdit de désactiver les protections Windows.
+Avec la VM B actuelle, la voie d'installation du DATA_TRIAL n'est donc pas
+établie. Ne pas demander la signature ou la pose de ce build fail-closed comme
+s'il pouvait déjà produire un tunnel.
+
 ## Jalon du 2 novembre 2026
 
 Le transport synthétique inter-VM est maintenant prouvé : A et B ont reçu respectivement 118 et 117 trames attendues par le serveur Rust Windows, sans chemin IP direct entre leurs réseaux de contrôle. [Preuves](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md). Cette recette ne livre aucun paquet NDIS Windows. Les fichiers temporaires, certificats, sockets et règles ont été retirés ; une nouvelle campagne mTLS/Ed25519 sera requise pour le futur essai pilote.

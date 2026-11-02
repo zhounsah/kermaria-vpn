@@ -25,6 +25,10 @@ l'entrée avant KVA1. A dispose d'un ancien miniport candidat ; B n'a aucun
 miniport Kermaria et son Secure Boot est actif. Aucun Connected, ARP ou ICMP
 VPN n'est prouvé. La signature, l'installation et le chargement exigent une
 autorisation distincte après un paquet fonctionnel et des checkpoints actuels.
+L'administrateur a confirmé ne pas avoir d'accès Microsoft Hardware Developer
+Center ; avec Secure Boot actif sur B et l'interdiction de le désactiver,
+aucune voie autorisée de chargement du pilote actuel dans cette VM n'est
+établie. [Détail de qualification](PHASE10-NDIS-QUALIFICATION-PLAN.md).
 Les paragraphes historiques ci-dessous décrivent leurs dates propres et ne
 remplacent pas ce jalon.
 
