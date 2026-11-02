@@ -1,4 +1,10 @@
 # Plan de qualification NDIS après build DATA_TRIAL
+## État au 3 novembre 2026 et prochaine barrière
+
+Le [build WDK exact `8fab717`](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-8fab717-01/README.md) et son [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-8fab717-01/README.md) ont réussi les contrôles de compilation, d'INF et de catalogue. Ils ne qualifient pas le runtime NDIS. Le gate DATA_TRIAL retourne 0 pour cette source ; les variantes standard/candidat sont périmées. Le pilote refuse toujours KVL1 et les IOCTL de données ; aucun ACK lié atomiquement à la session KVP3, à l'epoch, au bail et aux pompes TX/RX n'a été prouvé. Résoudre ce contrat et le drainage Pause/Halt avant de considérer l'installation. Puis figer un nouveau commit pilote et reconstruire son paquet exact si la source change.
+
+La VM B a Secure Boot actif et l'administrateur n'a pas d'accès Microsoft Hardware Developer Center. Les règles du laboratoire excluent la désactivation des protections ; la recette réelle A/B dépend donc d'une voie de signature compatible et d'une autorisation distincte, après qualification du code et checkpoints actuels. Les deux miniports, ARP, ICMP et la résilience restent à tester. Les jalons précédents ci-dessous sont historiques.
+
 
 ## Jalon de compilation et limite d'admission du 2 novembre 2026
 

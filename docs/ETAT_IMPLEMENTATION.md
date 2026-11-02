@@ -1,4 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
+## État réel du 3 novembre 2026
+
+Le dernier commit de source WDK est `8fab7177f9d5d9b2f3990ca14fbd1e9cb2b98830` sur `lab/p10-realdata-trial-01`. Son [DATA_TRIAL Debug/Release](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-8fab717-01/README.md) a été compilé sous EWDK avec codes 0, zéro avertissement/erreur et SYS/PDB contrôlés par SHA-256 entre invité et RDC-07. Le gate et son selftest passent ; standard/candidat restent périmés. L'[INF et le CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-8fab717-01/README.md) ont passé InfVerif et Inf2Cat, mais sont non signés et non installés. Le service `69b1d8c` ferme et draine désormais le transport QUIC avant de libérer une session ; la perte réelle testée sur loopback n'exerce qu'un contrôle noyau simulé.
+
+**Phase 10 EN COURS.** Les données NDIS, KVL1, l'ACK de readiness noyau et la recovery fence restent fermés ; aucune trame issue de la pile Windows, transition Connected, ARP ou ICMP VPN n'est prouvée. Le datapath exige d'abord un contrat d'admission atomique et qualifié sous Windows. B a Secure Boot actif et aucun accès Hardware Developer Center n'est disponible ; la signature/installation/charge du paquet actuel n'a pas de voie autorisée dans cette VM. La recette QUIC synthétique inter-VM validée demeure une preuve distincte. Aucun changement de production HOME.BZH.
+
+Les sections antérieures ci-dessous relatent leurs jalons datés et non l'état courant.
+
 
 ## État courant après intégration NDIS/service et compilation WDK
 

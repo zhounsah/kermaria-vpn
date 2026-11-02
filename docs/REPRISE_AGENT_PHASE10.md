@@ -1,4 +1,12 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
+## Jalon du 3 novembre 2026 — build WDK courant et paquet non signé
+
+Branche `lab/p10-realdata-trial-01`. Dernier commit de source WDK : `8fab7177f9d5d9b2f3990ca14fbd1e9cb2b98830`. Le [build DATA_TRIAL exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-8fab717-01/README.md) Debug et Release x64 a réussi dans la VM EWDK : codes 0, zéro avertissement/erreur, 321 fichiers de source comparés, SYS/PDB et journaux/binlogs vérifiés entre invité et RDC-07. Le gate DATA_TRIAL et son selftest rendent 0 pour cette source ; les variantes standard/candidat restent périmées. Le [paquet distinct](../lab/evidence/phase10-realdata-trial/package-p10-final-package-8fab717-01/README.md) a passé InfVerif et Inf2Cat, codes 0 ; son SYS et son CAT restent non signés, hors Git et hors des VM clientes.
+
+Les correctifs NDIS `81d8a83` et `8fab717` ferment le TX sans consommateur et révoquent l'observateur de bail terminal. Les correctifs service `423ea8b` et `69b1d8c` lient le profil PnP à KVP3 et garantissent une fermeture QUIC partagée avant reprise ; les tests de perte QUIC sur loopback ont utilisé un pilote simulé. [Preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md) et [preuve service](../lab/evidence/phase10-realdata-trial/service-integration-03.md). Aucun ACK noyau versionné sûr ni recovery fence n'existe pour ouvrir KVL1 ; le datapath et Connected restent fermés. Aucun ARP/ICMP VPN, cycle de vie sous NDIS réel ou signature/installation/chargement n'est prouvé. La VM B a Secure Boot actif et l'administrateur ne dispose pas de Hardware Developer Center ; ne pas désactiver la protection pour essayer le paquet. La campagne QUIC inter-VM synthétique précédente est acquise et séparée de ce résultat.
+
+Les jalons historiques ci-dessous conservent leur contexte et leurs dates ; leurs mentions de build « courant » ne remplacent pas ce jalon.
+
 
 ## Jalon d'intégration du 2 novembre 2026 — source WDK actuelle compilée
 

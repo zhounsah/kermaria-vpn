@@ -27,7 +27,26 @@ if ($sysRecord.Count -ne 1 -or $sysRecord[0].SHA256 -notmatch '^[A-Fa-f0-9]{64}$
     throw 'SYS Release absent du manifeste'
 }
 $sourceInf = Join-Path $repo 'windows\driver\package\KermariaVpnLabDataTrial.inx'
-$infHash = (Get-FileHash -LiteralPath $sourceInf -Algorithm SHA256).Hash
+if (-not (Test-Path -LiteralPath $sourceInf -PathType Leaf)) { throw 'INF source absent' }
+# Git archive contains the committed bytes, which can differ from the working
+# tree on Windows because checkout converts LF to CRLF. Match the guest's
+# extracted archive, never the checkout's presentation of the same file.
+$infArchive = Join-Path $env:TEMP "LAB_ONLY-inf-$PackageRunId.zip"
+if (Test-Path -LiteralPath $infArchive) { throw 'Archive INF temporaire déjà présente' }
+try {
+    git -C $repo archive --format=zip --output=$infArchive $sourceCommit windows/driver/package/KermariaVpnLabDataTrial.inx
+    if ($LASTEXITCODE -ne 0) { throw 'Archive Git INF impossible' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($infArchive)
+    try {
+        $entry = $zip.GetEntry('windows/driver/package/KermariaVpnLabDataTrial.inx')
+        if (-not $entry) { throw 'INF absent du commit pilote archive' }
+        $stream = $entry.Open()
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $infHash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+        finally { $stream.Dispose(); $sha.Dispose() }
+    } finally { $zip.Dispose() }
+} finally { if (Test-Path -LiteralPath $infArchive) { Remove-Item -LiteralPath $infArchive } }
 $evidence = Join-Path $repo "lab\evidence\phase10-realdata-trial\package-$PackageRunId"
 $localPackage = Join-Path $env:LOCALAPPDATA "KermariaVPN\BuildRuns\$PackageRunId\package"
 if ((Test-Path -LiteralPath $evidence) -or (Test-Path -LiteralPath $localPackage)) {

@@ -1,4 +1,10 @@
 # Phase 10 — compilation DATA_TRIAL sous EWDK (reprise contrôlée)
+## Campagne exacte du 3 novembre `p10-final-ndis-8fab717-01`
+
+La source WDK `8fab7177f9d5d9b2f3990ca14fbd1e9cb2b98830` a été archivée et compilée dans KVP-WDK-BUILD-LAB par `scripts/Invoke-CurrentDataTrialBuild-LAB.ps1`. 321 fichiers ont été vérifiés ; Debug/Release x64 ont rendu 0 avec zéro avertissement/erreur. Les SYS/PDB restent hors Git ; [manifeste et empreintes](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-8fab717-01/README.md). Le gate DATA_TRIAL et son selftest rendent 0 pour cette révision.
+
+`scripts/Invoke-CurrentTrialPackage-LAB.ps1` a assemblé l'INF, le SYS Release exact et un CAT **non signé** dans la VM WDK. InfVerif et Inf2Cat ont chacun rendu 0 ; [preuves du paquet](../lab/evidence/phase10-realdata-trial/package-p10-final-package-8fab717-01/README.md). La signature, l'installation et le chargement n'ont pas été tentés. Les sections suivantes décrivent des campagnes plus anciennes et ne doivent pas être appliquées à ce paquet sans révision des chemins et hashes.
+
 
 ## Campagne actuelle `p10-final-ndis-81d8a83-02`
 
