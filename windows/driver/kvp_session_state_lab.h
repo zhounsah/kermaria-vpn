@@ -58,6 +58,12 @@ VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
 /* Internal only: registry lock held, published entry and current session
  * already matched. No pointer from user mode; adapter is live under lock. */
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Caller holds the FILE_OBJECT operation, session rundown and exact PnP pin.
+ * Atomically checks binding, publication, epoch, session and lease. The result
+ * is only a snapshot and cannot authorize any later indication or data. */
+BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], ULONG64 *deadline);
 #endif
 /* LAB_ONLY candidate. No production path publishes a session yet. Publish
  * holds only a protected pointer, never a long-lived PnP reference. Caller

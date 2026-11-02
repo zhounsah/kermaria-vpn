@@ -52,6 +52,12 @@ NDIS_STATUS KvpSessionLeaseInspect(KVP_SESSION_LEASE_LAB *lease,
  * and worker reservations still guard the actual indication. */
 BOOLEAN KvpSessionLeaseCurrentForData(KVP_SESSION_LEASE_LAB *lease,
     const KVP_INSTANCE_ENTRY_LAB *entry);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Caller holds registry and session locks. A successful snapshot authorizes
+ * no later effect; deadline is meaningful only while its protection lasts. */
+BOOLEAN KvpSessionLeaseMatchTrial(KVP_SESSION_LEASE_LAB *lease,
+    const KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *deadline);
+#endif
 #endif
 /* Terminal and idempotent. This denies future Inspect/Renew/Admit, but does
  * not stop or drain an operation already admitted elsewhere. Not connected to

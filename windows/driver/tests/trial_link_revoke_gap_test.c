@@ -26,9 +26,10 @@ int main(void)
 {
     KVP_INSTANCE_REGISTRY_LAB registry; KVP_INSTANCE_ENTRY_LAB entry;
     KVP_FILE_BINDING_LAB file, successor_file; KVP_SESSION_STATE_LAB session, successor;
+    KVP_SESSION_RESERVATION_LAB reservation = {0};
     KVP_LINK_OWNER_TRIAL_LAB link;
     UCHAR id[16]={1}, mac[6]={2,0,0,0,0,1}, org[16]={2}, nonce[16]={3};
-    ULONG64 deadline=0; int adapter;
+    ULONG64 deadline=0, checked_deadline=0; int adapter;
     assert(KvpInstanceRegistryInitialize(&registry,1)==NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&entry);
     assert(KvpInstancePublishWithIdentity(&registry,&entry,42,&adapter,id,mac)==NDIS_STATUS_SUCCESS);
@@ -38,6 +39,16 @@ int main(void)
     assert(KvpSessionStateInitialize(&session,&file)==NDIS_STATUS_SUCCESS);
     assert(KvpSessionStateActivate(&session,id,mac,42,entry.generation,org,nonce,KVP_LEASE_MIN_TICKS,&deadline)==NDIS_STATUS_SUCCESS);
     assert(KvpDataCandidatePublish(&session)==NDIS_STATUS_SUCCESS);
+    assert(KvpDataCandidateTxAcquire(&entry,&reservation));
+    assert(KvpDataCandidateMatchReadinessTrial(&session,&entry,42,entry.generation,
+        entry.candidate_epoch,nonce,&checked_deadline) && checked_deadline==deadline);
+    assert(!KvpDataCandidateMatchReadinessTrial(&session,&entry,42,entry.generation,
+        entry.candidate_epoch+1,nonce,&checked_deadline) && !checked_deadline);
+    nonce[0]=9;
+    assert(!KvpDataCandidateMatchReadinessTrial(&session,&entry,42,entry.generation,
+        entry.candidate_epoch,nonce,&checked_deadline) && !checked_deadline);
+    nonce[0]=3;
+    KvpDataCandidateTxRelease(&reservation);
     assert(KvpLinkOwnerTrialInitialize(&link,&miniport)==NDIS_STATUS_SUCCESS);
     bound_link=&link;
     assert(KvpLinkOwnerTrialResume(&link));
@@ -50,7 +61,12 @@ int main(void)
     callback(NULL,callback_context,NULL,NULL);
     assert(indications==1 && last_state==1);
     /* This is the same session revocation used by the KVX1 path. */
+    assert(KvpDataCandidateTxAcquire(&entry,&reservation));
     assert(KvpSessionStateRevoke(&session)==NDIS_STATUS_SUCCESS);
+    assert(!KvpDataCandidateMatchReadinessTrial(&session,&entry,42,entry.generation,
+        entry.candidate_epoch,nonce,&checked_deadline) && !checked_deadline);
+    KvpDataCandidateTxRelease(&reservation);
+    assert(!KvpDataCandidateTxAcquire(&entry,&reservation));
     assert(revocations==1 && link.active==0);
     callback(NULL,callback_context,NULL,NULL);
     assert(indications==2 && last_state==0);

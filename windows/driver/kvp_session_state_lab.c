@@ -350,6 +350,40 @@ BOOLEAN KvpDataCandidateTxAcquire(KVP_INSTANCE_ENTRY_LAB *instance,
     KvpSessionStateRelease(reservation);
     return FALSE;
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], ULONG64 *deadline)
+{
+    KVP_FILE_BINDING_LAB *file;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    BOOLEAN matches = FALSE;
+    if (!deadline) return FALSE;
+    *deadline = 0;
+    if (!state || !entry || !nonce || !luid || !generation || !epoch ||
+        KeGetCurrentIrql() > DISPATCH_LEVEL || !(file = state->lease.file) ||
+        !(registry = file->registry)) return FALSE;
+    /* Same lock order as publication/claim transfer. All three are held while
+     * lease lock is sampled, so Stop, Revoke and Cleanup cannot produce a
+     * mixed observation. The caller retains independent session/PnP pins. */
+    NdisAcquireSpinLock(&file->lock);
+    NdisAcquireSpinLock(&registry->lock);
+    NdisAcquireSpinLock(&state->lock);
+    if (!file->closed && file->bound && file->luid == luid && file->generation == generation &&
+        entry->candidate_registry == registry && entry->published && entry->luid == luid &&
+        entry->generation == generation && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+        entry->candidate_epoch == epoch && entry->candidate_claim_epoch == epoch &&
+        entry->candidate_session == state && entry->candidate_owner == state &&
+        entry->claimant == file->candidate_claimant &&
+        entry->candidate_claim_generation == file->candidate_claim_generation &&
+        state->phase == KVP_SESSION_ACTIVE && !state->drain_started)
+        matches = KvpSessionLeaseMatchTrial(&state->lease,entry,nonce,deadline);
+    NdisReleaseSpinLock(&state->lock);
+    NdisReleaseSpinLock(&registry->lock);
+    NdisReleaseSpinLock(&file->lock);
+    return matches;
+}
+#endif
 VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *reservation)
 {
     KvpSessionStateRelease(reservation);
