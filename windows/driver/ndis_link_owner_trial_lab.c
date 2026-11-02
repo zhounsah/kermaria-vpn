@@ -10,6 +10,123 @@ static ULONG64 KvpLinkOwnerNow(VOID)
     return KeQueryInterruptTimePrecise(&qpc);
 }
 
+static int KvpLinkBytesEqual(const UCHAR *a, const UCHAR *b)
+{
+    ULONG i; for (i = 0; i < 16; ++i) if (a[i] != b[i]) return 0; return 1;
+}
+static int KvpLinkBytesNonzero(const UCHAR *a)
+{
+    ULONG i; UCHAR bits = 0;
+    for (i = 0; i < 16; ++i) bits = (UCHAR)(bits | a[i]);
+    return bits != 0;
+}
+static int KvpLinkTupleEqual(const KVP_LINK_TUPLE_TRIAL_LAB *a,
+                              const KVP_LINK_TUPLE_TRIAL_LAB *b)
+{
+    return a->file_token == b->file_token && a->session_token == b->session_token &&
+        a->claimant == b->claimant && a->claim_generation == b->claim_generation &&
+        a->luid == b->luid && a->instance_generation == b->instance_generation &&
+        a->availability_epoch == b->availability_epoch && a->deadline == b->deadline &&
+        a->attested_flags == b->attested_flags && KvpLinkBytesEqual(a->lease_nonce,b->lease_nonce) &&
+        KvpLinkBytesEqual(a->kvp3_session_id,b->kvp3_session_id);
+}
+static VOID KvpLinkOwnerCloseLocked(KVP_LINK_OWNER_TRIAL_LAB *owner)
+{
+    owner->active = 0; owner->tuple_closed = 1;
+}
+static VOID KvpLinkOwnerCheckTimeLocked(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 now)
+{
+    if ((owner->active || (owner->tuple_bound && !owner->tuple_closed)) &&
+        (now < owner->last_time || now >= owner->deadline)) KvpLinkOwnerCloseLocked(owner);
+}
+
+ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
+{
+    ULONG64 now, number = 0;
+    if (!owner || !tuple || !tuple->file_token || !tuple->session_token || !tuple->claimant ||
+        !tuple->claim_generation || !tuple->luid || !tuple->instance_generation ||
+        !tuple->availability_epoch || tuple->attested_flags != KVP_LINK_ATTESTED_FLAGS_TRIAL ||
+        !KvpLinkBytesNonzero(tuple->lease_nonce) || !KvpLinkBytesNonzero(tuple->kvp3_session_id) ||
+        KeGetCurrentIrql() > DISPATCH_LEVEL) return 0;
+    NdisAcquireSpinLock(&owner->lock);
+    now = KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner, now);
+    if (owner->stopped || owner->removed || now < owner->last_time ||
+        now < tuple->observed_time || now >= tuple->deadline) {
+        NdisReleaseSpinLock(&owner->lock); return 0;
+    }
+    if (owner->tuple_bound && !owner->tuple_closed && KvpLinkTupleEqual(&owner->tuple,tuple)) {
+        owner->last_time = now;
+        number = owner->admission_number; /* idempotent preparation only */
+    } else if (!owner->active && !owner->indicating && !owner->indicated && !owner->force_disconnect &&
+        !owner->rx_effects && !owner->tx_effects && !owner->pause_drained && owner->next_admission_number &&
+        (!owner->tuple_bound || (owner->tuple_closed &&
+            tuple->luid == owner->tuple.luid && tuple->instance_generation == owner->tuple.instance_generation &&
+            tuple->availability_epoch >= owner->tuple.availability_epoch &&
+            tuple->claim_generation > owner->tuple.claim_generation))) {
+        owner->tuple = *tuple; owner->tuple_bound = 1; owner->tuple_closed = 0;
+        number = owner->next_admission_number++;
+        owner->admission_number = number;
+        owner->epoch = tuple->availability_epoch; owner->deadline = tuple->deadline; owner->last_time = now;
+        /* Deliberately leave active=0. Admission/ACK/renewal are not qualified. */
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return number;
+}
+
+BOOLEAN KvpLinkOwnerTrialReserveEffect(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 admission_number,
+    ULONG kind, KVP_LINK_EFFECT_REF_TRIAL_LAB *reference)
+{
+    ULONG slot; ULONG64 now; BOOLEAN accepted = FALSE;
+    if (!owner || !tuple || !reference || !admission_number ||
+        (kind != KVP_LINK_EFFECT_TX_TRIAL && kind != KVP_LINK_EFFECT_RX_TRIAL) ||
+        KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&owner->lock);
+    now = KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner,now);
+    if (owner->tuple_bound && now < tuple->observed_time) KvpLinkOwnerCloseLocked(owner);
+    if (!reference->owner_address && !reference->owner && !reference->admission_number &&
+        !reference->serial && !reference->slot && !reference->kind &&
+        owner->tuple_bound && !owner->tuple_closed && owner->active && !owner->stopped && !owner->removed &&
+        owner->admission_number == admission_number && owner->next_effect_serial &&
+        owner->epoch == tuple->availability_epoch && owner->deadline == tuple->deadline &&
+        KvpLinkTupleEqual(&owner->tuple,tuple)) {
+        for (slot = 0; slot < KVP_LINK_EFFECT_CAPACITY_TRIAL; ++slot) {
+            if (owner->effect_serials[slot]) continue;
+            reference->owner_address = reference; reference->owner = owner;
+            reference->admission_number = admission_number; reference->serial = owner->next_effect_serial++;
+            reference->slot = slot; reference->kind = kind;
+            owner->effect_addresses[slot] = reference; owner->effect_serials[slot] = reference->serial;
+            owner->effect_kinds[slot] = kind;
+            if (kind == KVP_LINK_EFFECT_TX_TRIAL) ++owner->tx_effects; else ++owner->rx_effects;
+            owner->last_time = now; accepted = (BOOLEAN)1; break;
+        }
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return accepted;
+}
+
+NDIS_STATUS KvpLinkOwnerTrialReleaseEffect(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    KVP_LINK_EFFECT_REF_TRIAL_LAB *reference)
+{
+    NDIS_STATUS status = NDIS_STATUS_INVALID_DATA;
+    if (!owner || !reference || KeGetCurrentIrql() > DISPATCH_LEVEL) return status;
+    NdisAcquireSpinLock(&owner->lock);
+    if (reference->owner_address == reference && reference->owner == owner &&
+        reference->admission_number == owner->admission_number && reference->serial &&
+        reference->slot < KVP_LINK_EFFECT_CAPACITY_TRIAL &&
+        owner->effect_addresses[reference->slot] == reference &&
+        owner->effect_serials[reference->slot] == reference->serial &&
+        owner->effect_kinds[reference->slot] == reference->kind) {
+        ULONG slot = reference->slot;
+        owner->effect_addresses[slot] = NULL; owner->effect_serials[slot] = 0; owner->effect_kinds[slot] = 0;
+        if (reference->kind == KVP_LINK_EFFECT_TX_TRIAL) --owner->tx_effects; else --owner->rx_effects;
+        NdisZeroMemory(reference,sizeof(*reference)); status = NDIS_STATUS_SUCCESS;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return status;
+}
+
 NDIS_TIMER_FUNCTION KvpLinkOwnerTrialTimer;
 _Use_decl_annotations_
 VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
@@ -25,12 +142,12 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
     owner->indicating = 1;
     for (;;) {
         now = KvpLinkOwnerNow();
-        if (owner->active && (now < owner->last_time || now >= owner->deadline)) owner->active = 0;
+        KvpLinkOwnerCheckTimeLocked(owner,now);
         owner->last_time = now;
-        target = owner->active && !owner->stopped;
+        target = owner->active && !owner->stopped && (!owner->tuple_bound || !owner->tuple_closed);
         /* A revoked/expired link cannot announce disconnected while an RX
          * indication admitted under that link is still executing. */
-        if (!target && owner->rx_effects) break;
+        if (!target && (owner->rx_effects || owner->tx_effects)) break;
         if (target == owner->indicated && (target || !owner->force_disconnect)) break;
         if (!target) owner->force_disconnect = 0;
         owner->indicated = target;
@@ -42,7 +159,7 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
     }
     owner->indicating = 0;
     if (owner->stopped && !owner->indicated && !owner->force_disconnect &&
-        !owner->rx_effects && owner->pause_drained) {
+        !owner->rx_effects && !owner->tx_effects && owner->pause_drained) {
         drained = owner->pause_drained; drained_context = owner->pause_context;
         owner->pause_drained = NULL; owner->pause_context = NULL;
     }
@@ -60,6 +177,7 @@ NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HA
     NdisAllocateSpinLock(&owner->lock);
     owner->miniport = miniport;
     owner->stopped = 1;
+    owner->next_admission_number = 1; owner->next_effect_serial = 1;
     NdisZeroMemory(&characteristics, sizeof(characteristics));
     characteristics.Header.Type = NDIS_OBJECT_TYPE_TIMER_CHARACTERISTICS;
     characteristics.Header.Revision = NDIS_TIMER_CHARACTERISTICS_REVISION_1;
@@ -90,11 +208,11 @@ int KvpLinkOwnerTrialRenew(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 epoch,
     ULONG64 now; int accepted = 0;
     NdisAcquireSpinLock(&owner->lock);
     now = KvpLinkOwnerNow();
-    if (owner->active && !owner->stopped && epoch && epoch == owner->epoch &&
+    if (!owner->tuple_bound && owner->active && !owner->stopped && epoch && epoch == owner->epoch &&
         previous_deadline == owner->deadline && now >= owner->last_time &&
         now < owner->deadline && deadline > owner->deadline) {
         owner->last_time = now; owner->deadline = deadline; accepted = 1;
-    } else if (owner->active && (now < owner->last_time || now >= owner->deadline)) owner->active = 0;
+    } else KvpLinkOwnerCheckTimeLocked(owner,now);
     NdisReleaseSpinLock(&owner->lock);
     return accepted;
 }
@@ -102,14 +220,14 @@ int KvpLinkOwnerTrialRenew(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 epoch,
 VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     NdisAcquireSpinLock(&owner->lock);
-    owner->stopped = 1; owner->active = 0;
+    owner->stopped = 1; KvpLinkOwnerCloseLocked(owner);
     NdisReleaseSpinLock(&owner->lock);
 }
 
 VOID KvpLinkOwnerTrialSessionRevoked(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     NdisAcquireSpinLock(&owner->lock);
-    owner->active = 0;
+    KvpLinkOwnerCloseLocked(owner);
     NdisReleaseSpinLock(&owner->lock);
 }
 
@@ -120,8 +238,10 @@ BOOLEAN KvpLinkOwnerTrialRxBegin(KVP_LINK_OWNER_TRIAL_LAB *owner)
     if (!owner) return FALSE;
     NdisAcquireSpinLock(&owner->lock);
     now = KvpLinkOwnerNow();
-    if (owner->active && (now < owner->last_time || now >= owner->deadline)) owner->active = 0;
-    if (owner->active && !owner->stopped && !owner->removed && owner->rx_effects != ~(ULONG)0) {
+    KvpLinkOwnerCheckTimeLocked(owner,now);
+    /* A bound tuple must use typed references; the legacy counter is not an
+     * alternate data gate for that owner. */
+    if (!owner->tuple_bound && owner->active && !owner->stopped && !owner->removed && owner->rx_effects != ~(ULONG)0) {
         ++owner->rx_effects; owner->last_time = now; accepted = (BOOLEAN)1;
     }
     NdisReleaseSpinLock(&owner->lock);
@@ -130,7 +250,7 @@ BOOLEAN KvpLinkOwnerTrialRxBegin(KVP_LINK_OWNER_TRIAL_LAB *owner)
 VOID KvpLinkOwnerTrialRxEnd(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     NdisAcquireSpinLock(&owner->lock);
-    if (owner->rx_effects) --owner->rx_effects;
+    if (!owner->tuple_bound && owner->rx_effects) --owner->rx_effects;
     NdisReleaseSpinLock(&owner->lock);
     /* The periodic timer performs any deferred indication and Pause callback. */
 }
@@ -140,7 +260,7 @@ BOOLEAN KvpLinkOwnerTrialRevocationDrained(KVP_LINK_OWNER_TRIAL_LAB *owner)
     BOOLEAN drained;
     NdisAcquireSpinLock(&owner->lock);
     drained = (BOOLEAN)(!owner->active && !owner->indicating && !owner->indicated &&
-                        !owner->force_disconnect && !owner->rx_effects);
+                        !owner->force_disconnect && !owner->rx_effects && !owner->tx_effects);
     NdisReleaseSpinLock(&owner->lock);
     return drained;
 }
@@ -155,8 +275,8 @@ int KvpLinkOwnerTrialBeginPause(KVP_LINK_OWNER_TRIAL_LAB *owner,
         NdisReleaseSpinLock(&owner->lock);
         return -1;
     }
-    owner->stopped = 1; owner->active = 0;
-    pending = owner->indicating || owner->indicated || owner->force_disconnect || owner->rx_effects;
+    owner->stopped = 1; KvpLinkOwnerCloseLocked(owner);
+    pending = owner->indicating || owner->indicated || owner->force_disconnect || owner->rx_effects || owner->tx_effects;
     if (pending) { owner->pause_drained = drained; owner->pause_context = context; }
     NdisReleaseSpinLock(&owner->lock);
     return pending;
@@ -168,7 +288,7 @@ int KvpLinkOwnerTrialResume(KVP_LINK_OWNER_TRIAL_LAB *owner)
     NdisAcquireSpinLock(&owner->lock);
     if (!owner->removed && owner->stopped && !owner->active &&
         !owner->indicating && !owner->indicated && !owner->force_disconnect &&
-        !owner->rx_effects && !owner->pause_drained) {
+        !owner->rx_effects && !owner->tx_effects && !owner->pause_drained) {
         owner->stopped = 0;
         resumed = 1;
     }
@@ -183,7 +303,7 @@ VOID KvpLinkOwnerTrialRemove(KVP_LINK_OWNER_TRIAL_LAB *owner)
      * fresh indication behind its drain completion. */
     if (!owner->stopped || owner->indicated || owner->indicating)
         owner->force_disconnect = 1;
-    owner->removed = 1; owner->stopped = 1; owner->active = 0;
+    owner->removed = 1; owner->stopped = 1; KvpLinkOwnerCloseLocked(owner);
     NdisReleaseSpinLock(&owner->lock);
 }
 

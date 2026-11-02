@@ -81,6 +81,28 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 #endif
 
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    ULONG64 number = 0;
+    /* Caller holds registry/session protection and an actual instance pin. */
+    if (!entry || !tuple || KeGetCurrentIrql() > DISPATCH_LEVEL ||
+        !(adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter) ||
+        &adapter->instance_entry != entry || !adapter->trial_link_initialized ||
+        !adapter->resources.initialized || !adapter->resources.tx || !adapter->resources.rx_nbl_pool ||
+        tuple->luid != entry->luid || tuple->instance_generation != entry->generation ||
+        tuple->availability_epoch != entry->candidate_epoch || tuple->claimant != entry->claimant ||
+        tuple->claim_generation != entry->candidate_claim_generation || !entry->candidate_session ||
+        tuple->session_token != entry->candidate_session || entry->candidate_owner != entry->candidate_session ||
+        tuple->file_token != ((KVP_SESSION_STATE_LAB *)entry->candidate_session)->lease.file)
+        return 0;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        number = KvpLinkOwnerTrialPrepare(&adapter->trial_link_owner,tuple);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return number;
+}
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;

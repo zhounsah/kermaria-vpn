@@ -1,6 +1,9 @@
 #ifndef KVP_SESSION_STATE_LAB_H
 #define KVP_SESSION_STATE_LAB_H
 #include "kvp_session_lease_lab.h"
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_link_owner_trial_lab.h"
+#endif
 struct _KVP_NDIS_QUEUE;
 
 /* LAB_ONLY: used by control-only lease IOCTLs, never by the data path. The
@@ -58,6 +61,10 @@ VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
 /* Internal only: registry lock held, published entry and current session
  * already matched. No pointer from user mode; adapter is live under lock. */
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Internal bridge, called under binding/registry/session protection and a
+ * session/PnP reservation. The tuple is kernel-derived, never an IOCTL pointer. */
+ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple);
 /* Caller owns a PnP rundown reference for the entire check. */
 BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry);
 /* Caller holds the FILE_OBJECT operation, session rundown and exact PnP pin.
@@ -73,6 +80,14 @@ BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
  * denies the request. Neither success is an admission or readiness ACK. */
 BOOLEAN KvpDataCandidateQueryReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline);
+/* Preparation only, NOT wired into KVL1 dispatch or any successful ACK.
+ * Same caller pins as Match. The authenticated service supplies only the
+ * attested KVP3 ID/nonce/epoch/flags; all lifetime identities come from the kernel.
+ * Revalidation and Prepare share the binding/registry/session transaction. */
+BOOLEAN KvpDataCandidatePrepareReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], const UCHAR kvp3_session_id[16], ULONG service_attested_flags, ULONG64 *preparation_number,
+    ULONG64 *deadline);
 /* Internal close barrier: caller owns binding.lock and has set closed=1.
  * Storage is protected by the calling file dispatch and the registry's
  * candidate_owner association, removed under that lock before destruction.

@@ -83,6 +83,8 @@ NDIS_STATUS KvpNdisIndicateLinkStateLab(NDIS_HANDLE h, BOOLEAN up)
 { assert(h == &adapter && !up); return NDIS_STATUS_SUCCESS; }
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *e)
 { assert(e == &adapter.instance_entry); ++revocations; KvpLinkOwnerTrialSessionRevoked(&adapter.link); }
+ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *e, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
+{ assert(e == &adapter.instance_entry && tuple); return 0; }
 static void KeClearEvent(KEVENT *e) { e->signaled = 0; }
 static void KeSetEvent(KEVENT *e, int priority, int wait)
 { (void)priority; (void)wait; e->signaled = 1; }

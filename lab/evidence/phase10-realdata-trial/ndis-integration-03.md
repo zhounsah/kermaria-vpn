@@ -478,3 +478,173 @@ Empreintes SHA-256 de la correction et du banc :
 La branche intégrée, main, les packages, le client et les docs généraux restent
 intacts. Aucun accès VM, build, signature, installation, chargement, changement
 production ni relance QUIC. Les gates Admit/data sont conservés fermés.
+
+## Jalon suivant — tuple du propriétaire et références TX/RX numérotées
+
+Reprise du 3 novembre à 00:35 Paris sur `p10-final-ndis-03`, propre au départ à
+`6468f83ae7d535ba973af62b0a267bc8ce97aab2`. Intégration du jalon précédent
+vérifiée en lecture seule : `e2a8b1ca2bf6e6990bbb115c09fa864d57d8bcba`.
+L'orchestrateur annonce WDK Debug/Release et paquet exact code 0 pour cette
+source. Aucun nouveau build ou contrôle invité par cet agent.
+
+### Source implémentée, sans admission ni ACK
+
+Le propriétaire existant du miniport contient désormais un
+`KVP_LINK_TUPLE_TRIAL_LAB` : identités opaques du binding de fichier et de la
+session, claimant, numéro de revendication, LUID, génération PnP, epoch, nonce
+de bail, ID KVP3, deadline et flags explicitement attestés par le service.
+Un plancher d'horloge noyau accompagne la préparation sans faire partie de
+l'identité du tuple. Les comparaisons sont champ par champ, sans dépendance au
+padding de struct C. Les adresses opaques ne sont pas déréférencées par le
+propriétaire après fermeture du fichier/session.
+
+`KvpDataCandidatePrepareReadinessTrial` prépare ce tuple dans la transaction
+réelle de binding/registre/session. Les identités de stockage et de revendication
+sont dérivées du noyau ; le service fournit ID KVP3, nonce, epoch et flags.
+La frontière de confiance reste le SID, à vérifier par le futur appelant IOCTL.
+Aucune fonction de vérification QUIC noyau n'est inventée. Les flags partiels
+sont refusés. La deadline est recontrôlée sous lease.lock, tenu jusqu'à la
+préparation : un renouvellement déjà entré ne peut pas substituer une autre
+deadline pendant ce commit de préparation.
+
+Le pont réel `KvpDriverTrialPrepareLinkOwner`, ajouté dans `ndis_skeleton.c`,
+vérifie l'instance, les ressources et le tuple dérivé avant de prendre send_lock
+puis owner.lock. Il refuse un adaptateur stopping/removed. Ses corps et celui
+du pont de révocation sont extraits sans modification par le nouveau banc.
+
+`KvpLinkOwnerTrialPrepare` réserve un numéro monotone sans jamais mettre
+active à 1. La répétition du tuple exact rend le même numéro et ne consomme
+pas le compteur. Un autre ID/deadline sur le même claimant ne remplace pas
+la préparation. Après fermeture, l'ancien tuple ne peut pas être ressuscité,
+y compris après Resume. Un remplacement exige drainage complet, état de lien
+déconnecté, même instance PnP, epoch non régressif et numéro de revendication
+noyau strictement supérieur. Le registre et sa barrière restent l'autorité
+qui permet ou refuse cette nouvelle revendication. Les compteurs ne bouclent
+pas : zéro après épuisement ferme les nouvelles préparations/réservations.
+
+**Le dispatch KVL1 n'appelle pas cette nouvelle API de préparation.** Il reste
+lecture/validation puis ACCESS_DENIED, Information=0. Aucun tuple n'est donc
+créé et aucun compteur n'est consommé par une requête KVL1 utilisateur refusée,
+rejouée ou non. La préparation est un point d'entrée noyau interne pour le
+prochain raccordement, pas un ACK prepared et pas une admission. L'ACK cible
+de 80 octets reste non implémenté/non émis ; KVE1/KVE0 est inchangé.
+
+### Réservations d'effets et fermetures
+
+`KvpLinkOwnerTrialReserveEffect` et `ReleaseEffect` ajoutent des références
+TX/RX typées, bornées à 32 slots, liées au tuple complet, au numéro
+d'admission réservé et à un numéro d'effet jamais réutilisé. Chaque slot garde
+l'adresse privée du jeton. Une copie, un ancien numéro, une identité différente,
+une référence encore occupée ou une double libération sont refusés sans
+modifier les autres compteurs. La libération est sérialisée sous owner.lock,
+ne déréférence aucun FILE_OBJECT/session et peut terminer après révocation.
+L'appelant doit conserver sa vraie référence PnP et son stockage jusqu'au retour.
+
+La primitive exige la validation courante du bail et de l'état RUNNING sous
+les protections extérieures jusqu'à Reserve. Elle ne transforme pas un ancien
+snapshot en permission. **Les callbacks data réels ne sont pas encore raccordés
+à ces nouvelles références.** L'ancien compteur RX refuse un propriétaire lié
+à un tuple, ce qui interdit ce contournement lors du futur raccordement.
+
+Les fermetures existantes par révocation, Stop, Pause et retrait scellent
+maintenant le tuple sans effacer les références en cours. Les compteurs TX et
+RX typés participent à RevocationDrained, à l'attente d'indication Disconnected
+et au drainage de Pause. KVX1/CLEANUP atteignent ce scellement par le pont de
+révocation déjà raccordé ; Pause/Halt/retrait/shutdown le font également par
+leurs chemins existants. Resume ne retire pas le scellement.
+
+Le timer ferme aussi une préparation expirée alors que active=0. Il ne prend
+aucun verrou du registre depuis owner.lock. La deadline d'un tuple lié ne peut
+pas être étendue par le renouvellement historique du propriétaire : celui-ci
+refuse désormais les tuples liés, en attendant la transaction KVR1 commune.
+
+### Audit d'ordre des verrous
+
+Revue statique des acquisitions imbriquées pertinentes, sans prétendre à une
+qualification IRQL/ordonnancement Windows :
+
+| Chemin relu | Ordre et absence d'inversion relevés |
+| --- | --- |
+| Préparation nouvelle | binding → registry → session → lease → send_lock → owner. Aucun callback NDIS, allocation ou attente dans cette chaîne. |
+| Publish et TransferActiveClaim | binding → registry → session, compatible avec le préfixe ci-dessus. |
+| Activate / Renew / Reserve de session | Les phases session sont lues/modifiées sous session.lock puis ce verrou est rendu avant les acquisitions de binding/registry/lease. Aucun session-held → binding/registry ajouté. |
+| Send et Work/RxAcquire miniport | Le send_lock initial est rendu avant les acquisitions de session/registry ; le resolver prend registry avant send_lock. WorkFinish/RxFinish ne reprennent pas le registre sous send_lock. |
+| Pause / Restart / Halt / retrait | Les étapes send_lock, propriétaire et registre sont séparées ; aucun send_lock n'est conservé lors d'une reprise du registre. Le pont de révocation prend registry → owner et ne reprend pas send_lock. |
+| Timer / callbacks de drainage | owner.lock est rendu avant l'indication NDIS et avant le callback de drainage qui termine le travail sous send_lock. Aucun owner-held → registry/session/lease/send_lock. |
+| Réservations / libérations d'effets | La primitive prend seulement owner.lock ; les protections extérieures sont une précondition de Reserve. Release ne reprend aucune protection extérieure. |
+| Retraite RX | Le verrou du propriétaire de retraite, distinct du propriétaire de lien, peut précéder registry → session → lease. La préparation nouvelle compare son adresse opaque et ne prend jamais ce verrou de retraite en sens inverse. |
+
+Le futur renouvellement/expiration coordonné ne devra pas introduire
+owner → registry : cela fermerait un cycle avec la préparation/révocation.
+Cette intégration reste à concevoir sous l'ordre commun ou par revalidation
+en deux étapes ; elle n'est pas remplacée par un snapshot.
+
+### Deux cas adverses nouveaux seulement
+
+Commande : `python3 windows/driver/tests/link_owner_tuple_test.py`.
+Compilation des sources réelles session/bail/registre/retirement/propriétaire
+avec deux ponts miniport extraits, GCC utilisateur, pthread et ASan/UBSan.
+
+1. `transaction` : préparation du tuple complet via la vraie revendication
+   transférée ; refus d'effets TX/RX sur un tuple seulement préparé ; 128 rejeux
+   idempotents sans consommation du compteur ; refus d'ID/epoch/flags partiels ;
+   expiration de la préparation inactive sans Connected ; scellement conservé
+   après fermeture fichier, Stop/Resume et retrait.
+2. `effects` : l'état futur actif est **injecté uniquement dans le test** pour
+   éprouver la durée de vie, jamais obtenu par KVL1/Admit. Références TX et RX
+   sous les protections extérieures, refus de mauvaise revendication/numéro et
+   de l'ancien compteur RX, copie de jeton rejetée, deux threads libérant le
+   même jeton avec une unique réussite, révocation pendant RX, refus de nouvelles
+   réservations/réadmission, Pause non drainée jusqu'au dernier RX puis callback
+   unique. La doublure d'indication refuse tout Connected.
+
+Les deux cas terminent à zéro. Aucun succès réseau ou preuve QUIC/SID n'est
+déduit de cette injection ; aucun chemin du code propriétaire livré ne met
+active à 1. Le test vérifie aussi statiquement l'absence d'appel à la nouvelle
+préparation dans le dispatch KVL1 fermé.
+
+Douze régressions ciblées supplémentaires terminent à zéro :
+
+```text
+security_trial_data_closed_test.sh
+trial_link_revoke_gap_test.sh
+trial_admission_invariants_test.py     (huit scénarios antérieurs)
+link_owner_trial_test.sh
+readiness_contract_trial_test.sh
+security_candidate_data_test.sh
+ownership_session_state_test.sh
+ownership_session_drain_test.sh
+security_worker_late_admission_test.sh
+link_owner_wiring_test.py
+link_guard_wiring_test.py
+trial_pause_link_test.py
+```
+
+Aucun diagnostic ASan/UBSan sur les sources finales. Les trois doublures de
+pont existantes ont reçu un stub de préparation qui refuse, afin de conserver
+la portée de leurs essais de fermeture. Aucun nouveau test de la course de
+retour physique PENDING n'a été ajouté.
+
+### Invariants restant avant ACK/data
+
+L'activation du propriétaire, l'ACK et son annonce de capacité, le raccordement
+de tous les producteurs aux références typées, le renouvellement KVR1 atomique
+avec le bail et le propriétaire, et l'expiration coordonnée de la publication
+restent à réaliser. Les références typées ne remplacent pas les pins/rundowns
+Windows ni leur qualification. La réserve Microsoft sur PauseComplete avant
+retour physique PENDING est conservée intégralement ; un worker ou un délai
+ne la résout pas. KVL1/Admit et les données restent fermés, sans succès factice.
+
+SHA-256 des sources finales principales et du nouveau banc :
+
+| Fichier | SHA-256 |
+| --- | --- |
+| `windows/driver/ndis_link_owner_trial_lab.c` | `018B4530DC5CA68749E8AAC870C100EC8DCA90E2454F6EB97FCBF6AF831439F8` |
+| `windows/driver/ndis_link_owner_trial_lab.h` | `139C24567DCC24BF4B37705B92CA0C3A6CC2F4DC9C713A47E3C5784EF9BC2AEA` |
+| `windows/driver/kvp_session_state_lab.c` | `8998C43A497B633236B6AC8F0895494080A3CCB7C45CAAC910A1C29041C0D304` |
+| `windows/driver/ndis_skeleton.c` | `60A99A3F477FD9DFFA60CE9F1AE5B3130AC81F7D8917969525D3AE1508204168` |
+| `windows/driver/tests/link_owner_tuple_test.c` | `08D6403344E410785C1AC993057E4547F35018CE090AEF5A779D50C41DABE594` |
+
+Modifications strictement sources/tests NDIS et cette preuve. Aucun fichier de
+documentation générale ou du driver, client, package ou branche intégrée n'est
+modifié. Aucun WDK, signature, installation, chargement, accès VM ou production.
