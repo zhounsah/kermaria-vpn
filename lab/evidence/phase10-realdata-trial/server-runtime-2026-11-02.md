@@ -1,0 +1,5 @@
+# Prévol des commandes disponibles dans KVP-P10-SERVER — 2 novembre 2026
+
+Lecture seule via `KERMARIA-SRV-01` puis PowerShell Direct sur la VM Hyper-V `c31f4734-7a60-4851-8925-a4c70175a0e1`, nom `KVP-P10-SERVER`, état `Running`. La commande distante a interrogé `Get-Command` pour `python`, `py`, `pwsh` et `dotnet` sans installer ni lancer de runtime. Pour chacun des quatre noms, le résultat dans l'invité a été `Available=false` et `Source=''` (commande terminée avec code 0).
+
+Ce résultat démontre seulement que ces noms ne sont pas résolus par le PATH et la session de l'invité à cet instant. Il ne prouve pas l'absence de tout binaire caché ailleurs sur disque. Le prototype d'hôte CRL Python, testé sur RDC-07 dans le worktree serveur, ne peut donc pas être supposé exécutable dans la VM serveur. Pour une recette sans installation de runtime supplémentaire, préparer un binaire Windows autonome, vérifier son empreinte dans l'invité et n'utiliser que la voie de transfert autorisée. Aucune exécution de l'hôte CRL, aucun transfert et aucune modification de la VM n'ont été effectués pendant ce relevé.
