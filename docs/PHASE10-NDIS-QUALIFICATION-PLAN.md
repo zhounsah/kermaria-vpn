@@ -5,8 +5,11 @@
 Le [build DATA_TRIAL actuel](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md)
 qualifie la compilation de la source pilote `81d8a83` en Debug/Release x64,
 avec codes 0, journaux/binlogs et SHA-256 invité/RDC-07. Le gate de preuves
-retourne 0 pour DATA_TRIAL et signale séparément que les variantes
-standard/candidat sont périmées. Les SYS non signés restent hors Git.
+retourne 0 pour la source `81d8a83` et signale séparément que les variantes
+standard/candidat sont périmées. Le nouvel
+[INF DATA_TRIAL](../lab/evidence/phase10-realdata-trial/trial-inf-preflight-20261102/README.md)
+est un changement de source de paquet postérieur à ce build : le gate du HEAD
+courant attend une nouvelle compilation. Les SYS non signés restent hors Git.
 
 Cette compilation ne change pas le plan runtime : KVL1 refuse toujours,
 aucun ACK noyau n'est défini, TX/RX et le lien restent fermés. Les tests de

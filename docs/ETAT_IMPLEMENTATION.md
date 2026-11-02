@@ -7,8 +7,12 @@ commit de source WDK est `81d8a83` ; DATA_TRIAL Debug/Release de ce commit
 a été compilé sur Microsoft EWDK `26100.6584`, codes 0 et zéro
 avertissement/erreur. SYS/PDB non signés et binlogs vérifiés par SHA-256 dans
 la VM puis sur RDC-07. [Preuve de build](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md).
-Le gate DATA_TRIAL et son selftest passent avec code 0 ; il signale
-explicitement que standard/candidat restent périmés.
+Le gate DATA_TRIAL et son selftest passent avec code 0 pour `81d8a83` ;
+standard/candidat restent périmés. Après ce build, un nouvel INF DATA_TRIAL
+a passé InfVerif et Inf2Cat dans la VM WDK, sans signature
+([preuve](../lab/evidence/phase10-realdata-trial/trial-inf-preflight-20261102/README.md)).
+Il modifie la source de paquet après `81d8a83` : le gate du HEAD intégrant
+ce nouvel INF est attendu à `MISSING_FOR_CURRENT_SOURCES` jusqu'au build final.
 
 Les corrections pilotes de durée de vie et de refus TX sont compilées mais
 **l'admission DATA_TRIAL et les IOCTL de données restent fermés**. Le service

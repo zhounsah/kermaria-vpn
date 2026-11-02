@@ -16,8 +16,11 @@ a été compilée en DATA_TRIAL Debug et Release dans la VM WDK privée : deux
 codes 0, zéro avertissement/erreur, SYS/PDB et binlogs comparés par SHA-256
 entre invité et RDC-07. Le [dossier de preuve](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md)
 contient le manifeste et les journaux. Le gate DATA_TRIAL retourne 0 pour
-la compilation actuelle ; le build standard/candidat historique demeure
-périmé. Les SYS sont non signés, hors Git et jamais installés.
+la source `81d8a83` ; le build standard/candidat historique demeure périmé.
+Le nouvel INF DATA_TRIAL, [prévalidé par InfVerif et Inf2Cat](../lab/evidence/phase10-realdata-trial/trial-inf-preflight-20261102/README.md),
+est un changement de source de paquet ultérieur : le gate du HEAD courant
+redevient `MISSING_FOR_CURRENT_SOURCES` jusqu'à la compilation finale. Les
+SYS sont non signés, hors Git et jamais installés.
 
 **Phase 10 toujours EN COURS.** KVL1 ne donne pas d'ACK noyau sûr ; Admit,
 TX_PULL/RX_PUSH et le TX natif DATA_TRIAL restent fermés. Le service SCM refuse
