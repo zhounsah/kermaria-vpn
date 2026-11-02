@@ -2,7 +2,7 @@
 
 ## Phase 10 : garde de disponibilité (02/11/2026)
 
-Le chemin SCM réel refuse l'activation du bail après admission KVP3 tant que le contrat noyau de disponibilité TX/RX et de lien n'est pas intégré. Le superviseur surveille la session pendant toute sa durée et arrête le service si elle se termine de manière inattendue. Les pompes restent testées avec des doubles ; la reconnexion automatique et la révocation immédiate pendant un IOCTL synchrone restent ouvertes. Voir la [proposition de contrat](PHASE10-CONTRAT-DISPONIBILITE.md).
+Le chemin SCM réel refuse l'activation du bail après admission KVP3 tant que le contrat noyau de disponibilité TX/RX et de lien n'est pas intégré. Le superviseur surveille la session pendant toute sa durée et arrête le service si elle se termine de manière inattendue. Les pompes raccordent les endpoints TX_PULL/RX_PUSH et QUIC ; une première demande KVX1 précède leur drainage, avec un nouvel essai à la fermeture. Elles sont testées avec des doubles. La reconnexion automatique et la révocation immédiate pendant un IOCTL synchrone restent ouvertes. Voir la [proposition de contrat](PHASE10-CONTRAT-DISPONIBILITE.md).
 
 ## Validation de controle noyau sous Windows (01/11/2026)
 

@@ -90,10 +90,11 @@ internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLa
 internal static class SessionOrchestratorLab
 {
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
-        QuicTransportOptionsLab options, CancellationToken token) =>
+        QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
         RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
-            token, runFrames: RunRealFramesAsync, verifyAdmission: VerifyRealAdmission,
+            token, runFrames: (control, identity, binding, transport, lease, cancellation) =>
+                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report), verifyAdmission: VerifyRealAdmission,
             kernelReadiness: new UnavailableKernelReadinessGateLab());
 
     private static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
@@ -109,7 +110,7 @@ internal static class SessionOrchestratorLab
 
     private static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
         FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
-        CancellationToken token)
+        CancellationToken token, Action<string>? report)
     {
         if (control is not SessionControlLab local || transport is not ILabFrameEndpoint quic)
             throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
@@ -117,15 +118,29 @@ internal static class SessionOrchestratorLab
         if (transport is not QuicTransportLab { AdmissionV3: { } admission })
             throw new AuthenticationException("Admission KVP3 absente");
         await RunFramesWithRenewalAsync(control, lease, binding, adapter, quic, token,
-            leaseTtl: () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl)).ConfigureAwait(false);
+            leaseTtl: () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report: report).ConfigureAwait(false);
     }
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
         FrameBridgeBinding binding, ILabFrameEndpoint adapter, ILabFrameEndpoint transport,
-        CancellationToken token, TimeSpan? renewalInterval = null, Func<ulong>? leaseTtl = null)
+        CancellationToken token, TimeSpan? renewalInterval = null, Func<ulong>? leaseTtl = null, Action<string>? report = null)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var bridge = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token);
+        var directionStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cancellation = token.Register(() => directionStopped.TrySetResult());
+        long txPull = 0, quicWrite = 0, quicRead = 0, rxPush = 0;
+        void Observe(string name)
+        {
+            switch (name)
+            {
+                case "tx_pull": Interlocked.Increment(ref txPull); break;
+                case "quic_write": Interlocked.Increment(ref quicWrite); break;
+                case "quic_read": Interlocked.Increment(ref quicRead); break;
+                case "rx_push": Interlocked.Increment(ref rxPush); break;
+            }
+        }
+        var bridge = FrameBridgeLab.RunAsync(binding, adapter, transport, stop.Token,
+            () => directionStopped.TrySetResult(), Observe);
         var renew = RenewUntilStoppedAsync(control, lease, renewalInterval ?? TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
         // A policy can expire between renewals. Recheck while frames flow so
         // the local endpoint closes promptly even when no KVR1 is due.
@@ -133,7 +148,19 @@ internal static class SessionOrchestratorLab
         Task[] runners = expiry is null ? [bridge, renew] : [bridge, renew, expiry];
         try
         {
-            var first = await Task.WhenAny(runners).ConfigureAwait(false);
+            var first = await Task.WhenAny(runners.Append(directionStopped.Task)).ConfigureAwait(false);
+            // Cancel the other direction and stop renewal before attempting KVX1.
+            // A synchronous IOCTL may still be in flight; KVX1 can return busy.
+            stop.Cancel();
+            var revoke = Task.Run(() => control.RevokeLease(lease));
+            try { await revoke.ConfigureAwait(false); report?.Invoke("early_revoke_acknowledged"); }
+            catch { report?.Invoke("early_revoke_unconfirmed"); }
+            if (first == directionStopped.Task)
+            {
+                token.ThrowIfCancellationRequested();
+                await bridge.ConfigureAwait(false);
+                throw new IOException("Direction LAB_ONLY arrêtée");
+            }
             await first.ConfigureAwait(false);
             throw new IOException("Pompe de données LAB_ONLY arrêtée sans annulation");
         }
@@ -142,6 +169,7 @@ internal static class SessionOrchestratorLab
             stop.Cancel();
             try { await Task.WhenAll(runners).ConfigureAwait(false); }
             catch { /* The first task's result above remains authoritative. */ }
+            report?.Invoke($"frames session={binding.Session} generation={binding.Generation} tx_pull={Interlocked.Read(ref txPull)} quic_write={Interlocked.Read(ref quicWrite)} quic_read={Interlocked.Read(ref quicRead)} rx_push={Interlocked.Read(ref rxPush)}");
         }
     }
 

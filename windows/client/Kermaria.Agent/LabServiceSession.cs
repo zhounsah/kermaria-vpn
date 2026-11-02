@@ -84,7 +84,7 @@ internal static class LabServiceSession
             var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
             var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
                 certificates.Root, certificates.Client, binding);
-            _ = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop).ConfigureAwait(false);
+            _ = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop, report).ConfigureAwait(false);
             throw new InvalidOperationException("Pompe LAB_ONLY terminée sans arrêt demandé");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { report("cancelled"); throw; }
