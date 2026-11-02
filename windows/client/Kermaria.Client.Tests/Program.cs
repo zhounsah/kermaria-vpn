@@ -211,6 +211,7 @@ await ServicePipeAclTests.RunAsync();
 DriverProtocolLabTests.Run();
 await ReadinessContractLabTests.RunAsync();
 await ReadinessServicePathTests.RunAsync();
+await SessionQuarantineLabTests.RunAsync();
 await FrameBridgeLabTests.RunAsync();
 
 await QuicFrameCodecLabTests.RunAsync();

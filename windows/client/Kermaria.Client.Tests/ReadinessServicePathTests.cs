@@ -10,6 +10,7 @@ internal static class ReadinessServicePathTests
         internal byte[]? Nonce;
         internal int Queries, Admits, Revokes, DataCalls;
         internal bool SucceedWithoutAck, Stale;
+        internal int FailRevokeAt;
         internal ManualResetEventSlim? BlockAdmit;
         internal ManualResetEventSlim? BlockRevoke;
         internal ManualResetEventSlim? BlockQuery;
@@ -58,7 +59,7 @@ internal static class ReadinessServicePathTests
                 throw new IOException("KVL1 denied");
             }
             if (code == DriverControlLab.RevokeCode)
-            { ++Revokes; Revoked.TrySetResult(); BlockRevoke?.Wait(); return 0; }
+            { ++Revokes; Revoked.TrySetResult(); BlockRevoke?.Wait(); if (Revokes == FailRevokeAt) throw new IOException("KVX1 refused"); return 0; }
             if (code == DriverFrameEndpointLab.TxPullCode || code == DriverFrameEndpointLab.RxPushCode)
             { ++DataCalls; throw new Exception("data IOCTL before ACK"); }
             throw new Exception("unexpected IOCTL");
@@ -268,6 +269,39 @@ internal static class ReadinessServicePathTests
             finally { quic!.Closed.TrySetResult(null); }
             await io.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await pending!.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        using (var unblock = new ManualResetEventSlim())
+        {
+            var io = new Io { BlockAdmit = unblock, FailRevokeAt = 2 };
+            var local = new SessionControlLab(new DriverControlLab(io));
+            var owner = new SessionOwnershipGuardLab();
+            var options = new QuicTransportOptionsLab(new(IPAddress.Loopback,0), new(IPAddress.Loopback,443),
+                "localhost",null!,null!,new("pending","org-a","hub-a","pending",1));
+            Quic? quic = null; string? quarantine = null;
+            void Report(string result) { if (result.StartsWith("session_quarantined ", StringComparison.Ordinal)) quarantine = result; }
+            var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => local,
+                (config, _) => { quic = new Quic(config.Binding with { Session = binding.Session }); return Task.FromResult<IAsyncDisposable>(quic); },
+                CancellationToken.None, verifyAdmission: (transport, _, _, _) => ((Quic)transport).Binding,
+                kernelReadiness: new TestGate(), ownership: owner, report: Report,
+                runFrames: (control, actualIdentity, actualBinding, transport, lease, token) =>
+                    SessionOrchestratorLab.RunReadinessFramesAsync(control, local, actualIdentity, actualBinding, lease,
+                        (Quic)transport, token, () => SessionLeaseProtocolLab.MaximumTtl, Report));
+            ReadinessDrainPendingException? pending = null;
+            try
+            {
+                await io.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3)); quic!.Closed.TrySetResult(null);
+                await io.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                pending = await Capture<ReadinessDrainPendingException>(run);
+            }
+            finally { unblock.Set(); }
+            await Reject<IOException>(pending!.Completion);
+            Check(io.Disposed.Task.IsCompleted && io.Revokes == 2 && quarantine == "session_quarantined reason=KVX1_unconfirmed",
+                "final KVX1 failure after deferred drain did not quarantine");
+            bool reopened = false;
+            await Reject<InvalidOperationException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
+                () => { reopened = true; throw new Exception("unexpected reopen"); },
+                (_, _) => throw new Exception("unexpected connection"), CancellationToken.None, ownership: owner));
+            Check(!reopened, "quarantine ended when deferred tasks completed");
         }
         Console.WriteLine("OK: SCM LAB_ONLY KVA/KVE/KVL refus et révocation sur perte QUIC simulée aux frontières IOCTL");
     }

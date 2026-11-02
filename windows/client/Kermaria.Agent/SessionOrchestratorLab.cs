@@ -95,6 +95,42 @@ internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLa
         throw new NotSupportedException("Contrat noyau d'admission et de disponibilité TX/RX absent");
 }
 
+// No existing KVI2/KVE0 response proves that an old owner, indications and
+// data effects are all drained. SCM must fail closed after every process start.
+internal interface IKernelRecoveryFenceLab
+{
+    void RequireReconciled(DriverIdentityLab identity);
+}
+internal sealed class UnavailableKernelRecoveryFenceLab : IKernelRecoveryFenceLab
+{
+    public void RequireReconciled(DriverIdentityLab identity) =>
+        throw new NotSupportedException("Réconciliation noyau après redémarrage indisponible");
+}
+
+internal sealed class SessionOwnershipGuardLab
+{
+    private readonly object sync = new();
+    private bool active, quarantined;
+    internal void Enter()
+    {
+        lock (sync)
+        {
+            if (quarantined) throw new InvalidOperationException("Session LAB_ONLY en quarantaine");
+            if (active) throw new InvalidOperationException("Session précédente non drainée");
+            active = true;
+        }
+    }
+    internal void Exit(bool quarantine)
+    {
+        lock (sync)
+        {
+            if (!active) throw new InvalidOperationException("Propriété de session absente");
+            quarantined |= quarantine;
+            active = false;
+        }
+    }
+}
+
 internal sealed class ReadinessDrainPendingException(Task completion) : IOException("Drainage LAB_ONLY non confirmé")
 {
     internal Task Completion { get; private set; } = completion;
@@ -108,14 +144,15 @@ internal sealed class ReadinessDrainPendingException(Task completion) : IOExcept
 // before and after them, not while a driver call is blocked.
 internal static class SessionOrchestratorLab
 {
-    private static readonly SemaphoreSlim SessionOwnership = new(1, 1);
+    private static readonly SessionOwnershipGuardLab SessionOwnership = new();
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
         RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, runFrames: (control, identity, binding, transport, lease, cancellation) =>
                 RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report), verifyAdmission: VerifyRealAdmission,
-            kernelReadiness: new UnavailableKernelReadinessGateLab(), report: report);
+            kernelReadiness: new UnavailableKernelReadinessGateLab(), report: report,
+            recoveryFence: new UnavailableKernelRecoveryFenceLab());
 
     private static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
         AuthorizedSessionProfileLab profile, DriverIdentityLab identity, FrameBridgeBinding requested)
@@ -358,7 +395,8 @@ internal static class SessionOrchestratorLab
             SessionLeaseProtocolLab, CancellationToken, Task>? runFrames = null,
         Func<IAsyncDisposable, AuthorizedSessionProfileLab, DriverIdentityLab,
             FrameBridgeBinding, FrameBridgeBinding>? verifyAdmission = null,
-        IKernelReadinessGateLab? kernelReadiness = null, Action<string>? report = null)
+        IKernelReadinessGateLab? kernelReadiness = null, Action<string>? report = null,
+        SessionOwnershipGuardLab? ownership = null, IKernelRecoveryFenceLab? recoveryFence = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -367,11 +405,13 @@ internal static class SessionOrchestratorLab
         if (options.Binding is null || options.Binding.Organization != profile.Organization || options.Binding.Hub != profile.Hub)
             throw new InvalidDataException("Périmètre du profil incohérent");
         token.ThrowIfCancellationRequested();
-        if (!SessionOwnership.Wait(0)) throw new InvalidOperationException("Session précédente non drainée");
+        var owner = ownership ?? SessionOwnership;
+        owner.Enter();
         ISessionControlLab? control = null;
         IAsyncDisposable? transport = null;
         SessionLeaseProtocolLab? proposal = null;
         var activated = false;
+        var activationAttempted = false;
         Task? pendingDrain = null;
         ReadinessDrainPendingException? pendingError = null;
         try
@@ -385,6 +425,8 @@ internal static class SessionOrchestratorLab
             var before = control.QueryIdentity(profile.Luid);
             token.ThrowIfCancellationRequested();
             if (!profile.Matches(before)) throw new InvalidDataException("Identité PnP ou MAC non autorisée");
+            recoveryFence?.RequireReconciled(before);
+            token.ThrowIfCancellationRequested();
             var bound = control.BindIdentity(profile.Luid);
             token.ThrowIfCancellationRequested();
             if (!profile.Matches(bound) || before.Generation != bound.Generation ||
@@ -410,6 +452,7 @@ internal static class SessionOrchestratorLab
             ulong requestedTtl = runFrames is null ? SessionLeaseProtocolLab.MinimumTtl : SessionLeaseProtocolLab.MaximumTtl;
             if (transport is QuicTransportLab { AdmissionV3: { } admission })
                 requestedTtl = admission.LeaseTtlNow(requestedTtl);
+            activationAttempted = true;
             control.ActivateLease(proposal, requestedTtl);
             activated = true;
             if (transport is QuicTransportLab { AdmissionV3: { } afterAdmission })
@@ -429,13 +472,22 @@ internal static class SessionOrchestratorLab
         {
             async Task Cleanup()
             {
+                bool quarantine = activationAttempted && !activated;
+                string reason = quarantine ? "KVA1_ambiguous" : "";
                 try
                 {
-                    if (pendingDrain is not null) { try { await pendingDrain.ConfigureAwait(false); } catch { } }
+                    if (pendingDrain is not null)
+                    {
+                        try { await pendingDrain.ConfigureAwait(false); }
+                        catch { quarantine = true; reason = "drain_failed"; }
+                    }
                     try
                     {
                         if (activated && proposal is not null && control is not null)
-                            await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false);
+                        {
+                            try { await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false); }
+                            catch { quarantine = true; reason = "KVX1_unconfirmed"; throw; }
+                        }
                     }
                     finally
                     {
@@ -444,7 +496,16 @@ internal static class SessionOrchestratorLab
                         finally { if (transport is not null) await transport.DisposeAsync().ConfigureAwait(false); }
                     }
                 }
-                finally { SessionOwnership.Release(); }
+                catch
+                {
+                    if (activationAttempted) { quarantine = true; if (reason.Length == 0) reason = "cleanup_failed"; }
+                    throw;
+                }
+                finally
+                {
+                    owner.Exit(quarantine);
+                    if (quarantine) { try { report?.Invoke("session_quarantined reason=" + reason); } catch { } }
+                }
             }
             var cleanup = Cleanup();
             pendingError?.RetainUntil(cleanup);

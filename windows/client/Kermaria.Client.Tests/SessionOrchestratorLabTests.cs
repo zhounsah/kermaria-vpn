@@ -172,7 +172,8 @@ internal static class SessionOrchestratorLabTests
         Check(list[^1] == "control-close", "admission failure leaked control");
         list = []; control = new Control(list);
         await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
-            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list, true)), CancellationToken.None));
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list, true)), CancellationToken.None,
+            ownership: new SessionOwnershipGuardLab()));
         Check(list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "control leaked when transport close fails");
         list = []; control = new Control(list); var slow = new SlowTransport();
         var slowRun = SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
