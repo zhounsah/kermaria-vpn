@@ -327,6 +327,30 @@ impl Fixture {
 }
 
 #[test]
+fn interrupt_closes_live_server_and_releases_udp_socket() {
+    let fixture = Fixture::new();
+    let mut server = fixture.server();
+    let ready = server.line();
+    let address = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+    let client = fixture.client(address, 6, "org-a");
+    assert_eq!(client.line(), "LAB_ONLY CONNECTED");
+    assert_eq!(
+        unsafe { libc::kill(server.child.id() as i32, libc::SIGINT) },
+        0
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let status = loop {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "arrêt serveur expiré");
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(status.success(), "arrêt serveur : {status}");
+    std::net::UdpSocket::bind(address).expect("socket UDP non libérée");
+}
+
+#[test]
 fn v3_binding_is_from_signed_policy_and_v2_still_exchanges_frames() {
     use quinn::crypto::rustls::QuicClientConfig;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};

@@ -118,14 +118,24 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if local_addresses.len() == 2 {
         println!("LAB_ONLY LISTEN {}", local_addresses[1]);
     }
+    let mut shutdown_result = Ok(());
     if let Some((service, listener)) = status {
         println!("LAB_ONLY STATUS {}", listener.local_addr()?);
-        tokio::select! {
-            _ = server.run(std::future::pending()) => {},
-            result = service.serve(listener) => result?,
-        }
+        server
+            .run(async {
+                shutdown_result = tokio::select! {
+                    result = tokio::signal::ctrl_c() => result,
+                    result = service.serve(listener) => result,
+                };
+            })
+            .await;
     } else {
-        server.run(std::future::pending()).await;
+        server
+            .run(async {
+                shutdown_result = tokio::signal::ctrl_c().await;
+            })
+            .await;
     }
+    shutdown_result?;
     Ok(())
 }
