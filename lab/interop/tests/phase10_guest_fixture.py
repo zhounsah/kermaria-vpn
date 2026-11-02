@@ -23,8 +23,8 @@ def parse_mac(value):
     if not re.fullmatch(r"[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}", value):
         raise ValueError("MAC LAB_ONLY invalide")
     mac = bytes(int(part, 16) for part in re.split("[:-]", value))
-    if mac == bytes(6) or mac[0] & 1:
-        raise ValueError("MAC LAB_ONLY n'est pas une adresse unicast valide")
+    if (mac[0] & 3) != 2:
+        raise ValueError("MAC LAB_ONLY doit être une adresse unicast locale")
     return list(mac)
 
 
