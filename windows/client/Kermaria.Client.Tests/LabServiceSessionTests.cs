@@ -21,6 +21,7 @@ internal static class LabServiceSessionTests
         ["KVPN_LAB_SESSION_INSTANCE_ID"] = "0102030405060708090A0B0C0D0E0F10",
         ["KVPN_LAB_SESSION_MAC"] = "020000000001", ["KVPN_LAB_SESSION_ORGANIZATION"] = "org-a",
         ["KVPN_LAB_SESSION_HUB"] = "hub-a", ["KVPN_LAB_SESSION_SERVER_NAME"] = "lab.invalid",
+        ["KVPN_LAB_SESSION_PORT"] = "7", ["KVPN_LAB_SESSION_VLAN"] = "10",
         ["KVPN_LAB_SESSION_ROOT_SHA256"] = new string('A', 64), ["KVPN_LAB_SESSION_CLIENT_SHA256"] = new string('B', 64),
     };
     private static LabServiceSettings? Read(Dictionary<string, string> values) =>
@@ -48,7 +49,8 @@ internal static class LabServiceSessionTests
         Reject<InvalidDataException>(() => Read(emptyOptIn));
         var values = Valid(); var settings = Read(values)!;
         Check(settings.Profile.Luid == 42 && settings.Profile.Organization == "org-a" && settings.Remote.Port == 4433 &&
-              settings.RootSha256.Length == 32 && settings.ClientSha256.Length == 32, "valid LAB_ONLY configuration");
+              settings.RootSha256.Length == 32 && settings.ClientSha256.Length == 32 &&
+              settings.Profile.Port == 7 && settings.Profile.Vlan == 10, "valid LAB_ONLY configuration");
         foreach (var (local, remote) in new[] { ("198.18.10.2", "198.18.10.1"), ("198.18.20.2", "198.18.20.1") })
         {
             var isolated = Valid(); isolated["KVPN_LAB_SESSION_LOCAL_IP"] = local; isolated["KVPN_LAB_SESSION_REMOTE_IP"] = remote;
@@ -57,6 +59,8 @@ internal static class LabServiceSessionTests
         foreach (var (field, bad) in new[] {
             ("ENABLED", "yes"), ("REMOTE_IP", "10.0.0.1"), ("LOCAL_IP", "0.0.0.0"),
             ("REMOTE_PORT", "0"), ("LUID", "0"), ("INSTANCE_ID", new string('0', 32)),
+            ("PORT", "0"), ("PORT", "-1"), ("PORT", "4294967296"),
+            ("VLAN", "0"), ("VLAN", "4095"), ("VLAN", "65536"),
             ("MAC", "010000000001"), ("ORGANIZATION", "org/a"), ("ROOT_SHA256", "short") })
         {
             var invalid = Valid(); invalid["KVPN_LAB_SESSION_" + field] = bad;
@@ -64,6 +68,11 @@ internal static class LabServiceSessionTests
         }
         var missing = Valid(); missing.Remove("KVPN_LAB_SESSION_CLIENT_SHA256");
         Reject<InvalidDataException>(() => Read(missing));
+        foreach (var field in new[] { "PORT", "VLAN" })
+        {
+            var noBinding = Valid(); noBinding.Remove("KVPN_LAB_SESSION_" + field);
+            Reject<InvalidDataException>(() => Read(noBinding));
+        }
 
         using (var stop = new CancellationTokenSource())
         {

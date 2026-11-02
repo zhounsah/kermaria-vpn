@@ -1,5 +1,27 @@
 # Agent Windows — LAB_ONLY
 
+## Intégration service 03 — 2 novembre 2026
+
+Le profil SCM exige aussi `KVPN_LAB_SESSION_PORT` (port virtuel KVP3 non nul, distinct du port UDP `REMOTE_PORT`) et `KVPN_LAB_SESSION_VLAN` (1..4094). Ces valeurs doivent être provisionnées depuis la politique autorisée ; aucune valeur active par défaut n'est fournie. La réponse KVP3 doit correspondre exactement à la MAC PnP, au port, au VLAN, à l'organisation et au hub du profil. Un ancien profil de codec sans port/VLAN ne peut pas correspondre à une admission réelle. La session de pompe porte l'identifiant KVP3 du serveur et la génération PnP réservée.
+
+Le parcours préparé conserve KVE1 24 → KVE0 32, puis deux consommateurs bloqués, KVL1 72, puis ACK avant toute donnée. Il vérifie à nouveau génération, epoch et échéance du même bail avant et après l'appel d'admission, ainsi que la liaison de l'endpoint pilote. **Aucun ACK KVL1 n'est défini** : refus, succès vide et réponse inconnue restent fermés. Les gardes SCM de capacité et de réconciliation après redémarrage sont toujours inconditionnellement fermées, avant KVA1 ; ce travail ne les lève pas.
+
+Après un futur ACK sûr, les pompes prévues limitent les trames au mode access sans tag, refusent une source TX différente de la MAC admise et une destination RX unicast différente de cette MAC. Broadcast et multicast restent acceptés pour les protocoles L2. Chaque direction vérifie la liaison de session/génération et la validité temporelle de l'admission avant lecture et avant remise. La politique serveur reste responsable des ACL, du VLAN access et des MAC distantes. Aucun tag VLAN n'est ajouté au contrat IPC.
+
+Les événements `readiness` distinguent candidat et consommateurs préparés ; ils ne publient aucun état Connected. Le bilan `frames` compte `tx_pull` (copie reçue du pilote), `quic_write` (écriture locale acceptée par le transport), `quic_read` (trame consommée par la pompe) et `rx_push` (IOCTL local terminé). `delivery_remote=not_measured` et `rx_delivery_windows=not_measured` empêchent d'assimiler ces étapes à une livraison distante ou à la pile Windows. Aucun nonce de bail ou secret n'est journalisé. Une erreur du journal n'interrompt pas le drainage.
+
+La tentative SCM reste unique. Une nouvelle tentative en processus exige fermeture/drainage terminés et révocation confirmée ; un résultat KVA1/KVX1 ambigu conserve la quarantaine. Le redémarrage SCM reste refusé faute de réconciliation noyau. Aucun minuteur de reconnexion automatique n'est ajouté.
+
+Vérifications reproductibles, depuis la racine du dépôt :
+
+```powershell
+dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-service-03
+python windows/client/Kermaria.Client.Tests/test-kvl1-cross-contract.py
+python windows/client/Kermaria.Client.Tests/test-service-real-local-03.py <chemin-absolu-kvp-server-lab.exe>
+```
+
+Le dernier banc lance uniquement un serveur Rust et une CRL HTTP sur loopback, avec une politique Ed25519 et des certificats éphémères. Il utilise les vrais transport, admission et orchestrateur .NET, mais un contrôle IOCTL simulé pour atteindre les refus KVL1 ; aucune ouverture de périphérique ni installation SCM. Deux cas sont attendus : refus KVL1 et succès sans ACK, tous deux sans TX/RX. Les clés temporaires CNG et les fichiers privés sont nettoyés. Ce banc ne prouve aucun datapath NDIS ni livraison Ethernet réelle. Voir [les résultats et limites de l'intégration 03](../../../lab/evidence/phase10-realdata-trial/service-integration-03.md).
+
 ## Phase 10 : garde de disponibilité (02/11/2026)
 
 Le chemin SCM réel refuse l'activation du bail après admission KVP3 tant que le contrat noyau de disponibilité TX/RX et de lien n'est pas intégré. Le superviseur surveille la session pendant toute sa durée et arrête le service si elle se termine de manière inattendue. Les pompes raccordent les endpoints TX_PULL/RX_PUSH et QUIC ; une première demande KVX1 précède leur drainage, avec un nouvel essai à la fermeture. Si elle reste bloquée, son délai déclenche un échec borné côté superviseur sans libérer la poignée encore utilisée ; il ne constitue pas une confirmation de révocation. Les pompes et ces délais sont testés avec des doubles. La reconnexion automatique et la révocation immédiate pendant un IOCTL synchrone restent ouvertes. Voir la [proposition de contrat](PHASE10-CONTRAT-DISPONIBILITE.md).

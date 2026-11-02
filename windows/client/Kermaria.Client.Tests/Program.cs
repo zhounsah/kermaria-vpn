@@ -5,6 +5,30 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10-contract-03"))
+{
+    await ReadinessContractLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10-service-03"))
+{
+    QuicAdmissionV3LabTests.Run();
+    await ServiceIntegration03Tests.RunPumpTestsAsync();
+    await ReadinessContractLabTests.RunAsync();
+    await ReadinessServicePathTests.RunAsync();
+    await SessionQuarantineLabTests.RunAsync();
+    await SessionOrchestratorLabTests.RunAsync();
+    await SessionLeaseProtocolLabTests.RunAsync();
+    await LabServiceSessionTests.RunAsync();
+    DriverControlLabTests.Run();
+    return;
+}
+if (args.Length == 4 && args[0] == "--phase10-real-local-03")
+{
+    await ServiceIntegration03Tests.RunRealLocalAsync(args[1], int.Parse(args[2]), args[3] == "no-ack");
+    return;
+}
+
 if (args.Contains("--phase10-access"))
 {
     DriverProtocolLabTests.Run();
@@ -211,6 +235,7 @@ await ServicePipeAclTests.RunAsync();
 DriverProtocolLabTests.Run();
 await ReadinessContractLabTests.RunAsync();
 await ReadinessServicePathTests.RunAsync();
+await ServiceIntegration03Tests.RunPumpTestsAsync();
 await SessionQuarantineLabTests.RunAsync();
 await FrameBridgeLabTests.RunAsync();
 

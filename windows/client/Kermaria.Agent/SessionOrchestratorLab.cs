@@ -14,18 +14,25 @@ internal sealed class AuthorizedSessionProfileLab
     internal ulong Luid { get; }
     internal string Organization { get; }
     internal string Hub { get; }
+    internal uint Port { get; }
+    internal ushort Vlan { get; }
     internal ReadOnlySpan<byte> InstanceId => instanceId;
     internal ReadOnlySpan<byte> Mac => mac;
 
-    internal AuthorizedSessionProfileLab(ulong luid, byte[] instanceId, byte[] mac, string organization, string hub)
+    internal AuthorizedSessionProfileLab(ulong luid, byte[] instanceId, byte[] mac, string organization, string hub,
+        uint port = 0, ushort vlan = 0)
     {
         ArgumentNullException.ThrowIfNull(instanceId);
         ArgumentNullException.ThrowIfNull(mac);
         if (luid == 0 || instanceId.Length != 16 || instanceId.All(b => b == 0) ||
             mac.Length != 6 || (mac[0] & 3) != 2) throw new ArgumentException("Identité du profil invalide");
         _ = QuicAdmissionLab.Request(organization, hub);
+        // Zero/zero is retained for old codec/model callers only. It cannot
+        // match a real admission; SCM provisioning requires explicit values.
+        if ((port == 0) != (vlan == 0) || vlan > 4094) throw new ArgumentException("Port ou VLAN du profil invalide");
         Luid = luid; this.instanceId = (byte[])instanceId.Clone(); this.mac = (byte[])mac.Clone();
         Organization = organization; Hub = hub;
+        Port = port; Vlan = vlan;
     }
     internal bool Matches(DriverIdentityLab identity) => identity.Luid == Luid && identity.Generation != 0 &&
         identity.InstanceId.Span.SequenceEqual(instanceId) && identity.Mac.Span.SequenceEqual(mac);
@@ -154,18 +161,19 @@ internal static class SessionOrchestratorLab
             kernelReadiness: new UnavailableKernelReadinessGateLab(), report: report,
             recoveryFence: new UnavailableKernelRecoveryFenceLab());
 
-    private static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
+    internal static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
         AuthorizedSessionProfileLab profile, DriverIdentityLab identity, FrameBridgeBinding requested)
     {
         if (transport is not QuicTransportLab quic || quic.AdmissionV3 is not { } admission ||
             !admission.Matches(profile, identity) || quic.Binding.Instance != requested.Instance ||
             quic.Binding.Organization != requested.Organization || quic.Binding.Hub != requested.Hub ||
-            quic.Binding.Generation != requested.Generation)
+            quic.Binding.Generation != requested.Generation ||
+            quic.Binding.Session != Convert.ToHexString(admission.SessionId.Span))
             throw new AuthenticationException("Liaison QUIC/politique et identité PnP incohérentes");
         return quic.Binding;
     }
 
-    private static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
+    internal static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
         FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
         CancellationToken token, Action<string>? report)
     {
@@ -173,6 +181,9 @@ internal static class SessionOrchestratorLab
             throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
         if (transport is not QuicTransportLab { AdmissionV3: { } admission })
             throw new AuthenticationException("Admission KVP3 absente");
+        if (quic.Binding != binding || binding.Session != Convert.ToHexString(admission.SessionId.Span) ||
+            !identity.Mac.Span.SequenceEqual(admission.Mac.Span))
+            throw new AuthenticationException("Session KVP3 modifiée avant les pompes");
         await RunReadinessFramesAsync(control, local, identity, binding, lease, quic, token,
             () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report).ConfigureAwait(false);
     }
@@ -186,7 +197,10 @@ internal static class SessionOrchestratorLab
     {
         if (!binding.Valid || quic.Binding != binding) throw new InvalidDataException("Liaison QUIC incohérente");
         var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        Task<byte[]?> preRead = quic.ReadAsync(stop.Token).AsTask();
+        // A synchronous endpoint exception is represented as a task too, so
+        // the same revocation/drain path owns every failed read.
+        async Task<byte[]?> ReadFirst() => await quic.ReadAsync(stop.Token).ConfigureAwait(false);
+        Task<byte[]?> preRead = ReadFirst();
         Task expiry = WatchAdmissionAsync(leaseTtl, stop.Token);
         Task<CandidateEpochLab>? query = null;
         Task? admit = null;
@@ -194,6 +208,30 @@ internal static class SessionOrchestratorLab
         PreparedFramePumpsLab? pumps = null;
         DriverFrameEndpointLab? adapter = null;
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        long txPull = 0, quicWrite = 0, quicRead = 0, rxPush = 0;
+        void Report(string value) { try { report?.Invoke(value); } catch { /* Diagnostics must not interrupt rundown. */ } }
+        void Observe(string value)
+        {
+            switch (value)
+            {
+                case "tx_pull": Interlocked.Increment(ref txPull); break;
+                case "quic_write": Interlocked.Increment(ref quicWrite); break;
+                case "quic_read": Interlocked.Increment(ref quicRead); break;
+                case "rx_push": Interlocked.Increment(ref rxPush); break;
+            }
+        }
+        void ValidateCandidate(CandidateEpochLab candidate)
+        {
+            var snapshot = lease.ReadinessSnapshot(identity);
+            try
+            {
+                if (candidate.Epoch == 0 || candidate.Generation != identity.Generation || candidate.Deadline != snapshot.Deadline ||
+                    binding.Instance != Convert.ToHexString(identity.InstanceId.Span) || binding.Generation != identity.Generation)
+                    throw new InvalidDataException("Epoch, génération ou bail de readiness incohérents");
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            }
+            finally { CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+        }
         async Task EarlyReadWatch()
         {
             var cancelled = Task.Delay(Timeout.Infinite, stop.Token);
@@ -206,20 +244,6 @@ internal static class SessionOrchestratorLab
             }
             await Task.Delay(Timeout.Infinite, stop.Token).ConfigureAwait(false);
         }
-        async Task Pump(ILabFrameEndpoint source, ILabFrameEndpoint destination, CancellationToken cancellation,
-            Task<byte[]?>? initial = null)
-        {
-            while (true)
-            {
-                var frame = initial is null ? await source.ReadAsync(cancellation).ConfigureAwait(false) :
-                    await initial.WaitAsync(cancellation).ConfigureAwait(false);
-                initial = null;
-                cancellation.ThrowIfCancellationRequested();
-                if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
-                if (!DriverProtocolLab.IsUntaggedAccessFrame(frame)) throw new InvalidDataException("Trame access invalide");
-                await destination.WriteAsync(frame, cancellation).ConfigureAwait(false);
-            }
-        }
         var early = EarlyReadWatch();
         try
         {
@@ -229,23 +253,32 @@ internal static class SessionOrchestratorLab
                 throw new IOException("Transport ou admission indisponible pendant KVE1");
             var candidate = await query.ConfigureAwait(false);
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            ValidateCandidate(candidate);
+            Report($"readiness stage=candidate session={binding.Session} generation={binding.Generation} epoch={candidate.Epoch}");
             if (preRead.IsCompleted || early.IsCompleted) throw new IOException("Transport arrêté avant préparation des pompes");
             adapter = readiness.OpenDataEndpoint(identity, binding);
+            if (adapter.Binding != binding) throw new InvalidDataException("Endpoint pilote d'une autre session");
             pumps = new PreparedFramePumpsLab(
-                cancellation => Pump(adapter, quic, cancellation),
-                cancellation => Pump(quic, adapter, cancellation, preRead), early, stop.Token);
+                cancellation => PumpReadinessDirectionAsync(binding, adapter, quic, identity.Mac, true,
+                    cancellation, leaseTtl, Observe),
+                cancellation => PumpReadinessDirectionAsync(binding, quic, adapter, identity.Mac, false,
+                    cancellation, leaseTtl, Observe, preRead), early, stop.Token);
             await pumps.Prepared.WaitAsync(stop.Token).ConfigureAwait(false);
+            Report($"readiness stage=pumps_prepared session={binding.Session} generation={binding.Generation}");
             if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport prématurément arrêté");
             admit = Task.Run(() => {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant KVL1");
+                ValidateCandidate(candidate);
                 readiness.Admit(lease, identity, binding, candidate);
             });
             if (await Task.WhenAny(admit, pumps.Stopped, expiry).ConfigureAwait(false) != admit)
                 throw new IOException("Transport ou admission indisponible pendant KVL1");
             await admit.ConfigureAwait(false);
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            ValidateCandidate(candidate);
             if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant accusé KVL1");
+            Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation}");
             release.TrySetResult();
             pumps.ReleaseAfterAck();
             renewal = RenewUntilStoppedAsync(control, lease, TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
@@ -264,8 +297,8 @@ internal static class SessionOrchestratorLab
                 {
                     revokeTask = Task.Run(() => control.RevokeLease(lease));
                     pumpTask = pumps?.DisposeAsync().AsTask();
-                    try { await revokeTask.ConfigureAwait(false); report?.Invoke("early_revoke_acknowledged"); }
-                    catch { report?.Invoke("early_revoke_unconfirmed"); }
+                    try { await revokeTask.ConfigureAwait(false); Report("early_revoke_acknowledged"); }
+                    catch { Report("early_revoke_unconfirmed"); }
                     if (query is not null) { try { await query.ConfigureAwait(false); } catch { } }
                     if (admit is not null) { try { await admit.ConfigureAwait(false); } catch { } }
                     if (pumpTask is not null) { try { await pumpTask.ConfigureAwait(false); } catch { } }
@@ -275,12 +308,16 @@ internal static class SessionOrchestratorLab
                     if (renewal is not null) { try { await renewal.ConfigureAwait(false); } catch { } }
                     if (adapter is not null) await adapter.DisposeAsync().ConfigureAwait(false);
                 }
-                finally { stop.Dispose(); }
+                finally
+                {
+                    Report($"frames session={binding.Session} generation={binding.Generation} tx_pull={Interlocked.Read(ref txPull)} quic_write={Interlocked.Read(ref quicWrite)} quic_read={Interlocked.Read(ref quicRead)} rx_push={Interlocked.Read(ref rxPush)} delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion");
+                    stop.Dispose();
+                }
             }
             var drain = Drain();
             if (await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != drain)
             {
-                report?.Invoke("early_revoke_pending_timeout");
+                Report("early_revoke_pending_timeout");
                 var outstanding = new List<string>();
                 if (revokeTask is { IsCompleted: false }) outstanding.Add("KVX1");
                 if (query is { IsCompleted: false }) outstanding.Add("KVE1");
@@ -288,10 +325,39 @@ internal static class SessionOrchestratorLab
                 if (pumpTask is { IsCompleted: false }) outstanding.Add("pompes");
                 if (!preRead.IsCompleted) outstanding.Add("lecture_QUIC");
                 if (renewal is { IsCompleted: false }) outstanding.Add("renouvellement");
-                report?.Invoke("drain_unconfirmed retained=control,lease,transport pending=" + string.Join(",", outstanding));
+                Report("drain_unconfirmed retained=control,lease,transport pending=" + string.Join(",", outstanding));
                 throw new ReadinessDrainPendingException(drain);
             }
             await drain.ConfigureAwait(false);
+        }
+    }
+
+    // Only the prepared workers call this in the service, after a kernel ACK.
+    // The loop is separately testable without inventing an ACK or opening SCM.
+    internal static async Task PumpReadinessDirectionAsync(FrameBridgeBinding binding,
+        ILabFrameEndpoint source, ILabFrameEndpoint destination, ReadOnlyMemory<byte> mac, bool outgoing,
+        CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe = null, Task<byte[]?>? initial = null)
+    {
+        if (mac.Length != 6 || (mac.Span[0] & 3) != 2) throw new InvalidDataException("MAC de pompe invalide");
+        while (true)
+        {
+            token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            if (source.Binding != binding || destination.Binding != binding)
+                throw new InvalidDataException("Génération ou session de pompe modifiée");
+            var frame = initial is null ? await source.ReadAsync(token).ConfigureAwait(false) :
+                await initial.WaitAsync(token).ConfigureAwait(false);
+            initial = null;
+            token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
+            observe?.Invoke(outgoing ? "tx_pull" : "quic_read");
+            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame) ||
+                (outgoing && !frame.AsSpan(6, 6).SequenceEqual(mac.Span)) ||
+                (!outgoing && (frame[0] & 1) == 0 && !frame.AsSpan(0, 6).SequenceEqual(mac.Span)))
+                throw new InvalidDataException("Trame access ou identité MAC non autorisée");
+            if (source.Binding != binding || destination.Binding != binding)
+                throw new InvalidDataException("Liaison modifiée pendant la lecture");
+            await destination.WriteAsync(frame, token).ConfigureAwait(false);
+            observe?.Invoke(outgoing ? "quic_write" : "rx_push");
         }
     }
 
@@ -511,7 +577,9 @@ internal static class SessionOrchestratorLab
             pendingError?.RetainUntil(cleanup);
             if (pendingDrain is not null || await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != cleanup)
             {
-                report?.Invoke("session_cleanup_unconfirmed_resources_retained");
+                // Never mask the typed exception: it transfers certificate
+                // ownership to the still-running cleanup in LabServiceSession.
+                try { report?.Invoke("session_cleanup_unconfirmed_resources_retained"); } catch { }
                 _ = cleanup.ContinueWith(t => _ = t.Exception, CancellationToken.None,
                     TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 if (pendingDrain is null) throw new ReadinessDrainPendingException(cleanup);

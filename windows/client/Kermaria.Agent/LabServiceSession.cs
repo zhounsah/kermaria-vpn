@@ -19,7 +19,7 @@ internal sealed record LabServiceSettings(
         if (enabled is null)
         {
             string[] fields = ["LOCAL_IP", "REMOTE_IP", "REMOTE_PORT", "LUID", "INSTANCE_ID", "MAC",
-                "ORGANIZATION", "HUB", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256"];
+                "ORGANIZATION", "HUB", "PORT", "VLAN", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256"];
             if (fields.Any(name => get("KVPN_LAB_SESSION_" + name) is not null))
                 throw new InvalidDataException("Configuration LAB_ONLY présente sans activation explicite");
             return null;
@@ -40,7 +40,10 @@ internal sealed record LabServiceSettings(
             throw new InvalidDataException("Adresse ou interface LAB_ONLY invalide");
         var localEndpoint = new IPEndPoint(local, 0); var remoteEndpoint = new IPEndPoint(remote, port);
         if (!QuicTransportLab.IsLabPair(localEndpoint, remoteEndpoint)) throw new InvalidDataException("Réseau LAB_ONLY refusé");
-        var profile = new AuthorizedSessionProfileLab(luid, Hex("INSTANCE_ID", 16), Hex("MAC", 6), Required("ORGANIZATION"), Required("HUB"));
+        if (!uint.TryParse(Required("PORT"), NumberStyles.None, CultureInfo.InvariantCulture, out var accessPort) || accessPort == 0 ||
+            !ushort.TryParse(Required("VLAN"), NumberStyles.None, CultureInfo.InvariantCulture, out var vlan) || vlan is < 1 or > 4094)
+            throw new InvalidDataException("Port ou VLAN LAB_ONLY invalide");
+        var profile = new AuthorizedSessionProfileLab(luid, Hex("INSTANCE_ID", 16), Hex("MAC", 6), Required("ORGANIZATION"), Required("HUB"), accessPort, vlan);
         return new(profile, localEndpoint, remoteEndpoint, Required("SERVER_NAME"), Hex("ROOT_SHA256", 32), Hex("CLIENT_SHA256", 32));
     }
 }

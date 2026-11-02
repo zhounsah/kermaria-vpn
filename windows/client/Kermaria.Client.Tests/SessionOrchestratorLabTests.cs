@@ -181,6 +181,27 @@ internal static class SessionOrchestratorLabTests
         await slow.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
         Check(list[^1] == "control-close" && !slowRun.IsCompleted, "control waits for QUIC shutdown");
         slow.Finish.SetResult(); await slowRun;
+        // If logging throws at the cleanup deadline, callers must still receive
+        // the typed drain exception and retain credentials until transport close.
+        {
+            var retained = new SlowTransport(); var guard = new SessionOwnershipGuardLab();
+            var pendingRun = SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => new Control([]),
+                (_, _) => Task.FromResult<IAsyncDisposable>(retained), CancellationToken.None,
+                ownership: guard, report: _ => throw new IOException("audit unavailable"));
+            ReadinessDrainPendingException? pending = null;
+            try
+            {
+                await retained.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                try { await pendingRun.WaitAsync(TimeSpan.FromSeconds(3)); }
+                catch (ReadinessDrainPendingException error) { pending = error; }
+                Check(pending is not null && !pending.Completion.IsCompleted, "diagnostic failure masked pending drain");
+                await Reject<InvalidOperationException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(),
+                    () => throw new Exception("reopened during cleanup"), (_, _) => throw new Exception("reconnected"),
+                    CancellationToken.None, ownership: guard));
+            }
+            finally { retained.Finish.TrySetResult(); }
+            await pending!.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+        }
         using var stop = new CancellationTokenSource();
         list = []; control = new Control(list) { OnQuery = stop.Cancel };
         await Reject<OperationCanceledException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,

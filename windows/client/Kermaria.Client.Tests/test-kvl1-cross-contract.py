@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[3]
-commit = "5e37f917ca2dc6e995612b81c48d3aceb349f935"
+commit = "6a35d71406a9511b70accb9ae7cfca287fe1d1f4"
 compiler = Path(os.environ["TEMP"]) / "kermaria-llvm-mingw/llvm-mingw-20261020-ucrt-x86_64/bin/clang.exe"
 if not compiler.is_file():
     raise SystemExit("clang LLVM-MinGW de laboratoire introuvable")
@@ -42,5 +42,5 @@ int main(int argc,char **argv) {
                     str(temp / "kvp_readiness_contract_trial_lab.c"), str(temp / "cross.c"), "-o", str(exe)], check=True)
     env = os.environ.copy(); env["KVPN_LAB_KVL1_VECTOR_PATH"] = str(temp / "vector.bin")
     subprocess.run(["dotnet", "run", "--project", str(root / "windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj"),
-                    "-c", "Release"], cwd=root, env=env, check=True)
+                    "-c", "Release", "--", "--phase10-contract-03"], cwd=root, env=env, check=True)
     subprocess.run([str(exe), str(temp / "vector.bin")], check=True)

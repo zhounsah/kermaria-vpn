@@ -14,6 +14,7 @@ internal sealed class QuicAdmissionV3Lab
     private const int FixedResponseSize = 102;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     private readonly byte[] mac, sessionId;
+    private readonly string organization, hub;
     private readonly object clockLock = new();
     private readonly long admissionTimestamp, admissionRemainingMilliseconds;
     private long lastWallMilliseconds, lastTimestamp;
@@ -26,9 +27,10 @@ internal sealed class QuicAdmissionV3Lab
     internal ulong ExpiresAtUnixSeconds { get; }
 
     private QuicAdmissionV3Lab(byte[] mac, byte[] sessionId, ushort vlan, uint port,
-        ulong revision, ulong expiresAt, long nowUnixSeconds, long timestamp)
+        ulong revision, ulong expiresAt, long nowUnixSeconds, long timestamp, string organization, string hub)
     {
         this.mac = mac; this.sessionId = sessionId;
+        this.organization = organization; this.hub = hub;
         Vlan = vlan; Port = port; Revision = revision; ExpiresAtUnixSeconds = expiresAt;
         admissionTimestamp = timestamp; lastTimestamp = timestamp;
         lastWallMilliseconds = checked(nowUnixSeconds * 1000);
@@ -85,7 +87,7 @@ internal sealed class QuicAdmissionV3Lab
             throw new AuthenticationException("Liaison KVP3 invalide ou expirée");
         if (!Stopwatch.IsHighResolution) throw new AuthenticationException("Horloge monotone KVP3 indisponible");
         return new QuicAdmissionV3Lab(mac, sessionId, vlan, port, revision, expires,
-            nowUnixSeconds, monotonicTimestamp ?? Stopwatch.GetTimestamp());
+            nowUnixSeconds, monotonicTimestamp ?? Stopwatch.GetTimestamp(), organization, hub);
     }
 
     internal static async Task<QuicAdmissionV3Lab> AdmitAsync(Stream stream, string organization, string hub,
@@ -165,5 +167,7 @@ internal sealed class QuicAdmissionV3Lab
     }
 
     internal bool Matches(AuthorizedSessionProfileLab profile, DriverIdentityLab identity) =>
-        profile.Matches(identity) && identity.Mac.Span.SequenceEqual(mac);
+        profile.Matches(identity) && identity.Mac.Span.SequenceEqual(mac) &&
+        profile.Organization == organization && profile.Hub == hub &&
+        profile.Port != 0 && profile.Port == Port && profile.Vlan == Vlan;
 }
