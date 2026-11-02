@@ -1,5 +1,33 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Jalon d'intégration du 2 novembre 2026 — source WDK actuelle compilée
+
+La branche expérimentale intègre `81d8a83` (pilote) et `423ea8b` (service).
+Le pilote corrige la révocation lors d'une régression d'horloge, le Stop de
+session et le refus du TX natif DATA_TRIAL sans consommateur prouvé. Le service
+lie le profil PnP à l'identité KVP3 (MAC, organisation, hub, port, VLAN et
+session), prépare les deux pompes et conserve ses ressources pendant le
+drainage. Les tests locaux et QUIC loopback documentés par les deux agents
+passent ; [NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md),
+[service](../lab/evidence/phase10-realdata-trial/service-integration-03.md).
+
+La source pilote exacte `81d8a8351ca24e8cba65391bbd1ddd8f3de9839b`
+a été compilée en DATA_TRIAL Debug et Release dans la VM WDK privée : deux
+codes 0, zéro avertissement/erreur, SYS/PDB et binlogs comparés par SHA-256
+entre invité et RDC-07. Le [dossier de preuve](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md)
+contient le manifeste et les journaux. Le gate DATA_TRIAL retourne 0 pour
+la compilation actuelle ; le build standard/candidat historique demeure
+périmé. Les SYS sont non signés, hors Git et jamais installés.
+
+**Phase 10 toujours EN COURS.** KVL1 ne donne pas d'ACK noyau sûr ; Admit,
+TX_PULL/RX_PUSH et le TX natif DATA_TRIAL restent fermés. Le service SCM refuse
+l'entrée avant KVA1. A dispose d'un ancien miniport candidat ; B n'a aucun
+miniport Kermaria et son Secure Boot est actif. Aucun Connected, ARP ou ICMP
+VPN n'est prouvé. La signature, l'installation et le chargement exigent une
+autorisation distincte après un paquet fonctionnel et des checkpoints actuels.
+Les paragraphes historiques ci-dessous décrivent leurs dates propres et ne
+remplacent pas ce jalon.
+
 ## Jalon inter-VM du 2 novembre 2026 — QUIC synthétique validé, NDIS ouvert
 
 Sur `lab/p10-realdata-trial-01`, la campagne `p10-synth-20261102-a1` a réellement établi deux sessions QUIC/KVP3 authentifiées depuis A et B vers `KVP-P10-SERVER`, sur `198.18.10.1:4433` et `198.18.20.1:4433` exclusivement. Sous le même run `ABABA9A6543446352E702DA41CD27C5C`, A a reçu 118 trames synthétiques identiques attendues de B et B en a reçu 117 de A, avec zéro autre trame. Le serveur a journalisé les deux ports admis et leur fermeture. Les contrôles directs A↔B sur les réseaux de contrôle ont échoué. [Preuves et empreintes](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md).

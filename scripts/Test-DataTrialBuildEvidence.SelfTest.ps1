@@ -11,16 +11,17 @@ $archived=Get-Content -LiteralPath (Join-Path $repo 'lab\evidence\phase10c-wdk\p
 $expectedWdk=if($expected -eq $archived.SourceCommit){'PASS_COMPLETE_LOCAL_EVIDENCE'}else{'STALE_FOR_CURRENT_SOURCES'}
 $output=@(& powershell.exe -NoProfile -File $script 2>&1)
 $exit=$LASTEXITCODE
-if($exit -ne 2){throw ('Expected missing DATA_TRIAL exit=2, got '+$exit)}
+if($exit -notin @(0,2)){throw ('Unexpected DATA_TRIAL gate exit='+$exit)}
 $record=($output -join [Environment]::NewLine)|ConvertFrom-Json
+$expectedTrial=if($exit -eq 0){'PASS_LOCAL_AND_GUEST_HASH_MANIFEST'}else{'MISSING_FOR_CURRENT_SOURCES'}
 if($record.SourceCommit -ne $expected -or
    $record.StandardCandidateWdk -ne $expectedWdk -or
-   $record.TrialBuild -ne 'MISSING_FOR_CURRENT_SOURCES' -or
-   $record.MatchingTrialManifests -ne 0 -or
+   $record.TrialBuild -ne $expectedTrial -or
+   (($exit -eq 0) -ne ($record.MatchingTrialManifests -gt 0)) -or
    $record.LocalWdkEvidenceComplete -ne $true -or
    $record.LocalWdkEvidenceMatchesCurrentSource -ne ($expected -eq $archived.SourceCommit) -or
    $record.TrialInstallAuthorized -ne $false -or $record.ReadOnly -ne $true){
-  throw 'Readiness gate unexpectedly claims DATA_TRIAL qualification'
+  throw 'Readiness gate status inconsistent with DATA_TRIAL evidence'
 }
-Write-Output ('LAB_ONLY gate self-test PASS; source '+$expected.Substring(0,7)+'; WDK '+$expectedWdk+'; DATA_TRIAL unavailable as expected')
+Write-Output ('LAB_ONLY gate self-test PASS; source '+$expected.Substring(0,7)+'; WDK '+$expectedWdk+'; DATA_TRIAL '+$expectedTrial)
 exit 0

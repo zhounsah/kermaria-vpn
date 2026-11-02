@@ -1,5 +1,19 @@
 # Phase 10 — compilation DATA_TRIAL sous EWDK (reprise contrôlée)
 
+## Campagne actuelle `p10-final-ndis-81d8a83-02`
+
+La source pilote `81d8a83` a été compilée le 2 novembre 2026 dans
+`KVP-WDK-BUILD-LAB`, avec Debug/Release DATA_TRIAL code 0, zéro avertissement
+et zéro erreur. [Manifeste, journaux et SHA-256](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md).
+Le lanceur actuel est `scripts/Invoke-CurrentDataTrialBuild-LAB.ps1`, qui
+archive le dernier commit de source WDK, vérifie l'isolation de la VM, compare
+les 320 fichiers extraits puis appelle
+`scripts/WDK-DataTrial-Run-Capture-LAB.cmd` séparément pour Debug et Release.
+Les SYS/PDB sont copiés hors Git et comparés au manifeste invité. Le gate
+DATA_TRIAL retourne code 0 pour cette source, mais ne qualifie ni admission,
+ni installation, ni trafic NDIS. Les instructions `24a9b7e` qui suivent sont
+conservées comme historique et ne doivent pas être rejouées sur cette source.
+
 > **État au 2 novembre après `836686a` : cette procédure et ses chemins d'archive sont historiques pour `24a9b7e`.** Le build `wdk-24a9b7e-04` est acquis mais ne couvre pas la source pilote intégrée. Le gate de preuves retourne `STALE_FOR_CURRENT_SOURCES`/`MISSING_FOR_CURRENT_SOURCES`. Avant une nouvelle campagne, figer la révision finale du pilote, produire une archive Git exacte de cette révision, contrôler son SHA-256 dans la VM WDK et créer un RunId neuf. Ne remplacer aucun identifiant de source ou hash dans les preuves anciennes et ne pas relancer les scripts ci-dessous sur le dossier `24a9b7e`. Une compilation de la garde actuelle ne rendrait pas le tunnel fonctionnel : l'admission/lien restent à développer avant de choisir la révision finale.
 
 > Mise à jour du 2 novembre 2026. Cette procédure remplace le lanceur incomplet de la première tentative. Elle suppose l'autorisation administrative déjà accordée pour la construction distante par PowerShell Direct dans la seule VM WDK. Une restriction explicite de sécurité prévaut toujours : ne jamais la contourner.

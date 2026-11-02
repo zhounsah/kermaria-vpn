@@ -1,5 +1,23 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
+## État courant après intégration NDIS/service et compilation WDK
+
+`lab/p10-realdata-trial-01` intègre `81d8a83` et `423ea8b`. Le dernier
+commit de source WDK est `81d8a83` ; DATA_TRIAL Debug/Release de ce commit
+a été compilé sur Microsoft EWDK `26100.6584`, codes 0 et zéro
+avertissement/erreur. SYS/PDB non signés et binlogs vérifiés par SHA-256 dans
+la VM puis sur RDC-07. [Preuve de build](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md).
+Le gate DATA_TRIAL et son selftest passent avec code 0 ; il signale
+explicitement que standard/candidat restent périmés.
+
+Les corrections pilotes de durée de vie et de refus TX sont compilées mais
+**l'admission DATA_TRIAL et les IOCTL de données restent fermés**. Le service
+Windows renforce la liaison KVP3/pompes et l'observabilité, avec tests .NET et
+loopback ; son entrée SCM reste fermée faute d'ACK noyau sûr. Aucun pilote de
+ce build n'a été signé, installé ou chargé. Aucun lien Connected ni trafic
+Ethernet issu de Windows n'a été observé. La preuve QUIC synthétique ci-dessous
+reste distincte. La phase 10 reste **EN COURS**.
+
 ## Preuve QUIC inter-VM du 2 novembre 2026
 
 Le serveur Rust Windows a réellement écouté sur les seules IP privées `198.18.10.1:4433` et `198.18.20.1:4433`. Les deux clients Windows A/B ont été admis en mTLS/KVP3 avec certificats distincts, politique Ed25519 révision 1, organisation `lab-org`, hub `lab`, ports 1/2 et CRL accessible sur chaque segment. Dans le run synthétique commun `ABABA9A6543446352E702DA41CD27C5C`, A a reçu 118 trames conformes de B et B 117 de A ; aucun autre paquet n'a été compté. Les journaux, hashes et limites sont dans [la preuve inter-VM](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md). Le contrôle des réseaux de contrôle a confirmé l'absence de chemin IP direct A↔B. Une MAC attendue invalide a été refusée côté client avant émission ; aucun refus serveur inter-VM d'usurpation ou d'ACL n'est revendiqué.

@@ -1,5 +1,23 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
+## Jalon de compilation et limite d'admission du 2 novembre 2026
+
+Le [build DATA_TRIAL actuel](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-81d8a83-02/README.md)
+qualifie la compilation de la source pilote `81d8a83` en Debug/Release x64,
+avec codes 0, journaux/binlogs et SHA-256 invité/RDC-07. Le gate de preuves
+retourne 0 pour DATA_TRIAL et signale séparément que les variantes
+standard/candidat sont périmées. Les SYS non signés restent hors Git.
+
+Cette compilation ne change pas le plan runtime : KVL1 refuse toujours,
+aucun ACK noyau n'est défini, TX/RX et le lien restent fermés. Les tests de
+durée de vie fournis par `81d8a83` sont sur doublures. Une qualification
+Windows avec Driver Verifier, Pause/Restart/Halt et trafic réel exige d'abord
+un contrat d'admission complet, un paquet installable, deux checkpoints
+actuels et l'autorisation distincte de signature/installation/chargement.
+La VM B a Secure Boot actif ; la [politique Microsoft de signature noyau](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-)
+doit être respectée sans désactiver une protection. Aucun chemin de signature
+compatible n'a été démontré pour ce SYS non signé.
+
 ## Jalon du 2 novembre 2026
 
 Le transport synthétique inter-VM est maintenant prouvé : A et B ont reçu respectivement 118 et 117 trames attendues par le serveur Rust Windows, sans chemin IP direct entre leurs réseaux de contrôle. [Preuves](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md). Cette recette ne livre aucun paquet NDIS Windows. Les fichiers temporaires, certificats, sockets et règles ont été retirés ; une nouvelle campagne mTLS/Ed25519 sera requise pour le futur essai pilote.
