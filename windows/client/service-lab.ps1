@@ -39,10 +39,9 @@ switch ($Action) {
             New-Service -Name $name -BinaryPathName ('"' + $exe + '" --service-lab') -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual | Out-Null
             & sc.exe sidtype $name unrestricted | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Service créé, activation du SID échouée ; désinstaller pour revenir en arrière.' }
-            & sc.exe failure $name reset= 86400 actions= restart/5000/restart/30000 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Service créé, configuration de reprise échouée ; désinstaller pour revenir en arrière.' }
-            & sc.exe failureflag $name 1 | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw 'Service créé, activation de reprise sur erreur échouée ; désinstaller pour revenir en arrière.' }
+            # A fresh manual LAB_ONLY service keeps the SCM default of no
+            # recovery actions. Never restart automatically while a previous
+            # driver's session teardown might still be unconfirmed.
         }
     }
     'Start' { if (-not $existing) { throw 'Service absent.' }; if ($PSCmdlet.ShouldProcess($name,'Démarrer')) { Start-Service $name } }

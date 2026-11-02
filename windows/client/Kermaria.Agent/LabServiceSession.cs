@@ -14,8 +14,16 @@ internal sealed record LabServiceSettings(
 {
     internal static LabServiceSettings? Read(Func<string, string?> get)
     {
+        ArgumentNullException.ThrowIfNull(get);
         string? enabled = get("KVPN_LAB_SESSION_ENABLED");
-        if (string.IsNullOrEmpty(enabled)) return null;
+        if (enabled is null)
+        {
+            string[] fields = ["LOCAL_IP", "REMOTE_IP", "REMOTE_PORT", "LUID", "INSTANCE_ID", "MAC",
+                "ORGANIZATION", "HUB", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256"];
+            if (fields.Any(name => get("KVPN_LAB_SESSION_" + name) is not null))
+                throw new InvalidDataException("Configuration LAB_ONLY présente sans activation explicite");
+            return null;
+        }
         if (enabled != "LAB_ONLY") throw new InvalidDataException("Activation LAB_ONLY invalide");
         string Required(string name) => get("KVPN_LAB_SESSION_" + name) is { Length: > 0 } value && value.Length <= 253
             ? value : throw new InvalidDataException("Configuration LAB_ONLY incomplète");

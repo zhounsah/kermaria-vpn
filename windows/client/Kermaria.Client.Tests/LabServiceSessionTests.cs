@@ -24,9 +24,20 @@ internal static class LabServiceSessionTests
     internal static async Task RunAsync()
     {
         Check(Read([]) is null, "session enabled by default");
+        var incompleteOptIn = Valid(); incompleteOptIn.Remove("KVPN_LAB_SESSION_ENABLED");
+        Reject<InvalidDataException>(() => Read(incompleteOptIn));
+        foreach (var field in Valid().Keys.Where(key => key != "KVPN_LAB_SESSION_ENABLED"))
+            Reject<InvalidDataException>(() => Read(new() { [field] = "" }));
+        var emptyOptIn = Valid(); emptyOptIn["KVPN_LAB_SESSION_ENABLED"] = "";
+        Reject<InvalidDataException>(() => Read(emptyOptIn));
         var values = Valid(); var settings = Read(values)!;
         Check(settings.Profile.Luid == 42 && settings.Profile.Organization == "org-a" && settings.Remote.Port == 4433 &&
               settings.RootSha256.Length == 32 && settings.ClientSha256.Length == 32, "valid LAB_ONLY configuration");
+        foreach (var (local, remote) in new[] { ("198.18.10.2", "198.18.10.1"), ("198.18.20.2", "198.18.20.1") })
+        {
+            var isolated = Valid(); isolated["KVPN_LAB_SESSION_LOCAL_IP"] = local; isolated["KVPN_LAB_SESSION_REMOTE_IP"] = remote;
+            Check(Read(isolated) is not null, "configuration d'adresse de recette refusée");
+        }
         foreach (var (field, bad) in new[] {
             ("ENABLED", "yes"), ("REMOTE_IP", "10.0.0.1"), ("LOCAL_IP", "0.0.0.0"),
             ("REMOTE_PORT", "0"), ("LUID", "0"), ("INSTANCE_ID", new string('0', 32)),

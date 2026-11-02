@@ -5,10 +5,10 @@ $errors = $null
 $tree = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw 'Le script service-lab.ps1 ne peut pas être analysé.' }
 $commands = @($tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'sc.exe' }, $true))
-$failure = @($commands | Where-Object { $_.Extent.Text -match '^&\s+sc\.exe\s+failure\s+\$name\s+reset=\s+86400\s+actions=\s+restart/5000/restart/30000$' })
-$flag = @($commands | Where-Object { $_.Extent.Text -match '^&\s+sc\.exe\s+failureflag\s+\$name\s+1$' })
-if ($failure.Count -ne 1 -or $flag.Count -ne 1 -or $flag[0].Extent.StartOffset -le $failure[0].Extent.StartOffset) { throw 'Configuration de reprise attendue absente ou désordonnée.' }
+$recovery = @($commands | Where-Object { $_.Extent.Text -match '^&\s+sc\.exe\s+(failure|failureflag)\b' })
+if ($recovery.Count -ne 0) { throw 'Reprise automatique interdite tant que le drainage noyau est non qualifié.' }
 $text = Get-Content -Raw -LiteralPath $script
-$flagTail = $text.Substring($flag[0].Extent.EndOffset)
-if ($flagTail -notmatch '^\s*\|\s*Out-Null\s*\r?\n\s*if\s*\(\$LASTEXITCODE\s+-ne\s+0\)\s*\{\s*throw') { throw 'Le code de retour failureflag ne provoque pas une erreur explicite.' }
-'OK : configuration statique failure/failureflag et contrôle du code de retour ; aucun SCM exécuté.'
+if ($text -notmatch 'if\s*\(\$existing\)\s*\{\s*throw' -or $text -notmatch 'New-Service[^\r\n]+-StartupType\s+Manual') {
+    throw 'Le service doit être nouveau et démarré manuellement.'
+}
+'OK : installation nouvelle et manuelle, aucune action de reprise configurée ; aucun SCM exécuté.'
