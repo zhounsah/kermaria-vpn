@@ -4,8 +4,13 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="BridgeInteropControlLab.cs" />
+    <Compile Include="BridgeInteropIoLab.cs" />
+    <Compile Include="FullServerRelay.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicAdmissionV3Lab.cs" Link="QuicAdmissionV3Lab.cs" />
     <Compile Include="../../windows/client/Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" />
