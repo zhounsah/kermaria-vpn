@@ -1,0 +1,59 @@
+{
+  "SourceCommit": "e2a8b1ca2bf6e6990bbb115c09fa864d57d8bcba",
+  "BuildRunId": "p10-final-ndis-e2a8b1c-01",
+  "PackageRunId": "p10-final-package-e2a8b1c-01",
+  "GuestPath": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01",
+  "GuestComputer": "DESKTOP-SU5F9BA",
+  "InfVerifExitCode": 0,
+  "Inf2CatNoCatExitCode": 0,
+  "Inf2CatExitCode": 0,
+  "Signing": "Off",
+  "DriverInstalled": false,
+  "Files": [
+    {
+      "Name": "Inf2Cat-nocat.log",
+      "Path": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01\\Inf2Cat-nocat.log",
+      "Length": 94,
+      "SHA256": "8EC9ABC766F841EFC8750829D676FA33E5493F38B05FD0DD4928D566E2827F07",
+      "Signature": ""
+    },
+    {
+      "Name": "Inf2Cat.log",
+      "Path": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01\\Inf2Cat.log",
+      "Length": 205,
+      "SHA256": "07DFB8FD83774C3BE43D4F6961D3BA0B2ECECD629C08AA2BF8999989D21C3A93",
+      "Signature": ""
+    },
+    {
+      "Name": "InfVerif-w.log",
+      "Path": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01\\InfVerif-w.log",
+      "Length": 151,
+      "SHA256": "9893AE3AA18042CF888F8B7A6162412509F05961AF7489FEA4296224E069047E",
+      "Signature": ""
+    },
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Path": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01\\kermariavpnlabdatatrial.cat",
+      "Length": 1243,
+      "SHA256": "395FF3DDAC63AA0570E4EF3623A9BEC358D369BD529BC12E126E72225A350295",
+      "Signature": "NotSigned"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Path": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01\\KermariaVpnLabDataTrial.inf",
+      "Length": 1414,
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+      "Signature": ""
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Path": "C:\\LAB_ONLY\\package-p10-final-package-e2a8b1c-01\\KermariaVpnLabDataTrial.sys",
+      "Length": 45568,
+      "SHA256": "BC69EC0D244943A97A7484B190AAE6E0D23EB337608A5ECC006204EFCA01A060",
+      "Signature": "NotSigned"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "b2e80ae0-52d0-425a-9594-df41e2bfab12"
+}

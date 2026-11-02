@@ -1,4 +1,8 @@
 # Phase 10 — compilation DATA_TRIAL sous EWDK (reprise contrôlée)
+## Campagne actuelle `p10-final-ndis-e2a8b1c-01`
+
+Source WDK exacte `e2a8b1ca2bf6e6990bbb115c09fa864d57d8bcba`, 322 fichiers comparés dans `KVP-WDK-BUILD-LAB`, Debug/Release code 0, zéro avertissement/erreur, [SYS/PDB et binlogs](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md). Gate DATA_TRIAL et selftest code 0. Le [paquet INF/SYS/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md) a passé InfVerif et Inf2Cat ; SYS/CAT non signés, conservés hors Git. Aucune installation/charge. Les campagnes ci-dessous sont historiques.
+
 ## Campagne exacte du 3 novembre `p10-final-ndis-8fab717-01`
 
 La source WDK `8fab7177f9d5d9b2f3990ca14fbd1e9cb2b98830` a été archivée et compilée dans KVP-WDK-BUILD-LAB par `scripts/Invoke-CurrentDataTrialBuild-LAB.ps1`. 321 fichiers ont été vérifiés ; Debug/Release x64 ont rendu 0 avec zéro avertissement/erreur. Les SYS/PDB restent hors Git ; [manifeste et empreintes](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-8fab717-01/README.md). Le gate DATA_TRIAL et son selftest rendent 0 pour cette révision.

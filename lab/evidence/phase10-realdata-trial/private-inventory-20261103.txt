@@ -1,0 +1,499 @@
+[
+  {
+    "Role": "KVP-P10-NDIS-TEST-01",
+    "VmId": "d581af1b-7270-4374-a5db-fe4f71283374",
+    "State": "Running",
+    "MemoryGiB": 4.0,
+    "Cpu": 4,
+    "Switches": "vSwitch-KVP-P10-NDIS-TEST",
+    "SecureBoot": "Off",
+    "Tpm": true,
+    "Pulse": "OK",
+    "Disks": [
+      "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "6fb9b2a7-dedf-4ed4-aca0-4a4200caf539",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "KVP-P10-CLIENT-B",
+    "VmId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+    "State": "Running",
+    "MemoryGiB": 6.0,
+    "Cpu": 2,
+    "Switches": "vSwitch-KVP-P10-B",
+    "SecureBoot": "On",
+    "Tpm": true,
+    "Pulse": "OK",
+    "Disks": [
+      "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "6fb9b2a7-dedf-4ed4-aca0-4a4200caf539",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "KVP-P10-SERVER",
+    "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "State": "Running",
+    "MemoryGiB": 2.0,
+    "Cpu": 4,
+    "Switches": "vSwitch-KVP-P10-B,vSwitch-KVP-P10-NDIS-TEST",
+    "SecureBoot": "On",
+    "Tpm": true,
+    "Pulse": "OK",
+    "Disks": [
+      "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER_42FDF6D5-5A0C-441B-9555-9A56A265507D.avhdx"
+    ],
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "6fb9b2a7-dedf-4ed4-aca0-4a4200caf539",
+    "PSShowComputerName": true
+  }
+]
+{
+  "GuestComputer": "DESKTOP-L13G3A9",
+  "OS": "Microsoft Windows 11 Professionnel",
+  "Build": "26200",
+  "DomainMember": false,
+  "SecureBoot": false,
+  "TpmPresent": true,
+  "ElevatedAdminToken": true,
+  "AdminGroupMember": true,
+  "HasAdminGroupSid": true,
+  "Adapters": [
+    {
+      "Name": "Ethernet 2",
+      "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+      "MacAddress": "7E-40-3C-AF-22-8E",
+      "Status": "Disconnected",
+      "ifIndex": 7
+    },
+    {
+      "Name": "Ethernet",
+      "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+      "MacAddress": "00-15-5D-00-D4-46",
+      "Status": "Up",
+      "ifIndex": 4
+    }
+  ],
+  "IPv4": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "169.254.254.201",
+      "PrefixLength": 16,
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "IPAddress": "198.18.10.2",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 1,
+        "Value": "Manual"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8,
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "Routes": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.10.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.10.2/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.10.0/24",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "Forwarding": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 1,
+        "Value": "Enabled"
+      }
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "b0c1ef82-7a2a-4346-8e8a-52f8e1c229c4"
+}
+{
+  "GuestComputer": "DESKTOP-8KVUBB1",
+  "OS": "Microsoft Windows 11 Professionnel",
+  "Build": "26200",
+  "DomainMember": false,
+  "SecureBoot": true,
+  "TpmPresent": true,
+  "ElevatedAdminToken": true,
+  "AdminGroupMember": true,
+  "HasAdminGroupSid": true,
+  "Adapters": [
+    {
+      "Name": "Ethernet",
+      "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+      "MacAddress": "00-15-5D-00-D4-49",
+      "Status": "Up",
+      "ifIndex": 4
+    }
+  ],
+  "IPv4": [
+    {
+      "InterfaceAlias": "Ethernet",
+      "IPAddress": "198.18.20.2",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 1,
+        "Value": "Manual"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8,
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "Routes": [
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.20.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.20.2/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.20.0/24",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "Forwarding": [
+    {
+      "InterfaceAlias": "Ethernet",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "02ca68ae-8796-4e2f-b812-eca2bd77dd3d"
+}
+{
+  "GuestComputer": "WIN-A23GHFAEL9P",
+  "OS": "Microsoft Windows Server 2025 Standard",
+  "Build": "26100",
+  "DomainMember": false,
+  "SecureBoot": true,
+  "TpmPresent": true,
+  "ElevatedAdminToken": true,
+  "AdminGroupMember": true,
+  "HasAdminGroupSid": true,
+  "Adapters": [
+    {
+      "Name": "Ethernet 2",
+      "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+      "MacAddress": "00-15-5D-00-D4-4B",
+      "Status": "Up",
+      "ifIndex": 5
+    },
+    {
+      "Name": "Ethernet",
+      "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+      "MacAddress": "00-15-5D-00-D4-4A",
+      "Status": "Up",
+      "ifIndex": 3
+    }
+  ],
+  "IPv4": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "198.18.20.1",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 1,
+        "Value": "Manual"
+      }
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "IPAddress": "198.18.10.1",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 1,
+        "Value": "Manual"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8,
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "Routes": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "198.18.20.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "198.18.20.1/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "198.18.20.0/24",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.10.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.10.1/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "DestinationPrefix": "198.18.10.0/24",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "Forwarding": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "Forwarding": {
+        "value": 0,
+        "Value": "Disabled"
+      },
+      "Dhcp": {
+        "value": 0,
+        "Value": "Disabled"
+      }
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "5c4d8ab8-358d-4e81-9f99-d63d75fafef9"
+}
