@@ -1,4 +1,5 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
+
 ## État réel après source WDK `e2a8b1c`, 3 novembre 2026
 
 Le pilote intégré révoque désormais la publication de session et le propriétaire avant l'attente CLEANUP ; [tests ciblés](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). Son [DATA_TRIAL exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md) a été compilé Debug/Release sous EWDK, codes 0, zéro avertissement/erreur ; SYS/PDB et preuves comparés par SHA-256. Le gate et selftest passent, standard/candidat restent périmés. [INF/CAT non signés](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md) validés par InfVerif et Inf2Cat, codes 0. Le service `0c918fd` attend les IOCTL TX_PULL/RX_PUSH actifs avant fermeture, testé avec doubles, sans ACK positif.

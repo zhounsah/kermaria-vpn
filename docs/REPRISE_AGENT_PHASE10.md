@@ -1,4 +1,5 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
+
 ## Jalon du 3 novembre 2026 — correctif CLEANUP et build source exacte
 
 Le dernier commit de source pilote est `e2a8b1ca2bf6e6990bbb115c09fa864d57d8bcba`. Il révoque la session et le propriétaire de lien avant l'attente de rundown de CLEANUP, supprimant une fenêtre où les workers RX pouvaient encore voir une session publiée. Le scénario adverse ciblé passe sous WSL ; voir [l'analyse NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). Le [build EWDK DATA_TRIAL exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md) Debug et Release a réussi, codes 0, zéro avertissement/erreur, SYS/PDB et binlogs vérifiés. Le [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md) a passé InfVerif et Inf2Cat. Gate DATA_TRIAL et selftest : codes 0 ; standard/candidat périmés. Le service a aussi intégré `0c918fd`, drainage simultané des deux directions IPC, testé avec doubles.

@@ -1,5 +1,6 @@
 # Plan de qualification NDIS après build DATA_TRIAL
-## Jalon du 3 novembre — source finale disponible, runtime non qualifié
+
+## Jalon du 3 novembre — source courante compilée, runtime non qualifié
 
 La révision pilote `e2a8b1c` a passé [EWDK Debug/Release](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md), le gate DATA_TRIAL et le [prévol INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md), codes 0. Elle ferme une course CLEANUP mais conserve KVL1, TX/RX et Connected fermés. Le [contrat cible ACK/réservation](../windows/driver/KVL1-ACK-RESERVATION-LAB.md) détaille les trois preuves manquantes : propriétaire commun lié à la session et aux effets, renouvellement transactionnel avec le bail, ordre sûr PauseComplete/PENDING. Aucun build ou test simulé ne remplace la qualification NDIS Windows. Les snapshots A/B existants sont antérieurs à l'état actuel ; aucun nouveau checkpoint n'a été créé. B a Secure Boot actif, sans voie HDC disponible ; aucun pilote n'a été signé, installé ou chargé.
 
