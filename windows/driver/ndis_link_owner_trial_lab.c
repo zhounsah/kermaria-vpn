@@ -101,6 +101,13 @@ VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner)
     NdisReleaseSpinLock(&owner->lock);
 }
 
+VOID KvpLinkOwnerTrialSessionRevoked(KVP_LINK_OWNER_TRIAL_LAB *owner)
+{
+    NdisAcquireSpinLock(&owner->lock);
+    owner->active = 0;
+    NdisReleaseSpinLock(&owner->lock);
+}
+
 int KvpLinkOwnerTrialBeginPause(KVP_LINK_OWNER_TRIAL_LAB *owner,
                                 VOID (*drained)(PVOID), PVOID context)
 {

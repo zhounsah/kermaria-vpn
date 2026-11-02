@@ -80,6 +80,16 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 #include "ndis_adapter_trial_lab.inc"
 #endif
 
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;
+    /* Registry lock is held by caller across the exact session comparison.
+     * Publication and registry storage protect this adapter until return. */
+    if (adapter != NULL && &adapter->instance_entry == entry && adapter->trial_link_initialized)
+        KvpLinkOwnerTrialSessionRevoked(&adapter->trial_link_owner);
+}
+#endif
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 BOOLEAN KvpAdapterCandidateWorkAcquire(KVP_INSTANCE_ENTRY_LAB *pinned,
@@ -499,6 +509,10 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Close link admission before any possibly blocking rundown in Halt. */
+    KvpLinkOwnerTrialStop(&adapter->trial_link_owner);
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
     KvpLinkAdmissionRemove(&adapter->link_admission);
 #endif

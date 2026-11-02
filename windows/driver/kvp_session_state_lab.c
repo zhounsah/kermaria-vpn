@@ -255,6 +255,9 @@ VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
     for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
         KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
         if (entry && entry->candidate_session == state) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            if (entry->published) KvpDriverTrialSessionRevoked(entry);
+#endif
             entry->candidate_session = NULL;
             break;
         }

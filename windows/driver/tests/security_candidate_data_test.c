@@ -12,6 +12,7 @@
 #include <stdatomic.h>
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
+VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); }
 static pthread_mutex_t kvl_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t kvl_cond=PTHREAD_COND_INITIALIZER;
 static _Thread_local int kvl_pause_clock;

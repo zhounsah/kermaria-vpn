@@ -54,6 +54,11 @@ NDIS_STATUS KvpSessionStateDrainControlOnly(KVP_SESSION_STATE_LAB *state);
 VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Internal only: registry lock held, published entry and current session
+ * already matched. No pointer from user mode; adapter is live under lock. */
+VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry);
+#endif
 /* LAB_ONLY candidate. No production path publishes a session yet. Publish
  * holds only a protected pointer, never a long-lived PnP reference. Caller
  * owns live state storage, FILE_OBJECT and registry; unpublish/revoke must
