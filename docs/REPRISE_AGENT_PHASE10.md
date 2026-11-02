@@ -6,6 +6,8 @@ La branche expérimentale intègre désormais l'hôte HTTP CRL Windows autonome 
 
 ## Reprise prioritaire après intégration du 2 novembre 2026
 
+Un client de recette QUIC synthétique Windows x64 autonome a été publié localement au commit `83ffd99` (`ef728b4` archive la preuve) ; SHA-256 `9E11D5E5437ADC376969D40C026722EC14E2A123D31F07DB8C088AFFC7ED299E`. Son `--self-test` a rendu 0 sans réseau ni certificat. Il n'a pas été livré dans A/B ([preuve](../lab/evidence/phase10-realdata-trial/client-harness-publish-2026-11-02.md)).
+
 Le serveur `2c8d391` présente désormais un certificat par écoute avec le CDP propre à chaque segment et peut exiger une CRL des certificats clients. Les bancs Windows locaux intégrés mTLS/KVP3 passent, y compris B avec CDP A inaccessible ([preuve](../lab/evidence/phase10-split-cdp/integration-2c8d391.md)). Le binaire Release récent a SHA-256 `7F2E97A3D8B508C0013E75A5D08B5DC95FBED80C5C68E1B1369DA75510DACC65`. Ni ce binaire ni les certificats n'ont été transférés dans les VM ; aucun QUIC inter-VM n'est validé.
 
 Depuis `42ce527`, une barrière ferme la réadmission pendant KVX1/CLEANUP et ne se libère à CLOSE qu'après drainage vérifié ; faute de preuve elle met l'instance en quarantaine. Le client `205258b` conserve ses certificats jusqu'à la fermeture complète du transport après un drainage différé. Les deux changements passent leurs tests locaux ; aucun chemin `Connected` ou données n'est ouvert. Le point client à corriger avant activation est la libération actuelle de `SessionOwnership` si le KVX1 final échoue ; voir [revocation pilote](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md) et [durée de vie client](../lab/evidence/phase10-realdata-trial/client-readiness-integration-2026-11-02.md).
