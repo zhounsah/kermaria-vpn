@@ -201,6 +201,17 @@ int main(void)
         assert(bound->candidate_data_ready && !bound->candidate_command_busy);
     }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* A bound authenticated handle can read only a snapshot of its epoch;
+     * the response must not open readiness or either data IOCTL. */
+    memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3; info=0;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_SUCCESS);
+    assert(info==32 && memcmp(b,"KVE0",4)==0 && b[4]==1 && b[8]==instance.candidate_epoch);
+    assert(b[16]==instance.generation && b[24]!=0);
+    memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=9;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED && info==0);
+    requestor_allowed=0;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED);
+    requestor_allowed=1;
     /* Valid syntax and matching bound lease still cannot attest a live
      * transport or pumps. Neither a correct nor stale identity opens it. */
     memset(b,0,sizeof(b)); memcpy(b,"KVL1",4); b[4]=1;
@@ -244,6 +255,13 @@ int main(void)
         assert(atomic_load(&kvl_cleanup_done));
         assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
     }
+    start();
+    memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_SUCCESS);
+    KvpDataCandidateStopByInstance(&instance);
+    memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED && info==0);
+    close_file();
     assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: KVL1 concurrent CLEANUP, rundown du fichier simule");

@@ -112,6 +112,57 @@ static BOOLEAN KvpControlHeader(const UCHAR *p, const char *magic, UCHAR version
         p[2] == (UCHAR)magic[2] && p[3] == (UCHAR)magic[3] &&
         p[4] == version && p[5] == 0 && p[6] == 0 && p[7] == 0);
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Read-only candidate epoch snapshot for the bound lease. This response is
+ * never an admission and can be invalidated before the IRP completes. */
+static NTSTATUS KvpControlReadinessQueryTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
+                                              ULONG input_length, ULONG output_length)
+{
+    UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
+    KVP_SESSION_RESERVATION_LAB reservation = {0};
+    KVP_SESSION_SNAPSHOT_LAB snapshot;
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    ULONG64 epoch = 0;
+    int has_session;
+    NTSTATUS status = STATUS_ACCESS_DENIED;
+    if (!buffer || input_length != 24 || output_length < 32 ||
+        !KvpControlHeader(buffer, "KVE1", 1)) return STATUS_INVALID_PARAMETER;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    has_session = file->has_session && file->candidate_data_ready;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    if (!has_session) return status;
+    entry = KvpFileBindingAcquire(&file->binding);
+    if (!entry) return status;
+    if (KvpDataCandidateTxAcquire(entry, &reservation)) {
+        if (reservation.session == &file->session && reservation.instance == entry &&
+            KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS &&
+            RtlCompareMemory(snapshot.nonce, buffer + 8, 16) == 16 &&
+            snapshot.luid == entry->luid && snapshot.instance_generation == entry->generation &&
+            (registry = entry->candidate_registry) != NULL) {
+            NdisAcquireSpinLock(&registry->lock);
+            if (entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+                entry->candidate_session == &file->session && entry->candidate_owner == &file->session &&
+                entry->candidate_claim_epoch == entry->candidate_epoch)
+                epoch = entry->candidate_epoch;
+            NdisReleaseSpinLock(&registry->lock);
+            if (epoch) {
+                buffer[0] = 'K'; buffer[1] = 'V'; buffer[2] = 'E'; buffer[3] = '0';
+                buffer[4] = 1; buffer[5] = buffer[6] = buffer[7] = 0;
+                KvpControlWrite64(buffer + 8, epoch);
+                KvpControlWrite64(buffer + 16, entry->generation);
+                KvpControlWrite64(buffer + 24, snapshot.deadline);
+                irp->IoStatus.Information = 32;
+                status = STATUS_SUCCESS;
+            }
+        }
+        KvpDataCandidateTxRelease(&reservation);
+    }
+    KvpFileBindingRelease(&file->binding, entry);
+    NdisZeroMemory(&snapshot, sizeof(snapshot));
+    return status;
+}
+#endif
 static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     ULONG code, ULONG in_size, ULONG out_size)
 {
@@ -683,12 +734,17 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
         } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
             ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-            if (code == KVP_IOCTL_READINESS_V1_TRIAL_LAB) {
+            if (code == KVP_IOCTL_READINESS_V1_TRIAL_LAB || code == KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB) {
                 if (file != NULL && (operation = KvpFileBindingBeginControl(&file->binding)) &&
-                    KvpServiceIrpAllowedLab(irp))
-                    status = KvpControlReadinessTrial(file, irp,
+                    KvpServiceIrpAllowedLab(irp)) {
+                    if (code == KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB)
+                        status = KvpControlReadinessQueryTrial(file, irp,
+                            stack->Parameters.DeviceIoControl.InputBufferLength,
+                            stack->Parameters.DeviceIoControl.OutputBufferLength);
+                    else status = KvpControlReadinessTrial(file, irp,
                         stack->Parameters.DeviceIoControl.InputBufferLength,
                         stack->Parameters.DeviceIoControl.OutputBufferLength);
+                }
             } else
 #endif
             if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB && code != KVP_IOCTL_INSTANCE_IDENTITY_LAB &&
