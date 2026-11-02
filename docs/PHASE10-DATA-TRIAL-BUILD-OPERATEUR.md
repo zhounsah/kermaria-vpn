@@ -1,66 +1,69 @@
-# Phase 10 ÔÇö build DATA_TRIAL WDK sous contr├┤le op├®rateur
+# Phase 10 — compilation DATA_TRIAL sous EWDK (reprise contrôlée)
 
-## Objectif et limites
-- Sur **KVP-WDK-BUILD-LAB uniquement** (VM UUID e44d8b9f-0649-47e4-be63-065f9a761631, vSwitch-KVP-WDK-LAB Private).
-- Source exacte d├®j├á pr├®sente : commit 24a9b7edc05a940e98ee391de49fc18e88385564.
-- Ne concerne que la construction Debug/Release non sign├®e, et jamais une installation, un chargement, une modification de Secure Boot ou Driver Verifier.
-- Cette proc├®dure suppose que son ex├®cution est autoris├®e par les contr├┤les administratifs normaux ; ne pas affaiblir ni contourner une restriction de s├®curit├®.
-- Lancer depuis la console autoris├®e de la VM WDK, **pas sur RDC-07, SRV-01 ou HOME.BZH**.
+> Mise à jour du 2 novembre 2026. Cette procédure remplace le lanceur incomplet de la première tentative. Elle suppose l'autorisation administrative déjà accordée pour la construction distante par PowerShell Direct dans la seule VM WDK. Une restriction explicite de sécurité prévaut toujours : ne jamais la contourner.
 
-## Pr├®vol read-only : PowerShell dans la VM WDK
+## Périmètre strict
+
+- VM cible : `KVP-WDK-BUILD-LAB`, UUID Hyper-V `e44d8b9f-0649-47e4-be63-065f9a761631`, vSwitch `vSwitch-KVP-WDK-LAB` de type Private.
+- Source pilote figée : `24a9b7edc05a940e98ee391de49fc18e88385564`.
+- Archive de source déjà présente dans la VM : `C:\LAB_ONLY\LAB_ONLY-source-p10-linkwired-24a9b7e-01.zip`.
+- SHA-256 **attendu** : `3CB10966358841865A96074CD99404203D0019311C1E3D84A40DAC4492DBB76B`.
+- Sorties prévues : Debug + Release x64, `KvpLabDataCandidate=true`, `KvpLabRealDataTrial=true`, `SignMode=Off`.
+- Aucun test d'installation, signature, désactivation de protections, réseau, pilote chargé ou action de production n'est autorisé par cette procédure.
+
+## Diagnostic de la première tentative : NON VALIDÉE
+
+Preuves historiques : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/`.
+
+- Debug a enregistré `-1` : `trial-Debug.log` et `trial-Debug.binlog` sont vides ; aucun SYS/PDB Debug.
+- Le lanceur utilisait `if errorlevel 1`. Cette condition ne détecte pas `-1`. Release a donc été exécuté **par erreur**.
+- Release a produit un journal positif, un SYS et un PDB non signés, mais **aucun fichier `trial-Release.exitcode`** : la campagne entière reste non qualifiée.
+- L'exécution a mentionné un fichier occupé par un autre processus **sans nommer ce fichier**. Une inspection ultérieure, en lecture seule, n'a trouvé aucun MSBuild/CL/cmd de construction encore actif, et tous les journaux/runner de cette tentative étaient ouvrables en lecture exclusive. La cause historique du verrou est **inconnue**.
+- Ne jamais réutiliser le dossier de l'essai incomplet ni ses SYS/PDB, et ne jamais supprimer ses preuves pour relancer.
+
+## Fichiers de reprise contrôlée
+
+Dans la branche `lab/p10-realdata-trial-01` :
+
+- `scripts/Prepare-DataTrialRun-LAB.ps1` : **dans la VM WDK seulement** ; contrôle l'archive, vérifie les 297 fichiers de la nouvelle extraction par SHA-256 et refuse un dossier existant. Ne compile pas.
+- `scripts/WDK-DataTrial-Run-LAB.cmd` : **dans la VM WDK seulement** ; initialise EWDK, compile séquentiellement les variantes Debug et Release, conserve les retours signés et les journaux, et interrompt sur tout code différent de `0`, y compris négatif.
+- `scripts/Test-DataTrialRunner-Regression.ps1` : test local sans WDK des codes simulés `-1`, `1`, `0` et de l'absence de passage à Release en cas d'échec.
+- `scripts/Test-DataTrialBuildEvidence.ps1` : vérification en lecture seule des preuves WDK importées et de la provenance des sources ; retour `2` attendu tant qu'aucune campagne DATA_TRIAL complète n'a été archivée.
+
+Le nouveau lanceur utilise `/m:1 /nr:false` pour réduire la concurrence et désactiver la réutilisation des nœuds MSBuild. **Cela ne prouve pas que le conflit d'accès historique est résolu.**
+
+## Procédure de la prochaine campagne
+
+1. Depuis RDC-07, vérifier l'état Git de la branche et l'absence de changements aux fichiers du pilote. Ne pas écraser des modifications concurrentes.
+2. Confirmer l'identité et l'isolation de la VM WDK, sa disponibilité et les permissions d'exécution du canal administratif prévu. Arrêter immédiatement en cas de refus de sécurité.
+3. Transmettre les **deux scripts de reprise** dans cette VM par un mécanisme de transfert **déjà autorisé**. Ne pas utiliser une autre voie pour contourner un transfert refusé. Vérifier les SHA-256 des scripts côté RDC-07 et dans la VM.
+4. Dans **PowerShell de la VM WDK**, lancer le prévol dans un dossier de campagne **neuf** :
+
 ```powershell
-$run = 'C:\LAB_ONLY\wdk-p10-linkwired-24a9b7e-01'
-$expected = '3CB10966358841865A96074CD99404203D0019311C1E3D84A40DAC4492DBB76B'
-$archive = 'C:\LAB_ONLY\LAB_ONLY-source-p10-linkwired-24a9b7e-01.zip'
-$project = Join-Path $run 'source\windows\driver\KermariaVpnLab.vcxproj'
-if (!(Test-Path $archive) -or !(Test-Path $project)) { throw 'Source WDK absente' }
-if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Archive source incorrecte' }
-if (Test-Path (Join-Path $run 'trial-Debug.exitcode')) { throw 'Essai trial existant : faire un inventaire' }
-if (Test-Path (Join-Path $run 'trial-Release.exitcode')) { throw 'Essai trial existant : faire un inventaire' }
-if (Test-Path (Join-Path $run 'source\windows\driver\LAB_ONLY_DATA_TRIAL')) { throw 'Sortie trial deja existante' }
-'SOURCE_CONFIRMEE ; AUCUN PILOTE A INSTALLER'
+& 'C:\LAB_ONLY\Prepare-DataTrialRun-LAB.ps1' -RunId 'p10-datatrial-24a9b7e-02'
 ```
 
-## Construction WDK ÔÇö invite de commandes EWDK de la VM uniquement
-Apr├¿s contr├┤le pr├®vol r├®ussi et autorisation effective :
-```cmd
-call "D:\BuildEnv\SetupBuildEnv.cmd" amd64
-if errorlevel 1 exit /b 11
-call "D:\BuildEnv\SetupVSEnv.cmd"
-if errorlevel 1 exit /b 12
-set "ROOT=C:\LAB_ONLY\wdk-p10-linkwired-24a9b7e-01"
-set "PROJECT=%ROOT%\source\windows\driver\KermariaVpnLab.vcxproj"
-set "MSBUILD=D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
-"%MSBUILD%" "%PROJECT%" /m:2 /nologo /p:Platform=x64 /p:Configuration=Debug /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /p:KvpLabDataCandidate=true /p:KvpLabRealDataTrial=true /bl:"%ROOT%\trial-Debug.binlog" > "%ROOT%\trial-Debug.log" 2>&1
-echo %ERRORLEVEL% > "%ROOT%\trial-Debug.exitcode"
-"%MSBUILD%" "%PROJECT%" /m:2 /nologo /p:Platform=x64 /p:Configuration=Release /p:WindowsTargetPlatformVersion=10.0.26100.0 /p:SignMode=Off /p:KvpLabDataCandidate=true /p:KvpLabRealDataTrial=true /bl:"%ROOT%\trial-Release.binlog" > "%ROOT%\trial-Release.log" 2>&1
-echo %ERRORLEVEL% > "%ROOT%\trial-Release.exitcode"
-```
+Le script refuse de modifier un répertoire existant. Il doit afficher `EXTRACTED_FILES_VERIFIED=297` et le hash d'archive attendu. S'il existe déjà `wdk-p10-datatrial-24a9b7e-02`, choisir un nouveau suffixe libre plutôt que le réutiliser.
 
-**Arr├¬t imm├®diat de la proc├®dure en cas dÔÇÖerreur.** Ne pas utiliser un ancien SYS, m├¬me si les r├®sultats dÔÇÖun autre commit ont ├®t├® positifs. La compilation seule nÔÇÖautorise ni installation ni connexion NDIS.
+5. Après prévol réussi et autorisation effective, toujours **dans la VM**, lancer :
 
-## Validation apr├¿s build : PowerShell DANS KVP-WDK-BUILD-LAB
 ```powershell
-$run = 'C:\LAB_ONLY\wdk-p10-linkwired-24a9b7e-01'
-foreach ($mode in @('Debug','Release')) {
-    $rc = (Get-Content (Join-Path $run "trial-$mode.exitcode") -Raw).Trim()
-    if ($rc -ne '0') { throw "Build DATA_TRIAL $mode en ├®chec (code $rc)" }
-    $driver = Join-Path $run "source\windows\driver\LAB_ONLY_DATA_TRIAL\bin\x64\$mode\KermariaVpnLabDataTrial.sys"
-    $pdb = [IO.Path]::ChangeExtension($driver, '.pdb')
-    if (!(Test-Path $driver) -or !(Test-Path $pdb)) { throw "SYS/PDB DATA_TRIAL $mode absents" }
-    Get-Item $driver, $pdb | Select-Object FullName,Length
-    Get-FileHash $driver, $pdb -Algorithm SHA256
-}
+& 'C:\LAB_ONLY\WDK-DataTrial-Run-LAB.cmd' 'C:\LAB_ONLY\wdk-p10-datatrial-24a9b7e-02'
+$LASTEXITCODE
 ```
 
-## Apr├¿s r├®ussite
-- Conserver les deux fichiers `.exitcode`, les deux journaux `.log`, les deux `.binlog`, les fichiers SYS et PDB **dans la VM de build** ; relever chaque empreinte.
-- V├®rifier l absence de signature, l int├®grit├® du code source et le mode `LAB_ONLY_DATA_TRIAL` ; enregistrer un manifeste de provenance avec le commit 24a9b7e, les commandes, les codes et les SHA.
-- Ne copier aucun SYS vers les VM clients tant que `MiniportPause`, `MiniportHalt`, les worker RX/TX, la lib├®ration des NBL et le retour arri├¿re n ont pas ├®t├® valid├®s par la recette de laboratoire.
-- Une preuve de transfert Ethernet n existe que lorsque la liaison miniport se d├®clare Connected **apr├¿s admission QUIC valide**, que des trames ARP et ICMP passent via les deux miniports, et que la communication IP de contr├┤le directe A/B reste impossible.
-- Le m├®canisme actuel du pilote garde le lien `Disconnected`; compiler `DATA_TRIAL` sans impl├®menter et qualifier l activation du lien ne suffit donc pas.
+Ce batch initialise EWDK 26100.6584 avec les scripts `D:\BuildEnv\`, effectue Debug en premier et n'entre dans Release que si Debug renvoie exactement `0` et produit SYS/PDB et journaux non vides.
 
-## R├®f├®rences
-- `docs/REPRISE_AGENT_PHASE10.md`
-- `lab/evidence/phase10c-wdk/p10-linkwired-24a9b7e-01/README.md`
-- Documentation Microsoft : https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_pause et https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismsendnetbufferlistscomplete
+6. Vérifier les codes `trial-setup-build.exitcode`, `trial-setup-vs.exitcode`, `trial-Debug.exitcode`, `trial-Release.exitcode` et les journaux `trial-Debug.log/.binlog`, `trial-Release.log/.binlog`. Exiger code `0` pour chaque étape, zéro erreur, et SYS/PDB Debug + Release dans `LAB_ONLY_DATA_TRIAL\bin\x64\<Configuration>`.
+7. Relever les tailles et SHA-256 de l'archive, du lanceur, des journaux, SYS et PDB **dans la VM**, puis vérifier le transport des preuves vers RDC-07 avec SHA-256 indépendants. Conserver un manifeste qui lie explicitement toutes les preuves à `24a9b7e`.
+8. Ne déclarer `DATA_TRIAL` qualifié pour la compilation **que** si le jeu est complet et que `Test-DataTrialBuildEvidence.ps1` valide un manifeste correspondant à cette révision. Un build réussi seul n'autorise aucune installation.
+
+## Si l'erreur d'accès revient
+
+Arrêter la campagne, sans lancer Release si Debug a échoué. Conserver les fichiers tels quels, le code signé, l'heure, les journaux et l'erreur brute. Identifier le fichier et le processus verrouilleur via diagnostic système **approuvé** avant une nouvelle tentative (par exemple outils d'observation déjà autorisés). Ne pas désactiver l'antivirus, la journalisation, les ACL ou les contrôles d'exécution. Ne pas réutiliser le même répertoire de campagne.
+
+## Objectif réel de la phase 10
+
+Un SYS/PDB DATA_TRIAL complet n'établit ni une liaison NDIS `Connected`, ni un paquet Windows transmis, ni un tunnel Ethernet A ↔ B. L'admission QUIC authentifiée, les workers TX/RX et le cycle Pause/Halt restent à qualifier **séparément**, uniquement dans les VM clientes isolées et avec retour arrière prévu.
+
+Sources : `docs/REPRISE_AGENT_PHASE10.md`, preuves `p10-linkwired-24a9b7e-01` et `wdk-24a9b7e-remote-01`.

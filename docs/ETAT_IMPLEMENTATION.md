@@ -1,5 +1,12 @@
 # État d'implémentation — phase 10 en cours, 1er novembre 2026
 
+## Phase 10 — diagnostic du lanceur DATA_TRIAL (2 novembre 2026)
+
+La campagne distante DATA_TRIAL sur les sources pilotes `24a9b7e` demeure NON VALIDÉE : Debug a retourné `-1` (journaux vides, pas de SYS/PDB), puis le batch fautif a démarré Release malgré l'échec car `if errorlevel 1` ne détecte pas ce code négatif. Les fichiers Release ne remplacent pas une campagne complète. Un contrôle ultérieur n'a pas trouvé de processus MSBuild actif ni de verrou persistant sur les fichiers examinés ; cause du verrou historique inconnue.
+
+La procédure de reprise possède maintenant des scripts distincts de préparation d'extraction neuve, de build EWDK fail-closed et de test de garde des codes signés. Simulation locale `-1`/`1`/`0` réussie et lancement hors LAB refusé ; **aucun nouveau build, certificat, signature, installation ou trafic NDIS** n'a été effectué. Voir `docs/PHASE10-DATA-TRIAL-BUILD-OPERATEUR.md` et la preuve `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/diagnostic-suite-2026-11-02.md`.
+
+
 ## Phase 10 : compteur TX local distinct des transmissions confirmees
 
 Le controlleur TX_PULL candidat n incremente plus OID_GEN_XMIT_OK au seul retrait de la file locale. Un compteur interne tx_service_handoff (et bytes) mesure la remise au service ; sans confirmation QUIC/NDIS distante, il est incorrect de compter une transmission reussie. Tests de controle et 12 modeles C passes sous GCC/ASan/UBSan, preuve lab/evidence/phase10-realdata-trial/tx-service-handoff-2026-11-01.md. Le commit 84a45f4 a ensuite passe WDK standard/candidat Debug/Release : quatre codes 0, zero avertissement, zero erreur, InfVerif valide ; preuve lab/evidence/phase10c-wdk/p10-txstats-84a45f4-01/README.md. La variante DATA_TRIAL reste sans build WDK de cette source, ni installation ni tunnel Windows.

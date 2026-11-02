@@ -289,3 +289,13 @@ PowerShell Direct via SRV-01 a confirmé la VM WDK attendue, son switch Private 
 ## Essai DATA_TRIAL distant autorisé du 2 novembre — incomplet
 
 Autorisation explicite de l'administrateur du laboratoire pour PowerShell Direct dans KVP-WDK-BUILD-LAB ; prévol archive `24a9b7e` et 297 fichiers comparés réussi. Le batch DATA_TRIAL a donné Debug `-1`, journaux vides et erreur de fichier utilisé par un autre processus ; origine inconnue. Par erreur de notre batch, `if errorlevel 1` n'a pas détecté ce code négatif et Release a été lancé : journal compilateur réussite 0 avertissement/erreur mais code retour absent. SYS Release non signé SHA-256 `7382AD43343D7747C3B14A4B3EB487158A59B8A924D073C36EFA6F66697506D7`. Le gate retourne 2 `MISSING_FOR_CURRENT_SOURCES`. Campagne NON VALIDÉE, aucune installation ; ne pas utiliser le SYS. Preuves et erreur du lanceur : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/README.md`. Diagnostiquer le verrou avant tout nouvel essai et contrôler explicitement chaque code non nul.
+
+## Diagnostic et correctif du lanceur DATA_TRIAL — 2 novembre 2026
+
+- L'essai `wdk-24a9b7e-remote-01` reste NON VALIDÉ : Debug `-1` avec journaux vides et sans SYS/PDB ; Release démarré par erreur malgré l'échec, SYS/PDB disponibles mais code Release absent. Aucune installation.
+- Observation read-only ultérieure dans la VM WDK : aucun MSBuild/CL/cmd de construction actif ; les six fichiers du run connus peuvent être ouverts en lecture exclusive. **Cause exacte du verrou historique non identifiée**.
+- Nouveau lanceur local `scripts/WDK-DataTrial-Run-LAB.cmd` : comparaison `if not "%RC%"=="0"`, arrêt sur code négatif ou positif, journaux/binlogs et SYS/PDB obligatoires, `/m:1 /nr:false`, aucune signature ou installation.
+- Préparateur `scripts/Prepare-DataTrialRun-LAB.ps1` : SHA archive source `3CB10966358841865A96074CD99404203D0019311C1E3D84A40DAC4492DBB76B`, 297 fichiers vérifiés dans **un nouveau dossier de construction** ; refuse d'écraser l'ancien dossier incomplet.
+- Régression locale `scripts/Test-DataTrialRunner-Regression.ps1` : `-1` et `1` bloquent Release, `0` l'autorise, code test `0`. Entrée sans argument : code `60` ; chemin hors `C:\LAB_ONLY` : code `61`.
+- Guide opérateur révisé : `docs/PHASE10-DATA-TRIAL-BUILD-OPERATEUR.md`. Preuve : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/diagnostic-suite-2026-11-02.md`.
+- **Aucune compilation DATA_TRIAL WDK n'a été relancée** au cours de ce diagnostic. Prochain objectif : nouvelle campagne dans la VM WDK, uniquement si l'exécution et le transfert des scripts sont autorisés, preuves complètes Debug/Release. Préserver les artefacts et journaux du premier essai.
