@@ -117,6 +117,7 @@ static struct _KVP_DATA_GATE_LAB *KvpControlResolveClosedLab(PVOID adapter)
  * hard-deny resolver. Candidate RX copies into an owner-held stage, with no
  * FILE_OBJECT/PnP pin in the later indication. The real adapter resolver is
  * still closed; NDIS and unload reentrancy remain unqualified. */
+#if !defined(KVP_LAB_REALDATA_TRIAL) || !KVP_LAB_REALDATA_TRIAL
 static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     ULONG code, ULONG input_length, ULONG output_length
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
@@ -259,6 +260,7 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         KvpSessionStateRelease(&reservation);
     return status;
 }
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 static BOOLEAN KvpControlCandidatePurgeComplete(KVP_CONTROL_FILE_LAB *file)
 {
@@ -632,13 +634,20 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                      (operation = KvpFileBindingBeginControl(&file->binding)) && KvpServiceIrpAllowedLab(irp)) {
                 ULONG in_size = stack->Parameters.DeviceIoControl.InputBufferLength;
                 ULONG out_size = stack->Parameters.DeviceIoControl.OutputBufferLength;
-                if (code == KVP_IOCTL_TX_PULL_LAB || code == KVP_IOCTL_RX_PUSH_LAB)
+                if (code == KVP_IOCTL_TX_PULL_LAB || code == KVP_IOCTL_RX_PUSH_LAB) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                    /* KVA1 is not a readiness attestation. Keep this gate
+                     * closed until the timer, session epoch and miniport
+                     * indication rundown are integrated and qualified. */
+                    status = STATUS_ACCESS_DENIED;
+#else
                     status = KvpControlDataPreflight(file, irp, code, in_size, out_size
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
                         , &pause_ticket, &deferred_owner, &deferred_stage
 #endif
                         );
-                else if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
+#endif
+                } else if (code == KVP_IOCTL_SESSION_ACTIVATE_LAB || code == KVP_IOCTL_SESSION_RENEW_LAB ||
                     code == KVP_IOCTL_SESSION_REVOKE_LAB)
                     status = KvpControlSessionRequest(file,irp,code,in_size,out_size);
                 else if (code != KVP_IOCTL_CAPS_LAB)

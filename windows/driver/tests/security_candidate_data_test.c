@@ -162,6 +162,21 @@ int main(void)
                bad_revoke,24,0,NULL)==STATUS_ACCESS_DENIED);
         assert(bound->candidate_data_ready && !bound->candidate_command_busy);
     }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Real dispatch after successful KVA1, with a permissive resolver stub and
+     * a queued frame: neither IOCTL may reach the data path or consume data. */
+    queued=1; frame(b,0); info=99;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_ACCESS_DENIED);
+    assert(info==0 && queued==1 && tx_handoffs==0 && finishes==0);
+    frame(b,1); info=99;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED);
+    assert(info==0 && effects==0 && submits==0 && completions==0);
+    close_file();
+    assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
+    KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
+    puts("LAB_ONLY DATA_TRIAL: KVA1 seul ne permet ni TX_PULL ni RX_PUSH");
+    return 0;
+#endif
     /* Model the ACTIVE-but-not-yet-published ACTIVATE window. */
     KvpDataCandidateUnpublish(&((TEST_FILE *)file.FsContext)->session);
     frame(b,1); assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED && effects==0 && finishes==0);
