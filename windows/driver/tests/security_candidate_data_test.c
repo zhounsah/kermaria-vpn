@@ -25,7 +25,7 @@ static PDRIVER_DISPATCH *dispatch;
 static FILE_OBJECT file;
 static ULONG64 ticks = 100;
 static int mode, effects, finishes, completions, irp_completed, queued, tx_success, tx_handoffs, rx_success;
-static int reenter_cleanup, resolver_allowed=1, submits;
+static int reenter_cleanup, resolver_allowed=1, submits, requestor_allowed=1;
 static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 int KeGetCurrentIrql(void) { return 0; }
 ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return ticks; }
@@ -113,7 +113,7 @@ static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *in
     IRP irp={0}; int status; irp.stack.MajorFunction=(UCHAR)major; irp.stack.FileObject=&file;
     irp.stack.Parameters.DeviceIoControl.IoControlCode=code;
     irp.stack.Parameters.DeviceIoControl.InputBufferLength=in; irp.stack.Parameters.DeviceIoControl.OutputBufferLength=out;
-    irp.AssociatedIrp.SystemBuffer=buffer; irp.RequestorMode=1; irp_completed=0;
+    irp.AssociatedIrp.SystemBuffer=buffer; irp.RequestorMode=requestor_allowed; irp_completed=0;
     status=dispatch[major](&device,&irp); assert(irp.complete==1); if(info) *info=(ULONG)irp.IoStatus.Information; return status;
 }
 static void start(void)
@@ -163,6 +163,20 @@ int main(void)
         assert(bound->candidate_data_ready && !bound->candidate_command_busy);
     }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Valid syntax and matching bound lease still cannot attest a live
+     * transport or pumps. Neither a correct nor stale identity opens it. */
+    memset(b,0,sizeof(b)); memcpy(b,"KVL1",4); b[4]=1;
+    put64(b+8,42); put64(b+16,instance.generation); put64(b+24,1);
+    b[32]=3; b[48]=1; b[64]=7; info=99;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED && info==0);
+    requestor_allowed=0; b[64]=3;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED && info==0);
+    requestor_allowed=1;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_INVALID_PARAMETER);
+    b[64]=7; put64(b+16,instance.generation+1);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED);
+    put64(b+16,instance.generation); b[32]=99;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED);
     /* Real dispatch after successful KVA1, with a permissive resolver stub and
      * a queued frame: neither IOCTL may reach the data path or consume data. */
     queued=1; frame(b,0); info=99;

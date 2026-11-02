@@ -6,6 +6,9 @@
 #include "kvp_session_state_lab.h"
 #include "kvp_ipc_contract_lab.h"
 #include "kvp_data_bridge_contract_lab.h"
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "kvp_readiness_contract_trial_lab.h"
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 #include "ndis_data_candidate_lab.h"
 #include "ndis_receive_lab.h"
@@ -33,6 +36,48 @@ static DRIVER_DISPATCH KvpControlDispatch;
 static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 /* Static control storage must survive until the driver's actual unload. */
 static KVP_CONTROL_DEVICE_LAB *g_control;
+
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* Validates a broker assertion under the FILE_OBJECT operation and short
+ * session/PnP reservations. There is deliberately no successful outcome:
+ * neither the QUIC session nor pump liveness is verified by this driver, and
+ * Pause does not drain outstanding link indications. */
+static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
+                                         ULONG input_length, ULONG output_length)
+{
+    KVP_READINESS_REQUEST_TRIAL_LAB request;
+    KVP_SESSION_SNAPSHOT_LAB snapshot;
+    KVP_SESSION_RESERVATION_LAB reservation = {0};
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    int has_session;
+    NTSTATUS status = STATUS_ACCESS_DENIED;
+    if (output_length != 0 || !KvpReadinessParseTrialV1(
+            (const UCHAR *)irp->AssociatedIrp.SystemBuffer, input_length, &request))
+        return STATUS_INVALID_PARAMETER;
+    NdisAcquireSpinLock(&g_control->file_lock);
+    has_session = file->has_session && file->candidate_data_ready;
+    NdisReleaseSpinLock(&g_control->file_lock);
+    if (!has_session) return status;
+    entry = KvpFileBindingAcquire(&file->binding);
+    if (!entry) return status;
+    if (KvpDataCandidateTxAcquire(entry, &reservation)) {
+        if (reservation.session == &file->session && reservation.instance == entry &&
+            KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS &&
+            snapshot.luid == request.luid && snapshot.instance_generation == request.instance_generation &&
+            entry->luid == request.luid && entry->generation == request.instance_generation &&
+            RtlCompareMemory(snapshot.nonce, request.lease_nonce, 16) == 16) {
+            /* Matching labels are not proof of the current link epoch, mTLS,
+             * policy, pump liveness or a safe Pause completion. */
+            status = STATUS_ACCESS_DENIED;
+        }
+        KvpDataCandidateTxRelease(&reservation);
+    }
+    KvpFileBindingRelease(&file->binding, entry);
+    NdisZeroMemory(&snapshot, sizeof(snapshot));
+    NdisZeroMemory(&request, sizeof(request));
+    return status;
+}
+#endif
 
 /* Wire formats use fixed byte offsets and little-endian integers, never C
  * struct layout. They select an instance, not an organization authorization. */
@@ -624,6 +669,15 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
             }
         } else if (stack->MajorFunction == IRP_MJ_DEVICE_CONTROL) {
             ULONG code = stack->Parameters.DeviceIoControl.IoControlCode;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            if (code == KVP_IOCTL_READINESS_V1_TRIAL_LAB) {
+                if (file != NULL && (operation = KvpFileBindingBeginControl(&file->binding)) &&
+                    KvpServiceIrpAllowedLab(irp))
+                    status = KvpControlReadinessTrial(file, irp,
+                        stack->Parameters.DeviceIoControl.InputBufferLength,
+                        stack->Parameters.DeviceIoControl.OutputBufferLength);
+            } else
+#endif
             if (code != KVP_IOCTL_CAPS_LAB && code != KVP_IOCTL_INSTANCE_QUERY_LAB && code != KVP_IOCTL_INSTANCE_IDENTITY_LAB &&
                 code != KVP_IOCTL_SESSION_ACTIVATE_LAB && code != KVP_IOCTL_SESSION_RENEW_LAB && code != KVP_IOCTL_SESSION_REVOKE_LAB &&
                 code != KVP_IOCTL_BIND_LAB && code != KVP_IOCTL_TX_PULL_LAB &&
