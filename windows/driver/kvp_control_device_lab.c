@@ -402,6 +402,27 @@ static BOOLEAN KvpControlCandidateClaimReleased(KVP_CONTROL_FILE_LAB *file)
         return KvpControlCandidateSealOwner(file); /* claim retained by owner until DONE */
     return (BOOLEAN)(KvpFileBindingReleaseClaim(&file->binding) == NDIS_STATUS_SUCCESS);
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+static BOOLEAN KvpControlTrialLinkRevocationDrained(KVP_CONTROL_FILE_LAB *file)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    ULONG64 luid, generation;
+    BOOLEAN drained = FALSE;
+    NdisAcquireSpinLock(&file->binding.lock);
+    registry = file->binding.registry;
+    luid = file->binding.luid; generation = file->binding.generation;
+    NdisReleaseSpinLock(&file->binding.lock);
+    if (!registry || !luid || !generation) return FALSE;
+    entry = KvpInstanceAcquire(registry, luid, generation);
+    if (entry) {
+        drained = KvpDriverTrialLinkRevocationDrained(entry);
+        KvpInstanceRelease(entry);
+    }
+    /* Missing publication is not proof that a concurrent Halt has finished. */
+    return drained;
+}
+#endif
 static BOOLEAN KvpControlCandidateRevocationComplete(KVP_CONTROL_FILE_LAB *file)
 {
     int purged, drained;
@@ -413,8 +434,13 @@ static BOOLEAN KvpControlCandidateRevocationComplete(KVP_CONTROL_FILE_LAB *file)
     NdisAcquireSpinLock(&file->session.lock);
     drained = file->session.drained;
     NdisReleaseSpinLock(&file->session.lock);
-    return (BOOLEAN)(purged && drained &&
-        (!owner || KvpRxRetirementPhase(owner) == KVP_RX_RETIRE_DONE));
+    if (!purged || !drained || (owner && KvpRxRetirementPhase(owner) != KVP_RX_RETIRE_DONE))
+        return FALSE;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    return KvpControlTrialLinkRevocationDrained(file);
+#else
+    return TRUE;
+#endif
 }
 static VOID KvpControlOwnerFinalizer(KVP_RX_RETIREMENT_LAB *owner, PVOID context)
 {
@@ -578,6 +604,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
         if (file->candidate_owner &&
             KvpRxRetirementPhase(file->candidate_owner) != KVP_RX_RETIRE_DONE)
             return STATUS_DEVICE_BUSY;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        if (!KvpControlTrialLinkRevocationDrained(file)) return STATUS_DEVICE_BUSY;
+#endif
 #else
         if (KvpSessionStateRevoke(&file->session) != NDIS_STATUS_SUCCESS ||
             KvpSessionStateDrainControlOnly(&file->session) != NDIS_STATUS_SUCCESS)

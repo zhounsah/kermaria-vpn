@@ -108,6 +108,16 @@ VOID KvpLinkOwnerTrialSessionRevoked(KVP_LINK_OWNER_TRIAL_LAB *owner)
     NdisReleaseSpinLock(&owner->lock);
 }
 
+BOOLEAN KvpLinkOwnerTrialRevocationDrained(KVP_LINK_OWNER_TRIAL_LAB *owner)
+{
+    BOOLEAN drained;
+    NdisAcquireSpinLock(&owner->lock);
+    drained = (BOOLEAN)(!owner->active && !owner->indicating && !owner->indicated &&
+                        !owner->force_disconnect);
+    NdisReleaseSpinLock(&owner->lock);
+    return drained;
+}
+
 int KvpLinkOwnerTrialBeginPause(KVP_LINK_OWNER_TRIAL_LAB *owner,
                                 VOID (*drained)(PVOID), PVOID context)
 {

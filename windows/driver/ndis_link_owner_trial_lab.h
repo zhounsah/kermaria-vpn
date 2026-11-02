@@ -25,6 +25,9 @@ VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner);
 /* Nonblocking invalidation of the session currently owned by the caller.
  * Caller must serialize the exact session identity with replacement. */
 VOID KvpLinkOwnerTrialSessionRevoked(KVP_LINK_OWNER_TRIAL_LAB *owner);
+/* Snapshot only: FALSE while an indication or disconnect is outstanding.
+ * Caller keeps owner alive and must prevent a new admission around any ACK. */
+BOOLEAN KvpLinkOwnerTrialRevocationDrained(KVP_LINK_OWNER_TRIAL_LAB *owner);
 /* Nonblocking. Returns 0 if already drained, 1 if callback was registered,
  * -1 for invalid or duplicate registration. Callback runs after all status
  * indications return, outside the lock, and must never wait for this DPC. */

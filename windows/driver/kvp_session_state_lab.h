@@ -58,6 +58,8 @@ VOID KvpSessionStateDestroy(KVP_SESSION_STATE_LAB *state);
 /* Internal only: registry lock held, published entry and current session
  * already matched. No pointer from user mode; adapter is live under lock. */
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry);
+/* Caller owns a PnP rundown reference for the entire check. */
+BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry);
 /* Caller holds the FILE_OBJECT operation, session rundown and exact PnP pin.
  * Atomically checks binding, publication, epoch, session and lease. The result
  * is only a snapshot and cannot authorize any later indication or data. */

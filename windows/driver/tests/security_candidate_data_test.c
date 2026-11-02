@@ -13,6 +13,9 @@
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); }
+static int trial_link_drained=1;
+BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry)
+{ assert(entry != NULL); return (BOOLEAN)trial_link_drained; }
 static pthread_mutex_t kvl_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t kvl_cond=PTHREAD_COND_INITIALIZER;
 static _Thread_local int kvl_pause_clock;
@@ -202,6 +205,16 @@ int main(void)
         assert(bound->candidate_data_ready && !bound->candidate_command_busy);
     }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* KVX1 cannot acknowledge until the separately observed link has
+     * drained. Retrying the same nonce succeeds once that becomes true. */
+    memset(b,0,sizeof(b)); memcpy(b,"KVX1",4); b[4]=1; b[8]=3;
+    trial_link_drained=0;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_DEVICE_BUSY);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_DEVICE_BUSY);
+    trial_link_drained=1;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_SUCCESS);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_SUCCESS);
+    close_file(); start();
     /* A bound authenticated handle can read only a snapshot of its epoch;
      * the response must not open readiness or either data IOCTL. */
     memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3; info=0;

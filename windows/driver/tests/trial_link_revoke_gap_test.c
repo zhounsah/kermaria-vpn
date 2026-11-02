@@ -60,6 +60,7 @@ int main(void)
     NdisReleaseSpinLock(&link.lock);
     callback(NULL,callback_context,NULL,NULL);
     assert(indications==1 && last_state==1);
+    assert(!KvpLinkOwnerTrialRevocationDrained(&link));
     /* This is the same session revocation used by the KVX1 path. */
     assert(KvpDataCandidateTxAcquire(&entry,&reservation));
     assert(KvpSessionStateRevoke(&session)==NDIS_STATUS_SUCCESS);
@@ -68,8 +69,10 @@ int main(void)
     KvpDataCandidateTxRelease(&reservation);
     assert(!KvpDataCandidateTxAcquire(&entry,&reservation));
     assert(revocations==1 && link.active==0);
+    assert(!KvpLinkOwnerTrialRevocationDrained(&link));
     callback(NULL,callback_context,NULL,NULL);
     assert(indications==2 && last_state==0);
+    assert(KvpLinkOwnerTrialRevocationDrained(&link));
     /* Repeated stale revocation cannot notify the link owner twice. */
     assert(KvpSessionStateRevoke(&session)==NDIS_STATUS_SUCCESS);
     assert(revocations==1);

@@ -89,6 +89,14 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
     if (adapter != NULL && &adapter->instance_entry == entry && adapter->trial_link_initialized)
         KvpLinkOwnerTrialSessionRevoked(&adapter->trial_link_owner);
 }
+BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    if (!entry || !(adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter) ||
+        &adapter->instance_entry != entry || !adapter->trial_link_initialized)
+        return FALSE;
+    return KvpLinkOwnerTrialRevocationDrained(&adapter->trial_link_owner);
+}
 #endif
 
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE

@@ -95,6 +95,7 @@ int main(void)
      * returns while Connected is still on this fake NDIS stack. */
     assert(KvpLinkOwnerTrialBeginPause(&owner,pause_drained,&owner)==1);
     assert(!atomic_load(&pause_completed));
+    assert(!KvpLinkOwnerTrialRevocationDrained(&owner));
     assert(KvpLinkOwnerTrialBeginPause(&owner,pause_drained,&owner)==-1);
     assert(!KvpLinkOwnerTrialResume(&owner));
     assert(pthread_create(&destroyer,0,destroy_owner,0)==0);
