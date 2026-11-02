@@ -396,3 +396,8 @@ Les scripts de la nouvelle campagne `e40e94e` ont été transférés et leurs SH
 
 Apres autorisation administrative temporaire de CurrentUser=RemoteSigned dans la VM WDK, les 297 fichiers de source 24a9b7e ont ete verifies. Les setups EWDK/VS sont codes 0, MSBuild Debug code -1 avec conflit d'acces non attribue, et Release n'a pas ete lance par le runner fail-closed. Politique initiale Restricted restauree. Gate code 2. Voir lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02-executed/README.md.
 
+
+## DATA_TRIAL 24a9b7e : compilation WDK reussie
+
+Debug et Release x64 ont chacun code 0, zero avertissement et zero erreur avec KvpLabDataCandidate=true, KvpLabRealDataTrial=true, SignMode=Off. SYS/PDB non signes hashes et verifies dans lab/evidence/phase10-realdata-trial/wdk-24a9b7e-04. Gate code 0. Le pilote n'est ni signe ni installe ; admission QUIC, liaison Connected, ownership NDIS runtime et ARP/ICMP Windows A/B restent non valides. Plan : docs/PHASE10-NDIS-QUALIFICATION-PLAN.md.
+
