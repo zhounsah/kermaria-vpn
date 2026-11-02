@@ -1,0 +1,6 @@
+{"event":"ready","listeners":["198.18.10.1:18080","198.18.20.1:18080"],"mode":"LAB_ONLY","path":"/kvp-p10-42988c9426e8dd80f79620f4c1e3a2c3.crl","sha256":"028d237bab5c100548c18621a049fcf55c7931a9a65960085d6549d6f1d1e255"}
+{"event":"crl_served","local":"198.18.10.1"}
+{"event":"crl_served","local":"198.18.10.1"}
+{"event":"crl_served","local":"198.18.20.1"}
+{"event":"crl_served","local":"198.18.10.1"}
+{"event":"crl_served","local":"198.18.20.1"}

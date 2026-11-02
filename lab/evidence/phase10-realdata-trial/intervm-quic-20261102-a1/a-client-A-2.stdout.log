@@ -1,0 +1,3 @@
+LAB_ONLY admission role=A local=198.18.10.2:45001 distant=198.18.10.1:4433 port=1 vlan=10 revision=1 expiration=1793660886
+LAB_ONLY resultat role=A run=ABABA9A6543446352E702DA41CD27C5C ecritures_locales=120 trames_pair_identiques=118 autres_trames=0
+OK : au moins une trame synth‚tique attendue re‡ue localement ; v‚rifier s‚par‚ment le r‚sultat du pair.
