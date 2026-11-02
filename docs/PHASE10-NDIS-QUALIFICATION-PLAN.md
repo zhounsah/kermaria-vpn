@@ -1,5 +1,9 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
+## État pilote intégré après `3439b0f`
+
+Une indication RX DATA_TRIAL tient désormais une référence d'effet du propriétaire du lien. Le timer et la notification de drainage Pause attendent son retour, et une révocation ne laisse pas réadmettre de nouvelle opération. Cette protection a été vérifiée sur doublures C ; l'admission demeure refusée, et aucune trame NDIS réelle n'a été indiquée. L'incertitude de l'ordre `MiniportPause`/`NdisMPauseComplete` subsiste. La prochaine qualification doit couvrir la course du retour `PENDING` et la durée de vie de l'adaptateur sous NDIS réel, avant tout déverrouillage de KVL1 ou du datapath. Le dernier build EWDK DATA_TRIAL validé reste celui des sources `24a9b7e` ; toute révision pilote ultérieure nécessite une compilation exacte avant signature ou installation, puis autorisation distincte pour ces dernières opérations.
+
 ## Avancement ciblé du 2 novembre 2026
 
 `e8750ba` invalide le propriétaire du lien lorsque la session courante est dépubliée. Le [test intégré](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md) passe sous WSL avec ASan/UBSan et NDIS simulé ; il ne qualifie pas l'ordre d'indication réel. Le prochain gate reste l'atomicité admission/révocation par session, epoch et bail, puis le drainage TX/RX et des indications à Pause/Halt. L'IOCTL KVE1 (`bc56a6d`) ne donne qu'un instantané, et KVL1 continue à refuser l'admission. Aucun DATA_TRIAL de ces sources n'est compilé ni installable.
