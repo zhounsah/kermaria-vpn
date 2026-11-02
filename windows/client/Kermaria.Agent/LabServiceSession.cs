@@ -84,16 +84,38 @@ internal sealed class LabServiceCertificates : IDisposable
 
 internal static class LabServiceSession
 {
+    // On deferred drain, the caller receives failure promptly but certificates
+    // remain alive until the control handle and QUIC transport finish cleanup.
+    internal static async Task WithRetainedResourceAsync(IDisposable resource, Func<Task> work, Action<string> report)
+    {
+        ArgumentNullException.ThrowIfNull(resource); ArgumentNullException.ThrowIfNull(work);
+        IDisposable? owned = resource;
+        try { await work().ConfigureAwait(false); }
+        catch (ReadinessDrainPendingException error)
+        {
+            var retained = owned ?? throw new InvalidOperationException("Ressource déjà transférée"); owned = null;
+            _ = error.Completion.ContinueWith(task => {
+                _ = task.Exception;
+                try { retained.Dispose(); }
+                catch { try { report("certificates_release_failed"); } catch { } }
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            report("certificates_retained_until_session_cleanup");
+            throw;
+        }
+        finally { owned?.Dispose(); }
+    }
     internal static async Task RunOnceAsync(LabServiceSettings settings, Action<string> report, CancellationToken stop)
     {
         try
         {
-            using var certificates = LabServiceCertificates.Open(settings);
-            var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
-            var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
-                certificates.Root, certificates.Client, binding);
-            _ = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop, report).ConfigureAwait(false);
-            throw new InvalidOperationException("Pompe LAB_ONLY terminée sans arrêt demandé");
+            var certificates = LabServiceCertificates.Open(settings);
+            await WithRetainedResourceAsync(certificates, async () => {
+                var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
+                var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
+                    certificates.Root, certificates.Client, binding);
+                _ = await SessionOrchestratorLab.RunAsync(settings.Profile, options, stop, report).ConfigureAwait(false);
+                throw new InvalidOperationException("Pompe LAB_ONLY terminée sans arrêt demandé");
+            }, report).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { report("cancelled"); throw; }
         catch { report("failed"); throw; }
@@ -134,30 +156,27 @@ internal static class LabServiceSupervisor
                     ? "Session LAB_ONLY arrêtée sans demande d'arrêt"
                     : "Inventaire LAB_ONLY arrêté sans demande d'arrêt");
             }
+            var stopped = Task.Delay(Timeout.Infinite, stop);
+            if (await Task.WhenAny(inventoryTask, stopped).ConfigureAwait(false) == stopped)
+                stop.ThrowIfCancellationRequested();
             await inventoryTask.ConfigureAwait(false);
         }
         finally
         {
             cancel.Cancel();
-            if (sessionTask is not null)
+            var draining = sessionTask is null ? inventoryTask : Task.WhenAll(inventoryTask, sessionTask);
+            if (await Task.WhenAny(draining, Task.Delay(drainTimeout)).ConfigureAwait(false) != draining)
             {
-                var draining = Task.WhenAll(inventoryTask, sessionTask);
-                if (await Task.WhenAny(draining, Task.Delay(drainTimeout)).ConfigureAwait(false) != draining)
-                {
-                    // Both tasks retain their own resources until they return.
-                    _ = draining.ContinueWith(t => _ = t.Exception, CancellationToken.None,
-                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                    report?.Invoke("supervisor_drain_unconfirmed pending=" +
-                        (inventoryTask.IsCompleted ? "" : "inventory,") + (sessionTask.IsCompleted ? "" : "session"));
-                    throw new IOException("Drainage du superviseur LAB_ONLY non confirmé");
-                }
-                else { try { await draining.ConfigureAwait(false); } catch { } }
+                // The tasks continue owning their resources after the supervisor returns.
+                _ = draining.ContinueWith(t => _ = t.Exception, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                var pending = new List<string>();
+                if (!inventoryTask.IsCompleted) pending.Add("inventory");
+                if (sessionTask is { IsCompleted: false }) pending.Add("session");
+                report?.Invoke("supervisor_drain_unconfirmed pending=" + string.Join(",", pending));
+                throw new IOException("Drainage du superviseur LAB_ONLY non confirmé");
             }
-            else
-            {
-                try { await inventoryTask.ConfigureAwait(false); } catch { }
-                if (sessionTask is not null) { try { await sessionTask.ConfigureAwait(false); } catch { } }
-            }
+            try { await draining.ConfigureAwait(false); } catch { }
         }
     }
 }

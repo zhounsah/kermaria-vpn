@@ -3,6 +3,11 @@ using Kermaria.Agent;
 
 internal static class LabServiceSessionTests
 {
+    private sealed class Resource : IDisposable
+    {
+        internal readonly TaskCompletionSource Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Dispose() => Disposed.TrySetResult();
+    }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     private static async Task Reject<T>(Task task) where T : Exception
     { try { await task; } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
@@ -23,6 +28,17 @@ internal static class LabServiceSessionTests
 
     internal static async Task RunAsync()
     {
+        foreach (bool failDrain in new[] { false, true })
+        {
+            var resource = new Resource();
+            var cleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string? report = null;
+            await Reject<ReadinessDrainPendingException>(LabServiceSession.WithRetainedResourceAsync(resource,
+                () => Task.FromException(new ReadinessDrainPendingException(cleanup.Task)), value => report = value));
+            Check(!resource.Disposed.Task.IsCompleted && report == "certificates_retained_until_session_cleanup", "resource released before cleanup");
+            if (failDrain) cleanup.SetException(new IOException("cleanup failed")); else cleanup.SetResult();
+            await resource.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
         Check(Read([]) is null, "session enabled by default");
         var incompleteOptIn = Valid(); incompleteOptIn.Remove("KVPN_LAB_SESSION_ENABLED");
         Reject<InvalidDataException>(() => Read(incompleteOptIn));
@@ -56,6 +72,20 @@ internal static class LabServiceSessionTests
                 (_, _) => { jobCalled = true; return Task.CompletedTask; }, stop.Token);
             Check(!host.IsCompleted && !jobCalled, "disabled session ran");
             stop.Cancel(); await Reject<OperationCanceledException>(host);
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string? report = null;
+            var host = LabServiceSupervisor.RunAsync(null, _ => release.Task,
+                (_, _) => throw new Exception("session unexpectedly started"), stop.Token,
+                failureDrainTimeout: TimeSpan.FromMilliseconds(100), report: value => report = value);
+            try
+            {
+                stop.Cancel(); await Reject<IOException>(host.WaitAsync(TimeSpan.FromSeconds(3)));
+                Check(!release.Task.IsCompleted && report == "supervisor_drain_unconfirmed pending=inventory", "blocked inventory not reported");
+            }
+            finally { release.TrySetResult(); }
         }
         using (var stop = new CancellationTokenSource())
         {

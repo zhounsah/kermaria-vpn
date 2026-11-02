@@ -12,6 +12,8 @@ internal static class ReadinessServicePathTests
         internal bool SucceedWithoutAck, Stale;
         internal ManualResetEventSlim? BlockAdmit;
         internal ManualResetEventSlim? BlockRevoke;
+        internal ManualResetEventSlim? BlockQuery;
+        internal readonly TaskCompletionSource QueryEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -39,6 +41,7 @@ internal static class ReadinessServicePathTests
             if (code == ReadinessContractLab.QueryIoctl)
             {
                 ++Queries; Check(input.AsSpan(8).SequenceEqual(Nonce), "KVE1 nonce");
+                QueryEntered.TrySetResult(); BlockQuery?.Wait();
                 "KVE0\u0001\0\0\0"u8.CopyTo(output!);
                 BinaryPrimitives.WriteUInt64LittleEndian(output!.AsSpan(8), 9);
                 BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), Stale ? 6UL : 5UL);
@@ -65,10 +68,15 @@ internal static class ReadinessServicePathTests
     private sealed class Quic(FrameBridgeBinding binding) : ILabFrameEndpoint, IAsyncDisposable
     {
         internal readonly TaskCompletionSource<byte[]?> Closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource DisposeEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task? DisposeGate;
+        internal bool IgnoreCancellation;
         public FrameBridgeBinding Binding => binding;
-        public async ValueTask<byte[]?> ReadAsync(CancellationToken token) => await Closed.Task.WaitAsync(token);
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken token) =>
+            IgnoreCancellation ? await Closed.Task : await Closed.Task.WaitAsync(token);
         public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token) => throw new Exception("unexpected write");
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public async ValueTask DisposeAsync()
+        { DisposeEntered.TrySetResult(); if (DisposeGate is not null) await DisposeGate; }
     }
     private sealed class TestGate : IKernelReadinessGateLab
     {
@@ -81,9 +89,16 @@ internal static class ReadinessServicePathTests
                 "synthetic pending binding passed as authenticated");
         }
     }
+    private sealed class CertificateLifetime : IDisposable
+    {
+        internal readonly TaskCompletionSource Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Dispose() => Disposed.TrySetResult();
+    }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     private static async Task Reject<T>(Task task) where T : Exception
     { try { await task.WaitAsync(TimeSpan.FromSeconds(5)); } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
+    private static async Task<T> Capture<T>(Task task) where T : Exception
+    { try { await task.WaitAsync(TimeSpan.FromSeconds(5)); } catch (T error) { return error; } throw new Exception("Expected " + typeof(T).Name); }
     internal static async Task RunAsync()
     {
         var id = Enumerable.Range(1,16).Select(i => (byte)i).ToArray();
@@ -129,6 +144,7 @@ internal static class ReadinessServicePathTests
             var options = new QuicTransportOptionsLab(new(IPAddress.Loopback,0), new(IPAddress.Loopback,443),
                 "localhost",null!,null!,new("pending","org-a","hub-a","pending",1));
             Quic? quic = null;
+            var releaseTransport = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var timeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             string? outstanding = null;
             void Report(string result)
@@ -137,20 +153,25 @@ internal static class ReadinessServicePathTests
                 if (result == "early_revoke_pending_timeout") timeout.TrySetResult();
             }
             var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => local,
-                (config, _) => { quic = new Quic(config.Binding with { Session = binding.Session }); return Task.FromResult<IAsyncDisposable>(quic); },
+                (config, _) => { quic = new Quic(config.Binding with { Session = binding.Session }) { DisposeGate = releaseTransport.Task }; return Task.FromResult<IAsyncDisposable>(quic); },
                 CancellationToken.None, verifyAdmission: (transport, _, _, _) => ((Quic)transport).Binding,
                 kernelReadiness: new TestGate(), report: Report,
                 runFrames: (control, actualIdentity, actualBinding, transport, lease, token) =>
                     SessionOrchestratorLab.RunReadinessFramesAsync(control, local, actualIdentity, actualBinding, lease,
                         (Quic)transport, token, () => SessionLeaseProtocolLab.MaximumTtl, Report));
+            var certificates = new CertificateLifetime();
+            var session = LabServiceSession.WithRetainedResourceAsync(certificates, () => run, Report);
+            ReadinessDrainPendingException? pending = null;
             try
             {
                 await io.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 quic!.Closed.TrySetResult(null);
                 await io.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 await timeout.Task.WaitAsync(TimeSpan.FromSeconds(4));
-                await Reject<ReadinessDrainPendingException>(run);
-                Check(!io.Disposed.Task.IsCompleted && io.DataCalls == 0, "handle released before blocked KVL1 drained");
+                try { await session.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("missing drain exception"); }
+                catch (ReadinessDrainPendingException error) { pending = error; }
+                Check(!io.Disposed.Task.IsCompleted && !certificates.Disposed.Task.IsCompleted && io.DataCalls == 0,
+                    "handle or certificates released before blocked KVL1 drained");
                 Check(outstanding is not null && outstanding.Contains("KVL1"), "blocked KVL1 not reported");
                 bool reopened = false;
                 await Reject<InvalidOperationException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
@@ -160,6 +181,15 @@ internal static class ReadinessServicePathTests
             }
             finally { unblock.Set(); }
             await io.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            try
+            {
+                await quic!.DisposeEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Check(pending is not null && !pending.Completion.IsCompleted && !certificates.Disposed.Task.IsCompleted,
+                    "drain completion or certificates ignored live QUIC cleanup");
+            }
+            finally { releaseTransport.TrySetResult(); }
+            await pending!.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+            await certificates.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
         }
         using (var unblock = new ManualResetEventSlim())
         {
@@ -176,15 +206,68 @@ internal static class ReadinessServicePathTests
                 runFrames: (control, actualIdentity, actualBinding, transport, lease, token) =>
                     SessionOrchestratorLab.RunReadinessFramesAsync(control, local, actualIdentity, actualBinding, lease,
                         (Quic)transport, token, () => SessionLeaseProtocolLab.MaximumTtl, Report));
+            ReadinessDrainPendingException? pending = null;
             try
             {
                 await io.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(3));
-                await Reject<ReadinessDrainPendingException>(run);
+                pending = await Capture<ReadinessDrainPendingException>(run);
                 Check(outstanding is not null && outstanding.Contains("KVX1") && !io.Disposed.Task.IsCompleted,
                     "blocked KVX1 not reported or handle released");
             }
             finally { unblock.Set(); }
             await io.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await pending!.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        using (var unblock = new ManualResetEventSlim())
+        {
+            var io = new Io { BlockQuery = unblock };
+            var local = new SessionControlLab(new DriverControlLab(io));
+            var options = new QuicTransportOptionsLab(new(IPAddress.Loopback,0), new(IPAddress.Loopback,443),
+                "localhost",null!,null!,new("pending","org-a","hub-a","pending",1));
+            Quic? quic = null; string? outstanding = null;
+            void Report(string result) { if (result.StartsWith("drain_unconfirmed ", StringComparison.Ordinal)) outstanding = result; }
+            var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => local,
+                (config, _) => { quic = new Quic(config.Binding with { Session = binding.Session }); return Task.FromResult<IAsyncDisposable>(quic); },
+                CancellationToken.None, verifyAdmission: (transport, _, _, _) => ((Quic)transport).Binding,
+                kernelReadiness: new TestGate(), report: Report,
+                runFrames: (control, actualIdentity, actualBinding, transport, lease, token) =>
+                    SessionOrchestratorLab.RunReadinessFramesAsync(control, local, actualIdentity, actualBinding, lease,
+                        (Quic)transport, token, () => SessionLeaseProtocolLab.MaximumTtl, Report));
+            ReadinessDrainPendingException? pending = null;
+            try
+            {
+                await io.QueryEntered.Task.WaitAsync(TimeSpan.FromSeconds(3)); quic!.Closed.TrySetResult(null);
+                await io.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(3)); pending = await Capture<ReadinessDrainPendingException>(run);
+                Check(outstanding is not null && outstanding.Contains("KVE1") && io.Admits == 0 && !io.Disposed.Task.IsCompleted,
+                    "blocked KVE1 not reported or handle released");
+            }
+            finally { unblock.Set(); }
+            await io.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await pending!.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        {
+            var io = new Io(); var local = new SessionControlLab(new DriverControlLab(io));
+            var options = new QuicTransportOptionsLab(new(IPAddress.Loopback,0), new(IPAddress.Loopback,443),
+                "localhost",null!,null!,new("pending","org-a","hub-a","pending",1));
+            Quic? quic = null; string? outstanding = null;
+            void Report(string result) { if (result.StartsWith("drain_unconfirmed ", StringComparison.Ordinal)) outstanding = result; }
+            var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => local,
+                (config, _) => { quic = new Quic(config.Binding with { Session = binding.Session }) { IgnoreCancellation = true }; return Task.FromResult<IAsyncDisposable>(quic); },
+                CancellationToken.None, verifyAdmission: (transport, _, _, _) => ((Quic)transport).Binding,
+                kernelReadiness: new TestGate(), report: Report,
+                runFrames: (control, actualIdentity, actualBinding, transport, lease, token) =>
+                    SessionOrchestratorLab.RunReadinessFramesAsync(control, local, actualIdentity, actualBinding, lease,
+                        (Quic)transport, token, () => SessionLeaseProtocolLab.MaximumTtl, Report));
+            ReadinessDrainPendingException? pending = null;
+            try
+            {
+                await io.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(3)); pending = await Capture<ReadinessDrainPendingException>(run);
+                Check(outstanding is not null && outstanding.Contains("lecture_QUIC") && !io.Disposed.Task.IsCompleted,
+                    "blocked QUIC read not reported or handle released");
+            }
+            finally { quic!.Closed.TrySetResult(null); }
+            await io.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await pending!.Completion.WaitAsync(TimeSpan.FromSeconds(3));
         }
         Console.WriteLine("OK: SCM LAB_ONLY KVA/KVE/KVL refus et révocation sur perte QUIC simulée aux frontières IOCTL");
     }

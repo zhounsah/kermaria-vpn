@@ -1,5 +1,7 @@
 # Préparation KVL1 / KVE1 — LAB_ONLY
 
+**Actualisation :** depuis `10c8543`, le parcours SCM prépare ces étapes derrière une garde de capacité inconditionnellement fermée ; les détails et les limites du drainage sont décrits dans [ACK-SCM-ET-RUNDOWN-LAB.md](ACK-SCM-ET-RUNDOWN-LAB.md). Les remarques ci-dessous sur une classe non raccordée décrivent l'état antérieur à cette intégration.
+
 La branche client reste basée sur `bfade0b` ; les fichiers agent concernés étaient identiques à ceux du dépôt intégré avant ce travail. Le contrat KVL1 a été comparé au parseur C de `5e37f91` et le projet KVE1 au commit de l'agent A `2b94cd697e5ca40582e76e8e7718add40d9ca4ca`. Le travail de A a été lu, sans modifier son worktree. Une validation mutuelle supplémentaire et l'intégration des commits restent nécessaires.
 
 `ReadinessContractLab` encode et décode strictement KVL1 : 72 octets, signature et version, LUID, génération et epoch en little-endian, nonce et session non nuls, drapeaux exactement 7, octets réservés nuls ; le code calculé pour 0x809 est `0x22a024`. Le test croisé `test-kvl1-cross-contract.py` fait consommer un vecteur émis par .NET au parseur C exact extrait de `5e37f91`, puis vérifie des refus de drapeaux et réservés. C'est une vérification de format, pas une exécution noyau.

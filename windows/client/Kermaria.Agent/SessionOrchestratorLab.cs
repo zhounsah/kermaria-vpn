@@ -97,7 +97,9 @@ internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLa
 
 internal sealed class ReadinessDrainPendingException(Task completion) : IOException("Drainage LAB_ONLY non confirmé")
 {
-    internal Task Completion { get; } = completion;
+    internal Task Completion { get; private set; } = completion;
+    // Called by RunCore's finally before the exception reaches its caller.
+    internal void RetainUntil(Task cleanup) => Completion = cleanup;
 }
 
 // LAB_ONLY: the SCM path attempts frames only after identity and QUIC admission.
@@ -371,6 +373,7 @@ internal static class SessionOrchestratorLab
         SessionLeaseProtocolLab? proposal = null;
         var activated = false;
         Task? pendingDrain = null;
+        ReadinessDrainPendingException? pendingError = null;
         try
         {
             control = openControl() ?? throw new InvalidOperationException("Contrôle pilote absent");
@@ -419,6 +422,7 @@ internal static class SessionOrchestratorLab
         catch (ReadinessDrainPendingException error)
         {
             pendingDrain = error.Completion;
+            pendingError = error;
             throw;
         }
         finally
@@ -443,6 +447,7 @@ internal static class SessionOrchestratorLab
                 finally { SessionOwnership.Release(); }
             }
             var cleanup = Cleanup();
+            pendingError?.RetainUntil(cleanup);
             if (pendingDrain is not null || await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != cleanup)
             {
                 report?.Invoke("session_cleanup_unconfirmed_resources_retained");
