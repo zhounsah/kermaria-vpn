@@ -284,3 +284,8 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 ## Prévol WDK distant du 2 novembre — lecture seule
 
 PowerShell Direct via SRV-01 a confirmé la VM WDK attendue, son switch Private et Secure Boot actif ; archive source `24a9b7e` SHA-256 `3CB10966358841865A96074CD99404203D0019311C1E3D84A40DAC4492DBB76B` et 297 fichiers archivés identiques aux copies extraites. EWDK et MSBuild présents ; codes DATA_TRIAL et répertoire de sortie toujours absents. L'accès en lecture seule ne prouve pas une autorisation d'exécuter DATA_TRIAL à distance : guide opérateur console et refus antérieur de préparation du lanceur. Aucune tentative de build ni nouveau refus. Détails et autorisation administrative nécessaire : `lab/evidence/phase10-realdata-trial/preflight-distant-2026-11-02.md`.
+
+
+## Essai DATA_TRIAL distant autorisé du 2 novembre — incomplet
+
+Autorisation explicite de l'administrateur du laboratoire pour PowerShell Direct dans KVP-WDK-BUILD-LAB ; prévol archive `24a9b7e` et 297 fichiers comparés réussi. Le batch DATA_TRIAL a donné Debug `-1`, journaux vides et erreur de fichier utilisé par un autre processus ; origine inconnue. Par erreur de notre batch, `if errorlevel 1` n'a pas détecté ce code négatif et Release a été lancé : journal compilateur réussite 0 avertissement/erreur mais code retour absent. SYS Release non signé SHA-256 `7382AD43343D7747C3B14A4B3EB487158A59B8A924D073C36EFA6F66697506D7`. Le gate retourne 2 `MISSING_FOR_CURRENT_SOURCES`. Campagne NON VALIDÉE, aucune installation ; ne pas utiliser le SYS. Preuves et erreur du lanceur : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/README.md`. Diagnostiquer le verrou avant tout nouvel essai et contrôler explicitement chaque code non nul.

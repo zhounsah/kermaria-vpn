@@ -374,3 +374,8 @@ Le VPN demeure NON fonctionnel : activation du lien r├®el, build DATA_TRIAL e
 ## Contrôle orchestrateur du 2 novembre 2026
 
 Le pilote source `24a9b7e` dispose de preuves WDK standard/candidat, mais le gate retourne `MISSING_FOR_CURRENT_SOURCES` pour DATA_TRIAL (code 2) ; aucun nouveau build DATA_TRIAL n'a été effectué faute d'accès à la console autorisée de la VM. Le binaire serveur local `91b9dbb` a son SHA-256 attendu ; la lecture actuelle de la VM serveur a échoué sans sortie exploitable et le refus antérieur de transfert de certificat n'a pas été retenté. Aucune session QUIC entre VM ni trame via miniports Windows n'est validée par cette intervention. Détail : `lab/evidence/phase10-realdata-trial/orchestrator-2026-11-02.md`.
+
+
+## Essai DATA_TRIAL distant du 2 novembre 2026
+
+PowerShell Direct a été explicitement autorisé par l'administrateur du laboratoire. La compilation DATA_TRIAL actuelle reste NON VALIDÉE : Debug a retourné -1 avec journaux vides ; Release a été lancé malgré ce code par une erreur du lanceur, et son journal indique réussite mais son code retour est absent. Le gate retourne 2. Détails et preuves : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/README.md`. Aucun pilote signé ou installé et aucune preuve de trafic Windows.
