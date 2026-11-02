@@ -1,5 +1,7 @@
 # Phase 10 — compilation DATA_TRIAL sous EWDK (reprise contrôlée)
 
+> **État au 2 novembre après `836686a` : cette procédure et ses chemins d'archive sont historiques pour `24a9b7e`.** Le build `wdk-24a9b7e-04` est acquis mais ne couvre pas la source pilote intégrée. Le gate de preuves retourne `STALE_FOR_CURRENT_SOURCES`/`MISSING_FOR_CURRENT_SOURCES`. Avant une nouvelle campagne, figer la révision finale du pilote, produire une archive Git exacte de cette révision, contrôler son SHA-256 dans la VM WDK et créer un RunId neuf. Ne remplacer aucun identifiant de source ou hash dans les preuves anciennes et ne pas relancer les scripts ci-dessous sur le dossier `24a9b7e`. Une compilation de la garde actuelle ne rendrait pas le tunnel fonctionnel : l'admission/lien restent à développer avant de choisir la révision finale.
+
 > Mise à jour du 2 novembre 2026. Cette procédure remplace le lanceur incomplet de la première tentative. Elle suppose l'autorisation administrative déjà accordée pour la construction distante par PowerShell Direct dans la seule VM WDK. Une restriction explicite de sécurité prévaut toujours : ne jamais la contourner.
 
 ## Périmètre strict

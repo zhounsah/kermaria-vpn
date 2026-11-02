@@ -1,5 +1,7 @@
 # Phase 10 — topologie et recette Windows `LAB_ONLY`
 
+> **Actualisation du 2 novembre 2026 :** les trois VM et les deux vSwitch `Private` décrits comme « proposés » dans l'historique ci-dessous existent désormais et leur réseau de contrôle a passé un [contrôle en lecture seule](../lab/evidence/phase10-realdata-trial/control-plane-2026-11-02.md). La VM A réutilisée s'appelle `KVP-P10-NDIS-TEST-01` (UUID `d581af1b-7270-4374-a5db-fe4f71283374`), et non le nom proposé `KVP-P10-CLIENT-A`. B et le serveur sont `KVP-P10-CLIENT-B` (`6ccfd791-95fb-407e-8836-0f16d4f20d7e`) et `KVP-P10-SERVER` (`c31f4734-7a60-4851-8925-a4c70175a0e1`). Les adresses de contrôle sont `198.18.10.2/24`, `198.18.20.2/24`, `198.18.10.1/24` et `198.18.20.1/24`. A garde Secure Boot Off ; B et le serveur l'ont On. Aucun tunnel Ethernet Windows n'est validé, le serveur QUIC n'écoute pas dans la VM et aucun pilote DATA_TRIAL n'est installé. Pour l'état courant et le retour arrière, lire [l'inventaire](../lab/evidence/phase10-realdata-trial/driver-baseline-2026-11-02.md) et le [plan NDIS](PHASE10-NDIS-QUALIFICATION-PLAN.md) plutôt que les hypothèses de création ci-dessous.
+
 **État : préparation, sans installation de pilote ni essai réseau Windows.** La preuve Linux L2/L3 ne démontre pas le fonctionnement d'une carte Windows. Les VM, adresses, UUID, contrôles de signature et captures ci-dessous doivent être renseignés avec les valeurs observées avant l'essai.
 
 ## Relevé de capacité et cibles au 1er novembre 2026
