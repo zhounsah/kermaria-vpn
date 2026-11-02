@@ -7,10 +7,11 @@
 
 static NDIS_TIMER_FUNCTION *callback;
 static PVOID callback_context;
-static int timer_token, indications, last_state, miniport, revocations;
+static int timer_token, indications, last_state, miniport, revocations, pause_drained;
+static ULONG64 fake_time=100;
 static KVP_LINK_OWNER_TRIAL_LAB *bound_link;
 int KeGetCurrentIrql(void) { return PASSIVE_LEVEL; }
-ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return 100; }
+ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return fake_time; }
 NDIS_STATUS NdisAllocateTimerObject(NDIS_HANDLE h, NDIS_TIMER_CHARACTERISTICS *c, NDIS_HANDLE *out)
 { assert(h==&miniport); callback=c->TimerFunction; callback_context=c->FunctionContext; *out=&timer_token; return NDIS_STATUS_SUCCESS; }
 BOOLEAN NdisSetTimerObject(NDIS_HANDLE h, LARGE_INTEGER due, long period, PVOID p)
@@ -21,6 +22,8 @@ NDIS_STATUS KvpNdisIndicateLinkStateLab(NDIS_HANDLE h, BOOLEAN connected)
 { assert(h==&miniport); ++indications; last_state=connected; return NDIS_STATUS_SUCCESS; }
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
 { assert(entry && bound_link); ++revocations; KvpLinkOwnerTrialSessionRevoked(bound_link); }
+static VOID pause_complete(PVOID context)
+{ assert(context==&miniport); ++pause_drained; }
 
 int main(void)
 {
@@ -61,6 +64,8 @@ int main(void)
     callback(NULL,callback_context,NULL,NULL);
     assert(indications==1 && last_state==1);
     assert(!KvpLinkOwnerTrialRevocationDrained(&link));
+    /* Real RX-effect admission runs before the deferred worker indicates. */
+    assert(KvpLinkOwnerTrialRxBegin(&link));
     /* This is the same session revocation used by the KVX1 path. */
     assert(KvpDataCandidateTxAcquire(&entry,&reservation));
     assert(KvpSessionStateRevoke(&session)==NDIS_STATUS_SUCCESS);
@@ -70,6 +75,11 @@ int main(void)
     assert(!KvpDataCandidateTxAcquire(&entry,&reservation));
     assert(revocations==1 && link.active==0);
     assert(!KvpLinkOwnerTrialRevocationDrained(&link));
+    assert(!KvpLinkOwnerTrialRxBegin(&link));
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==1 && last_state==1); /* old RX still in indication */
+    assert(!KvpLinkOwnerTrialRevocationDrained(&link));
+    KvpLinkOwnerTrialRxEnd(&link);
     callback(NULL,callback_context,NULL,NULL);
     assert(indications==2 && last_state==0);
     assert(KvpLinkOwnerTrialRevocationDrained(&link));
@@ -84,6 +94,29 @@ int main(void)
     assert(KvpFileBindingBind(&successor_file,42,entry.generation)==NDIS_STATUS_NOT_ACCEPTED);
     KvpDataCandidateUnpublish(&session);
     assert(revocations==1 && !entry.candidate_session && entry.trial_revocation_session==&session);
+    /* Exercise idle expiry while an RX effect is in NDIS. */
+    NdisAcquireSpinLock(&link.lock);
+    link.active=1; link.deadline=150; link.last_time=100;
+    NdisReleaseSpinLock(&link.lock);
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==3 && last_state==1 && KvpLinkOwnerTrialRxBegin(&link));
+    fake_time=150;
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==3 && !KvpLinkOwnerTrialRxBegin(&link));
+    KvpLinkOwnerTrialRxEnd(&link);
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==4 && last_state==0);
+    NdisAcquireSpinLock(&link.lock);
+    link.active=1; link.deadline=200; link.last_time=150;
+    NdisReleaseSpinLock(&link.lock);
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==5 && last_state==1 && KvpLinkOwnerTrialRxBegin(&link));
+    assert(KvpLinkOwnerTrialBeginPause(&link,pause_complete,&miniport)==1);
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==5 && !pause_drained && !KvpLinkOwnerTrialRxBegin(&link));
+    KvpLinkOwnerTrialRxEnd(&link);
+    callback(NULL,callback_context,NULL,NULL);
+    assert(indications==6 && last_state==0 && pause_drained==1);
     KvpLinkOwnerTrialDestroy(&link);
     assert(KvpFileBindingClose(&successor_file)==NDIS_STATUS_SUCCESS);
     KvpFileBindingDestroy(&successor_file);

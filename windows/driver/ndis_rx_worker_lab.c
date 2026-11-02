@@ -26,7 +26,15 @@ VOID KvpRxWorkerCallbackLab(PVOID context, NDIS_HANDLE workitem)
     NdisFreeIoWorkItem(workitem);
     status = KvpRxRetirementTake(job->owner, frame, sizeof(frame), &length, &job->worker, &effect);
     if (status == NDIS_STATUS_SUCCESS) {
-        if (KvpOidQuery(&job->adapter.resources->oid, OID_GEN_MAXIMUM_TOTAL_SIZE,
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        /* The worker ticket pins this adapter through End. Timer expiry,
+         * revocation and Pause close this admission under the owner lock. */
+        BOOLEAN link_effect = KvpDriverTrialRxEffectBegin(job->worker.instance);
+        if (link_effect &&
+#else
+        if (
+#endif
+            KvpOidQuery(&job->adapter.resources->oid, OID_GEN_MAXIMUM_TOTAL_SIZE,
                 &max_total, sizeof(max_total), &written, &needed) == NDIS_STATUS_SUCCESS &&
             written == sizeof(max_total) && max_total != 0 && length <= max_total &&
             KvpOidAcceptDestination(&job->adapter.resources->oid, frame, job->worker.instance->mac) &&
@@ -34,6 +42,9 @@ VOID KvpRxWorkerCallbackLab(PVOID context, NDIS_HANDLE workitem)
                 == NDIS_STATUS_SUCCESS)
             KvpOidRecordRxSuccess(&job->adapter.resources->oid, frame, length);
         else KvpOidRecordRxDiscard(&job->adapter.resources->oid);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        if (link_effect) KvpDriverTrialRxEffectEnd(job->worker.instance);
+#endif
         NdisZeroMemory(frame, sizeof(frame));
         if (KvpRxRetirementRelease(job->owner, &effect) != NDIS_STATUS_SUCCESS)
             return; /* invariant violation: retain references, fail closed */

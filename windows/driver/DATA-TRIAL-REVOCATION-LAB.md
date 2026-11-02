@@ -30,3 +30,30 @@ fin de Pause doivent être démontrés sur Windows avant d'ouvrir la garde.
 Les tests à doublures contrôlent uniquement les chemins de code et le refus
 conservateur. Ils ne prouvent ni IRQL, ni ordonnancement NDIS réel, ni trafic.
 L'incertitude sur `NdisMPauseComplete` avant retour de `MiniportPause` subsiste.
+
+Le worker RX DATA_TRIAL acquiert maintenant une référence d'effet sous le verrou
+du propriétaire de lien avant l'indication NDIS, et la rend après son retour.
+Une expiration, révocation ou Pause ferme cette admission. Tant qu'un effet est
+actif, le timer diffère `Disconnected` et la notification de drainage Pause ;
+l'ACK KVX1 ne constate pas non plus un lien drainé. Cela n'annule pas une
+indication déjà commencée et ne démontre pas le respect exact de la deadline
+par NDIS. KVL1 et le datapath restent fermés.
+
+Pour lever le blocage, faire de l'admission une transaction tenant les verrous
+binding -> registre -> session -> bail -> propriétaire de lien, avec SID du
+service vérifié par le dispatch, identité KVP3 et génération stockées ; toute
+nouvelle acquisition TX/RX et le worker doivent vérifier le même propriétaire.
+La révocation doit fermer cette transaction puis attendre la retraite RX avant
+ACK. Le timer doit sceller la même admission sans dépendre du trafic, tandis que
+le renouvellement actualise atomiquement la deadline du propriétaire.
+
+Sur Pause, le code actuel peut appeler `NdisMPauseComplete` avant le retour de
+`KvpPause`. La documentation Microsoft décrit une complétion d'une pause ayant
+retourné PENDING sans préciser explicitement ce scénario. Une barrière écrite
+par `KvpPause` juste avant son retour ne prouve pas que le retour a eu lieu :
+un autre processeur peut exécuter le worker avant l'instruction de retour.
+Une correction concrète exige soit une garantie NDIS documentée autorisant la
+complétion anticipée et une vérification que le chemin PENDING ne touche plus
+l'adaptateur après publication, soit un drainage synchrone dont les dépendances
+des callbacks NDIS sont démontrées sans cycle. Ne pas activer KVL1 sur la seule
+base d'un délai, d'une mise en file ou d'un flush global de DPC.

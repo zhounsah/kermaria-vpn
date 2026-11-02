@@ -11,6 +11,7 @@ typedef struct _KVP_LINK_OWNER_TRIAL_LAB {
     NDIS_HANDLE timer, miniport;
     ULONG64 epoch, deadline, last_time;
     int active, stopped, removed, indicating, indicated, force_disconnect;
+    ULONG rx_effects; /* admitted RX indications; owner lock */
     VOID (*pause_drained)(PVOID context);
     PVOID pause_context;
 } KVP_LINK_OWNER_TRIAL_LAB;
@@ -25,6 +26,10 @@ VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner);
 /* Nonblocking invalidation of the session currently owned by the caller.
  * Caller must serialize the exact session identity with replacement. */
 VOID KvpLinkOwnerTrialSessionRevoked(KVP_LINK_OWNER_TRIAL_LAB *owner);
+/* A pinned adapter protects owner lifetime until End. No new effect is
+ * admitted on expiry/revoke/stop; disconnected waits for admitted effects. */
+BOOLEAN KvpLinkOwnerTrialRxBegin(KVP_LINK_OWNER_TRIAL_LAB *owner);
+VOID KvpLinkOwnerTrialRxEnd(KVP_LINK_OWNER_TRIAL_LAB *owner);
 /* Snapshot only: FALSE while an indication or disconnect is outstanding.
  * Caller keeps owner alive and must prevent a new admission around any ACK. */
 BOOLEAN KvpLinkOwnerTrialRevocationDrained(KVP_LINK_OWNER_TRIAL_LAB *owner);

@@ -22,6 +22,9 @@ typedef struct _KVP_ADAPTER_DATA_VIEW_LAB {
 /* Requires a caller-held live PnP reference; kernel-only snapshot. */
 BOOLEAN KvpDriverResolvePinnedAdapterTrialLab(KVP_INSTANCE_ENTRY_LAB *instance,
     KVP_ADAPTER_DATA_VIEW_LAB *view);
+/* RX worker holds its exact instance pin across Begin/End. */
+BOOLEAN KvpDriverTrialRxEffectBegin(KVP_INSTANCE_ENTRY_LAB *instance);
+VOID KvpDriverTrialRxEffectEnd(KVP_INSTANCE_ENTRY_LAB *instance);
 #endif
 BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *instance,
     KVP_ADAPTER_DATA_VIEW_LAB *view);
