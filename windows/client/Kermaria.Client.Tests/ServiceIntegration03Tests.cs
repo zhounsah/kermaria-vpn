@@ -185,7 +185,7 @@ internal static class ServiceIntegration03Tests
         public void Dispose() { Disposed = true; if (nonce is not null) CryptographicOperations.ZeroMemory(nonce); }
     }
 
-    internal static async Task RunRealLocalAsync(string directory, int port, bool noAck)
+    internal static async Task RunRealLocalAsync(string directory, int port, bool noAck, bool lossOnly = false)
     {
         using var root = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(directory, "ca.der"));
         using var publicClient = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(directory, "clientA.der"));
@@ -207,6 +207,11 @@ internal static class ServiceIntegration03Tests
             var profile = new AuthorizedSessionProfileLab(42, id, mac, "lab-org", "lab", 1, 10);
             var options = new QuicTransportOptionsLab(new(IPAddress.Loopback, 0), new(IPAddress.Loopback, port),
                 "kvp-p10-server.lab.invalid", root, client, new("pending", "lab-org", "lab", "pending", 1));
+            if (lossOnly)
+            {
+                await RunRealLossAsync(profile, identity, options);
+                return;
+            }
             var io = new Io(identity, noAck); var control = new SessionControlLab(new DriverControlLab(io));
             var reports = new List<string>(); var gate = new Gate();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
@@ -251,5 +256,39 @@ internal static class ServiceIntegration03Tests
             }
             finally { client.Dispose(); }
         }
+    }
+
+    private static async Task RunRealLossAsync(AuthorizedSessionProfileLab profile, DriverIdentityLab identity,
+        QuicTransportOptionsLab options)
+    {
+        var io = new Io(identity, noAck: false); var control = new SessionControlLab(new DriverControlLab(io));
+        var owner = new SessionOwnershipGuardLab(); var gate = new Gate();
+        QuicTransportLab? transport = null;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var run = SessionOrchestratorLab.RunCoreAsync(profile, options, () => control,
+            async (config, token) => transport = await QuicTransportLab.ConnectV3Async(config, token), deadline.Token,
+            verifyAdmission: SessionOrchestratorLab.VerifyRealAdmission,
+            // Observe peer loss only. No readiness, ACK or frame write is injected.
+            runFrames: async (_, _, _, actual, _, token) =>
+            {
+                _ = await ((QuicTransportLab)actual).ReadAsync(token);
+                throw new Exception("Unexpected frame from idle server");
+            }, kernelReadiness: gate, recoveryFence: gate, ownership: owner);
+        Exception? loss = null;
+        try { await run.WaitAsync(TimeSpan.FromSeconds(15)); }
+        catch (IOException error) { loss = error; }
+        Check(loss is not null && !deadline.IsCancellationRequested, "loss not observed from remote policy expiration");
+        Check(io.Revokes == 1 && io.DataCalls == 0 && io.Admits == 0 && io.Queries == 0 && io.Disposed,
+            "remote loss did not complete KVX1 and cleanup without data");
+        var first = transport!.DisposeAsync().AsTask(); var second = transport.DisposeAsync().AsTask();
+        Check(ReferenceEquals(first, second) && first.IsCompletedSuccessfully, "real transport disposal completion not shared");
+        await Reject<ObjectDisposedException>(transport.WriteAsync(new byte[60], CancellationToken.None).AsTask());
+        var nextIo = new Io(identity, noAck: false); bool connectedAgain = false;
+        await Reject<NotSupportedException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
+            () => new SessionControlLab(new DriverControlLab(nextIo)),
+            (_, _) => { connectedAgain = true; throw new Exception("reconnected without recovery fence"); },
+            CancellationToken.None, kernelReadiness: gate, recoveryFence: new UnavailableKernelRecoveryFenceLab(), ownership: owner));
+        Check(!connectedAgain && nextIo.Disposed && nextIo.Revokes == 0, "recovery fence allowed retry after real loss");
+        Console.WriteLine($"PASS perte QUIC réelle par expiration politique Rust, erreur={loss!.GetType().Name}, KVX1=1 simulé, drainage/Dispose partagés terminés, TX/RX=0, reconnexion refusée avant réseau par recovery fence");
     }
 }

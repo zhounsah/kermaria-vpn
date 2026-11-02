@@ -52,19 +52,14 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
 {
     private static readonly SslApplicationProtocol AlpnV2 = new("kermaria-lab/2");
     private static readonly SslApplicationProtocol AlpnV3 = new("kermaria-lab/3");
-    private readonly QuicConnection connection;
-    private readonly QuicStream stream;
-    private readonly QuicFrameCodecLab codec;
-    private int closing;
+    private readonly QuicFrameLifetimeLab lifetime;
     public FrameBridgeBinding Binding { get; }
     internal QuicAdmissionV3Lab? AdmissionV3 { get; }
 
     private QuicTransportLab(QuicConnection connection, QuicStream stream, FrameBridgeBinding binding,
         QuicAdmissionV3Lab? admissionV3)
     {
-        this.connection = connection;
-        this.stream = stream;
-        codec = new QuicFrameCodecLab(stream, ownsStream: false);
+        lifetime = new QuicFrameLifetimeLab(stream, connection.DisposeAsync, stream.DisposeAsync);
         AdmissionV3 = admissionV3;
         Binding = admissionV3 is null ? binding :
             binding with { Session = Convert.ToHexString(admissionV3.SessionId.Span) };
@@ -170,27 +165,123 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
         }
         catch
         {
-            if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false);
-            if (stream is not null) await stream.DisposeAsync().ConfigureAwait(false);
+            try { if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false); }
+            finally { if (stream is not null) await stream.DisposeAsync().ConfigureAwait(false); }
             throw;
         }
     }
 
-    public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
+    public async ValueTask<byte[]?> ReadAsync(CancellationToken token) =>
+        await lifetime.ReadAsync(token).ConfigureAwait(false);
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token) => lifetime.WriteAsync(frame, token);
+    public ValueTask DisposeAsync() => lifetime.DisposeAsync();
+}
+
+// One owner closes QUIC, and every caller awaits that same completion. A frame
+// failure seals/cancels both directions immediately; it never waits for native
+// disposal before the session can request KVX1. The session owns final disposal.
+internal sealed class QuicFrameLifetimeLab : IAsyncDisposable
+{
+    private readonly object sync = new();
+    private readonly QuicFrameCodecLab codec;
+    private readonly Func<ValueTask> closeConnection, closeStream;
+    private readonly CancellationTokenSource stop = new();
+    private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly List<Exception> closeErrors = [];
+    private TaskCompletionSource? close;
+    private bool sealedForFrames;
+    private int operations;
+
+    internal QuicFrameLifetimeLab(Stream stream, Func<ValueTask> closeConnection, Func<ValueTask> closeStream)
     {
-        try { return await codec.ReadAsync(token).ConfigureAwait(false); }
-        catch { await DisposeAsync().ConfigureAwait(false); throw; }
+        codec = new QuicFrameCodecLab(stream, ownsStream: false);
+        this.closeConnection = closeConnection ?? throw new ArgumentNullException(nameof(closeConnection));
+        this.closeStream = closeStream ?? throw new ArgumentNullException(nameof(closeStream));
     }
-    public async ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+    private void Begin()
     {
-        try { await codec.WriteAsync(frame, token).ConfigureAwait(false); }
-        catch { await DisposeAsync().ConfigureAwait(false); throw; }
+        lock (sync)
+        {
+            if (sealedForFrames) throw new ObjectDisposedException(nameof(QuicFrameLifetimeLab));
+            ++operations;
+        }
     }
-    public async ValueTask DisposeAsync()
+    private void End()
     {
-        if (Interlocked.Exchange(ref closing, 1) != 0) return;
+        lock (sync)
+        {
+            --operations;
+            if (close is not null && operations == 0) drained.TrySetResult();
+        }
+    }
+    private void Seal()
+    {
+        lock (sync) sealedForFrames = true;
         codec.Dispose();
-        try { await connection.DisposeAsync().ConfigureAwait(false); }
-        finally { await stream.DisposeAsync().ConfigureAwait(false); }
+        try { stop.Cancel(); }
+        catch (Exception error) { Record(error); }
+    }
+    private void Record(Exception error) { lock (sync) closeErrors.Add(error); }
+    internal async ValueTask<byte[]> ReadAsync(CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                var frame = await codec.ReadAsync(linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+                return frame;
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    internal async ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                await codec.WriteAsync(frame, linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    public ValueTask DisposeAsync()
+    {
+        TaskCompletionSource completion;
+        lock (sync)
+        {
+            if (close is not null) return new ValueTask(close.Task);
+            close = completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            sealedForFrames = true;
+        }
+        _ = CloseAsync(completion);
+        return new ValueTask(completion.Task);
+    }
+    private async Task CloseAsync(TaskCompletionSource completion)
+    {
+        // Cancellation callbacks may run synchronously: publish the completion
+        // before calling them, and never invoke native cleanup under sync.
+        Seal();
+        lock (sync) { if (operations == 0) drained.TrySetResult(); }
+        try { await closeConnection().ConfigureAwait(false); }
+        catch (Exception error) { Record(error); }
+        try { await closeStream().ConfigureAwait(false); }
+        catch (Exception error) { Record(error); }
+        // Closing QUIC also interrupts native reads. Completion still waits
+        // for all frame continuations to return, even after a disposal error.
+        await drained.Task.ConfigureAwait(false);
+        stop.Dispose();
+        Exception[] errors;
+        lock (sync) errors = closeErrors.ToArray();
+        if (errors.Length == 0) completion.TrySetResult();
+        else completion.TrySetException(new AggregateException("Fermeture QUIC non confirmée", errors));
     }
 }

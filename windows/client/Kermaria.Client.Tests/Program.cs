@@ -5,6 +5,11 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10-transport-lifetime"))
+{
+    await TransportLifetimeLabTests.RunAsync();
+    return;
+}
 if (args.Contains("--phase10-contract-03"))
 {
     await ReadinessContractLabTests.RunAsync();
@@ -25,7 +30,7 @@ if (args.Contains("--phase10-service-03"))
 }
 if (args.Length == 4 && args[0] == "--phase10-real-local-03")
 {
-    await ServiceIntegration03Tests.RunRealLocalAsync(args[1], int.Parse(args[2]), args[3] == "no-ack");
+    await ServiceIntegration03Tests.RunRealLocalAsync(args[1], int.Parse(args[2]), args[3] == "no-ack", args[3] == "loss");
     return;
 }
 
@@ -241,6 +246,7 @@ await FrameBridgeLabTests.RunAsync();
 
 await QuicFrameCodecLabTests.RunAsync();
 await QuicTransportLabTests.RunAsync();
+await TransportLifetimeLabTests.RunAsync();
 QuicAdmissionV3LabTests.Run();
 await SessionOrchestratorLabTests.RunAsync();
 await SessionLeaseProtocolLabTests.RunAsync();

@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "lab/interop/tests"))
@@ -46,6 +49,15 @@ def scenario(server, mode, dll):
         logs = []
         try:
             artifacts, _ = fixtures.generate(empty, crl_server.server_port, True, first_reachable=True)
+            if mode == "loss":
+                # Fresh signed policy, loopback only; the real server must close
+                # its idle session at expiry. No local cancellation or VM involved.
+                policy = json.loads(artifacts["policy.json"])
+                policy["expires_at"] = int(time.time()) + 8
+                signer = Ed25519PrivateKey.generate()
+                artifacts["policy.json"] = json.dumps(policy, separators=(",", ":")).encode()
+                artifacts["policy.sig"] = signer.sign(artifacts["policy.json"])
+                artifacts["public.bin"] = signer.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
             for filename in ("server-a.der", "server-a.key.der", "ca.der", "clientA.der", "clientA.key.der",
                              "policy.json", "policy.sig", "public.bin", "policy-journal", "journal-key.bin", "ca.crl"):
                 (private / filename).write_bytes(artifacts[filename])
@@ -91,16 +103,18 @@ def scenario(server, mode, dll):
         admitted = [e for e in events if e.get("event") == "session_open"]
         if len(admitted) != 1 or admitted[0].get("port_id") != 1:
             raise RuntimeError("Admission Rust attendue non journalisée: " + "".join(logs))
+        if mode == "loss" and not any(e.get("event") == "policy_expired" for e in events):
+            raise RuntimeError("Expiration serveur non observée")
         print(f"PASS {mode}: politique Ed25519 admise côté Rust, CRL consultée, processus et sockets locaux fermés", flush=True)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or os.name != "nt" or not Path(sys.argv[1]).is_file():
-        raise SystemExit("Usage Windows: test-service-real-local-03.py SERVER_EXE_LOCAL")
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--loss-only") or os.name != "nt" or not Path(sys.argv[1]).is_file():
+        raise SystemExit("Usage Windows: test-service-real-local-03.py SERVER_EXE_LOCAL [--loss-only]")
     server = Path(sys.argv[1]).resolve()
     dll = Path(__file__).parent / "bin/Release/net10.0-windows/Kermaria.Client.Tests.dll"
     if not dll.is_file():
         raise SystemExit("Compiler les tests .NET Release au préalable")
     print("Serveur Rust local SHA256=" + hashlib.sha256(server.read_bytes()).hexdigest(), flush=True)
-    for mode in ("denied", "no-ack"):
+    for mode in (("loss",) if len(sys.argv) == 3 else ("denied", "no-ack")):
         scenario(server, mode, dll)

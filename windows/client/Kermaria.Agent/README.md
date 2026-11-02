@@ -1,5 +1,20 @@
 # Agent Windows — LAB_ONLY
 
+## Reprise du 3 novembre : fermeture du transport avant toute reprise
+
+La reconnexion automatique du SCM reste fermée faute de recovery fence noyau. Le correctif de cycle de vie depuis `6d3d7ce` fait partager à tous les appelants de `QuicTransportLab.DisposeAsync` **la même tâche de fermeture**, y compris son échec. Un second appel ne signifie plus que le premier a terminé. La fermeture annule les deux directions, tente de fermer connexion puis flux même si l'une échoue, et attend également le retour des opérations de trames avant de terminer. Une trame retournée tardivement après annulation est refusée. Les certificats et la propriété de session restent ainsi retenus par l'orchestrateur jusqu'à cette complétion ; un échec entraîne la quarantaine existante.
+
+Une erreur de trame scelle le codec et annule l'autre direction, puis remonte immédiatement à l'orchestrateur. Elle n'attend plus la fermeture native QUIC avant de permettre la demande KVX1. Le propriétaire de session réalise ensuite la fermeture finale, après révocation et drainage. Aucun ACK KVL1, recovery fence ou minuteur de reconnexion n'est ajouté.
+
+Validation ciblée, sans dupliquer les campagnes précédentes :
+
+```powershell
+dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-transport-lifetime
+python windows/client/Kermaria.Client.Tests/test-service-real-local-03.py <chemin-absolu-kvp-server-lab.exe> --loss-only
+```
+
+Le premier test couvre les fermetures concurrentes/bloquées, la rétention des ressources après KVX1, la quarantaine et une lecture qui ignore l'annulation. Le second réutilise le banc loopback : une politique Ed25519 neuve expire après huit secondes ; le vrai serveur Rust ferme la session, le client reçoit une `QuicException`, révoque son bail simulé et termine sa fermeture. Une nouvelle tentative avec la recovery fence actuelle est refusée avant le réseau. Aucun appel de données ni périphérique noyau dans ce scénario. Les tests ne qualifient ni SCM installé ni drainage noyau ; voir l'actualisation du [rapport](../../../lab/evidence/phase10-realdata-trial/service-integration-03.md).
+
 ## Intégration service 03 — 2 novembre 2026
 
 Le profil SCM exige aussi `KVPN_LAB_SESSION_PORT` (port virtuel KVP3 non nul, distinct du port UDP `REMOTE_PORT`) et `KVPN_LAB_SESSION_VLAN` (1..4094). Ces valeurs doivent être provisionnées depuis la politique autorisée ; aucune valeur active par défaut n'est fournie. La réponse KVP3 doit correspondre exactement à la MAC PnP, au port, au VLAN, à l'organisation et au hub du profil. Un ancien profil de codec sans port/VLAN ne peut pas correspondre à une admission réelle. La session de pompe porte l'identifiant KVP3 du serveur et la génération PnP réservée.
