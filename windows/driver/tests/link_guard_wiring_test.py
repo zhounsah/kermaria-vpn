@@ -9,7 +9,7 @@ expected={
     "KvpLinkAdmissionInitialize(&adapter->link_admission)": 1,
     "KvpLinkAdmissionDestroy(&adapter->link_admission)": 2,
     "KvpLinkAdmissionResume(&adapter->link_admission)": 1,
-    "KvpLinkAdmissionInvalidate(&adapter->link_admission)": 3,
+    "KvpLinkAdmissionInvalidate(&adapter->link_admission)": 4,
     "KvpLinkAdmissionRemove(&adapter->link_admission)": 3,
 }
 for invocation, count in expected.items():

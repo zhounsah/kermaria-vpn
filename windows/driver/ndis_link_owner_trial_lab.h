@@ -10,7 +10,7 @@ typedef struct _KVP_LINK_OWNER_TRIAL_LAB {
     NDIS_SPIN_LOCK lock;
     NDIS_HANDLE timer, miniport;
     ULONG64 epoch, deadline, last_time;
-    int active, stopped, indicating, indicated;
+    int active, stopped, removed, indicating, indicated, force_disconnect;
 } KVP_LINK_OWNER_TRIAL_LAB;
 
 NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HANDLE miniport);
@@ -19,6 +19,8 @@ ULONG64 KvpLinkOwnerTrialAdmit(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 deadline
 int KvpLinkOwnerTrialRenew(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 epoch,
                            ULONG64 previous_deadline, ULONG64 deadline);
 VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner);
+int KvpLinkOwnerTrialResume(KVP_LINK_OWNER_TRIAL_LAB *owner);
+VOID KvpLinkOwnerTrialRemove(KVP_LINK_OWNER_TRIAL_LAB *owner);
 /* PASSIVE_LEVEL; must not race a caller and cannot run on the timer stack. */
 VOID KvpLinkOwnerTrialDestroy(KVP_LINK_OWNER_TRIAL_LAB *owner);
 #endif

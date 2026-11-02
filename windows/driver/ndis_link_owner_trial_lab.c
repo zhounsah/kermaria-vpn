@@ -26,7 +26,8 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
         if (owner->active && (now < owner->last_time || now >= owner->deadline)) owner->active = 0;
         owner->last_time = now;
         target = owner->active && !owner->stopped;
-        if (target == owner->indicated) break;
+        if (target == owner->indicated && (target || !owner->force_disconnect)) break;
+        if (!target) owner->force_disconnect = 0;
         owner->indicated = target;
         NdisReleaseSpinLock(&owner->lock);
         /* Only this serialized timer callback indicates. An invalidation that
@@ -47,6 +48,7 @@ NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HA
     NdisZeroMemory(owner, sizeof(*owner));
     NdisAllocateSpinLock(&owner->lock);
     owner->miniport = miniport;
+    owner->stopped = 1;
     NdisZeroMemory(&characteristics, sizeof(characteristics));
     characteristics.Header.Type = NDIS_OBJECT_TYPE_TIMER_CHARACTERISTICS;
     characteristics.Header.Revision = NDIS_TIMER_CHARACTERISTICS_REVISION_1;
@@ -97,6 +99,27 @@ VOID KvpLinkOwnerTrialStop(KVP_LINK_OWNER_TRIAL_LAB *owner)
     NdisReleaseSpinLock(&owner->lock);
 }
 
+int KvpLinkOwnerTrialResume(KVP_LINK_OWNER_TRIAL_LAB *owner)
+{
+    int resumed = 0;
+    NdisAcquireSpinLock(&owner->lock);
+    if (!owner->removed && owner->stopped && !owner->active &&
+        !owner->indicating && !owner->indicated && !owner->force_disconnect) {
+        owner->stopped = 0;
+        resumed = 1;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return resumed;
+}
+
+VOID KvpLinkOwnerTrialRemove(KVP_LINK_OWNER_TRIAL_LAB *owner)
+{
+    NdisAcquireSpinLock(&owner->lock);
+    owner->removed = 1; owner->stopped = 1; owner->active = 0;
+    owner->force_disconnect = 1;
+    NdisReleaseSpinLock(&owner->lock);
+}
+
 VOID KvpLinkOwnerTrialDestroy(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     /* Periodic cancellation at PASSIVE_LEVEL flushes queued/running DPCs.
@@ -105,7 +128,8 @@ VOID KvpLinkOwnerTrialDestroy(KVP_LINK_OWNER_TRIAL_LAB *owner)
     KvpLinkOwnerTrialStop(owner);
     (VOID)NdisCancelTimerObject(owner->timer);
     /* External callers are quiescent and periodic DPCs are drained. */
-    if (owner->indicated) (VOID)KvpNdisIndicateLinkStateLab(owner->miniport, FALSE);
+    if (owner->indicated || owner->force_disconnect)
+        (VOID)KvpNdisIndicateLinkStateLab(owner->miniport, FALSE);
     NdisFreeTimerObject(owner->timer);
     NdisFreeSpinLock(&owner->lock);
     NdisZeroMemory(owner, sizeof(*owner));

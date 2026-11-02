@@ -50,6 +50,7 @@ int main(void)
     ULONG64 e, next; pthread_t worker, destroyer;
     atomic_store(&ticks,100);
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
+    assert(KvpLinkOwnerTrialResume(&owner));
     e=KvpLinkOwnerTrialAdmit(&owner,200); assert(e==1); tick();
     assert(count==1 && states[0]==1);
     atomic_store(&ticks,150);
@@ -66,6 +67,7 @@ int main(void)
     KvpLinkOwnerTrialDestroy(&owner); assert(cancelled);
     cancelled=cancel_entered=stop_during_indication=count=0; block_indication=1;
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
+    assert(KvpLinkOwnerTrialResume(&owner));
     assert(KvpLinkOwnerTrialAdmit(&owner,500)==1);
     assert(pthread_create(&worker,0,run_tick,0)==0);
     pthread_mutex_lock(&sync_lock); while(!entered) pthread_cond_wait(&sync_cond,&sync_lock);
@@ -78,12 +80,21 @@ int main(void)
     assert(cancelled && count==2 && states[0]==1 && states[1]==0);
     cancelled=cancel_entered=count=block_indication=0; atomic_store(&ticks,100);
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
+    assert(KvpLinkOwnerTrialResume(&owner));
     assert(KvpLinkOwnerTrialAdmit(&owner,200)==1); tick();
     atomic_store(&ticks,200);
     assert(pthread_create(&worker,0,run_tick,0)==0);
     assert(pthread_create(&destroyer,0,renew_expired,0)==0);
     assert(pthread_join(worker,0)==0 && pthread_join(destroyer,0)==0);
     assert(count==2 && states[0]==1 && states[1]==0);
+    KvpLinkOwnerTrialDestroy(&owner);
+    cancelled=cancel_entered=count=0;
+    assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
+    assert(KvpLinkOwnerTrialResume(&owner));
+    KvpLinkOwnerTrialStop(&owner);
+    assert(KvpLinkOwnerTrialResume(&owner));
+    KvpLinkOwnerTrialRemove(&owner); tick();
+    assert(count==1 && states[0]==0 && !KvpLinkOwnerTrialResume(&owner));
     KvpLinkOwnerTrialDestroy(&owner);
     puts("LAB_ONLY: timer simule, renouvellement, expiration et stop pendant indication");
     return 0;

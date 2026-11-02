@@ -10,6 +10,9 @@
 #include "kvp_instance_registry_lab.h"
 #include "kvp_control_device_lab.h"
 #include "ndis_data_candidate_lab.h"
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_link_owner_trial_lab.h"
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
 #include "kvp_link_admission_lab.h"
 #endif
@@ -58,6 +61,10 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     ULONG sends_active; /* candidate: admitted TX/RX plus Pause sentinel */
     BOOLEAN stopping;
     BOOLEAN removed;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_LINK_OWNER_TRIAL_LAB trial_link_owner;
+    BOOLEAN trial_link_initialized;
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
     KVP_LINK_ADMISSION_LAB link_admission; /* readiness only: no Connected status */
 #endif
@@ -426,11 +433,20 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
         status = KvpOidConfigureIdentity(&adapter->resources.oid, adapter->current_mac, 1500);
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpSetAdapterAttributes(handle, adapter, adapter->current_mac);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (status == NDIS_STATUS_SUCCESS) {
+        status = KvpLinkOwnerTrialInitialize(&adapter->trial_link_owner, handle);
+        if (status == NDIS_STATUS_SUCCESS) adapter->trial_link_initialized = TRUE;
+    }
+#endif
     if (status == NDIS_STATUS_SUCCESS)
         status = KvpInstancePublishWithIdentity(&g_instances, &adapter->instance_entry,
                                     parameters->NetLuid.Value, adapter,
                                     adapter->instance_id, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS) return status;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (adapter->trial_link_initialized) KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
+#endif
     KvpResourcesDestroy(&adapter->resources);
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
     KvpLinkAdmissionRemove(&adapter->link_admission);
@@ -465,6 +481,9 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 #endif
     /* Keep the LUID reserved until users have drained, before freeing adapter. */
     (VOID)KvpInstanceWithdrawAndDrain(&g_instances, &adapter->instance_entry);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KvpLinkOwnerTrialDestroy(&adapter->trial_link_owner);
+#endif
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
@@ -499,6 +518,9 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
         adapter->stopping = TRUE;
         if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        KvpLinkOwnerTrialStop(&adapter->trial_link_owner);
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
         KvpLinkAdmissionInvalidate(&adapter->link_admission);
 #endif
@@ -558,6 +580,16 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
         KvpDataCandidateStopByInstance(&adapter->instance_entry);
 #endif
+        status = NDIS_STATUS_FAILURE;
+    }
+#endif
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (status == NDIS_STATUS_SUCCESS && !KvpLinkOwnerTrialResume(&adapter->trial_link_owner)) {
+        NdisAcquireSpinLock(&adapter->send_lock);
+        adapter->stopping = TRUE;
+        NdisReleaseSpinLock(&adapter->send_lock);
+        KvpDataCandidateStopByInstance(&adapter->instance_entry);
+        KvpLinkAdmissionInvalidate(&adapter->link_admission);
         status = NDIS_STATUS_FAILURE;
     }
 #endif
@@ -732,6 +764,9 @@ VOID KvpDevicePnpEvent(NDIS_HANDLE context, PNET_DEVICE_PNP_EVENT event)
         adapter->removed = TRUE;
         adapter->stopping = TRUE;
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        KvpLinkOwnerTrialRemove(&adapter->trial_link_owner);
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
         KvpLinkAdmissionRemove(&adapter->link_admission);
 #endif
