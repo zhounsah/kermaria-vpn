@@ -15,7 +15,7 @@ use quinn::{
     Connection, Endpoint, RecvStream, SendStream,
 };
 use rustls::{
-    pki_types::{CertificateDer, PrivateKeyDer},
+    pki_types::{CertificateDer, CertificateRevocationListDer, PrivateKeyDer},
     RootCertStore,
 };
 use thiserror::Error;
@@ -164,6 +164,23 @@ fn roots(ca: CertificateDer<'static>) -> Result<RootCertStore, Error> {
     Ok(roots)
 }
 
+/// Valide le format CRL avant toute mutation du journal de politique.
+/// La signature et le statut restent vérifiés pendant le handshake.
+pub fn validate_client_crl_lab(
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<(), Error> {
+    if crl.as_ref().is_empty() {
+        return Err(Error::TlsConfiguration);
+    }
+    rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(ca)?))
+        .with_crls([crl])
+        .enforce_revocation_expiration()
+        .build()
+        .map_err(|_| Error::TlsConfiguration)?;
+    Ok(())
+}
+
 /// Construit une écoute exclusivement locale. Aucun certificat n'est généré ici.
 pub fn server_endpoint(
     addr: SocketAddr,
@@ -172,7 +189,7 @@ pub fn server_endpoint(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false)
+    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false, None)
 }
 
 /// Ouverture explicite sur 198.18.0.0/15, uniquement dans un réseau isolé.
@@ -183,7 +200,7 @@ pub fn server_endpoint_isolated_lab(
     client_ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false)
+    build_server_endpoint(addr, server_chain, server_key, client_ca, None, false, None)
 }
 
 /// MTU de chemin déclaré par l'opérateur du banc isolé, non détecté automatiquement.
@@ -210,7 +227,7 @@ pub fn server_endpoint_isolated_lab_fixed_mtu(
     mtu: LabPathMtu,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, Some(mtu), false)
+    build_server_endpoint(addr, chain, key, ca, Some(mtu), false, None)
 }
 
 /// Endpoint du serveur de politique : V2 historique et V3 sans repli client.
@@ -221,7 +238,7 @@ pub fn server_endpoint_policy_lab(
     ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, None, true)
+    build_server_endpoint(addr, chain, key, ca, None, true, None)
 }
 
 /// Même négociation, exclusivement sur le réseau de laboratoire explicite.
@@ -232,7 +249,31 @@ pub fn server_endpoint_policy_isolated_lab(
     ca: CertificateDer<'static>,
 ) -> Result<Endpoint, Error> {
     check_lab_addr(addr)?;
-    build_server_endpoint(addr, chain, key, ca, None, true)
+    build_server_endpoint(addr, chain, key, ca, None, true, None)
+}
+
+/// Mode expérimental strict : une CRL DER est obligatoire pour le certificat client.
+pub fn server_endpoint_policy_lab_with_client_crl(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, None, true, Some(crl))
+}
+
+/// Même vérification stricte sur les seules adresses du laboratoire isolé.
+pub fn server_endpoint_policy_isolated_lab_with_client_crl(
+    addr: SocketAddr,
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+    ca: CertificateDer<'static>,
+    crl: CertificateRevocationListDer<'static>,
+) -> Result<Endpoint, Error> {
+    check_lab_addr(addr)?;
+    build_server_endpoint(addr, chain, key, ca, None, true, Some(crl))
 }
 
 fn configure_lab_mtu(transport: &mut quinn::TransportConfig, mtu: Option<LabPathMtu>) {
@@ -249,10 +290,16 @@ fn build_server_endpoint(
     client_ca: CertificateDer<'static>,
     lab_mtu: Option<LabPathMtu>,
     policy_v3: bool,
+    client_crl: Option<CertificateRevocationListDer<'static>>,
 ) -> Result<Endpoint, Error> {
-    let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?))
-        .build()
-        .map_err(|_| Error::TlsConfiguration)?;
+    let mut builder = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?));
+    if let Some(crl) = client_crl {
+        if crl.as_ref().is_empty() {
+            return Err(Error::TlsConfiguration);
+        }
+        builder = builder.with_crls([crl]).enforce_revocation_expiration();
+    }
+    let verifier = builder.build().map_err(|_| Error::TlsConfiguration)?;
     let mut tls = rustls::ServerConfig::builder()
         .with_client_cert_verifier(verifier)
         .with_single_cert(server_chain, server_key)

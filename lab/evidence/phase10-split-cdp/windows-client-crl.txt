@@ -1,0 +1,7 @@
+PASS CRL client valid : admission A
+PASS CRL client revoked : A refusé, B non révoqué admis
+PASS CRL client expired : A refusé
+PASS CRL client unknown : A refusé
+PASS CRL client malformed : démarrage refusé
+PASS CRL client missing : démarrage refusé
+PASS CRL client incomplete : démarrage refusé

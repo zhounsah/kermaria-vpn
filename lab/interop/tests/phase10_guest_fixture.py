@@ -30,7 +30,8 @@ def parse_mac(value):
 
 
 def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=18080, *,
-         _loopback_test=False, _revoke_server_test=False, _loopback_first_reachable=False):
+         _loopback_test=False, _revoke_server_test=False, _loopback_first_reachable=False,
+         _revoke_client_a_test=False, _expired_crl_test=False):
     base = Path(destination)
     if not base.is_dir() or base.is_symlink() or any(base.iterdir()):
         raise ValueError("Empty preprotected directory required")
@@ -67,10 +68,10 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
     urls = [f"http://{host}:{crl_port}{path}" for host in hosts]
     points = [x509.DistributionPoint(full_name=[x509.UniformResourceIdentifier(url)],
         relative_name=None, reasons=None, crl_issuer=None) for url in urls]
-    if _revoke_server_test and not _loopback_test:
+    if (_revoke_server_test or _revoke_client_a_test or _expired_crl_test) and not _loopback_test:
         raise ValueError("Révocation de test limitée à loopback")
 
-    def issue(label, purpose, san=()):
+    def issue(label, purpose, san=(), cdp=None):
         key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
         builder = (x509.CertificateBuilder().subject_name(subject(label))
             .issuer_name(ca_name).public_key(key.public_key())
@@ -82,7 +83,7 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
                 key_encipherment=True, data_encipherment=False, key_agreement=False,
                 key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
             .add_extension(x509.ExtendedKeyUsage([purpose]), critical=False)
-            .add_extension(x509.CRLDistributionPoints(points), critical=False))
+            .add_extension(x509.CRLDistributionPoints(points if cdp is None else cdp), critical=False))
         if san:
             builder = builder.add_extension(x509.SubjectAlternativeName(list(san)), critical=False)
         return key, builder.sign(ca_key, hashes.SHA256())
@@ -90,6 +91,28 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
             x509.IPAddress(ipaddress.ip_address("198.18.10.1")),
             x509.IPAddress(ipaddress.ip_address("198.18.20.1"))]
     server_key, server_cert = issue("kvp-p10-server.lab.invalid", ExtendedKeyUsageOID.SERVER_AUTH, sans)
+    emit(base, "server.der", server_cert.public_bytes(serialization.Encoding.DER))
+    emit(base, "server.key.der", server_key.private_bytes(
+        serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    # One server identity per listener: neither endpoint relies on a CDP from
+    # the opposite isolated segment. The legacy combined certificate remains
+    # available for older local tests and is not the split-CDP recipe.
+    for index, name in enumerate(("server-a", "server-b")):
+        split_key, split_cert = issue("kvp-p10-server.lab.invalid", ExtendedKeyUsageOID.SERVER_AUTH,
+                                      sans, cdp=[points[index]])
+        emit(base, name + ".der", split_cert.public_bytes(serialization.Encoding.DER))
+        emit(base, name + ".key.der", split_key.private_bytes(
+            serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    client_certs = []
+    client_objects = []
+    for letter in ("A", "B"):
+        key, cert = issue("KVP Phase 10 Client " + letter, ExtendedKeyUsageOID.CLIENT_AUTH)
+        emit(base, "client" + letter + ".der", cert.public_bytes(serialization.Encoding.DER))
+        emit(base, "client" + letter + ".key.der", key.private_bytes(
+            serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        client_certs.append(cert.public_bytes(serialization.Encoding.DER))
+        client_objects.append(cert)
+
     crl_builder = (x509.CertificateRevocationListBuilder().issuer_name(ca_name)
         .last_update(now - dt.timedelta(minutes=1)).next_update(now + dt.timedelta(hours=4))
         .add_extension(x509.CRLNumber(1), critical=False))
@@ -99,17 +122,17 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
         crl_builder = crl_builder.add_revoked_certificate(revoked)
     crl = crl_builder.sign(ca_key, hashes.SHA256())
     emit(base, "ca.crl", crl.public_bytes(serialization.Encoding.DER))
+    if _revoke_client_a_test or _expired_crl_test:
+        next_update = now - dt.timedelta(minutes=1) if _expired_crl_test else now + dt.timedelta(hours=4)
+        last_update = now - dt.timedelta(minutes=2) if _expired_crl_test else now - dt.timedelta(minutes=1)
+        test_builder = (x509.CertificateRevocationListBuilder().issuer_name(ca_name)
+            .last_update(last_update).next_update(next_update).add_extension(x509.CRLNumber(2), critical=False))
+        if _revoke_client_a_test:
+            revoked = (x509.RevokedCertificateBuilder().serial_number(client_objects[0].serial_number)
+                .revocation_date(now - dt.timedelta(seconds=30)).build())
+            test_builder = test_builder.add_revoked_certificate(revoked)
+        emit(base, "client-test.crl", test_builder.sign(ca_key, hashes.SHA256()).public_bytes(serialization.Encoding.DER))
     emit(base, "crl-endpoints.json", json.dumps({"mode": "LAB_ONLY", "urls": urls}, separators=(",", ":")).encode())
-    emit(base, "server.der", server_cert.public_bytes(serialization.Encoding.DER))
-    emit(base, "server.key.der", server_key.private_bytes(
-        serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    client_certs = []
-    for letter in ("A", "B"):
-        key, cert = issue("KVP Phase 10 Client " + letter, ExtendedKeyUsageOID.CLIENT_AUTH)
-        emit(base, "client" + letter + ".der", cert.public_bytes(serialization.Encoding.DER))
-        emit(base, "client" + letter + ".key.der", key.private_bytes(
-            serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-        client_certs.append(cert.public_bytes(serialization.Encoding.DER))
 
     bindings = [{"certificate_der": list(raw), "organization_id": "lab-org",
                  "hub_id": "lab", "port_id": index, "vlan_id": 10,
