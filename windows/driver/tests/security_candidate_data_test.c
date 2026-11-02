@@ -142,6 +142,17 @@ int main(void)
     {
         TEST_FILE *bound = (TEST_FILE *)file.FsContext;
         UCHAR bad_revoke[24]={0};
+        /* KVA1 supplied only instance, organization, nonce and TTL. This
+         * executable dispatch test never starts QUIC or either consumer and
+         * nevertheless observes candidate_data_ready. Do not interpret KVA1
+         * as a readiness attestation or use it to indicate Connected. */
+        assert(bound->candidate_data_ready);
+        /* No timer runs in this harness, matching the current driver source:
+         * the stored readiness and lease remain set after the deadline until
+         * a later operation inspects them. No NDIS link status is emitted. */
+        ticks = bound->session.lease.session.deadline;
+        assert(bound->candidate_data_ready && bound->session.lease.active);
+        ticks = 100;
         assert(instance.claimant == bound->binding.candidate_claimant &&
                instance.claimant != &bound->binding &&
                instance.candidate_claim_generation == bound->binding.candidate_claim_generation &&
@@ -189,5 +200,6 @@ int main(void)
         !file.FsContext && effects==1 && !reenter_cleanup);
     assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
+    puts("LAB_ONLY: KVA1 sets data_ready without a QUIC/consumer attestation; synthetic NDIS");
     puts("LAB_ONLY: TX queue, Pause/Restart lease recheck and RX completion with simulated NDIS"); return 0;
 }
