@@ -369,3 +369,8 @@ Tests utilisateurs LAB_ONLY : 14 bancs C sous ASan/UBSan, test concurrent sp├�
 Le contr├┤le read-only `scripts/Test-DataTrialBuildEvidence.ps1` a ├®t├® actualis├® pour les 28 preuves compl├¿tes et affiche `PASS_COMPLETE_LOCAL_EVIDENCE` ainsi que `MISSING_FOR_CURRENT_SOURCES` pour DATA_TRIAL (code de sortie 2). Son test d├®di├® renvoie code 0.
 Preuves C dans `lab/evidence/phase10-realdata-trial/link-admission-24a9b7e` ; nouvelle proc├®dure op├®rateur ├®pingl├®e sur l archive WDK `24a9b7e` sous `docs/PHASE10-DATA-TRIAL-BUILD-OPERATEUR.md`.
 Le VPN demeure NON fonctionnel : activation du lien r├®el, build DATA_TRIAL exact, s├®rialisation des indications Connected/Disconnected avec Pause/Halt, certificats mTLS en VM, Driver Verifier et trames ARP/ICMP via miniport Windows A/B non r├®alis├®s.
+
+
+## Contrôle orchestrateur du 2 novembre 2026
+
+Le pilote source `24a9b7e` dispose de preuves WDK standard/candidat, mais le gate retourne `MISSING_FOR_CURRENT_SOURCES` pour DATA_TRIAL (code 2) ; aucun nouveau build DATA_TRIAL n'a été effectué faute d'accès à la console autorisée de la VM. Le binaire serveur local `91b9dbb` a son SHA-256 attendu ; la lecture actuelle de la VM serveur a échoué sans sortie exploitable et le refus antérieur de transfert de certificat n'a pas été retenté. Aucune session QUIC entre VM ni trame via miniports Windows n'est validée par cette intervention. Détail : `lab/evidence/phase10-realdata-trial/orchestrator-2026-11-02.md`.

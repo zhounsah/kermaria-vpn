@@ -271,3 +271,11 @@ Un seul compte rendu court : commit source, commandes r├®ellement ex├®cut�
 - ├ëtapes fonctionnelles non r├®alis├®es : faire passer dans une voie de confiance la preuve QUIC/signature/admission jusqu au noyau, s├®rialiser les indications NDIS pendant la fermeture/revocation/Pause/Halt, qualifier l ex├®cutable Windows Server 2025 avec config mTLS sous ACL, compiler DATA_TRIAL puis valider sous Driver Verifier et ARP/ping via les deux miniports isol├®s.
 - Aucune nouvelle configuration production HOME.BZH, SoftEther, AD, VLAN, RDS, Veeam ou site web n a ├®t├® chang├®e ; le d├®p├┤t main et ses fichiers RX non suivis sont pr├®serv├®s.
 - Correctif additionnel du gate (2 novembre) : identifier le commit de sources compil├®es par les pathspec Git .c/.h/.inc/.vcxproj/package et non par le dossier entier ; le commit de documentation 6fb9a6b ne doit pas invalider une compilation 24a9b7e. Contr├┤le : 28 SHA locaux v├®rifi├®s, gate MISSING_FOR_CURRENT_SOURCES (sortie 2 attendue), self-test PASS (sortie 0).
+
+
+## Intervention orchestrateur du 2 novembre 2026 — blocages confirmés
+
+- Branche expérimentale au départ `2a167a2`, sources WDK du pilote `24a9b7e`. Le gate local confirme 28 preuves standard/candidat, mais retourne 2 `MISSING_FOR_CURRENT_SOURCES` pour DATA_TRIAL ; son self-test retourne 0. Aucun build DATA_TRIAL n'a été lancé : la console autorisée de la VM WDK prescrite par le guide opérateur n'était pas accessible dans cette session.
+- Serveur : hash du binaire local `91b9dbb` revérifié `1912DFC0DCD14D5223758F22FA26692953BB6FB63EB9CFA1DC9E8AA240E9764A`. Une lecture seule de la VM a retourné 1 sans résultat exploitable ; son état actuel et les ACL ne sont pas confirmés. Le transfert de certificat précédemment refusé n'a pas été retenté ni contourné. Aucune session QUIC inter-VM n'est prouvée.
+- Rapport et commandes : `lab/evidence/phase10-realdata-trial/orchestrator-2026-11-02.md` et `orchestrator-b/rapport-2026-11-02.md`. Phase 10 toujours EN COURS ; pas de nouveau pilote installé, ni trafic Ethernet Windows A/B validé.
+- Prochaine action prioritaire : prévol et builds DATA_TRIAL Debug/Release par la console autorisée de la VM WDK, puis vérification des preuves ; clarification administrative séparée du refus de transfert des certificats avant toute reprise de cette opération.
