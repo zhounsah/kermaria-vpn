@@ -1,6 +1,10 @@
 # Manifeste de livraison et recette QUIC inter-VM — LAB_ONLY
 
-**État : NON LIVRÉ.** L'administrateur du laboratoire a choisi le **provisionnement manuel avec SHA-256 vérifié dans chaque VM** pour la recette QUIC synthétique. Ce choix ne couvre ni signature, ni installation, ni chargement du pilote. Aucun transfert par l'agent ni contournement du refus antérieur de `ca.der` n'est autorisé. Les `?` doivent être remplacés dans une copie hors Git, datée et protégée, par des relevés indépendants. Voir le [paquet local et la remise manuelle](../../evidence/phase10-realdata-trial/manual-handoff-p10-synth-20261102-a1.md).
+**Historique avant recette : NON LIVRÉ.** Le laboratoire avait d’abord choisi le dépôt manuel avec contrôle SHA-256. Cette décision a été remplacée par une autorisation explicite de transfert par l’agent pour la seule campagne synthétique. Les informations de préparation ci-dessous sont conservées comme historique ; elles n’autorisent aucune signature, installation ou charge du pilote.
+
+## Résultat de la campagne du 2 novembre 2026
+
+**Livré, testé, puis retiré.** L'utilisateur a explicitement autorisé le transfert par l'agent après le choix manuel initial. La campagne `p10-synth-20261102-a1` a été vérifiée par SHA-256 dans A, B et le serveur, a établi deux sessions QUIC et a échangé des trames synthétiques dans les deux sens. [Preuve actuelle et retour arrière](../../evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md). Les tableaux et points d'interrogation ci-dessous sont le plan historique avant livraison ; ils ne décrivent plus l'état des VM. La politique expire le 2 novembre à 23:08:06 UTC. Aucun pilote DATA_TRIAL n'a été signé, installé ou chargé.
 
 ## Cibles et version
 

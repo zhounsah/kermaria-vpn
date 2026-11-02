@@ -1,5 +1,13 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Jalon inter-VM du 2 novembre 2026 — QUIC synthétique validé, NDIS ouvert
+
+Sur `lab/p10-realdata-trial-01`, la campagne `p10-synth-20261102-a1` a réellement établi deux sessions QUIC/KVP3 authentifiées depuis A et B vers `KVP-P10-SERVER`, sur `198.18.10.1:4433` et `198.18.20.1:4433` exclusivement. Sous le même run `ABABA9A6543446352E702DA41CD27C5C`, A a reçu 118 trames synthétiques identiques attendues de B et B en a reçu 117 de A, avec zéro autre trame. Le serveur a journalisé les deux ports admis et leur fermeture. Les contrôles directs A↔B sur les réseaux de contrôle ont échoué. [Preuves et empreintes](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md).
+
+L'utilisateur a ensuite autorisé le transfert par l'agent. Le dépôt a suivi le manifeste privé avec comparaison SHA-256 dans chaque invité. La dépendance Windows `msquic.dll`, absente de la première publication autonome, a été déposée et la publication corrigée (`1423fff`). Après les essais, le serveur et l'hôte CRL ont été arrêtés ; sockets, règles de pare-feu, certificats importés et fichiers temporaires de la campagne ont été retirés. Les journaux sont archivés. Toute nouvelle recette exige une nouvelle politique et de nouveaux certificats : la politique de cette campagne expire le 2 novembre à 23:08:06 UTC. Les mentions historiques « non livré » ci-dessous décrivent l'état antérieur à ce jalon.
+
+La phase 10 **n'est pas terminée** : les trames étaient générées par le banc, sans miniport NDIS. Aucun driver DATA_TRIAL récent n'a été compilé par EWDK depuis `24a9b7e`, signé, installé ou chargé. KVL1/Admit et les IOCTL de données demeurent fermés ; ni lien Connected ni ARP/ICMP via interfaces VPN. [Revue NDIS ciblée](../lab/evidence/phase10-realdata-trial/ndis-review-02.md). Ne pas assimiler la recette QUIC au tunnel Windows.
+
 ## Reprise intégrée au commit `0cd203f`, 2 novembre 2026
 
 Correctif pilote additionnel après la remise manuelle : `KvpShutdown` coupe, pour l'arrêt normal DATA_TRIAL, le propriétaire de lien et la session candidate ; bugcheck reste sans travail à IRQL élevé. Les tests locaux de branchement et de refus des données passent, mais aucun nouveau WDK ni test Windows de ce code. L'admission reste fermée.

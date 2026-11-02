@@ -2,6 +2,8 @@
 
 Le 2 novembre 2026, l'administrateur a retenu le **provisionnement manuel avec SHA-256 vérifié dans chaque VM**. Le refus antérieur de transfert de `ca.der` n'a pas été retenté. Cette décision vise uniquement le serveur QUIC, l'hôte CRL et les clients synthétiques ; elle n'autorise pas la signature, l'installation ou le chargement du pilote NDIS. Aucun fichier n'a encore été transféré ou installé dans une VM dans cette campagne.
 
+**Historique de préparation :** le dépôt manuel décrit ci-dessous a été remplacé par l'autorisation explicite ultérieure de transfert par l'agent. Le transfert borné, la recette inter-VM puis le nettoyage ont été effectués. [Preuve et état final](intervm-quic-20261102-a1/README.md). Ne pas réutiliser les fichiers de cette campagne après expiration de la politique.
+
 ## Source protégée sur RDC-07 et durée
 
 Campagne `p10-synth-20261102-a1` : `C:\Users\zhounsah\AppData\Local\KermariaVPN\Phase10PolicySigning\p10-synth-20261102-a1`. Le dossier a une DACL protégée avec seulement `HOME\zhounsah` et `SYSTEM` en contrôle total ; les fichiers sensibles héritent de ces deux ACE. Le manifeste privé `manual-handoff-manifest.json` contient le nom, rôle, taille et SHA-256 de 25 fichiers de campagne et des trois EXE. Son SHA-256 final est `62FE210EF1BBA04C7B9E375C9CEBD2AA9AD91406FC60AE8FFCC106AB8B48FE2B`. Il contient des empreintes de fichiers privés, **aucun contenu de clé ou mot de passe**. Le manifeste et les fichiers privés ne doivent pas être commitées dans Git ni envoyés dans des journaux.

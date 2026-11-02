@@ -1,5 +1,11 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
+## Preuve QUIC inter-VM du 2 novembre 2026
+
+Le serveur Rust Windows a réellement écouté sur les seules IP privées `198.18.10.1:4433` et `198.18.20.1:4433`. Les deux clients Windows A/B ont été admis en mTLS/KVP3 avec certificats distincts, politique Ed25519 révision 1, organisation `lab-org`, hub `lab`, ports 1/2 et CRL accessible sur chaque segment. Dans le run synthétique commun `ABABA9A6543446352E702DA41CD27C5C`, A a reçu 118 trames conformes de B et B 117 de A ; aucun autre paquet n'a été compté. Les journaux, hashes et limites sont dans [la preuve inter-VM](../lab/evidence/phase10-realdata-trial/intervm-quic-20261102-a1/README.md). Le contrôle des réseaux de contrôle a confirmé l'absence de chemin IP direct A↔B. Une MAC attendue invalide a été refusée côté client avant émission ; aucun refus serveur inter-VM d'usurpation ou d'ACL n'est revendiqué.
+
+Les premiers démarrages clients avaient échoué car `msquic.dll` manquait à la publication autonome .NET 10 ; une DLL Microsoft signée et hashée posée à côté de chaque EXE a rendu QUIC disponible. `1423fff` corrige le paquet de publication pour les campagnes futures. Après l'essai, processus, sockets, règles de pare-feu, certificats et fichiers temporaires ont été retirés des trois VM ; seuls les journaux de recette y restent. Les affirmations historiques « non livré » plus bas correspondent à des étapes antérieures. Les trames positives provenaient du banc synthétique : **aucune trame issue d'un miniport NDIS Windows, aucun lien Connected, ARP ou ICMP VPN**. La dernière preuve EWDK DATA_TRIAL reste `24a9b7e`; les sources pilote actuelles ne sont pas qualifiées sous Windows. Phase 10 **NON TERMINÉE**.
+
 ## Actualisation intégrée après `0cd203f` — critères Windows encore ouverts
 
 Le callback d'arrêt normal DATA_TRIAL ferme désormais le propriétaire de lien et la session candidate, sans toucher au chemin bugcheck à IRQL élevé. Le contrôle de branchement et le refus des IOCTL de données ont rendu code 0 localement ; ce correctif n'est pas encore compilé sous WDK et ne valide aucun arrêt réel de VM ([détail](../windows/driver/DATA-TRIAL-REVOCATION-LAB.md)).
