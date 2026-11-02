@@ -2,6 +2,8 @@
 
 ## Actualisation intégrée après `0cd203f` — critères Windows encore ouverts
 
+Le callback d'arrêt normal DATA_TRIAL ferme désormais le propriétaire de lien et la session candidate, sans toucher au chemin bugcheck à IRQL élevé. Le contrôle de branchement et le refus des IOCTL de données ont rendu code 0 localement ; ce correctif n'est pas encore compilé sous WDK et ne valide aucun arrêt réel de VM ([détail](../windows/driver/DATA-TRIAL-REVOCATION-LAB.md)).
+
 L'administrateur a sélectionné le provisionnement **manuel avec SHA-256 dans chaque VM** pour la recette QUIC synthétique, sans étendre cette décision au pilote. Une campagne éphémère `p10-synth-20261102-a1` a été créée hors Git sous DACL protégée et vérifiée localement (certificats, CRL, politique Ed25519, deux PFX distincts). Son manifeste privé et ses limites de temps sont décrits dans [la remise manuelle](../lab/evidence/phase10-realdata-trial/manual-handoff-p10-synth-20261102-a1.md). Aucun transfert ou import dans les VM n'a encore eu lieu. La politique expire le 2 novembre à 23:08:06 UTC ; elle doit être régénérée si la recette n'est pas achevée avant cette échéance.
 
 Le serveur QUIC et l'hôte CRL ont ensuite été recompilés depuis le checkout intégré `8af0610`, avec code 0 et tests mTLS/KVP3/CRL Windows locaux réussis. Empreintes des EXE : serveur `62366D0B3FDBE11FEF8E0EA847278F2173978A5F04553A469087749211E7AEB9`, hôte CRL `112243F135C361D9B9605920262FBD0E73515FC8BD7BDE32DC0068F1B95DF312` ([preuve](../lab/evidence/phase10-realdata-trial/server-integrated-build-8af0610.md)). Ils restent hors Git et hors VM ; les empreintes antérieures dans le manifeste ne sont plus les candidats courants.

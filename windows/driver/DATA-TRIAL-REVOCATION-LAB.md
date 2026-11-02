@@ -1,5 +1,9 @@
 # DATA_TRIAL : exclusion pendant la révocation
 
+## Arrêt système normal
+
+Sur `NdisShutdownPowerOff`, `KvpShutdown` ferme maintenant le propriétaire du lien et dépublie/révoque la session candidate avant de revenir à NDIS. Le chemin `NdisShutdownBugCheck` retourne toujours immédiatement, car [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_shutdown) indique qu'il peut s'exécuter à IRQL élevé ; aucun appel NDIS ou attente n'y est ajouté. `KvpLinkOwnerTrialStop` est non bloquant. Le test de branchement statique et le test de refus DATA_TRIAL passent localement, sans build WDK ni test de l'arrêt dans une VM.
+
 Ce mécanisme LAB_ONLY ne permet ni KVL1 ni Connected et n'ouvre pas TX/RX.
 Il ajoute une barrière à l'instance, sous le verrou du registre, avant de
 retirer la session publiée. Elle identifie l'ancienne session par son adresse

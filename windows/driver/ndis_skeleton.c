@@ -872,6 +872,12 @@ VOID KvpShutdown(NDIS_HANDLE context, NDIS_SHUTDOWN_ACTION action)
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     /* Bugcheck callbacks can run above DISPATCH_LEVEL with frozen CPUs. */
     if (action == NdisShutdownBugCheck) return;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Stop link admission before shutdown can race a timer indication. */
+    KvpLinkOwnerTrialStop(&adapter->trial_link_owner);
+    /* A stopped link alone must not leave the published lease usable. */
+    KvpDataCandidateStopByInstance(&adapter->instance_entry);
+#endif
 #if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
     KvpLinkAdmissionInvalidate(&adapter->link_admission);
 #endif

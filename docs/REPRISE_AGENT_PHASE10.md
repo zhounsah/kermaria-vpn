@@ -2,6 +2,8 @@
 
 ## Reprise intégrée au commit `0cd203f`, 2 novembre 2026
 
+Correctif pilote additionnel après la remise manuelle : `KvpShutdown` coupe, pour l'arrêt normal DATA_TRIAL, le propriétaire de lien et la session candidate ; bugcheck reste sans travail à IRQL élevé. Les tests locaux de branchement et de refus des données passent, mais aucun nouveau WDK ni test Windows de ce code. L'admission reste fermée.
+
 Voie approuvée par l'administrateur pour la recette synthétique : **dépôt manuel des fichiers et comparaison SHA-256 dans chaque VM**, sans transfert par l'agent. Le [paquet local protégé](../lab/evidence/phase10-realdata-trial/manual-handoff-p10-synth-20261102-a1.md) contient les deux EXE serveur/CRL intégrés, le client autonome, une CA et politique éphémères, deux PFX clients distincts et un manifeste privé. La politique expire le 2 novembre à 23:08:06 UTC ; ne pas l'utiliser après cette heure. Aucun fichier n'a encore été posé en VM. Cette décision n'autorise pas le pilote NDIS.
 
 Après `8af0610`, les deux EXE Windows serveur/CRL ont été recompilés depuis la branche intégrée et ont passé les essais mTLS/KVP3/CRL locaux, y compris B avec CDP A indisponible. Empreintes et commandes dans [la preuve](../lab/evidence/phase10-realdata-trial/server-integrated-build-8af0610.md) ; le [manifeste](../lab/interop/phase10-recette/MANIFESTE-LIVRAISON-LAB.md) pointe vers ces binaires. Ils ne sont pas dans les VM. Après l'arrêt demandé de RDC-07, le worktree du sous-agent NDIS a été trouvé propre à `ff03dee` ; aucun changement interrompu n'était à reprendre. Le sous-agent n'est plus disponible après redémarrage.
