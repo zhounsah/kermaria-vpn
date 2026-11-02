@@ -8,6 +8,8 @@ L'hôte CRL Rust autonome a été intégré (`303d8d0`) et le binaire Release lo
 
 ## Synthèse intégrée du 2 novembre 2026 — phase 10 NON TERMINÉE
 
+KVX1 refuse désormais son ACK tant que l'état `Disconnected` du propriétaire n'est pas observé (`b84e6b6`). Les tests locaux sur doubles passent ; une admission concurrente future n'est pas encore exclue et l'admission actuelle reste fermée ([preuve](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md)).
+
 Le service Windows prépare désormais le chemin KVE1/KVL1 et un drainage borné avec ressources conservées en cas d'IOCTL bloqué (`10c8543`). La garde réelle SCM demeure fail-closed et aucun ACK KVL1 n'existe. La suite .NET et les projets interop compilent localement après le correctif du glob du projet `Interop.csproj` (`d6482f4`) ; [preuves et limites](../lab/evidence/phase10-realdata-trial/client-readiness-integration-2026-11-02.md).
 
 Ajout `43ae5b3` : la vérification KVL1 de liaison, session, epoch et bail est faite sous les mêmes verrous ; le test de révocation et le refus DATA_TRIAL ont été relancés avec code 0. Il ne s'agit toujours pas d'un accusé d'admission ni d'une preuve NDIS Windows.
