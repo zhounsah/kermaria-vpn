@@ -49,6 +49,8 @@ static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     KVP_SESSION_SNAPSHOT_LAB snapshot;
     KVP_SESSION_RESERVATION_LAB reservation = {0};
     KVP_INSTANCE_ENTRY_LAB *entry;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    BOOLEAN current_epoch = FALSE;
     int has_session;
     NTSTATUS status = STATUS_ACCESS_DENIED;
     if (output_length != 0 || !KvpReadinessParseTrialV1(
@@ -61,13 +63,24 @@ static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     entry = KvpFileBindingAcquire(&file->binding);
     if (!entry) return status;
     if (KvpDataCandidateTxAcquire(entry, &reservation)) {
+        registry = entry->candidate_registry;
+        if (registry != NULL) {
+            NdisAcquireSpinLock(&registry->lock);
+            current_epoch = (BOOLEAN)(entry->published && !entry->candidate_paused &&
+                !entry->candidate_epoch_exhausted && entry->candidate_session == &file->session &&
+                entry->candidate_owner == &file->session &&
+                entry->candidate_claim_epoch == entry->candidate_epoch &&
+                entry->candidate_epoch == request.availability_epoch);
+            NdisReleaseSpinLock(&registry->lock);
+        }
         if (reservation.session == &file->session && reservation.instance == entry &&
+            current_epoch &&
             KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS &&
             snapshot.luid == request.luid && snapshot.instance_generation == request.instance_generation &&
             entry->luid == request.luid && entry->generation == request.instance_generation &&
             RtlCompareMemory(snapshot.nonce, request.lease_nonce, 16) == 16) {
-            /* Matching labels are not proof of the current link epoch, mTLS,
-             * policy, pump liveness or a safe Pause completion. */
+            /* An instance candidate epoch is not proof of mTLS, policy,
+             * pump liveness, owner indication lifetime or Pause completion. */
             status = STATUS_ACCESS_DENIED;
         }
         KvpDataCandidateTxRelease(&reservation);

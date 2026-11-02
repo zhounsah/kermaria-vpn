@@ -9,6 +9,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdatomic.h>
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include <sched.h>
+static pthread_mutex_t kvl_lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t kvl_cond=PTHREAD_COND_INITIALIZER;
+static _Thread_local int kvl_pause_clock;
+static int kvl_clock_entered, kvl_clock_release;
+static atomic_int kvl_cleanup_started, kvl_cleanup_done;
+#endif
 
 typedef struct {
     EX_RUNDOWN_REF dispatches; KVP_FILE_BINDING_LAB binding; KVP_SESSION_STATE_LAB session;
@@ -24,11 +33,23 @@ static DEVICE_OBJECT device;
 static PDRIVER_DISPATCH *dispatch;
 static FILE_OBJECT file;
 static ULONG64 ticks = 100;
-static int mode, effects, finishes, completions, irp_completed, queued, tx_success, tx_handoffs, rx_success;
+static int mode, effects, finishes, completions, queued, tx_success, tx_handoffs, rx_success;
+static atomic_int irp_completed;
 static int reenter_cleanup, resolver_allowed=1, submits, requestor_allowed=1;
 static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 int KeGetCurrentIrql(void) { return 0; }
-ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc) { *qpc=0; return ticks; }
+ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc)
+{
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (kvl_pause_clock) {
+        pthread_mutex_lock(&kvl_lock); kvl_clock_entered=1;
+        pthread_cond_broadcast(&kvl_cond);
+        while(!kvl_clock_release) pthread_cond_wait(&kvl_cond,&kvl_lock);
+        pthread_mutex_unlock(&kvl_lock); kvl_pause_clock=0;
+    }
+#endif
+    *qpc=0; return ticks;
+}
 void *KvpTestAllocate(size_t n) { return calloc(1,n); }
 void KvpTestFree(void *p) { free(p); }
 void KvpTestComplete(PIRP irp)
@@ -129,6 +150,23 @@ static void close_file(void)
 { assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS); assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS); }
 static void frame(UCHAR *b,int rx)
 { memset(b,0,128); memcpy(b,"KVK1",4); b[4]=1; b[5]=(UCHAR)(rx?2:1); b[8]=1; b[24]=2; put64(b+40,instance.generation); if(rx) b[48]=60; }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+static void *kvl_worker(void *arg)
+{
+    UCHAR b[72]={0}; ULONG info=99; (void)arg;
+    memcpy(b,"KVL1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
+    put64(b+24,instance.candidate_epoch); b[32]=3; b[48]=1; b[64]=7;
+    kvl_pause_clock=1;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED);
+    assert(info==0); return NULL;
+}
+static void *kvl_cleanup_worker(void *arg)
+{
+    (void)arg; atomic_store(&kvl_cleanup_started,1);
+    assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    atomic_store(&kvl_cleanup_done,1); return NULL;
+}
+#endif
 int main(void)
 {
     UCHAR id[16]={1},mac[6]={2,0,0,0,0,1},b[128]; ULONG info;
@@ -185,9 +223,30 @@ int main(void)
     frame(b,1); info=99;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED);
     assert(info==0 && effects==0 && submits==0 && completions==0);
-    close_file();
+    {
+        pthread_t active, cleanup;
+        TEST_FILE *bound=(TEST_FILE *)file.FsContext;
+        int closed=0;
+        assert(pthread_create(&active,NULL,kvl_worker,NULL)==0);
+        pthread_mutex_lock(&kvl_lock);
+        while(!kvl_clock_entered) pthread_cond_wait(&kvl_cond,&kvl_lock);
+        pthread_mutex_unlock(&kvl_lock);
+        assert(pthread_create(&cleanup,NULL,kvl_cleanup_worker,NULL)==0);
+        while(!atomic_load(&kvl_cleanup_started)) { }
+        while(!closed) {
+            NdisAcquireSpinLock(&bound->binding.lock); closed=bound->binding.closed;
+            NdisReleaseSpinLock(&bound->binding.lock); if(!closed) sched_yield();
+        }
+        assert(!atomic_load(&kvl_cleanup_done));
+        pthread_mutex_lock(&kvl_lock); kvl_clock_release=1;
+        pthread_cond_broadcast(&kvl_cond); pthread_mutex_unlock(&kvl_lock);
+        assert(pthread_join(active,NULL)==0 && pthread_join(cleanup,NULL)==0);
+        assert(atomic_load(&kvl_cleanup_done));
+        assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    }
     assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
+    puts("LAB_ONLY: KVL1 concurrent CLEANUP, rundown du fichier simule");
     puts("LAB_ONLY DATA_TRIAL: KVA1 seul ne permet ni TX_PULL ni RX_PUSH");
     return 0;
 #endif
