@@ -1,4 +1,4 @@
-/* LAB_ONLY timer/indication experiment; never wired to live admission. */
+/* LAB_ONLY timer owned by the trial miniport; admission is hard-denied. */
 #include "ndis_link_owner_trial_lab.h"
 #include "ndis_link_lab.h"
 #define KVP_LINK_TIMER_TAG 'tLvK'
@@ -65,16 +65,12 @@ NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HA
 
 ULONG64 KvpLinkOwnerTrialAdmit(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 deadline)
 {
-    ULONG64 now, epoch = 0;
-    NdisAcquireSpinLock(&owner->lock);
-    now = KvpLinkOwnerNow();
-    if (!owner->stopped && !owner->active && !owner->indicated && !owner->indicating &&
-        owner->epoch != ~(ULONG64)0 && now >= owner->last_time && deadline > now) {
-        epoch = ++owner->epoch;
-        owner->deadline = deadline; owner->last_time = now; owner->active = 1;
-    }
-    NdisReleaseSpinLock(&owner->lock);
-    return epoch;
+    /* MiniportPause currently does not wait for a callback that has already
+     * dropped owner->lock to indicate Connected. A caller-provided deadline is
+     * not proof of QUIC, live pumps or the kernel lease either. */
+    UNREFERENCED_PARAMETER(owner);
+    UNREFERENCED_PARAMETER(deadline);
+    return 0;
 }
 
 int KvpLinkOwnerTrialRenew(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 epoch,

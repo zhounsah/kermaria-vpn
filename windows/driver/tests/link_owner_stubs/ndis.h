@@ -5,6 +5,7 @@
 #include <pthread.h>
 typedef void VOID; typedef void *PVOID, *NDIS_HANDLE; typedef unsigned char BOOLEAN, UCHAR;
 typedef uint64_t ULONG64; typedef int64_t LONGLONG; typedef int NDIS_STATUS;
+typedef unsigned long ULONG;
 typedef pthread_mutex_t NDIS_SPIN_LOCK;
 typedef struct { LONGLONG QuadPart; } LARGE_INTEGER;
 typedef struct { UCHAR Type, Revision; unsigned short Size; } NDIS_OBJECT_HEADER;
@@ -21,6 +22,7 @@ typedef struct { NDIS_OBJECT_HEADER Header; unsigned long AllocationTag; NDIS_TI
 #define DISPATCH_LEVEL 2
 #define UNREFERENCED_PARAMETER(x) ((void)(x))
 #define NdisZeroMemory(p,n) memset((p),0,(n))
+#define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
 static inline void NdisAllocateSpinLock(NDIS_SPIN_LOCK *p) { pthread_mutex_init(p,0); }
 static inline void NdisFreeSpinLock(NDIS_SPIN_LOCK *p) { pthread_mutex_destroy(p); }
 static inline void NdisAcquireSpinLock(NDIS_SPIN_LOCK *p) { pthread_mutex_lock(p); }

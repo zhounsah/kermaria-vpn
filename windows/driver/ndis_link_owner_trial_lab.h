@@ -2,7 +2,7 @@
 #define KVP_NDIS_LINK_OWNER_TRIAL_LAB_H
 #include "kvp_ndis.h"
 
-/* LAB_ONLY standalone experiment, not wired to the miniport or IOCTLs.
+/* LAB_ONLY: timer owned by the DATA_TRIAL miniport; no readiness IOCTL.
  * Storage and miniport must remain live until Destroy returns. External owner
  * serializes Initialize/Destroy against ALL API callers. Never destroy from a
  * timer callback or from an indication. No function authenticates QUIC. */
@@ -14,7 +14,8 @@ typedef struct _KVP_LINK_OWNER_TRIAL_LAB {
 } KVP_LINK_OWNER_TRIAL_LAB;
 
 NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HANDLE miniport);
-/* Caller supplies a trusted, already verified deadline on interrupt time. */
+/* Hard-deny until Pause drains all in-flight indications and the verified
+ * session, consumers and kernel lease are bound to the same lifetime. */
 ULONG64 KvpLinkOwnerTrialAdmit(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 deadline);
 int KvpLinkOwnerTrialRenew(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 epoch,
                            ULONG64 previous_deadline, ULONG64 deadline);

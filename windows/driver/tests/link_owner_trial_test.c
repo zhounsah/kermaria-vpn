@@ -45,13 +45,25 @@ static void *run_tick(void *p)
 static void *destroy_owner(void *p) { (void)p; KvpLinkOwnerTrialDestroy(&owner); return 0; }
 static void *renew_expired(void *p)
 { (void)p; assert(!KvpLinkOwnerTrialRenew(&owner,1,200,300)); return 0; }
+/* Inject the not-yet-supported future state only in this test. */
+static ULONG64 simulate_admit(ULONG64 deadline)
+{
+    ULONG64 epoch;
+    NdisAcquireSpinLock(&owner.lock);
+    assert(!owner.stopped && !owner.active && !owner.indicated && !owner.indicating);
+    epoch=++owner.epoch; owner.deadline=deadline;
+    owner.last_time=atomic_load(&ticks); owner.active=1;
+    NdisReleaseSpinLock(&owner.lock);
+    return epoch;
+}
 int main(void)
 {
     ULONG64 e, next; pthread_t worker, destroyer;
     atomic_store(&ticks,100);
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
     assert(KvpLinkOwnerTrialResume(&owner));
-    e=KvpLinkOwnerTrialAdmit(&owner,200); assert(e==1); tick();
+    assert(!KvpLinkOwnerTrialAdmit(&owner,200));
+    e=simulate_admit(200); assert(e==1); tick();
     assert(count==1 && states[0]==1);
     atomic_store(&ticks,150);
     assert(!KvpLinkOwnerTrialRenew(&owner,e,199,300));
@@ -59,7 +71,7 @@ int main(void)
     atomic_store(&ticks,200); tick(); assert(count==1);
     atomic_store(&ticks,300); tick(); assert(count==2 && states[1]==0);
     assert(!KvpLinkOwnerTrialRenew(&owner,e,300,400));
-    next=KvpLinkOwnerTrialAdmit(&owner,400); assert(next==2);
+    next=simulate_admit(400); assert(next==2);
     assert(!KvpLinkOwnerTrialRenew(&owner,e,300,500));
     stop_during_indication=1; tick();
     assert(count==4 && states[2]==1 && states[3]==0);
@@ -68,10 +80,15 @@ int main(void)
     cancelled=cancel_entered=stop_during_indication=count=0; block_indication=1;
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
     assert(KvpLinkOwnerTrialResume(&owner));
-    assert(KvpLinkOwnerTrialAdmit(&owner,500)==1);
+    assert(!KvpLinkOwnerTrialAdmit(&owner,500));
+    assert(simulate_admit(500)==1);
     assert(pthread_create(&worker,0,run_tick,0)==0);
     pthread_mutex_lock(&sync_lock); while(!entered) pthread_cond_wait(&sync_cond,&sync_lock);
     pthread_mutex_unlock(&sync_lock);
+    /* A hypothetical future admission shows the existing Pause gap: Stop
+     * returns while Connected is still on this fake NDIS stack. */
+    KvpLinkOwnerTrialStop(&owner);
+    assert(!KvpLinkOwnerTrialResume(&owner));
     assert(pthread_create(&destroyer,0,destroy_owner,0)==0);
     pthread_mutex_lock(&sync_lock); while(!cancel_entered) pthread_cond_wait(&sync_cond,&sync_lock);
     assert(!cancelled); release_indication=1; pthread_cond_broadcast(&sync_cond);
@@ -81,7 +98,8 @@ int main(void)
     cancelled=cancel_entered=count=block_indication=0; atomic_store(&ticks,100);
     assert(KvpLinkOwnerTrialInitialize(&owner,&miniport)==0);
     assert(KvpLinkOwnerTrialResume(&owner));
-    assert(KvpLinkOwnerTrialAdmit(&owner,200)==1); tick();
+    assert(!KvpLinkOwnerTrialAdmit(&owner,200));
+    assert(simulate_admit(200)==1); tick();
     atomic_store(&ticks,200);
     assert(pthread_create(&worker,0,run_tick,0)==0);
     assert(pthread_create(&destroyer,0,renew_expired,0)==0);

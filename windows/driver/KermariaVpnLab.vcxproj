@@ -72,6 +72,7 @@
     <ClCompile Include="kvp_session_state_lab.c" />
     <ClCompile Include="ndis_link_lab.c" />
     <ClCompile Include="ndis_link_owner_trial_lab.c" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
+    <ClCompile Include="kvp_readiness_contract_trial_lab.c" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
     <ClCompile Include="kvp_link_admission_lab.c" />
     <ClCompile Include="ndis_data_candidate_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
     <ClCompile Include="ndis_rx_detached_lab.c" Condition="'$(KvpLabDataCandidate)' == 'true'" />
@@ -100,6 +101,7 @@
     <ClInclude Include="kvp_session_state_lab.h" />
     <ClInclude Include="ndis_link_lab.h" />
     <ClInclude Include="ndis_link_owner_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
+    <ClInclude Include="kvp_readiness_contract_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
     <ClInclude Include="kvp_link_admission_lab.h" />
     <ClInclude Include="ndis_data_candidate_lab.h" />
     <ClInclude Include="ndis_adapter_trial_lab.inc" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
