@@ -18,10 +18,13 @@ def emit(base, filename, payload):
 def subject(value):
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, value)])
 
-def main(destination):
+def main(destination, retain_signer=False):
     base = Path(destination)
     if not base.is_dir() or base.is_symlink() or any(base.iterdir()):
         raise ValueError("Empty preprotected directory required")
+    if retain_signer:
+        if os.name != "nt" or base.resolve().parent != (Path(os.environ["LOCALAPPDATA"]) / "KermariaVPN" / "Phase10PolicySigning").resolve():
+            raise ValueError("Retained signer requires the dedicated Windows LAB_ONLY directory")
     now = dt.datetime.now(dt.timezone.utc)
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     ca_name = subject("KVP Phase 10 isolated CA")
@@ -81,6 +84,10 @@ def main(destination):
               "bindings": bindings, "rules": rules}
     policy_bytes = json.dumps(policy, separators=(",", ":")).encode("utf-8")
     signer = ed25519.Ed25519PrivateKey.generate()
+    if retain_signer:
+        emit(base, "policy-signing-private.der", signer.private_bytes(
+            serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
     emit(base, "policy.json", policy_bytes)
     emit(base, "policy.sig", signer.sign(policy_bytes))
     emit(base, "public.bin", signer.public_key().public_bytes(
@@ -88,10 +95,10 @@ def main(destination):
     emit(base, "journal-key.bin", os.urandom(32))
     emit(base, "policy-journal", b"")
     emit(base, "control-journal", b"")
-    # Signing private key and CA key intentionally not persisted after this run.
+    # The CA key is never retained. The signer is opt-in for revocation trials.
     print("LAB_ONLY_FIXTURES_CREATED", len(list(base.iterdir())))
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: phase10_guest_fixture.py PROTECTED_EMPTY_OUTPUT_DIR")
-    main(sys.argv[1])
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--retain-signer"):
+        raise SystemExit("Usage: phase10_guest_fixture.py PROTECTED_EMPTY_OUTPUT_DIR [--retain-signer]")
+    main(sys.argv[1], len(sys.argv) == 3)

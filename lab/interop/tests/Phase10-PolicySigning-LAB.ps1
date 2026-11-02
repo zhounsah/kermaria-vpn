@@ -1,0 +1,68 @@
+param(
+    [Parameter(Mandatory)][ValidateSet('Init','Revoke')][string]$Action,
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$RunId,
+    [ValidateSet('A','B')][string]$Client = 'A'
+)
+$ErrorActionPreference = 'Stop'
+if (-not $IsWindows) { throw 'LAB_ONLY : Windows requis.' }
+$root = Join-Path $env:LOCALAPPDATA 'KermariaVPN\Phase10PolicySigning'
+$base = Join-Path $root $RunId
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+$user = $identity.User
+$system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+function Assert-NoReparse([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force
+    while ($null -ne $item) {
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Point de réanalyse interdit.' }
+        $item = $item.Parent
+    }
+}
+function Assert-RestrictedAcl([string]$Path, [bool]$Directory) {
+    Assert-NoReparse $Path
+    $acl = Get-Acl -LiteralPath $Path
+    if ($Directory -and -not $acl.AreAccessRulesProtected) { throw 'DACL du dossier non protégée.' }
+    $owner = ([System.Security.Principal.NTAccount]::new($acl.Owner)).Translate([System.Security.Principal.SecurityIdentifier])
+    if ($owner -ne $user -and $owner -ne $system) { throw 'Propriétaire non autorisé.' }
+    $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+    if ($rules.Count -eq 0) { throw 'DACL vide.' }
+    foreach ($rule in $rules) {
+        if ($rule.AccessControlType -ne 'Allow' -or ($rule.IdentityReference -ne $user -and $rule.IdentityReference -ne $system)) {
+            throw 'DACL contient une entrée non autorisée.'
+        }
+    }
+    foreach ($sid in @($user,$system)) {
+        if (-not ($rules | Where-Object { $_.IdentityReference -eq $sid -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::FullControl) -eq [System.Security.AccessControl.FileSystemRights]::FullControl })) {
+            throw 'DACL incomplète pour utilisateur ou SYSTEM.'
+        }
+    }
+}
+if ($Action -eq 'Init') {
+    if (Test-Path -LiteralPath $base) { throw 'Dossier de campagne déjà présent.' }
+    [IO.Directory]::CreateDirectory($root) | Out-Null
+    Assert-NoReparse $root
+    [IO.Directory]::CreateDirectory($base) | Out-Null
+    $acl = [System.Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetOwner($user)
+    $acl.SetAccessRuleProtection($true,$false)
+    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+    foreach ($sid in @($user,$system)) {
+        $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl',$inherit,'None','Allow'))
+    }
+    Set-Acl -LiteralPath $base -AclObject $acl
+}
+Assert-RestrictedAcl $base $true
+# The fixed path is outside the worktree; additionally reject a repository at or above it.
+& git -C $base rev-parse --is-inside-work-tree 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) { throw 'Dossier de campagne dans un dépôt Git.' }
+if ($Action -eq 'Init') {
+    & python (Join-Path $PSScriptRoot 'phase10_guest_fixture.py') $base '--retain-signer'
+} else {
+    foreach ($item in Get-ChildItem -LiteralPath $base -Force) {
+        if ($item.PSIsContainer) { throw 'Sous-dossier interdit.' }
+        Assert-RestrictedAcl $item.FullName $false
+    }
+    & python (Join-Path $PSScriptRoot 'phase10_policy_revision.py') $base $Client
+}
+if ($LASTEXITCODE -ne 0) { throw "Échec du générateur LAB_ONLY : $LASTEXITCODE" }
+foreach ($item in Get-ChildItem -LiteralPath $base -Force) { Assert-RestrictedAcl $item.FullName $false }
+Write-Output "LAB_ONLY dossier protégé : $base"
