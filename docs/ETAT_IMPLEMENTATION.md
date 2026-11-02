@@ -8,6 +8,8 @@ L'hôte CRL Rust autonome a été intégré (`303d8d0`) et le binaire Release lo
 
 ## Synthèse intégrée du 2 novembre 2026 — phase 10 NON TERMINÉE
 
+Le serveur `2c8d391` résout localement le problème de CDP A inaccessible depuis B par deux certificats serveur propres aux deux écoutes. Il peut aussi exiger une CRL client au handshake. Les tests Windows locaux intégrés mTLS/KVP3 et refus de révocation passent ([preuve](../lab/evidence/phase10-split-cdp/integration-2c8d391.md)). Aucun de ces chemins n'est exécuté dans `KVP-P10-SERVER` ; le provisionnement autorisé et la mesure inter-VM restent indispensables.
+
 `42ce527` ajoute une barrière de réadmission et une quarantaine par instance durant révocation, Pause et CLEANUP ; elle reste fermée si CLOSE ne prouve pas le drainage. `205258b` prolonge la possession des certificats du service jusqu'à la fermeture du transport après timeout. Tests C simulés et .NET Release passent. L'admission KVL1, le datapath et la qualification NDIS Windows restent absents ; le [rapport client](../windows/client/Kermaria.Agent/ACK-SCM-ET-RUNDOWN-LAB.md) relève encore le cas KVX1 final non confirmé.
 
 KVX1 refuse désormais son ACK tant que l'état `Disconnected` du propriétaire n'est pas observé (`b84e6b6`). Les tests locaux sur doubles passent ; une admission concurrente future n'est pas encore exclue et l'admission actuelle reste fermée ([preuve](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md)).
