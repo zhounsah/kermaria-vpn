@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('SERVER','A','B')][string]$Role,
-    [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$LabOnly
+    [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$LabOnly,
+    [switch]$NativeQuicDependency
 )
 $ErrorActionPreference = 'Stop'
 $runId = 'p10-synth-20261102-a1'
@@ -45,6 +46,19 @@ foreach ($name in $spec.Names) {
               elseif ($name -in @('ca.crl','crl-endpoints.json')) { 'crl-public' }
               else { 'config' }
     $plan += [pscustomobject]@{Name=$name; Source=$source; Bytes=$file.Length; Sha256=$record[0].sha256; Folder=$folder}
+}
+if ($NativeQuicDependency) {
+    if ($Role -eq 'SERVER') { throw 'MsQuic .NET réservé aux clients' }
+    # DLL Microsoft du même runtime .NET 10 que la publication du client.
+    $native = Join-Path (Get-Location) 'lab\interop\phase10-client\bin\Release\net10.0-windows\win-x64\msquic.dll'
+    $nativeHash = '7B32A336B638570BFF7B2F4782EBDC05B8C70FAC76FDB412F3E8A3C181C32A61'
+    $nativeFile = Get-Item -LiteralPath $native -ErrorAction Stop
+    if ($nativeFile.Length -ne 537400 -or
+        (Get-FileHash -LiteralPath $native -Algorithm SHA256).Hash -cne $nativeHash -or
+        (Get-AuthenticodeSignature -LiteralPath $native).Status -ne 'Valid') {
+        throw 'MsQuic natif non conforme ou non signé'
+    }
+    $plan += [pscustomobject]@{Name='msquic.dll'; Source=$native; Bytes=537400; Sha256=$nativeHash; Folder='root'}
 }
 $credential = Import-Clixml -LiteralPath (Join-Path (Join-Path $env:LOCALAPPDATA 'KermariaVPN') $spec.Cred)
 if ($credential -isnot [Management.Automation.PSCredential]) { throw 'Identité VM invalide' }
