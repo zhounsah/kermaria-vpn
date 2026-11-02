@@ -261,16 +261,20 @@ int main(void)
     {
         pthread_t active, cleanup;
         TEST_FILE *bound=(TEST_FILE *)file.FsContext;
-        int closed=0;
+        int closing=0;
         assert(pthread_create(&active,NULL,kvl_worker,NULL)==0);
         pthread_mutex_lock(&kvl_lock);
         while(!kvl_clock_entered) pthread_cond_wait(&kvl_cond,&kvl_lock);
         pthread_mutex_unlock(&kvl_lock);
         assert(pthread_create(&cleanup,NULL,kvl_cleanup_worker,NULL)==0);
         while(!atomic_load(&kvl_cleanup_started)) { }
-        while(!closed) {
-            NdisAcquireSpinLock(&bound->binding.lock); closed=bound->binding.closed;
-            NdisReleaseSpinLock(&bound->binding.lock); if(!closed) sched_yield();
+        /* The clock double is suspended under lease.lock. CLEANUP now holds
+         * binding.lock while revoking that lease before its rundown wait.
+         * Observe its entry flag instead of waiting on binding.lock here:
+         * otherwise this test would create its own clock-release lock cycle. */
+        while(!closing) {
+            NdisAcquireSpinLock(&control.file_lock); closing=!bound->candidate_data_ready;
+            NdisReleaseSpinLock(&control.file_lock); if(!closing) sched_yield();
         }
         assert(!atomic_load(&kvl_cleanup_done));
         pthread_mutex_lock(&kvl_lock); kvl_clock_release=1;

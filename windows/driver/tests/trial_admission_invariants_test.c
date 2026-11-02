@@ -46,6 +46,8 @@ static int rollback_entered, release_rollback;
 static atomic_int drain_done;
 static atomic_int renew_started, renew_done;
 static ULONG64 renewed_deadline;
+static atomic_int binding_stop_done;
+static int binding_stopped;
 
 void KvpTrialAfterUnlock(NDIS_SPIN_LOCK *lock)
 {
@@ -120,7 +122,8 @@ static void teardown(int already_drained)
         (void)KvpSessionStateRevoke(&session);
         assert(KvpSessionStateDrainControlOnly(&session) == NDIS_STATUS_SUCCESS);
     }
-    assert(KvpFileBindingClose(&file) == NDIS_STATUS_SUCCESS);
+    if (binding_stopped) assert(KvpFileBindingReleaseClaim(&file) == NDIS_STATUS_SUCCESS);
+    else assert(KvpFileBindingClose(&file) == NDIS_STATUS_SUCCESS);
     KvpSessionStateDestroy(&session); KvpFileBindingDestroy(&file);
     assert(KvpInstanceWithdrawAndDrain(&registry, &adapter.instance_entry) == NDIS_STATUS_SUCCESS);
     KvpLinkOwnerTrialDestroy(&adapter.link);
@@ -185,6 +188,15 @@ static void *drain_thread(void *p)
 {
     (void)p; assert(KvpSessionStateDrainControlOnly(&session) == NDIS_STATUS_SUCCESS);
     atomic_store(&drain_done, 1); return NULL;
+}
+static void *binding_stop_thread(void *p)
+{
+    KVP_INSTANCE_ENTRY_LAB *entry = NULL; int retired = 0;
+    (void)p;
+    assert(KvpFileBindingStopCandidate(&file, &entry, &retired) == NDIS_STATUS_SUCCESS);
+    assert(entry == &adapter.instance_entry && !retired);
+    KvpInstanceRelease(entry);
+    atomic_store(&binding_stop_done, 1); return NULL;
 }
 int main(int argc, char **argv)
 {
@@ -295,6 +307,32 @@ int main(int argc, char **argv)
         assert(!KvpLinkOwnerTrialAdmit(&adapter.link, renewed_deadline));
         KvpDataCandidateTxRelease(&reservation); KvpFileBindingEndControl(&file);
         puts("PASS LAB_ONLY: snapshot et renouvellement serialises; mauvais token sans revocation");
+    } else if (!strcmp(argv[1], "cleanup-before-wait")) {
+        pthread_t stopping;
+        /* Represent an existing dispatch operation independently of the
+         * staged RX owner. CLEANUP must close its publication before waiting
+         * for this operation, rather than only after it has drained. */
+        assert(KvpFileBindingBeginControl(&file)); inject_link();
+        assert(KvpLinkOwnerTrialRxBegin(&adapter.link));
+        assert(!pthread_create(&stopping, NULL, binding_stop_thread, NULL));
+        for (;;) {
+            int closing;
+            pthread_mutex_lock(&file.operations.lock); closing = file.operations.closing;
+            pthread_mutex_unlock(&file.operations.lock);
+            if (closing) break;
+            sched_yield();
+        }
+        assert(!atomic_load(&binding_stop_done));
+        assert_invalidated();
+        assert(!KvpLinkOwnerTrialRevocationDrained(&adapter.link));
+        assert(!KvpFileBindingBeginControl(&file));
+        KvpFileBindingEndControl(&file);
+        assert(!pthread_join(stopping, NULL) && atomic_load(&binding_stop_done));
+        assert(!KvpLinkOwnerTrialRevocationDrained(&adapter.link));
+        KvpLinkOwnerTrialRxEnd(&adapter.link);
+        assert(KvpLinkOwnerTrialRevocationDrained(&adapter.link));
+        binding_stopped = 1;
+        puts("PASS LAB_ONLY: CLEANUP ferme publication et proprietaire avant attente du fichier");
     } else if (!strcmp(argv[1], "rollback-drain")) {
         pthread_t reserving, draining;
         inject_link();

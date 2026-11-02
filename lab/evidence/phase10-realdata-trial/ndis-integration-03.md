@@ -343,3 +343,138 @@ VM, WDK, signature, installation, chargement ou relance QUIC. Le correctif est
 une fermeture de source exploitable pour l'intégration ; l'admission effective
 et son ACK restent **non développés**, le datapath Windows **non qualifié**,
 sans gate provisoire.
+
+## Reprise ciblée après e612bc0 — barrière CLEANUP et ACK cible
+
+Reprise locale le 3 novembre 2026 à 00:14 Paris, depuis le worktree propre
+`p10-final-ndis-03` à `b74d7bc33bef76d30b7ea5d70924fa7dd8176adc`. Objectif demandé
+avant 02:00 : plus petit contrat ACK KVL1 et propriétaire commun, ou diagnostic
+précis avec refus conservé si l'ouverture n'est pas démontrée.
+
+### Acquis intégrés pris en compte
+
+La référence intégrée lue est `e612bc065cb28b453210113eb3d02d30ddd296f3`.
+Le manifeste Git
+`wdk-p10-final-ndis-8fab717-01/trial-manifest.json` enregistre la source
+`8fab7177f9d5d9b2f3990ca14fbd1e9cb2b98830`, Debug et Release code 0,
+Signing=Off, DriverInstalled=false. Aucun nouveau contrôle invité ni build par
+A. Le diff pilote entre b74d7bc et e612bc0 contient uniquement l'INF distinct :
+les sources noyau de b74d7bc ont donc bien été intégrées pour ce build. Le paquet
+non signé est un acquis ; le pilote actif, le datapath et Pause Windows ne le
+sont pas. Les historiques WDK 24a9b7e plus haut ne sont plus le dernier build.
+
+### Frontière SID et contrat cible
+
+Le service SID est explicitement accepté comme frontière de confiance : le
+service vérifie QUIC, la politique et les deux pompes et en atteste l'état pour
+le tuple exact. Le noyau ne doit pas prétendre vérifier QUIC lui-même. L'absence
+de vérificateur QUIC dans le noyau n'est donc pas présentée comme le blocage.
+
+`windows/driver/KVL1-ACK-RESERVATION-LAB.md` fixe la proposition compacte :
+entrée KVL1 existante 72 ; ACK cible KVL0 v1 de **80 octets**, header 8 puis
+LUID/génération/epoch à 8/16/24, nonce à 32, ID KVP3 à 48, deadline à 64 et
+numéro d'admission non nul à 72 ; entiers u64 LE, identifiants opaques bruts.
+Il décrit l'ownership, la confiance, la transaction, l'idempotence et la retraite.
+
+**Cette proposition n'est pas implémentée ni annoncée comme capacité.** Le
+profil actif KVL1 exige toujours sortie zéro et refuse l'admission. Une sortie
+80 est actuellement invalide. Aucun ACK prepared/succès, activation ou nouveau
+champ de capacité n'a été ajouté ; KVE1/KVE0 reste 24→32. Le client ne doit pas
+utiliser ce layout avant implémentation et annonce explicites du profil.
+
+### Invariants qui empêchent encore une ouverture sûre
+
+1. Le propriétaire du lien ne conserve pas le tuple complet attesté. Son API
+   Admit reçoit seulement une deadline ; les réservations RX utilisent un
+   compteur sans identité d'admission. Chaque TX, TX_PULL, RX_PUSH et indication
+   doit réserver le même propriétaire lié au FILE_OBJECT, à la session, à
+   l'epoch, au nonce et au bail, avant un ACK de commit.
+2. KVR1 et la deadline du propriétaire ne sont pas une transaction commune.
+   Le timer tient owner.lock ; lui faire ensuite prendre le registre inverserait
+   l'ordre registre → propriétaire de la révocation. Il faut relâcher ce verrou,
+   protéger la durée de vie et revalider tuple/numéro/deadline sous l'ordre commun.
+3. Le contrat de durée de vie autour de PauseComplete concurrent au retour
+   physique PENDING reste non démontré. Les pages Microsoft MiniportPause et
+   NdisMPauseComplete ont été relues ; aucune nouvelle simulation de cet ordre
+   n'est ajoutée. Un délai/work item ne constitue pas une barrière de retour ;
+   une attente synchrone ne supprime pas les dépendances de réentrée.
+
+Le build WDK acquis ne lève pas ces trois conditions. Les références nécessaires
+au futur propriétaire, leur libération avant/après les callbacks NDIS et les
+conditions de non-réutilisation sont détaillées dans le contrat cible. Aucune
+ouverture sûre n'est revendiquée sur le seul ajout d'un encodeur ACK.
+
+### Défaut de fermeture reproduit et correction substantielle
+
+Avant correction, `KvpFileBindingStopCandidate` posait closed=1 puis attendait
+les opérations du fichier. La révocation de session appelée par CLEANUP venait
+ensuite. Les workers RX indépendants ne retiennent pas ce rundown de fichier :
+ils pouvaient encore trouver une publication ACTIVE et un propriétaire actif
+pendant cette attente si le gate avait été ouvert. Le même ordre existait dans
+Stop direct. Il ne faut pas utiliser le début de CLEANUP comme preuve que le
+propriétaire est déjà invalidé.
+
+Le nouveau cas `cleanup-before-wait` maintient une opération de fichier et un
+effet de lien, démarre le vrai StopCandidate puis attend la fermeture du rundown.
+Sur b74d7bc, assertion de révocation globale en échec, retour subprocess `-6`.
+Le propriétaire actif est une injection de durée de vie, sans connexion QUIC
+ni indication Connected : ce n'est pas une preuve d'authentification.
+
+Correction : `KvpDataCandidateCloseBindingTrialLocked` ferme la session exacte,
+son bail, sa publication et son propriétaire sous liaison → registre → session →
+bail/propriétaire, avant toute attente de fichier. Elle compare LUID, génération,
+claimant, numéro de revendication et session. Le verrou du registre protège
+l'association candidate_owner, retirée par Forget avant destruction ; la durée
+de vie du fichier est conservée par le dispatch appelant. Aucun nouveau rundown,
+allocation, attente ou indication NDIS n'est effectué sous ces spinlocks.
+
+Les deux Stop DATA_TRIAL utilisent cette barrière, couvrant CLEANUP et CLOSE
+sans CLEANUP. La revendication n'est pas libérée prématurément ; la purge et
+la retraite habituelles restent nécessaires. Le test passe après correction,
+vérifie le refus d'un nouveau BeginControl/RxBegin, puis montre que le lien
+reste non drainé jusqu'à la libération de l'effet déjà détenu, même après la fin
+de l'attente de fichier. Un seul nouveau scénario a été ajouté au banc existant.
+
+### Tests et limites
+
+Les huit scénarios de `trial_admission_invariants_test.py` passent, code global
+0. Dix autres points d'entrée ciblés passent également :
+
+```text
+security_trial_data_closed_test.sh
+trial_link_revoke_gap_test.sh
+security_candidate_data_test.sh
+ownership_session_drain_test.sh
+ownership_session_state_test.sh
+ownership_rx_worker_test.sh
+security_worker_late_admission_test.sh
+link_owner_trial_test.sh
+link_owner_wiring_test.py
+link_guard_wiring_test.py
+```
+
+Le test KVL1/CLEANUP existant suspend son horloge fictive sous lease.lock. Sa
+première exécution attendait binding.lock pour observer closed, alors que la
+nouvelle barrière détenait binding.lock et attendait cette horloge : le banc
+créait lui-même un cycle de libération de son horloge. Son observation a été
+déplacée sur candidate_data_ready sous control.file_lock, avant la barrière.
+Après cette correction du banc, il termine à zéro et contrôle toujours le
+rundown KVL1/CLEANUP. Cette attente artificielle n'est pas attribuée au vrai
+KeQueryInterruptTimePrecise, qui n'attend pas une condition du test.
+
+Compilation utilisateur GCC sous WSL Ubuntu-26.04, pthread, ASan/UBSan : aucun
+diagnostic sur le candidat final. Source WDK modifiée depuis 8fab717, donc
+**aucun build WDK de ce nouveau patch**. Le contrat ACK reste proposé ; le
+propriétaire commun, le renouvellement et le drainage Windows restent ouverts.
+
+Empreintes SHA-256 de la correction et du banc :
+
+| Fichier | SHA-256 |
+| --- | --- |
+| `windows/driver/kvp_file_binding_lab.c` | `6D18915E0452AE8C26727C7912F67AC2675FB3DAA25B194231564DC00902DCB4` |
+| `windows/driver/kvp_session_state_lab.c` | `1154E7970C71EA127D60D039BA8B6C6E446F504AAC81118B3D585949D45BCDDA` |
+| `windows/driver/tests/trial_admission_invariants_test.c` | `02F8A9092442C6AEE4BB472A29FCB73106FD2DFE9D97C28C109B2AC9A51F177E` |
+
+La branche intégrée, main, les packages, le client et les docs généraux restent
+intacts. Aucun accès VM, build, signature, installation, chargement, changement
+production ni relance QUIC. Les gates Admit/data sont conservés fermés.

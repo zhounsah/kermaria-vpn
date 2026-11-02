@@ -76,8 +76,9 @@ NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HA
 
 ULONG64 KvpLinkOwnerTrialAdmit(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 deadline)
 {
-    /* A caller-provided deadline is not proof of QUIC, live pumps or the
-     * kernel lease. Pause drainage is experimental and not Windows-qualified. */
+    /* A bare deadline cannot bind the service SID's attestation to the
+     * session/epoch/lease and both pumps. This kernel owner does not verify
+     * QUIC. Pause drainage is experimental and not Windows-qualified. */
     UNREFERENCED_PARAMETER(owner);
     UNREFERENCED_PARAMETER(deadline);
     return 0;

@@ -73,6 +73,12 @@ BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
  * denies the request. Neither success is an admission or readiness ACK. */
 BOOLEAN KvpDataCandidateQueryReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline);
+/* Internal close barrier: caller owns binding.lock and has set closed=1.
+ * Storage is protected by the calling file dispatch and the registry's
+ * candidate_owner association, removed under that lock before destruction.
+ * Revokes only the exact binding/claim generation before file rundown waits;
+ * no new rundown acquisition, blocking operation or NDIS indication. */
+VOID KvpDataCandidateCloseBindingTrialLocked(KVP_FILE_BINDING_LAB *binding);
 #endif
 /* LAB_ONLY candidate. No production path publishes a session yet. Publish
  * holds only a protected pointer, never a long-lived PnP reference. Caller

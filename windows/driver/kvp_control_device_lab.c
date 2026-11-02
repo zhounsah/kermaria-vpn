@@ -38,10 +38,11 @@ static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 static KVP_CONTROL_DEVICE_LAB *g_control;
 
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-/* Validates a broker assertion under the FILE_OBJECT operation and short
- * session/PnP reservations. There is deliberately no successful outcome:
- * neither the QUIC session nor pump liveness is verified by this driver, and
- * Pause does not drain outstanding link indications. */
+/* The authenticated service SID is the trust boundary for QUIC/pump
+ * attestations; the kernel does not authenticate QUIC. An assertion must be
+ * committed to one session/lease/effect owner before any successful ACK.
+ * That owner and the Pause indication lifetime are still unqualified, so
+ * this handler deliberately has no successful outcome. */
 static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                                          ULONG input_length, ULONG output_length)
 {

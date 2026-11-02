@@ -1,5 +1,21 @@
 # DATA_TRIAL : fermeture des IOCTL de données
 
+**Reprise ciblée du 3 novembre, après WDK intégré 8fab717 :** le service SID
+est la frontière de confiance pour l'attestation QUIC/pompes. Le noyau n'a pas
+à vérifier QUIC lui-même. Le [contrat cible ACK et réservation](KVL1-ACK-RESERVATION-LAB.md)
+fixe un ACK proposé de 80 octets, non implémenté et non émis, ainsi que les
+écarts concrets du propriétaire, du renouvellement/timer et de Pause. Le profil
+actif reste KVL1 sortie zéro refusée, KVE1/KVE0 24→32, données fermées.
+
+Le Stop de liaison DATA_TRIAL ferme désormais la session associée et son
+propriétaire avant d'attendre les opérations du fichier, sous les verrous
+liaison → registre → session → bail/propriétaire. La revendication exacte est
+comparée et conservée jusqu'à la purge/retraite habituelle. Il n'attend pas les
+effets du lien sous ces verrous et sa fin n'en prouve pas le drainage. Cette
+fermeture vaut pour CLEANUP et CLOSE sans CLEANUP, via StopCandidate ; Stop
+direct applique la même barrière. Un seul nouveau scénario ciblé reproduit la
+fenêtre antérieure et vérifie que les effets déjà réservés restent comptés.
+
 Dans `KvpControlDispatch`, après la vérification du SID et l'acquisition de l'opération sur le fichier, la branche `KVP_LAB_REALDATA_TRIAL` refuse systématiquement `KVP_IOCTL_TX_PULL_LAB` et `KVP_IOCTL_RX_PUSH_LAB`. `KVA1` et le drapeau `candidate_data_ready` ne constituent pas une attestation de disponibilité. Les variantes standard et candidat normal gardent leurs chemins antérieurs. Ce garde ne modifie pas le comportement TX interne de `KvpSend` et ne démontre pas le drainage des NBL.
 
 Le garde est volontairement sans option de contournement. Le test `tests/security_trial_data_closed_test.sh` compile le dispatch avec les trois drapeaux du trial et vérifie, avec doubles NDIS, le refus des deux IOCTL après un KVA1 réussi ; il vérifie aussi l'absence de retrait de la file et d'indication RX. Ce test n'est pas une preuve noyau Windows.

@@ -273,6 +273,36 @@ static VOID KvpDataCandidateUnpublishEntryLocked(KVP_INSTANCE_ENTRY_LAB *entry, 
 #endif
     entry->candidate_session = NULL;
 }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+VOID KvpDataCandidateCloseBindingTrialLocked(KVP_FILE_BINDING_LAB *binding)
+{
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    ULONG i;
+    if (!binding || !binding->closed || !binding->bound || !(registry = binding->registry)) return;
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        KVP_INSTANCE_ENTRY_LAB *entry = registry->entries[i];
+        if (entry && entry->candidate_registry == registry && entry->luid == binding->luid &&
+            entry->generation == binding->generation && entry->candidate_owner &&
+            entry->claimant == binding->candidate_claimant &&
+            entry->candidate_claim_generation == binding->candidate_claim_generation) {
+            KVP_SESSION_STATE_LAB *state = (KVP_SESSION_STATE_LAB *)entry->candidate_owner;
+            /* candidate_owner cannot be destroyed before Forget takes this
+             * registry lock. The enclosing binding lock excludes a late
+             * Publish or claim transfer, including during ACTIVATE. */
+            if (state->lease.file == binding) {
+                NdisAcquireSpinLock(&state->lock);
+                state->phase = KVP_SESSION_REVOKED;
+                (VOID)KvpSessionLeaseRevoke(&state->lease);
+                KvpDataCandidateUnpublishEntryLocked(entry, state);
+                NdisReleaseSpinLock(&state->lock);
+            }
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+}
+#endif
 VOID KvpDataCandidateUnpublish(KVP_SESSION_STATE_LAB *state)
 {
     KVP_INSTANCE_REGISTRY_LAB *registry;

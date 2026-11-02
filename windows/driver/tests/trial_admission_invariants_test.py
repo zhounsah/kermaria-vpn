@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="kvp-trial-admission-") as temp:
                    check=True, timeout=30)
     failed = []
     for scenario in sys.argv[1:] or ("tx", "rollback", "stop", "match-stop", "rollback-drain",
-                                   "expiry-match", "query-renew"):
+                                   "expiry-match", "query-renew", "cleanup-before-wait"):
         result = subprocess.run([str(exe), scenario], timeout=10)
         print(f"scenario={scenario} exit={result.returncode}", flush=True)
         if result.returncode:
