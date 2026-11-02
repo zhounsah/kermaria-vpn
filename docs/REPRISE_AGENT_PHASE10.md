@@ -308,3 +308,8 @@ Sur `e40e94e`, les scripts corrigés ont été vérifiés par le test de régres
 ## Diagnostic politique PowerShell WDK du 2 novembre 2026
 
 La lecture seule confirme Windows 11 Pro 26200, PowerShell 5.1 et le compte local KVPBuild administateur eleve. Les cinq scopes sont Undefined : Restricted est donc la valeur par defaut Windows client, sans GPO PowerShell MachinePolicy ou UserPolicy definie. Aucun changement de politique dans cette intervention. Proposition minimale : CurrentUser=RemoteSigned pour ce compte dans cette VM, puis retour a Undefined, uniquement avec autorisation administrative explicite. Voir lab/evidence/phase10-realdata-trial/wdk-24a9b7e-policy-diagnostic-2026-11-02.md. DATA_TRIAL reste non compile dans cette campagne.
+
+## Campagne DATA_TRIAL apres autorisation temporaire (2 novembre 2026)
+
+Sur le compte KVPBuild de KVP-WDK-BUILD-LAB, CurrentUser=RemoteSigned a ete applique comme autorise, puis restaure a Undefined dans finally ; effet initial Restricted re-verifie. Le preparateur a extrait et verifie 297 fichiers de l'archive source 24a9b7e. Le lanceur a obtenu setup EWDK=0, setup VS=0, puis MSBuild Debug a donne -1 avec message de fichier utilise par un autre processus et journaux Debug vides. Le lanceur corrige a bloque Release (aucune sortie Release). Le fichier verrouille n'est pas identifie. Gate code 2, aucune compilation DATA_TRIAL complete ni pilote installe. Preuves : lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02-executed/README.md.
+

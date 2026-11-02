@@ -1,0 +1,32 @@
+[
+  {
+    "Name": "trial-setup.log",
+    "Length": 420,
+    "SHA256": "9CA0098005358334A0885E9B5065BBB5E7B02213CE2B5D1CD9D177EB833A0164"
+  },
+  {
+    "Name": "trial-setup-build.exitcode",
+    "Length": 3,
+    "SHA256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354"
+  },
+  {
+    "Name": "trial-setup-vs.exitcode",
+    "Length": 3,
+    "SHA256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354"
+  },
+  {
+    "Name": "trial-Debug.log",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Name": "trial-Debug.binlog",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Name": "trial-Debug.exitcode",
+    "Length": 4,
+    "SHA256": "186A919B8C7CB84AEBF4E53C70CD1CC028A93A1D183EE29DD6E10CD18A714577"
+  }
+]

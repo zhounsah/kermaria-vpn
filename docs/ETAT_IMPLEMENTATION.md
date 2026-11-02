@@ -391,3 +391,8 @@ PowerShell Direct a été explicitement autorisé par l'administrateur du labora
 ## DATA_TRIAL distant : refus du préparateur par la politique PowerShell
 
 Les scripts de la nouvelle campagne `e40e94e` ont été transférés et leurs SHA-256 vérifiés dans la VM WDK. `Prepare-DataTrialRun-LAB.ps1` a été refusé par la politique PowerShell effective `Restricted` avant création du dossier ou exécution de MSBuild. Aucun build DATA_TRIAL Debug/Release nouveau ; le gate retourne 2. Voir `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02/README.md`.
+
+## DATA_TRIAL : preparation validee, build Debug echoue
+
+Apres autorisation administrative temporaire de CurrentUser=RemoteSigned dans la VM WDK, les 297 fichiers de source 24a9b7e ont ete verifies. Les setups EWDK/VS sont codes 0, MSBuild Debug code -1 avec conflit d'acces non attribue, et Release n'a pas ete lance par le runner fail-closed. Politique initiale Restricted restauree. Gate code 2. Voir lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02-executed/README.md.
+
