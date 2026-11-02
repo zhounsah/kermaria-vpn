@@ -8,6 +8,8 @@ L'hôte CRL Rust autonome a été intégré (`303d8d0`) et le binaire Release lo
 
 ## Synthèse intégrée du 2 novembre 2026 — phase 10 NON TERMINÉE
 
+`42ce527` ajoute une barrière de réadmission et une quarantaine par instance durant révocation, Pause et CLEANUP ; elle reste fermée si CLOSE ne prouve pas le drainage. `205258b` prolonge la possession des certificats du service jusqu'à la fermeture du transport après timeout. Tests C simulés et .NET Release passent. L'admission KVL1, le datapath et la qualification NDIS Windows restent absents ; le [rapport client](../windows/client/Kermaria.Agent/ACK-SCM-ET-RUNDOWN-LAB.md) relève encore le cas KVX1 final non confirmé.
+
 KVX1 refuse désormais son ACK tant que l'état `Disconnected` du propriétaire n'est pas observé (`b84e6b6`). Les tests locaux sur doubles passent ; une admission concurrente future n'est pas encore exclue et l'admission actuelle reste fermée ([preuve](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md)).
 
 Le service Windows prépare désormais le chemin KVE1/KVL1 et un drainage borné avec ressources conservées en cas d'IOCTL bloqué (`10c8543`). La garde réelle SCM demeure fail-closed et aucun ACK KVL1 n'existe. La suite .NET et les projets interop compilent localement après le correctif du glob du projet `Interop.csproj` (`d6482f4`) ; [preuves et limites](../lab/evidence/phase10-realdata-trial/client-readiness-integration-2026-11-02.md).

@@ -6,6 +6,8 @@ La branche expérimentale intègre désormais l'hôte HTTP CRL Windows autonome 
 
 ## Reprise prioritaire après intégration du 2 novembre 2026
 
+Depuis `42ce527`, une barrière ferme la réadmission pendant KVX1/CLEANUP et ne se libère à CLOSE qu'après drainage vérifié ; faute de preuve elle met l'instance en quarantaine. Le client `205258b` conserve ses certificats jusqu'à la fermeture complète du transport après un drainage différé. Les deux changements passent leurs tests locaux ; aucun chemin `Connected` ou données n'est ouvert. Le point client à corriger avant activation est la libération actuelle de `SessionOwnership` si le KVX1 final échoue ; voir [revocation pilote](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md) et [durée de vie client](../lab/evidence/phase10-realdata-trial/client-readiness-integration-2026-11-02.md).
+
 KVX1 attend maintenant un propriétaire de lien inactif et déconnecté avant succès (`b84e6b6`) ; les tests locaux sur doubles passent. La vérification reste un instantané, qui ne peut pas encore exclure une admission concurrente si l'on ouvrait `Admit`. Voir la [preuve intégrée](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md).
 
 Le travail du client Windows `10c8543` prépare l'ordre KVE1 → pompes → KVL1 → ACK ; un IOCTL sans ACK reste refusé et le service SCM réel est bloqué avant bail. Le test .NET et les compilations interop passent après correction du glob `d6482f4` ([preuve](../lab/evidence/phase10-realdata-trial/client-readiness-integration-2026-11-02.md)). Aucun service n'a été installé pour cet essai.
