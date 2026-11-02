@@ -299,3 +299,8 @@ Autorisation explicite de l'administrateur du laboratoire pour PowerShell Direct
 - Régression locale `scripts/Test-DataTrialRunner-Regression.ps1` : `-1` et `1` bloquent Release, `0` l'autorise, code test `0`. Entrée sans argument : code `60` ; chemin hors `C:\LAB_ONLY` : code `61`.
 - Guide opérateur révisé : `docs/PHASE10-DATA-TRIAL-BUILD-OPERATEUR.md`. Preuve : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/diagnostic-suite-2026-11-02.md`.
 - **Aucune compilation DATA_TRIAL WDK n'a été relancée** au cours de ce diagnostic. Prochain objectif : nouvelle campagne dans la VM WDK, uniquement si l'exécution et le transfert des scripts sont autorisés, preuves complètes Debug/Release. Préserver les artefacts et journaux du premier essai.
+
+
+## Nouvelle campagne DATA_TRIAL refusée avant build (2 novembre 2026)
+
+Sur `e40e94e`, les scripts corrigés ont été vérifiés par le test de régression (code 0) puis transférés par le canal autorisé vers la seule VM WDK ; leurs SHA-256 correspondent. Le lancement du préparateur `Prepare-DataTrialRun-LAB.ps1` a été refusé par `SecurityError` : l'exécution de scripts est désactivée dans l'invité. Politique effective `Restricted`, cinq scopes de `Get-ExecutionPolicy -List` à `Undefined`. Répertoire neuf `wdk-p10-datatrial-24a9b7e-02` non créé ; aucune extraction ni compilation Debug/Release. Aucun contournement tenté. Gate code 2 `MISSING_FOR_CURRENT_SOURCES`. Preuve et prochaine autorisation nécessaire : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02/README.md`.

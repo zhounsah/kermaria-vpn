@@ -386,3 +386,8 @@ Le pilote source `24a9b7e` dispose de preuves WDK standard/candidat, mais le gat
 ## Essai DATA_TRIAL distant du 2 novembre 2026
 
 PowerShell Direct a été explicitement autorisé par l'administrateur du laboratoire. La compilation DATA_TRIAL actuelle reste NON VALIDÉE : Debug a retourné -1 avec journaux vides ; Release a été lancé malgré ce code par une erreur du lanceur, et son journal indique réussite mais son code retour est absent. Le gate retourne 2. Détails et preuves : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-01/README.md`. Aucun pilote signé ou installé et aucune preuve de trafic Windows.
+
+
+## DATA_TRIAL distant : refus du préparateur par la politique PowerShell
+
+Les scripts de la nouvelle campagne `e40e94e` ont été transférés et leurs SHA-256 vérifiés dans la VM WDK. `Prepare-DataTrialRun-LAB.ps1` a été refusé par la politique PowerShell effective `Restricted` avant création du dossier ou exécution de MSBuild. Aucun build DATA_TRIAL Debug/Release nouveau ; le gate retourne 2. Voir `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02/README.md`.
