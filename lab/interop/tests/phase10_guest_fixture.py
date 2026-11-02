@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -28,7 +29,8 @@ def parse_mac(value):
     return list(mac)
 
 
-def main(destination, retain_signer=False, mac_a=None, mac_b=None):
+def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=18080, *,
+         _loopback_test=False, _revoke_server_test=False, _loopback_first_reachable=False):
     base = Path(destination)
     if not base.is_dir() or base.is_symlink() or any(base.iterdir()):
         raise ValueError("Empty preprotected directory required")
@@ -41,6 +43,8 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None):
             [[2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2]])
     if macs[0] == macs[1]:
         raise ValueError("MAC LAB_ONLY A et B identiques")
+    if not isinstance(crl_port, int) or isinstance(crl_port, bool) or not 1 <= crl_port <= 65535:
+        raise ValueError("Port CRL LAB_ONLY invalide")
     now = dt.datetime.now(dt.timezone.utc)
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     ca_name = subject("KVP Phase 10 isolated CA")
@@ -55,6 +59,16 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None):
             key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
         .sign(ca_key, hashes.SHA256()))
     emit(base, "ca.der", ca_cert.public_bytes(serialization.Encoding.DER))
+    # A distinct path per CA avoids confusing cached CRLs from prior fixtures.
+    path = "/kvp-p10-" + secrets.token_hex(16) + ".crl"
+    hosts = ["127.0.0.2", "127.0.0.1"] if _loopback_test else ["198.18.10.1", "198.18.20.1"]
+    if _loopback_test and _loopback_first_reachable:
+        hosts.reverse()
+    urls = [f"http://{host}:{crl_port}{path}" for host in hosts]
+    points = [x509.DistributionPoint(full_name=[x509.UniformResourceIdentifier(url)],
+        relative_name=None, reasons=None, crl_issuer=None) for url in urls]
+    if _revoke_server_test and not _loopback_test:
+        raise ValueError("Révocation de test limitée à loopback")
 
     def issue(label, purpose, san=()):
         key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
@@ -67,7 +81,8 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None):
             .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False,
                 key_encipherment=True, data_encipherment=False, key_agreement=False,
                 key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
-            .add_extension(x509.ExtendedKeyUsage([purpose]), critical=False))
+            .add_extension(x509.ExtendedKeyUsage([purpose]), critical=False)
+            .add_extension(x509.CRLDistributionPoints(points), critical=False))
         if san:
             builder = builder.add_extension(x509.SubjectAlternativeName(list(san)), critical=False)
         return key, builder.sign(ca_key, hashes.SHA256())
@@ -75,6 +90,16 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None):
             x509.IPAddress(ipaddress.ip_address("198.18.10.1")),
             x509.IPAddress(ipaddress.ip_address("198.18.20.1"))]
     server_key, server_cert = issue("kvp-p10-server.lab.invalid", ExtendedKeyUsageOID.SERVER_AUTH, sans)
+    crl_builder = (x509.CertificateRevocationListBuilder().issuer_name(ca_name)
+        .last_update(now - dt.timedelta(minutes=1)).next_update(now + dt.timedelta(hours=4))
+        .add_extension(x509.CRLNumber(1), critical=False))
+    if _revoke_server_test:
+        revoked = (x509.RevokedCertificateBuilder().serial_number(server_cert.serial_number)
+            .revocation_date(now - dt.timedelta(seconds=30)).build())
+        crl_builder = crl_builder.add_revoked_certificate(revoked)
+    crl = crl_builder.sign(ca_key, hashes.SHA256())
+    emit(base, "ca.crl", crl.public_bytes(serialization.Encoding.DER))
+    emit(base, "crl-endpoints.json", json.dumps({"mode": "LAB_ONLY", "urls": urls}, separators=(",", ":")).encode())
     emit(base, "server.der", server_cert.public_bytes(serialization.Encoding.DER))
     emit(base, "server.key.der", server_key.private_bytes(
         serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
@@ -120,5 +145,6 @@ if __name__ == "__main__":
     parser.add_argument("--retain-signer", action="store_true")
     parser.add_argument("--mac-a")
     parser.add_argument("--mac-b")
+    parser.add_argument("--crl-port", type=int, default=18080)
     args = parser.parse_args()
-    main(args.destination, args.retain_signer, args.mac_a, args.mac_b)
+    main(args.destination, args.retain_signer, args.mac_a, args.mac_b, args.crl_port)

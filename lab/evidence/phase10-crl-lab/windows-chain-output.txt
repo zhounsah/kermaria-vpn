@@ -1,0 +1,5 @@
+PASS Online premiere URL CRL boucle locale secondes=0.491
+PASS Online seconde URL CRL boucle locale requetes=1 secondes=2.420
+PASS certificat serveur révoqué refusé
+PASS refus fermé CRL indisponible: RevocationStatusUnknown,OfflineRevocation
+PASS MAC unicast locales et URL LAB_ONLY des deux segments
