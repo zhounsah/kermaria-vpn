@@ -6,6 +6,8 @@ La branche expérimentale intègre désormais l'hôte HTTP CRL Windows autonome 
 
 ## Reprise prioritaire après intégration du 2 novembre 2026
 
+Le travail du client Windows `10c8543` prépare l'ordre KVE1 → pompes → KVL1 → ACK ; un IOCTL sans ACK reste refusé et le service SCM réel est bloqué avant bail. Le test .NET et les compilations interop passent après correction du glob `d6482f4` ([preuve](../lab/evidence/phase10-realdata-trial/client-readiness-integration-2026-11-02.md)). Aucun service n'a été installé pour cet essai.
+
 Depuis l'actualisation ci-dessus, `43ae5b3` vérifie dans la même section protégée la liaison KVL1, la session, l'epoch et le bail. Les [tests locaux](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md) passent ; le résultat reste un instantané et l'admission demeure refusée.
 
 - Branche expérimentale `lab/p10-realdata-trial-01`, à vérifier par `git status` avant la suite. `main` demeure séparé et conserve trois éléments RX non suivis. Les commits intégrés de cette reprise sont `044241a`, `d39c73b`, `67f059c`, `836686a`, `37de338`, `35bc34d`, `aa2f84e`, `38d1863`, `40c0652`, `a620142`, `b4d7a27`, `069c993`, `7d631ff`, `58a083c`, `9254f21`, `7f83b72`, `5bf5734`, `a6b24de`, `ca510ca`, `8e0ac15`, `231618d`, `b33988a` et `5e37f91`, puis les mises à jour documentaires ultérieures de cette branche.
