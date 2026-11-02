@@ -14,4 +14,18 @@
     <Compile Include="../../../windows/client/Kermaria.Agent/PreparedFramePumpsLab.cs" />
     <Compile Include="../../../windows/client/Kermaria.Agent/SessionLeaseProtocolLab.cs" />
   </ItemGroup>
+  <!-- System.Net.Quic on Windows loads MsQuic by absolute path beside the
+       executable when its managed assembly is bundled. Keep this runtime-pack
+       library outside the bundle. The runtime pack marks it DropFromSingleFile,
+       so it must first be retained in the publish assets. -->
+  <Target Name="KeepMsQuicBesideExecutable" AfterTargets="ResolveRuntimePackAssets"
+          Condition="'$(PublishSingleFile)' == 'true' and '$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimePackAsset Update="@(RuntimePackAsset)"
+                        Condition="'%(RuntimePackAsset.Filename)%(RuntimePackAsset.Extension)' == 'msquic.dll'">
+        <DropFromSingleFile>false</DropFromSingleFile>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </RuntimePackAsset>
+    </ItemGroup>
+  </Target>
 </Project>

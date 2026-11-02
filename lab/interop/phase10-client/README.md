@@ -26,4 +26,16 @@ Une admission est acceptée si les MAC, port et VLAN renvoyés par KVP3 correspo
 
 ## Vérification locale sans réseau
 
+`Phase10Client.exe --check-quic` contrôle la disponibilité locale de QUIC et affiche les diagnostics d'initialisation .NET avant leur mise en cache. Code 0 : runtime disponible ; code 2 : indisponible ; code 1 : erreur. Ce mode ne lit aucun certificat et ne crée ni connexion, ni listener, ni session VPN. Il initialise la bibliothèque native et la vérification des capacités de sockets du runtime ; ce n'est pas une preuve de handshake. Il existe uniquement dans les sources corrigées, pas dans l'EXE historique `0cd203f`.
+
+Pour publier un paquet Windows autonome, utiliser un dossier neuf :
+
+```powershell
+dotnet publish Phase10Client.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o <DOSSIER_NEUF>
+```
+
+Le paquet d'exécution contient **`Phase10Client.exe` et `msquic.dll` dans le même dossier** ; relever les deux SHA-256. Le PDB est facultatif pour l'exécution. Le pack .NET observé marque MsQuic `DropFromSingleFile=true` : l'option d'extraction native ne suffit pas à la livrer. La cible du projet retient uniquement cet artefact du pack résolu et le conserve hors du bundle ; aucune DLL n'est choisie dans le PATH, un autre runtime ou une source externe. Ne pas installer la DLL dans System32. Windows 11/Server 2022 ou ultérieur et les prérequis de sockets/MsQuic restent nécessaires.
+
+`powershell -NoProfile -File ./test-quic-publish.ps1` publie dans un dossier local neuf, exécute `--check-quic` et `--self-test`, puis vérifie dans un autre processus que l'EXE seul refuse QUIC. Ce test exige un poste local compatible QUIC, ne transfère rien et conserve ses résultats hors Git. Voir le [diagnostic de publication](../../evidence/phase10-realdata-trial/client-quic-runtime-02.md) pour la preuve, les limites et la procédure de lecture seule destinée à l'orchestrateur. Modifier/recompiler l'EXE invalide son empreinte de livraison antérieure ; l'ajout séparé de la DLL préserve les octets de l'ancien EXE mais modifie le contenu du paquet et doit être tracé.
+
 `dotnet run --project Phase10Client.csproj -- --self-test` vérifie le parseur, plusieurs refus, la structure d'une trame et le drainage des tâches après arrêt normal ou erreur de l'un des deux sens, sans charger de certificat ni ouvrir de socket. Le programme attend désormais la fin des deux tâches avant de rendre la session QUIC, conserve l'erreur initiale et refuse une erreur de réception survenant pendant le drainage. Ces tests utilisent des tâches simulées ; ils ne prouvent pas le comportement d'un IO QUIC réellement bloqué. Ce mode ne constitue pas un essai QUIC ou inter-VM. Les sorties `bin/` et `obj/` restent locales et ignorées par Git.

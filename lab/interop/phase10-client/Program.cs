@@ -1,4 +1,8 @@
 using System.Net;
+using System.Diagnostics.Tracing;
+using System.Net.Quic;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -187,7 +191,36 @@ internal static class Program
     }
     private static async Task<int> Main(string[] args)
     {
-        try { if (args.Length==1 && args[0]=="--self-test") { await SelfTest(); return 0; } return await Run(Parse(args)); }
+        try
+        {
+            if (args.Length==1 && args[0]=="--check-quic") return CheckQuic();
+            if (args.Length==1 && args[0]=="--self-test") { await SelfTest(); return 0; }
+            return await Run(Parse(args));
+        }
         catch (Exception e) { Console.Error.WriteLine($"ECHEC LAB_ONLY : {e.GetType().Name} : {e.Message}"); return 1; }
+    }
+
+    private static int CheckQuic()
+    {
+        // Subscribe before the first IsSupported read: initialization is cached
+        // for the process. No certificate, connection, listener or driver is used.
+        using var trace = new QuicStartupTrace();
+        Console.WriteLine($"LAB_ONLY runtime={RuntimeInformation.FrameworkDescription} os={Environment.OSVersion} architecture={RuntimeInformation.ProcessArchitecture} ipv6={Socket.OSSupportsIPv6}");
+        Console.WriteLine($"LAB_ONLY msquic_attendu={Path.Combine(AppContext.BaseDirectory, "msquic.dll")}");
+        bool supported = QuicConnection.IsSupported;
+        Console.WriteLine($"LAB_ONLY quic_disponible={supported} ; contrôle local uniquement, aucune session VPN validée.");
+        return supported ? 0 : 2;
+    }
+
+    private sealed class QuicStartupTrace : EventListener
+    {
+        protected override void OnEventSourceCreated(EventSource source)
+        {
+            if (source.Name == "Private.InternalDiagnostics.System.Net.Quic")
+                EnableEvents(source, EventLevel.Verbose, EventKeywords.All);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs e) =>
+            Console.WriteLine($"LAB_ONLY diagnostic_quic={e.EventName} {string.Join(" | ", e.Payload?.Select(p => p?.ToString()) ?? [])}");
     }
 }
