@@ -106,14 +106,13 @@ internal static class LabServiceSupervisor
 {
     internal static async Task RunAsync(LabServiceSettings? settings, Func<CancellationToken, Task> inventory,
         Func<LabServiceSettings, CancellationToken, Task> session, CancellationToken stop,
-        Task? failureSignal = null, TimeSpan? failureDrainTimeout = null)
+        Task? failureSignal = null, TimeSpan? failureDrainTimeout = null, Action<string>? report = null)
     {
         var drainTimeout = failureDrainTimeout ?? TimeSpan.FromSeconds(2);
         if (drainTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(failureDrainTimeout));
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop);
         Task inventoryTask = inventory(cancel.Token);
         Task? sessionTask = null;
-        bool boundedFailure = false;
         try
         {
             if (settings is not null)
@@ -125,12 +124,10 @@ internal static class LabServiceSupervisor
                     : await Task.WhenAny(inventoryTask, sessionTask, failureSignal).ConfigureAwait(false);
                 if (first == failureSignal)
                 {
-                    boundedFailure = true;
                     throw new IOException("Révocation LAB_ONLY non confirmée dans le délai");
                 }
                 // An unexpected inventory or session exit must not wait
                 // forever for the other task either.
-                boundedFailure = !stop.IsCancellationRequested;
                 await first.ConfigureAwait(false);
                 stop.ThrowIfCancellationRequested();
                 throw new InvalidOperationException(first == sessionTask
@@ -142,7 +139,7 @@ internal static class LabServiceSupervisor
         finally
         {
             cancel.Cancel();
-            if (boundedFailure && sessionTask is not null)
+            if (sessionTask is not null)
             {
                 var draining = Task.WhenAll(inventoryTask, sessionTask);
                 if (await Task.WhenAny(draining, Task.Delay(drainTimeout)).ConfigureAwait(false) != draining)
@@ -150,6 +147,9 @@ internal static class LabServiceSupervisor
                     // Both tasks retain their own resources until they return.
                     _ = draining.ContinueWith(t => _ = t.Exception, CancellationToken.None,
                         TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    report?.Invoke("supervisor_drain_unconfirmed pending=" +
+                        (inventoryTask.IsCompleted ? "" : "inventory,") + (sessionTask.IsCompleted ? "" : "session"));
+                    throw new IOException("Drainage du superviseur LAB_ONLY non confirmé");
                 }
                 else { try { await draining.ConfigureAwait(false); } catch { } }
             }

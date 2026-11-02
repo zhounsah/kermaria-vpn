@@ -7,11 +7,15 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Kermaria.Agent/SessionOrchestratorLab.cs" Link="SessionOrchestratorLab.cs" />
+    <Compile Include="../Kermaria.Agent/ReadinessContractLab.cs" />
+    <Compile Include="../Kermaria.Agent/PreparedFramePumpsLab.cs" />
     <Compile Include="../Kermaria.Agent/SessionLeaseProtocolLab.cs" Link="SessionLeaseProtocolLab.cs" />
     <Compile Include="../Kermaria.Agent/DriverControlLab.cs" Link="DriverControlLab.cs" />
+    <Compile Include="../Kermaria.Agent/DriverFrameEndpointLab.cs" Link="DriverFrameEndpointLab.cs" />
     <Compile Include="../Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" />
     <Compile Include="../Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" />
     <Compile Include="../Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" />
     <Compile Include="../Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" />
+    <Compile Include="../Kermaria.Agent/QuicAdmissionV3Lab.cs" Link="QuicAdmissionV3Lab.cs" />
   </ItemGroup>
 </Project>

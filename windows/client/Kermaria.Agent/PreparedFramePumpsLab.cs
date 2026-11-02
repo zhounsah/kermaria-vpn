@@ -2,18 +2,19 @@ using System.IO;
 
 namespace Kermaria.Agent;
 
-// Preparation model only. No device is opened, no KVL1 is sent, and no link is raised.
-// The transport-loss task must eventually come from a real, independently observed
-// QUIC closure; a caller-provided pending task is not evidence of an active session.
+// The caller supplies the actual endpoint workers and a transport-loss observation.
+// Preparation does not imply kernel readiness and never opens the data path itself.
 internal sealed class PreparedFramePumpsLab : IAsyncDisposable
 {
     private readonly CancellationTokenSource stop;
     private readonly TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource txPrepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource rxPrepared = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task tx, rx, loss;
     internal Task Prepared { get; }
     internal Task Completion { get; }
+    internal Task Stopped => stopped.Task;
 
     internal PreparedFramePumpsLab(Func<CancellationToken,Task> txPump, Func<CancellationToken,Task> rxPump,
         Task transportLoss, CancellationToken cancellationToken)
@@ -48,13 +49,14 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
         }
         finally
         {
+            stopped.TrySetResult(); // signal before waiting for potentially blocked IOCTLs
             stop.Cancel();
             // Unblock preparation waiters even if cancellation preceded startup.
             txPrepared.TrySetCanceled(stop.Token); rxPrepared.TrySetCanceled(stop.Token);
             try { await Task.WhenAll(tx, rx).ConfigureAwait(false); } catch { }
         }
     }
-    internal void ReleaseForTestOnly()
+    internal void ReleaseAfterAck()
     {
         if (!Prepared.IsCompletedSuccessfully || stop.IsCancellationRequested || loss.IsCompleted || Completion.IsCompleted)
             throw new InvalidOperationException("Préparation ou transport indisponible");

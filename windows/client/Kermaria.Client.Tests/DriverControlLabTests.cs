@@ -9,6 +9,8 @@ internal static class DriverControlLabTests
         internal bool Disposed;
         internal int Mode;
         internal int Queries, IdentityQueries, Binds, Activations, Renewals, Revocations;
+        internal int EpochQueries, ReadinessCalls;
+        internal byte[]? ActiveNonce;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
             if (Disposed) throw new ObjectDisposedException(nameof(FakeIo));
@@ -70,10 +72,32 @@ internal static class DriverControlLabTests
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(80)) == SessionLeaseProtocolLab.MinimumTtl &&
                     output?.Length == 16, "activation request");
                 if (Mode == 13) throw new IOException("ambiguous activation");
+                ActiveNonce = input.AsSpan(64,16).ToArray();
                 var bytes = output!; "KVR0\u0001\0\0\0"u8.CopyTo(bytes);
                 BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), 500);
                 if (Mode == 12) bytes[0] = (byte)'X';
                 return Mode == 11 ? 15u : 16u;
+            }
+            if (code == ReadinessContractLab.QueryIoctl)
+            {
+                ++EpochQueries;
+                Check(input.Length == 24 && input.AsSpan(0,8).SequenceEqual("KVE1\u0001\0\0\0"u8) &&
+                    ActiveNonce is not null && input.AsSpan(8).SequenceEqual(ActiveNonce) && output?.Length == 32, "KVE1 request");
+                "KVE0\u0001\0\0\0"u8.CopyTo(output!);
+                BinaryPrimitives.WriteUInt64LittleEndian(output!.AsSpan(8), Mode == 15 ? 0UL : 9UL);
+                BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), Mode == 14 ? 0x1235UL : 0x1234UL);
+                BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(24), Mode == 16 ? 501UL : 500UL);
+                return Mode == 17 ? 31u : 32u;
+            }
+            if (code == ReadinessContractLab.Ioctl)
+            {
+                ++ReadinessCalls;
+                var request = ReadinessContractLab.Parse(input);
+                Check(request.Luid == 42 && request.Generation == 0x1234 && request.Epoch == 9 &&
+                    ActiveNonce is not null && request.LeaseNonce.SequenceEqual(ActiveNonce) &&
+                    request.SessionId.SequenceEqual(Enumerable.Range(17,16).Select(i => (byte)i)), "KVL1 request");
+                if (Mode != 19) throw new IOException("KVL1 denied");
+                return 0; // No ACK exists even when a fake reports success.
             }
             if (code == DriverControlLab.RenewCode)
             {
@@ -145,12 +169,32 @@ internal static class DriverControlLabTests
         using var leaseControl = new DriverControlLab(leaseIo);
         var leaseProfile = new AuthorizedSessionProfileLab(42,
             Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1], "org-a", "hub");
+        var leaseIdentity = new DriverIdentityLab(42, 0x1234, Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1]);
+        using (var candidateLease = SessionLeaseProtocolLab.PrepareAfterAdmission(leaseProfile, leaseIdentity))
+        {
+            Reject<InvalidOperationException>(() => leaseControl.QueryReadinessCandidate(candidateLease, leaseIdentity));
+            leaseControl.ActivateLease(candidateLease, SessionLeaseProtocolLab.MinimumTtl);
+            foreach (int mode in new[] { 14, 15, 16, 17 })
+            { leaseIo.Mode = mode; Reject<InvalidDataException>(() => leaseControl.QueryReadinessCandidate(candidateLease, leaseIdentity)); }
+            leaseIo.Mode = 0;
+            var candidate = leaseControl.QueryReadinessCandidate(candidateLease, leaseIdentity);
+            var candidateBinding = new FrameBridgeBinding(Convert.ToHexString(leaseIdentity.InstanceId.Span),
+                "org-a", "hub", Convert.ToHexString(Enumerable.Range(17,16).Select(i => (byte)i).ToArray()), leaseIdentity.Generation);
+            Reject<IOException>(() => leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate));
+            leaseIo.Mode = 19;
+            Reject<NotSupportedException>(() => leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate));
+            Check(leaseIo.ReadinessCalls == 2, "empty KVL1 success was accepted as ACK");
+            leaseControl.RevokeLease(candidateLease);
+            Reject<InvalidOperationException>(() => leaseControl.QueryReadinessCandidate(candidateLease, leaseIdentity));
+        }
+        leaseIo = new FakeIo();
+        using var freshControl = new DriverControlLab(leaseIo);
         using (var proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(leaseProfile,
             new DriverIdentityLab(42, 0x1234, Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1])))
         {
-            leaseControl.ActivateLease(proposal, SessionLeaseProtocolLab.MinimumTtl);
-            leaseControl.RenewLease(proposal, SessionLeaseProtocolLab.MaximumTtl);
-            leaseControl.RevokeLease(proposal);
+            freshControl.ActivateLease(proposal, SessionLeaseProtocolLab.MinimumTtl);
+            freshControl.RenewLease(proposal, SessionLeaseProtocolLab.MaximumTtl);
+            freshControl.RevokeLease(proposal);
         }
         Check(leaseIo.Activations == 1 && leaseIo.Renewals == 1 && leaseIo.Revocations == 1,
             "lease IOCTL sequence");
@@ -159,8 +203,8 @@ internal static class DriverControlLabTests
             leaseIo.Mode = mode;
             using var rejected = SessionLeaseProtocolLab.PrepareAfterAdmission(leaseProfile,
                 new DriverIdentityLab(42, 0x1234, Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), [2, 0, 0, 0, 0, 1]));
-            if (mode == 13) Reject<IOException>(() => leaseControl.ActivateLease(rejected, SessionLeaseProtocolLab.MinimumTtl));
-            else Reject<InvalidDataException>(() => leaseControl.ActivateLease(rejected, SessionLeaseProtocolLab.MinimumTtl));
+            if (mode == 13) Reject<IOException>(() => freshControl.ActivateLease(rejected, SessionLeaseProtocolLab.MinimumTtl));
+            else Reject<InvalidDataException>(() => freshControl.ActivateLease(rejected, SessionLeaseProtocolLab.MinimumTtl));
             Reject<InvalidOperationException>(() => rejected.BeginRenew(SessionLeaseProtocolLab.MinimumTtl));
         }
         Check(((DriverControlLab.ActivateCode >> 14) & 3) == 2 &&

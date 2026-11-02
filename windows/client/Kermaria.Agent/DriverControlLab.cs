@@ -156,6 +156,47 @@ internal sealed class DriverControlLab : IDisposable
         _ = io.Call(RevokeCode, proposal.Revoke(), null);
     }
 
+    internal CandidateEpochLab QueryReadinessCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        var snapshot = lease.ReadinessSnapshot(identity);
+        try
+        {
+            var reply = new byte[32];
+            var request = ReadinessContractLab.EncodeEpochQuery(snapshot.Nonce);
+            uint count;
+            try { count = io.Call(ReadinessContractLab.QueryIoctl, request, reply); }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+            lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            return ReadinessContractLab.ParseEpochResponse(reply, count, identity.Generation, snapshot.Deadline);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
+    internal void SubmitReadiness(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        FrameBridgeBinding binding, CandidateEpochLab candidate)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        if (!binding.Valid || binding.Instance != Convert.ToHexString(identity.InstanceId.Span) ||
+            binding.Generation != identity.Generation || candidate.Generation != identity.Generation ||
+            binding.Session.Length != 32 || !binding.Session.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Liaison KVL1 incohérente");
+        var snapshot = lease.ReadinessSnapshot(identity);
+        try
+        {
+            if (snapshot.Deadline != candidate.Deadline) throw new InvalidDataException("Échéance KVE0 périmée");
+            var request = ReadinessContractLab.Encode(identity.Luid, identity.Generation, candidate.Epoch,
+                snapshot.Nonce, Convert.FromHexString(binding.Session));
+            lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            try { _ = io.Call(ReadinessContractLab.Ioctl, request, null); }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+            lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            // Current KVL1 specifies no response. Even a successful return is not an ACK.
+            ReadinessContractLab.RequireAck([]);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
     internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding)
     {
         ThrowIfDisposed();

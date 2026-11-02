@@ -90,7 +90,7 @@ static class Scm
                     if (result == "early_revoke_pending_timeout") revokeTimeout.TrySetResult();
                     Log("lab_session", result);
                 }, token),
-                Stop.Token, revokeTimeout.Task);
+                Stop.Token, revokeTimeout.Task, report: result => Log("lab_session", result));
             error = Lifecycle.Run(task, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
             if (error != 0) Log("service_failure", "failed");
         }

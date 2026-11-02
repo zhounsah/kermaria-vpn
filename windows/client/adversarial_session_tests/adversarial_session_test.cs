@@ -32,6 +32,8 @@ internal static class Program
             throw new InvalidOperationException("fake admission must remain blocked");
         public void RevokeLease(SessionLeaseProtocolLab proposal) =>
             throw new InvalidOperationException("fake admission must remain blocked");
+        public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl) =>
+            throw new InvalidOperationException("fake admission must remain blocked");
         public void Dispose()
         {
             if (claim) Interlocked.Exchange(ref activeClaim, 0);
@@ -62,9 +64,9 @@ internal static class Program
         foreach (var contender in contenders)
         {
             try { await contender; throw new Exception("association concurrente acceptée"); }
-            catch (IOException) { }
+            catch (InvalidOperationException) { }
         }
-        Check(activeClaim == 1 && opened == 8 && closed == 7, "durée de vie pendant admission bloquée");
+        Check(activeClaim == 1 && opened == 1 && closed == 0, "durée de vie pendant admission bloquée");
         stop.Cancel();
         try { await first; throw new Exception("annulation ignorée"); }
         catch (OperationCanceledException) { }

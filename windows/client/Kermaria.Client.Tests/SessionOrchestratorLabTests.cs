@@ -147,7 +147,7 @@ internal static class SessionOrchestratorLabTests
             (_, _) => { list.Add("admit"); return Task.FromResult<IAsyncDisposable>(new Transport(list)); },
             CancellationToken.None, observePreparedLease: _ => throw new Exception("lease prepared without readiness contract"),
             kernelReadiness: new UnavailableKernelReadinessGateLab()));
-        Check(list.SequenceEqual(["caps", "query", "bind", "admit", "control-close", "transport-close"]),
+        Check(list.SequenceEqual(["caps", "control-close"]),
             "missing readiness contract did not fail closed");
 
         foreach (var wrong in new[] { Identity(5, Enumerable.Repeat((byte)7, 16).ToArray()), Identity(5, mac: [2, 0, 0, 0, 0, 2]) })

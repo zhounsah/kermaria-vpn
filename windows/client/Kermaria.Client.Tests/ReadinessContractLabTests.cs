@@ -69,20 +69,20 @@ internal static class ReadinessContractLabTests
         {
             await pumps.Prepared.WaitAsync(TimeSpan.FromSeconds(3));
             Check(started == 0, "pompe démarrée avant admission");
-            pumps.ReleaseForTestOnly();
+            pumps.ReleaseAfterAck();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             while (Volatile.Read(ref started) != 2) await Task.Delay(1, deadline.Token);
             loss.TrySetResult();
             try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("perte QUIC non propagée"); }
             catch (IOException) { }
             Check(drained == 2, "pompes non drainées après perte QUIC simulée");
-            Reject<InvalidOperationException>(pumps.ReleaseForTestOnly);
+            Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
         }
         var lostEarly = Task.CompletedTask;
         await using (var pumps = new PreparedFramePumpsLab(Pump, Pump, lostEarly, CancellationToken.None))
         {
             try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); } catch (IOException) { }
-            Reject<InvalidOperationException>(pumps.ReleaseForTestOnly);
+            Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
             Check(started == 2, "pompe ouverte après perte préalable");
         }
         Console.WriteLine("OK: KVL1 strict, capacité et ACK absents refusés, préparation et drainage des pompes simulés");

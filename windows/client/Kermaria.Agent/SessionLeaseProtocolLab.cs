@@ -69,6 +69,29 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
             return request;
         }
     }
+    // A snapshot is only valid while this exact lease remains active. A query
+    // result must be checked again after the synchronous IOCTL returns.
+    internal (byte[] Nonce, ulong Deadline) ReadinessSnapshot(DriverIdentityLab identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        lock (sync)
+        {
+            if (state != State.Active || identity.Luid != luid || identity.Generation != generation ||
+                !identity.InstanceId.Span.SequenceEqual(instanceId) || !identity.Mac.Span.SequenceEqual(mac))
+                throw new InvalidOperationException("Bail ou identité non actifs pour KVE1");
+            return ((byte[])nonce.Clone(), deadline);
+        }
+    }
+    internal void VerifyReadinessSnapshot(DriverIdentityLab identity, ReadOnlySpan<byte> expectedNonce, ulong expectedDeadline)
+    {
+        lock (sync)
+        {
+            if (state != State.Active || identity.Luid != luid || identity.Generation != generation ||
+                !identity.InstanceId.Span.SequenceEqual(instanceId) || !identity.Mac.Span.SequenceEqual(mac) ||
+                expectedDeadline != deadline || !CryptographicOperations.FixedTimeEquals(nonce, expectedNonce))
+                throw new InvalidOperationException("Instantané du bail périmé");
+        }
+    }
     // A response only records a candidate deadline; it is not evidence that
     // NDIS is running, that QUIC remains open, or that any data can pass.
     internal void AcceptResponse(ReadOnlySpan<byte> response)

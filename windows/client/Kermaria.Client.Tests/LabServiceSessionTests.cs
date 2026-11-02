@@ -99,6 +99,24 @@ internal static class LabServiceSessionTests
             stop.Cancel(); unblocked.Set(); await Reject<OperationCanceledException>(host);
         }
         using (var stop = new CancellationTokenSource())
+        using (var unblocked = new ManualResetEventSlim())
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string? report = null;
+            var host = LabServiceSupervisor.RunAsync(settings, t => Task.Delay(Timeout.Infinite, t), (_, _) => {
+                entered.TrySetResult(); unblocked.Wait(); finished.TrySetResult(); return Task.CompletedTask;
+            }, stop.Token, failureDrainTimeout: TimeSpan.FromMilliseconds(100), report: value => report = value);
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(3)); stop.Cancel();
+                await Reject<IOException>(host.WaitAsync(TimeSpan.FromSeconds(3)));
+                Check(!finished.Task.IsCompleted && report is not null && report.Contains("session"), "stop did not report retained session");
+            }
+            finally { unblocked.Set(); }
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        using (var stop = new CancellationTokenSource())
         {
             var timeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

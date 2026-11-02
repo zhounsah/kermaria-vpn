@@ -55,7 +55,14 @@ internal interface ISessionControlLab : IDisposable
     void RevokeLease(SessionLeaseProtocolLab proposal);
 }
 
-internal sealed class SessionControlLab(DriverControlLab control) : ISessionControlLab
+internal interface IReadinessSessionControlLab
+{
+    CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity);
+    void Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate);
+    DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding);
+}
+
+internal sealed class SessionControlLab(DriverControlLab control) : ISessionControlLab, IReadinessSessionControlLab
 {
     public void VerifyCapabilities() => control.VerifyCapabilities();
     public DriverIdentityLab QueryIdentity(ulong luid) => control.QueryIdentity(luid);
@@ -63,7 +70,9 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.ActivateLease(proposal, ttl);
     public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.RenewLease(proposal, ttl);
     public void RevokeLease(SessionLeaseProtocolLab proposal) => control.RevokeLease(proposal);
-    internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
+    public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
+    public void Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate) => control.SubmitReadiness(lease, identity, binding, candidate);
+    public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
         control.OpenDataEndpoint(identity, binding);
     public void Dispose() => control.Dispose();
 }
@@ -74,13 +83,21 @@ internal enum SessionResultLab { DriverDataUnavailable }
 // that either pump is running or authorize a link transition.
 internal interface IKernelReadinessGateLab
 {
+    void RequireCapability();
     void RequireAvailable(FrameBridgeBinding binding);
 }
 
 internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLab
 {
+    public void RequireCapability() =>
+        throw new NotSupportedException("Capacité noyau de disponibilité TX/RX absente");
     public void RequireAvailable(FrameBridgeBinding binding) =>
         throw new NotSupportedException("Contrat noyau d'admission et de disponibilité TX/RX absent");
+}
+
+internal sealed class ReadinessDrainPendingException(Task completion) : IOException("Drainage LAB_ONLY non confirmé")
+{
+    internal Task Completion { get; } = completion;
 }
 
 // LAB_ONLY: the SCM path attempts frames only after identity and QUIC admission.
@@ -89,13 +106,14 @@ internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLa
 // before and after them, not while a driver call is blocked.
 internal static class SessionOrchestratorLab
 {
+    private static readonly SemaphoreSlim SessionOwnership = new(1, 1);
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
         RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, runFrames: (control, identity, binding, transport, lease, cancellation) =>
                 RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report), verifyAdmission: VerifyRealAdmission,
-            kernelReadiness: new UnavailableKernelReadinessGateLab());
+            kernelReadiness: new UnavailableKernelReadinessGateLab(), report: report);
 
     private static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
         AuthorizedSessionProfileLab profile, DriverIdentityLab identity, FrameBridgeBinding requested)
@@ -112,13 +130,130 @@ internal static class SessionOrchestratorLab
         FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
         CancellationToken token, Action<string>? report)
     {
-        if (control is not SessionControlLab local || transport is not ILabFrameEndpoint quic)
+        if (control is not IReadinessSessionControlLab local || transport is not ILabFrameEndpoint quic)
             throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
-        await using var adapter = local.OpenDataEndpoint(identity, binding);
         if (transport is not QuicTransportLab { AdmissionV3: { } admission })
             throw new AuthenticationException("Admission KVP3 absente");
-        await RunFramesWithRenewalAsync(control, lease, binding, adapter, quic, token,
-            leaseTtl: () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report: report).ConfigureAwait(false);
+        await RunReadinessFramesAsync(control, local, identity, binding, lease, quic, token,
+            () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report).ConfigureAwait(false);
+    }
+
+    // The real caller supplies the authenticated stream and the bound device.
+    // A single read is started before KVE1 so transport loss is observed while
+    // synchronous IOCTLs run. Early data is rejected rather than buffered.
+    internal static async Task RunReadinessFramesAsync(ISessionControlLab control, IReadinessSessionControlLab readiness,
+        DriverIdentityLab identity, FrameBridgeBinding binding, SessionLeaseProtocolLab lease,
+        ILabFrameEndpoint quic, CancellationToken token, Func<ulong> leaseTtl, Action<string>? report = null)
+    {
+        if (!binding.Valid || quic.Binding != binding) throw new InvalidDataException("Liaison QUIC incohérente");
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Task<byte[]?> preRead = quic.ReadAsync(stop.Token).AsTask();
+        Task expiry = WatchAdmissionAsync(leaseTtl, stop.Token);
+        Task<CandidateEpochLab>? query = null;
+        Task? admit = null;
+        Task? renewal = null;
+        PreparedFramePumpsLab? pumps = null;
+        DriverFrameEndpointLab? adapter = null;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task EarlyReadWatch()
+        {
+            var cancelled = Task.Delay(Timeout.Infinite, stop.Token);
+            var first = await Task.WhenAny(preRead, release.Task, cancelled).ConfigureAwait(false);
+            if (first == cancelled) stop.Token.ThrowIfCancellationRequested();
+            if (first == preRead && !release.Task.IsCompleted)
+            {
+                _ = await preRead.ConfigureAwait(false);
+                throw new IOException("Transport fermé ou trame reçue avant admission noyau");
+            }
+            await Task.Delay(Timeout.Infinite, stop.Token).ConfigureAwait(false);
+        }
+        async Task Pump(ILabFrameEndpoint source, ILabFrameEndpoint destination, CancellationToken cancellation,
+            Task<byte[]?>? initial = null)
+        {
+            while (true)
+            {
+                var frame = initial is null ? await source.ReadAsync(cancellation).ConfigureAwait(false) :
+                    await initial.WaitAsync(cancellation).ConfigureAwait(false);
+                initial = null;
+                cancellation.ThrowIfCancellationRequested();
+                if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
+                if (!DriverProtocolLab.IsUntaggedAccessFrame(frame)) throw new InvalidDataException("Trame access invalide");
+                await destination.WriteAsync(frame, cancellation).ConfigureAwait(false);
+            }
+        }
+        var early = EarlyReadWatch();
+        try
+        {
+            _ = leaseTtl();
+            query = Task.Run(() => { stop.Token.ThrowIfCancellationRequested(); return readiness.QueryCandidate(lease, identity); });
+            if (await Task.WhenAny(query, early, expiry).ConfigureAwait(false) != query)
+                throw new IOException("Transport ou admission indisponible pendant KVE1");
+            var candidate = await query.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            if (preRead.IsCompleted || early.IsCompleted) throw new IOException("Transport arrêté avant préparation des pompes");
+            adapter = readiness.OpenDataEndpoint(identity, binding);
+            pumps = new PreparedFramePumpsLab(
+                cancellation => Pump(adapter, quic, cancellation),
+                cancellation => Pump(quic, adapter, cancellation, preRead), early, stop.Token);
+            await pumps.Prepared.WaitAsync(stop.Token).ConfigureAwait(false);
+            if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport prématurément arrêté");
+            admit = Task.Run(() => {
+                stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
+                if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant KVL1");
+                readiness.Admit(lease, identity, binding, candidate);
+            });
+            if (await Task.WhenAny(admit, pumps.Stopped, expiry).ConfigureAwait(false) != admit)
+                throw new IOException("Transport ou admission indisponible pendant KVL1");
+            await admit.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant accusé KVL1");
+            release.TrySetResult();
+            pumps.ReleaseAfterAck();
+            renewal = RenewUntilStoppedAsync(control, lease, TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
+            var completed = await Task.WhenAny(pumps.Stopped, renewal, expiry).ConfigureAwait(false);
+            if (completed == renewal || completed == expiry) await completed.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            throw new IOException("Direction de données LAB_ONLY arrêtée");
+        }
+        finally
+        {
+            stop.Cancel();
+            Task? revokeTask = null, pumpTask = null;
+            async Task Drain()
+            {
+                try
+                {
+                    revokeTask = Task.Run(() => control.RevokeLease(lease));
+                    pumpTask = pumps?.DisposeAsync().AsTask();
+                    try { await revokeTask.ConfigureAwait(false); report?.Invoke("early_revoke_acknowledged"); }
+                    catch { report?.Invoke("early_revoke_unconfirmed"); }
+                    if (query is not null) { try { await query.ConfigureAwait(false); } catch { } }
+                    if (admit is not null) { try { await admit.ConfigureAwait(false); } catch { } }
+                    if (pumpTask is not null) { try { await pumpTask.ConfigureAwait(false); } catch { } }
+                    try { await early.ConfigureAwait(false); } catch { }
+                    try { await preRead.ConfigureAwait(false); } catch { }
+                    try { await expiry.ConfigureAwait(false); } catch { }
+                    if (renewal is not null) { try { await renewal.ConfigureAwait(false); } catch { } }
+                    if (adapter is not null) await adapter.DisposeAsync().ConfigureAwait(false);
+                }
+                finally { stop.Dispose(); }
+            }
+            var drain = Drain();
+            if (await Task.WhenAny(drain, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != drain)
+            {
+                report?.Invoke("early_revoke_pending_timeout");
+                var outstanding = new List<string>();
+                if (revokeTask is { IsCompleted: false }) outstanding.Add("KVX1");
+                if (query is { IsCompleted: false }) outstanding.Add("KVE1");
+                if (admit is { IsCompleted: false }) outstanding.Add("KVL1");
+                if (pumpTask is { IsCompleted: false }) outstanding.Add("pompes");
+                if (!preRead.IsCompleted) outstanding.Add("lecture_QUIC");
+                if (renewal is { IsCompleted: false }) outstanding.Add("renouvellement");
+                report?.Invoke("drain_unconfirmed retained=control,lease,transport pending=" + string.Join(",", outstanding));
+                throw new ReadinessDrainPendingException(drain);
+            }
+            await drain.ConfigureAwait(false);
+        }
     }
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
@@ -221,7 +356,7 @@ internal static class SessionOrchestratorLab
             SessionLeaseProtocolLab, CancellationToken, Task>? runFrames = null,
         Func<IAsyncDisposable, AuthorizedSessionProfileLab, DriverIdentityLab,
             FrameBridgeBinding, FrameBridgeBinding>? verifyAdmission = null,
-        IKernelReadinessGateLab? kernelReadiness = null)
+        IKernelReadinessGateLab? kernelReadiness = null, Action<string>? report = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -230,15 +365,19 @@ internal static class SessionOrchestratorLab
         if (options.Binding is null || options.Binding.Organization != profile.Organization || options.Binding.Hub != profile.Hub)
             throw new InvalidDataException("Périmètre du profil incohérent");
         token.ThrowIfCancellationRequested();
+        if (!SessionOwnership.Wait(0)) throw new InvalidOperationException("Session précédente non drainée");
         ISessionControlLab? control = null;
         IAsyncDisposable? transport = null;
         SessionLeaseProtocolLab? proposal = null;
         var activated = false;
+        Task? pendingDrain = null;
         try
         {
             control = openControl() ?? throw new InvalidOperationException("Contrôle pilote absent");
             token.ThrowIfCancellationRequested();
             control.VerifyCapabilities();
+            token.ThrowIfCancellationRequested();
+            kernelReadiness?.RequireCapability();
             token.ThrowIfCancellationRequested();
             var before = control.QueryIdentity(profile.Luid);
             token.ThrowIfCancellationRequested();
@@ -277,18 +416,41 @@ internal static class SessionOrchestratorLab
                 await runFrames(control, bound, binding, transport, proposal, token).ConfigureAwait(false);
             return SessionResultLab.DriverDataUnavailable;
         }
+        catch (ReadinessDrainPendingException error)
+        {
+            pendingDrain = error.Completion;
+            throw;
+        }
         finally
         {
-            // A successful lease is explicitly revoked; on an ambiguous or
-            // failed IOCTL, closing the file is the kernel's fallback cleanup.
-            // A data runner must have drained both frame directions before this.
-            try { if (activated && proposal is not null) control?.RevokeLease(proposal); }
-            finally
+            async Task Cleanup()
             {
-                proposal?.Dispose();
-                try { control?.Dispose(); }
-                finally { if (transport is not null) await transport.DisposeAsync().ConfigureAwait(false); }
+                try
+                {
+                    if (pendingDrain is not null) { try { await pendingDrain.ConfigureAwait(false); } catch { } }
+                    try
+                    {
+                        if (activated && proposal is not null && control is not null)
+                            await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        proposal?.Dispose();
+                        try { control?.Dispose(); }
+                        finally { if (transport is not null) await transport.DisposeAsync().ConfigureAwait(false); }
+                    }
+                }
+                finally { SessionOwnership.Release(); }
             }
+            var cleanup = Cleanup();
+            if (pendingDrain is not null || await Task.WhenAny(cleanup, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false) != cleanup)
+            {
+                report?.Invoke("session_cleanup_unconfirmed_resources_retained");
+                _ = cleanup.ContinueWith(t => _ = t.Exception, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                if (pendingDrain is null) throw new ReadinessDrainPendingException(cleanup);
+            }
+            else await cleanup.ConfigureAwait(false);
         }
     }
 }
