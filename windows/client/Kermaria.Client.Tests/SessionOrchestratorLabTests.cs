@@ -14,6 +14,7 @@ internal static class SessionOrchestratorLabTests
         internal DriverIdentityLab Before = Identity(5), Bound = Identity(5);
         internal Action? OnQuery, OnBind;
         internal bool FailBind, FailRenew, FailFirstRevoke;
+        internal ManualResetEventSlim? RevokeBlocked;
         private int revokeCalls;
         internal ulong LastRenewTtl;
         private ulong deadline = 500;
@@ -46,6 +47,7 @@ internal static class SessionOrchestratorLabTests
         {
             events.Add("revoke"); Check(proposal.Revoke().AsSpan(0, 4).SequenceEqual("KVX1"u8), "revoke request");
             Revoked.TrySetResult();
+            RevokeBlocked?.Wait();
             if (FailFirstRevoke && Interlocked.Increment(ref revokeCalls) == 1) throw new IOException("busy");
         }
         public void Dispose() => events.Add("control-close");
@@ -252,6 +254,62 @@ internal static class SessionOrchestratorLabTests
         Check(list.Count(e => e == "revoke") == 2 && list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]),
             "final revoke retry or cleanup missing after early revocation");
         Check(earlyReports.Contains("early_revoke_unconfirmed"), "busy early revoke was reported as successful");
+        using (var releaseRevoke = new ManualResetEventSlim())
+        {
+            list = []; control = new Control(list) { RevokeBlocked = releaseRevoke };
+            var stuckControl = control;
+            var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stuck = SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => stuckControl,
+                (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), CancellationToken.None,
+                runFrames: (admitted, _, binding, _, lease, cancellation) =>
+                    SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                        new FrameEndpoint(binding, tx), new ClosedEndpoint(binding, Task.CompletedTask), cancellation,
+                        report: result => { if (result == "early_revoke_pending_timeout") timedOut.TrySetResult(); },
+                        revokeObservationTimeout: TimeSpan.FromMilliseconds(100)));
+            try
+            {
+                await timedOut.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Check(!stuck.IsCompleted && !list.Contains("control-close") && !list.Contains("transport-close"),
+                    "timed out IOCTL released session resources");
+            }
+            finally { releaseRevoke.Set(); }
+            await Reject<IOException>(stuck.WaitAsync(TimeSpan.FromSeconds(3)));
+            Check(list.TakeLast(2).SequenceEqual(["control-close", "transport-close"]), "late IOCTL did not release resources");
+        }
+        using (var releaseRevoke = new ManualResetEventSlim())
+        using (var serviceStop = new CancellationTokenSource())
+        {
+            list = []; control = new Control(list) { RevokeBlocked = releaseRevoke };
+            var heldControl = control;
+            var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var serviceSettings = new LabServiceSettings(profile, Options().LocalEndPoint, Options().RemoteEndPoint,
+                "localhost", new byte[32], new byte[32]);
+            async Task Session(LabServiceSettings _, CancellationToken cancellation)
+            {
+                try
+                {
+                    await SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => heldControl,
+                        (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(list)), cancellation,
+                        runFrames: (admitted, _, binding, _, lease, token) =>
+                            SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                                new FrameEndpoint(binding, tx), new ClosedEndpoint(binding, Task.CompletedTask), token,
+                                report: result => { if (result == "early_revoke_pending_timeout") timedOut.TrySetResult(); },
+                                revokeObservationTimeout: TimeSpan.FromMilliseconds(100)));
+                }
+                finally { finished.TrySetResult(); }
+            }
+            var host = LabServiceSupervisor.RunAsync(serviceSettings, t => Task.Delay(Timeout.Infinite, t),
+                Session, serviceStop.Token, timedOut.Task, TimeSpan.FromMilliseconds(100));
+            try
+            {
+                await Reject<IOException>(host.WaitAsync(TimeSpan.FromSeconds(3)));
+                Check(!finished.Task.IsCompleted && !list.Contains("control-close"), "supervisor released active control");
+            }
+            finally { releaseRevoke.Set(); }
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(list.Contains("control-close"), "control not released after IOCTL returned");
+        }
         list = []; control = new Control(list);
         var expiredControl = control;
         await Reject<AuthenticationException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => expiredControl,

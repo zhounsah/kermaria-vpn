@@ -123,8 +123,11 @@ internal static class SessionOrchestratorLab
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,
         FrameBridgeBinding binding, ILabFrameEndpoint adapter, ILabFrameEndpoint transport,
-        CancellationToken token, TimeSpan? renewalInterval = null, Func<ulong>? leaseTtl = null, Action<string>? report = null)
+        CancellationToken token, TimeSpan? renewalInterval = null, Func<ulong>? leaseTtl = null, Action<string>? report = null,
+        TimeSpan? revokeObservationTimeout = null)
     {
+        var observationTimeout = revokeObservationTimeout ?? TimeSpan.FromSeconds(2);
+        if (observationTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(revokeObservationTimeout));
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var directionStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cancellation = token.Register(() => directionStopped.TrySetResult());
@@ -153,6 +156,10 @@ internal static class SessionOrchestratorLab
             // A synchronous IOCTL may still be in flight; KVX1 can return busy.
             stop.Cancel();
             var revoke = Task.Run(() => control.RevokeLease(lease));
+            if (await Task.WhenAny(revoke, Task.Delay(observationTimeout)).ConfigureAwait(false) != revoke)
+                report?.Invoke("early_revoke_pending_timeout");
+            // A timeout is not completion. Keep owning the handle, lease and
+            // pumps until the IOCTL returns; the supervisor may fail meanwhile.
             try { await revoke.ConfigureAwait(false); report?.Invoke("early_revoke_acknowledged"); }
             catch { report?.Invoke("early_revoke_unconfirmed"); }
             if (first == directionStopped.Task)

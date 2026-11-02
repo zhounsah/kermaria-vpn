@@ -83,10 +83,14 @@ static class Scm
                 return;
             }
             var settings = LabServiceSettings.Read(Environment.GetEnvironmentVariable);
+            var revokeTimeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var task = LabServiceSupervisor.RunAsync(settings,
                 token => Agent.RunAsync(token, service: true),
-                (config, token) => LabServiceSession.RunOnceAsync(config, result => Log("lab_session", result), token),
-                Stop.Token);
+                (config, token) => LabServiceSession.RunOnceAsync(config, result => {
+                    if (result == "early_revoke_pending_timeout") revokeTimeout.TrySetResult();
+                    Log("lab_session", result);
+                }, token),
+                Stop.Token, revokeTimeout.Task);
             error = Lifecycle.Run(task, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
             if (error != 0) Log("service_failure", "failed");
         }

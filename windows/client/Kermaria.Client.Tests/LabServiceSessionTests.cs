@@ -87,6 +87,29 @@ internal static class LabServiceSessionTests
             Check(!host.IsCompleted, "synchronous session blocked startup or completed early");
             stop.Cancel(); unblocked.Set(); await Reject<OperationCanceledException>(host);
         }
+        using (var stop = new CancellationTokenSource())
+        {
+            var timeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task Session(LabServiceSettings _, CancellationToken t)
+            {
+                try { entered.TrySetResult(); await release.Task; }
+                finally { released.TrySetResult(); }
+            }
+            var host = LabServiceSupervisor.RunAsync(settings, t => Task.Delay(Timeout.Infinite, t),
+                Session, stop.Token, timeout.Task, TimeSpan.FromMilliseconds(100));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            timeout.TrySetResult();
+            try
+            {
+                await Reject<IOException>(host.WaitAsync(TimeSpan.FromSeconds(3)));
+                Check(!released.Task.IsCompleted, "supervisor disposed an in-flight session");
+            }
+            finally { release.TrySetResult(); }
+            await released.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
         Console.WriteLine("OK: LAB_ONLY service opt-in, configuration validation and supervisor lifecycle (no SCM or driver)");
     }
 }
