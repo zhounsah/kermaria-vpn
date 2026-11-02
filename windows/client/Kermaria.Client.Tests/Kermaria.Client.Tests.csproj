@@ -12,6 +12,8 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/AdapterProvider.cs" Link="AdapterProvider.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/ReadinessContractLab.cs" Link="ReadinessContractLab.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/PreparedFramePumpsLab.cs" Link="PreparedFramePumpsLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/QuicFrameCodecLab.cs" Link="QuicFrameCodecLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/QuicTransportLab.cs" Link="QuicTransportLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/QuicAdmissionV3Lab.cs" Link="QuicAdmissionV3Lab.cs" /></ItemGroup>

@@ -1,0 +1,90 @@
+using System.IO;
+using System.Buffers.Binary;
+using Kermaria.Agent;
+
+internal static class ReadinessContractLabTests
+{
+    private static void Check(bool condition, string text) { if (!condition) throw new Exception(text); }
+    private static void Reject<T>(Action action) where T : Exception
+    { try { action(); } catch (T) { return; } throw new Exception("refus attendu " + typeof(T).Name); }
+    internal static async Task RunAsync()
+    {
+        var nonce = Enumerable.Range(1, 16).Select(i => (byte)i).ToArray();
+        var session = Enumerable.Range(17, 16).Select(i => (byte)i).ToArray();
+        var query = ReadinessContractLab.EncodeEpochQuery(nonce);
+        Check(ReadinessContractLab.QueryIoctl == 0x22e028 && query.Length == 24 &&
+              query.AsSpan(0,8).SequenceEqual("KVE1\u0001\0\0\0"u8) && query.AsSpan(8).SequenceEqual(nonce), "requête KVE1");
+        Reject<ArgumentException>(() => ReadinessContractLab.EncodeEpochQuery(new byte[16]));
+        var reply = new byte[32]; "KVE0\u0001\0\0\0"u8.CopyTo(reply);
+        BinaryPrimitives.WriteUInt64LittleEndian(reply.AsSpan(8), 3);
+        BinaryPrimitives.WriteUInt64LittleEndian(reply.AsSpan(16), 2);
+        BinaryPrimitives.WriteUInt64LittleEndian(reply.AsSpan(24), 44);
+        var snapshot = ReadinessContractLab.ParseEpochResponse(reply, 32, 2, 44);
+        Check(snapshot.Epoch == 3 && snapshot.Generation == 2 && snapshot.Deadline == 44, "instantané KVE0");
+        foreach (int offset in new[] { 0, 4, 5, 6, 7 })
+        {
+            var invalid = (byte[])reply.Clone(); invalid[offset] ^= 0x80;
+            Reject<InvalidDataException>(() => ReadinessContractLab.ParseEpochResponse(invalid, 32, 2, 44));
+        }
+        Reject<InvalidDataException>(() => ReadinessContractLab.ParseEpochResponse(reply, 31, 2, 44));
+        Reject<InvalidDataException>(() => ReadinessContractLab.ParseEpochResponse(reply, 32, 1, 44));
+        Reject<InvalidDataException>(() => ReadinessContractLab.ParseEpochResponse(reply, 32, 2, 45));
+        var zeroEpoch = (byte[])reply.Clone(); Array.Clear(zeroEpoch, 8, 8);
+        Reject<InvalidDataException>(() => ReadinessContractLab.ParseEpochResponse(zeroEpoch, 32, 2, 44));
+        var vector = ReadinessContractLab.Encode(0x0102030405060708, 2, 3, nonce, session);
+        Check(ReadinessContractLab.Ioctl == 0x22a024 && vector.Length == 72, "code ou taille KVL1");
+        var decoded = ReadinessContractLab.Parse(vector);
+        Check(decoded.Luid == 0x0102030405060708 && decoded.Generation == 2 && decoded.Epoch == 3 &&
+            decoded.LeaseNonce.SequenceEqual(nonce) && decoded.SessionId.SequenceEqual(session), "décodage KVL1");
+        foreach (var offset in new[] { 0, 4, 5, 6, 7, 64, 65, 66, 67, 68, 69, 70, 71 })
+        {
+            var invalid = (byte[])vector.Clone(); invalid[offset] ^= 0x80;
+            Reject<InvalidDataException>(() => ReadinessContractLab.Parse(invalid));
+        }
+        foreach (var (offset, size) in new[] { (8,8), (16,8), (24,8), (32,16), (48,16) })
+        {
+            var invalid = (byte[])vector.Clone(); Array.Clear(invalid, offset, size);
+            Reject<InvalidDataException>(() => ReadinessContractLab.Parse(invalid));
+        }
+        Reject<InvalidDataException>(() => ReadinessContractLab.Parse(vector[..71]));
+        Reject<ArgumentException>(() => ReadinessContractLab.Encode(1,2,3,new byte[16],session));
+        var sent = false;
+        Reject<NotSupportedException>(() => ReadinessContractLab.Negotiate("KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8, _ => sent = true));
+        Check(!sent, "KVL1 envoyé sans capacité ni epoch");
+        Reject<InvalidDataException>(() => ReadinessContractLab.Negotiate(new byte[16], _ => sent = true));
+        Reject<NotSupportedException>(() => ReadinessContractLab.RequireAck([]));
+        Reject<InvalidDataException>(() => ReadinessContractLab.RequireAck([1]));
+        var outputPath = Environment.GetEnvironmentVariable("KVPN_LAB_KVL1_VECTOR_PATH");
+        if (!string.IsNullOrEmpty(outputPath)) File.WriteAllBytes(outputPath, vector);
+
+        var loss = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int started = 0, drained = 0;
+        async Task Pump(CancellationToken token)
+        {
+            Interlocked.Increment(ref started);
+            try { await Task.Delay(Timeout.Infinite, token); }
+            finally { Interlocked.Increment(ref drained); }
+        }
+        await using (var pumps = new PreparedFramePumpsLab(Pump, Pump, loss.Task, CancellationToken.None))
+        {
+            await pumps.Prepared.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(started == 0, "pompe démarrée avant admission");
+            pumps.ReleaseForTestOnly();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            while (Volatile.Read(ref started) != 2) await Task.Delay(1, deadline.Token);
+            loss.TrySetResult();
+            try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("perte QUIC non propagée"); }
+            catch (IOException) { }
+            Check(drained == 2, "pompes non drainées après perte QUIC simulée");
+            Reject<InvalidOperationException>(pumps.ReleaseForTestOnly);
+        }
+        var lostEarly = Task.CompletedTask;
+        await using (var pumps = new PreparedFramePumpsLab(Pump, Pump, lostEarly, CancellationToken.None))
+        {
+            try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); } catch (IOException) { }
+            Reject<InvalidOperationException>(pumps.ReleaseForTestOnly);
+            Check(started == 2, "pompe ouverte après perte préalable");
+        }
+        Console.WriteLine("OK: KVL1 strict, capacité et ACK absents refusés, préparation et drainage des pompes simulés");
+    }
+}

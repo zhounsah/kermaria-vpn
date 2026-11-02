@@ -1,0 +1,19 @@
+# Préparation KVL1 / KVE1 — LAB_ONLY
+
+La branche client reste basée sur `bfade0b` ; les fichiers agent concernés étaient identiques à ceux du dépôt intégré avant ce travail. Le contrat KVL1 a été comparé au parseur C de `5e37f91` et le projet KVE1 au commit de l'agent A `2b94cd697e5ca40582e76e8e7718add40d9ca4ca`. Le travail de A a été lu, sans modifier son worktree. Une validation mutuelle supplémentaire et l'intégration des commits restent nécessaires.
+
+`ReadinessContractLab` encode et décode strictement KVL1 : 72 octets, signature et version, LUID, génération et epoch en little-endian, nonce et session non nuls, drapeaux exactement 7, octets réservés nuls ; le code calculé pour 0x809 est `0x22a024`. Le test croisé `test-kvl1-cross-contract.py` fait consommer un vecteur émis par .NET au parseur C exact extrait de `5e37f91`, puis vérifie des refus de drapeaux et réservés. C'est une vérification de format, pas une exécution noyau.
+
+Le codec prépare aussi KVE1, fonction 0x80A en lecture/écriture (`0x22e028`) : requête 24 octets, nonce non nul ; réponse KVE0 attendue sur exactement 32 octets retournés, epoch, génération et échéance little-endian. Le décodeur exige la génération et l'échéance du bail que son appelant a déjà observées. Une différence ou une réponse malformée est refusée. Le noyau accepte un tampon de sortie plus grand, mais le client demande et vérifie exactement 32 octets. Cet instantané peut devenir périmé immédiatement ; il ne prouve ni QUIC, ni l'exécution des pompes, ni l'autorisation des données ou du lien. Ce codec ne lance aucun IOCTL KVE1 réel.
+
+KVC1 ne propose actuellement aucune capacité KVL1 reconnue et aucun accusé positif KVL1 n'est défini. La négociation expérimentale refuse donc KVC1 actuel sans émettre KVL1 ; une réponse vide, y compris après un hypothétique succès de l'appel, n'est pas considérée comme un accusé. `UnavailableKernelReadinessGateLab` reste utilisé par le service et ferme le chemin avant KVA1. Il faudra convenir avec A des capacités versionnées, de la provenance et validité de l'epoch, de l'accusé, et du traitement des erreurs et courses avant toute utilisation effective.
+
+`PreparedFramePumpsLab` prépare deux tâches qui attendent une barrière avant d'exécuter leurs délégués ; sur signal de perte de transport ou arrêt d'une direction, il annule et attend les deux tâches. La méthode de libération est limitée au banc et cette classe n'est pas reliée au service. Un signal de perte fourni par un test n'est pas une preuve de fermeture QUIC réelle : le service devra obtenir un signal fiable sans concurrencer sa lecture de flux, lier ces tâches aux vrais endpoints et définir le rundown des IOCTL synchrones avant activation. Une tâche bloquée et non annulable peut empêcher le drainage ; aucune reprise parallèle ne doit en être déduite.
+
+## Résultats locaux
+
+- `dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release` : code 0, zéro avertissement et erreur.
+- `python windows/client/Kermaria.Client.Tests/test-kvl1-cross-contract.py` : code 0 ; compilation C Windows avec stubs, vecteur .NET accepté par le parseur C de `5e37f91`, flags et réservés invalides refusés. La suite .NET couvre aussi requête/réponse KVE et longueur, génération et échéance invalides, absence de capacité/ACK, préparation simulée, perte avant et après libération et drainage des deux tâches.
+- Sur le worktree A propre à `2b94cd6`, `security_trial_data_closed_test.sh` a réussi avec stubs et sanitizers sous WSL ; ses tests de dispatch KVE vérifient notamment réponse de 32 octets, nonce incorrect et refus de KVL1. Ce n'est pas une validation WDK, SCM ou noyau Windows.
+
+Pas d'installation ni de chargement de pilote, pas de `Connected`, pas de sessions QUIC ou pompes NDIS réelles. La course de retour de Pause signalée par A reste non qualifiée. Le dossier non suivi `lab/interop/phase10-recette` est préservé.
