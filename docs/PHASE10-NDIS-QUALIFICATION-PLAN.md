@@ -1,5 +1,9 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
+## Avancement ciblé du 2 novembre 2026
+
+`e8750ba` invalide le propriétaire du lien lorsque la session courante est dépubliée. Le [test intégré](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md) passe sous WSL avec ASan/UBSan et NDIS simulé ; il ne qualifie pas l'ordre d'indication réel. Le prochain gate reste l'atomicité admission/révocation par session, epoch et bail, puis le drainage TX/RX et des indications à Pause/Halt. L'IOCTL KVE1 (`bc56a6d`) ne donne qu'un instantané, et KVL1 continue à refuser l'admission. Aucun DATA_TRIAL de ces sources n'est compilé ni installable.
+
 ## Gate actuel après intégration du 2 novembre 2026
 
 La preuve `wdk-24a9b7e-04` qualifie **uniquement la compilation de la source `24a9b7e`**. La source actuelle contient le refus fail-closed DATA_TRIAL de `836686a` et n'a pas de nouveau build WDK. `Test-DataTrialBuildEvidence.ps1` indique `STALE_FOR_CURRENT_SOURCES` pour standard/candidat et `MISSING_FOR_CURRENT_SOURCES` pour DATA_TRIAL ; le selftest du gate passe. Aucun des SYS historiques ne doit être signé ou installé comme version finale. Ne relancer l'EWDK qu'après stabilisation du contrat pilote, une seule fois pour la révision exacte à qualifier.

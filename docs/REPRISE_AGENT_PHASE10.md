@@ -1,5 +1,9 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Actualisation du 2 novembre 2026 — CRL et révocation
+
+La branche expérimentale intègre désormais l'hôte HTTP CRL Windows autonome (`d29d89d`, `303d8d0`) et la révocation du propriétaire de lien à la dépublication de session (`e8750ba`). Le [test Windows local du binaire CRL intégré](../lab/evidence/phase10-crl-rust-host/integration-303d8d0.md) et le [test C à NDIS simulé de révocation](../lab/evidence/phase10-realdata-trial/link-revoke-integration-2026-11-02.md) passent. L'hôte CRL n'a pas été exécuté dans la VM Server 2025 ; l'état de lien actif du test C est injecté, car l'admission réelle reste interdite. L'IOCTL de lecture KVE1 (`bc56a6d`) expose seulement un instantané périssable de l'epoch, de la génération et de l'échéance ; KVL1 refuse toujours l'admission. Le client .NET prépare les codecs KVE1/KVL1 et les pompes (`f8d8e84`) mais le service SCM reste fermé. Aucun nouvel EWDK, signature, installation, transfert, QUIC inter-VM ou tunnel NDIS n'a été effectué. Vérifier `git log` et `git status` avant d'utiliser les mentions de commit de cette page.
+
 ## Reprise prioritaire après intégration du 2 novembre 2026
 
 - Branche expérimentale `lab/p10-realdata-trial-01`, à vérifier par `git status` avant la suite. `main` demeure séparé et conserve trois éléments RX non suivis. Les commits intégrés de cette reprise sont `044241a`, `d39c73b`, `67f059c`, `836686a`, `37de338`, `35bc34d`, `aa2f84e`, `38d1863`, `40c0652`, `a620142`, `b4d7a27`, `069c993`, `7d631ff`, `58a083c`, `9254f21`, `7f83b72`, `5bf5734`, `a6b24de`, `ca510ca`, `8e0ac15`, `231618d`, `b33988a` et `5e37f91`, puis les mises à jour documentaires ultérieures de cette branche.
