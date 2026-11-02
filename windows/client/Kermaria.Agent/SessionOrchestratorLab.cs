@@ -70,6 +70,19 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
 
 internal enum SessionResultLab { DriverDataUnavailable }
 
+// This checks that the negotiated kernel contract exists; it does not attest
+// that either pump is running or authorize a link transition.
+internal interface IKernelReadinessGateLab
+{
+    void RequireAvailable(FrameBridgeBinding binding);
+}
+
+internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLab
+{
+    public void RequireAvailable(FrameBridgeBinding binding) =>
+        throw new NotSupportedException("Contrat noyau d'admission et de disponibilité TX/RX absent");
+}
+
 // LAB_ONLY: the SCM path attempts frames only after identity and QUIC admission.
 // The current kernel denies TX/RX, so no connected VPN is ever reported.
 // DeviceIoControl calls are synchronous; cancellation is checked immediately
@@ -80,7 +93,8 @@ internal static class SessionOrchestratorLab
         QuicTransportOptionsLab options, CancellationToken token) =>
         RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
-            token, runFrames: RunRealFramesAsync, verifyAdmission: VerifyRealAdmission);
+            token, runFrames: RunRealFramesAsync, verifyAdmission: VerifyRealAdmission,
+            kernelReadiness: new UnavailableKernelReadinessGateLab());
 
     private static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
         AuthorizedSessionProfileLab profile, DriverIdentityLab identity, FrameBridgeBinding requested)
@@ -171,7 +185,8 @@ internal static class SessionOrchestratorLab
         Func<ISessionControlLab, DriverIdentityLab, FrameBridgeBinding, IAsyncDisposable,
             SessionLeaseProtocolLab, CancellationToken, Task>? runFrames = null,
         Func<IAsyncDisposable, AuthorizedSessionProfileLab, DriverIdentityLab,
-            FrameBridgeBinding, FrameBridgeBinding>? verifyAdmission = null)
+            FrameBridgeBinding, FrameBridgeBinding>? verifyAdmission = null,
+        IKernelReadinessGateLab? kernelReadiness = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -209,6 +224,8 @@ internal static class SessionOrchestratorLab
                 binding.Organization != profile.Organization || binding.Hub != profile.Hub ||
                 binding.Generation != bound.Generation)
                 throw new AuthenticationException("Liaison de session après admission invalide");
+            kernelReadiness?.RequireAvailable(binding);
+            token.ThrowIfCancellationRequested();
             // Create the local lease proposal only after double QUIC admission.
             proposal = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, bound);
             observePreparedLease?.Invoke(proposal);

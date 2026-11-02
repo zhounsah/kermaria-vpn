@@ -1,5 +1,9 @@
 # Agent Windows — LAB_ONLY
 
+## Phase 10 : garde de disponibilité (02/11/2026)
+
+Le chemin SCM réel refuse l'activation du bail après admission KVP3 tant que le contrat noyau de disponibilité TX/RX et de lien n'est pas intégré. Le superviseur surveille la session pendant toute sa durée et arrête le service si elle se termine de manière inattendue. Les pompes restent testées avec des doubles ; la reconnexion automatique et la révocation immédiate pendant un IOCTL synchrone restent ouvertes. Voir la [proposition de contrat](PHASE10-CONTRAT-DISPONIBILITE.md).
+
 ## Validation de controle noyau sous Windows (01/11/2026)
 
 Sur une seule VM Windows 11 `LAB_ONLY` avec pilote NDIS standard charge, `KermariaVpnLabAgent` (LocalSystem et SID de service unrestricted) a execute un test SCM : CAPS, lecture KVI2, binding exclusif KVB1 et refus des IOCTL TX/RX hors admission. Le controle est inaccessible au compte administrateur local (Win32 5). L evennement Application `kernel_ipc_probe` indique `PASS` et le service s arrete proprement. La variante de diagnostic exige `KVPN_LAB_CONTROL_SELFTEST=LAB_ONLY` et ne lance aucun tunnel. Voir [preuve](../../../lab/evidence/phase10-ipc-scm-01/README.md). Les indications plus anciennes ci-dessous decrivent les etats des phases precedentes.

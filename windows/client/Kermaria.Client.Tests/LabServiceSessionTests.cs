@@ -52,8 +52,19 @@ internal static class LabServiceSessionTests
             var host = LabServiceSupervisor.RunAsync(settings, t => Task.Delay(Timeout.Infinite, t),
                 (_, _) => { ran.TrySetResult(); return Task.CompletedTask; }, stop.Token);
             await ran.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            Check(!host.IsCompleted, "inventory stopped after one-shot session");
-            stop.Cancel(); await Reject<OperationCanceledException>(host);
+            await Reject<InvalidOperationException>(host);
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task Inventory(CancellationToken t)
+            { try { await Task.Delay(Timeout.Infinite, t); } finally { stopped.TrySetResult(); } }
+            var host = LabServiceSupervisor.RunAsync(settings, Inventory, async (_, _) => await failed.Task, stop.Token);
+            Check(!host.IsCompleted, "session should initially be running");
+            failed.SetException(new IOException("late transport failure"));
+            await Reject<IOException>(host.WaitAsync(TimeSpan.FromSeconds(3)));
+            Check(stopped.Task.IsCompleted, "late session failure did not stop inventory");
         }
         using (var stop = new CancellationTokenSource())
         {

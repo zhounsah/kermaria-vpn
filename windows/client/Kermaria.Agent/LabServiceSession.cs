@@ -108,8 +108,12 @@ internal static class LabServiceSupervisor
             {
                 // The driver calls are synchronous; never block the SCM startup thread.
                 sessionTask = Task.Run(() => session(settings, cancel.Token), CancellationToken.None);
-                if (await Task.WhenAny(inventoryTask, sessionTask).ConfigureAwait(false) == sessionTask)
-                    await sessionTask.ConfigureAwait(false);
+                var first = await Task.WhenAny(inventoryTask, sessionTask).ConfigureAwait(false);
+                await first.ConfigureAwait(false);
+                stop.ThrowIfCancellationRequested();
+                throw new InvalidOperationException(first == sessionTask
+                    ? "Session LAB_ONLY arrêtée sans demande d'arrêt"
+                    : "Inventaire LAB_ONLY arrêté sans demande d'arrêt");
             }
             await inventoryTask.ConfigureAwait(false);
         }

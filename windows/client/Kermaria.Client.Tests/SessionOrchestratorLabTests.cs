@@ -119,6 +119,14 @@ internal static class SessionOrchestratorLabTests
         Check(list.SequenceEqual(["caps", "query", "bind", "admit", "control-close", "transport-close"]),
             "policy mismatch activated or leaked resources");
 
+        list = []; control = new Control(list);
+        await Reject<NotSupportedException>(SessionOrchestratorLab.RunCoreAsync(profile, Options(), () => control,
+            (_, _) => { list.Add("admit"); return Task.FromResult<IAsyncDisposable>(new Transport(list)); },
+            CancellationToken.None, observePreparedLease: _ => throw new Exception("lease prepared without readiness contract"),
+            kernelReadiness: new UnavailableKernelReadinessGateLab()));
+        Check(list.SequenceEqual(["caps", "query", "bind", "admit", "control-close", "transport-close"]),
+            "missing readiness contract did not fail closed");
+
         foreach (var wrong in new[] { Identity(5, Enumerable.Repeat((byte)7, 16).ToArray()), Identity(5, mac: [2, 0, 0, 0, 0, 2]) })
         {
             list = []; control = new Control(list) { Before = wrong };
