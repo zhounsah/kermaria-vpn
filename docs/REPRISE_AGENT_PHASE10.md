@@ -304,3 +304,7 @@ Autorisation explicite de l'administrateur du laboratoire pour PowerShell Direct
 ## Nouvelle campagne DATA_TRIAL refusée avant build (2 novembre 2026)
 
 Sur `e40e94e`, les scripts corrigés ont été vérifiés par le test de régression (code 0) puis transférés par le canal autorisé vers la seule VM WDK ; leurs SHA-256 correspondent. Le lancement du préparateur `Prepare-DataTrialRun-LAB.ps1` a été refusé par `SecurityError` : l'exécution de scripts est désactivée dans l'invité. Politique effective `Restricted`, cinq scopes de `Get-ExecutionPolicy -List` à `Undefined`. Répertoire neuf `wdk-p10-datatrial-24a9b7e-02` non créé ; aucune extraction ni compilation Debug/Release. Aucun contournement tenté. Gate code 2 `MISSING_FOR_CURRENT_SOURCES`. Preuve et prochaine autorisation nécessaire : `lab/evidence/phase10-realdata-trial/wdk-24a9b7e-remote-02/README.md`.
+
+## Diagnostic politique PowerShell WDK du 2 novembre 2026
+
+La lecture seule confirme Windows 11 Pro 26200, PowerShell 5.1 et le compte local KVPBuild administateur eleve. Les cinq scopes sont Undefined : Restricted est donc la valeur par defaut Windows client, sans GPO PowerShell MachinePolicy ou UserPolicy definie. Aucun changement de politique dans cette intervention. Proposition minimale : CurrentUser=RemoteSigned pour ce compte dans cette VM, puis retour a Undefined, uniquement avec autorisation administrative explicite. Voir lab/evidence/phase10-realdata-trial/wdk-24a9b7e-policy-diagnostic-2026-11-02.md. DATA_TRIAL reste non compile dans cette campagne.
