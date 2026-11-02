@@ -10,6 +10,9 @@
 #include "kvp_instance_registry_lab.h"
 #include "kvp_control_device_lab.h"
 #include "ndis_data_candidate_lab.h"
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+#include "kvp_link_admission_lab.h"
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 #include "kvp_session_state_lab.h"
 #endif
@@ -55,6 +58,9 @@ typedef struct _KVP_ADAPTER_CONTEXT {
     ULONG sends_active; /* candidate: admitted TX/RX plus Pause sentinel */
     BOOLEAN stopping;
     BOOLEAN removed;
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KVP_LINK_ADMISSION_LAB link_admission; /* readiness only: no Connected status */
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     BOOLEAN pause_pending; /* protected by send_lock; sends only, not RX */
 #endif
@@ -399,6 +405,9 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
     adapter->miniport_handle = handle;
     KvpInstanceEntryInitialize(&adapter->instance_entry);
     NdisAllocateSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionInitialize(&adapter->link_admission);
+#endif
     KeInitializeEvent(&adapter->sends_drained, NotificationEvent, TRUE);
     adapter->stopping = TRUE; /* Successful initialization starts paused. */
     /* MiniportInitializeEx runs at PASSIVE_LEVEL. Never hold the spin lock
@@ -423,6 +432,10 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
                                     adapter->instance_id, adapter->current_mac);
     if (status == NDIS_STATUS_SUCCESS) return status;
     KvpResourcesDestroy(&adapter->resources);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionRemove(&adapter->link_admission);
+    KvpLinkAdmissionDestroy(&adapter->link_admission);
+#endif
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     NdisFreeSpinLock(&adapter->send_lock);
@@ -435,6 +448,9 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     UNREFERENCED_PARAMETER(action);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionRemove(&adapter->link_admission);
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     NdisAcquireSpinLock(&adapter->send_lock);
     adapter->stopping = TRUE;
@@ -452,6 +468,9 @@ VOID KvpHalt(NDIS_HANDLE context, NDIS_HALT_ACTION action)
     KvpReleaseInstanceId(adapter, adapter->instance_id);
     KvpReleaseMac(adapter);
     KvpResourcesDestroy(&adapter->resources);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionDestroy(&adapter->link_admission);
+#endif
     NdisFreeSpinLock(&adapter->send_lock);
     ExFreePoolWithTag(adapter, KVP_ADAPTER_TAG);
 }
@@ -480,6 +499,9 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
         adapter->stopping = TRUE;
         if (adapter->sends_active++ == 0) KeClearEvent(&adapter->sends_drained);
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+        KvpLinkAdmissionInvalidate(&adapter->link_admission);
+#endif
         KvpDataCandidateStopByInstance(&adapter->instance_entry);
         NdisAcquireSpinLock(&adapter->send_lock);
         if (--adapter->sends_active == 0) KeSetEvent(&adapter->sends_drained, IO_NO_INCREMENT, FALSE);
@@ -491,6 +513,9 @@ NDIS_STATUS KvpPause(NDIS_HANDLE context, PNDIS_MINIPORT_PAUSE_PARAMETERS parame
         return NDIS_STATUS_SUCCESS;
     }
 #else
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionInvalidate(&adapter->link_admission);
+#endif
     KvpDrainSends(adapter);
     return NDIS_STATUS_SUCCESS;
 #endif
@@ -521,6 +546,19 @@ NDIS_STATUS KvpRestart(NDIS_HANDLE context, PNDIS_MINIPORT_RESTART_PARAMETERS pa
             if (status != NDIS_STATUS_SUCCESS)
                 KvpDataCandidateStopByInstance(&adapter->instance_entry);
         } else status = NDIS_STATUS_FAILURE;
+    }
+#endif
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    /* Restart alone never proves QUIC: the new epoch has zero admission flags. */
+    if (status == NDIS_STATUS_SUCCESS &&
+        KvpLinkAdmissionResume(&adapter->link_admission) == 0) {
+        NdisAcquireSpinLock(&adapter->send_lock);
+        adapter->stopping = TRUE;
+        NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+        KvpDataCandidateStopByInstance(&adapter->instance_entry);
+#endif
+        status = NDIS_STATUS_FAILURE;
     }
 #endif
     return status;
@@ -694,6 +732,9 @@ VOID KvpDevicePnpEvent(NDIS_HANDLE context, PNET_DEVICE_PNP_EVENT event)
         adapter->removed = TRUE;
         adapter->stopping = TRUE;
         NdisReleaseSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+        KvpLinkAdmissionRemove(&adapter->link_admission);
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
         KvpDataCandidateStopByInstance(&adapter->instance_entry);
 #endif
@@ -706,6 +747,9 @@ VOID KvpShutdown(NDIS_HANDLE context, NDIS_SHUTDOWN_ACTION action)
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
     /* Bugcheck callbacks can run above DISPATCH_LEVEL with frozen CPUs. */
     if (action == NdisShutdownBugCheck) return;
+#if defined(KVP_LAB_LINK_MODEL_WIRED) && KVP_LAB_LINK_MODEL_WIRED
+    KvpLinkAdmissionInvalidate(&adapter->link_admission);
+#endif
     NdisAcquireSpinLock(&adapter->send_lock);
     adapter->stopping = TRUE;
     NdisReleaseSpinLock(&adapter->send_lock);

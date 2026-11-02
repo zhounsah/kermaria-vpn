@@ -38,9 +38,9 @@
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
       <TreatWarningAsError>true</TreatWarningAsError>
-      <PreprocessorDefinitions>NDIS_SUPPORT_NDIS6=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;KVP_LAB_REALDATA_TRIAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;KVP_LAB_REALDATA_TRIAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link><AdditionalDependencies>ndis.lib;Cng.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
