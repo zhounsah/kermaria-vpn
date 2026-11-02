@@ -5,6 +5,17 @@
 static NDIS_STATUS KvpDataCandidateAssociate(KVP_SESSION_STATE_LAB *state);
 static VOID KvpDataCandidateForget(KVP_SESSION_STATE_LAB *state);
 #endif
+/* Caller already owns operations rundown. Never reacquire it after setting
+ * REVOKED: a concurrent drain may have closed new acquisitions and be waiting
+ * for this very reference. Invalidation must finish before releasing it. */
+static NDIS_STATUS KvpSessionStateRevokeReserved(KVP_SESSION_STATE_LAB *state)
+{
+    NdisAcquireSpinLock(&state->lock); state->phase = KVP_SESSION_REVOKED; NdisReleaseSpinLock(&state->lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+    KvpDataCandidateUnpublish(state);
+#endif
+    return KvpSessionLeaseRevoke(&state->lease);
+}
 NDIS_STATUS KvpSessionStateInitialize(KVP_SESSION_STATE_LAB *state, KVP_FILE_BINDING_LAB *file)
 {
     NDIS_STATUS status;
@@ -108,7 +119,9 @@ NDIS_STATUS KvpSessionStateReserve(KVP_SESSION_STATE_LAB *state,
     }
     NdisReleaseSpinLock(&state->lock);
     if (!admitted) {
-        if (regressed) (VOID)KvpSessionLeaseRevoke(&state->lease);
+        /* A failed clock recheck must close publication and the trial owner,
+         * not just seal the lease and leave a stale published session. */
+        if (regressed) (VOID)KvpSessionStateRevokeReserved(state);
         if (recheck && KvpSessionLeaseInspect(&state->lease,&snapshot) != NDIS_STATUS_SUCCESS)
             (VOID)KvpSessionStateRevoke(state);
         KvpFileBindingRelease(state->lease.file,entry);
@@ -130,11 +143,7 @@ NDIS_STATUS KvpSessionStateRevoke(KVP_SESSION_STATE_LAB *state)
     NDIS_STATUS status;
     if (!state || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
     if (!ExAcquireRundownProtection(&state->operations)) return NDIS_STATUS_NOT_ACCEPTED;
-    NdisAcquireSpinLock(&state->lock); state->phase = KVP_SESSION_REVOKED; NdisReleaseSpinLock(&state->lock);
-#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
-    KvpDataCandidateUnpublish(state);
-#endif
-    status = KvpSessionLeaseRevoke(&state->lease);
+    status = KvpSessionStateRevokeReserved(state);
     ExReleaseRundownProtection(&state->operations);
     return status;
 }
@@ -283,9 +292,14 @@ VOID KvpDataCandidateStopByInstance(KVP_INSTANCE_ENTRY_LAB *instance)
     if (instance->candidate_epoch == ~(ULONG64)0) instance->candidate_epoch_exhausted = 1;
     else ++instance->candidate_epoch;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-    if (instance->candidate_session && !instance->trial_revocation_session) {
-        instance->trial_revocation_session = instance->candidate_session;
-        instance->trial_revocation_claim_generation = instance->candidate_claim_generation;
+    if (instance->candidate_session) {
+        if (!instance->trial_revocation_session) {
+            instance->trial_revocation_session = instance->candidate_session;
+            instance->trial_revocation_claim_generation = instance->candidate_claim_generation;
+        }
+        /* Invalidate while the exact session is still published. A later
+         * Revoke cannot find it once Stop has cleared candidate_session. */
+        if (instance->published) KvpDriverTrialSessionRevoked(instance);
     }
 #endif
     instance->candidate_session = NULL;

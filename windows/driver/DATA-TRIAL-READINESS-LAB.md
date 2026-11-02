@@ -4,6 +4,33 @@ Dans `KvpControlDispatch`, après la vérification du SID et l'acquisition de l'
 
 Le garde est volontairement sans option de contournement. Le test `tests/security_trial_data_closed_test.sh` compile le dispatch avec les trois drapeaux du trial et vérifie, avec doubles NDIS, le refus des deux IOCTL après un KVA1 réussi ; il vérifie aussi l'absence de retrait de la file et d'indication RX. Ce test n'est pas une preuve noyau Windows.
 
+Le même refus couvre désormais l'entrée TX native `KvpSend` en DATA_TRIAL :
+une réservation KVA1 et un resolver de ressources positif ne permettent pas de
+publier des copies TX ni de compléter un NBL avec succès. Les NBL sont rejetés
+et complétés par le chemin existant. Un instantané de ressources ne prouve ni
+la readiness authentifiée ni un consommateur TX. Le resolver reste utilisable
+comme contrôle de durée de vie interne, sans permission de données.
+
+La régression d'horloge détectée entre l'inspection du bail et la réservation
+révoque maintenant aussi la publication et le propriétaire du lien, en gardant
+la référence de rundown déjà acquise. Elle ne tente pas de reprendre une
+référence après passage à REVOKED : un drainage concurrent peut déjà avoir
+fermé les nouvelles acquisitions. `StopByInstance` invalide le propriétaire
+sous le verrou du registre avant d'effacer la session exacte publiée ; un
+`Revoke` ultérieur ne pourrait plus la retrouver. Le bail est scellé avant le
+retour de Stop, sous la réservation temporaire de session existante.
+
+Le banc `tests/trial_admission_invariants_test.py` lie les sources réelles de
+session, bail, file, registre, OID, resolver et propriétaire, ainsi que le corps
+extrait sans modification de `KvpSend`, à des doublures NDIS. Il couvre le TX
+sans readiness, la régression d'horloge, Stop, la concurrence lecture de
+readiness/Stop et la fermeture du rundown pendant une invalidation d'horloge.
+L'état actif du propriétaire est injecté uniquement pour tester sa révocation,
+sans indication Connected. Ces corrections ne constituent pas une admission
+atomique opérationnelle session/epoch/bail : les gardes KVL1, Admit et données
+restent fermées, sans nouvel ACK. Preuve :
+`lab/evidence/phase10-realdata-trial/ndis-integration-03.md`.
+
 ## Prototype de propriétaire de lien isolé
 
 `ndis_link_owner_trial_lab.c` est compilé uniquement dans le projet DATA_TRIAL et instancié par le miniport ; le dispatch ne lui transmet aucune admission. Son timer NDIS périodique relit le temps d'interruption et sérialise les indications dans son callback. Un renouvellement vérifie l'epoch et l'échéance précédente. `Stop` est réversible par `Restart` si aucune indication n'est en cours ; le retrait est terminal. `Destroy` suppose les autres appels déjà drainés et annule le timer à PASSIVE_LEVEL avant de libérer le contexte. L'annulation périodique attend les DPC selon [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndiscanceltimerobject). Le déclenchement reste soumis à l'ordonnancement Windows, sans garantie d'indication exactement à l'échéance.

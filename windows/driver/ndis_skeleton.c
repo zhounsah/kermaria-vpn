@@ -757,7 +757,15 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
             /* Session acquisition is not the admission point: serialize the
              * final TX decision with the Pause transition after acquisition. */
             NdisAcquireSpinLock(&adapter->send_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            /* Resolving resources after KVA1 is only a lifetime snapshot.
+             * Like TX_PULL/RX_PUSH, native TX must stay closed until an
+             * authenticated session and both pumps share a proven admission
+             * and rundown contract. No local queue success without it. */
+            tx_ready = FALSE;
+#else
             tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);
+#endif
             NdisReleaseSpinLock(&adapter->send_lock);
         }
     }
