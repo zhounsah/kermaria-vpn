@@ -1,0 +1,9 @@
+C:\Program Files\dotnet\sdk\10.0.403\Sdks\Microsoft.NET.Sdk\targets\Microsoft.PackageDependencyResolution.targets(266,5): error NETSDK1004: Le fichier de composants 'C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10d-after-a8c-a\source\windows\client\Kermaria.Agent\obj\project.assets.json' est introuvable. Exécutez une restauration de package NuGet pour générer ce fichier. [C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10d-after-a8c-a\source\windows\client\Kermaria.Agent\Kermaria.Agent.csproj]
+
+ÉCHEC de la build.
+
+C:\Program Files\dotnet\sdk\10.0.403\Sdks\Microsoft.NET.Sdk\targets\Microsoft.PackageDependencyResolution.targets(266,5): error NETSDK1004: Le fichier de composants 'C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10d-after-a8c-a\source\windows\client\Kermaria.Agent\obj\project.assets.json' est introuvable. Exécutez une restauration de package NuGet pour générer ce fichier. [C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10d-after-a8c-a\source\windows\client\Kermaria.Agent\Kermaria.Agent.csproj]
+    0 Avertissement(s)
+    1 Erreur(s)
+
+Temps écoulé 00:00:00.32

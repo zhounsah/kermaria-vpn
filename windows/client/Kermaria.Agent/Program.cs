@@ -79,7 +79,7 @@ static class Scm
             {
                 if (diagnostic != "LAB_ONLY") throw new InvalidOperationException("Invalid LAB_ONLY diagnostic opt-in");
                 Set(Running);
-                LabKernelControlProbe.Run(result => Log("kernel_ipc_probe", result));
+                if (!LabKernelControlProbe.Run(result => Log("kernel_ipc_probe", result))) error = 1064;
                 return;
             }
             var settings = LabServiceSettings.Read(Environment.GetEnvironmentVariable);

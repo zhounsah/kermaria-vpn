@@ -5,6 +5,11 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10d-control-probe"))
+{
+    LabKernelControlProbeTests.Run();
+    return;
+}
 if (args.Contains("--phase10d-pump-liveness"))
 {
     await Phase10DServiceLabTests.RunAsync();
@@ -287,5 +292,6 @@ await SessionOrchestratorLabTests.RunAsync();
 await SessionLeaseProtocolLabTests.RunAsync();
 await LabServiceSessionTests.RunAsync();
 DriverControlLabTests.Run();
+LabKernelControlProbeTests.Run();
 await DriverFrameEndpointLabTests.RunAsync();
 await DriverEndpointLifetimeLabTests.RunAsync();
