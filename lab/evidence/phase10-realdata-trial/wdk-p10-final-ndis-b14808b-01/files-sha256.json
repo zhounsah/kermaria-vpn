@@ -1,0 +1,102 @@
+[
+  {
+    "Name": "trial-Debug.log",
+    "Configuration": "",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\trial-Debug.log",
+    "Length": 13649,
+    "SHA256": "6DD3E1A8E80684CE0F90DD589F7F08972177CB91737F1B5325D5F8184FFAAD5F",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "trial-Debug.binlog",
+    "Configuration": "",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\trial-Debug.binlog",
+    "Length": 326483,
+    "SHA256": "6CB21FD67BFB53512BD46227F7BBA13527CB92F3CE1DECE301311D885DA9DE7C",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "trial-Debug.exitcode",
+    "Configuration": "",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\trial-Debug.exitcode",
+    "Length": 1,
+    "SHA256": "5FECEB66FFC86F38D952786C6D696C79C2DBC239DD4E91B46729D73A27FB57E9",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "trial-Release.log",
+    "Configuration": "",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\trial-Release.log",
+    "Length": 13740,
+    "SHA256": "7E9FF07ECA1636156A58E556F2474CA61E9F734333319906FF5BEA3531F0987E",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "trial-Release.binlog",
+    "Configuration": "",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\trial-Release.binlog",
+    "Length": 326320,
+    "SHA256": "8514DE52F715BFDAF068E3589F3ADE3BB807FEED54631E52407102F6864A4D34",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "trial-Release.exitcode",
+    "Configuration": "",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\trial-Release.exitcode",
+    "Length": 1,
+    "SHA256": "5FECEB66FFC86F38D952786C6D696C79C2DBC239DD4E91B46729D73A27FB57E9",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "KermariaVpnLabDataTrial.sys",
+    "Configuration": "Debug",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Debug\\KermariaVpnLabDataTrial.sys",
+    "Length": 52224,
+    "SHA256": "2B5015C80E494BEFD1AB6C35C436BE8FD98F07AA0D19C05D2A9E53175B841D5D",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "KermariaVpnLabDataTrial.pdb",
+    "Configuration": "Debug",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Debug\\KermariaVpnLabDataTrial.pdb",
+    "Length": 847872,
+    "SHA256": "87FDBE93181DC1BE9310A271C92620A5D365CABDABADA05E52D6A297A072B40C",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "KermariaVpnLabDataTrial.sys",
+    "Configuration": "Release",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Release\\KermariaVpnLabDataTrial.sys",
+    "Length": 52224,
+    "SHA256": "4D1373622551EC5A1C9D29800CA3362A8497658E9F815656FC8FB497BEC27A27",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  },
+  {
+    "Name": "KermariaVpnLabDataTrial.pdb",
+    "Configuration": "Release",
+    "Path": "C:\\LAB_ONLY\\wdk-p10-final-ndis-b14808b-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Release\\KermariaVpnLabDataTrial.pdb",
+    "Length": 847872,
+    "SHA256": "511B6650D290C0A212EA3610342A879A82E6ED534A061DEB308FF7D05366DAAA",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01",
+    "RunspaceId": "7937c119-360f-415d-be60-dff334a7a15a"
+  }
+]

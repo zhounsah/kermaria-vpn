@@ -1,10 +1,11 @@
 # KVL1 : contrat cible ACK et réservation — LAB_ONLY, non activé
 
-Ce document fixe une proposition minimale pour le noyau et le service. **Il ne
-décrit pas un protocole actif : le dispatch actuel exige toujours une sortie
-KVL1 de taille zéro et refuse toute admission. Aucun ACK décrit ici n'est émis,
-aucun capability bit ne l'annonce et aucun gate provisoire n'est ajouté.** Une
-demande avec une sortie de 80 octets reste invalide dans le pilote actuel.
+Ce document fixe le contrat cible du noyau et du service. **Le dispatch exige
+maintenant une sortie KVL1 de 80 octets, mais refuse l'admission car le recovery
+fence noyau n'a aucun producteur de `recovery_ready`. Aucun ACK positif n'est
+émis et aucun capability bit ne l'annonce.** Une demande avec sortie zéro est
+invalide. Les commits `ee66c02` et `b14808b` préparent le commit du propriétaire,
+le renouvellement actif et l'encodage ACK, sans ouvrir le service ni les données.
 
 ## Frontière de confiance
 
@@ -116,10 +117,10 @@ fermés**, sans nouveau WDK ni qualification des callbacks.
   et revalide avant indication, sans conserver de référence fichier/session.
   Ce raccordement est éprouvé par sondes privées, **pas activé** dans le pilote.
 - KVR1 possède désormais un commit commun bail/propriétaire/tuple et leurs
-  planchers d'horloge, pour le propriétaire **préparé et inactif uniquement**.
+  planchers d'horloge, y compris pour le propriétaire actif avec effets.
   Le timer contrôle la publication hors owner.lock, puis revient sous l'ordre
-  commun pour fermer. Le renouvellement d'un propriétaire activé ou détenteur
-  d'effets reste refusé/scellé : ce point doit être résolu avant admission.
+  commun pour fermer. Le renouvellement actif rend les anciens effets périmés ;
+  la qualification de leur drainage sous NDIS Windows reste nécessaire.
 - TX natif force `tx_ready=FALSE` en DATA_TRIAL ; TX_PULL/RX_PUSH sont refusés
   par l'argument noyau constant FALSE du preflight dans le dispatch. Les copies
   TX sont étiquetées tuple/numéro et un mismatch purge l'epoch de queue sans
@@ -129,8 +130,11 @@ fermés**, sans nouveau WDK ni qualification des callbacks.
   anticipée et le cycle de vie sous NDIS réel restent à qualifier. Ajouter un
   worker ou un délai ne prouve pas un ordre de retour ; une attente synchrone
   peut créer une dépendance de réentrée.
-- KVL1 ne fait toujours qu'une observation et refuse ; `Admit(owner, deadline)`
-  refuse sans activer. Le profil ACK n'est annoncé par aucune capacité.
+- KVL1 prépare une transaction d'admission et un ACK KVL0 de 80 octets, mais
+  le nouveau gate `recovery_ready` reste toujours zéro. L'ancien
+  `Admit(owner, deadline)` refuse ; le commit exact nouveau n'est accessible
+  que dans le chemin préparé inerte et les tests. Le profil ACK n'est annoncé
+  par aucune capacité ; le service SCM refuse toujours sa reprise.
 
 Le Stop du fichier révoque avant son attente de rundown. Le succès KVR1 sur
 préparation et cette fermeture ne suffisent pas à garantir le cycle de vie
