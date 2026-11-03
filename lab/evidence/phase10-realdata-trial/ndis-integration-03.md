@@ -979,3 +979,157 @@ l'orchestrateur avec son INF. Aucun build WDK, VM, signature, installation,
 chargement, réseau réel ou campagne QUIC exécuté. Aucune modification client,
 package/INF, branche intégrée, main ou documentation générale ; uniquement
 sources/tests NDIS et cette preuve.
+
+## Revue KVL1 72 → KVL0 80 — 3 novembre 2026, remise avant 06:00 Paris
+
+Base du worktree A : `287d5f18994fcc212eb4217a80e978cf6342e63d` ; intégration
+vérifiée : `dc0de1e69e95fc8dc6d0f27abf6ba6440fd468bf`. L'orchestrateur signale
+le build EWDK exact réussi de cette intégration. Aucun nouveau WDK exécuté ici.
+
+**Décision : aucun ACK positif, aucune ouverture de données ou Connected.**
+Le contrat interdit expressément un ACK de préparation. L'admission sûre
+implique d'abord le raccordement complet des effets et la qualification de
+Pause. Cette reprise livre le diagnostic précis, l'actualisation du contrat
+et deux tests de fermeture/ordonnancement, sans nouveau codec ni API inactive.
+
+### Ce qui est acquis et ce qui manque réellement
+
+| Élément | Source revue | Conclusion actuelle |
+| --- | --- | --- |
+| Sujet effectif à chaque IOCTL | `KvpControlDispatch`, `KvpServiceIrpAllowedLab` | Contrôle sur même FILE_OBJECT, au thread/processus demandeur et à PASSIVE ; capture/verrouillage du sujet puis SeAccessCheck UserMode sur le SID service. Un handle dupliqué n'hérite pas de l'autorisation. La doublure de dispatch ne constitue pas une preuve de token Windows. |
+| Préparation complète | `KvpDataCandidatePrepareReadinessTrial` | Tuple fichier/session/claim/génération/LUID/epoch/nonce/KVP3/deadline/flags et numéro, inerte ; le dispatch KVL1 ne l'appelle pas. |
+| KVR1 conjoint | `KvpSessionStateRenewPrepared`, `KvpLinkOwnerTrialRenewPrepared` | Acquis pour préparation **inactive**. Le commit refuse/scelle si active ou effets TX/RX présents ; l'utiliser inchangé après un ACK actif révoquerait le premier renouvellement valide. |
+| Effets typés | `KvpLinkOwnerTrialReserveEffect/ReleaseEffect` | Primitives disponibles, appels uniquement dans le banc. Aucun TX natif, TX_PULL, RX_PUSH ou worker réel n'y est raccordé. |
+| RX worker | `KvpRxWorkerCallbackLab` | Utilise encore `KvpDriverTrialRxEffectBegin` → ancien compteur RxBegin ; celui-ci refuse un owner lié à un tuple. Les tickets de staging/worker n'embarquent pas le numéro du propriétaire commun attesté. |
+| TX natif | `KvpSend` | DATA_TRIAL force tx_ready=FALSE. Le chemin de copie et SendComplete n'a pas de référence typée d'admission. |
+| Données IOCTL | `KvpControlDispatch` | Hard-deny TX_PULL/RX_PUSH avant preflight. Le retirer seul ne crée ni transaction propriétaire ni propagation de génération dans les queues. |
+| KVL1 et capacité | `KvpControlReadinessTrial`, `KvpCapsLab` | KVL1 observe puis refuse, sortie exigée zéro ; 80 octets invalide. Aucun profil ACK annoncé ; Admit refuse toujours. |
+
+Le contrôle du SID effectif est bien une frontière d'attestation du service,
+pas un motif pour demander une preuve QUIC supplémentaire au noyau. Les flags
+7 attestent QUIC et pompes TX/RX de la même session ; ils ne fournissent pas le
+raccordement manquant aux effets du miniport. Aucun ACK 80 « prepared » n'est
+une solution conforme au contrat demandé.
+
+### Invariant externe manquant de Pause, sans confusion avec RX RESOURCES
+
+Le callback `KvpPause` décide pending sous send_lock, affecte pause_pending,
+relâche le lock puis retourne PENDING. Le dernier effet peut produire un ticket
+de Pause après cet unlock. Le worker `KvpTrialLinkPauseWorker` peut alors appeler
+NdisMPauseComplete sans disposer d'un événement attestant le **retour physique**
+du callback. Le premier invariant manquant est donc un happens-before réel :
+
+```text
+retour de MiniportPause à NDIS avec PENDING
+    avant toute complétion de cette requête par NdisMPauseComplete
+```
+
+Un flag posé avant return ou une file de worker ne témoigne pas de ce retour.
+Une attente synchrone impose une autre preuve d'absence de réentrée/dépendance
+sur la pile d'indication ou de SendComplete ; elle n'est pas introduite ici.
+Sans cette preuve, modifier seulement l'activation du propriétaire rendrait
+possible une indication Connected et son drainage dans un cycle non qualifié.
+
+Les pages Microsoft ont été relues ce tour :
+[MiniportPause](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_pause)
+impose le drainage des sends, des appels d'indication RX et des NBL conservés,
+le rejet des nouveaux sends, et exclut les autres opérations PnP pendant
+Pausing. [NdisMPauseComplete](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismpausecomplete)
+décrit la complétion après retour PENDING ; ces formulations ne justifient pas
+une complétion concurrente avant retour physique.
+[MiniportHaltEx](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_halt)
+indique l'absence de sends/OID outstanding à Halt. Aucun test ne doit inventer
+un Halt pendant Pausing ou avec ces demandes outstanding et l'appeler preuve
+d'une vulnérabilité Windows.
+
+Le chemin `KvpRxIndicateCopy` met **NDIS_RECEIVE_FLAGS_RESOURCES**. Selon
+[NdisMIndicateReceiveNetBufferLists](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismindicatereceivenetbufferlists),
+le miniport reprend le NBL dès le retour de cet appel, sans callback
+MiniportReturnNetBufferLists. Le code libère alors NBL, MDL et copie. Sa future
+réservation RX et ses ressources doivent couvrir **cet appel jusqu'au retour**,
+sans attendre KvpReturn. Le stub KvpReturn actuel n'est donc pas en soi le
+blocage de ce régime RESOURCES. Retirer ce flag exigerait en revanche une vraie
+comptabilité des NBL rendus avant leur libération et avant PauseComplete.
+Cette distinction ne résout pas l'ordre physique PENDING/PauseComplete.
+
+### Deux hypothèses nouvelles testées, sans succès d'admission simulé
+
+1. **Absence de sortie partielle KVL0 sur refus.** Le vrai dispatch C est
+   compilé par `security_trial_data_closed_test.sh` avec ses modules de bail,
+   session, binding et registre. Le test ajoute 48 combinaisons : tailles de
+   sortie 0/1/32/72/79/80/81/96, dans six états (bail vivant, demandeur refusé
+   sur le même handle, KVX1 en drainage, échéance atteinte, CLEANUP terminé,
+   Pause/Restart sur ancien fichier). Il exige échec, Information=0, buffer
+   METHOD_BUFFERED et canaris inchangés et zéro appel à Prepare. L'expiration
+   inspectée ferme phase/bail/publication ; la course KVL1/CLEANUP préexistante
+   reste exercée. Le SID est ici une doublure autorisée/refusée, pas un token OS.
+2. **Le worker ne prouve pas le retour PENDING.** `trial_pause_link_test.py`
+   extrait les fonctions réelles Pause/WorkFinish/Drained/Worker. Son nouveau
+   cas déclenche le dernier drainage à l'unlock qui suit la décision pending,
+   puis fait exécuter le worker immédiatement par le scheduler double. Résultat
+   observé : PauseComplete=1 **avant** le retour C, puis PENDING est retourné.
+   Le stockage adaptateur reste vivant ; aucun Halt, aucun effet de données ni
+   Connected n'est inventé. C'est un contre-exemple de l'argument « le worker
+   suffit », pas la preuve que Windows autorise cet ordonnancement.
+
+Ces deux commandes passent sous GCC utilisateur avec ASan/UBSan et -Werror,
+sans diagnostic. Le test candidat hors DATA_TRIAL passe aussi après extension
+de la fixture. Le banc antérieur `trial_pause_late_send_review.py` confirme son
+observation synthétique distincte (PauseComplete avant SendComplete d'un send
+tardif rejeté, contexte maintenu vivant) ; il ne constitue toujours pas une
+qualification de Halt ou d'ordonnancement NDIS réel.
+
+Le test des sources réelles `kvp_service_auth_lab.c` + `service_auth_lab_test.c`
+passe avec les stubs control : mauvais thread malgré même processus, contexte
+processus différent, KernelMode, IRQL et résultats SeAccessCheck contradictoires
+refusés, capture/libération et verrouillage du sujet appariés. Il vérifie le
+mécanisme de contrôle source, pas l'identité d'un service installé.
+
+Régressions complémentaires passées : `link_owner_tuple_test.py` (12 scénarios
+KVR1/tuple/effets), `readiness_contract_trial_test.sh`, `link_owner_wiring_test.py`,
+`link_guard_wiring_test.py`. Le test d'effets antérieur emploie un état actif
+injecté uniquement pour éprouver ses jetons ; il n'est pas une admission KVL1.
+Son refus de numéro incorrect et des copies/doubles libérations ne remplace pas
+la qualification d'un **ancien ACK réel** : aucun KVL0 n'existe, et KVL1 72 ne
+contient pas de numéro d'admission. Le rejeu d'un ancien numéro reste à éprouver
+sur les futurs ponts d'effets et le cycle réadmission, avant leur activation.
+
+### Ordre exact de la suite, sans gardes provisoires
+
+Le contrat `windows/driver/KVL1-ACK-RESERVATION-LAB.md` a été actualisé pour ne
+plus présenter le KVR1 préparé et le contrôle périodique comme absents. Il fixe
+l'ordre de dépendance suivant :
+
+1. Qualifier/résoudre Pause et la durée de vie des callbacks sous les vraies
+   garanties NDIS, sans worker/délai comme preuve du retour physique.
+2. Sous gates fermés, raccorder les réservations typées et leurs pins à TX
+   natif, TX_PULL, RX_PUSH puis staging/retraite/worker RX. Même tuple/numéro à
+   l'effet final ; rendre fichier/session avant les callbacks réentrants.
+3. Garder l'effet RX jusqu'au retour de l'indication RESOURCES ; qualifier les
+   libérations TX après SendComplete. Si le régime RX change, livrer d'abord
+   les retours NBL correspondants. Ne pas attendre un Return qui n'a pas lieu.
+4. Étendre le commit KVR1 aux propriétaires activés et effets vivants, avec
+   délais/planchers communs et drainage sans renaissance. Éprouver anciens
+   numéros, révocation, expiry, renouvellements et CLEANUP concurrents.
+5. Prévalider le profil/capacité versionné, sujet effectif, entrée 72 et sortie
+   80 puis commettre propriétaire/admission et ACK complet dans la transaction
+   commune. Pas d'allocation faillible après commit, pas d'ACK de préparation.
+6. Lever les hard-deny uniquement dans ce profil cohérent et qualifié. Puis
+   prouver les trames réelles au travers des composants autorisés ; copie en
+   queue, SendComplete local et TX_PULL restent distincts de livraison distante.
+
+### Périmètre de livraison
+
+Changements limités au contrat driver, deux fixtures de tests et cette preuve.
+**Aucun C/H/inc exécuté par le pilote n'est modifié**, ni projet ni package.
+Leur comparaison avec l'intégration `dc0de1e` est vide (tests exclus), commande :
+
+```text
+git diff --exit-code dc0de1e -- 'windows/driver/*.c' 'windows/driver/*.h' 'windows/driver/*.inc' ':(exclude)windows/driver/tests/**'
+```
+
+Le build EWDK acquis reste une preuve sur les sources intégrées signalées,
+sans nouvelle qualification runtime déduite du commit de tests/documentation.
+Aucun nouveau build lancé, aucun codec ou capability actif ajouté, aucun
+changement client, INF/package, main, branche intégrée ou documentation générale.
+Aucune VM, campagne QUIC, signature, installation ou charge de pilote.

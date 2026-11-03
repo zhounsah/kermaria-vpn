@@ -12,9 +12,10 @@
 #include <stdatomic.h>
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
+static int trial_preparation_calls;
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); }
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
-{ assert(entry && tuple); return 0; /* this dispatch double never stages/adopts a link */ }
+{ assert(entry && tuple); ++trial_preparation_calls; return 0; /* never stages/adopts a link */ }
 static int trial_link_drained=1;
 BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
@@ -160,6 +161,26 @@ static void close_file(void)
 static void frame(UCHAR *b,int rx)
 { memset(b,0,128); memcpy(b,"KVK1",4); b[4]=1; b[5]=(UCHAR)(rx?2:1); b[8]=1; b[24]=2; put64(b+40,instance.generation); if(rx) b[48]=60; }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+static void assert_kvl_no_ack(const char *state)
+{
+    static const ULONG output_sizes[]={0,1,32,72,79,80,81,96};
+    UCHAR storage[112], before[112], *buffer=storage+8;
+    unsigned int i;
+    for(i=0;i<sizeof(output_sizes)/sizeof(output_sizes[0]);++i) {
+        ULONG info=99;
+        memset(storage,0xa5,sizeof(storage)); memset(buffer,0,72);
+        memcpy(buffer,"KVL1",4); buffer[4]=1; put64(buffer+8,42);
+        put64(buffer+16,instance.generation); put64(buffer+24,instance.candidate_epoch);
+        buffer[32]=3; buffer[48]=1; buffer[64]=7;
+        memcpy(before,storage,sizeof(storage));
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,
+            buffer,72,output_sizes[i],&info)!=STATUS_SUCCESS);
+        /* Same METHOD_BUFFERED storage: neither a prefix nor an 80-byte
+         * prepared ACK may leak on an error. Include both outer canaries. */
+        assert(!info && !memcmp(storage,before,sizeof(storage)) && !trial_preparation_calls);
+    }
+    printf("PASS LAB_ONLY: KVL1 sans ACK partiel (%s), huit tailles de sortie\n",state);
+}
 static void *kvl_worker(void *arg)
 {
     UCHAR b[72]={0}; ULONG info=99; (void)arg;
@@ -197,9 +218,10 @@ int main(void)
          * nevertheless observes candidate_data_ready. Do not interpret KVA1
          * as a readiness attestation or use it to indicate Connected. */
         assert(bound->candidate_data_ready);
-        /* No timer runs in this harness, matching the current driver source:
-         * the stored readiness and lease remain set after the deadline until
-         * a later operation inspects them. No NDIS link status is emitted. */
+        /* This dispatch-only double does not run the real miniport timer.
+         * Its lease remains set until an operation inspects it; this is NOT
+         * the driver's idle-expiry behavior (covered by link_owner_tuple).
+         * No NDIS link status is emitted by this fixture. */
         ticks = bound->session.lease.session.deadline;
         assert(bound->candidate_data_ready && bound->session.lease.active);
         ticks = 100;
@@ -219,6 +241,7 @@ int main(void)
     trial_link_drained=0;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_DEVICE_BUSY);
     assert(instance.trial_revocation_session && !instance.claimant);
+    assert_kvl_no_ack("KVX1 en drainage");
     assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_REVOKE_LAB,b,24,0,&info)==STATUS_DEVICE_BUSY);
     trial_link_drained=1;
@@ -240,6 +263,10 @@ int main(void)
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED && info==0);
     requestor_allowed=0;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED);
+    requestor_allowed=1;
+    assert_kvl_no_ack("bail vivant, courtier autorise par doublure");
+    requestor_allowed=0;
+    assert_kvl_no_ack("handle identique, demandeur non autorise");
     requestor_allowed=1;
     /* Valid syntax and matching bound lease still cannot attest a live
      * transport or pumps. Neither a correct nor stale identity opens it. */
@@ -264,6 +291,14 @@ int main(void)
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED);
     assert(info==0 && effects==0 && submits==0 && completions==0);
     {
+        TEST_FILE *bound=(TEST_FILE *)file.FsContext;
+        ticks=bound->session.lease.session.deadline;
+        assert_kvl_no_ack("echeance atteinte, puis publication revoquee");
+        assert(bound->session.phase==KVP_SESSION_REVOKED && bound->session.lease.sealed &&
+            !instance.candidate_session && instance.trial_revocation_session);
+        close_file(); ticks=100; start();
+    }
+    {
         pthread_t active, cleanup;
         TEST_FILE *bound=(TEST_FILE *)file.FsContext;
         int closing=0;
@@ -286,6 +321,7 @@ int main(void)
         pthread_cond_broadcast(&kvl_cond); pthread_mutex_unlock(&kvl_lock);
         assert(pthread_join(active,NULL)==0 && pthread_join(cleanup,NULL)==0);
         assert(atomic_load(&kvl_cleanup_done));
+        assert_kvl_no_ack("CLEANUP termine sur le meme FILE_OBJECT");
         assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
     }
     start();
@@ -295,6 +331,7 @@ int main(void)
     assert(instance.trial_revocation_session);
     assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
     assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
+    assert_kvl_no_ack("Pause/Restart, ancien fichier interdit de readmission");
     memset(b,0,sizeof(b)); memcpy(b,"KVE1",4); b[4]=1; b[8]=3;
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_QUERY_V1_TRIAL_LAB,b,24,128,&info)==STATUS_ACCESS_DENIED && info==0);
     /* CLOSE without proven link drainage must quarantine, even if the timer

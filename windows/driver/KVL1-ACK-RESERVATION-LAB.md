@@ -68,7 +68,7 @@ epoch, nonce, ID KVP3, flags attestés, deadline et numéro d'admission. Aucun
 changement de session sur un propriétaire encore réservé n'est permis.
 
 L'ordre commun de verrouillage doit rester liaison → registre → session →
-bail → propriétaire. Le commit vérifie, sous ces protections, liaison ouverte,
+bail → send_lock → propriétaire. Le commit vérifie, sous ces protections, liaison ouverte,
 revendication exacte, session publiée ACTIVE, absence de barrière de révocation,
 epoch et bail courants, adaptateur RUNNING et deux pompes attestées par le service
 SID. Le numéro d'admission ne doit jamais boucler : épuisement = refus.
@@ -103,23 +103,80 @@ Disconnected si une invalidation survient pendant son appel.
 
 ## Écarts concrets qui empêchent l'ouverture actuelle
 
-- `KvpLinkOwnerTrialAdmit(owner, deadline)` n'a ni tuple ni attestation liée au
-  fichier ; il refuse toujours. Les effets RX ne réservent que son compteur,
-  sans jeton du propriétaire commun ni revalidation atomique du bail.
-- KVR1 renouvelle le bail mais ne met pas atomiquement à jour le propriétaire.
-  Le timer tient `owner.lock` : l'étendre pour acquérir ensuite le registre
-  inverserait l'ordre registre → propriétaire déjà utilisé par la révocation.
-  Il faut un passage en deux étapes protégé par l'instance, avec revalidation du
-  tuple/numéro/deadline sous l'ordre commun, jamais une acquisition inversée.
+Actualisation sur source `287d5f1`, intégrée `dc0de1e` le 3 novembre 2026.
+Le build EWDK exact réussi de `dc0de1e` est signalé par l'orchestrateur ; il ne
+qualifie pas les callbacks et n'autorise ni installation ni activation.
+
+- Le propriétaire conserve maintenant le tuple complet et un numéro de
+  préparation idempotent. Les références typées TX/RX existent et refusent un
+  tuple seulement préparé. **Aucun producteur réel n'appelle ReserveEffect ou
+  ReleaseEffect** : leurs appels restent dans les tests. Le worker RX appelle
+  encore `KvpDriverTrialRxEffectBegin` puis le compteur ancien `RxBegin`, qui
+  refuse tout propriétaire lié à un tuple. Il ne transporte pas le numéro et
+  le tuple attestés à travers Stage/Worker/indication.
+- KVR1 possède désormais un commit commun bail/propriétaire/tuple et leurs
+  planchers d'horloge, pour le propriétaire **préparé et inactif uniquement**.
+  Le timer contrôle la publication hors owner.lock, puis revient sous l'ordre
+  commun pour fermer. Le renouvellement d'un propriétaire activé ou détenteur
+  d'effets reste refusé/scellé : ce point doit être résolu avant admission.
+- TX natif force `tx_ready=FALSE` en DATA_TRIAL ; TX_PULL/RX_PUSH sont refusés
+  dans le dispatch. Enlever ces gardes ne crée pas leurs réservations d'effets,
+  ni la propagation d'identité dans les queues et les workers.
 - Le retour physique PENDING et la complétion de Pause n'ont pas de contrat de
   durée de vie démontré ici. Ajouter un worker ou un délai ne fournit pas cette
   preuve ; une attente synchrone peut créer une dépendance de réentrée.
-- Les callbacks Windows actifs et leurs durées de vie ne sont pas qualifiés
-  par un build WDK. Le build intégré 8fab717 est acquis, pas cette qualification.
+- KVL1 ne fait toujours qu'une observation et refuse ; `Admit(owner, deadline)`
+  refuse sans activer. Le profil ACK n'est annoncé par aucune capacité.
 
-Le correctif de cette reprise ferme une lacune préalable : le Stop du fichier
-DATA_TRIAL révoque désormais la session associée et le propriétaire **avant**
-l'attente de rundown, sous les verrous liaison → registre → session → bail et
-propriétaire, sans nouvelle référence ni attente sous ces spinlocks. Le vrai
-propriétaire commun et l'ACK restent à développer et à qualifier. Les gates
-restent fermés ; aucun autre motif de « preuve QUIC noyau » n'est exigé.
+Le Stop du fichier révoque avant son attente de rundown. Le succès KVR1 sur
+préparation et cette fermeture ne suffisent pas à garantir le cycle de vie
+d'un effet après un ACK. Aucun nouveau motif de « preuve QUIC noyau » n'est
+exigé : le service SID reste bien la frontière de confiance de l'attestation.
+
+## Ordre nécessaire avant KVL0 et ouverture des données
+
+1. **Résoudre le contrat de Pause.** Établir le happens-before entre retour
+   physique PENDING et NdisMPauseComplete, ou qualifier une autre stratégie
+   sans attente réentrante. L'état `pause_pending` sous send_lock ne prouve
+   que la décision locale. Le worker peut s'exécuter avant le retour C dans
+   le scheduler double. Ni ce contre-exemple, ni un délai ne qualifient Windows.
+   Conserver ressources et pins jusqu'aux derniers callbacks ; vérifier Halt
+   avec les garanties NDIS, sans inventer un Halt pendant Pausing ou avec send
+   ou OID outstanding.
+2. **Raccorder les effets sous gates fermés.** Créer les ponts validant la même
+   session/claim/epoch/nonce/KVP3/deadline/numéro sous l'ordre commun, avec jeton
+   typé et pin d'adaptateur indépendant. Pour TX natif, réserver avant copie et
+   garder l'effet jusqu'au retour de SendComplete en ayant rendu les références
+   fichier/session avant le callback. Pour TX_PULL, réserver le propriétaire
+   exact et vérifier l'appartenance de la trame à cette admission jusqu'au pop
+   et à la remise au service. Pour RX_PUSH, propager l'identité à travers le
+   staging, la retraite et le worker ; revalider/réserver à l'effet final après
+   libération des références fichier/session, sans acquérir un ancien tuple à
+   partir d'un simple pointeur de session détruite.
+3. **Conserver le régime RX RESOURCES ou livrer le vrai retour NBL.** Dans le
+   régime actuel, garder l'effet et les ressources jusqu'au retour de
+   NdisMIndicateReceiveNetBufferLists ; le miniport reprend alors le NBL et le
+   libère. KvpReturn n'est pas le drainage de ce chemin. Si RESOURCES est retiré,
+   implémenter auparavant MiniportReturnNetBufferLists et sa comptabilité ;
+   ne jamais libérer le NBL au simple retour d'indication dans ce régime.
+4. **Étendre et éprouver KVR1 pour le propriétaire activé.** Même numéro,
+   deadlines/planchers communs ; refs existantes drainables, nouvelles refs
+   refusées sur révocation/expiration/Pause. Retraite/queue/numéros ne doivent
+   pas permettre le mélange de générations. Tester revoke, ancien numéro,
+   expiration entre contrôles, renouvellements concurrents et Cleanup réentrant.
+5. **Commettre l'admission et son ACK ensemble.** Annoncer explicitement le
+   profil versionné ; prévalider entrée 72, sortie 80, SID effectif, allocation
+   et ressources avant tout commit. Sous l'ordre commun, lier l'attestation
+   flags=7 au tuple exact et ouvrir le propriétaire seulement si tous les
+   producteurs utilisent le contrat précédent. Sérialiser l'ACK complet après
+   le commit, Information=80 uniquement pour ce succès ; toute erreur rend zéro
+   sans préfixe d'ACK. Aucun ACK de préparation ni capability anticipée.
+6. **Ne lever les gardes de données qu'après qualification de ces invariants
+   et de leurs garanties NDIS**, dans ce même profil cohérent. La recette réelle
+   exige ensuite une cible et des opérations explicitement autorisées. Une
+   remise locale en queue, SendComplete ou TX_PULL n'est pas une livraison
+   distante. La preuve Ethernet service/QUIC/serveur/miniport reste distincte.
+
+Le profil actif dépend de ces étapes ; le codec seul ne constitue pas un
+incrément d'admission sûr. Les tests et le diagnostic de cette reprise sont
+dans `lab/evidence/phase10-realdata-trial/ndis-integration-03.md`.
