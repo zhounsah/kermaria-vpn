@@ -273,8 +273,26 @@ int main(void)
             assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
             memcpy(b,"KPH1",4);
             assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            if (direction==1) {
+                allow_commit=1;
+                assert_kvl_no_ack("KVB2 et une seule presence, commit double permissif");
+                assert(!committed && !armed->active_admission_number);
+                allow_commit=0;
+            }
         }
         assert(armed->pumps_ready && !committed);
+        /* Even when the commit double would accept, stale epoch and nonce
+         * must fail the real dispatch's reservation/lease comparison. */
+        allow_commit=1;
+        memset(b,0,sizeof(b)); memcpy(b,"KVL1",4); b[4]=1;
+        put64(b+8,42); put64(b+16,instance.generation); put64(b+24,instance.candidate_epoch+1);
+        b[32]=3; b[48]=1; b[64]=7; info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED);
+        assert(!info && !committed && !armed->active_admission_number);
+        put64(b+24,instance.candidate_epoch); b[32]=4; info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED);
+        assert(!info && !committed && !armed->active_admission_number);
+        puts("PASS LAB_ONLY: stale epoch and nonce cannot commit with permissive owner double");
         memset(b,0,sizeof(b)); memcpy(b,"KVL1",4); b[4]=1;
         put64(b+8,42); put64(b+16,instance.generation); put64(b+24,instance.candidate_epoch);
         b[32]=3; b[48]=1; b[64]=7;
@@ -387,6 +405,33 @@ int main(void)
         assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
     }
 #endif
+    /* KVB1 is deliberately insufficient even with a lease, both current
+     * worker samples and an owner double configured to allow commit. */
+    start();
+    {
+        TEST_FILE *legacy=(TEST_FILE *)file.FsContext;
+        unsigned int direction;
+        ticks=100; allow_commit=1;
+        for(direction=1;direction<=2;++direction) {
+            memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=(UCHAR)direction;
+            put64(b+16,42); put64(b+24,instance.generation);
+            put64(b+32,instance.candidate_epoch); b[40]=3;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            memcpy(b,"KPH1",4);
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+        }
+        assert(!legacy->recovery_ready && legacy->pumps_ready);
+        assert_kvl_no_ack("KVB1, bail et deux presences, commit double permissif");
+        assert(!committed && !legacy->active_admission_number);
+        queued=1; frame(b,0); info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_ACCESS_DENIED);
+        assert(!info && queued==1 && !tx_handoffs);
+        frame(b,1); info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED);
+        assert(!info && !effects && !submits);
+        close_file(); allow_commit=0; queued=0;
+        puts("PASS LAB_ONLY: KVB1 cannot arm KVL0 or TX/RX despite fresh presences");
+    }
     start();
     {
         TEST_FILE *bound = (TEST_FILE *)file.FsContext;
