@@ -54,6 +54,7 @@ internal sealed class DriverControlLab : IDisposable
     internal void VerifyCapabilities()
     {
         ThrowIfDisposed();
+        readinessCapable = false; // A failed or repeated negotiation must fail closed.
         var output = new byte[16];
         var written = io.Call(CapsCode, "KVQ1\u0001\0\0\0"u8.ToArray(), output);
         ReadOnlySpan<byte> expected = "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8;
@@ -62,6 +63,12 @@ internal sealed class DriverControlLab : IDisposable
             !output.AsSpan().SequenceEqual(expected))
             throw new InvalidDataException("Réponse de capacités pilote invalide");
         readinessCapable = capability == 1;
+    }
+
+    internal void RequireReadinessCapability()
+    {
+        ThrowIfDisposed();
+        if (!readinessCapable) throw new NotSupportedException("Capacité KVL0 non annoncée");
     }
 
     internal DriverInstanceLab QueryInstance(ulong luid)
@@ -255,7 +262,7 @@ internal sealed class DriverControlLab : IDisposable
         FrameBridgeBinding binding, CandidateEpochLab candidate)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
-        if (!readinessCapable) throw new NotSupportedException("Capacité KVL0 non annoncée");
+        RequireReadinessCapability();
         if (!binding.Valid || binding.Instance != Convert.ToHexString(identity.InstanceId.Span) ||
             binding.Generation != identity.Generation || candidate.Generation != identity.Generation ||
             binding.Session.Length != 32 || !binding.Session.All(Uri.IsHexDigit))

@@ -56,6 +56,7 @@ internal static class OrganizationTagLab
 internal interface ISessionControlLab : IDisposable
 {
     void VerifyCapabilities();
+    void RequireReadinessCapability() => throw new NotSupportedException("Capacité KVL0 non disponible");
     DriverIdentityLab QueryIdentity(ulong luid);
     DriverIdentityLab BindIdentity(ulong luid);
     DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected) =>
@@ -79,6 +80,7 @@ internal interface IReadinessSessionControlLab
 internal sealed class SessionControlLab(DriverControlLab control) : ISessionControlLab, IReadinessSessionControlLab
 {
     public void VerifyCapabilities() => control.VerifyCapabilities();
+    public void RequireReadinessCapability() => control.RequireReadinessCapability();
     public DriverIdentityLab QueryIdentity(ulong luid) => control.QueryIdentity(luid);
     public DriverIdentityLab BindIdentity(ulong luid) => control.BindIdentity(luid);
     public DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected) => control.RecoverBindIdentity(expected);
@@ -241,7 +243,7 @@ internal static class SessionOrchestratorLab
             runFrames: (control, identity, binding, transport, lease, cancellation) =>
                 RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report, beforeAcceptAck),
             verifyAdmission: VerifyRealAdmission, kernelReadiness: kernelReadiness, report: report,
-            recoveryFence: recoveryFence).ConfigureAwait(false);
+            recoveryFence: recoveryFence, requireReadinessCapability: kernelReadiness is ActiveTrialReadinessGateLab).ConfigureAwait(false);
     }
 
     internal static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
@@ -673,7 +675,8 @@ internal static class SessionOrchestratorLab
         Func<IAsyncDisposable, AuthorizedSessionProfileLab, DriverIdentityLab,
             FrameBridgeBinding, FrameBridgeBinding>? verifyAdmission = null,
         IKernelReadinessGateLab? kernelReadiness = null, Action<string>? report = null,
-        SessionOwnershipGuardLab? ownership = null, IKernelRecoveryFenceLab? recoveryFence = null)
+        SessionOwnershipGuardLab? ownership = null, IKernelRecoveryFenceLab? recoveryFence = null,
+        bool requireReadinessCapability = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(options);
@@ -696,6 +699,7 @@ internal static class SessionOrchestratorLab
             control = openControl() ?? throw new InvalidOperationException("Contrôle pilote absent");
             token.ThrowIfCancellationRequested();
             control.VerifyCapabilities();
+            if (requireReadinessCapability) control.RequireReadinessCapability();
             token.ThrowIfCancellationRequested();
             kernelReadiness?.RequireCapability();
             token.ThrowIfCancellationRequested();
