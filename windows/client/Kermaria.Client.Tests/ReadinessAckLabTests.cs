@@ -88,6 +88,52 @@ internal static class ReadinessAckLabTests
         }
         finally { CryptographicOperations.ZeroMemory(before.Nonce); }
     }
+    private static async Task RenewalOverlapAsync()
+    {
+        using var io = new Io(); using var control = new DriverControlLab(io);
+        using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity);
+        control.ActivateLease(lease, SessionLeaseProtocolLab.MaximumTtl);
+        var candidate = new CandidateEpochLab(9, 5, 500);
+        var snapshot = lease.ReadinessSnapshot(Identity);
+        try
+        {
+            var request = new ReadinessRequestLab(42, 5, 9, snapshot.Nonce, Session);
+            using var ack = ReadinessAckLab.Parse(Wire(request), 80, request, 500);
+            lease.AcceptReadinessAck(Identity, Binding, candidate, ack);
+            control.RegisterPump(lease, Identity, candidate, tx: true);
+            _ = lease.BeginRenew(SessionLeaseProtocolLab.MaximumTtl);
+            control.ReportPumpPresence(lease, Identity, candidate, tx: true);
+            Reject<InvalidOperationException>(() => lease.VerifyReadinessAdmission(Identity, Binding, candidate, ack));
+            var pending = lease.VerifyReadinessAdmissionWhenReadyAsync(Identity, Binding, candidate, ack,
+                CancellationToken.None).AsTask();
+            Check(!pending.IsCompleted, "data advanced while KVR1 was pending");
+            var source = new QuicDouble(); var destination = new QuicDouble();
+            using var stop = new CancellationTokenSource();
+            var frame = new byte[60]; Mac.CopyTo(frame, 6); frame[12] = 8;
+            var pump = SessionOrchestratorLab.PumpReadinessDirectionAsync(Binding, source, destination, Mac,
+                outgoing: true, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl,
+                verifyReadiness: cancellation => lease.VerifyReadinessAdmissionWhenReadyAsync(
+                    Identity, Binding, candidate, ack, cancellation));
+            await source.Incoming.Writer.WriteAsync(frame);
+            await Task.Delay(100);
+            Check(!destination.TxReceived.Task.IsCompleted, "TX left during pending KVR1");
+            var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
+            BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), 501);
+            lease.AcceptResponse(response);
+            await pending.WaitAsync(TimeSpan.FromSeconds(3));
+            await destination.TxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            stop.Cancel(); await RejectAsync<OperationCanceledException>(pump);
+            lease.VerifyReadinessSnapshot(Identity, snapshot.Nonce, snapshot.Deadline, presence: true);
+            control.ReportPumpPresence(lease, Identity, candidate, tx: true);
+            _ = lease.BeginRenew(SessionLeaseProtocolLab.MaximumTtl);
+            var revoked = lease.VerifyReadinessAdmissionWhenReadyAsync(Identity, Binding, candidate, ack,
+                CancellationToken.None).AsTask();
+            _ = lease.Revoke();
+            await RejectAsync<InvalidOperationException>(revoked);
+            Reject<InvalidOperationException>(() => control.ReportPumpPresence(lease, Identity, candidate, tx: true));
+        }
+        finally { CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
     private sealed class QuicDouble : ILabFrameEndpoint
     {
         internal readonly Channel<byte[]?> Incoming = Channel.CreateUnbounded<byte[]?>();
@@ -199,6 +245,7 @@ internal static class ReadinessAckLabTests
     internal static async Task RunAsync()
     {
         CodecAndLease();
+        await RenewalOverlapAsync();
         foreach (string mode in new[] { "valid", "bad_deadline", "other_file", "revoked", "quic_lost", "probe_only" })
         {
             using var io = new Io(); using var control = new DriverControlLab(io);
@@ -238,6 +285,6 @@ internal static class ReadinessAckLabTests
             }
             finally { stop.Cancel(); try { await run; } catch { } }
         }
-        Console.WriteLine("OK: KVL0 cible 80 strict, tuple/numéro/deadline, rejeu/génération/bail, même contrôle, ordre pompes/ACK et révocation (driver et QUIC doublés, aucun gate SCM ouvert)");
+        Console.WriteLine("OK: KVL0 strict, ordre pompes/ACK, KPH1 durant KVR1, TX suspendu jusqu'à KVR0 et révocation terminale (driver/QUIC doublés)");
     }
 }

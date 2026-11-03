@@ -213,7 +213,7 @@ internal sealed class DriverControlLab : IDisposable
         CandidateEpochLab candidate, bool tx, bool presence)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
-        var snapshot = lease.ReadinessSnapshot(identity);
+        var snapshot = lease.ReadinessSnapshot(identity, presence);
         try
         {
             if (candidate.Epoch == 0 || candidate.Generation != identity.Generation ||
@@ -229,7 +229,7 @@ internal sealed class DriverControlLab : IDisposable
                 BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(32), candidate.Epoch);
                 snapshot.Nonce.CopyTo(request, 40);
                 _ = io.Call(presence ? PumpPresenceCode : PumpReserveCode, request, null);
-                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline, presence);
             }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
         }

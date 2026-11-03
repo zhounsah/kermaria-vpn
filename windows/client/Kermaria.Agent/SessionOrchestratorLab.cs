@@ -306,18 +306,21 @@ internal static class SessionOrchestratorLab
                 case "rx_push": Interlocked.Increment(ref rxPush); break;
             }
         }
-        void ValidateCandidate(CandidateEpochLab candidate)
+        void ValidateCandidate(CandidateEpochLab candidate, bool presence = false)
         {
-            var snapshot = lease.ReadinessSnapshot(identity);
+            var snapshot = lease.ReadinessSnapshot(identity, presence);
             try
             {
                 if (candidate.Epoch == 0 || candidate.Generation != identity.Generation ||
                     (Volatile.Read(ref ackAccepted) == 0 ? candidate.Deadline != snapshot.Deadline : snapshot.Deadline < candidate.Deadline) ||
                     binding.Instance != Convert.ToHexString(identity.InstanceId.Span) || binding.Generation != identity.Generation)
                     throw new InvalidDataException("Epoch, génération ou bail de readiness incohérents");
-                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline, presence);
                 if (Volatile.Read(ref ackAccepted) != 0 && acceptedAck is not null)
-                    lease.VerifyReadinessAdmission(identity,binding,candidate,acceptedAck);
+                {
+                    if (presence) lease.VerifyReadinessPresence(identity,binding,candidate,acceptedAck);
+                    else lease.VerifyReadinessAdmission(identity,binding,candidate,acceptedAck);
+                }
             }
             finally { CryptographicOperations.ZeroMemory(snapshot.Nonce); }
         }
@@ -350,10 +353,11 @@ internal static class SessionOrchestratorLab
             adapter = readiness.OpenDataEndpoint(identity, binding);
             if (adapter.Binding != binding || !readiness.OwnsDataEndpoint(adapter))
                 throw new InvalidDataException("Endpoint pilote d'une autre session ou FILE_OBJECT");
-            void VerifyDataAdmission()
+            ValueTask VerifyDataAdmission(CancellationToken cancellation)
             {
                 if (acceptedAck is null) throw new InvalidOperationException("ACK absent avant les données");
-                lease.VerifyReadinessAdmission(identity, binding, candidate, acceptedAck);
+                return lease.VerifyReadinessAdmissionWhenReadyAsync(identity, binding, candidate, acceptedAck,
+                    cancellation);
             }
             void RegisterDirection(bool tx)
             {
@@ -369,7 +373,7 @@ internal static class SessionOrchestratorLab
             void ObserveDirection(bool tx)
             {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
-                ValidateCandidate(candidate);
+                ValidateCandidate(candidate, presence: true);
                 if (preRead.IsCompleted || !adapter.DirectionResponsive(tx) ||
                     adapter.Binding != binding || quic.Binding != binding ||
                     !readiness.OwnsDataEndpoint(adapter))
@@ -470,20 +474,20 @@ internal static class SessionOrchestratorLab
     internal static async Task PumpReadinessDirectionAsync(FrameBridgeBinding binding,
         ILabFrameEndpoint source, ILabFrameEndpoint destination, ReadOnlyMemory<byte> mac, bool outgoing,
         CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe = null, Task<byte[]?>? initial = null,
-        Action? verifyReadiness = null)
+        Func<CancellationToken, ValueTask>? verifyReadiness = null)
     {
         if (mac.Length != 6 || (mac.Span[0] & 3) != 2) throw new InvalidDataException("MAC de pompe invalide");
         while (true)
         {
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
-            verifyReadiness?.Invoke();
+            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
             if (source.Binding != binding || destination.Binding != binding)
                 throw new InvalidDataException("Génération ou session de pompe modifiée");
             var frame = initial is null ? await source.ReadAsync(token).ConfigureAwait(false) :
                 await initial.WaitAsync(token).ConfigureAwait(false);
             initial = null;
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
-            verifyReadiness?.Invoke();
+            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
             if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
             observe?.Invoke(outgoing ? "tx_pull" : "quic_read");
             if (!DriverProtocolLab.IsUntaggedAccessFrame(frame) ||
