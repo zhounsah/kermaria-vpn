@@ -1,0 +1,7 @@
+# Serveur de laboratoire — disponibilité observée le 4 novembre 2026
+
+Lecture seule à 00:26:22 Europe/Paris dans `KVP-P10-SERVER`, VMId `c31f4734-7a60-4851-8925-a4c70175a0e1`, `Running`. [JSON brut](overnight-server-readiness-20261104.json), SHA-256 `541F3DEDE13F5DF3AB7EAFE85ED0B743B5FF38AC876A273BBA3BC5C13FDDC2FE`. PowerShell Direct a utilisé le fichier DPAPI local `KVPP10Server.cred.xml` sans imprimer de secret. Aucun processus/service/port/réseau n'a été modifié.
+
+Sur les filtres ciblés, `Get-NetUDPEndpoint` ne retourne aucun listener au port UDP `4433`, `Get-NetTCPConnection -State Listen` aucun listener TCP `18080`, et `Get-Process` aucun nom contenant `kvp` ou `kermaria`. Ces ports étaient ceux de la [campagne QUIC synthétique du 2 novembre](intervm-quic-20261102-a1/README.md), dont le serveur et l'hôte CRL avaient été arrêtés. La lecture ne prétend pas rechercher tout relais sous un autre port ou nom ; elle confirme que **la campagne connue n'est pas active aux ports connus au moment du relevé**. Aucun événement System `Level=1` n'a été retourné dans les deux heures filtrées ; ce filtre n'est pas une garantie d'absence d'incident.
+
+Avec QUAL sur un switch privé différent, A avec pilote Scaffold, B sans composant Kermaria observé et aucun listener connu, ce relevé ne permet aucun essai de bout en bout DATA_TRIAL dans l'état actuel. Aucune inférence de succès QUIC ou Ethernet n'en résulte.

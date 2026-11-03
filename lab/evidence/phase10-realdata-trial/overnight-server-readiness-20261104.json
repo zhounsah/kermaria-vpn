@@ -1,0 +1,19 @@
+{
+  "VM": "KVP-P10-SERVER",
+  "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+  "State": "Running",
+  "Guest": {
+    "Time": "2026-11-04T00:26:22.0353179+01:00",
+    "Host": "WIN-A23GHFAEL9P",
+    "Udp4433": [],
+    "Tcp18080": [],
+    "KvpProcesses": [],
+    "CriticalEvents": [],
+    "PSComputerName": "KVP-P10-SERVER",
+    "RunspaceId": "39098be5-982c-4f96-957a-57e252f5a1ba",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "1c6c9718-12ee-4160-9d32-1447ceec8891",
+  "PSShowComputerName": true
+}
