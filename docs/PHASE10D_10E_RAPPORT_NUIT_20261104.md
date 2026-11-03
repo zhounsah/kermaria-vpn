@@ -1,6 +1,6 @@
 # Kermaria VPN — rapport de la mission nocturne 10D/10E
 
-**Point de situation : 4 novembre 2026, 0 h 20, heure de Paris. Échéance finale : 7 h.** Branche de laboratoire `lab/p10-realdata-trial-01` ; aucune validation de production.
+**Point de situation : 4 novembre 2026, 0 h 27, heure de Paris. Échéance finale : 7 h.** Branche de laboratoire `lab/p10-realdata-trial-01` ; aucune validation de production.
 
 ## Décision
 
