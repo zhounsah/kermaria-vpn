@@ -1,0 +1,189 @@
+{
+  "VM": "KVP-P10-NDIS-QUAL-01",
+  "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "State": "Running",
+  "Guest": {
+    "Time": "2026-11-04T00:28:09.6245913+01:00",
+    "Host": "KVP-P10-NDISQ1",
+    "Adapters": [
+      {
+        "Name": "Ethernet",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-4C",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter"
+      },
+      {
+        "Name": "Ethernet 2",
+        "Status": "Disconnected",
+        "MacAddress": "C6-6D-DD-FE-5A-FB",
+        "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY"
+      }
+    ],
+    "IPv4": [
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "IPAddress": "169.254.129.35",
+        "PrefixLength": 16
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "IPAddress": "169.254.250.112",
+        "PrefixLength": 16
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "IPAddress": "127.0.0.1",
+        "PrefixLength": 8
+      }
+    ],
+    "Routes": [
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet 2",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "169.254.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "169.254.250.112/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "169.254.0.0/16",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Ethernet",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "NextHop": "0.0.0.0",
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "RouteMetric": 256
+      }
+    ],
+    "Forwarding": [
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      }
+    ],
+    "CriticalEvents": [],
+    "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+    "RunspaceId": "f3a52a4e-88c7-4f4d-a043-f0aa04157726",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "293fe02e-997e-419a-953c-d810831f00d8",
+  "PSShowComputerName": true
+}
