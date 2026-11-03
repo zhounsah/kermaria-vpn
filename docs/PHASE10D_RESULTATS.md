@@ -1,5 +1,7 @@
 # Phase 10D — résultats au 3 novembre 2026
 
+**Mise à jour du 4 novembre à 00:05 :** la sonde IPC native du service SCM installé a désormais produit `kernel_ipc_probe: PASS` dans QUAL pour KVC1/KVO2/KVB1 exclusif et refus des données sans admission. Le service s'est arrêté et sa configuration temporaire a été retirée. Les affirmations historiques ci-dessous concernant l'absence de lancement ou d'événement positif décrivent les campagnes du 3 novembre. Le [rapport nocturne](PHASE10D_10E_RAPPORT_NUIT_20261104.md) et la [preuve IPC](../lab/evidence/phase10-realdata-trial/overnight-ipc-scm-20261104/README.md) donnent l'état courant et les limites : transport et données réels toujours non prouvés.
+
 ## Décision
 
 **10D non terminée.** Depuis les campagnes de sous-agents, le service Windows `KermariaVpnLabAgent` a été **installé dans la VM isolée** (état `Stopped`, démarrage manuel, `LocalSystem`, SID `unrestricted`), avec DLL et EXE vérifiés par SHA-256. Le pilote `KermariaVpnLab` reste `Running`, PnP code 0, et `Ethernet 2` demeure `Disconnected`. L'autotest IPC sous le jeton SCM n'a **pas** été exécuté : sa tentative de lancement automatisé a été refusée par le contrôle de sécurité de l'outil. Aucun TX Windows → TX_PULL → QUIC → RX_PUSH → indication NDIS → réception Windows n'est prouvé ; aucun état `Connected` observé. Les essais synthétiques ne permettent pas de clôturer 10D. Voir le [jalon SCM du 3 novembre](../lab/evidence/phase10-realdata-trial/phase10d-scm-installed-20261103.md).
