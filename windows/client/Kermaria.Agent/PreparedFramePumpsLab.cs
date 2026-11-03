@@ -15,9 +15,11 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
     private readonly Action<bool>? register;
     private readonly Action? cancel;
     private readonly Action<bool>? presence;
+    private Exception? failure;
     internal Task Reserved { get; }
     internal Task Completion { get; }
     internal Task Stopped => stopped.Task;
+    internal Exception? Failure => Volatile.Read(ref failure);
     // This is a service-side liveness observation at an instant. It cannot
     // replace a kernel-owned presence contract or an authenticated QUIC ACK.
     internal bool DirectionsPresent => Reserved.IsCompletedSuccessfully &&
@@ -75,7 +77,10 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         { ready.TrySetCanceled(stop.Token); throw; }
         catch (Exception error)
-        { ready.TrySetException(error); throw; }
+        {
+            Interlocked.CompareExchange(ref failure, error, null);
+            ready.TrySetException(error); throw;
+        }
         finally
         {
             // A presence failure must reach the session owner before waiting

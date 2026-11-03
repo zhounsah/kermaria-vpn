@@ -2,6 +2,7 @@ using System.IO;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
+using System.Runtime.ExceptionServices;
 
 namespace Kermaria.Agent;
 
@@ -296,6 +297,8 @@ internal static class SessionOrchestratorLab
         byte[]? pumpNonce = null; // retained until every KPR1/KPC1 call drains
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         long txPull = 0, quicWrite = 0, quicRead = 0, rxPush = 0;
+        long txErrors = 0, rxErrors = 0, txRejected = 0, rxRejected = 0, txIncomplete = 0, rxIncomplete = 0;
+        long pathErrors = 0;
         long frameTraceEvents = 0;
         void Report(string value) { try { report?.Invoke(value); } catch { /* Diagnostics must not interrupt rundown. */ } }
         void Observe(string value)
@@ -306,6 +309,18 @@ internal static class SessionOrchestratorLab
                 case "quic_write": Interlocked.Increment(ref quicWrite); break;
                 case "quic_read": Interlocked.Increment(ref quicRead); break;
                 case "rx_push": Interlocked.Increment(ref rxPush); break;
+                case "tx_incomplete": Interlocked.Increment(ref txIncomplete); break;
+                case "rx_incomplete": Interlocked.Increment(ref rxIncomplete); break;
+                default:
+                    if (value.EndsWith("_error", StringComparison.Ordinal))
+                    {
+                        if (value.StartsWith("tx_", StringComparison.Ordinal)) Interlocked.Increment(ref txErrors);
+                        else Interlocked.Increment(ref rxErrors);
+                        if (value == "tx_validation_error") Interlocked.Increment(ref txRejected);
+                        if (value == "rx_validation_error") Interlocked.Increment(ref rxRejected);
+                        Report($"frame_fault event={value} session={binding.Session} generation={binding.Generation}");
+                    }
+                    break;
             }
         }
         void TraceFrame(string stage, ReadOnlyMemory<byte> frame)
@@ -439,7 +454,16 @@ internal static class SessionOrchestratorLab
             var completed = await Task.WhenAny(pumps.Stopped, renewal, expiry).ConfigureAwait(false);
             if (completed == renewal || completed == expiry) await completed.ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
+            if (pumps.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
             throw new IOException("Direction de données LAB_ONLY arrêtée");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            Interlocked.Increment(ref pathErrors);
+            // Exception messages can contain addresses or peer-supplied text.
+            Report($"session_path_failed error_type={error.GetType().Name} session={binding.Session} generation={binding.Generation}");
+            throw;
         }
         finally
         {
@@ -465,7 +489,10 @@ internal static class SessionOrchestratorLab
                 finally
                 {
                     if (admit is { IsCompletedSuccessfully: true }) admit.Result?.Dispose();
-                    Report($"frames session={binding.Session} generation={binding.Generation} tx_pull={Interlocked.Read(ref txPull)} quic_write={Interlocked.Read(ref quicWrite)} quic_read={Interlocked.Read(ref quicRead)} rx_push={Interlocked.Read(ref rxPush)} delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion");
+                    Report($"frames session={binding.Session} generation={binding.Generation} tx_pull={Interlocked.Read(ref txPull)} quic_write={Interlocked.Read(ref quicWrite)} quic_read={Interlocked.Read(ref quicRead)} rx_push={Interlocked.Read(ref rxPush)} " +
+                        $"tx_errors={Interlocked.Read(ref txErrors)} rx_errors={Interlocked.Read(ref rxErrors)} tx_rejected={Interlocked.Read(ref txRejected)} rx_rejected={Interlocked.Read(ref rxRejected)} " +
+                        $"tx_incomplete_local={Interlocked.Read(ref txIncomplete)} rx_incomplete_local={Interlocked.Read(ref rxIncomplete)} path_errors={Interlocked.Read(ref pathErrors)} " +
+                        "loss_remote=not_measured delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion");
                     if (pumpNonce is not null) CryptographicOperations.ZeroMemory(pumpNonce);
                     stop.Dispose();
                 }
@@ -497,32 +524,52 @@ internal static class SessionOrchestratorLab
         Action<string, ReadOnlyMemory<byte>>? traceFrame = null)
     {
         if (mac.Length != 6 || (mac.Span[0] & 3) != 2) throw new InvalidDataException("MAC de pompe invalide");
-        while (true)
+        var direction = outgoing ? "tx" : "rx";
+        string stage = "admission";
+        bool incomplete = false;
+        try
         {
-            token.ThrowIfCancellationRequested(); _ = leaseTtl();
-            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
-            if (source.Binding != binding || destination.Binding != binding)
-                throw new InvalidDataException("Génération ou session de pompe modifiée");
-            var frame = initial is null ? await source.ReadAsync(token).ConfigureAwait(false) :
-                await initial.WaitAsync(token).ConfigureAwait(false);
-            initial = null;
-            token.ThrowIfCancellationRequested(); _ = leaseTtl();
-            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
-            if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
-            observe?.Invoke(outgoing ? "tx_pull" : "quic_read");
-            if (!DriverProtocolLab.IsUntaggedAccessFrame(frame) ||
-                (outgoing && !frame.AsSpan(6, 6).SequenceEqual(mac.Span)) ||
-                (!outgoing && (frame[0] & 1) == 0 && !frame.AsSpan(0, 6).SequenceEqual(mac.Span)))
-                throw new InvalidDataException("Trame access ou identité MAC non autorisée");
-            if (source.Binding != binding || destination.Binding != binding)
-                throw new InvalidDataException("Liaison modifiée pendant la lecture");
-            traceFrame?.Invoke(outgoing ? "tx_pull_local" : "quic_read_local", frame);
-            token.ThrowIfCancellationRequested(); _ = leaseTtl();
-            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
-            await destination.WriteAsync(frame, token).ConfigureAwait(false);
-            observe?.Invoke(outgoing ? "quic_write" : "rx_push");
-            traceFrame?.Invoke(outgoing ? "quic_write_local" : "rx_push_local", frame);
+            while (true)
+            {
+                stage = "admission";
+                token.ThrowIfCancellationRequested(); _ = leaseTtl();
+                if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
+                stage = "validation";
+                if (source.Binding != binding || destination.Binding != binding)
+                    throw new InvalidDataException("Génération ou session de pompe modifiée");
+                stage = "read";
+                var frame = initial is null ? await source.ReadAsync(token).ConfigureAwait(false) :
+                    await initial.WaitAsync(token).ConfigureAwait(false);
+                initial = null;
+                if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
+                incomplete = true;
+                observe?.Invoke(outgoing ? "tx_pull" : "quic_read");
+                stage = "admission";
+                token.ThrowIfCancellationRequested(); _ = leaseTtl();
+                if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
+                stage = "validation";
+                if (!DriverProtocolLab.IsUntaggedAccessFrame(frame) ||
+                    (outgoing && !frame.AsSpan(6, 6).SequenceEqual(mac.Span)) ||
+                    (!outgoing && (frame[0] & 1) == 0 && !frame.AsSpan(0, 6).SequenceEqual(mac.Span)))
+                    throw new InvalidDataException("Trame access ou identité MAC non autorisée");
+                if (source.Binding != binding || destination.Binding != binding)
+                    throw new InvalidDataException("Liaison modifiée pendant la lecture");
+                traceFrame?.Invoke(outgoing ? "tx_pull_local" : "quic_read_local", frame);
+                stage = "admission";
+                token.ThrowIfCancellationRequested(); _ = leaseTtl();
+                if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
+                stage = "write";
+                await destination.WriteAsync(frame, token).ConfigureAwait(false);
+                incomplete = false;
+                observe?.Invoke(outgoing ? "quic_write" : "rx_push");
+                traceFrame?.Invoke(outgoing ? "quic_write_local" : "rx_push_local", frame);
+            }
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch { observe?.Invoke(direction + "_" + stage + "_error"); throw; }
+        // An interrupted write can already have enqueued or sent its bytes.
+        // This counts missing local completion, never an asserted remote loss.
+        finally { if (incomplete) observe?.Invoke(direction + "_incomplete"); }
     }
 
     internal static async Task RunFramesWithRenewalAsync(ISessionControlLab control, SessionLeaseProtocolLab lease,

@@ -14,6 +14,7 @@ if (args.Contains("--phase10d-service"))
 {
     await Phase10DServiceLabTests.RunAsync();
     await ReadinessAckLabTests.RunAsync();
+    await ServiceIntegration03Tests.RunPumpTestsAsync();
     return;
 }
 if (args.Contains("--phase10-service-recovery"))
@@ -270,6 +271,7 @@ await ServicePipeAclTests.RunAsync();
 
 DriverProtocolLabTests.Run();
 await ReadinessContractLabTests.RunAsync();
+await Phase10DServiceLabTests.RunAsync();
 await ReadinessAckLabTests.RunAsync();
 await ReadinessServicePathTests.RunAsync();
 await ServiceIntegration03Tests.RunPumpTestsAsync();

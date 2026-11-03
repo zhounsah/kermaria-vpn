@@ -19,10 +19,12 @@ internal static class ServiceIntegration03Tests
         public FrameBridgeBinding Binding { get; set; } = binding;
         internal Action? AfterRead;
         internal bool FailWrite;
+        internal bool FailRead;
         internal readonly TaskCompletionSource Written = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Writes;
         public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
         {
+            if (FailRead) throw new IOException("Lecture locale refusée");
             if (frame is null) await Task.Delay(Timeout.Infinite, token);
             var result = frame; frame = null; AfterRead?.Invoke(); return result;
         }
@@ -57,14 +59,15 @@ internal static class ServiceIntegration03Tests
             Check(events.SequenceEqual(outgoing ? new[] { "tx_pull", "quic_write" } : new[] { "quic_read", "rx_push" }), "local stage counters");
             Check(destination.Writes == 1, "frame not copied once");
         }
-        foreach (string fault in new[] { "tx_mac", "rx_unicast", "vlan", "generation", "session", "expiry", "write" })
+        foreach (string fault in new[] { "tx_mac", "rx_unicast", "vlan", "generation", "session", "expiry", "write", "read" })
         {
             bool outgoing = fault != "rx_unicast";
             var frame = Frame(outgoing);
             if (fault == "tx_mac") frame[11] ^= 1;
             if (fault == "rx_unicast") frame[5] ^= 1;
             if (fault == "vlan") { frame[12] = 0x81; frame[13] = 0; }
-            var source = new Endpoint(binding, frame); var destination = new Endpoint(binding) { FailWrite = fault == "write" };
+            var source = new Endpoint(binding, frame) { FailRead = fault == "read" };
+            var destination = new Endpoint(binding) { FailWrite = fault == "write" };
             if (fault == "generation") source.AfterRead = () => source.Binding = binding with { Generation = 6 };
             if (fault == "session") source.AfterRead = () => source.Binding = binding with { Session = "other" };
             int clockReads = 0; var stages = new List<string>();
@@ -72,9 +75,26 @@ internal static class ServiceIntegration03Tests
             var task = SessionOrchestratorLab.PumpReadinessDirectionAsync(binding, source, destination, mac,
                 outgoing, CancellationToken.None, Ttl, stages.Add);
             if (fault == "expiry") await Reject<AuthenticationException>(task);
-            else if (fault == "write") await Reject<IOException>(task);
+            else if (fault is "write" or "read") await Reject<IOException>(task);
             else await Reject<InvalidDataException>(task);
             Check(destination.Writes == 0 && !stages.Contains("quic_write") && !stages.Contains("rx_push"), "failure counted as local write");
+            var direction = outgoing ? "tx" : "rx";
+            var stage = fault == "expiry" ? "admission" : fault is "read" or "write" ? fault : "validation";
+            Check(stages.Count(value => value == direction + "_" + stage + "_error") == 1 &&
+                stages.Count(value => value == direction + "_incomplete") == (fault == "read" ? 0 : 1),
+                "failure stage or incomplete-local counter incorrect: " + fault);
+        }
+        // Cancellation after a completed read retains a local incomplete frame,
+        // with no failed write and no assertion about remote delivery.
+        using (var stop = new CancellationTokenSource())
+        {
+            var source = new Endpoint(binding, Frame(true)) { AfterRead = stop.Cancel };
+            var destination = new Endpoint(binding); var events = new List<string>();
+            await Reject<OperationCanceledException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(
+                binding, source, destination, mac, true, stop.Token,
+                () => SessionLeaseProtocolLab.MaximumTtl, events.Add));
+            Check(events.SequenceEqual(new[] { "tx_pull", "tx_incomplete" }) && destination.Writes == 0,
+                "cancelled frame reported as an error or successful write");
         }
         // Broadcast and multicast remain valid for ARP/IPv6; access VLAN tags do not.
         foreach (byte first in new byte[] { 0xff, 0x33 })

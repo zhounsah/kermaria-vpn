@@ -167,6 +167,7 @@ internal static class ReadinessAckLabTests
     {
         internal byte[]? Nonce;
         internal bool Prepared, Accepted;
+        internal bool FailRxPush;
         internal int Tx, Rx, Admits, Revokes, Reservations, Cancellations, PresenceMask, PostRxPresenceMask;
         internal readonly TaskCompletionSource PostRxPresence = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource RxReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -235,6 +236,7 @@ internal static class ReadinessAckLabTests
             }
             if (code == DriverFrameEndpointLab.RxPushCode)
             {
+                if (FailRxPush) throw new IOException("RX_PUSH refusé");
                 Check(input[5] == 2 && input.Length == DriverProtocolLab.HeaderSize + 60 &&
                     BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(48)) == 60 &&
                     DriverProtocolLab.IsUntaggedAccessFrame(input.AsSpan(DriverProtocolLab.HeaderSize)),
@@ -288,6 +290,7 @@ internal static class ReadinessAckLabTests
         CodecAndLease();
         await RenewalOverlapAsync();
         await LastTransferFenceAsync();
+        await DataFaultDiagnosticsAsync();
         foreach (string mode in new[] { "valid", "bad_deadline", "other_file", "revoked", "quic_lost", "probe_only" })
         {
             using var io = new Io(); using var control = new DriverControlLab(io);
@@ -343,5 +346,47 @@ internal static class ReadinessAckLabTests
             finally { stop.Cancel(); try { await run; } catch { } }
         }
         Console.WriteLine("OK: KVL0 strict, ordre pompes/ACK, KPH1 durant KVR1, TX suspendu jusqu'à KVR0 et révocation terminale (driver/QUIC doublés)");
+    }
+
+    private static async Task DataFaultDiagnosticsAsync()
+    {
+        foreach (string fault in new[] { "mac", "write", "eof" })
+        {
+            using var io = new Io { FailRxPush = fault == "write" };
+            using var control = new DriverControlLab(io);
+            using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity);
+            control.ActivateLease(lease, SessionLeaseProtocolLab.MaximumTtl);
+            var local = new SessionControlLab(control); var quic = new QuicDouble();
+            var reports = new ConcurrentQueue<string>();
+            void Report(string value)
+            {
+                reports.Enqueue(value);
+                if (value.StartsWith("readiness stage=pumps_reserved ")) io.Prepared = true;
+                if (value.StartsWith("readiness stage=acknowledged ")) io.Accepted = true;
+            }
+            using var stop = new CancellationTokenSource();
+            var run = SessionOrchestratorLab.RunReadinessFramesAsync(local,
+                new AckDouble(control, io, "valid", quic), Identity, Binding, lease,
+                quic, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl, Report);
+            try
+            {
+                await quic.TxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                var frame = new byte[60]; Mac.CopyTo(frame, 0); frame[6] = 2; frame[12] = 8;
+                if (fault == "mac") frame[5] ^= 1;
+                await quic.Incoming.Writer.WriteAsync(fault == "eof" ? null : frame);
+                if (fault == "mac") await RejectAsync<InvalidDataException>(run);
+                else await RejectAsync<IOException>(run);
+                var summary = reports.Single(value => value.StartsWith("frames "));
+                Check(summary.Contains("rx_errors=1 ") &&
+                    summary.Contains("rx_rejected=" + (fault == "mac" ? "1 " : "0 ")) &&
+                    summary.Contains("rx_incomplete_local=" + (fault == "eof" ? "0 " : "1 ")) &&
+                    summary.Contains("path_errors=1 ") && summary.Contains("loss_remote=not_measured ") &&
+                    reports.Any(value => value.StartsWith("session_path_failed error_type=")) &&
+                    io.Rx == 0 && io.Revokes == 1,
+                    "fault diagnostics or typed failure lost: " + fault + " " + summary);
+            }
+            finally { stop.Cancel(); try { await run; } catch { } }
+        }
+        Console.WriteLine("OK: erreurs lecture/écriture, rejet MAC, trames locales incomplètes et cause typée conservés (doubles)");
     }
 }
