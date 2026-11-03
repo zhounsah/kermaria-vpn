@@ -34,6 +34,7 @@ typedef struct _KVP_CONTROL_FILE_LAB {
     int recovery_ready; /* file_lock; exact claim recovered on this FILE_OBJECT */
     int pumps_ready; /* file_lock; no writer until TX/RX availability is proven */
     int recovery_closing; /* file_lock; CLEANUP wins against a late bind reply */
+    int recovery_in_progress; /* file_lock; denies KVA1 until KBR0 is complete */
 #endif
 #endif
 } KVP_CONTROL_FILE_LAB;
@@ -196,6 +197,15 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     if (in_size != 24 || (recovery ? out_size != 48 : out_size != 0) ||
         !KvpControlHeader(buffer, recovery ? "KVB2" : "KVB1", recovery ? 2 : 1))
         return STATUS_INVALID_PARAMETER;
+    if (recovery) {
+        NdisAcquireSpinLock(&g_control->file_lock);
+        if (file->recovery_in_progress || file->recovery_closing) {
+            NdisReleaseSpinLock(&g_control->file_lock);
+            return STATUS_ACCESS_DENIED;
+        }
+        file->recovery_in_progress = 1;
+        NdisReleaseSpinLock(&g_control->file_lock);
+    }
 #else
     if (in_size != 24 || out_size != 0 || !KvpControlHeader(buffer, "KVB1", 1))
         return STATUS_INVALID_PARAMETER;
@@ -230,6 +240,7 @@ static NTSTATUS KvpControlInstanceRequest(KVP_CONTROL_FILE_LAB *file, PIRP irp,
             return STATUS_ACCESS_DENIED;
         }
         file->recovery_ready = 1;
+        file->recovery_in_progress = 0;
         NdisReleaseSpinLock(&g_control->file_lock);
         buffer[0]='K'; buffer[1]='B'; buffer[2]='R'; buffer[3]='0';
         buffer[4]=1; buffer[5]=buffer[6]=buffer[7]=0;
@@ -298,6 +309,9 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
 #endif
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    has_session = has_session && !file->recovery_in_progress;
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     has_session = has_session && file->candidate_data_ready;
 #endif
@@ -643,6 +657,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
 #endif
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    has_session = has_session && !file->recovery_in_progress;
+#endif
     NdisReleaseSpinLock(&g_control->file_lock);
     if (!has_session) return STATUS_ACCESS_DENIED;
     if (!buffer) return STATUS_INVALID_PARAMETER;
@@ -862,6 +879,7 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                     created->recovery_ready = 0; /* explicit even if pool is zero-initialized */
                     created->pumps_ready = 0;
                     created->recovery_closing = 0;
+                    created->recovery_in_progress = 0;
 #endif
                     ExInitializeRundownProtection(&created->dispatches);
                     KvpFileBindingInitialize(&created->binding, control->registry);

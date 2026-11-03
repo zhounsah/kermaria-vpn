@@ -13,6 +13,8 @@
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
 static int trial_preparation_calls;
+static int recovery_reentry;
+static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 #include "trial_effect_closed_stubs.h"
 KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue,UCHAR *destination,
     ULONG capacity,ULONG *length,const KVP_LINK_TUPLE_TRIAL_LAB *tuple,ULONG64 number)
@@ -29,7 +31,14 @@ BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
 { assert(entry && tuple && number && ttl && deadline); return FALSE; }
 BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry)
-{ assert(entry != NULL); return (BOOLEAN)trial_link_drained; }
+{
+    assert(entry != NULL);
+    if (recovery_reentry) {
+        recovery_reentry=0;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,NULL,0,0,NULL)==STATUS_ACCESS_DENIED);
+    }
+    return (BOOLEAN)trial_link_drained;
+}
 static pthread_mutex_t kvl_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t kvl_cond=PTHREAD_COND_INITIALIZER;
 static _Thread_local int kvl_pause_clock;
@@ -43,7 +52,7 @@ typedef struct {
     UCHAR revoke_nonce[16]; int candidate_purged; ULONG candidate_rx_active;
     PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-    int recovery_ready, pumps_ready, recovery_closing;
+    int recovery_ready, pumps_ready, recovery_closing, recovery_in_progress;
 #endif
 } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
@@ -249,10 +258,12 @@ int main(void)
         }
         memset(b,0,sizeof(b)); memcpy(b,"KVB2",4); b[4]=2;
         put64(b+8,42); put64(b+16,instance.generation); info=99;
+        recovery_reentry=1;
         assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RECOVER_BIND_TRIAL_LAB,b,24,48,&info)==STATUS_SUCCESS && info==48);
+        assert(!recovery_reentry);
         assert(!memcmp(b,"KBR0",4) && b[4]==1 && !memcmp(b+24,id,16) && !memcmp(b+40,mac,6));
         recovered=(TEST_FILE *)file.FsContext;
-        assert(recovered->recovery_ready && !recovered->pumps_ready);
+        assert(recovered->recovery_ready && !recovered->pumps_ready && !recovered->recovery_in_progress);
         activate_current();
         assert_kvl_no_ack("recovery bind confirme, pompes non attestees");
         close_file();
