@@ -4,6 +4,12 @@
 
 **10D non terminée.** Le pilote DATA_TRIAL est chargé dans la VM de qualification et son identité binaire a été contrôlée, mais aucun service `KermariaVpnLabAgent` n'y est installé. Aucun parcours réel NDIS → service → QUIC → service → NDIS, aucune trame TX de la pile Windows et aucune indication RX observée par Windows ne sont prouvés. L'état `Connected` reste absent. Les essais locaux à doublures et la recette QUIC synthétique antérieure ne satisfont pas le critère de clôture.
 
+## Reprise orchestrée du 3 novembre, 19:09 UTC
+
+Le [prévol actuel en lecture seule](../lab/evidence/phase10-realdata-trial/phase10d-orchestrator-readonly-20261103.json) confirme que la VM et son commutateur `Private` sont toujours ceux de qualification, avec les deux checkpoints préexistants. Le SYS `572a00b` est encore `Running` et identique par SHA-256 ; `Ethernet 2` est `Disconnected` et le service SCM reste absent. Depuis l'essai décrit plus bas, la copie **signée** de `service-lab.ps1` présente dans la VM a l'empreinte `22D8D9E440A33AB274309A24F74A63979F6222A2CC0B79706BCF71FA902C6324`, une signature `Valid` et la politique locale observée `AllSigned`. Les certificats publics racine et éditeur attendus sont présents. Cette modification de l'état du laboratoire a été constatée, pas réalisée par cette reprise.
+
+Le dossier de reprise `PHASE10D_CODEX_SOUS_AGENTS_20261103.md` signale un **refus du contrôle de sécurité de l'outil ChatGPT lors du transfert automatique de l'archive du service corrigé**. Cette action n'a pas été retentée. Le vieux paquet qui reste dans `C:\KVP-LAB\Service-Phase10D\` ne contient pas les correctifs de source récents ; il n'a pas été installé. La signature du script règle le précédent refus de politique Windows, mais ne règle pas ce transfert. Les sections historiques ci-dessous décrivent l'essai antérieur à `AllSigned`.
+
 ## Périmètre et état observé
 
 Branche de travail `lab/p10-realdata-trial-01`, dans le worktree `p10-realdata-trial-01/source`. Le dépôt principal `main` n'a pas été modifié ; ses tests RX non suivis ont été préservés. L'hôte a été utilisé uniquement pour PowerShell Direct vers la VM `KVP-P10-NDIS-QUAL-01` (VMId `40900de7-8bf6-434e-8575-e626c52ecd14`), reliée au vSwitch Private `vSwitch-KVP-P10-NDIS-QUAL-01`. Aucun changement de réseau, de checkpoint, de pilote, de protection Windows ou de production HOME.BZH ; aucun redémarrage.
@@ -56,7 +62,7 @@ La source pilote effectivement chargée reste `572a00b`. Sa [campagne EWDK exact
 
 ## Anomalies et conditions pour reprendre 10D, puis ouvrir 10E
 
-1. Faire traiter le refus d'exécution du script par la procédure d'administration approuvée, sans modifier la politique de l'invité pour faciliter l'essai. Revalider le paquet du service choisi, son SHA-256, le SID SCM et un retour arrière ciblé avant installation dans cette seule VM.
+1. Faire traiter le refus du transfert de l'archive corrigée par une procédure d'administration explicitement autorisée, sans emprunter un autre canal pour contourner le contrôle. Revalider le paquet du service choisi, son SHA-256, le SID SCM et un retour arrière ciblé avant installation dans cette seule VM. La copie signée du script et `AllSigned` sont déjà observées ; le service corrigé n'est toujours pas déployé.
 2. Fournir une campagne mTLS/Ed25519 LAB_ONLY non expirée, les profils exacts organisation/hub/port/VLAN/MAC et un serveur de recette isolé. Vérifier KVB2, bail, deux présences, KVL0 et le retrait de `Connected` à la révocation, sans assertion locale non authentifiée.
 3. Capturer une trame réellement émise par la pile Windows, puis corréler TX_PULL, écriture QUIC locale, relais serveur, lecture du pair, RX_PUSH, indication NDIS et réception Windows. Le succès de `RX_PUSH` seul n'atteste pas l'indication différée du worker.
 4. Relever les compteurs OID, les journaux horodatés service/serveur et les rejets, puis qualifier les durées de vie NBL, Pause/Halt, CLEANUP concurrent et pertes de présence sous la VM chargée. Les essais Ethernet bidirectionnels approfondis et les cycles de réinstallation restent pour 10E.
