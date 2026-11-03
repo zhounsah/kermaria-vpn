@@ -1,0 +1,19 @@
+# Phase 10 — réconciliation KVB2 locale, 3 novembre 2026
+
+Branche `lab/p10-realdata-trial-01`. Source noyau/service `61210d4`, correctif du banc de claim `973b72c`. Aucun binaire WDK de cette source n'a été produit : la dernière campagne Debug/Release archivée reste celle de `b14808b` et ne couvre pas KVB2.
+
+`KVB2` (IOCTL 0x80B, entrée 24 octets, sortie 48) tente le claim exclusif de l'instance sur le nouveau FILE_OBJECT. `KBR0` répond seulement après initialisation de session, contrôle du lien sans effet restant et identité PnP exacte. L'ancien propriétaire conserve son claim jusqu'au drainage ; la révocation du lien interdit aussi une nouvelle attribution prématurée. Un refus ne publie pas d'accusé partiel. CLEANUP pose un état terminal avant le drainage. Le service possède le codec strict et `KernelRecoveryFenceTrialLab`, mais l'entrée SCM réelle utilise encore les deux fournisseurs indisponibles. `pumps_ready=0` sans producteur ; KVL1, TX/RX et Connected restent fermés.
+
+Vérifications exécutées localement :
+
+| Commande ciblée | Résultat | Portée |
+|---|---|---|
+| `security_trial_data_closed_test.sh` | code 0 ; ancien claim refusé, récupération du claim libéré, tailles KVB2 invalides, KVL1 refusé malgré KVB2, ancienne révocation refusée, CLEANUP et Pause/Restart | C avec NDIS et Windows simulés, ASan/UBSan |
+| `security_candidate_data_test.sh` | code 0 | variante candidate, C simulé |
+| `ownership_candidate_build_guard_test.sh` | code 0 | combinaisons de macros du candidat |
+| `ownership_rx_retirement_test.sh` | code 0 | claim et worker RX simulés |
+| `ownership_claim_transfer_test.sh` | échec initial de liaison sur stub manquant ; code 0 après `973b72c` | transfert de claim simulé |
+| `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-service-recovery` | code 0 | ordre de récupération et refus de l'ancien owner avec doubles |
+| `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-service-03` | échec initial après mauvais magic dans la doublure ; code 0 après correction | codecs service et scénario simulé, aucun pilote |
+
+Les résultats ne prouvent ni redémarrage réel du SCM ni drainage sous NDIS Windows. L'exclusivité du claim et la durée de vie de l'ancien propriétaire doivent être vérifiées sous Driver Verifier après une voie de signature et un chargement explicitement autorisés. L'ACK KVL0, les deux pompes, la capture NBL Windows et le chemin de livraison distante restent à intégrer avant un build dit final. Secure Boot de CLIENT-B et l'absence de voie Hardware Dev Center sont des blocages séparés pour la future pose du pilote.

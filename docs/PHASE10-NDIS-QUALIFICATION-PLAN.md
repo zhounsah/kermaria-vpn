@@ -1,6 +1,10 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
-## Gate courant du 3 novembre — build exact `b14808b`
+## Source courante `61210d4` — compilation finale différée
+
+La [réconciliation KVB2/KBR0](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) doit être compilée avec le reste du datapath stabilisé ; le build `b14808b` ne la couvre pas. Qualifier d'abord l'ownership du claim après crash SCM, CLEANUP et Halt, puis l'attestation réelle et durable des deux pompes, l'ACK KVL0 atomique, les consommateurs TX_PULL/RX_PUSH et la capture TX NDIS. Conserver les gates fermés en cas d'incertitude. Une campagne EWDK exacte Debug/Release, INF/CAT et gate viendra après ces raccordements, puis seulement une demande regroupée de signature/pose/charge avec checkpoints actuels et voie compatible Secure Boot B. Aucun résultat Windows réel n'est déclaré à ce jalon.
+
+## Dernier build validé du 3 novembre — source exacte `b14808b`
 
 Le [build DATA_TRIAL exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-b14808b-01/README.md), le [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-b14808b-01/README.md) et le gate passent. L'[audit Pause Astra](AUDIT_NDIS_PAUSE_2026-11-03.md) retient provisoirement la sentinelle asynchrone : qualifier sur Windows l'unicité, le drainage, la durée de vie et l'acceptation NDIS, sans exiger un ordre de retour physique non établi. Le commit interne du propriétaire, KVR1 actif et le handler ACK sont préparés, mais `recovery_ready=0` sans producteur, KVC1 n'annonce pas KVL0 et les données restent fermées. Il faut un protocole noyau de réconciliation/drainage entre l'ancien et le nouveau FILE_OBJECT, puis l'attestation réelle du service et les gates TX/RX cohérents. Ensuite seulement : package fonctionnel signé par une voie compatible avec Secure Boot B, checkpoints actuels, autorisation distincte de pose/charge, Driver Verifier et recette A/B. Aucun de ces résultats runtime n'est revendiqué par la compilation.
 

@@ -1,5 +1,9 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
+## État courant du 3 novembre après `61210d4`
+
+Le [protocole KVB2/KBR0 local](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) acquiert l'instance via le claim exclusif sur le nouveau fichier, contrôle l'absence d'effet de lien et lie l'accusé à l'identité PnP. Le service a un codec strict et une interface `ReconcileAndBind` qui supprime l'intervalle entre preuve et BIND. Les doubles C et .NET passent ; aucune reprise SCM Windows réelle n'est exécutée. L'entrée SCM demeure fermée, les pompes ne sont pas attestées, aucun ACK KVL0 positif ni trame NDIS n'est livré. **Le dernier WDK validé est `b14808b`, pas la nouvelle source `61210d4`.** Le build final doit attendre l'intégration TX/RX et la stabilisation du contrat. Phase 10 EN COURS.
+
 ## État courant du 3 novembre après `b14808b`
 
 L'audit Pause indépendant [Astra](AUDIT_NDIS_PAUSE_2026-11-03.md) et son test de transfert terminal ont été intégrés sous `fbd00f6`, sans changement du comportement du pilote. La source `b14808b54a7fb6f99e8ed05acb429bd06dc47f48` ajoute un commit interne du propriétaire préparé exact, KVR1 actif avec effets anciens périmés et un codec/handler ACK KVL0 de 80 octets **derrière un recovery fence jamais ouvert**. Les tests C/ASan/UBSan sont locaux ; aucun ACK positif n'est rendu par le pilote courant, KVC1 n'annonce pas la capacité, le service SCM refuse sa reprise et les données restent fermées. [Build EWDK exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-b14808b-01/README.md) Debug/Release : codes 0, zéro avertissement/erreur, 329 sources vérifiées ; [INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-b14808b-01/README.md) et gate DATA_TRIAL : codes 0. SYS/CAT non signés, non installés.

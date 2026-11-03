@@ -1,11 +1,15 @@
 # KVL1 : contrat cible ACK et réservation — LAB_ONLY, non activé
 
 Ce document fixe le contrat cible du noyau et du service. **Le dispatch exige
-maintenant une sortie KVL1 de 80 octets, mais refuse l'admission car le recovery
-fence noyau n'a aucun producteur de `recovery_ready`. Aucun ACK positif n'est
-émis et aucun capability bit ne l'annonce.** Une demande avec sortie zéro est
-invalide. Les commits `ee66c02` et `b14808b` préparent le commit du propriétaire,
-le renouvellement actif et l'encodage ACK, sans ouvrir le service ni les données.
+une sortie KVL1 de 80 octets, mais refuse l'admission car aucune attestation
+TX/RX ne peut mettre `pumps_ready` à un. Aucun ACK positif n'est émis et aucun
+capability bit ne l'annonce.** Une demande avec sortie zéro est invalide. Les
+commits `ee66c02` et `b14808b` préparent le commit du propriétaire, le
+renouvellement actif et l'encodage ACK. `61210d4` ajoute `KVB2`/`KBR0` : un
+bind de récupération exclusif sur le même FILE_OBJECT, lié au LUID, à la
+génération, à l'instance et à la MAC. Un claim encore détenu par l'ancien
+propriétaire, un lien non drainé ou CLEANUP concurrent entraînent un refus.
+Cette préparation ne donne aucune preuve de pompe QUIC ni de tunnel Windows.
 
 ## Frontière de confiance
 
@@ -131,8 +135,11 @@ fermés**, sans nouveau WDK ni qualification des callbacks.
   worker ou un délai ne prouve pas un ordre de retour ; une attente synchrone
   peut créer une dépendance de réentrée.
 - KVL1 prépare une transaction d'admission et un ACK KVL0 de 80 octets, mais
-  le nouveau gate `recovery_ready` reste toujours zéro. L'ancien
-  `Admit(owner, deadline)` refuse ; le commit exact nouveau n'est accessible
+  `pumps_ready` reste toujours zéro. `KVB2` peut établir `recovery_ready` sur
+  le fichier propriétaire exact, après claim exclusif et contrôle du drainage
+  du lien. Le SCM utilise encore `UnavailableKernelRecoveryFenceLab` et
+  `UnavailableKernelReadinessGateLab` ; aucun KVB2 n'est envoyé par son entrée
+  réelle. L'ancien `Admit(owner, deadline)` refuse ; le commit exact nouveau n'est accessible
   que dans le chemin préparé inerte et les tests. Le profil ACK n'est annoncé
   par aucune capacité ; le service SCM refuse toujours sa reprise.
 
