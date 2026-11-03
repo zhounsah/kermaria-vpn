@@ -1,5 +1,7 @@
 # Phase 10E — relevé invité indépendant en lecture seule
 
+**Complément du 4 novembre à 00:19 :** un [nouveau relevé ciblé A/B](../lab/evidence/phase10-realdata-trial/overnight-guest-ab-20261104.md) a réussi. L'erreur `Classe non valide` provient de `Get-NetNat` dans les deux invités ; elle ne prouve aucune absence de NAT. Les états A/B décrits comme inconnus ci-dessous sont ceux de la première collecte du 3 novembre. A possède un pilote Scaffold, B aucun composant Kermaria observé ; le NO-GO 10E demeure.
+
 Relevé du 3 novembre 2026, heures locales Europe/Paris (UTC+01:00), depuis RDC-07 sous le profil courant, via PowerShell distant sur `KERMARIA-SRV-01.home.bzh`, puis PowerShell Direct par VMId. Observation ponctuelle, sans garantie d'état futur. **Décision 10E : BLOQUÉ / NO-GO** : l'accès à A et B est incomplet, le chemin indirect n'est pas exclu et ce relevé ne valide ni 10D ni le transport Ethernet 10E.
 
 ## Source et périmètre
