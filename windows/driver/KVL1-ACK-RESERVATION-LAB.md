@@ -124,9 +124,11 @@ fermés**, sans nouveau WDK ni qualification des callbacks.
   par l'argument noyau constant FALSE du preflight dans le dispatch. Les copies
   TX sont étiquetées tuple/numéro et un mismatch purge l'epoch de queue sans
   remise de trame. Ces gardes restent nécessaires malgré le raccordement.
-- Le retour physique PENDING et la complétion de Pause n'ont pas de contrat de
-  durée de vie démontré ici. Ajouter un worker ou un délai ne fournit pas cette
-  preuve ; une attente synchrone peut créer une dépendance de réentrée.
+- La sentinelle et les queues terminales sans accès au contexte ont une preuve
+  locale renforcée par l'audit du 3 novembre. L'acceptation de la complétion
+  anticipée et le cycle de vie sous NDIS réel restent à qualifier. Ajouter un
+  worker ou un délai ne prouve pas un ordre de retour ; une attente synchrone
+  peut créer une dépendance de réentrée.
 - KVL1 ne fait toujours qu'une observation et refuse ; `Admit(owner, deadline)`
   refuse sans activer. Le profil ACK n'est annoncé par aucune capacité.
 
@@ -137,14 +139,15 @@ exigé : le service SID reste bien la frontière de confiance de l'attestation.
 
 ## Ordre nécessaire avant KVL0 et ouverture des données
 
-1. **Résoudre le contrat de Pause.** Établir le happens-before entre retour
-   physique PENDING et NdisMPauseComplete, ou qualifier une autre stratégie
-   sans attente réentrante. L'état `pause_pending` sous send_lock ne prouve
-   que la décision locale. Le worker peut s'exécuter avant le retour C dans
-   le scheduler double. Ni ce contre-exemple, ni un délai ne qualifient Windows.
-   Conserver ressources et pins jusqu'aux derniers callbacks ; vérifier Halt
-   avec les garanties NDIS, sans inventer un Halt pendant Pausing ou avec send
-   ou OID outstanding.
+1. **Qualifier le transfert de Pause.** L'[audit expert du 3 novembre](../../docs/AUDIT_NDIS_PAUSE_2026-11-03.md)
+   retire l'exigence non établie d'un happens-before entre retour physique
+   PENDING et NdisMPauseComplete. Conserver la sentinelle, la décision irréversible
+   sous send_lock, le drainage et la complétion unique sans accès terminal au
+   contexte. Le test DATA_TRIAL avec contexte empoisonné passe ; il ne garantit
+   pas l'acceptation de l'ordre par NDIS. Effectuer la validation Windows ciblée
+   décrite dans l'audit, sans délai arbitraire ni attente réentrante. Vérifier
+   Halt avec les garanties NDIS, sans inventer un Halt pendant Pausing ou avec
+   send ou OID outstanding. Les gates de données restent fermés jusque-là.
 2. **Raccorder les effets sous gates fermés.** Créer les ponts validant la même
    session/claim/epoch/nonce/KVP3/deadline/numéro sous l'ordre commun, avec jeton
    typé et pin d'adaptateur indépendant. Pour TX natif, réserver avant copie et

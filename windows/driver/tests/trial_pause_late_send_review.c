@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sanitizer/asan_interface.h>
 typedef void VOID;
 typedef void *PVOID, *NDIS_HANDLE, *PNDIS_MINIPORT_PAUSE_PARAMETERS;
 typedef uint32_t ULONG;
@@ -72,6 +73,7 @@ static int stopped_before_completion, resume_sender;
 static int pause_completions, send_completions, queue_clears, workitem_frees;
 static int tracked_case, observing_pause, pause_returned, completed_before_return;
 static int sender_returned, initial_sender_unlock;
+static int poison_at_completion;
 static VOID (*link_drained)(PVOID);
 static PVOID link_context, queued_context;
 static NDIS_IO_WORKITEM_FUNCTION *queued_callback;
@@ -123,6 +125,12 @@ static void NdisMPauseComplete(NDIS_HANDLE h)
     assert(h == &adapter && !pause_completions); ++pause_completions;
     if (observing_pause && !pause_returned) ++completed_before_return;
     if (tracked_case) assert(send_completions == 1 && !adapter.sends_active);
+    if (poison_at_completion) {
+        assert(tracked_case && !adapter.pause_pending && queue_clears == 1);
+        /* Adversarial lifetime oracle, NOT a claim that real NDIS calls Halt
+         * here. Both actual extracted C tails must survive without storage. */
+        __asan_poison_memory_region(&adapter, sizeof(adapter));
+    }
 }
 static void KvpNdisRejectSendChain(PNET_BUFFER_LIST p)
 { for (; p; p = p->next) p->status = NDIS_STATUS_PAUSED; }
@@ -176,7 +184,8 @@ int main(int argc, char **argv)
     adapter.miniport_handle = &adapter;
     adapter.resources.tx = &queue;
     adapter.trial_pause_workitem = &queue;
-    tracked_case = argc == 2 && strcmp(argv[1], "tracked-before-return") == 0;
+    poison_at_completion = argc == 2 && strcmp(argv[1], "tracked-terminal-poison") == 0;
+    tracked_case = poison_at_completion || (argc == 2 && strcmp(argv[1], "tracked-before-return") == 0);
     if (tracked_case) {
         /* Original driver gates stay closed; no session, owner effect,
          * ACK, active link, workitem scheduling or real NDIS is injected. */
@@ -192,6 +201,12 @@ int main(int argc, char **argv)
         assert(pthread_join(sender, NULL) == 0);
         assert(completed_before_return == 1 && pause_completions == 1 && send_completions == 1);
         assert(queue_clears == 1 && !workitem_frees && !queued_callback);
+        if (poison_at_completion) {
+            /* Only the harness may revive storage, after BOTH C callbacks
+             * returned. Any driver access before this point fails ASan. */
+            __asan_unpoison_memory_region(&adapter, sizeof(adapter));
+            puts("PASS LAB_ONLY: DATA_TRIAL TX and Pause tails survive terminal adapter poisoning before PENDING return");
+        }
         assert(!adapter.sends_active && !adapter.pause_pending);
         assert(pthread_mutex_destroy(&adapter.send_lock) == 0);
         assert(pthread_cond_destroy(&schedule_cond) == 0);
