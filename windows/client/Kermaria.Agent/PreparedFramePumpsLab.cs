@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.ExceptionServices;
 
 namespace Kermaria.Agent;
 
@@ -101,7 +102,14 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
                 await loss.ConfigureAwait(false);
                 throw new IOException("Transport LAB_ONLY perdu");
             }
-            await first.ConfigureAwait(false);
+            try { await first.ConfigureAwait(false); }
+            catch
+            {
+                // The failed worker cancels its sibling before draining. That
+                // sibling can finish first; preserve the initiating failure.
+                if (Failure is { } error) ExceptionDispatchInfo.Capture(error).Throw();
+                throw;
+            }
         }
         finally
         {
