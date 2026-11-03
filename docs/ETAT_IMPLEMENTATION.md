@@ -1,6 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant du 3 novembre après `dc0de1e`
+## État courant du 3 novembre après `620e8b0`
+
+La source pilote `620e8b0fd6835e1fb2bb0d04f8da435a4b85e381` raccorde des effets typés aux producteurs TX, TX_PULL, RX_PUSH et worker RX sous gates fermés. Le banc local de 14 cas et les régressions ciblées sont décrits dans [la preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md) ; ils ne sont pas une qualification Windows. [DATA_TRIAL EWDK exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-620e8b0-01/README.md) Debug/Release et [prévol INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-620e8b0-01/README.md) : codes 0, zéro avertissement/erreur au build, gate et selftest à 0, SYS/PDB vérifiés, sans signature ni installation. Standard/candidat sont périmés. Le service possède un ACK cible à contrôles stricts (`5fa5f22`), sans ACK noyau réel ni entrée SCM.
+
+**EN COURS :** KVL1, admission, Connected et données NDIS sont toujours refusés. La course Halt/SendComplete et l'ordre PauseComplete/PENDING restent à qualifier, ainsi que le runtime NDIS Windows. Aucun Ethernet issu de Windows, ARP, ICMP VPN ou résilience NDIS réelle n'est démontré. CLIENT-B conserve Secure Boot actif sans voie Hardware Developer Center disponible ; signature, installation et chargement nécessitent en outre une autorisation distincte. La recette QUIC synthétique inter-VM demeure validée séparément. Aucun changement de production.
+
+## État précédent du 3 novembre après `dc0de1e`
 
 La source pilote `dc0de1e69e95fc8dc6d0f27abf6ba6440fd468bf` ajoute le renouvellement conjoint du bail et du propriétaire NDIS **préparé et inactif**. Les tests C/ASan/UBSan ciblent expiration, rejouement et concurrence ; voir [preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). [DATA_TRIAL EWDK](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-dc0de1e-01/README.md) Debug/Release et [prévol INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-dc0de1e-01/README.md) réussis, sans signature ni installation. Gate et selftest code 0 ; standard/candidat périmés.
 

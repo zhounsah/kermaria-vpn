@@ -1,6 +1,12 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
-## Point de décision au 3 novembre 2026 — source `dc0de1e`
+## Jalon du 3 novembre 2026 — source `620e8b0` compilée
+
+La branche `lab/p10-realdata-trial-01` intègre `620e8b0fd6835e1fb2bb0d04f8da435a4b85e381`. Les producteurs TX natif, TX_PULL, RX_PUSH et le worker RX portent des références d'effet typées et numérotées, avec des pins indépendants ; les branches de données restent inertes. Les [tests à doublures et leurs limites](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md) couvrent notamment ancien claim/numéro, fermeture, expiration, révocation et ordre inversé des workers. Le [build EWDK exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-620e8b0-01/README.md) Debug/Release a rendu 0 avec zéro avertissement/erreur et 329 fichiers vérifiés ; le gate DATA_TRIAL et son selftest passent. Le [paquet INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-620e8b0-01/README.md) passe InfVerif/Inf2Cat, sans signature ni installation. Le service a un parseur cible d'ACK strict (`5fa5f22`), testé avec doubles, mais son entrée SCM reste fermée.
+
+**Phase 10 EN COURS.** KVL1/ACK/Admit, les IOCTL de données, le TX natif, Connected et le service SCM restent fermés. La réentrance Halt autour de SendComplete et l'ordre PauseComplete/PENDING ne sont pas qualifiés. Aucune trame NDIS Windows, ARP ou ICMP VPN n'est prouvée ; la preuve QUIC inter-VM reste synthétique et distincte. CLIENT-B a Secure Boot actif et aucun accès Hardware Developer Center n'est disponible selon l'administrateur ; aucune voie autorisée pour charger ce pilote non signé. Une future signature, installation ou charge exigerait une autorisation distincte et des checkpoints à jour. Aucun changement HOME.BZH.
+
+## Point de décision au 3 novembre 2026 — source `dc0de1e` (historique)
 
 Dernière source pilote intégrée : `dc0de1e69e95fc8dc6d0f27abf6ba6440fd468bf`. Elle prolonge conjointement le bail et le propriétaire préparé, sans ouvrir l'admission. Les tests de concurrence sous doublures C et ASan/UBSan sont consignés dans [la preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). Le [build EWDK exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-dc0de1e-01/README.md) Debug/Release a passé avec codes 0 et zéro avertissement/erreur, 324 fichiers vérifiés, SYS/PDB et binlogs archivés. Gate et selftest code 0. Le [paquet INF/SYS/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-dc0de1e-01/README.md) passe InfVerif/Inf2Cat mais reste non signé.
 
