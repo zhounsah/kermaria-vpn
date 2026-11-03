@@ -96,11 +96,16 @@ pub struct Server {
     source: Option<PolicySource>,
 }
 
+fn event_record(name: &str, org: &str, hub: &str, port: u32) -> serde_json::Value {
+    let timestamp_unix_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64);
+    serde_json::json!({"event":name,"organization_id":org,"hub_id":hub,"port_id":port,"mode":"LAB_ONLY","timestamp_unix_ms":timestamp_unix_ms})
+}
+
 fn event(name: &str, org: &str, hub: &str, port: u32) {
-    eprintln!(
-        "{}",
-        serde_json::json!({"event":name,"organization_id":org,"hub_id":hub,"port_id":port,"mode":"LAB_ONLY"})
-    );
+    eprintln!("{}", event_record(name, org, hub, port));
 }
 
 fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
@@ -720,10 +725,9 @@ async fn serve_session(
         }
         if let Ok(hub) = shared.fabric.hub_mut(&key.0, &key.0, &key.1) {
             let purged = hub.forget_port(key.2).unwrap_or(0);
-            eprintln!(
-                "{}",
-                serde_json::json!({"event":"port_fdb_purged","organization_id":key.0,"hub_id":key.1,"port_id":key.2,"entries":purged,"mode":"LAB_ONLY"})
-            );
+            let mut record = event_record("port_fdb_purged", &key.0, &key.1, key.2);
+            record["entries"] = purged.into();
+            eprintln!("{record}");
         }
     }
     event("session_closed", &key.0, &key.1, key.2);
@@ -732,6 +736,25 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+    #[test]
+    fn event_has_usable_timestamp_and_context() {
+        let before = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let record = event_record("frame_refused", "org-a", "hub-a", 7);
+        let after = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let time = u128::from(record["timestamp_unix_ms"].as_u64().unwrap());
+        assert!((before..=after).contains(&time));
+        assert_eq!(record["event"], "frame_refused");
+        assert_eq!(record["organization_id"], "org-a");
+        assert_eq!(record["hub_id"], "hub-a");
+        assert_eq!(record["port_id"], 7);
+        assert_eq!(record["mode"], "LAB_ONLY");
+    }
     #[test]
     fn dual_listener_addresses_require_distinct_ips() {
         let addr = |s: &str| s.parse().unwrap();
