@@ -8,16 +8,19 @@ internal static class ReadinessServicePathTests
     private sealed class Io : IDriverControlIoLab
     {
         internal byte[]? Nonce;
-        internal int Queries, Admits, Revokes, DataCalls, Reservations, Cancellations;
+        internal int Queries, Admits, Revokes, DataCalls, Reservations, Cancellations, PresenceMask;
         internal bool SucceedWithoutAck, Stale;
         internal bool FailTxReservation;
+        internal bool FailTxPresence;
         internal int FailRevokeAt;
         internal ManualResetEventSlim? BlockAdmit;
         internal ManualResetEventSlim? BlockRevoke;
         internal ManualResetEventSlim? BlockQuery;
         internal ManualResetEventSlim? BlockReserve;
+        internal ManualResetEventSlim? BlockPresence;
         internal readonly TaskCompletionSource QueryEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource ReserveEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource PresenceEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -61,11 +64,17 @@ internal static class ReadinessServicePathTests
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9, "KPR1 tuple");
                 Interlocked.Or(ref Reservations, input[8]); return 0;
             }
+            if (code == DriverControlLab.PumpPresenceCode)
+            { PresenceEntered.TrySetResult(); BlockPresence?.Wait();
+              if (FailTxPresence && input[8] == 1) throw new IOException("KPH1 TX denied");
+              Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(Nonce) &&
+                (Reservations & input[8]) != 0, "KPH1 without KPR1");
+              Interlocked.Or(ref PresenceMask, input[8]); return 0; }
             if (code == DriverControlLab.PumpCancelCode)
             { Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(Nonce), "KPC1 nonce"); ++Cancellations; return 0; }
             if (code == ReadinessContractLab.Ioctl)
             {
-                Check(Reservations == 3, "KVL1 before both reservations");
+                Check(Reservations == 3 && PresenceMask == 3, "KVL1 before both live observations");
                 ++Admits; var request = ReadinessContractLab.Parse(input);
                 Check(request.Luid == 42 && request.Generation == 5 && request.Epoch == 9 &&
                     request.LeaseNonce.SequenceEqual(Nonce!) && request.SessionId.SequenceEqual(Enumerable.Range(17,16).Select(i => (byte)i)), "KVL1 binding");
@@ -139,9 +148,10 @@ internal static class ReadinessServicePathTests
             Check(connected && gate.Capabilities == 1 && gate.Bindings == 1 && io.Queries == 1 && io.Admits == 1 && io.DataCalls == 0 && io.Revokes >= 1,
                 "orchestrator did not reach KVE/KVL through mocked boundaries");
         }
-        foreach (var mode in new[] { 0, 1, 2, 3 })
+        foreach (var mode in new[] { 0, 1, 2, 3, 4 })
         {
-            var io = new Io { SucceedWithoutAck = mode == 1, Stale = mode == 2, FailTxReservation = mode == 3 };
+            var io = new Io { SucceedWithoutAck = mode == 1, Stale = mode == 2,
+                FailTxReservation = mode == 3, FailTxPresence = mode == 4 };
             using var local = new SessionControlLab(new DriverControlLab(io));
             using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(profile,identity);
             local.ActivateLease(lease, SessionLeaseProtocolLab.MinimumTtl);
@@ -151,9 +161,28 @@ internal static class ReadinessServicePathTests
             if (mode == 1) await Reject<NotSupportedException>(run);
             if (mode == 2) await Reject<InvalidDataException>(run);
             if (mode == 3) await Reject<IOException>(run);
+            if (mode == 4) await Reject<IOException>(run);
             Check(io.Queries == 1 && io.Admits == (mode >= 2 ? 0 : 1) && io.Revokes == 1 && io.DataCalls == 0 &&
                 io.Cancellations == (mode == 2 ? 0 : 1),
                 "KVE/KVL/cleanup sequence");
+        }
+        using (var unblock = new ManualResetEventSlim())
+        {
+            var io = new Io { BlockPresence = unblock };
+            using var local = new SessionControlLab(new DriverControlLab(io));
+            using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(profile, identity);
+            local.ActivateLease(lease, SessionLeaseProtocolLab.MaximumTtl);
+            var run = SessionOrchestratorLab.RunReadinessFramesAsync(local, local, identity, binding, lease,
+                new Quic(binding), CancellationToken.None, () => SessionLeaseProtocolLab.MaximumTtl);
+            try
+            {
+                await io.PresenceEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                _ = lease.BeginRenew(SessionLeaseProtocolLab.MaximumTtl);
+            }
+            finally { unblock.Set(); }
+            await Reject<InvalidOperationException>(run);
+            Check(io.Admits == 0 && io.DataCalls == 0 && io.Cancellations == 1 && io.Revokes == 1,
+                "renouvellement concurrent KPH1 admis ou ressources non révoquées");
         }
         using (var unblock = new ManualResetEventSlim())
         {

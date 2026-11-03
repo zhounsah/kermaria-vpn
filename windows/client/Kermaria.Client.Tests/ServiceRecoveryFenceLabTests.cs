@@ -90,14 +90,14 @@ internal static class ServiceRecoveryFenceLabTests
         await Failure<IOException>(SessionOrchestratorLab.RunServiceCoreAsync(Profile, Options,
             () => { ++atomic.Opens; return new Control(atomic, 5); },
             (_, _) => { ++atomic.Connections; throw new Exception("network before drain"); },
-            CancellationToken.None, new AvailableReadiness(), new KernelRecoveryFenceTrialLab()));
+            CancellationToken.None, new PresenceProbeOnlyGateLab(), new KernelRecoveryFenceTrialLab()));
         Check(atomic.Recoveries == 1 && atomic.Binds == 0 && atomic.Connections == 0,
             "old owner bypassed atomic recovery bind");
         atomic.OldAdmissionActive = false;
         await Failure<InvalidOperationException>(SessionOrchestratorLab.RunServiceCoreAsync(Profile, Options,
             () => { ++atomic.Opens; return new Control(atomic, 5); },
             (_, _) => { ++atomic.Connections; throw new InvalidOperationException("transport deliberately absent"); },
-            CancellationToken.None, new AvailableReadiness(), new KernelRecoveryFenceTrialLab()));
+            CancellationToken.None, new PresenceProbeOnlyGateLab(), new KernelRecoveryFenceTrialLab()));
         Check(atomic.Recoveries == 2 && atomic.Binds == 0 && atomic.Connections == 1 && atomic.Activations == 0,
             "recovery bind did not precede transport and KVA1");
         await Failure<ArgumentNullException>(SessionOrchestratorLab.RunServiceCoreAsync(Profile, Options,

@@ -14,23 +14,31 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
     private readonly Task tx, rx, loss;
     private readonly Action<bool>? register;
     private readonly Action? cancel;
+    private readonly Action<bool>? presence;
     internal Task Reserved { get; }
     internal Task Completion { get; }
     internal Task Stopped => stopped.Task;
+    // This is a service-side liveness observation at an instant. It cannot
+    // replace a kernel-owned presence contract or an authenticated QUIC ACK.
+    internal bool DirectionsPresent => Reserved.IsCompletedSuccessfully &&
+        !tx.IsCompleted && !rx.IsCompleted && !loss.IsCompleted &&
+        !stop.IsCancellationRequested && !stopped.Task.IsCompleted;
 
     internal PreparedFramePumpsLab(Func<CancellationToken,Task> txPump, Func<CancellationToken,Task> rxPump,
-        Task transportLoss, CancellationToken cancellationToken, Action<bool>? register = null, Action? cancel = null)
+        Task transportLoss, CancellationToken cancellationToken, Action<bool>? register = null, Action? cancel = null,
+        Action<bool>? presence = null)
     {
         ArgumentNullException.ThrowIfNull(txPump); ArgumentNullException.ThrowIfNull(rxPump);
         loss = transportLoss ?? throw new ArgumentNullException(nameof(transportLoss));
         stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        this.register = register; this.cancel = cancel;
+        this.register = register; this.cancel = cancel; this.presence = presence;
         tx = Worker(txPump, txPrepared, true); rx = Worker(rxPump, rxPrepared, false);
         Reserved = Task.WhenAll(txPrepared.Task, rxPrepared.Task);
         Completion = Monitor();
     }
     private async Task Worker(Func<CancellationToken,Task> pump, TaskCompletionSource ready, bool outgoing)
     {
+        Task? running = null;
         try
         {
             await Task.Yield();
@@ -39,15 +47,39 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
             // It is a revocable reservation, not permission to move frames.
             register?.Invoke(outgoing);
             stop.Token.ThrowIfCancellationRequested();
+            presence?.Invoke(outgoing); // first live sample precedes Reserved
             ready.TrySetResult();
-            await release.Task.WaitAsync(stop.Token).ConfigureAwait(false);
-            await pump(stop.Token).ConfigureAwait(false);
-            throw new IOException("Pompe LAB_ONLY arrêtée");
+            if (presence is null)
+            {
+                await release.Task.WaitAsync(stop.Token).ConfigureAwait(false);
+                await pump(stop.Token).ConfigureAwait(false);
+                throw new IOException("Pompe LAB_ONLY arrêtée");
+            }
+            while (true)
+            {
+                stop.Token.ThrowIfCancellationRequested();
+                if (running is null && release.Task.IsCompleted)
+                    running = Task.Run(() => pump(stop.Token), CancellationToken.None);
+                if (running?.IsCompleted == true)
+                {
+                    await running.ConfigureAwait(false);
+                    throw new IOException("Pompe LAB_ONLY arrêtée");
+                }
+                var tick = Task.Delay(TimeSpan.FromMilliseconds(100), stop.Token);
+                await Task.WhenAny(running ?? release.Task, tick).ConfigureAwait(false);
+                stop.Token.ThrowIfCancellationRequested();
+                if (running?.IsCompleted == true) continue;
+                presence(outgoing);
+            }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         { ready.TrySetCanceled(stop.Token); throw; }
         catch (Exception error)
         { ready.TrySetException(error); throw; }
+        finally
+        {
+            if (running is not null) { try { await running.ConfigureAwait(false); } catch { } }
+        }
     }
     private async Task Monitor()
     {
@@ -76,7 +108,7 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
     }
     internal void ReleaseAfterAck()
     {
-        if (!Reserved.IsCompletedSuccessfully || stop.IsCancellationRequested || loss.IsCompleted || Completion.IsCompleted)
+        if (!DirectionsPresent || Completion.IsCompleted)
             throw new InvalidOperationException("Réservation ou transport indisponible");
         if (!release.TrySetResult()) throw new InvalidOperationException("Pompes déjà libérées");
     }

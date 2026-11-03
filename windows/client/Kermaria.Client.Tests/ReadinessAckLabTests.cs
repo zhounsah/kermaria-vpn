@@ -101,7 +101,7 @@ internal static class ReadinessAckLabTests
     {
         internal byte[]? Nonce;
         internal bool Prepared, Accepted;
-        internal int Tx, Rx, Admits, Revokes, Reservations, Cancellations;
+        internal int Tx, Rx, Admits, Revokes, Reservations, Cancellations, PresenceMask;
         internal readonly TaskCompletionSource RxReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly ManualResetEventSlim Revoked = new();
         public uint Call(uint code, byte[] input, byte[]? output)
@@ -127,11 +127,18 @@ internal static class ReadinessAckLabTests
                     "KPR1 other lease, generation or epoch");
                 Interlocked.Or(ref Reservations, input[8]); return 0;
             }
+            if (code == DriverControlLab.PumpPresenceCode)
+            {
+                Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(Nonce) &&
+                    (Reservations & input[8]) != 0, "KPH1 without matching KPR1");
+                Interlocked.Or(ref PresenceMask, input[8]); return 0;
+            }
             if (code == DriverControlLab.PumpCancelCode)
             { Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(Nonce), "KPC1 other lease"); ++Cancellations; return 0; }
             if (code == ReadinessContractLab.Ioctl)
             {
-                Check(Prepared && Reservations == 3 && Tx == 0 && Rx == 0 && output!.Length == 80, "KVL1 before both workers reserved or data before ACK");
+                Check(Prepared && Reservations == 3 && PresenceMask == 3 && Tx == 0 && Rx == 0 && output!.Length == 80,
+                    "KVL1 before both workers observed or data before ACK");
                 ++Admits; var tuple = ReadinessContractLab.Parse(input);
                 Check(tuple.LeaseNonce.SequenceEqual(Nonce!) && tuple.SessionId.SequenceEqual(Session), "KVL1 other tuple");
                 Wire(tuple).CopyTo(output!, 0); return 80;
@@ -157,6 +164,8 @@ internal static class ReadinessAckLabTests
         public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
         public void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx) =>
             control.RegisterPump(lease, identity, candidate, tx);
+        public void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx) =>
+            control.ReportPumpPresence(lease, identity, candidate, tx);
         public void CancelPumps(ReadOnlySpan<byte> leaseNonce) => control.CancelPumps(leaseNonce);
         public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
             mode == "other_file" ? new(new Io(), identity, binding.Organization, binding.Hub, binding.Session) : control.OpenDataEndpoint(identity, binding);
@@ -190,7 +199,7 @@ internal static class ReadinessAckLabTests
     internal static async Task RunAsync()
     {
         CodecAndLease();
-        foreach (string mode in new[] { "valid", "bad_deadline", "other_file", "revoked", "quic_lost" })
+        foreach (string mode in new[] { "valid", "bad_deadline", "other_file", "revoked", "quic_lost", "probe_only" })
         {
             using var io = new Io(); using var control = new DriverControlLab(io);
             using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity);
@@ -204,7 +213,8 @@ internal static class ReadinessAckLabTests
                 if (text.StartsWith("readiness stage=acknowledged ")) io.Accepted = true;
             }
             var run = SessionOrchestratorLab.RunReadinessFramesAsync(local, readiness, Identity, Binding, lease,
-                quic, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl, Report);
+                quic, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl, Report,
+                mode == "probe_only" ? _ => throw new NotSupportedException("probe-only ACK") : null);
             try
             {
                 if (mode == "valid")
@@ -220,6 +230,7 @@ internal static class ReadinessAckLabTests
                 {
                     if (mode is "bad_deadline" or "other_file") await RejectAsync<InvalidDataException>(run);
                     else if (mode == "revoked") await RejectAsync<InvalidOperationException>(run);
+                    else if (mode == "probe_only") await RejectAsync<NotSupportedException>(run);
                     else await RejectAsync<IOException>(run);
                     Check(!io.Accepted && io.Tx == 0 && io.Rx == 0 && io.Revokes >= 1,
                         $"invalid or late ACK mode={mode} accepted={io.Accepted} tx={io.Tx} rx={io.Rx} revoke={io.Revokes}");

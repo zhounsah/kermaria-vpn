@@ -53,7 +53,8 @@ typedef struct {
     PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     int recovery_ready, pumps_ready, recovery_closing, recovery_in_progress;
-    ULONG pump_mask; ULONG64 pump_luid, pump_generation, pump_epoch; UCHAR pump_nonce[16]; int pump_terminal;
+    ULONG pump_mask; ULONG64 pump_luid, pump_generation, pump_epoch;
+    ULONG64 pump_seen_tx, pump_seen_rx; UCHAR pump_nonce[16]; int pump_terminal;
 #endif
 } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
@@ -169,13 +170,14 @@ static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *in
     irp.AssociatedIrp.SystemBuffer=buffer; irp.RequestorMode=requestor_allowed; irp_completed=0;
     status=dispatch[major](&device,&irp); assert(irp.complete==1); if(info) *info=(ULONG)irp.IoStatus.Information; return status;
 }
-static void activate_current(void)
+static void activate_current_ttl(ULONG64 ttl)
 {
     UCHAR b[88]={0};
     memset(b,0,sizeof(b)); memcpy(b,"KVA1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
-    b[24]=1; b[40]=2; b[45]=1; b[48]=2; b[64]=3; put64(b+80,10000000);
+    b[24]=1; b[40]=2; b[45]=1; b[48]=2; b[64]=3; put64(b+80,ttl);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,b,88,16,NULL)==STATUS_SUCCESS);
 }
+static void activate_current(void) { activate_current_ttl(10000000); }
 static void start(void)
 {
     UCHAR b[24]={0}; assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
@@ -266,7 +268,7 @@ int main(void)
         assert(!memcmp(b,"KBR0",4) && b[4]==1 && !memcmp(b+24,id,16) && !memcmp(b+40,mac,6));
         recovered=(TEST_FILE *)file.FsContext;
         assert(recovered->recovery_ready && !recovered->pumps_ready && !recovered->recovery_in_progress);
-        activate_current();
+        activate_current_ttl(100000000);
         {
             unsigned int direction;
             for(direction=1;direction<=2;++direction) {
@@ -277,13 +279,44 @@ int main(void)
             }
             assert(recovered->pump_mask==3 && !recovered->pumps_ready);
             assert_kvl_no_ack("deux reservations logiques, workers non prouves");
+            memset(b,0,sizeof(b)); memcpy(b,"KPH1",4); b[4]=1; b[8]=1;
+            put64(b+16,42); put64(b+24,instance.generation);
+            put64(b+32,instance.candidate_epoch); b[40]=4;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
+            assert(!recovered->pump_seen_tx && !recovered->pumps_ready);
+            b[40]=3;
+            put64(b+24,instance.generation+1);
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
+            assert(!recovered->pump_seen_tx && !recovered->pumps_ready);
+            put64(b+24,instance.generation);
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            assert(recovered->pump_seen_tx && !recovered->pumps_ready);
+            b[8]=2;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            assert(recovered->pump_seen_rx && recovered->pumps_ready);
+            assert_kvl_no_ack("presence fraiche des deux workers, datapath ferme");
+            ticks+=10000001;
+            assert_kvl_no_ack("presence expiree, aucun ACK");
+            assert(!recovered->pumps_ready);
+            b[8]=1;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            assert(!recovered->pumps_ready);
+            b[8]=2;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            assert(recovered->pumps_ready);
+            ticks=100;
+            KvpDataCandidateStopByInstance(&instance);
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
+            assert(!recovered->pumps_ready && !recovered->pump_seen_tx && !recovered->pump_seen_rx);
+            assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
             memset(b,0,sizeof(b)); memcpy(b,"KPC1",4); b[4]=1; b[8]=3;
             b[8]=4;
             assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,&info)==STATUS_ACCESS_DENIED);
             assert(recovered->pump_mask==3 && !recovered->pump_terminal);
             b[8]=3;
             assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,&info)==STATUS_SUCCESS);
-            assert(!recovered->pump_mask && !recovered->pumps_ready && recovered->pump_terminal);
+            assert(!recovered->pump_mask && !recovered->pumps_ready &&
+                !recovered->pump_seen_tx && !recovered->pump_seen_rx && recovered->pump_terminal);
             memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=1;
             put64(b+16,42); put64(b+24,instance.generation);
             put64(b+32,instance.candidate_epoch+1); b[40]=3;

@@ -68,6 +68,7 @@ internal static class ReadinessContractLabTests
         await using (var pumps = new PreparedFramePumpsLab(Pump, Pump, loss.Task, CancellationToken.None))
         {
             await pumps.Reserved.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(pumps.DirectionsPresent, "deux directions réservées mais absentes");
             Check(started == 0, "pompe démarrée avant admission");
             pumps.ReleaseAfterAck();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -76,6 +77,7 @@ internal static class ReadinessContractLabTests
             try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("perte QUIC non propagée"); }
             catch (IOException) { }
             Check(drained == 2, "pompes non drainées après perte QUIC simulée");
+            Check(!pumps.DirectionsPresent, "présence conservée après perte QUIC");
             Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
         }
         // A reservation that has not returned cannot be counted as a live
@@ -94,6 +96,7 @@ internal static class ReadinessContractLabTests
             {
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 Check(!pumps.Reserved.IsCompleted, "réservation bloquée comptée disponible");
+                Check(!pumps.DirectionsPresent, "direction bloquée comptée présente");
                 Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
                 shutdown.Cancel();
                 await Task.Delay(20);
@@ -114,6 +117,22 @@ internal static class ReadinessContractLabTests
             catch (IOException) { }
             Check(!pumps.Reserved.IsCompletedSuccessfully && cancellations == 1 && started == 2,
                 "worker absent admis ou KPC1 non tenté");
+            Check(!pumps.DirectionsPresent, "worker refusé compté présent");
+            Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
+        }
+        {
+            int txSamples = 0, cancellations = 0;
+            await using var pumps = new PreparedFramePumpsLab(Pump, Pump,
+                new TaskCompletionSource().Task, CancellationToken.None,
+                _ => { }, () => Interlocked.Increment(ref cancellations),
+                tx => { if (tx && Interlocked.Increment(ref txSamples) == 2)
+                    throw new IOException("KPH1 TX perdu"); });
+            await pumps.Reserved.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(pumps.DirectionsPresent, "premier échantillon de présence non observé");
+            try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("perte KPH1 ignorée"); }
+            catch (IOException) { }
+            Check(!pumps.DirectionsPresent && cancellations == 1 && started == 2,
+                "perte de présence non révoquée ou données libérées avant ACK");
             Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
         }
         var lostEarly = Task.CompletedTask;

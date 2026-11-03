@@ -43,6 +43,7 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint RecoverBindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Bu << 2) | MethodBuffered;
     internal const uint PumpReserveCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Cu << 2) | MethodBuffered;
     internal const uint PumpCancelCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Du << 2) | MethodBuffered;
+    internal const uint PumpPresenceCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Eu << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
 
@@ -199,7 +200,13 @@ internal sealed class DriverControlLab : IDisposable
     }
 
     internal void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
-        CandidateEpochLab candidate, bool tx)
+        CandidateEpochLab candidate, bool tx) => SendPumpObservation(lease, identity, candidate, tx, false);
+
+    internal void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        CandidateEpochLab candidate, bool tx) => SendPumpObservation(lease, identity, candidate, tx, true);
+
+    private void SendPumpObservation(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        CandidateEpochLab candidate, bool tx, bool presence)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
         var snapshot = lease.ReadinessSnapshot(identity);
@@ -211,12 +218,13 @@ internal sealed class DriverControlLab : IDisposable
             var request = new byte[56];
             try
             {
-                "KPR1"u8.CopyTo(request); request[4] = 1; request[8] = tx ? (byte)1 : (byte)2;
+                (presence ? "KPH1"u8 : "KPR1"u8).CopyTo(request);
+                request[4] = 1; request[8] = tx ? (byte)1 : (byte)2;
                 BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(16), identity.Luid);
                 BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(24), identity.Generation);
                 BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(32), candidate.Epoch);
                 snapshot.Nonce.CopyTo(request, 40);
-                _ = io.Call(PumpReserveCode, request, null);
+                _ = io.Call(presence ? PumpPresenceCode : PumpReserveCode, request, null);
                 lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
             }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }

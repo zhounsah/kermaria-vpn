@@ -68,6 +68,7 @@ internal interface IReadinessSessionControlLab
 {
     CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity);
     void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx);
+    void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx);
     void CancelPumps(ReadOnlySpan<byte> leaseNonce);
     ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate);
     DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding);
@@ -86,6 +87,8 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
     public void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx) =>
         control.RegisterPump(lease, identity, candidate, tx);
+    public void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx) =>
+        control.ReportPumpPresence(lease, identity, candidate, tx);
     public void CancelPumps(ReadOnlySpan<byte> leaseNonce) => control.CancelPumps(leaseNonce);
     public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate) => control.SubmitReadiness(lease, identity, binding, candidate);
     public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => control.OwnsDataEndpoint(endpoint);
@@ -110,6 +113,18 @@ internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLa
         throw new NotSupportedException("Capacité noyau de disponibilité TX/RX absente");
     public void RequireAvailable(FrameBridgeBinding binding) =>
         throw new NotSupportedException("Contrat noyau d'admission et de disponibilité TX/RX absent");
+}
+
+// Allows only the explicitly opted-in LAB_ONLY presence probe to reach KVB2,
+// KPR1 and KPH1. This is not a readiness capability or a data admission.
+internal sealed class PresenceProbeOnlyGateLab : IKernelReadinessGateLab
+{
+    public void RequireCapability() { }
+    public void RequireAvailable(FrameBridgeBinding binding)
+    {
+        if (!binding.Valid || binding.Session == "pending")
+            throw new InvalidDataException("Liaison de sonde LAB_ONLY invalide");
+    }
 }
 
 // No existing KVI2/KVE0 response proves that an old owner, indications and
@@ -179,13 +194,21 @@ internal static class SessionOrchestratorLab
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, new UnavailableKernelReadinessGateLab(), new UnavailableKernelRecoveryFenceLab(), report);
 
+    internal static Task<SessionResultLab> RunPresenceProbeAsync(AuthorizedSessionProfileLab profile,
+        QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
+        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
+            async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
+            token, new PresenceProbeOnlyGateLab(), new KernelRecoveryFenceTrialLab(), report,
+            _ => throw new NotSupportedException("Sonde de présence LAB_ONLY : ACK et Connected interdits"));
+
     // Service-only facade: no optional recovery fence. A future readiness ACK
     // implementation cannot accidentally enable startup without recovery support.
     // RunCore remains the lower-level model/interop harness; it is not SCM startup.
     internal static async Task<SessionResultLab> RunServiceCoreAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, Func<ISessionControlLab> openControl,
         Func<QuicTransportOptionsLab, CancellationToken, Task<IAsyncDisposable>> connect, CancellationToken token,
-        IKernelReadinessGateLab kernelReadiness, IKernelRecoveryFenceLab recoveryFence, Action<string>? report = null)
+        IKernelReadinessGateLab kernelReadiness, IKernelRecoveryFenceLab recoveryFence, Action<string>? report = null,
+        Action<ReadinessAckLab>? beforeAcceptAck = null)
     {
         ArgumentNullException.ThrowIfNull(kernelReadiness);
         ArgumentNullException.ThrowIfNull(recoveryFence);
@@ -200,7 +223,7 @@ internal static class SessionOrchestratorLab
         }
         return await RunCoreAsync(profile, options, openControl, connect, token,
             runFrames: (control, identity, binding, transport, lease, cancellation) =>
-                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report),
+                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report, beforeAcceptAck),
             verifyAdmission: VerifyRealAdmission, kernelReadiness: kernelReadiness, report: report,
             recoveryFence: recoveryFence).ConfigureAwait(false);
     }
@@ -219,7 +242,7 @@ internal static class SessionOrchestratorLab
 
     internal static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
         FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
-        CancellationToken token, Action<string>? report)
+        CancellationToken token, Action<string>? report, Action<ReadinessAckLab>? beforeAcceptAck = null)
     {
         if (control is not IReadinessSessionControlLab local || transport is not ILabFrameEndpoint quic)
             throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
@@ -229,7 +252,7 @@ internal static class SessionOrchestratorLab
             !identity.Mac.Span.SequenceEqual(admission.Mac.Span))
             throw new AuthenticationException("Session KVP3 modifiée avant les pompes");
         await RunReadinessFramesAsync(control, local, identity, binding, lease, quic, token,
-            () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report).ConfigureAwait(false);
+            () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report, beforeAcceptAck).ConfigureAwait(false);
     }
 
     // The real caller supplies the authenticated stream and the bound device.
@@ -237,7 +260,8 @@ internal static class SessionOrchestratorLab
     // synchronous IOCTLs run. Early data is rejected rather than buffered.
     internal static async Task RunReadinessFramesAsync(ISessionControlLab control, IReadinessSessionControlLab readiness,
         DriverIdentityLab identity, FrameBridgeBinding binding, SessionLeaseProtocolLab lease,
-        ILabFrameEndpoint quic, CancellationToken token, Func<ulong> leaseTtl, Action<string>? report = null)
+        ILabFrameEndpoint quic, CancellationToken token, Func<ulong> leaseTtl, Action<string>? report = null,
+        Action<ReadinessAckLab>? beforeAcceptAck = null)
     {
         if (!binding.Valid || quic.Binding != binding) throw new InvalidDataException("Liaison QUIC incohérente");
         var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -322,6 +346,16 @@ internal static class SessionOrchestratorLab
                 readiness.RegisterPump(lease, identity, candidate, tx);
                 stop.Token.ThrowIfCancellationRequested();
             }
+            void ObserveDirection(bool tx)
+            {
+                stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
+                ValidateCandidate(candidate);
+                if (preRead.IsCompleted || adapter.Binding != binding || quic.Binding != binding ||
+                    !readiness.OwnsDataEndpoint(adapter))
+                    throw new IOException("Direction ou transport perdu avant KPH1");
+                readiness.ReportPumpPresence(lease, identity, candidate, tx);
+                stop.Token.ThrowIfCancellationRequested();
+            }
             void CancelReservations()
             {
                 try { readiness.CancelPumps(pumpNonce); Report("readiness stage=pumps_cancelled"); }
@@ -332,15 +366,15 @@ internal static class SessionOrchestratorLab
                     cancellation, leaseTtl, Observe, verifyReadiness: VerifyDataAdmission),
                 cancellation => PumpReadinessDirectionAsync(binding, quic, adapter, identity.Mac, false,
                     cancellation, leaseTtl, Observe, preRead, VerifyDataAdmission), early, stop.Token,
-                RegisterDirection, CancelReservations);
+                RegisterDirection, CancelReservations, ObserveDirection);
             await pumps.Reserved.WaitAsync(stop.Token).ConfigureAwait(false);
             Report($"readiness stage=pumps_reserved session={binding.Session} generation={binding.Generation} epoch={candidate.Epoch}");
-            if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport prématurément arrêté");
+            if (preRead.IsCompleted || !pumps.DirectionsPresent) throw new IOException("Transport ou direction arrêté avant KVL1");
             admit = Task.Run(() => {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
-                if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant KVL1");
+                if (preRead.IsCompleted || !pumps.DirectionsPresent) throw new IOException("Transport ou direction arrêté avant KVL1");
                 ValidateCandidate(candidate);
-                if (!pumps.Reserved.IsCompletedSuccessfully) throw new IOException("Pompes non réservées avant KVL1");
+                if (!readiness.OwnsDataEndpoint(adapter)) throw new IOException("FILE_OBJECT modifié avant KVL1");
                 return readiness.Admit(lease, identity, binding, candidate);
             });
             if (await Task.WhenAny(admit, pumps.Stopped, expiry).ConfigureAwait(false) != admit)
@@ -348,9 +382,10 @@ internal static class SessionOrchestratorLab
             acceptedAck = await admit.ConfigureAwait(false) ?? throw new InvalidDataException("ACK KVL0 absent");
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
             ValidateCandidate(candidate);
-            if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant accusé KVL1");
-            if (!pumps.Reserved.IsCompletedSuccessfully || !readiness.OwnsDataEndpoint(adapter))
+            if (preRead.IsCompleted || !pumps.DirectionsPresent) throw new IOException("Transport ou direction arrêté avant accusé KVL1");
+            if (!readiness.OwnsDataEndpoint(adapter))
                 throw new IOException("Pompes ou FILE_OBJECT modifiés pendant KVL1");
+            beforeAcceptAck?.Invoke(acceptedAck);
             lease.AcceptReadinessAck(identity, binding, candidate, acceptedAck);
             Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation} admission={acceptedAck.AdmissionNumber}");
             release.TrySetResult();

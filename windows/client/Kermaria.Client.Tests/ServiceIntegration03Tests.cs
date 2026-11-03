@@ -95,6 +95,8 @@ internal static class ServiceIntegration03Tests
         public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => candidate;
         public void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab value, bool tx) =>
             throw new Exception("pump after invalid candidate");
+        public void ReportPumpPresence(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab value, bool tx) =>
+            throw new Exception("presence after invalid candidate");
         public void CancelPumps(ReadOnlySpan<byte> leaseNonce) =>
             throw new Exception("cancel after invalid candidate");
         public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab value) =>
@@ -144,7 +146,7 @@ internal static class ServiceIntegration03Tests
     {
         private byte[]? nonce;
         internal byte[]? ExpectedSession;
-        internal int DataCalls, Queries, Admits, Revokes, Reservations, Cancellations;
+        internal int DataCalls, Queries, Admits, Revokes, Reservations, Cancellations, PresenceMask;
         internal bool Disposed;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
@@ -180,11 +182,15 @@ internal static class ServiceIntegration03Tests
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9, "KPR1 tuple");
                 Interlocked.Or(ref Reservations, input[8]); return 0;
             }
+            if (code == DriverControlLab.PumpPresenceCode)
+            { Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(nonce) &&
+                (Reservations & input[8]) != 0, "KPH1 without KPR1");
+              Interlocked.Or(ref PresenceMask, input[8]); return 0; }
             if (code == DriverControlLab.PumpCancelCode)
             { Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(nonce), "KPC1 nonce"); ++Cancellations; return 0; }
             if (code == ReadinessContractLab.Ioctl)
             {
-                Check(Reservations == 3, "KVL1 before workers registered");
+                Check(Reservations == 3 && PresenceMask == 3, "KVL1 before workers observed");
                 ++Admits; Check(input.Length == 72 && output is null, "KVL1 size");
                 var request = ReadinessContractLab.Parse(input);
                 Check(request.SessionId.SequenceEqual(ExpectedSession!) && request.LeaseNonce.SequenceEqual(nonce!) &&
