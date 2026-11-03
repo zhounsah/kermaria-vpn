@@ -30,6 +30,9 @@ typedef struct _KVP_CONTROL_FILE_LAB {
     KVP_RX_RETIREMENT_LAB *candidate_owner; /* independent nonpaged storage */
     int candidate_command_busy; /* file_lock; serializes KVA1/KVR1/KVX1 */
     int candidate_data_ready; /* file_lock; set only after KVA1 publication */
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    int recovery_ready; /* file_lock; no writer until an authoritative kernel fence exists */
+#endif
 #endif
 } KVP_CONTROL_FILE_LAB;
 static DRIVER_DISPATCH KvpControlDispatch;
@@ -38,36 +41,46 @@ static PDRIVER_DISPATCH g_dispatch[IRP_MJ_MAXIMUM_FUNCTION + 1];
 static KVP_CONTROL_DEVICE_LAB *g_control;
 
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-/* The authenticated service SID is the trust boundary for QUIC/pump
- * attestations; the kernel does not authenticate QUIC. An assertion must be
- * committed to one session/lease/effect owner before any successful ACK.
- * That owner and the Pause indication lifetime are still unqualified, so
- * this handler deliberately has no successful outcome. */
+/* The effective service SID is the trust boundary for QUIC/pump attestations;
+ * the kernel does not authenticate QUIC. An ACK is possible only after the
+ * exact owner commits and an authoritative restart fence has been established.
+ * No code currently sets recovery_ready, so the runtime remains fail-closed. */
 static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                                          ULONG input_length, ULONG output_length)
 {
     KVP_READINESS_REQUEST_TRIAL_LAB request;
     KVP_SESSION_RESERVATION_LAB reservation = {0};
     KVP_INSTANCE_ENTRY_LAB *entry;
-    ULONG64 deadline = 0;
-    int has_session;
+    ULONG64 deadline = 0, admission_number = 0;
+    int has_session, recovered;
     NTSTATUS status = STATUS_ACCESS_DENIED;
-    if (output_length != 0 || !KvpReadinessParseTrialV1(
+    UCHAR *buffer = (UCHAR *)irp->AssociatedIrp.SystemBuffer;
+    if (!buffer || output_length != KVP_READINESS_ACK_V1_SIZE || !KvpReadinessParseTrialV1(
             (const UCHAR *)irp->AssociatedIrp.SystemBuffer, input_length, &request))
         return STATUS_INVALID_PARAMETER;
     NdisAcquireSpinLock(&g_control->file_lock);
     has_session = file->has_session && file->candidate_data_ready;
+    recovered = file->recovery_ready;
     NdisReleaseSpinLock(&g_control->file_lock);
-    if (!has_session) return status;
+    if (!has_session) { NdisZeroMemory(&request,sizeof(request)); return status; }
     entry = KvpFileBindingAcquire(&file->binding);
-    if (!entry) return status;
+    if (!entry) { NdisZeroMemory(&request,sizeof(request)); return status; }
     if (KvpDataCandidateTxAcquire(entry, &reservation)) {
+        /* Keep the terminal lease observation even while recovery is absent;
+         * a stale request must still seal its published owner. The commit
+         * performs a second full validation under the common lock order. */
         if (reservation.session == &file->session && reservation.instance == entry &&
             KvpDataCandidateMatchReadinessTrial(&file->session,entry,request.luid,
-                request.instance_generation,request.availability_epoch,request.lease_nonce,&deadline)) {
-            /* An instance candidate epoch is not proof of mTLS, policy,
-             * pump liveness, owner indication lifetime or Pause completion. */
-            status = STATUS_ACCESS_DENIED;
+                request.instance_generation,request.availability_epoch,request.lease_nonce,&deadline) && recovered &&
+            KvpDataCandidateCommitReadinessTrial(&file->session,entry,request.luid,
+                request.instance_generation,request.availability_epoch,request.lease_nonce,
+                request.kvp3_session_id,KVP_READINESS_V1_REQUIRED_FLAGS,&admission_number,&deadline)) {
+            /* All parameters were checked before commit. Encoding is infallible
+             * for the nonzero committed values and the exact output size. */
+            if (KvpReadinessEncodeAckTrialV1(&request,deadline,admission_number,buffer,output_length)) {
+                irp->IoStatus.Information = KVP_READINESS_ACK_V1_SIZE;
+                status = STATUS_SUCCESS;
+            } else (VOID)KvpSessionStateRevoke(&file->session);
         }
         KvpDataCandidateTxRelease(&reservation);
     }
@@ -628,6 +641,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
             NdisAcquireSpinLock(&g_control->file_lock);
             file->candidate_data_ready = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            file->recovery_ready = 0;
+#endif
             NdisReleaseSpinLock(&g_control->file_lock);
 #endif
             return STATUS_ACCESS_DENIED;
@@ -642,6 +658,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
             file->revoke_in_progress = 1;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
             file->candidate_data_ready = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            file->recovery_ready = 0;
+#endif
 #endif
         }
         NdisReleaseSpinLock(&g_control->file_lock);
@@ -791,6 +810,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                     ExAllocatePool2(POOL_FLAG_NON_PAGED, sizeof(*created), KVP_CONTROL_FILE_TAG);
                 if (created == NULL) status = STATUS_INSUFFICIENT_RESOURCES;
                 else {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                    created->recovery_ready = 0; /* explicit even if pool is zero-initialized */
+#endif
                     ExInitializeRundownProtection(&created->dispatches);
                     KvpFileBindingInitialize(&created->binding, control->registry);
                     NdisAcquireSpinLock(&control->file_lock);
@@ -867,6 +889,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
         if (file != NULL) {
             NdisAcquireSpinLock(&g_control->file_lock);
             file->candidate_data_ready = 0;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            file->recovery_ready = 0;
+#endif
             NdisReleaseSpinLock(&g_control->file_lock);
             KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
             int retired = 0;

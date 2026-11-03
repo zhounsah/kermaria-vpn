@@ -21,6 +21,9 @@ KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue,UCHAR *de
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); }
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 { assert(entry && tuple); ++trial_preparation_calls; return 0; /* never stages/adopts a link */ }
+ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+{ assert(entry && tuple && number); assert(!"closed gate must not commit"); return 0; }
 static int trial_link_drained=1;
 BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
@@ -39,6 +42,9 @@ typedef struct {
     int has_session, revoke_in_progress, revoke_completed;
     UCHAR revoke_nonce[16]; int candidate_purged; ULONG candidate_rx_active;
     PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    int recovery_ready;
+#endif
 } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
 static KVP_INSTANCE_REGISTRY_LAB registry;
@@ -188,11 +194,11 @@ static void assert_kvl_no_ack(const char *state)
 }
 static void *kvl_worker(void *arg)
 {
-    UCHAR b[72]={0}; ULONG info=99; (void)arg;
+    UCHAR b[80]={0}; ULONG info=99; (void)arg;
     memcpy(b,"KVL1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
     put64(b+24,instance.candidate_epoch); b[32]=3; b[48]=1; b[64]=7;
     kvl_pause_clock=1;
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED);
     assert(info==0); return NULL;
 }
 static void *kvl_cleanup_worker(void *arg)
@@ -278,15 +284,15 @@ int main(void)
     memset(b,0,sizeof(b)); memcpy(b,"KVL1",4); b[4]=1;
     put64(b+8,42); put64(b+16,instance.generation); put64(b+24,1);
     b[32]=3; b[48]=1; b[64]=7; info=99;
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED && info==0);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED && info==0);
     requestor_allowed=0; b[64]=3;
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED && info==0);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED && info==0);
     requestor_allowed=1;
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_INVALID_PARAMETER);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_INVALID_PARAMETER);
     b[64]=7; put64(b+16,instance.generation+1);
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED);
     put64(b+16,instance.generation); b[32]=99;
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0,&info)==STATUS_ACCESS_DENIED);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_ACCESS_DENIED);
     /* Real dispatch after successful KVA1, with a permissive resolver stub and
      * a queued frame: neither IOCTL may reach the data path or consume data. */
     queued=1; frame(b,0); info=99;

@@ -234,8 +234,8 @@ int main(int argc,char **argv)
         assert(data_request(1)==STATUS_ACCESS_DENIED && !last_info);
         memcpy(b,"KVL1",4); b[4]=1; put64(b+8,42); put64(b+16,adapter.instance_entry.generation);
         put64(b+24,adapter.instance_entry.candidate_epoch); b[32]=3; b[48]=4; b[64]=7;
-        assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80)==STATUS_INVALID_PARAMETER && !last_info);
-        assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0)==STATUS_ACCESS_DENIED && !last_info);
+        assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80)==STATUS_ACCESS_DENIED && !last_info);
+        assert(issue_control(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,0)==STATUS_INVALID_PARAMETER && !last_info);
         assert(!adapter.resources.tx->count && !pending_workitem && !adapter.trial_link_owner.tx_effects && !adapter.trial_link_owner.rx_effects);
     } else if(!strcmp(argv[1],"tx")) {
         close_on_send=1; native_copy();

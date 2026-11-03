@@ -26,7 +26,7 @@ def extract(name):
             return source[found.start():pos + 1]
     raise RuntimeError(name)
 
-bridges = ["KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialRenewPrepared",
+bridges = ["KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialCommitPrepared", "KvpDriverTrialRenewPrepared",
            "KvpDriverTrialSessionRevoked", "KvpDriverTrialLinkRevocationDrained",
            "KvpDriverTrialEffectAcquireLocked", "KvpDriverTrialEffectCurrentLocked",
            "KvpDriverTrialEffectRelease", "KvpDriverTrialEffectDispose",
