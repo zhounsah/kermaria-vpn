@@ -1,5 +1,9 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Prévol réel de la VM de qualification — signature et pose arrêtées
+
+Le [prévol en lecture seule du 3 novembre](../lab/evidence/phase10-realdata-trial/ndis-qual-readonly-20261103.md) confirme la VM cible, ses deux checkpoints existants, la configuration de test de l'invité, le paquet exact `572a00b` et le certificat de signature de test dans `LocalMachine\My`. Le SYS garde le SHA-256 `178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E`. Le CAT est encore `NotSigned` ; le certificat n'est pas présent dans `LocalMachine\Root` ni `LocalMachine\TrustedPublisher`. Une tentative de signature antérieure a été refusée par le contrôle de sécurité de l'outil ChatGPT selon l'utilisateur : ce prévol n'a tenté ni autre voie de signature, ni approbation locale, ni installation ou chargement. Aucun miniport Kermaria n'a été observé en PnP. La procédure d'administration approuvée pour lever ce contrôle, puis la vérification du retour arrière des checkpoints, sont les prochains prérequis. **Phase 10 EN COURS.**
+
 ## Raccordement service et instrumentation — qualification Windows toujours absente
 
 La [remise de qualification NDIS](../lab/evidence/phase10-realdata-trial/ndis-qual-handoff-572a00b-20261103.md) assemble hors Git SYS/INF/CAT/PDB exacts `572a00b`, service autonome `8f812c9`, `msquic.dll` signé Microsoft et binaires serveur/CRL de la recette synthétique antérieure, avec SHA-256. Les formats KVB2, KPR1/KPH1, KVL1 et KVK1 sont compatibles en source et par empreinte avec le build figé ; les IOCTL sur ce SYS chargé restent à exécuter. La politique/certificats expirés sont exclus. La VM de qualification est prise en charge séparément. Aucun transfert, signature, installation ou chargement ici.
