@@ -1,10 +1,10 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant après `f1089ec` — présence TX/RX LAB_ONLY sans admission
+## État courant après `c5684d3` — présence TX/RX LAB_ONLY sans admission
 
 KPH1 ajoute un échantillon de présence par worker, attaché au même tuple KPR1 et renouvelé toutes les 100 ms par les tâches du service. Deux échantillons de moins d'une seconde font passer `pumps_ready` à 1, sans autoriser les données. L'échec d'une tâche, KPC1, KVX1, CLEANUP, Pause ou un bail non courant retire ou fait refuser cette présence. L'option SCM explicite `KVPN_LAB_SESSION_PRESENCE_PROBE=LAB_ONLY` passe par KVB2 et QUIC réels mais interdit tout ACK. [Preuve locale et préparation WDK](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md).
 
-**EN COURS :** le commit KVL1 n'est pas atomique avec la perte de présence ; TX_PULL/RX_PUSH et l'indication NDIS restent fermés, `data_paths_ready=0`, KVC1 sans KVL0. Aucun ACK positif, aucun Connected, aucune trame Windows ni qualification SCM/NDIS réelle. Source pilote `f1089ec` non compilée sous WDK ; dernier build exact toujours `b14808b`. Une unique campagne sur la source finale attend la stabilisation de l'admission et du datapath.
+**EN COURS :** KVL1 est sérialisé par FILE_OBJECT avec KPC1, KVX1 et le début de CLEANUP ; les tests ciblés de courses passent sous WSL, sans preuve Windows. La présence échantillonnée précède l'exécution effective des pompes et ne valide pas les IOCTL de données. TX_PULL/RX_PUSH et l'indication NDIS restent fermés, `data_paths_ready=0`, KVC1 sans KVL0. Aucun ACK positif, aucun Connected, aucune trame Windows ni qualification SCM/NDIS réelle. Source pilote `c5684d3` non compilée sous WDK ; dernier build exact toujours `b14808b`. Une unique campagne sur la source finale attend la stabilisation du datapath.
 
 ## État précédent — raccordement service des réservations KPR1/KPC1
 
