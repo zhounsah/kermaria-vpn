@@ -1,0 +1,137 @@
+[
+  {
+    "Time": "2026-11-04T00:31:03.9698873+01:00",
+    "VM": "KVP-P10-NDIS-TEST-01",
+    "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+    "State": "Running",
+    "Generation": 2,
+    "SecureBoot": "Off",
+    "Snapshots": [
+      {
+        "Name": "BASELINE-WIN11-TESTSIGNING-NO-DRIVER",
+        "Id": "337069f8-cbff-4877-a4c7-d77050be7217",
+        "CreationTime": "2026-11-01T09:24:27.191135+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      },
+      {
+        "Name": "PRE-PNP-A0462A2-AUTHENTICATED",
+        "Id": "f1ac3eb5-0ea3-419e-97a6-da244a6ea565",
+        "CreationTime": "2026-11-01T10:42:51.341648+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      },
+      {
+        "Name": "PRE-SCM-KERMARIA-IPC-01",
+        "Id": "c4b2afb4-999d-47a7-87e0-a51dd63bf0d9",
+        "CreationTime": "2026-11-01T11:41:53.497901+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      },
+      {
+        "Name": "PRE-PNP-KVP-CANDIDATE-801DC78",
+        "Id": "70ce3e23-541a-41cf-bb02-15e7a4e0b5e4",
+        "CreationTime": "2026-11-01T12:25:28.613457+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      }
+    ],
+    "Disks": [
+      {
+        "ControllerType": {
+          "value": 1,
+          "Value": "SCSI"
+        },
+        "ControllerNumber": 0,
+        "ControllerLocation": 0,
+        "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61362d6b-a4cc-44cc-9945-e7c54a3a884e",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T00:31:04.3601099+01:00",
+    "VM": "KVP-P10-CLIENT-B",
+    "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+    "State": "Running",
+    "Generation": 2,
+    "SecureBoot": "On",
+    "Snapshots": [
+      {
+        "Name": "PRE-IP-KVP-P10-20261101",
+        "Id": "a0c9d331-ffbf-44bc-a8c4-59a6e954ae91",
+        "CreationTime": "2026-11-01T19:27:57.742881+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      }
+    ],
+    "Disks": [
+      {
+        "ControllerType": {
+          "value": 1,
+          "Value": "SCSI"
+        },
+        "ControllerNumber": 0,
+        "ControllerLocation": 0,
+        "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61362d6b-a4cc-44cc-9945-e7c54a3a884e",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T00:31:04.7317317+01:00",
+    "VM": "KVP-P10-NDIS-QUAL-01",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "State": "Running",
+    "Generation": 2,
+    "SecureBoot": "Off",
+    "Snapshots": [
+      {
+        "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+        "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+        "CreationTime": "2026-11-03T14:47:59.524371+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      },
+      {
+        "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+        "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+        "CreationTime": "2026-11-03T15:22:53.677983+01:00",
+        "SnapshotType": {
+          "value": 0,
+          "Value": "Standard"
+        }
+      }
+    ],
+    "Disks": [
+      {
+        "ControllerType": {
+          "value": 1,
+          "Value": "SCSI"
+        },
+        "ControllerNumber": 0,
+        "ControllerLocation": 0,
+        "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "61362d6b-a4cc-44cc-9945-e7c54a3a884e",
+    "PSShowComputerName": true
+  }
+]
