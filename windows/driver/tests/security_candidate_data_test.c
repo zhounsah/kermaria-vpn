@@ -53,6 +53,7 @@ typedef struct {
     PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     int recovery_ready, pumps_ready, recovery_closing, recovery_in_progress;
+    ULONG pump_mask; ULONG64 pump_luid, pump_generation, pump_epoch; UCHAR pump_nonce[16]; int pump_terminal;
 #endif
 } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
@@ -105,7 +106,8 @@ BOOLEAN KvpAdapterCandidateResolve(KVP_INSTANCE_ENTRY_LAB *entry, KVP_ADAPTER_DA
     if (!resolver_allowed) return FALSE;
     if (mode==1) { KvpDataCandidateStopByInstance(&instance); assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS); }
     if (mode==3) ticks+=10000000;
-    memset(view,0,sizeof(*view)); return TRUE; /* synthetic availability */
+    memset(view,0,sizeof(*view)); view->resources=&resources; view->miniport=&device;
+    return TRUE; /* synthetic availability */
 }
 NDIS_STATUS KvpRxWorkerSubmit(KVP_RX_RETIREMENT_LAB *owner,const KVP_RX_RETIREMENT_TICKET *stage,
     const KVP_RX_RETIREMENT_WORKER_TICKET *worker)
@@ -228,7 +230,7 @@ int main(void)
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     int competing_claimant;
 #endif
-    resources.tx=(KVP_NDIS_QUEUE*)&device; resources.rx_nbl_pool=&device;
+    resources.tx=(KVP_NDIS_QUEUE*)&device; resources.rx_nbl_pool=&device; resources.initialized=1;
     assert(KvpInstanceRegistryInitialize(&registry,1)==NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&instance);
     assert(KvpInstancePublishWithIdentity(&registry,&instance,42,&device,id,mac)==NDIS_STATUS_SUCCESS);
@@ -265,8 +267,36 @@ int main(void)
         recovered=(TEST_FILE *)file.FsContext;
         assert(recovered->recovery_ready && !recovered->pumps_ready && !recovered->recovery_in_progress);
         activate_current();
+        {
+            unsigned int direction;
+            for(direction=1;direction<=2;++direction) {
+                memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=(UCHAR)direction;
+                put64(b+16,42); put64(b+24,instance.generation);
+                put64(b+32,instance.candidate_epoch); b[40]=3;
+                assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS && info==0);
+            }
+            assert(recovered->pump_mask==3 && !recovered->pumps_ready);
+            assert_kvl_no_ack("deux reservations logiques, workers non prouves");
+            memset(b,0,sizeof(b)); memcpy(b,"KPC1",4); b[4]=1; b[8]=3;
+            b[8]=4;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,&info)==STATUS_ACCESS_DENIED);
+            assert(recovered->pump_mask==3 && !recovered->pump_terminal);
+            b[8]=3;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,&info)==STATUS_SUCCESS);
+            assert(!recovered->pump_mask && !recovered->pumps_ready && recovered->pump_terminal);
+            memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=1;
+            put64(b+16,42); put64(b+24,instance.generation);
+            put64(b+32,instance.candidate_epoch+1); b[40]=3;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
+            assert(!recovered->pump_mask);
+            put64(b+32,instance.candidate_epoch);
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
+            assert(!recovered->pump_mask);
+        }
         assert_kvl_no_ack("recovery bind confirme, pompes non attestees");
-        close_file();
+        assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+        assert(!recovered->pump_mask && !recovered->pumps_ready);
+        assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
     }
 #endif
     start();
