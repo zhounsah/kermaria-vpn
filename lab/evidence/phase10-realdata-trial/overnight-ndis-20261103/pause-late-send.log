@@ -1,0 +1,8 @@
+OBSERVED LAB_ONLY: PauseComplete=1, late SendComplete=0, OID access still pending
+LAB_ONLY: late TX rejected once; adapter kept alive; Windows scheduling NOT TESTED
+OBSERVED LAB_ONLY: counted TX DIRECT PauseComplete before physical PENDING return; original gates closed
+LAB_ONLY: no Halt injected during Pausing; Windows scheduling NOT TESTED
+PASS LAB_ONLY: DATA_TRIAL TX and Pause tails survive terminal adapter poisoning before PENDING return
+OBSERVED LAB_ONLY: counted TX DIRECT PauseComplete before physical PENDING return; original gates closed
+LAB_ONLY: no Halt injected during Pausing; Windows scheduling NOT TESTED
+SHA-256 ndis_skeleton.c: 891f6f58c3791b0e1308ab0bed60d63aa74893209aaa3f723bd029b6ae93c4ed
