@@ -32,11 +32,28 @@ static pthread_mutex_t clock_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t clock_cond = PTHREAD_COND_INITIALIZER;
 static int clock_entered, clock_continue;
 static _Thread_local int hold_renewal_clock;
+static _Thread_local int hold_owner_release;
+static int owner_release_entered;
+static ULONG64 lease_at_owner_release, time_at_owner_release;
+void KvpTestLockReleased(NDIS_SPIN_LOCK *lock)
+{
+    if (hold_owner_release && lock == &adapter.trial_link_owner.lock) {
+        hold_owner_release = 0;
+        /* On the renewal thread: lease.lock is still held. Publish the
+         * actual lease storage seen at the very first owner unlock. */
+        pthread_mutex_lock(&clock_mutex);
+        lease_at_owner_release = session.lease.session.deadline;
+        time_at_owner_release = session.lease.last_time;
+        owner_release_entered = 1; pthread_cond_broadcast(&clock_cond);
+        while (!clock_continue) pthread_cond_wait(&clock_cond,&clock_mutex);
+        pthread_mutex_unlock(&clock_mutex);
+    }
+}
 
 int KeGetCurrentIrql(void) { return PASSIVE_LEVEL; }
 ULONG64 KeQueryInterruptTimePrecise(ULONG64 *qpc)
 {
-    if (hold_renewal_clock) {
+    if (hold_renewal_clock && --hold_renewal_clock == 0) {
         /* The actual lease renewal now owns lease.lock, after its binding
          * lookup. No sleep: force the formerly unsafe preparation window. */
         pthread_mutex_lock(&clock_mutex);
@@ -196,23 +213,145 @@ static void test_renewal_barrier(ULONG64 epoch, int revoke)
             adapter.instance_entry.candidate_session == &session && session.lease.session.deadline == deadline);
         assert(prepare(epoch,kvp3,&number) && number == 1);
         assert(session.trial_preparation_number == number && owner->deadline == deadline && owner->tuple.deadline == deadline);
-        /* Once staged, even a well-formed fresh renewal must close instead of
-         * succeeding on the lease alone. This is the deliberate closed gate. */
+        /* Once staged, the only positive path updates all three deadlines
+         * without changing the preparation identity or activating the link. */
         atomic_store(&ticks,old_deadline);
-        assert(KvpSessionStateRenew(&session,nonce,deadline,KVP_LEASE_MIN_TICKS,&rejected) != NDIS_STATUS_SUCCESS);
-        assert(!rejected && session.lease.sealed && !session.lease.active && session.phase == KVP_SESSION_REVOKED);
-        assert(!adapter.instance_entry.candidate_session && adapter.instance_entry.trial_revocation_session == &session);
-        assert(owner->tuple_closed && !owner->active && owner->deadline == deadline && owner->admission_number == number);
-        assert(owner->next_admission_number == number+1 && !prepare(epoch,kvp3,&again));
-        assert(KvpSessionStateRenew(&session,nonce,deadline,KVP_LEASE_MAX_TICKS,&rejected) != NDIS_STATUS_SUCCESS && !rejected);
+        assert(KvpSessionStateRenew(&session,nonce,deadline,KVP_LEASE_MIN_TICKS,&rejected) == NDIS_STATUS_SUCCESS);
+        deadline = rejected;
+        assert(session.lease.session.deadline == deadline && owner->deadline == deadline && owner->tuple.deadline == deadline);
+        assert(!session.lease.sealed && session.phase == KVP_SESSION_ACTIVE && !owner->active && !owner->tuple_closed);
+        assert(owner->admission_number == number && owner->next_admission_number == number+1);
+        assert(prepare(epoch,kvp3,&again) && again == number);
         KvpDataCandidateStopByInstance(&adapter.instance_entry);
+        assert(KvpSessionStateRenew(&session,nonce,deadline,KVP_LEASE_MAX_TICKS,&rejected) != NDIS_STATUS_SUCCESS && !rejected);
         KvpLinkOwnerTrialStop(owner); assert(KvpLinkOwnerTrialResume(owner));
         assert(!prepare(epoch,kvp3,&again) && !owner->active && owner->tuple_closed);
         KvpLinkOwnerTrialRemove(owner);
     }
     drop_pins(); finish(0);
     puts(revoke ? "PASS LAB_ONLY: revocation pendant KVR1, aucune reussite ni publication residuelle" :
-        "PASS LAB_ONLY: KVR1 exclut preparation/concurrent/rejeu, tuple prepare ferme sans prolongation seule");
+        "PASS LAB_ONLY: KVR1 exclut preparation/concurrent/rejeu puis prolonge les trois deadlines inertes");
+}
+
+static void *renew_prepared_held(void *p)
+{
+    RENEW_WORK *work = p;
+    hold_renewal_clock = 2; /* stop at fresh clock under owner, after Match */
+    work->status = KvpSessionStateRenew(&session,nonce,work->prior,KVP_LEASE_MIN_TICKS,&work->result);
+    return NULL;
+}
+static void *renew_release_held(void *p)
+{
+    RENEW_WORK *work = p;
+    hold_owner_release = 1;
+    work->status = KvpSessionStateRenew(&session,nonce,work->prior,KVP_LEASE_MIN_TICKS,&work->result);
+    return NULL;
+}
+static pthread_mutex_t start_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t start_cond = PTHREAD_COND_INITIALIZER;
+static int started, go;
+static void *renew_competing(void *p)
+{
+    RENEW_WORK *work = p;
+    pthread_mutex_lock(&start_mutex); ++started; pthread_cond_broadcast(&start_cond);
+    while (!go) pthread_cond_wait(&start_cond,&start_mutex);
+    pthread_mutex_unlock(&start_mutex);
+    work->status = KvpSessionStateRenew(&session,nonce,work->prior,KVP_LEASE_MIN_TICKS,&work->result);
+    return NULL;
+}
+static void *revoke_started(void *p)
+{
+    pthread_mutex_lock(&start_mutex); ++started; pthread_cond_broadcast(&start_cond);
+    pthread_mutex_unlock(&start_mutex);
+    return revoke_renewing(p);
+}
+static void test_prepared_commit(ULONG64 epoch, const char *scenario)
+{
+    KVP_LINK_OWNER_TRIAL_LAB *owner = &adapter.trial_link_owner;
+    RENEW_WORK one = {deadline,99,NDIS_STATUS_INVALID_DATA}, two = one;
+    pthread_t first, second;
+    ULONG64 old = deadline, again = 99, rejected = 99;
+    int concurrent = !strcmp(scenario,"commit-concurrent"), revoke = !strcmp(scenario,"commit-revoke");
+    int visible = !strcmp(scenario,"commit-visible");
+    assert(prepare(epoch,kvp3,&number) && number);
+    atomic_store(&ticks,101);
+    if (!strcmp(scenario,"commit-mismatch")) {
+        NdisAcquireSpinLock(&owner->lock); ++owner->tuple.claim_generation; NdisReleaseSpinLock(&owner->lock);
+        one.status = KvpSessionStateRenew(&session,nonce,old,KVP_LEASE_MIN_TICKS,&one.result);
+    } else if (visible) {
+        assert(!pthread_create(&first,NULL,renew_release_held,&one));
+        pthread_mutex_lock(&clock_mutex);
+        while (!owner_release_entered) pthread_cond_wait(&clock_cond,&clock_mutex);
+        pthread_mutex_unlock(&clock_mutex);
+        /* This reader can acquire owner.lock while every outer lock is still
+         * held by the commit thread. Lease storage MUST already match. */
+        assert(pthread_mutex_trylock(&file.lock) != 0 && pthread_mutex_trylock(&registry.lock) != 0 &&
+            pthread_mutex_trylock(&session.lock) != 0 && pthread_mutex_trylock(&session.lease.lock) != 0 &&
+            pthread_mutex_trylock(&adapter.send_lock) != 0);
+        NdisAcquireSpinLock(&owner->lock);
+        assert(owner->deadline == old+1 && owner->tuple.deadline == lease_at_owner_release &&
+            owner->deadline == lease_at_owner_release && owner->last_time == time_at_owner_release &&
+            owner->tuple.observed_time == time_at_owner_release && owner->admission_number == number && !owner->active);
+        NdisReleaseSpinLock(&owner->lock);
+        pthread_mutex_lock(&clock_mutex); clock_continue = 1; pthread_cond_broadcast(&clock_cond);
+        pthread_mutex_unlock(&clock_mutex);
+        assert(!pthread_join(first,NULL) && one.status == NDIS_STATUS_SUCCESS);
+    } else if (concurrent) {
+        assert(!pthread_create(&first,NULL,renew_competing,&one));
+        assert(!pthread_create(&second,NULL,renew_competing,&two));
+        pthread_mutex_lock(&start_mutex);
+        while (started != 2) pthread_cond_wait(&start_cond,&start_mutex);
+        go = 1; pthread_cond_broadcast(&start_cond); pthread_mutex_unlock(&start_mutex);
+        assert(!pthread_join(first,NULL) && !pthread_join(second,NULL));
+        assert((one.status == NDIS_STATUS_SUCCESS) != (two.status == NDIS_STATUS_SUCCESS));
+        assert(one.status == NDIS_STATUS_SUCCESS ? !two.result : !one.result);
+        deadline = one.status == NDIS_STATUS_SUCCESS ? one.result : two.result;
+        assert(deadline == old+1 && session.lease.session.deadline == deadline && owner->deadline == deadline &&
+            owner->tuple.deadline == deadline && owner->admission_number == number && !owner->active && !owner->tuple_closed);
+        assert(session.lease.last_time == owner->last_time && owner->tuple.observed_time == owner->last_time);
+        assert(prepare(epoch,kvp3,&again) && again == number);
+        assert(KvpSessionStateRenew(&session,nonce,old,KVP_LEASE_MAX_TICKS,&rejected) != NDIS_STATUS_SUCCESS && !rejected);
+        assert(!session.lease.sealed && !owner->tuple_closed);
+    } else {
+        assert(!pthread_create(&first,NULL,renew_prepared_held,&one));
+        pthread_mutex_lock(&clock_mutex);
+        while (!clock_entered) pthread_cond_wait(&clock_cond,&clock_mutex);
+        pthread_mutex_unlock(&clock_mutex);
+        /* All locks are held at the fresh commit clock. Neither storage has
+         * yet been prolonged; a lock-protected reader must still be blocked. */
+        assert(pthread_mutex_trylock(&session.lease.lock) != 0 && pthread_mutex_trylock(&owner->lock) != 0);
+        if (revoke) {
+            assert(!pthread_create(&second,NULL,revoke_started,NULL));
+            pthread_mutex_lock(&start_mutex);
+            while (!started) pthread_cond_wait(&start_cond,&start_mutex);
+            pthread_mutex_unlock(&start_mutex);
+        } else atomic_store(&ticks,!strcmp(scenario,"commit-expiry") ? old : 100);
+        pthread_mutex_lock(&clock_mutex); clock_continue = 1; pthread_cond_broadcast(&clock_cond);
+        pthread_mutex_unlock(&clock_mutex);
+        assert(!pthread_join(first,NULL));
+        if (revoke) {
+            assert(!pthread_join(second,NULL));
+            /* This ordering permits commit-before-revoke, never revival after
+             * revoke. The final exact publication and lease are closed. */
+            assert(one.status == NDIS_STATUS_SUCCESS && one.result == old+1);
+            assert(owner->deadline == one.result && owner->tuple.deadline == one.result);
+        }
+    }
+    if (!concurrent && !visible) {
+        if (!revoke) {
+            assert(one.status != NDIS_STATUS_SUCCESS && !one.result);
+            assert(owner->deadline == old && owner->tuple.deadline == old);
+        }
+        assert(session.phase == KVP_SESSION_REVOKED && session.lease.sealed && !session.lease.active);
+        assert(!adapter.instance_entry.candidate_session && adapter.instance_entry.trial_revocation_session == &session);
+        assert(owner->tuple_closed && !owner->active && owner->admission_number == number);
+        atomic_store(&ticks,102);
+        assert(KvpSessionStateRenew(&session,nonce,owner->deadline,KVP_LEASE_MAX_TICKS,&rejected) != NDIS_STATUS_SUCCESS && !rejected);
+        assert(!prepare(epoch,kvp3,&again) && !again);
+    }
+    assert(owner->next_admission_number == number+1 && !KvpLinkOwnerTrialAdmit(owner,old));
+    drop_pins(); finish(0);
+    printf("PASS LAB_ONLY: %s, commit conjoint ou scellement sans extension partielle\n",scenario);
 }
 
 int main(int argc, char **argv)
@@ -222,6 +361,7 @@ int main(int argc, char **argv)
     KVP_LINK_TUPLE_TRIAL_LAB tuple, wrong;
     ULONG64 again = 99, epoch;
     assert(argc == 2); setup(); epoch = adapter.instance_entry.candidate_epoch;
+    if (!strncmp(argv[1],"commit-",7)) { test_prepared_commit(epoch,argv[1]); return 0; }
     if (!strcmp(argv[1],"renewal-barrier") || !strcmp(argv[1],"renewal-revoke")) {
         test_renewal_barrier(epoch,!strcmp(argv[1],"renewal-revoke")); return 0;
     }

@@ -74,6 +74,35 @@ ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
     return number;
 }
 
+BOOLEAN KvpLinkOwnerTrialRenewPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl,
+    ULONG64 *lease_deadline, ULONG64 *lease_time, ULONG64 *deadline)
+{
+    ULONG64 now, next; BOOLEAN accepted = FALSE;
+    if (!owner || !tuple || !number || !ttl || !lease_deadline || !lease_time || !deadline ||
+        deadline == lease_deadline || deadline == lease_time || lease_deadline == lease_time ||
+        KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&owner->lock);
+    now = KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner,now);
+    if (owner->tuple_bound && !owner->tuple_closed && !owner->active &&
+        !owner->stopped && !owner->removed && !owner->indicated && !owner->force_disconnect &&
+        !owner->rx_effects && !owner->tx_effects &&
+        owner->admission_number == number && owner->epoch == tuple->availability_epoch &&
+        owner->deadline == tuple->deadline && *lease_deadline == tuple->deadline &&
+        KvpLinkTupleEqual(&owner->tuple,tuple) && now >= owner->last_time &&
+        now >= *lease_time && now >= tuple->observed_time && now < tuple->deadline &&
+        now <= ~(ULONG64)0 - ttl && now + ttl > tuple->deadline) {
+        next = now + ttl;
+        /* Positive commit: no reader protected by either lease.lock or
+         * owner.lock can observe a half extension, even after owner unlock. */
+        *lease_deadline = next; owner->deadline = next; owner->tuple.deadline = next;
+        *lease_time = now; owner->last_time = now; owner->tuple.observed_time = now;
+        *deadline = next; accepted = (BOOLEAN)1;
+    } else KvpLinkOwnerCloseLocked(owner);
+    NdisReleaseSpinLock(&owner->lock);
+    return accepted;
+}
+
 BOOLEAN KvpLinkOwnerTrialReserveEffect(KVP_LINK_OWNER_TRIAL_LAB *owner,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 admission_number,
     ULONG kind, KVP_LINK_EFFECT_REF_TRIAL_LAB *reference)

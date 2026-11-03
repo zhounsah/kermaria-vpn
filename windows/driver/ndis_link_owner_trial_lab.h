@@ -60,6 +60,14 @@ VOID KvpLinkOwnerTrialSetLeaseObserver(KVP_LINK_OWNER_TRIAL_LAB *owner,
  * replacement requires a strictly newer kernel claim after complete drainage. */
 ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple);
+/* Prepared/inert tuples only. Caller holds binding/registry/session/lease and
+ * send_lock, validates the bounded TTL and exact live lease, and passes its
+ * actual deadline/last_time fields as private, disjoint commit storage.
+ * All three deadlines and both clock floors are written under owner.lock.
+ * No admission, ACK, callbacks or acquisition of an outer lock occurs here. */
+BOOLEAN KvpLinkOwnerTrialRenewPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl,
+    ULONG64 *lease_deadline, ULONG64 *lease_time, ULONG64 *deadline);
 /* Requires the same kernel-validated tuple and adapter pin. Caller holds the
  * outer registry/session/lease and adapter-running protection THROUGH Reserve,
  * rather than passing an unprotected readiness snapshot. The primitive itself

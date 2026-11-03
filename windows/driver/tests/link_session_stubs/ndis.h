@@ -1,6 +1,15 @@
 #ifndef KVP_LINK_SESSION_STUB_NDIS_H
 #define KVP_LINK_SESSION_STUB_NDIS_H
+#if defined(KVP_LINK_COMMIT_TEST_HOOK)
+#define NdisReleaseSpinLock KvpTestBaseReleaseSpinLock
+#endif
 #include "../ownership_lease_stubs/ndis.h"
+#if defined(KVP_LINK_COMMIT_TEST_HOOK)
+#undef NdisReleaseSpinLock
+void KvpTestLockReleased(NDIS_SPIN_LOCK *lock);
+static inline void NdisReleaseSpinLock(NDIS_SPIN_LOCK *lock)
+{ KvpTestBaseReleaseSpinLock(lock); KvpTestLockReleased(lock); }
+#endif
 typedef int64_t LONGLONG;
 typedef struct { LONGLONG QuadPart; } LARGE_INTEGER;
 typedef struct { unsigned char Type, Revision; unsigned short Size; } KVP_TIMER_HEADER;

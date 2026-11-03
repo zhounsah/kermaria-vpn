@@ -24,6 +24,9 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
 { assert(entry && bound_link); ++revocations; KvpLinkOwnerTrialSessionRevoked(bound_link); }
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 { assert(entry && tuple); return 0; }
+BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
+{ assert(entry && tuple && number && ttl && deadline); return FALSE; }
 static VOID pause_complete(PVOID context)
 { assert(context==&miniport); ++pause_drained; }
 

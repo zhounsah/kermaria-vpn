@@ -817,3 +817,165 @@ par l'orchestrateur du commit exact intégré, avec l'INF DATA_TRIAL ajouté dan
 sa branche. Aucun fichier package/INF, client ou documentation générale modifié.
 Aucune signature, installation, charge de pilote, VM, campagne QUIC ou mutation
 de production effectuée.
+
+## Jalon commit positif KVR1 préparé — 3 novembre 2026, avant 02:00 Paris
+
+Parent exact : `da92c890e5d525f5fc09d45daa96cf8450b312a5`, intégré comme
+`79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c`. Worktree et branche distincts
+`p10-final-ndis-03`. Ce jalon remplace le refus systématique de KVR1 **sur un
+propriétaire préparé et inactif** par le commit conjoint décrit ci-dessous.
+Il ne modifie ni KVL1/Admit/data ni le code Pause.
+
+### Point de commit livré
+
+La préparation conserve désormais également l'identifiant KVP3 attesté dans
+la session, sous les mêmes locks que son numéro. Un KVR1 qui observe ce numéro
+emprunte `KvpSessionStateRenewPrepared`, au lieu de l'ancien renouvellement
+qui ne connaissait que le bail. La barrière précédente `trial_renewing` reste
+en place pour empêcher une préparation pendant un renouvellement de contrôle
+sans propriétaire préparé.
+
+La nouvelle transaction possède déjà le rundown de session et prend une
+réservation temporaire fichier/PnP **avant** ses locks. Elle acquiert ensuite :
+
+```text
+binding → registry → session → lease → send_lock → owner
+```
+
+Sous binding/registry/session, elle revalide le fichier ouvert, la publication
+exacte, session/propriétaire, claim et sa génération, LUID/génération PnP,
+epoch courant non pausé, absence de barrière de révocation et phase active.
+Le matching de bail existant valide identité, nonce et horloge sous lease.lock.
+Une ancienne échéance KVR1 est un rejeu : refus sans modifier les échéances.
+
+Sous lease.lock, la transaction reconstruit le tuple complet depuis les
+identités noyau, le nonce du bail et l'ID KVP3 conservé lors de la préparation.
+Elle revalide active/sealed/deadline ; une inspection concurrente peut encore
+avoir avancé le plancher du bail ou l'avoir scellé après le premier matching.
+Le pont miniport dérive les adresses des vrais champs du bail depuis la
+session publiée, prend send_lock, vérifie stopping/removed, puis appelle
+`KvpLinkOwnerTrialRenewPrepared`. **Aucune reprise de binding/registry ni
+aucun appel à LeaseRenew dans ce chemin préparé.**
+
+Sous owner.lock, avec tous les locks extérieurs encore détenus, une nouvelle
+lecture d'horloge valide les deux planchers et l'ancienne échéance. Le commit
+exige le tuple complet et le même numéro, propriétaire préparé non scellé,
+inactif, non arrêté/retiré, sans effets TX/RX ni état de lien indiqué en cours
+de fermeture. Le TTL a été borné par le coordinateur ; addition sans overflow
+et prolongation stricte sont revérifiées à cet instant.
+
+Le point positif écrit, **avant le premier unlock de owner**, avec la même
+valeur `now + ttl` :
+
+```text
+lease.session.deadline = owner.deadline = owner.tuple.deadline
+lease.last_time = owner.last_time = owner.tuple.observed_time = now
+```
+
+Le numéro, les sélecteurs, nonce, KVP3 et flags attestés sont conservés.
+`active` reste zéro ; aucune référence d'effet n'est créée. Les adresses de
+commit sont des champs internes nonpaged et protégés du bail courant, jamais
+des pointeurs fournis par IOCTL. Aucun callback ou acquisition d'un lock
+extérieur n'intervient dans cette primitive.
+
+### Échec et révocation
+
+Mauvais nonce sur bail vivant, ancien deadline/rejeu ou TTL hors bornes sont
+refusés sans prolongation ; les deux premiers restent non terminaux, le TTL
+invalide rend INVALID_DATA. En revanche, expiration, recul d'horloge terminal,
+tuple incohérent, propriétaire déjà scellé, cycle miniport non courant ou
+impossibilité de commettre provoquent scellement et dépublication sous les
+protections extérieures. Un échec au commit ne prolonge aucun deadline.
+L'échéance retournée est zéro. Le bail scellé efface son snapshot ; le
+propriétaire conserve ses anciens sélecteurs/échéances pour identité et
+drainage, inactif et fermé. L'égalité des trois échéances est l'invariant
+du **succès vivant**, pas celui d'un snapshot effacé après révocation.
+
+La course avec KVX1 est linéarisable : si la révocation prend la phase/les
+protections avant le commit, celui-ci échoue ; si le commit précède la
+révocation, KVR1 peut réussir puis être immédiatement révoqué. Il ne promet
+aucune permission d'effet après son retour. Les tentatives avec le deadline
+courant après révocation restent refusées, sans renaissance du tuple.
+
+### Ordonnancement et durée de vie
+
+La sélection publique du chemin préparé prend seulement session.lock puis le
+relâche avant toute recherche de binding. La réservation temporaire conserve
+le fichier et l'instance pendant la transaction. Le chemin conjoint ne prend
+aucun rundown supplémentaire sous ses locks et ne fait aucune attente NDIS.
+Toutes les acquisitions nouvelles suivent l'ordre ci-dessus. Le matching
+prend puis relâche lease sous les trois locks extérieurs ; le commit reprend
+lease avant send_lock/owner et revérifie les champs pouvant avoir changé.
+
+Le timer continue à relâcher owner avant registry/session/lease. Typed Release
+ne prend que owner. Pause/Halt ferment owner puis le relâchent avant send_lock
+et registry ; ils n'en détiennent aucun dans l'ordre inverse de la transaction.
+CLEANUP garde binding → registry → session puis lease/owner pour fermer.
+L'annulation du timer, les attentes de rundown et les indications NDIS sont
+hors de cette transaction. Les protections existantes Forget/Withdraw avant
+destruction de stockage restent utilisées, sans nouveau propriétaire mémoire.
+
+### Tests adverses ciblés et régressions
+
+`python3 windows/driver/tests/link_owner_tuple_test.py` compile les vrais modules
+C et quatre ponts miniport extraits, avec GCC utilisateur, pthread, ASan/UBSan,
+`-Wall -Wextra -Werror`. Douze scénarios terminent à zéro : les six précédents
+(dont le cas renouvellement/préparation mis à jour pour vérifier le succès
+conjoint inerte), puis six cas ciblés nouveaux :
+
+- `commit-expiry` : suspendre à la lecture d'horloge finale, après matching,
+  puis atteindre exactement l'ancienne échéance ; refus/scellement, aucun
+  deadline propriétaire prolongé.
+- `commit-rollback` : même fenêtre, horloge ramenée sous le plancher acquis
+  lors du matching ; refus/scellement sans extension partielle.
+- `commit-concurrent` : deux threads KVR1 sur la même ancienne échéance ; une
+  seule réussite, l'autre sortie zéro, trois deadlines identiques, même numéro,
+  rejeu ensuite refusé sans révoquer le tuple renouvelé.
+- `commit-revoke` : commit suspendu sous tous les locks, révocation concurrente
+  engagée puis reprise ; le commit précède la révocation, qui scelle exactement
+  la publication et le bail. KVR1 avec le nouveau deadline est ensuite refusé.
+- `commit-mismatch` : dérive de génération du claim dans le tuple propriétaire ;
+  aucune prolongation, scellement de la session et de la publication.
+- `commit-visible` : crochet de test **après le vrai unlock de owner** ; le
+  thread de commit conserve encore binding/registry/session/lease/send_lock.
+  Il capture les champs du bail qu'il protège. Un autre lecteur peut prendre
+  owner et doit déjà observer exactement ce deadline/plancher dans le tuple
+  et le propriétaire. Cela teste la fenêtre d'une prolongation du propriétaire
+  rendue visible avant celle du bail, sans sommeil ni délai comme argument.
+
+La doublure d'indication interdit Connected dans tous ces essais. Aucun état
+actif n'est injecté dans les nouveaux cas KVR1. Le crochet d'unlock est limité
+au stub et à la compilation du banc, absent des sources exécutées du pilote.
+
+Douze régressions ciblées passent également :
+`trial_admission_invariants_test.py` (huit cas),
+`security_trial_data_closed_test.sh`, `trial_link_revoke_gap_test.sh`,
+`link_owner_trial_test.sh`, `readiness_contract_trial_test.sh`,
+`link_owner_wiring_test.py`, `link_guard_wiring_test.py`,
+`trial_pause_link_test.py`, `security_candidate_data_test.sh`,
+`ownership_session_state_test.sh`, `ownership_session_drain_test.sh`,
+`security_worker_late_admission_test.sh`.
+Les trois anciennes doublures de pont refusent explicitement la nouvelle
+opération : aucun succès n'est inventé pour faire passer leurs essais.
+
+### Limites et remise
+
+Ce commit positif ne concerne que la préparation inerte. Le renouvellement
+d'un futur propriétaire activé ou détenteur d'effets est volontairement refusé
+et scellé ; son éventuel support exige le contrat d'effets/ACK et sa preuve.
+Le succès présent ne crée ni admission ni attestation QUIC/pompes et n'autorise
+pas l'emploi ultérieur d'un instantané comme droit d'effet. Le SID du service
+reste la frontière explicite de l'attestation future.
+
+KVE1 24 → KVE0 32, KVL1 72 refusé/sortie zéro, aucun ACK actif : formats
+inchangés. Aucun changement à Pause ; sa réserve sur PauseComplete avant le
+retour physique PENDING reste entière, sans preuve tirée d'un worker ou délai.
+Admit, TX_PULL/RX_PUSH et TX natif DATA_TRIAL restent fermés. Les essais sont
+locaux et simulés pour NDIS/horloge ; aucune qualification d'ordonnancement ou
+d'IRQL Windows n'en est déduite.
+
+WDK `MISSING_FOR_CURRENT_SOURCES` jusqu'au build exact après intégration par
+l'orchestrateur avec son INF. Aucun build WDK, VM, signature, installation,
+chargement, réseau réel ou campagne QUIC exécuté. Aucune modification client,
+package/INF, branche intégrée, main ou documentation générale ; uniquement
+sources/tests NDIS et cette preuve.

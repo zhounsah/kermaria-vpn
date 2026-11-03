@@ -86,6 +86,9 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *e)
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *e, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 { assert(e == &adapter.instance_entry && tuple); return 0; }
 static void KeClearEvent(KEVENT *e) { e->signaled = 0; }
+BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
+{ assert(entry && tuple && number && ttl && deadline); return FALSE; }
 static void KeSetEvent(KEVENT *e, int priority, int wait)
 { (void)priority; (void)wait; e->signaled = 1; }
 static void NdisMPauseComplete(NDIS_HANDLE h) { assert(h == &adapter); ++pauses; }

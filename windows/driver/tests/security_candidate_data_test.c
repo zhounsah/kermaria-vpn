@@ -16,6 +16,9 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry 
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 { assert(entry && tuple); return 0; /* this dispatch double never stages/adopts a link */ }
 static int trial_link_drained=1;
+BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
+{ assert(entry && tuple && number && ttl && deadline); return FALSE; }
 BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry)
 { assert(entry != NULL); return (BOOLEAN)trial_link_drained; }
 static pthread_mutex_t kvl_lock=PTHREAD_MUTEX_INITIALIZER;

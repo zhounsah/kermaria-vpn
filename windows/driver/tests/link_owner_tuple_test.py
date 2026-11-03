@@ -10,8 +10,8 @@ source = (root / "ndis_skeleton.c").read_text(encoding="utf-8")
 # denied/replayed user requests cannot even allocate a preparation number.
 assert "KvpDataCandidatePrepareReadinessTrial(" not in (root / "kvp_control_device_lab.c").read_text(encoding="utf-8")
 chunks = []
-for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialSessionRevoked"):
-    match, = re.finditer(r"(?m)^(?:VOID|ULONG64) " + name + r"\s*\(", source)
+for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialRenewPrepared", "KvpDriverTrialSessionRevoked"):
+    match, = re.finditer(r"(?m)^(?:VOID|ULONG64|BOOLEAN) " + name + r"\s*\(", source)
     brace = source.index("{", match.end())
     depth = 0
     for pos in range(brace, len(source)):
@@ -31,11 +31,12 @@ with tempfile.TemporaryDirectory(prefix="kvp-owner-tuple-") as temp:
                "kvp_instance_registry_lab.c", "ndis_queue_lab.c",
                "kvp_rx_retirement_lab.c", "ndis_rx_detached_lab.c", "tests/link_owner_tuple_test.c"]
     subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-multichar",
-                    "-pthread", "-fsanitize=address,undefined", "-DKVP_STUB_RX=1",
+                    "-pthread", "-fsanitize=address,undefined", "-DKVP_STUB_RX=1", "-DKVP_LINK_COMMIT_TEST_HOOK=1",
                     "-DKVP_LAB_DATA_CANDIDATE=1", "-DKVP_LAB_CANDIDATE_ISOLATED=1",
                     "-DKVP_LAB_REALDATA_TRIAL=1", "-I", str(root / "tests/link_session_stubs"),
                     "-I", str(root), "-I", str(folder), *[str(root / s) for s in sources],
                     "-o", str(exe)], check=True, timeout=30)
     for scenario in ("transaction", "effects", "renewal-barrier", "renewal-revoke",
-                     "idle-expiry", "idle-rollback"):
+                     "idle-expiry", "idle-rollback", "commit-expiry", "commit-rollback",
+                     "commit-concurrent", "commit-revoke", "commit-mismatch", "commit-visible"):
         subprocess.run([str(exe), scenario], check=True, timeout=10)

@@ -22,9 +22,10 @@ typedef struct _KVP_SESSION_STATE_LAB {
     int drain_started, drained;
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     /* state.lock: staging and the control-only renewal must never overlap.
-     * A prepared tuple is terminally revoked on KVR1 until joint renewal is
-     * implemented. This number is a preparation identity, never admission. */
+     * Prepared KVR1 uses the joint commit, never the lease-only path.
+     * This number is a preparation identity, never admission. */
     ULONG64 trial_preparation_number;
+    UCHAR trial_kvp3_session_id[16];
     int trial_renewing;
 #endif
 } KVP_SESSION_STATE_LAB;
@@ -72,6 +73,10 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry);
  * session/PnP reservation. The tuple is kernel-derived, never an IOCTL pointer. */
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple);
+/* Same protections, additionally lease.lock held through the positive commit.
+ * Derives the lease commit storage from the exact kernel session association. */
+BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline);
 /* Caller owns a PnP rundown reference for the entire check. */
 BOOLEAN KvpDriverTrialLinkRevocationDrained(KVP_INSTANCE_ENTRY_LAB *entry);
 /* Caller holds the FILE_OBJECT operation, session rundown and exact PnP pin.
