@@ -10,11 +10,11 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdatomic.h>
+static ULONG64 ticks = 100;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
 static int recovery_reentry;
 static int allow_commit, committed;
-static ULONG64 ticks = 100;
 static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 #include "trial_effect_closed_stubs.h"
 KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue,UCHAR *destination,
