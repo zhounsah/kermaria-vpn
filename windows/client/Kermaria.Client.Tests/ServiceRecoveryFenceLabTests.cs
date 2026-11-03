@@ -24,7 +24,7 @@ internal static class ServiceRecoveryFenceLabTests
     // External state deliberately survives each simulated service startup.
     // Closing a query handle or changing its PnP generation is not a drain ACK.
     private sealed class KernelState
-    { internal bool OldAdmissionActive = true; internal int Opens, Queries, Binds, Activations, Revokes, Closes, Connections; }
+    { internal bool OldAdmissionActive = true; internal int Opens, Queries, Binds, Recoveries, Activations, Revokes, Closes, Connections; }
     private sealed class Control(KernelState kernel, ulong generation) : ISessionControlLab
     {
         public void VerifyCapabilities() { }
@@ -32,6 +32,12 @@ internal static class ServiceRecoveryFenceLabTests
         { ++kernel.Queries; return new(luid, generation, Id, [2, 0, 0, 0, 0, 1]); }
         public DriverIdentityLab BindIdentity(ulong luid)
         { ++kernel.Binds; throw new Exception("binding without recovery proof"); }
+        public DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected)
+        {
+            ++kernel.Recoveries;
+            if (kernel.OldAdmissionActive) throw new IOException("old kernel owner has not drained");
+            return new(expected.Luid, expected.Generation, expected.InstanceId.ToArray(), expected.Mac.ToArray());
+        }
         public void ActivateLease(SessionLeaseProtocolLab lease, ulong ttl)
         { ++kernel.Activations; throw new Exception("activation without recovery proof"); }
         public void RenewLease(SessionLeaseProtocolLab lease, ulong ttl) => throw new Exception("renewed");
@@ -43,7 +49,7 @@ internal static class ServiceRecoveryFenceLabTests
     {
         internal int Protocols, Reconciliations;
         public void RequireProtocol() => ++Protocols;
-        public void RequireReconciled(DriverIdentityLab identity)
+        public DriverIdentityLab ReconcileAndBind(ISessionControlLab control, DriverIdentityLab identity)
         { ++Reconciliations; throw new NotSupportedException("A profile and identity do not prove old-owner drain"); }
     }
     internal static async Task RunAsync()
@@ -80,6 +86,20 @@ internal static class ServiceRecoveryFenceLabTests
             Check(state.OldAdmissionActive && state.Binds == 0 && state.Activations == 0 && state.Revokes == 0 && state.Connections == 0,
                 "query/close/generation was interpreted as recovery proof");
         }
+        var atomic = new KernelState();
+        await Failure<IOException>(SessionOrchestratorLab.RunServiceCoreAsync(Profile, Options,
+            () => { ++atomic.Opens; return new Control(atomic, 5); },
+            (_, _) => { ++atomic.Connections; throw new Exception("network before drain"); },
+            CancellationToken.None, new AvailableReadiness(), new KernelRecoveryFenceTrialLab()));
+        Check(atomic.Recoveries == 1 && atomic.Binds == 0 && atomic.Connections == 0,
+            "old owner bypassed atomic recovery bind");
+        atomic.OldAdmissionActive = false;
+        await Failure<InvalidOperationException>(SessionOrchestratorLab.RunServiceCoreAsync(Profile, Options,
+            () => { ++atomic.Opens; return new Control(atomic, 5); },
+            (_, _) => { ++atomic.Connections; throw new InvalidOperationException("transport deliberately absent"); },
+            CancellationToken.None, new AvailableReadiness(), new KernelRecoveryFenceTrialLab()));
+        Check(atomic.Recoveries == 2 && atomic.Binds == 0 && atomic.Connections == 1 && atomic.Activations == 0,
+            "recovery bind did not precede transport and KVA1");
         await Failure<ArgumentNullException>(SessionOrchestratorLab.RunServiceCoreAsync(Profile, Options,
             () => throw new Exception("opened"), (_, _) => throw new Exception("connected"),
             CancellationToken.None, readiness, null!));

@@ -40,6 +40,7 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint ActivateCode = (DeviceType << 16) | (FileWriteData << 14) | (0x806u << 2) | MethodBuffered;
     internal const uint RenewCode = (DeviceType << 16) | (FileWriteData << 14) | (0x807u << 2) | MethodBuffered;
     internal const uint RevokeCode = (DeviceType << 16) | (FileWriteData << 14) | (0x808u << 2) | MethodBuffered;
+    internal const uint RecoverBindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Bu << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
 
@@ -120,6 +121,28 @@ internal sealed class DriverControlLab : IDisposable
         BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), identity.Generation);
         _ = io.Call(BindCode, input, null);
         return identity;
+    }
+
+    // KVB2 claims the exact instance and returns the kernel's identity on
+    // this same FILE_OBJECT. It is a recovery fence, not pump readiness.
+    internal DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(expected);
+        if (expected.Luid == 0 || expected.Generation == 0)
+            throw new InvalidDataException("Identité de récupération invalide");
+        var input = new byte[24];
+        "KVB2"u8.CopyTo(input); input[4] = 2;
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(8), expected.Luid);
+        BinaryPrimitives.WriteUInt64LittleEndian(input.AsSpan(16), expected.Generation);
+        var output = new byte[48];
+        var written = io.Call(RecoverBindCode, input, output);
+        if (written != output.Length || !output.AsSpan(0, 8).SequenceEqual("KBR0\u0001\0\0\0"u8) ||
+            BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(8)) != expected.Luid ||
+            BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(16)) != expected.Generation ||
+            !output.AsSpan(24, 16).SequenceEqual(expected.InstanceId.Span) ||
+            !output.AsSpan(40, 6).SequenceEqual(expected.Mac.Span) || output[46] != 0 || output[47] != 0)
+            throw new InvalidDataException("Accusé noyau de récupération incohérent");
+        return expected;
     }
 
     internal void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl)

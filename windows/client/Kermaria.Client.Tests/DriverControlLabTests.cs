@@ -59,6 +59,21 @@ internal static class DriverControlLabTests
                 if (Mode == 5) throw new IOException("driver denied bind");
                 return 999; // Windows does not define bytesReturned for a no-output IOCTL.
             }
+            if (code == DriverControlLab.RecoverBindCode)
+            {
+                Check(input.Length == 24 && input.AsSpan(0, 8).SequenceEqual("KVB2\u0002\0\0\0"u8) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(8)) == 42 &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(16)) == 0x1234 && output?.Length == 48,
+                    "recovery bind request");
+                var bytes = output!;
+                "KBR0\u0001\0\0\0"u8.CopyTo(bytes);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), 42);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(16), Mode == 20 ? 0x1235UL : 0x1234UL);
+                for (var i = 0; i < 16; ++i) bytes[24 + i] = (byte)(i + 1);
+                bytes[40] = 2; bytes[45] = 1;
+                if (Mode == 21) bytes[47] = 1;
+                return Mode == 22 ? 47u : 48u;
+            }
             if (code == DriverControlLab.ActivateCode)
             {
                 ++Activations;
@@ -150,6 +165,13 @@ internal static class DriverControlLabTests
             identity.Mac.Span.SequenceEqual(new byte[] { 2, 0, 0, 0, 0, 1 }), "identity response");
         Check(identityControl.BindIdentity(42).Generation == 0x1234 &&
             identityIo.IdentityQueries == 2 && identityIo.Binds == 1, "identity bind needs fresh query");
+        Check(identityControl.RecoverBindIdentity(identity).Generation == identity.Generation, "KVB2 recovery response");
+        foreach (var mode in new[] { 20, 21, 22 })
+        {
+            identityIo.Mode = mode;
+            Reject<InvalidDataException>(() => identityControl.RecoverBindIdentity(identity));
+        }
+        identityIo.Mode = 0;
         var frameBinding = new FrameBridgeBinding(Convert.ToHexString(identity.InstanceId.Span),
             "org-a", "hub", "session", identity.Generation);
         var endpoint = identityControl.OpenDataEndpoint(identity, frameBinding);

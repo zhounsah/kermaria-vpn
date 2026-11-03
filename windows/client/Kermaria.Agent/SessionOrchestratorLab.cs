@@ -57,6 +57,8 @@ internal interface ISessionControlLab : IDisposable
     void VerifyCapabilities();
     DriverIdentityLab QueryIdentity(ulong luid);
     DriverIdentityLab BindIdentity(ulong luid);
+    DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected) =>
+        throw new NotSupportedException("Bind noyau de récupération indisponible");
     void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl);
     void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl);
     void RevokeLease(SessionLeaseProtocolLab proposal);
@@ -75,6 +77,7 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public void VerifyCapabilities() => control.VerifyCapabilities();
     public DriverIdentityLab QueryIdentity(ulong luid) => control.QueryIdentity(luid);
     public DriverIdentityLab BindIdentity(ulong luid) => control.BindIdentity(luid);
+    public DriverIdentityLab RecoverBindIdentity(DriverIdentityLab expected) => control.RecoverBindIdentity(expected);
     public void ActivateLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.ActivateLease(proposal, ttl);
     public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.RenewLease(proposal, ttl);
     public void RevokeLease(SessionLeaseProtocolLab proposal) => control.RevokeLease(proposal);
@@ -111,14 +114,20 @@ internal interface IKernelRecoveryFenceLab
     // Implementation/profile availability only, not a claim of native recovery.
     // Must be checked by the service before it opens any control handle.
     void RequireProtocol();
-    void RequireReconciled(DriverIdentityLab identity);
+    DriverIdentityLab ReconcileAndBind(ISessionControlLab control, DriverIdentityLab identity);
 }
 internal sealed class UnavailableKernelRecoveryFenceLab : IKernelRecoveryFenceLab
 {
     public void RequireProtocol() =>
         throw new NotSupportedException("Protocole noyau de recovery fence absent ; reprise du service refusée");
-    public void RequireReconciled(DriverIdentityLab identity) =>
+    public DriverIdentityLab ReconcileAndBind(ISessionControlLab control, DriverIdentityLab identity) =>
         throw new NotSupportedException("Réconciliation noyau après redémarrage indisponible");
+}
+internal sealed class KernelRecoveryFenceTrialLab : IKernelRecoveryFenceLab
+{
+    public void RequireProtocol() { } // KVB2 refusal remains authoritative on old drivers.
+    public DriverIdentityLab ReconcileAndBind(ISessionControlLab control, DriverIdentityLab identity) =>
+        control.RecoverBindIdentity(identity);
 }
 
 internal sealed class SessionOwnershipGuardLab
@@ -536,9 +545,8 @@ internal static class SessionOrchestratorLab
             var before = control.QueryIdentity(profile.Luid);
             token.ThrowIfCancellationRequested();
             if (!profile.Matches(before)) throw new InvalidDataException("Identité PnP ou MAC non autorisée");
-            recoveryFence?.RequireReconciled(before);
-            token.ThrowIfCancellationRequested();
-            var bound = control.BindIdentity(profile.Luid);
+            var bound = recoveryFence is null
+                ? control.BindIdentity(profile.Luid) : recoveryFence.ReconcileAndBind(control, before);
             token.ThrowIfCancellationRequested();
             if (!profile.Matches(bound) || before.Generation != bound.Generation ||
                 !before.InstanceId.Span.SequenceEqual(bound.InstanceId.Span) || !before.Mac.Span.SequenceEqual(bound.Mac.Span))

@@ -134,7 +134,7 @@ internal static class ServiceIntegration03Tests
         public void RequireProtocol() { }
         public void RequireCapability() { }
         public void RequireAvailable(FrameBridgeBinding binding) { }
-        public void RequireReconciled(DriverIdentityLab identity) { }
+        public DriverIdentityLab ReconcileAndBind(ISessionControlLab control, DriverIdentityLab identity) => control.BindIdentity(identity.Luid);
     }
     private sealed class Io(DriverIdentityLab identity, bool noAck) : IDriverControlIoLab
     {

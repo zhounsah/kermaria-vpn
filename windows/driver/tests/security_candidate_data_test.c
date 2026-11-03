@@ -43,7 +43,7 @@ typedef struct {
     UCHAR revoke_nonce[16]; int candidate_purged; ULONG candidate_rx_active;
     PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-    int recovery_ready;
+    int recovery_ready, pumps_ready, recovery_closing;
 #endif
 } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
@@ -158,14 +158,19 @@ static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *in
     irp.AssociatedIrp.SystemBuffer=buffer; irp.RequestorMode=requestor_allowed; irp_completed=0;
     status=dispatch[major](&device,&irp); assert(irp.complete==1); if(info) *info=(ULONG)irp.IoStatus.Information; return status;
 }
-static void start(void)
+static void activate_current(void)
 {
-    UCHAR b[88]={0}; assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
-    memcpy(b,"KVB1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
-    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_BIND_LAB,b,24,0,NULL)==STATUS_SUCCESS);
+    UCHAR b[88]={0};
     memset(b,0,sizeof(b)); memcpy(b,"KVA1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
     b[24]=1; b[40]=2; b[45]=1; b[48]=2; b[64]=3; put64(b+80,10000000);
     assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_SESSION_ACTIVATE_LAB,b,88,16,NULL)==STATUS_SUCCESS);
+}
+static void start(void)
+{
+    UCHAR b[24]={0}; assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    memcpy(b,"KVB1",4); b[4]=1; put64(b+8,42); put64(b+16,instance.generation);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_BIND_LAB,b,24,0,NULL)==STATUS_SUCCESS);
+    activate_current();
 }
 static void close_file(void)
 { assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS); assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS); }
@@ -220,6 +225,39 @@ int main(void)
     assert(KvpInstancePublishWithIdentity(&registry,&instance,42,&device,id,mac)==NDIS_STATUS_SUCCESS);
     assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
     assert(KvpControlRegisterWithRegistryLab(&device,&control,&registry)==NDIS_STATUS_SUCCESS);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    {
+        int old_claimant;
+        TEST_FILE *recovered;
+        assert(KvpInstanceClaim(&registry,42,instance.generation,&old_claimant)==NDIS_STATUS_SUCCESS);
+        assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+        memset(b,0,sizeof(b)); memcpy(b,"KVB2",4); b[4]=2;
+        put64(b+8,42); put64(b+16,instance.generation); info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RECOVER_BIND_TRIAL_LAB,b,24,48,&info)==STATUS_ACCESS_DENIED && info==0);
+        close_file();
+        KvpInstanceReleaseClaim(&registry,42,instance.generation,&old_claimant);
+        assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+        {
+            static const ULONG invalid_sizes[]={0,47,49};
+            unsigned int k;
+            for(k=0;k<sizeof(invalid_sizes)/sizeof(invalid_sizes[0]);++k) {
+                memset(b,0,sizeof(b)); memcpy(b,"KVB2",4); b[4]=2;
+                put64(b+8,42); put64(b+16,instance.generation); info=99;
+                assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RECOVER_BIND_TRIAL_LAB,b,24,invalid_sizes[k],&info)==STATUS_INVALID_PARAMETER && info==0);
+                assert(!((TEST_FILE *)file.FsContext)->recovery_ready);
+            }
+        }
+        memset(b,0,sizeof(b)); memcpy(b,"KVB2",4); b[4]=2;
+        put64(b+8,42); put64(b+16,instance.generation); info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RECOVER_BIND_TRIAL_LAB,b,24,48,&info)==STATUS_SUCCESS && info==48);
+        assert(!memcmp(b,"KBR0",4) && b[4]==1 && !memcmp(b+24,id,16) && !memcmp(b+40,mac,6));
+        recovered=(TEST_FILE *)file.FsContext;
+        assert(recovered->recovery_ready && !recovered->pumps_ready);
+        activate_current();
+        assert_kvl_no_ack("recovery bind confirme, pompes non attestees");
+        close_file();
+    }
+#endif
     start();
     {
         TEST_FILE *bound = (TEST_FILE *)file.FsContext;
@@ -352,6 +390,11 @@ int main(void)
     trial_link_drained=1;
     assert(instance.trial_revocation_session);
     assert(KvpInstanceClaim(&registry,42,instance.generation,&competing_claimant)==NDIS_STATUS_NOT_ACCEPTED);
+    assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+    memset(b,0,sizeof(b)); memcpy(b,"KVB2",4); b[4]=2;
+    put64(b+8,42); put64(b+16,instance.generation); info=99;
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RECOVER_BIND_TRIAL_LAB,b,24,48,&info)==STATUS_ACCESS_DENIED && info==0);
+    close_file();
     assert(KvpInstanceWithdrawAndDrain(&registry,&instance)==NDIS_STATUS_SUCCESS);
     KvpControlDeregisterLab(&control); KvpInstanceRegistryDestroy(&registry);
     puts("LAB_ONLY: KVL1 concurrent CLEANUP, rundown du fichier simule");
