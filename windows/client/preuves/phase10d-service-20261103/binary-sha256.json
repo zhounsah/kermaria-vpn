@@ -1,0 +1,26 @@
+{
+  "mode": "LAB_ONLY",
+  "source_commit": "eb95d6fb881a864b8bd870e05eeafcbce6d24f07",
+  "files": [
+    {
+      "sha256": "79A45FB6958EF6930C91DBFCC997DE352E54E2807BB3F5E161ED0E9CB15A4A94",
+      "path": "windows/client/Kermaria.Agent/bin/Debug/net10.0-windows/Kermaria.Agent.dll",
+      "bytes": 180736
+    },
+    {
+      "sha256": "8E792368340CC997B67AF6007C4B949C57B17B1E63BE1C70DCCBF1E502AD61FE",
+      "path": "windows/client/Kermaria.Agent/bin/Release/net10.0-windows/Kermaria.Agent.dll",
+      "bytes": 167936
+    },
+    {
+      "sha256": "CC82C7F7C0F21E8851B061EA7893B9C1CAD10F4F311A43C7F913231EB49317A2",
+      "path": "windows/client/Kermaria.Client.Tests/bin/Debug/net10.0-windows/Kermaria.Client.Tests.dll",
+      "bytes": 442880
+    },
+    {
+      "sha256": "89FCD96C4E6C0D43B2D8594454423BB6C2B8374FDB7E3164197EA559BCAF9644",
+      "path": "windows/client/Kermaria.Client.Tests/bin/Release/net10.0-windows/Kermaria.Client.Tests.dll",
+      "bytes": 401408
+    }
+  ]
+}

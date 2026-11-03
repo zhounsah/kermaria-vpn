@@ -1,0 +1,28 @@
+{
+  "native_driver_tested": false,
+  "commands": [
+    {
+      "started_utc": "2026-11-03T17:52:17.9242723+00:00",
+      "name": "tests-release-all",
+      "exit_code": 0,
+      "ended_utc": "2026-11-03T17:52:43.8381113+00:00",
+      "arguments": [
+        "windows/client/Kermaria.Client.Tests/bin/Release/net10.0-windows/Kermaria.Client.Tests.dll"
+      ]
+    },
+    {
+      "started_utc": "2026-11-03T17:52:43.9285236+00:00",
+      "name": "tests-debug-phase10d",
+      "exit_code": 0,
+      "ended_utc": "2026-11-03T17:52:44.7108330+00:00",
+      "arguments": [
+        "windows/client/Kermaria.Client.Tests/bin/Debug/net10.0-windows/Kermaria.Client.Tests.dll",
+        "--phase10d-service"
+      ]
+    }
+  ],
+  "quic_handshake_tested": false,
+  "source_commit": "eb95d6fb881a864b8bd870e05eeafcbce6d24f07",
+  "connected_proven": false,
+  "mode": "LAB_ONLY"
+}

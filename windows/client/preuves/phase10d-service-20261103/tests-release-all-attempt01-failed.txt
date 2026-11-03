@@ -1,0 +1,27 @@
+OK: invalid IPC response and availability text
+{"timestamp":"2026-11-03T17:46:29.1229048+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+{"timestamp":"2026-11-03T17:46:29.1391705+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-11-03T17:46:29.1422241+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-11-03T17:46:29.1506988+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-11-03T17:46:29.4159814+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-11-03T17:46:29.6665173+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent
+OK: profile persistence, validation, corruption and removal
+{"timestamp":"2026-11-03T17:46:32.7221094+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+OK: untrusted service identity rejected
+OK: serialized SCM state transitions and initial failure propagation (no SCM installation)
+OK: oversized request recovery and occupied service pipe fails closed
+OK: bounded inventory and unexpected service termination
+OK: adapter provider refuses unavailable driver and engine, invalid bounds and cancellation
+OK: bounded shutdown and clean cancellation (without SCM)
+OK: actual service pipe DACL verified through server handle (no client rights weakened)
+OK: LAB_ONLY service codec fixed vectors and rejected bounds (no device)
+Unhandled exception. System.Threading.Tasks.TaskCanceledException: A task was canceled.
+   at Kermaria.Agent.PreparedFramePumpsLab.Worker(Func`2 pump, TaskCompletionSource ready, Boolean outgoing) in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Agent\PreparedFramePumpsLab.cs:line 56
+   at Kermaria.Agent.PreparedFramePumpsLab.Worker(Func`2 pump, TaskCompletionSource ready, Boolean outgoing) in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Agent\PreparedFramePumpsLab.cs:line 91
+   at Kermaria.Agent.PreparedFramePumpsLab.Monitor() in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Agent\PreparedFramePumpsLab.cs:line 104
+   at Kermaria.Agent.PreparedFramePumpsLab.Monitor() in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Agent\PreparedFramePumpsLab.cs:line 117
+   at Kermaria.Agent.PreparedFramePumpsLab.DisposeAsync() in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Agent\PreparedFramePumpsLab.cs:line 128
+   at ReadinessContractLabTests.RunAsync() in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Client.Tests\ReadinessContractLabTests.cs:line 121
+   at Program.<Main>$(String[] args) in C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\p10-realdata-trial-01\source\windows\client\Kermaria.Client.Tests\Program.cs:line 273
+   at Program.<Main>(String[] args)

@@ -1,0 +1,8 @@
+{
+  "observed_failure": "TaskCanceledException masque IOException de KPR1 dans Monitor après annulation du frère",
+  "name": "tests-release-all-attempt01",
+  "corrective_change": "Monitor conserve la première cause typée avant de propager l annulation concurrente",
+  "exit_code": -532462766,
+  "source_commit": "79c560a",
+  "mode": "LAB_ONLY"
+}
