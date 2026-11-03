@@ -1,6 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant après `c5684d3` — présence TX/RX LAB_ONLY sans admission
+## État courant après `572a00b` — admission DATA_TRIAL locale, qualification Windows absente
+
+PREPARE : KPR1 enregistre TX et RX sur le même FILE_OBJECT/claim/bail/génération sans transfert. ARM : chaque tâche réelle du service émet KPH1 avant KVL1, puis toutes les 100 ms ; TX_PULL utilise un appel synchrone surveillé, RX_PUSH reste un push sans IRP permanente. COMMIT : KVL1 exige les deux échantillons frais, les ressources et le tuple courant, commet l'owner et renvoie KVL0 versionné. ACTIVE : les effets TX/RX et le lien ne sont possibles que pour cet owner courant, avec échéance indépendante par direction. L'arrêt d'une tâche déclenche KPC1 ; un IOCTL bloqué cesse de recevoir des KPH1 ; le timer ferme le propriétaire à expiration. L'option SCM active est strictement `KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY`.
+
+Les [tests ciblés](../lab/evidence/phase10-realdata-trial/prepare-arm-commit-active-20261103.md) passent sur bancs locaux C ASan/UBSan et .NET à doublures, dont ACK positif KVL0 puis révocation KPC1 et perte de présence RX après Connected simulé. Cela ne prouve ni compilation WDK de cette source, ni fonctionnement SCM/NDIS sous Windows. La dernière source pilote est `572a00b` ; les SYS/PDB existants proviennent d'une révision plus ancienne. Aucun pilote signé, installé ou chargé, aucun paquet Windows A ↔ B, ARP ou ICMP VPN démontré. Secure Boot de CLIENT-B reste un obstacle distinct. **Phase 10 EN COURS.**
+
+## État précédent après `c5684d3` — présence TX/RX LAB_ONLY sans admission
 
 KPH1 ajoute un échantillon de présence par worker, attaché au même tuple KPR1 et renouvelé toutes les 100 ms par les tâches du service. Deux échantillons de moins d'une seconde font passer `pumps_ready` à 1, sans autoriser les données. L'échec d'une tâche, KPC1, KVX1, CLEANUP, Pause ou un bail non courant retire ou fait refuser cette présence. L'option SCM explicite `KVPN_LAB_SESSION_PRESENCE_PROBE=LAB_ONLY` passe par KVB2 et QUIC réels mais interdit tout ACK. [Preuve locale et préparation WDK](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md).
 
