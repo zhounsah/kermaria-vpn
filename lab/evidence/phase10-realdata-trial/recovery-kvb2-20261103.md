@@ -1,8 +1,8 @@
 # Phase 10 — réconciliation KVB2 locale, 3 novembre 2026
 
-Branche `lab/p10-realdata-trial-01`. Source noyau/service `61210d4`, correctif du banc de claim `973b72c`. Aucun binaire WDK de cette source n'a été produit : la dernière campagne Debug/Release archivée reste celle de `b14808b` et ne couvre pas KVB2.
+Branche `lab/p10-realdata-trial-01`. Source noyau/service `61210d4`, correctif du banc de claim `973b72c`, fermeture de la course KVA1/KVB2 `9732d9b`. Aucun binaire WDK de cette source n'a été produit : la dernière campagne Debug/Release archivée reste celle de `b14808b` et ne couvre pas KVB2.
 
-`KVB2` (IOCTL 0x80B, entrée 24 octets, sortie 48) tente le claim exclusif de l'instance sur le nouveau FILE_OBJECT. `KBR0` répond seulement après initialisation de session, contrôle du lien sans effet restant et identité PnP exacte. L'ancien propriétaire conserve son claim jusqu'au drainage ; la révocation du lien interdit aussi une nouvelle attribution prématurée. Un refus ne publie pas d'accusé partiel. CLEANUP pose un état terminal avant le drainage. Le service possède le codec strict et `KernelRecoveryFenceTrialLab`, mais l'entrée SCM réelle utilise encore les deux fournisseurs indisponibles. `pumps_ready=0` sans producteur ; KVL1, TX/RX et Connected restent fermés.
+`KVB2` (IOCTL 0x80B, entrée 24 octets, sortie 48) tente le claim exclusif de l'instance sur le nouveau FILE_OBJECT. `KBR0` répond seulement après initialisation de session, contrôle du lien sans effet restant et identité PnP exacte. L'ancien propriétaire conserve son claim jusqu'au drainage ; la révocation du lien interdit aussi une nouvelle attribution prématurée. Un refus ne publie pas d'accusé partiel. CLEANUP pose un état terminal avant le drainage. Un KVA1 concurrent et réentrant est refusé tant que KVB2 est en cours. Le service possède le codec strict et `KernelRecoveryFenceTrialLab`, mais l'entrée SCM réelle utilise encore les deux fournisseurs indisponibles. `pumps_ready=0` sans producteur ; KVL1, TX/RX et Connected restent fermés.
 
 Vérifications exécutées localement :
 

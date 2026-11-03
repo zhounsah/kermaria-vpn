@@ -10,6 +10,7 @@ bind de récupération exclusif sur le même FILE_OBJECT, lié au LUID, à la
 génération, à l'instance et à la MAC. Un claim encore détenu par l'ancien
 propriétaire, un lien non drainé ou CLEANUP concurrent entraînent un refus.
 Cette préparation ne donne aucune preuve de pompe QUIC ni de tunnel Windows.
+`9732d9b` refuse aussi KVA1 réentrant pendant la transaction KVB2.
 
 ## Frontière de confiance
 

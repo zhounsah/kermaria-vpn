@@ -1,8 +1,8 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
-## Jalon du 3 novembre 2026 — réconciliation `61210d4`, sources non recompilées
+## Jalon du 3 novembre 2026 — réconciliation `9732d9b`, sources non recompilées
 
-Le [bind de récupération KVB2](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) lie un claim exclusif et un accusé KBR0 au même FILE_OBJECT ; le service possède le codec et une façade de récupération atomique. `973b72c` répare le banc local de transfert de claim. Les tests C ASan/UBSan et .NET à doublures passent après correction de leurs erreurs de fixture. **Le SCM réel reste sur les fournisseurs indisponibles, `pumps_ready` n'a aucun producteur, KVC1 n'annonce pas KVL0, TX/RX et Connected restent fermés.** Le build WDK de `b14808b` ci-dessous est antérieur à la nouvelle source pilote `61210d4` : il ne la qualifie pas. Aucun WDK, pilote signé/installé/chargé, NDIS Windows ou Ethernet VPN nouveau à ce jalon. La validation QUIC inter-VM demeure synthétique et séparée.
+Le [bind de récupération KVB2](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) lie un claim exclusif et un accusé KBR0 au même FILE_OBJECT ; le service possède le codec et une façade de récupération atomique. `973b72c` répare le banc local de transfert de claim ; `9732d9b` ferme la course KVA1 contre KVB2 en cours. Les tests C ASan/UBSan et .NET à doublures passent après correction de leurs erreurs de fixture. **Le SCM réel reste sur les fournisseurs indisponibles, `pumps_ready` n'a aucun producteur, KVC1 n'annonce pas KVL0, TX/RX et Connected restent fermés.** Le build WDK de `b14808b` ci-dessous est antérieur à la nouvelle source pilote `9732d9b` : il ne la qualifie pas. Aucun WDK, pilote signé/installé/chargé, NDIS Windows ou Ethernet VPN nouveau à ce jalon. La validation QUIC inter-VM demeure synthétique et séparée.
 
 ## Jalon du 3 novembre 2026 — source `b14808b` compilée
 

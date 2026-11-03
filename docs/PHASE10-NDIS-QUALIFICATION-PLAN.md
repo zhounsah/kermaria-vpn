@@ -1,6 +1,6 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
-## Source courante `61210d4` — compilation finale différée
+## Source courante `9732d9b` — compilation finale différée
 
 La [réconciliation KVB2/KBR0](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) doit être compilée avec le reste du datapath stabilisé ; le build `b14808b` ne la couvre pas. Qualifier d'abord l'ownership du claim après crash SCM, CLEANUP et Halt, puis l'attestation réelle et durable des deux pompes, l'ACK KVL0 atomique, les consommateurs TX_PULL/RX_PUSH et la capture TX NDIS. Conserver les gates fermés en cas d'incertitude. Une campagne EWDK exacte Debug/Release, INF/CAT et gate viendra après ces raccordements, puis seulement une demande regroupée de signature/pose/charge avec checkpoints actuels et voie compatible Secure Boot B. Aucun résultat Windows réel n'est déclaré à ce jalon.
 
