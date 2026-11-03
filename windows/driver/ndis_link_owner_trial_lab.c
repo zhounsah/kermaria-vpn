@@ -74,6 +74,28 @@ ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
     return number;
 }
 
+ULONG64 KvpLinkOwnerTrialCommitPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+{
+    ULONG64 now, admitted = 0;
+    if (!owner || !tuple || !number || KeGetCurrentIrql() > DISPATCH_LEVEL) return 0;
+    NdisAcquireSpinLock(&owner->lock);
+    now = KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner,now);
+    if (owner->tuple_bound && !owner->tuple_closed && !owner->stopped && !owner->removed &&
+        !owner->pause_drained && !owner->force_disconnect &&
+        owner->admission_number == number && owner->epoch == tuple->availability_epoch &&
+        owner->deadline == tuple->deadline && KvpLinkTupleEqual(&owner->tuple,tuple) &&
+        now >= owner->last_time && now >= tuple->observed_time && now < tuple->deadline &&
+        (owner->active || (!owner->indicating && !owner->indicated &&
+            !owner->rx_effects && !owner->tx_effects))) {
+        /* This is the sole transition from a prepared owner. A duplicate of
+         * the exact current transaction returns the same number. */
+        owner->active = 1; owner->last_time = now; admitted = number;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return admitted;
+}
+
 BOOLEAN KvpLinkOwnerTrialRenewPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl,
     ULONG64 *lease_deadline, ULONG64 *lease_time, ULONG64 *deadline)
@@ -84,9 +106,8 @@ BOOLEAN KvpLinkOwnerTrialRenewPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
         KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
     NdisAcquireSpinLock(&owner->lock);
     now = KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner,now);
-    if (owner->tuple_bound && !owner->tuple_closed && !owner->active &&
-        !owner->stopped && !owner->removed && !owner->indicated && !owner->force_disconnect &&
-        !owner->rx_effects && !owner->tx_effects &&
+    if (owner->tuple_bound && !owner->tuple_closed &&
+        !owner->stopped && !owner->removed && !owner->force_disconnect &&
         owner->admission_number == number && owner->epoch == tuple->availability_epoch &&
         owner->deadline == tuple->deadline && *lease_deadline == tuple->deadline &&
         KvpLinkTupleEqual(&owner->tuple,tuple) && now >= owner->last_time &&

@@ -10,7 +10,7 @@ source = (root / "ndis_skeleton.c").read_text(encoding="utf-8")
 # denied/replayed user requests cannot even allocate a preparation number.
 assert "KvpDataCandidatePrepareReadinessTrial(" not in (root / "kvp_control_device_lab.c").read_text(encoding="utf-8")
 chunks = []
-for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialRenewPrepared", "KvpDriverTrialSessionRevoked",
+for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialCommitPrepared", "KvpDriverTrialRenewPrepared", "KvpDriverTrialSessionRevoked",
              "KvpDriverTrialEffectAcquireLocked", "KvpDriverTrialEffectCurrentLocked", "KvpDriverTrialEffectRelease", "KvpDriverTrialEffectDispose"):
     match, = re.finditer(r"(?m)^(?:VOID|ULONG64|BOOLEAN|NDIS_STATUS) " + name + r"\s*\(", source)
     brace = source.index("{", match.end())
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="kvp-owner-tuple-") as temp:
                     "-DKVP_LAB_REALDATA_TRIAL=1", "-I", str(root / "tests/link_session_stubs"),
                     "-I", str(root), "-I", str(folder), *[str(root / s) for s in sources],
                     "-o", str(exe)], check=True, timeout=30)
-    for scenario in ("transaction", "effects", "renewal-barrier", "renewal-revoke",
+    for scenario in ("transaction", "effects", "owner-commit", "renewal-barrier", "renewal-revoke",
                      "idle-expiry", "idle-rollback", "commit-expiry", "commit-rollback",
                      "commit-concurrent", "commit-revoke", "commit-mismatch", "commit-visible"):
         subprocess.run([str(exe), scenario], check=True, timeout=10)

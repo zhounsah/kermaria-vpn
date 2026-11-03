@@ -382,6 +382,41 @@ int main(int argc, char **argv)
     assert(!reserve(&tuple,number,KVP_LINK_EFFECT_TX_TRIAL,&denied));
     assert(!reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&denied));
 
+    if (!strcmp(argv[1],"owner-commit")) {
+        ULONG64 committed=0, committed_deadline=0, extended=0;
+        wrong=tuple; wrong.availability_epoch++;
+        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&wrong,number));
+        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number+1));
+        assert(!owner->active);
+        assert(KvpDataCandidateCommitReadinessTrial(&session,&adapter.instance_entry,42,
+            adapter.instance_entry.generation,epoch,nonce,kvp3,KVP_LINK_ATTESTED_FLAGS_TRIAL,
+            &committed,&committed_deadline));
+        assert(committed==number && committed_deadline==deadline);
+        assert(KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number)==number);
+        assert(owner->active && owner->admission_number==number);
+        assert(reserve(&tuple,number,KVP_LINK_EFFECT_TX_TRIAL,&tx));
+        atomic_store(&ticks,101);
+        assert(KvpSessionStateRenew(&session,nonce,deadline,KVP_LEASE_MIN_TICKS,&extended)==NDIS_STATUS_SUCCESS);
+        assert(extended>deadline && owner->active && owner->deadline==extended &&
+            session.lease.session.deadline==extended);
+        assert(!KvpLinkOwnerTrialEffectCurrent(owner,&tuple,number,&tx));
+        assert(!reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&denied));
+        tuple=owner->tuple;
+        assert(reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&rx));
+        KvpLinkOwnerTrialSessionRevoked(owner);
+        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number));
+        assert(!reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&denied));
+        assert(KvpLinkOwnerTrialBeginPause(owner,pause_drained,&adapter)==1);
+        assert(!pause_callbacks);
+        assert(KvpLinkOwnerTrialReleaseEffect(owner,&tx)==NDIS_STATUS_SUCCESS);
+        assert(KvpLinkOwnerTrialReleaseEffect(owner,&rx)==NDIS_STATUS_SUCCESS);
+        timer_callback(NULL,timer_context,NULL,NULL);
+        assert(pause_callbacks==1);
+        drop_pins(); finish(0);
+        puts("PASS LAB_ONLY: commit exact, revoke et drainage Pause sans reactivation");
+        return 0;
+    }
+
     if (!strcmp(argv[1],"transaction")) {
         UCHAR another_id[16] = {5};
         ULONG replay;

@@ -133,6 +133,28 @@ BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     NdisReleaseSpinLock(&adapter->send_lock);
     return accepted;
 }
+ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    KVP_SESSION_STATE_LAB *state;
+    ULONG64 admitted=0;
+    /* Caller owns binding, registry, session, lease and the PnP pin. */
+    if (!entry || !tuple || !number || KeGetCurrentIrql()>DISPATCH_LEVEL ||
+        !(adapter=(KVP_ADAPTER_CONTEXT *)entry->adapter) || &adapter->instance_entry!=entry ||
+        !adapter->trial_link_initialized || !adapter->resources.initialized ||
+        !adapter->resources.tx || !adapter->resources.rx_nbl_pool ||
+        !(state=(KVP_SESSION_STATE_LAB *)entry->candidate_session) || entry->candidate_owner!=state ||
+        tuple->file_token!=state->lease.file || tuple->session_token!=state ||
+        tuple->luid!=entry->luid || tuple->instance_generation!=entry->generation ||
+        tuple->availability_epoch!=entry->candidate_epoch || tuple->claimant!=entry->claimant ||
+        tuple->claim_generation!=entry->candidate_claim_generation) return 0;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        admitted=KvpLinkOwnerTrialCommitPrepared(&adapter->trial_link_owner,tuple,number);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return admitted;
+}
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
 {
     KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)entry->adapter;

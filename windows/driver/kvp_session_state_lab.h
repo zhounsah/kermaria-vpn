@@ -74,6 +74,10 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry);
  * session/PnP reservation. The tuple is kernel-derived, never an IOCTL pointer. */
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple);
+/* Internal only: same outer transaction and PnP pin as preparation, with
+ * lease.lock held. No IOCTL path may call this until recovery is available. */
+ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
 /* Same protections, additionally lease.lock held through the positive commit.
  * Derives the lease commit storage from the exact kernel session association. */
 BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
@@ -101,6 +105,12 @@ BOOLEAN KvpDataCandidatePrepareReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
     const UCHAR nonce[16], const UCHAR kvp3_session_id[16], ULONG service_attested_flags, ULONG64 *preparation_number,
     ULONG64 *deadline);
+/* Internal transaction only; not connected to KVL1 until the restart
+ * recovery fence and service availability contract are implemented. */
+BOOLEAN KvpDataCandidateCommitReadinessTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], const UCHAR kvp3_session_id[16], ULONG service_attested_flags,
+    ULONG64 *admission_number, ULONG64 *deadline);
 /* Internal close barrier: caller owns binding.lock and has set closed=1.
  * Storage is protected by the calling file dispatch and the registry's
  * candidate_owner association, removed under that lock before destruction.

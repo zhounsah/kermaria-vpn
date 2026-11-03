@@ -60,11 +60,19 @@ VOID KvpLinkOwnerTrialSetLeaseObserver(KVP_LINK_OWNER_TRIAL_LAB *owner,
  * replacement requires a strictly newer kernel claim after complete drainage. */
 ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple);
-/* Prepared/inert tuples only. Caller holds binding/registry/session/lease and
+/* Internal commit primitive, never an IOCTL by itself. Caller holds the
+ * binding/registry/session/lease transaction, the adapter send_lock and its
+ * independent PnP pin. It accepts only the exact prepared tuple and number;
+ * no NDIS callback occurs under owner.lock. Publication is left to the timer. */
+ULONG64 KvpLinkOwnerTrialCommitPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+/* Prepared or active exact tuple. Caller holds binding/registry/session/lease and
  * send_lock, validates the bounded TTL and exact live lease, and passes its
  * actual deadline/last_time fields as private, disjoint commit storage.
  * All three deadlines and both clock floors are written under owner.lock.
- * No admission, ACK, callbacks or acquisition of an outer lock occurs here. */
+ * Existing effects retain their old tuple and become stale for a future
+ * Current check, but still release their registered token. No admission,
+ * ACK, callbacks or acquisition of an outer lock occurs here. */
 BOOLEAN KvpLinkOwnerTrialRenewPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl,
     ULONG64 *lease_deadline, ULONG64 *lease_time, ULONG64 *deadline);
