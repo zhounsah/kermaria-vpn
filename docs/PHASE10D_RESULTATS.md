@@ -8,7 +8,32 @@
 
 Le [prévol actuel en lecture seule](../lab/evidence/phase10-realdata-trial/phase10d-orchestrator-readonly-20261103.json) confirme que la VM et son commutateur `Private` sont toujours ceux de qualification, avec les deux checkpoints préexistants. Le SYS `572a00b` est encore `Running` et identique par SHA-256 ; `Ethernet 2` est `Disconnected` et le service SCM reste absent. Depuis l'essai décrit plus bas, la copie **signée** de `service-lab.ps1` présente dans la VM a l'empreinte `22D8D9E440A33AB274309A24F74A63979F6222A2CC0B79706BCF71FA902C6324`, une signature `Valid` et la politique locale observée `AllSigned`. Les certificats publics racine et éditeur attendus sont présents. Cette modification de l'état du laboratoire a été constatée, pas réalisée par cette reprise.
 
-Le dossier de reprise `PHASE10D_CODEX_SOUS_AGENTS_20261103.md` signale un **refus du contrôle de sécurité de l'outil ChatGPT lors du transfert automatique de l'archive du service corrigé**. Cette action n'a pas été retentée. Le vieux paquet qui reste dans `C:\KVP-LAB\Service-Phase10D\` ne contient pas les correctifs de source récents ; il n'a pas été installé. La signature du script règle le précédent refus de politique Windows, mais ne règle pas ce transfert. Les sections historiques ci-dessous décrivent l'essai antérieur à `AllSigned`.
+Le dossier de reprise `PHASE10D_CODEX_SOUS_AGENTS_20261103.md` signale un **refus du contrôle de sécurité de l'outil ChatGPT lors du transfert automatique de l'archive du service corrigé**. Cette action n'a pas été retentée. Le vieux paquet qui reste dans `C:\KVP-LAB\Service-Phase10D\` ne contient pas les correctifs de source récents ; il n'a pas été installé. La signature et la politique Windows sont maintenant vérifiées en lecture seule, sans essai d'exécution du script signé ; elles ne règlent pas le refus de transfert. Les sections historiques ci-dessous décrivent l'essai antérieur à `AllSigned`.
+
+### Sous-agents A, B et C : code intégré
+
+Trois worktrees indépendants issus de `b6e3ed4` ont été utilisés en parallèle. Leurs périmètres de fichiers étaient distincts ; leurs commits ont été revus puis appliqués sur `lab/p10-realdata-trial-01` :
+
+| Lot | Source du sous-agent → commit intégré | Résultat |
+| --- | --- | --- |
+| A, service/SCM | `6af87e9` → `f0e1cc4` | `service-lab.ps1` vérifie `ServiceSidType=1` (`unrestricted`) après configuration et avant tout démarrage ; test de registre/SCM simulés. [Preuves A](../windows/client/preuves/phase10d-agent-a-20261103/README.md). |
+| B, pilote/IPC | `5809332`, `2d7fd71` → `55d520f`, `b51e25c` | Diagnostic local SID Windows/source ; ancien banc RX corrigé pour exiger le refus d'un worker périmé après Pause/Restart, puis la libération du stage et du claim. **Aucune source exécutable du pilote changée.** [Preuves B](../lab/evidence/phase10-realdata-trial/phase10d-agent-b-20261103/README.md). |
+| C, QUIC/admission | `ed2d959`, `10478de` → `f2e04b5`, `058aa96` | Les événements structurés principaux du serveur portent `timestamp_unix_ms`, y compris refus, saturation et purge FDB ; l'audit distingue mTLS/Ed25519 et preuve NDIS. [Preuves C](../lab/evidence/phase10-realdata-trial/phase10d-agent-c-20261103/README.md). |
+
+L'audit A a vérifié l'archive corrigée annoncée, SHA-256 `E87BED0ABDD2BF4D6596DC64C72BA344732AD8F7FE8C935DC8C59E2EA3E5D676`. Sur 192 fichiers, 190 sont identiques à une publication autonome locale du HEAD ; `Kermaria.Agent.dll` et sa PDB diffèrent. Leur provenance exacte reste **non établie** par cette comparaison. La copie signée du script actuellement dans la VM couvre la source *avant* `f0e1cc4` : le garde SID nouveau n'est ni signé dans cette copie ni déployé. Aucun paquet de service n'a été installé. Le contrôle automatique a aussi refusé le nettoyage des dossiers temporaires de publication du worktree A (`blocked by policy`) ; ils restent hors commit et n'ont pas été déplacés ou supprimés par un autre canal.
+
+### Vérifications après intégration
+
+| Commande ou suite sur la branche intégrée | Code | Portée |
+| --- | ---: | --- |
+| `powershell.exe -NoProfile -File windows/client/Kermaria.Client.Tests/test-service-config.ps1` | 0 | Garde SID, registre et SCM simulés |
+| `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release` | 0 | Suite .NET complète locale, doublures pour les IOCTL de données |
+| `security_owner_pause_epoch_test.sh` sous WSL | 0 | Stage/claim et refus après Pause/Restart avec stubs NDIS et ASan/UBSan |
+| `cargo test --offline --locked -p kvp-server event_has_usable_timestamp_and_context` sous WSL | 0 | Horodatage et contexte du serveur |
+
+Dans leurs worktrees, A a obtenu les quatre builds .NET agent/tests Debug/Release x64 à code 0, sans avertissement ni erreur, une publication autonome `win-x64` à code 0 et la suite Release à code 0 (30 groupes). B a obtenu 14 groupes du banc de modèles à code 0 ; le banc RX historique a d'abord échoué sur son ancienne attente, puis a rendu 0 après correction. C a obtenu 49 tests Rust réussis et 2 ignorés à code 0, dont certains handshakes QUIC **sur loopback avec trames synthétiques**. Les journaux bruts et leurs limites figurent dans les trois dossiers de preuve. Aucun de ces tests ne relie le SYS chargé au service SCM.
+
+L'audit B confirme en source la DACL SYSTEM, le contrôle du SID à chaque ouverture/IOCTL, les gates d'identité et le contrat `NDIS_RECEIVE_FLAGS_RESOURCES`. `trial_pause_link_test.py` reproduit une complétion de Pause avant le retour physique `PENDING` dans un ordonnanceur fictif : l'acceptation sous NDIS Windows reste à qualifier, sans correction spéculative du pilote. L'audit C confirme l'isolement organisation/hub/port/VLAN/MAC dans l'admission KVP3 et la politique Ed25519. La surveillance d'expiration du serveur est périodique ; la CRL client, optionnelle au démarrage, ne démontre pas une révocation TLS en cours de session. Les compteurs locaux ne mesurent ni perte distante ni réception Windows.
 
 ## Périmètre et état observé
 
@@ -65,6 +90,6 @@ La source pilote effectivement chargée reste `572a00b`. Sa [campagne EWDK exact
 1. Faire traiter le refus du transfert de l'archive corrigée par une procédure d'administration explicitement autorisée, sans emprunter un autre canal pour contourner le contrôle. Revalider le paquet du service choisi, son SHA-256, le SID SCM et un retour arrière ciblé avant installation dans cette seule VM. La copie signée du script et `AllSigned` sont déjà observées ; le service corrigé n'est toujours pas déployé.
 2. Fournir une campagne mTLS/Ed25519 LAB_ONLY non expirée, les profils exacts organisation/hub/port/VLAN/MAC et un serveur de recette isolé. Vérifier KVB2, bail, deux présences, KVL0 et le retrait de `Connected` à la révocation, sans assertion locale non authentifiée.
 3. Capturer une trame réellement émise par la pile Windows, puis corréler TX_PULL, écriture QUIC locale, relais serveur, lecture du pair, RX_PUSH, indication NDIS et réception Windows. Le succès de `RX_PUSH` seul n'atteste pas l'indication différée du worker.
-4. Relever les compteurs OID, les journaux horodatés service/serveur et les rejets, puis qualifier les durées de vie NBL, Pause/Halt, CLEANUP concurrent et pertes de présence sous la VM chargée. Les essais Ethernet bidirectionnels approfondis et les cycles de réinstallation restent pour 10E.
+4. Relever les compteurs OID, les journaux horodatés service/serveur et les rejets, puis qualifier les durées de vie NBL, Pause/Halt, CLEANUP concurrent et pertes de présence sous la VM chargée. Vérifier en particulier l'ordre de complétion de Pause sous NDIS réel, ainsi que les bornes d'expiration et la révocation TLS pendant une session si ces propriétés sont revendiquées. Les essais Ethernet bidirectionnels approfondis et les cycles de réinstallation restent pour 10E.
 
 Tant que les étapes 1 à 4 ne disposent pas de preuves runtime corrélées, **10D reste ouverte** et 10E ne peut pas être déclarée prête sur la base de mocks.
