@@ -1,0 +1,40 @@
+{
+  "RunId": "p10-final-ndis-79c9df3-01",
+  "SourceCommit": "79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c",
+  "SourceArchiveSHA256": "15B8F8E70A9765C0DA0DBE01E5AFA9B902F3970B34276263ED45F29CEA989BA3",
+  "RunnerSHA256": "2E595F85103C25C7E3F9E520EE5E9E0C2561700E8C99A034687ADE14B2FF8A8F",
+  "TrialDebugExitCode": "0",
+  "TrialReleaseExitCode": "0",
+  "Signing": "Off",
+  "DriverInstalled": false,
+  "Artifacts": [
+    {
+      "Configuration": "Debug",
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 48128,
+      "SHA256": "7D406811E10055D4380D28D0E82698D58CAD1365B487680A8FFF840D8BB1B300",
+      "Location": "OutsideGit"
+    },
+    {
+      "Configuration": "Debug",
+      "Name": "KermariaVpnLabDataTrial.pdb",
+      "Length": 831488,
+      "SHA256": "962C00CB98F969D334DBC3F4AE8A5CFDCC5492EC415574C04D1340895C6B4D00",
+      "Location": "OutsideGit"
+    },
+    {
+      "Configuration": "Release",
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 48128,
+      "SHA256": "7A3826BC8855A85E7A3C50C86811A7716404623E63EF99EA8C86A59AB4EE022A",
+      "Location": "OutsideGit"
+    },
+    {
+      "Configuration": "Release",
+      "Name": "KermariaVpnLabDataTrial.pdb",
+      "Length": 831488,
+      "SHA256": "CF3BCDBA3DF2C3EE237F21E32DCB6524E5294D38581A673E221AB9B85A8ACF12",
+      "Location": "OutsideGit"
+    }
+  ]
+}

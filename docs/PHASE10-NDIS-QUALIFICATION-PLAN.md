@@ -1,5 +1,10 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
+## Gate courant du 3 novembre — build exact `79c9df3`
+
+La [source DATA_TRIAL compilée](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md) a passé Debug/Release, gate et selftest ; son [paquet](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) a passé InfVerif/Inf2Cat, sans signature. Le tuple de lien reste préparatoire. Avant toute ouverture, implémenter un commit KVL1/ACK versionné et atomique, renouveler bail et propriétaire avec la même échéance, raccorder tous les producteurs aux références typées, puis qualifier PauseComplete/PENDING et le drainage sous NDIS Windows. Sans ces preuves, TX/RX et Connected restent fermés. La VM B Secure Boot On sans HDC et les checkpoints A/B anciens empêchent la recette d'installation dans l'état présent.
+
+
 ## Jalon du 3 novembre — source courante compilée, runtime non qualifié
 
 La révision pilote `e2a8b1c` a passé [EWDK Debug/Release](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md), le gate DATA_TRIAL et le [prévol INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md), codes 0. Elle ferme une course CLEANUP mais conserve KVL1, TX/RX et Connected fermés. Le [contrat cible ACK/réservation](../windows/driver/KVL1-ACK-RESERVATION-LAB.md) détaille les trois preuves manquantes : propriétaire commun lié à la session et aux effets, renouvellement transactionnel avec le bail, ordre sûr PauseComplete/PENDING. Aucun build ou test simulé ne remplace la qualification NDIS Windows. Les snapshots A/B existants sont antérieurs à l'état actuel ; aucun nouveau checkpoint n'a été créé. B a Secure Boot actif, sans voie HDC disponible ; aucun pilote n'a été signé, installé ou chargé.

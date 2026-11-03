@@ -1,5 +1,10 @@
 # Phase 10 — compilation DATA_TRIAL sous EWDK (reprise contrôlée)
 
+## Campagne actuelle `p10-final-ndis-79c9df3-01`
+
+Source WDK `79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c`, 324 fichiers vérifiés dans `KVP-WDK-BUILD-LAB`, EWDK Debug/Release x64 codes 0, zéro avertissement/erreur ; [manifeste SYS/PDB et binlogs](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md). Gate DATA_TRIAL code 0. Le [paquet INF/SYS/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) a passé InfVerif et Inf2Cat ; SYS/CAT non signés hors Git. Aucun pilote installé ou chargé. Ce build compile un pilote fail-closed et ne qualifie pas le tunnel.
+
+
 ## Campagne actuelle `p10-final-ndis-e2a8b1c-01`
 
 Source WDK exacte `e2a8b1ca2bf6e6990bbb115c09fa864d57d8bcba`, 322 fichiers comparés dans `KVP-WDK-BUILD-LAB`, Debug/Release code 0, zéro avertissement/erreur, [SYS/PDB et binlogs](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md). Gate DATA_TRIAL et selftest code 0. Le [paquet INF/SYS/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md) a passé InfVerif et Inf2Cat ; SYS/CAT non signés, conservés hors Git. Aucune installation/charge. Les campagnes ci-dessous sont historiques.

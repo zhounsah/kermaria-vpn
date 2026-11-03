@@ -1,5 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
+## État courant du 3 novembre après `79c9df3`
+
+Le propriétaire de lien possède un tuple de préparation inerte et des références TX/RX typées numérotées. KVR1 refuse et révoque dès qu'un tuple est préparé ; le timer ferme à expiration sans trafic. [Tests ciblés et limites](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). La source WDK `79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c` a passé [EWDK DATA_TRIAL Debug/Release](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md), codes 0 et zéro avertissement/erreur ; SYS/PDB vérifiés. [INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) validés mais non signés. Gate DATA_TRIAL code 0 ; standard/candidat périmés.
+
+**Toujours EN COURS :** aucune activation KVL1, aucun ACK ou data NDIS, aucun Connected/ARP/ICMP via les miniports Windows. Renouvellement atomique bail/propriétaire, raccordement des effets TX/RX, admission, Pause/Halt runtime et reprise SCM restent à livrer. B a Secure Boot actif sans accès Hardware Developer Center ; la signature/installation/charge demandera une voie compatible et une autorisation distincte. Aucun changement de production.
+
+
 ## État réel après source WDK `e2a8b1c`, 3 novembre 2026
 
 Le pilote intégré révoque désormais la publication de session et le propriétaire avant l'attente CLEANUP ; [tests ciblés](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). Son [DATA_TRIAL exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md) a été compilé Debug/Release sous EWDK, codes 0, zéro avertissement/erreur ; SYS/PDB et preuves comparés par SHA-256. Le gate et selftest passent, standard/candidat restent périmés. [INF/CAT non signés](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md) validés par InfVerif et Inf2Cat, codes 0. Le service `0c918fd` attend les IOCTL TX_PULL/RX_PUSH actifs avant fermeture, testé avec doubles, sans ACK positif.

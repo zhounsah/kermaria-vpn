@@ -1,5 +1,12 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Point de décision avant 02:00, 3 novembre 2026
+
+Dernière source pilote intégrée : `79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c`. Le tuple inerte du propriétaire, les références TX/RX numérotées, la fermeture de KVR1 après préparation et l'expiration sans trafic ont été testés sous doublures C. [Preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). La [compilation DATA_TRIAL exacte](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md) Debug/Release a rendu 0 avec zéro avertissement/erreur ; le gate passe pour cette source. [INF/CAT non signés](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) : InfVerif et Inf2Cat codes 0. Aucun pilote signé, installé ou chargé.
+
+**Phase 10 EN COURS.** Le nouveau tuple n'est ni activé ni utilisé par KVL1. Le renouvellement conjoint positif bail/propriétaire, le raccordement des producteurs TX/RX, l'ACK versionné et la qualification PauseComplete/PENDING restent absents. Le service SCM et les données restent fermés. Aucun Ethernet Windows, ARP ou ICMP VPN. La recette QUIC synthétique inter-VM antérieure reste validée et distincte. B conserve Secure Boot actif sans accès Hardware Developer Center selon l'administrateur ; aucune voie autorisée de chargement du paquet non signé. Les checkpoints A/B sont antérieurs au réseau actuel.
+
+
 ## Jalon du 3 novembre 2026 — correctif CLEANUP et build source exacte
 
 Le dernier commit de source pilote est `e2a8b1ca2bf6e6990bbb115c09fa864d57d8bcba`. Il révoque la session et le propriétaire de lien avant l'attente de rundown de CLEANUP, supprimant une fenêtre où les workers RX pouvaient encore voir une session publiée. Le scénario adverse ciblé passe sous WSL ; voir [l'analyse NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). Le [build EWDK DATA_TRIAL exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-e2a8b1c-01/README.md) Debug et Release a réussi, codes 0, zéro avertissement/erreur, SYS/PDB et binlogs vérifiés. Le [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-e2a8b1c-01/README.md) a passé InfVerif et Inf2Cat. Gate DATA_TRIAL et selftest : codes 0 ; standard/candidat périmés. Le service a aussi intégré `0c918fd`, drainage simultané des deux directions IPC, testé avec doubles.
