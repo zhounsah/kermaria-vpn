@@ -1312,3 +1312,128 @@ branche intégrée ou documentation générale touché. Aucun WDK/VM/signature/
 installation/chargement ou nouvelle campagne QUIC. Le build dc0de1e antérieur
 ne compile pas ces nouvelles sources : WDK MISSING_FOR_CURRENT_SOURCES jusqu'au
 build exact par l'orchestrateur après intégration. Le code reste préparatoire.
+
+## Revue bornée après d66a40c : Halt, SendComplete et retour de Pause
+
+Jalon du 3 novembre 2026, branche/worktree `p10-final-ndis-03`, parent
+`d66a40c7831a28603c6a39acd2ca9241115a5fbd`. L'orchestrateur signale son
+intégration `620e8b0fd6835e1fb2bb0d04f8da435a4b85e381` et le build exact réussi.
+Cette revue ne relance aucun WDK et ne vérifie pas le paquet en VM. Elle ne
+modifie aucun source du pilote : seuls le diagnostic présent et les deux
+fichiers du test `trial_pause_late_send_review` changent. Les trois fichiers
+session/link-owner/control réservés à l'orchestrateur restent intacts.
+
+### Contrat officiel relu et portée du risque Halt
+
+Les pages Microsoft Learn ont été consultées ce tour :
+
+- [Miniport Adapter States and Operations](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/miniport-adapter-states-and-operations)
+  place MiniportHaltEx dans la transition Paused vers Halted ; les autres cases
+  d'événement/état sont invalides. La page
+  [Adapter States of a Miniport Driver](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/adapter-states-of-a-miniport-driver)
+  décrit également cette transition.
+- [MiniportPause](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_pause)
+  exclut Halt et les autres opérations PnP pendant Pausing, exige le drainage
+  des sends/indications et le rejet immédiat des nouveaux sends. Elle autorise
+  les opérations PnP une fois Paused.
+- [MiniportHaltEx](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_halt)
+  exclut les requêtes send/OID outstanding à l'entrée de Halt. Sa formulation
+  générale sur l'appel possible après Initialize réussi ne doit pas effacer
+  les préconditions d'état précisées ci-dessus.
+- [MiniportSendNetBufferLists](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_send_net_buffer_lists)
+  rend les NBL/NB et ressources du protocole inaccessibles dès l'appel de
+  [SendComplete](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismsendnetbufferlistscomplete).
+  Ce transfert de propriété ne démontre pas, à lui seul, le droit de rappeler
+  Halt pendant la pile de complétion.
+
+**Conclusion conditionnelle de source, pas qualification Windows :** pour un
+TX compté par `KvpSend`, `sends_active` reste non nul pendant SendComplete et
+jusqu'après la libération de son éventuel effet détaché. Une Pause concurrente
+ne peut donc ni rendre SUCCESS ni réclamer sa dernière complétion pendant cet
+appel. Avec une transition Pause conforme, l'adaptateur n'est pas encore
+Paused et un Halt sur cette pile contredirait le contrat d'état. Le cycle
+« Halt attend le compteur/pin de son propre SendComplete » reste une dépendance
+hypothétique ; il n'est pas un deadlock Windows démontré par la fixture de
+d66a40c. Ce résultat réduit la réserve précédente : l'absence de preuve dans
+les seules pages SendComplete/Halt n'est pas une preuve de réentrance permise.
+
+Les nouveaux sends rejetés après `stopping` ne sont pas comptés. Ils peuvent
+exister en Pausing ou en Paused. Avant leur complétion, la précondition
+officielle send-outstanding exclut Halt ; après SendComplete, leur chemin
+`!tracked` retourne sans toucher l'adaptateur et n'a pas d'effet/pin détaché.
+Le test historique conserve volontairement le stockage lorsque PauseComplete
+précède un tel rejet : il ne fabrique ni Halt destructif avec un send
+outstanding, ni UAF Windows. Cette protection ne remplace pas une preuve de
+drainage correct de Pause vis-à-vis de tous les callbacks tardifs.
+
+### Fenêtre précise qui subsiste, y compris sans worker et gates fermés
+
+Le sentinel de `KvpPause` protège la révocation et les accès à l'adaptateur,
+mais pas le retour physique du callback. Le chemin suivant existe dans les
+fonctions C extraites, sans changer de gate :
+
+1. Un TX a pris son compteur avant `stopping`, sans session admise ; il sera
+   rejeté. Le double le suspend après le premier déverrouillage de send_lock.
+2. Pause positionne stopping, termine la révocation et draine immédiatement
+   sa référence de lien inactif. Le TX reste le seul compteur après retrait du
+   sentinel. Pause publie `pause_pending=TRUE` sous send_lock.
+3. Après le dernier déverrouillage, avant l'instruction de retour PENDING, le
+   double reprend le TX sur l'autre thread. Il rejette le NBL, appelle
+   SendComplete, puis retire son compteur seulement après le retour de cet
+   appel. Pendant SendComplete, la sonde constate compteur 1, Pause encore
+   pending et aucune PauseComplete ; elle n'injecte aucun Halt.
+4. Le compteur passe à zéro ; **KvpSend appelle directement NdisMPauseComplete**.
+   La sonde observe ensuite le retour physique PENDING du callback Pause.
+
+La branche worker de `KvpTrialLinkPauseDrained` n'est donc pas l'unique point
+à qualifier. Le même contrat doit couvrir la complétion directe du dernier
+TX et les tickets des workers RX. Un délai ou un nouveau flag écrit avant
+`return` ne prouve pas qu'un autre processeur voit le retour effectif.
+
+[NdisMPauseComplete](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismpausecomplete)
+décrit la complétion lorsque MiniportPause a retourné PENDING ; les pages
+relues ne donnent pas de permission explicite pour l'appeler avant ce retour
+physique. **Plus petit invariant manquant :** une garantie NDIS applicable
+qui accepte/sérialise cet ordre, ou une stratégie de complétion démontrant
+que tous ces appels suivent réellement le retour PENDING. La fixture confirme
+l'absence de barrière dans le C ; elle ne caractérise pas l'ordonnanceur NDIS.
+Les gates fermés ne sont pas une démonstration que cette fenêtre est
+inatteignable : le cas ciblé utilise un TX rejeté et un propriétaire inactif.
+
+### Validation ciblée et décision
+
+Commande exécutée une fois sous WSL Ubuntu-26.04 :
+`python3 windows/driver/tests/trial_pause_late_send_review.py`.
+GCC C11/pthread/-Werror/ASan/UBSan ; code 0, aucun diagnostic sanitizer.
+Le script conserve le cas tardif existant puis lance le nouveau cas
+`tracked-before-return` dans un processus distinct, avec délais maximaux
+bornés pour compilation/exécution. Il extrait les fonctions courantes sans
+modifier les constantes de gate et affiche :
+
+```text
+OBSERVED LAB_ONLY: PauseComplete=1, late SendComplete=0, OID access still pending
+LAB_ONLY: late TX rejected once; adapter kept alive; Windows scheduling NOT TESTED
+OBSERVED LAB_ONLY: counted TX DIRECT PauseComplete before physical PENDING return; original gates closed
+LAB_ONLY: no Halt injected during Pausing; Windows scheduling NOT TESTED
+```
+
+SHA-256 du `ndis_skeleton.c` inchangé :
+`e5b38d0372ade743c80c363e20ba0f9f6faf46b46846b34fd98cf02e3d8fb315`.
+La batterie des producteurs déjà passée n'est pas relancée : aucune nouvelle
+hypothèse sur leurs transferts n'est introduite.
+
+Aucune correction comportementale minimale n'est justifiée par cette revue :
+rendre le compteur/effet avant SendComplete autoriserait une fin de Pause
+avant sa complétion et affaiblirait le drainage ; attendre synchroniquement
+dans Pause demanderait de démontrer l'absence d'attente sur une pile réentrante
+nécessaire au drainage. Déplacer l'appel dans un worker ne règle pas le retour
+physique. Aucune de ces substitutions n'est appliquée.
+
+Ordre requis avant ouverture : résoudre/qualifier le contrat de Pause pour
+les trois émetteurs de complétion ; confirmer le drainage tardif et les points
+terminaux sans accès adaptateur après transition Paused/Halt ; seulement
+ensuite achever KVR1 actif et la transaction globale KVL1/ACK/effets. Les
+changements KVR1/KVL1 restent au chantier orchestrateur. KVL1/ACK/Admit/data et
+Connected restent refusés dans ce worktree ; aucune capacité positive ni
+preuve QUIC noyau n'est ajoutée. Aucun WDK, VM, signature, installation,
+chargement ou changement de branche intégrée n'est effectué.

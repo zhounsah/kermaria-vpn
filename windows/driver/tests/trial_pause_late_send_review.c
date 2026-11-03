@@ -1,7 +1,8 @@
 /* LAB_ONLY diagnostic. Actual extracted miniport functions, synthetic NDIS.
- * Unlike earlier tests, the late send is suspended BEFORE SendComplete while
- * the last link reference drains AFTER MiniportPause has returned PENDING.
- * The adapter is deliberately kept alive: no Windows UAF is claimed. */
+ * Default: suspend a late send before SendComplete, then drain the last link
+ * reference after MiniportPause returned PENDING. tracked-before-return:
+ * drain a counted send in the final Pause epilogue, without any worker.
+ * Storage stays alive; neither Windows ordering nor a Windows UAF is proved. */
 #include <assert.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -69,6 +70,8 @@ static pthread_cond_t schedule_cond = PTHREAD_COND_INITIALIZER;
 static _Thread_local int late_sender;
 static int stopped_before_completion, resume_sender;
 static int pause_completions, send_completions, queue_clears, workitem_frees;
+static int tracked_case, observing_pause, pause_returned, completed_before_return;
+static int sender_returned, initial_sender_unlock;
 static VOID (*link_drained)(PVOID);
 static PVOID link_context, queued_context;
 static NDIS_IO_WORKITEM_FUNCTION *queued_callback;
@@ -79,11 +82,24 @@ static void NdisAcquireSpinLock(NDIS_SPIN_LOCK *p)
 static void NdisReleaseSpinLock(NDIS_SPIN_LOCK *p)
 {
     assert(pthread_mutex_unlock(p) == 0);
-    if (late_sender && p == &adapter.send_lock) {
+    if (late_sender && p == &adapter.send_lock && !initial_sender_unlock) {
+        initial_sender_unlock = 1;
         assert(pthread_mutex_lock(&schedule_lock) == 0);
         stopped_before_completion = 1;
         assert(pthread_cond_broadcast(&schedule_cond) == 0);
         while (!resume_sender)
+            assert(pthread_cond_wait(&schedule_cond, &schedule_lock) == 0);
+        assert(pthread_mutex_unlock(&schedule_lock) == 0);
+    }
+    /* The decision to return PENDING has been published, but the real C
+     * return has not happened. Let the counted sender finish on another
+     * thread here; this exercises its DIRECT PauseComplete, not a worker. */
+    if (tracked_case && observing_pause && !late_sender &&
+        p == &adapter.send_lock && adapter.pause_pending) {
+        assert(pthread_mutex_lock(&schedule_lock) == 0);
+        resume_sender = 1;
+        assert(pthread_cond_broadcast(&schedule_cond) == 0);
+        while (!sender_returned)
             assert(pthread_cond_wait(&schedule_cond, &schedule_lock) == 0);
         assert(pthread_mutex_unlock(&schedule_lock) == 0);
     }
@@ -94,17 +110,25 @@ static void KeSetEvent(KEVENT *e, int i, int w)
 static void KvpNdisQueueClear(KVP_NDIS_QUEUE *q) { assert(q); ++queue_clears; }
 static void KvpDataCandidateStopByInstance(int *p) { assert(p); }
 static int KvpLinkOwnerTrialBeginPause(int *p, VOID (*fn)(PVOID), PVOID context)
-{ assert(p && !link_drained); link_drained = fn; link_context = context; return 1; }
+{
+    assert(p && !link_drained);
+    if (tracked_case) return 0; /* no link activity or authorization */
+    link_drained = fn; link_context = context; return 1;
+}
 static void NdisFreeIoWorkItem(NDIS_HANDLE h) { assert(h); ++workitem_frees; }
 static void NdisQueueIoWorkItem(NDIS_HANDLE h, NDIS_IO_WORKITEM_FUNCTION *fn, PVOID p)
 { assert(h && !queued_callback); queued_item = h; queued_callback = fn; queued_context = p; }
 static void NdisMPauseComplete(NDIS_HANDLE h)
-{ assert(h == &adapter && !pause_completions); ++pause_completions; }
+{
+    assert(h == &adapter && !pause_completions); ++pause_completions;
+    if (observing_pause && !pause_returned) ++completed_before_return;
+    if (tracked_case) assert(send_completions == 1 && !adapter.sends_active);
+}
 static void KvpNdisRejectSendChain(PNET_BUFFER_LIST p)
 { for (; p; p = p->next) p->status = NDIS_STATUS_PAUSED; }
 static void KvpOidRecordTxDiscard(int *oid) { ++*oid; }
 static BOOLEAN KvpDataCandidateTxAcquire(int *p, KVP_SESSION_RESERVATION_LAB *r)
-{ (void)p; (void)r; assert(!"Late rejected TX must not acquire a session"); return FALSE; }
+{ (void)p; (void)r; assert(tracked_case); return FALSE; }
 static BOOLEAN KvpAdapterCandidateResolve(PVOID p, KVP_ADAPTER_DATA_VIEW_LAB *v)
 { (void)p; (void)v; assert(0); return FALSE; }
 static VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *r)
@@ -122,7 +146,13 @@ static NDIS_STATUS KvpDriverTrialEffectDispose(KVP_TRIAL_EFFECT_LAB *r)
 static void NdisMSendNetBufferListsComplete(NDIS_HANDLE h, PNET_BUFFER_LIST p, ULONG flags)
 {
     assert(h == &adapter && p && flags == 0 && p->status == NDIS_STATUS_PAUSED);
-    assert(pause_completions == 1 && adapter.resources.oid == 1);
+    assert(adapter.resources.oid == 1);
+    if (tracked_case) {
+        /* A counted SendComplete still prevents Paused here. A synthetic
+         * Halt on this stack would violate the documented state machine;
+         * do not manufacture that call or free adapter storage. */
+        assert(!pause_completions && adapter.sends_active == 1 && adapter.pause_pending);
+    } else assert(pause_completions == 1);
     ++send_completions;
 }
 #include "trial_pause_late_send_extracted.inc"
@@ -132,9 +162,13 @@ static void *send_late(void *unused)
     NET_BUFFER_LIST nbl = {&nb, NULL, 0};
     (void)unused; late_sender = 1;
     KvpSend(&adapter, &nbl, 0, 0);
+    assert(pthread_mutex_lock(&schedule_lock) == 0);
+    sender_returned = 1;
+    assert(pthread_cond_broadcast(&schedule_cond) == 0);
+    assert(pthread_mutex_unlock(&schedule_lock) == 0);
     return NULL;
 }
-int main(void)
+int main(int argc, char **argv)
 {
     KVP_NDIS_QUEUE queue = {0};
     pthread_t sender;
@@ -142,6 +176,30 @@ int main(void)
     adapter.miniport_handle = &adapter;
     adapter.resources.tx = &queue;
     adapter.trial_pause_workitem = &queue;
+    tracked_case = argc == 2 && strcmp(argv[1], "tracked-before-return") == 0;
+    if (tracked_case) {
+        /* Original driver gates stay closed; no session, owner effect,
+         * ACK, active link, workitem scheduling or real NDIS is injected. */
+        assert(pthread_create(&sender, NULL, send_late, NULL) == 0);
+        assert(pthread_mutex_lock(&schedule_lock) == 0);
+        while (!stopped_before_completion)
+            assert(pthread_cond_wait(&schedule_cond, &schedule_lock) == 0);
+        assert(adapter.sends_active == 1 && !send_completions);
+        assert(pthread_mutex_unlock(&schedule_lock) == 0);
+        observing_pause = 1;
+        assert(KvpPause(&adapter, NULL) == NDIS_STATUS_PENDING);
+        pause_returned = 1;
+        assert(pthread_join(sender, NULL) == 0);
+        assert(completed_before_return == 1 && pause_completions == 1 && send_completions == 1);
+        assert(queue_clears == 1 && !workitem_frees && !queued_callback);
+        assert(!adapter.sends_active && !adapter.pause_pending);
+        assert(pthread_mutex_destroy(&adapter.send_lock) == 0);
+        assert(pthread_cond_destroy(&schedule_cond) == 0);
+        assert(pthread_mutex_destroy(&schedule_lock) == 0);
+        puts("OBSERVED LAB_ONLY: counted TX DIRECT PauseComplete before physical PENDING return; original gates closed");
+        puts("LAB_ONLY: no Halt injected during Pausing; Windows scheduling NOT TESTED");
+        return 0;
+    }
     /* The synthetic owner has a link callback outstanding, but no active
      * link or authorization is injected and no data admission is opened. */
     assert(KvpPause(&adapter, NULL) == NDIS_STATUS_PENDING);

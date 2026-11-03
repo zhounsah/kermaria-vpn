@@ -1,6 +1,8 @@
 """LAB_ONLY diagnostic: late rejected TX versus the last trial link reference.
 
-This test records an ordering in extracted C, not a Windows/NDIS finding.
+Records late rejection and a counted sender's direct completion before the
+physical PENDING return, with original gates. These are extracted C orderings,
+not Windows/NDIS findings. No synthetic Halt is injected during Pausing.
 No existing campaign or driver build is run.
 """
 from pathlib import Path
@@ -42,4 +44,5 @@ with tempfile.TemporaryDirectory(prefix="kvp-late-send-review-") as temp:
         "-I", str(path), str(root / "tests" / "trial_pause_late_send_review.c"),
         "-o", str(exe)], check=True, timeout=30)
     subprocess.run([str(exe)], check=True, timeout=10)
+    subprocess.run([str(exe), "tracked-before-return"], check=True, timeout=10)
 print("SHA-256 ndis_skeleton.c:", hashlib.sha256(source_path.read_bytes()).hexdigest())
