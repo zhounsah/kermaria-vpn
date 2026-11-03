@@ -31,6 +31,7 @@ typedef struct _KVP_CONTROL_FILE_LAB {
     int candidate_command_busy; /* file_lock; serializes KVA1/KVR1/KVX1 */
     int candidate_data_ready; /* file_lock; set only after KVA1 publication */
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    NDIS_SPIN_LOCK admission_lock; /* serializes KVL1 with terminal control transitions */
     int recovery_ready; /* file_lock; exact claim recovered on this FILE_OBJECT */
     int pumps_ready; /* file_lock; fresh KPH1 samples, never data permission */
     int recovery_closing; /* file_lock; CLEANUP wins against a late bind reply */
@@ -86,8 +87,11 @@ static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     if (!buffer || output_length != KVP_READINESS_ACK_V1_SIZE || !KvpReadinessParseTrialV1(
             (const UCHAR *)irp->AssociatedIrp.SystemBuffer, input_length, &request))
         return STATUS_INVALID_PARAMETER;
+    NdisAcquireSpinLock(&file->admission_lock);
     NdisAcquireSpinLock(&g_control->file_lock);
-    has_session = file->has_session && file->candidate_data_ready;
+    has_session = file->has_session && file->candidate_data_ready &&
+        !file->recovery_closing && !file->pump_terminal &&
+        !file->revoke_in_progress && !file->revoke_completed;
     recovered = file->recovery_ready;
     if (file->pumps_ready) now=KeQueryInterruptTimePrecise(&qpc);
     pumps = file->pumps_ready && KvpControlPumpPresenceCurrentLocked(file,now);
@@ -97,9 +101,15 @@ static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         file->pump_epoch==request.availability_epoch &&
         RtlCompareMemory(file->pump_nonce,request.lease_nonce,16)==16;
     NdisReleaseSpinLock(&g_control->file_lock);
-    if (!has_session) { NdisZeroMemory(&request,sizeof(request)); return status; }
+    if (!has_session) {
+        NdisReleaseSpinLock(&file->admission_lock);
+        NdisZeroMemory(&request,sizeof(request)); return status;
+    }
     entry = KvpFileBindingAcquire(&file->binding);
-    if (!entry) { NdisZeroMemory(&request,sizeof(request)); return status; }
+    if (!entry) {
+        NdisReleaseSpinLock(&file->admission_lock);
+        NdisZeroMemory(&request,sizeof(request)); return status;
+    }
     if (KvpDataCandidateTxAcquire(entry, &reservation)) {
         /* Keep the terminal lease observation even while recovery is absent;
          * a stale request must still seal its published owner. The commit
@@ -121,6 +131,7 @@ static NTSTATUS KvpControlReadinessTrial(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         KvpDataCandidateTxRelease(&reservation);
     }
     KvpFileBindingRelease(&file->binding, entry);
+    NdisReleaseSpinLock(&file->admission_lock);
     NdisZeroMemory(&request, sizeof(request));
     return status;
 }
@@ -169,10 +180,11 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
         KVP_SESSION_SNAPSHOT_LAB snapshot;
         int lease_matches=0;
         if (input_length != 24 || !KvpControlHeader(buffer,"KPC1",1)) return STATUS_INVALID_PARAMETER;
+        NdisAcquireSpinLock(&file->admission_lock);
         NdisAcquireSpinLock(&g_control->file_lock);
         ready=file->has_session;
         NdisReleaseSpinLock(&g_control->file_lock);
-        if (!ready) return status;
+        if (!ready) { NdisReleaseSpinLock(&file->admission_lock); return status; }
         if (KvpSessionLeaseInspect(&file->session.lease,&snapshot)==NDIS_STATUS_SUCCESS)
             lease_matches=RtlCompareMemory(snapshot.nonce,buffer+8,16)==16;
         NdisAcquireSpinLock(&g_control->file_lock);
@@ -182,6 +194,7 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
             status=STATUS_SUCCESS;
         }
         NdisReleaseSpinLock(&g_control->file_lock);
+        NdisReleaseSpinLock(&file->admission_lock);
         NdisZeroMemory(&snapshot,sizeof(snapshot));
         return status;
     }
@@ -206,6 +219,7 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
             KvpAdapterCandidateResolve(entry,&view) && view.resources && view.resources->initialized &&
             view.resources->tx && view.resources->rx_nbl_pool && view.miniport &&
             file->candidate_owner && KvpRxRetirementPhase(file->candidate_owner)==KVP_RX_RETIRE_LIVE) {
+            NdisAcquireSpinLock(&file->admission_lock);
             NdisAcquireSpinLock(&g_control->file_lock);
             if (file->has_session && file->candidate_data_ready && file->recovery_ready &&
                 !file->recovery_closing && !file->pump_terminal &&
@@ -218,7 +232,7 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
                 if (file->pump_mask || !presence) {
                     if (file->pump_luid==luid && file->pump_generation==generation &&
                         file->pump_epoch==epoch && RtlCompareMemory(file->pump_nonce,buffer+40,16)==16 &&
-                        (!presence || (file->pump_mask & direction))) {
+                        (presence ? (file->pump_mask & direction) : !(file->pump_mask & direction))) {
                         if (presence) {
                             now=KeQueryInterruptTimePrecise(&qpc);
                             if (now) {
@@ -236,6 +250,7 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
                 }
             }
             NdisReleaseSpinLock(&g_control->file_lock);
+            NdisReleaseSpinLock(&file->admission_lock);
         }
         KvpDataCandidateTxRelease(&reservation);
     }
@@ -243,6 +258,7 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
     if (presence && !matched) {
         /* A matching old worker loses presence after Pause, expiry or owner
          * revocation. Keep the nonce so its KPC1 can still cancel the claim. */
+        NdisAcquireSpinLock(&file->admission_lock);
         NdisAcquireSpinLock(&g_control->file_lock);
         if (file->pump_mask && file->pump_luid==luid && file->pump_generation==generation &&
             file->pump_epoch==epoch && RtlCompareMemory(file->pump_nonce,buffer+40,16)==16) {
@@ -250,6 +266,7 @@ static NTSTATUS KvpControlPumpReservationTrial(KVP_CONTROL_FILE_LAB *file, PIRP 
             file->pumps_ready=0;
         }
         NdisReleaseSpinLock(&g_control->file_lock);
+        NdisReleaseSpinLock(&file->admission_lock);
     }
     return status;
 }
@@ -840,6 +857,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
         if (status != NDIS_STATUS_SUCCESS) {
             (VOID)KvpSessionStateRevoke(&file->session);
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            NdisAcquireSpinLock(&file->admission_lock);
+#endif
             NdisAcquireSpinLock(&g_control->file_lock);
             file->candidate_data_ready = 0;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
@@ -848,11 +868,17 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
             file->pump_terminal=1;
 #endif
             NdisReleaseSpinLock(&g_control->file_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            NdisReleaseSpinLock(&file->admission_lock);
+#endif
 #endif
             return STATUS_ACCESS_DENIED;
         }
         for (i = 0; i < 16; ++i)
             if (buffer[8 + i] != snapshot.nonce[i]) return STATUS_ACCESS_DENIED;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        NdisAcquireSpinLock(&file->admission_lock);
+#endif
         NdisAcquireSpinLock(&g_control->file_lock);
         revoke_state = file->revoke_completed ? 1 : (file->revoke_in_progress ? 2 : 0);
         if (revoke_state && RtlCompareMemory(file->revoke_nonce,buffer + 8,16) != 16) revoke_state = 3;
@@ -869,6 +895,9 @@ static NTSTATUS KvpControlSessionRequestInner(KVP_CONTROL_FILE_LAB *file, PIRP i
 #endif
         }
         NdisReleaseSpinLock(&g_control->file_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        NdisReleaseSpinLock(&file->admission_lock);
+#endif
         if (revoke_state == 1) return STATUS_SUCCESS;
         if (revoke_state == 2) return STATUS_DEVICE_BUSY;
         if (revoke_state == 3) return STATUS_ACCESS_DENIED;
@@ -1016,6 +1045,7 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                 if (created == NULL) status = STATUS_INSUFFICIENT_RESOURCES;
                 else {
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                    NdisAllocateSpinLock(&created->admission_lock);
                     created->recovery_ready = 0; /* explicit even if pool is zero-initialized */
                     created->pumps_ready = 0;
                     created->recovery_closing = 0;
@@ -1032,6 +1062,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                     }
                     NdisReleaseSpinLock(&control->file_lock);
                     if (created != NULL) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                        NdisFreeSpinLock(&created->admission_lock);
+#endif
                         (VOID)KvpFileBindingClose(&created->binding);
                         KvpFileBindingDestroy(&created->binding);
                         ExFreePoolWithTag(created, KVP_CONTROL_FILE_TAG);
@@ -1109,6 +1142,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     if (stack->MajorFunction == IRP_MJ_CLEANUP) {
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
         if (file != NULL) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            NdisAcquireSpinLock(&file->admission_lock);
+#endif
             NdisAcquireSpinLock(&g_control->file_lock);
             file->candidate_data_ready = 0;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
@@ -1118,6 +1154,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
             file->recovery_closing = 1;
 #endif
             NdisReleaseSpinLock(&g_control->file_lock);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            NdisReleaseSpinLock(&file->admission_lock);
+#endif
             KVP_INSTANCE_ENTRY_LAB *drain_entry = NULL;
             int retired = 0;
             BOOLEAN drained = FALSE;
@@ -1167,6 +1206,7 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                     KvpControlCloseSession(file, TRUE, NULL, 0)) {
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
                     if (trial_releasable) KvpControlTrialReleaseRevocationFence(file);
+                    NdisFreeSpinLock(&file->admission_lock);
 #endif
                     KvpControlCandidateDestroyOwner(file);
                     KvpFileBindingDestroy(&file->binding);

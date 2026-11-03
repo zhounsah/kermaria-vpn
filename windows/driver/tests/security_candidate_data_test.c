@@ -44,6 +44,7 @@ static pthread_cond_t kvl_cond=PTHREAD_COND_INITIALIZER;
 static _Thread_local int kvl_pause_clock;
 static int kvl_clock_entered, kvl_clock_release;
 static atomic_int kvl_cleanup_started, kvl_cleanup_done;
+static atomic_int kpc_started, kpc_done;
 #endif
 
 typedef struct {
@@ -52,6 +53,7 @@ typedef struct {
     UCHAR revoke_nonce[16]; int candidate_purged; ULONG candidate_rx_active;
     PVOID candidate_owner; int candidate_command_busy, candidate_data_ready;
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    NDIS_SPIN_LOCK admission_lock;
     int recovery_ready, pumps_ready, recovery_closing, recovery_in_progress;
     ULONG pump_mask; ULONG64 pump_luid, pump_generation, pump_epoch;
     ULONG64 pump_seen_tx, pump_seen_rx; UCHAR pump_nonce[16]; int pump_terminal;
@@ -225,6 +227,13 @@ static void *kvl_cleanup_worker(void *arg)
     assert(issue(IRP_MJ_CLEANUP,0,NULL,0,0,NULL)==STATUS_SUCCESS);
     atomic_store(&kvl_cleanup_done,1); return NULL;
 }
+static void *kpc_worker(void *arg)
+{
+    UCHAR b[24]={0}; (void)arg; memcpy(b,"KPC1",4); b[4]=1; b[8]=3;
+    atomic_store(&kpc_started,1);
+    assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,NULL)==STATUS_SUCCESS);
+    atomic_store(&kpc_done,1); return NULL;
+}
 #endif
 int main(void)
 {
@@ -317,6 +326,10 @@ int main(void)
             assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,&info)==STATUS_SUCCESS);
             assert(!recovered->pump_mask && !recovered->pumps_ready &&
                 !recovered->pump_seen_tx && !recovered->pump_seen_rx && recovered->pump_terminal);
+            memset(b,0,sizeof(b)); memcpy(b,"KPH1",4); b[4]=1; b[8]=1;
+            put64(b+16,42); put64(b+24,instance.generation);
+            put64(b+32,instance.candidate_epoch); b[40]=3;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
             memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=1;
             put64(b+16,42); put64(b+24,instance.generation);
             put64(b+32,instance.candidate_epoch+1); b[40]=3;
@@ -422,23 +435,34 @@ int main(void)
         close_file(); ticks=100; start();
     }
     {
+        pthread_t active, cancel;
+        kvl_clock_entered=kvl_clock_release=0;
+        atomic_store(&kpc_started,0); atomic_store(&kpc_done,0);
+        assert(pthread_create(&active,NULL,kvl_worker,NULL)==0);
+        pthread_mutex_lock(&kvl_lock);
+        while(!kvl_clock_entered) pthread_cond_wait(&kvl_cond,&kvl_lock);
+        pthread_mutex_unlock(&kvl_lock);
+        assert(pthread_create(&cancel,NULL,kpc_worker,NULL)==0);
+        while(!atomic_load(&kpc_started)) { }
+        assert(!atomic_load(&kpc_done));
+        pthread_mutex_lock(&kvl_lock); kvl_clock_release=1;
+        pthread_cond_broadcast(&kvl_cond); pthread_mutex_unlock(&kvl_lock);
+        assert(pthread_join(active,NULL)==0 && pthread_join(cancel,NULL)==0);
+        assert(atomic_load(&kpc_done) && ((TEST_FILE *)file.FsContext)->pump_terminal);
+        close_file(); ticks=100; start();
+    }
+    {
         pthread_t active, cleanup;
-        TEST_FILE *bound=(TEST_FILE *)file.FsContext;
-        int closing=0;
+        kvl_clock_entered=kvl_clock_release=0;
         assert(pthread_create(&active,NULL,kvl_worker,NULL)==0);
         pthread_mutex_lock(&kvl_lock);
         while(!kvl_clock_entered) pthread_cond_wait(&kvl_cond,&kvl_lock);
         pthread_mutex_unlock(&kvl_lock);
         assert(pthread_create(&cleanup,NULL,kvl_cleanup_worker,NULL)==0);
         while(!atomic_load(&kvl_cleanup_started)) { }
-        /* The clock double is suspended under lease.lock. CLEANUP now holds
-         * binding.lock while revoking that lease before its rundown wait.
-         * Observe its entry flag instead of waiting on binding.lock here:
-         * otherwise this test would create its own clock-release lock cycle. */
-        while(!closing) {
-            NdisAcquireSpinLock(&control.file_lock); closing=!bound->candidate_data_ready;
-            NdisReleaseSpinLock(&control.file_lock); if(!closing) sched_yield();
-        }
+        /* KVL1 owns admission_lock while the clock double is stopped.
+         * CLEANUP waits for that lock before sealing. Waiting for its flags
+         * here would manufacture a test-only deadlock. */
         assert(!atomic_load(&kvl_cleanup_done));
         pthread_mutex_lock(&kvl_lock); kvl_clock_release=1;
         pthread_cond_broadcast(&kvl_cond); pthread_mutex_unlock(&kvl_lock);
