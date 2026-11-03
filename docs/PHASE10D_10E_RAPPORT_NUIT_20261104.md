@@ -27,6 +27,8 @@ Départ : `58ffeaf4e3124116ad6347cbc70cef4d80ddbcf2`, arbre propre. `main` étai
 | Audit QUIC indépendant | `a6e72c6` → `64303c9` | [Chaîne et blocages concrets](../lab/evidence/phase10-realdata-trial/audit-quic-10d-independant-20261104.md) ; aucun nouveau trafic. |
 | Reprise WDK exacte | `112705e` → `eaf7f12` | [Debug/Release MSBuild 0](../lab/evidence/phase10-realdata-trial/wdk-exact-70b1710-20261104-01/README.md), batch global inconnu, SYS non signés. |
 
+L'orchestrateur a archivé la preuve IPC et corrigé les statuts historiques dans `70b1710`, puis le relevé invité A/B et les nouveaux résultats WDK dans `0f2ac63`. Le rapport et les preuves de ces commits sont sur la branche de laboratoire ; aucun cherry-pick n'a été fait vers `main`.
+
 Cherry-picks sans conflit. `git diff --check 58ffeaf HEAD` avait rendu 0 après la première vague ; les journaux bruts WDK intégrés ensuite ont des espaces terminaux conservés et ne passent pas ce contrôle textuel. La garde agent efface la capacité KVL0 après erreur de renégociation et l'exige avant identité/bind/QUIC/bail. Elle ne prouve aucune pompe active.
 
 ## Exécutions et journaux
