@@ -1,6 +1,12 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
-## Point de décision avant 02:00, 3 novembre 2026
+## Point de décision au 3 novembre 2026 — source `dc0de1e`
+
+Dernière source pilote intégrée : `dc0de1e69e95fc8dc6d0f27abf6ba6440fd468bf`. Elle prolonge conjointement le bail et le propriétaire préparé, sans ouvrir l'admission. Les tests de concurrence sous doublures C et ASan/UBSan sont consignés dans [la preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). Le [build EWDK exact](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-dc0de1e-01/README.md) Debug/Release a passé avec codes 0 et zéro avertissement/erreur, 324 fichiers vérifiés, SYS/PDB et binlogs archivés. Gate et selftest code 0. Le [paquet INF/SYS/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-dc0de1e-01/README.md) passe InfVerif/Inf2Cat mais reste non signé.
+
+**Phase 10 EN COURS.** KVL1, ACK, TX/RX, Connected et le service SCM restent fermés ; aucune trame NDIS Windows, ARP ou ICMP VPN n'a été démontrée. La course PauseComplete/PENDING et le cycle de vie sous Windows réel ne sont pas qualifiés. CLIENT-B garde Secure Boot actif ; l'administrateur ne dispose pas de Microsoft Hardware Developer Center et interdit de désactiver les protections. La signature, l'installation et le chargement demandent aussi une autorisation distincte. La recette synthétique QUIC inter-VM antérieure demeure valide, distincte du tunnel NDIS. Les checkpoints A/B précèdent la configuration réseau actuelle. Les jalons ci-dessous sont historiques.
+
+## Point de décision avant 02:00, 3 novembre 2026 (historique)
 
 Dernière source pilote intégrée : `79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c`. Le tuple inerte du propriétaire, les références TX/RX numérotées, la fermeture de KVR1 après préparation et l'expiration sans trafic ont été testés sous doublures C. [Preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). La [compilation DATA_TRIAL exacte](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md) Debug/Release a rendu 0 avec zéro avertissement/erreur ; le gate passe pour cette source. [INF/CAT non signés](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) : InfVerif et Inf2Cat codes 0. Aucun pilote signé, installé ou chargé.
 

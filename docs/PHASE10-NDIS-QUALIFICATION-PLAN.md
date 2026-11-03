@@ -1,6 +1,10 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
-## Gate courant du 3 novembre — build exact `79c9df3`
+## Gate courant du 3 novembre — build exact `dc0de1e`
+
+La [source compilée](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-dc0de1e-01/README.md) et le [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-dc0de1e-01/README.md) passent leurs gates Debug/Release, InfVerif et Inf2Cat. Seul le renouvellement conjoint du propriétaire préparé a été ajouté depuis `79c9df3`. Pour une recette Windows, restent à réaliser l'ACK KVL1 atomique, les références de tous les effets TX/RX, le drainage et l'ordonnancement PauseComplete/PENDING, la qualification de chargement sous Secure Boot et les checkpoints actuels. Garder Connected et les données fermés jusqu'à ces preuves ; ne pas installer le paquet fail-closed.
+
+## Gate précédent du 3 novembre — build exact `79c9df3`
 
 La [source DATA_TRIAL compilée](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md) a passé Debug/Release, gate et selftest ; son [paquet](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) a passé InfVerif/Inf2Cat, sans signature. Le tuple de lien reste préparatoire. Avant toute ouverture, implémenter un commit KVL1/ACK versionné et atomique, renouveler bail et propriétaire avec la même échéance, raccorder tous les producteurs aux références typées, puis qualifier PauseComplete/PENDING et le drainage sous NDIS Windows. Sans ces preuves, TX/RX et Connected restent fermés. La VM B Secure Boot On sans HDC et les checkpoints A/B anciens empêchent la recette d'installation dans l'état présent.
 

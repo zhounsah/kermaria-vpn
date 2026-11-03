@@ -1,6 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant du 3 novembre après `79c9df3`
+## État courant du 3 novembre après `dc0de1e`
+
+La source pilote `dc0de1e69e95fc8dc6d0f27abf6ba6440fd468bf` ajoute le renouvellement conjoint du bail et du propriétaire NDIS **préparé et inactif**. Les tests C/ASan/UBSan ciblent expiration, rejouement et concurrence ; voir [preuve NDIS](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). [DATA_TRIAL EWDK](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-dc0de1e-01/README.md) Debug/Release et [prévol INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-dc0de1e-01/README.md) réussis, sans signature ni installation. Gate et selftest code 0 ; standard/candidat périmés.
+
+**EN COURS :** aucune activation KVL1, aucun ACK/data NDIS, aucun Connected, ARP ou ICMP VPN. La qualification PauseComplete/PENDING et le runtime NDIS Windows restent absents. La VM B conserve Secure Boot actif, sans voie Hardware Developer Center disponible. Le chargement exigerait une voie compatible et une autorisation distincte. Aucun changement HOME.BZH ; la recette QUIC synthétique reste distincte.
+
+## État précédent du 3 novembre après `79c9df3`
 
 Le propriétaire de lien possède un tuple de préparation inerte et des références TX/RX typées numérotées. KVR1 refuse et révoque dès qu'un tuple est préparé ; le timer ferme à expiration sans trafic. [Tests ciblés et limites](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md). La source WDK `79c9df3a90017e0f535e7f2e7f1b59f3b8d6e60c` a passé [EWDK DATA_TRIAL Debug/Release](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-79c9df3-01/README.md), codes 0 et zéro avertissement/erreur ; SYS/PDB vérifiés. [INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-79c9df3-01/README.md) validés mais non signés. Gate DATA_TRIAL code 0 ; standard/candidat périmés.
 
