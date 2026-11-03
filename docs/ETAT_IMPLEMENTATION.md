@@ -1,6 +1,10 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant après build DATA_TRIAL de `572a00b`
+## État courant après correctif service `7f933c1`
+
+La source pilote exacte `572a00b` reste celle du build DATA_TRIAL accepté ; aucune compilation WDK supplémentaire. Le service a maintenant une observation KPH1 pendant KVR1 et attend KVR0 avant de laisser passer une trame ; les tests locaux ACK et service passent sur doubles, avec échec fermé si renouvellement révoqué. Le chemin TX_PULL/RX_PUSH vers QUIC est raccordé en source, mais sa composition avec un miniport NDIS chargé n'a jamais été exécutée. Aucune livraison Ethernet Windows ni indication RX confirmée. Le [dossier de qualification](PHASE10-NDIS-QUALIFICATION-PLAN.md) décrit la VM jetable et les gates de signature, checkpoint, Verifier et retour arrière. Signature/installation/chargement non autorisés ; CLIENT-B Secure Boot demeure inchangé. **Phase 10 EN COURS.**
+
+## Build DATA_TRIAL de `572a00b` — état avant correctif service
 
 La source pilote `572a00b3eae97eb5f9bc478d480680e4a2f163bf` a passé une seule campagne EWDK DATA_TRIAL Debug/Release x64 avec codes 0, zéro avertissement/erreur et 329 fichiers de source vérifiés. SYS/PDB ont été comparés par SHA-256 entre invité et RDC-07. Le gate DATA_TRIAL rend 0 ; standard/candidat restent périmés. [Preuve de build](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-572a00b-01/README.md). [Paquet INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-572a00b-01/README.md) : InfVerif et Inf2Cat codes 0, SYS/CAT non signés. Ce résultat qualifie la compilation et le paquet seulement ; il ne qualifie ni le runtime NDIS, ni Connected, ni les données Ethernet Windows. Signature, installation et chargement restent non autorisés. **Phase 10 EN COURS.**
 
