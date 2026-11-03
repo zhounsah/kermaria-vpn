@@ -71,15 +71,33 @@ SID. Les bancs C utilisent les stubs et ASan/UBSan configurés par leurs scripts
 | `adversarial_identity_control_test.sh` | 0 | identité et collisions PnP simulées |
 | `readiness_contract_trial_test.sh` | 0 | syntaxe KVL1 simulée |
 | `check-service-sid-readonly.ps1` | 0 | comparaison SID Windows/source locale |
-| `security_owner_pause_epoch_test.sh` | 1 | assertion ancienne attend une acquisition après révocation ; refus actuel observé |
+| `security_owner_pause_epoch_test.sh` avant mise à jour | 1 | assertion ancienne attend une acquisition après révocation ; refus actuel observé |
+| `security_owner_pause_epoch_test.sh` après mise à jour | 0 | refus du worker, stage acquitté, owner et claim libérés dans le modèle |
 
-L'échec du dernier banc est conservé : son scénario attend le comportement
+L'échec initial de ce banc est conservé : son scénario attendait le comportement
 ancien que `security_owner_active_epoch_test.sh` vérifie désormais comme
 interdit. Dans `kvp_rx_retirement_lab.c`, l'adoption active impose
 `require_active_session=1` ; après Stop/Restart le worker demande une session
-active et est refusé. Le banc obsolète ne constitue pas une régression du
-pilote actuel. Il ne faut pas le compter comme passant ni généraliser le
-résultat simulé à NDIS réel.
+active et est refusé. Le banc actualisé ne constitue pas une preuve NDIS réelle.
+
+### Mise à jour du banc — 2026-11-03 vers 19:11 UTC
+
+La source `KvpRxRetirementAdoptTransferred` impose une session active ;
+`KvpRxRetirementWorkerAcquire` refuse sans claim de données actif. Un stage
+conserve l'owner jusqu'à son `Commit` ou `Discard`, y compris après `Seal`.
+Le test vérifie maintenant le refus après Stop/Restart, l'absence de worker
+détenu, `SEALED` tant que le stage est en attente, le refus d'un autre claim,
+puis `Discard`, le refus d'un deuxième `Discard`, `DONE` et une nouvelle
+liaison réussie avec un contexte de fichier neuf. Le nettoyage et le retrait
+du registre réussissent dans ce modèle avec ASan/UBSan ; cela ne démontre pas
+l'absence générale de fuites en noyau.
+
+Résultats : ancien banc code 1 à l'assertion de succès du worker ; premier
+essai de correction code 1 car le test réutilisait un contexte ayant déjà
+consommé son unique tentative de liaison ; après séparation des contextes,
+`security_owner_pause_epoch_test.sh` code 0. `test_models.sh` code 0, 14
+groupes, exécuté après la modification du banc. Les commandes sont celles
+indiquées ci-dessus. Aucun code pilote runtime ni environnement VM modifié.
 
 ## Preuves réelles et limites
 
