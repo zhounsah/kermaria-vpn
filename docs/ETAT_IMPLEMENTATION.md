@@ -1,6 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant — raccordement service des réservations KPR1/KPC1
+## État courant après `f1089ec` — présence TX/RX LAB_ONLY sans admission
+
+KPH1 ajoute un échantillon de présence par worker, attaché au même tuple KPR1 et renouvelé toutes les 100 ms par les tâches du service. Deux échantillons de moins d'une seconde font passer `pumps_ready` à 1, sans autoriser les données. L'échec d'une tâche, KPC1, KVX1, CLEANUP, Pause ou un bail non courant retire ou fait refuser cette présence. L'option SCM explicite `KVPN_LAB_SESSION_PRESENCE_PROBE=LAB_ONLY` passe par KVB2 et QUIC réels mais interdit tout ACK. [Preuve locale et préparation WDK](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md).
+
+**EN COURS :** le commit KVL1 n'est pas atomique avec la perte de présence ; TX_PULL/RX_PUSH et l'indication NDIS restent fermés, `data_paths_ready=0`, KVC1 sans KVL0. Aucun ACK positif, aucun Connected, aucune trame Windows ni qualification SCM/NDIS réelle. Source pilote `f1089ec` non compilée sous WDK ; dernier build exact toujours `b14808b`. Une unique campagne sur la source finale attend la stabilisation de l'admission et du datapath.
+
+## État précédent — raccordement service des réservations KPR1/KPC1
 
 Les tâches TX et RX appellent réellement les IOCTL de réservation KPR1 avant la tentative KVL1, avec le même handle de contrôle que l'endpoint de données. La perte du transport, l'arrêt ou l'échec d'une tâche déclenche KPC1 et le drainage ; le nonce reste disponible après révocation locale pour tenter cette annulation. Les [tests .NET ciblés](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md) couvrent l'ordre KPR1→KVL1, le refus d'une direction, l'enregistrement bloqué et la fermeture sans transfert précoce. Ils utilisent des doubles IOCTL, pas un pilote Windows chargé.
 

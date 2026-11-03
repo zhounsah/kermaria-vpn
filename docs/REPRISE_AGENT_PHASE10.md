@@ -1,5 +1,11 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Jalon KPH1 `f1089ec` — présence échantillonnée, ACK toujours refusé
+
+Les workers TX/RX du service émettent KPH1 après KPR1 puis toutes les 100 ms tant qu'ils vivent. Le noyau exige le même claim, FILE_OBJECT, bail, epoch et génération ; les deux observations doivent dater de moins d'une seconde. KPC1, KVX1 et CLEANUP effacent ces observations ; Pause et bail expiré font refuser le prochain KPH1. Une option SCM `KVPN_LAB_SESSION_PRESENCE_PROBE=LAB_ONLY` utilise les vrais fournisseurs KVB2 et QUIC pour cette seule sonde, avec un refus explicite de tout ACK. [Code, tests et limites](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md).
+
+**Phase 10 EN COURS.** KPH1 n'est pas une preuve d'IRP TX_PULL pendante ni de livraison QUIC. KVL1 lit la présence avant le commit sans sérialisation atomique avec KPC1/CLEANUP ; le refus `data_paths_ready=0` et les portes TX/RX fermées restent obligatoires. KVC1 n'annonce pas KVL0, le SCM normal reste fermé, aucun Connected ni Ethernet Windows. `f1089ec5044bc4be522f8af6c038ffe384751c7a` est la dernière source WDK ; aucune compilation de cette source, signature ou installation. L'unique campagne WDK est préparée dans la preuve mais attend l'intégration atomique et le datapath qualifiable.
+
 ## Jalon service KPR1/KPC1 après `1a6fd2f` — réservation par worker, admission fermée
 
 Chaque tâche TX/RX de `PreparedFramePumpsLab` appelle maintenant KPR1 sur le même contrôle/FILE_OBJECT, avec nonce de bail, LUID, génération et epoch vérifiés, avant de signaler sa réservation. Le chemin d'arrêt du service déclenche KPC1 avec le nonce conservé jusqu'au drainage, même si KVX1 a déjà révoqué le bail local. Une réservation refusée ou bloquée empêche KVL1 ; les tâches ne commencent les données qu'après ACK. [Tests ciblés et limites](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md).

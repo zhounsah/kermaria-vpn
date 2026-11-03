@@ -1,5 +1,7 @@
 # Préparation KVL1 / KVE1 — LAB_ONLY
 
+**Jalon `f1089ec` :** les paragraphes historiques ci-dessous décrivent le protocole avant KPR1/KPH1. Les tâches TX/RX du service réservent KPR1, publient des échantillons KPH1 périodiques et s'annulent par KPC1 ; la sonde SCM LAB_ONLY utilise KVB2 et QUIC réels mais refuse tout ACK. Le chemin SCM normal reste sur ses fournisseurs indisponibles. Voir [la preuve et les limites](../../../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md). Aucun datapath NDIS ou Connected n'est activé.
+
 **Actualisation :** depuis `10c8543`, le parcours SCM prépare ces étapes derrière une garde de capacité inconditionnellement fermée ; les détails et les limites du drainage sont décrits dans [ACK-SCM-ET-RUNDOWN-LAB.md](ACK-SCM-ET-RUNDOWN-LAB.md). Les remarques ci-dessous sur une classe non raccordée décrivent l'état antérieur à cette intégration.
 
 La branche client reste basée sur `bfade0b` ; les fichiers agent concernés étaient identiques à ceux du dépôt intégré avant ce travail. Le contrat KVL1 a été comparé au parseur C de `5e37f91` et le projet KVE1 au commit de l'agent A `2b94cd697e5ca40582e76e8e7718add40d9ca4ca`. Le travail de A a été lu, sans modifier son worktree. Une validation mutuelle supplémentaire et l'intégration des commits restent nécessaires.
