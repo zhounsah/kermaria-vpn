@@ -405,23 +405,20 @@ int main(void)
         assert(issue(IRP_MJ_CLOSE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
     }
 #endif
-    /* KVB1 is deliberately insufficient even with a lease, both current
-     * worker samples and an owner double configured to allow commit. */
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* KVB1 cannot reserve workers without the KVB2 recovery fence, even
+     * when the owner double would permit a later commit. */
     start();
     {
         TEST_FILE *legacy=(TEST_FILE *)file.FsContext;
-        unsigned int direction;
         ticks=100; allow_commit=1;
-        for(direction=1;direction<=2;++direction) {
-            memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=(UCHAR)direction;
-            put64(b+16,42); put64(b+24,instance.generation);
-            put64(b+32,instance.candidate_epoch); b[40]=3;
-            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
-            memcpy(b,"KPH1",4);
-            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
-        }
-        assert(!legacy->recovery_ready && legacy->pumps_ready);
-        assert_kvl_no_ack("KVB1, bail et deux presences, commit double permissif");
+        memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=1;
+        put64(b+16,42); put64(b+24,instance.generation);
+        put64(b+32,instance.candidate_epoch); b[40]=3;
+        info=99;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_ACCESS_DENIED);
+        assert(!info && !legacy->recovery_ready && !legacy->pumps_ready);
+        assert_kvl_no_ack("KVB1 sans barriere KVB2, commit double permissif");
         assert(!committed && !legacy->active_admission_number);
         queued=1; frame(b,0); info=99;
         assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_TX_PULL_LAB,b,56,128,&info)==STATUS_ACCESS_DENIED);
@@ -430,8 +427,9 @@ int main(void)
         assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RX_PUSH_LAB,b,116,0,&info)==STATUS_ACCESS_DENIED);
         assert(!info && !effects && !submits);
         close_file(); allow_commit=0; queued=0;
-        puts("PASS LAB_ONLY: KVB1 cannot arm KVL0 or TX/RX despite fresh presences");
+        puts("PASS LAB_ONLY: KVB1 cannot reserve KPR1, arm KVL0 or transfer TX/RX");
     }
+#endif
     start();
     {
         TEST_FILE *bound = (TEST_FILE *)file.FsContext;

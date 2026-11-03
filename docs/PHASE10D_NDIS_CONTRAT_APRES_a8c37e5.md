@@ -18,9 +18,9 @@ La réception utilise `NDIS_RECEIVE_FLAGS_RESOURCES` et récupère la copie apr�
 
 ## Hypothèses falsifiables et limites
 
-- KVB1, bail actif, deux présences fraîches et commit de propriétaire permissif ne doivent produire ni KVL0 ni transfert TX/RX : nouveau cas dans `security_candidate_data_test.c`.
+- KVB1 avec bail actif ne doit pas permettre KPR1, KVL0 ni transfert TX/RX, même avec une doublure de propriétaire permissive : nouveau cas dans `security_candidate_data_test.c`. La double présence ne peut pas être établie par cette voie, car KPR1 est déjà refusé.
 - KVB2 et une seule présence ne doivent produire aucun ACK même avec commit permissif. Epoch et nonce périmés doivent aussi refuser le commit malgré deux présences fraîches.
 - Les bancs existants `security_owner_pause_epoch_test.sh` et `security_control_rundown_close_test.sh` ciblent respectivement ancien worker et fermeture/drainage, avec stubs.
-- Le commit de propriétaire est une doublure dans le banc de dispatch ; son test positif ne prouve pas la composition NDIS. Les tests nouveaux n'ont pas encore rendu de résultat dans cette session : WSL ne répondait pas, y compris à `/bin/true`.
+- Le commit de propriétaire est une doublure dans le banc de dispatch ; son test positif ne prouve pas la composition NDIS. Pendant le lot B, WSL ne répondait pas, y compris à `/bin/true`. La revue orchestrateur a ensuite corrigé la garde DATA_TRIAL du banc et l'attente erronée de KPR1 : les variantes candidat et DATA_TRIAL passent sous WSL avec ASan/UBSan. Ces résultats restent simulés.
 
-Aucun défaut exécutable n'est démontré par ces nouveaux cas non exécutés. Si un reproducer établit un défaut, corriger la source séparément, figer le commit, reconstruire DATA_TRIAL Debug/Release x64 avec WDK, contrôler INF/CAT et empreintes, puis qualifier le paquet et son retour arrière avant tout remplacement autorisé du pilote. La preuve Windows reste conditionnée à une procédure approuvée pour l'autotest SCM refusé, puis à la corrélation de trames et d'indications NDIS réelles.
+Aucun défaut exécutable n'est démontré par ces nouveaux cas. Si un reproducer établit un défaut, corriger la source séparément, figer le commit, reconstruire DATA_TRIAL Debug/Release x64 avec WDK, contrôler INF/CAT et empreintes, puis qualifier le paquet et son retour arrière avant tout remplacement autorisé du pilote. La preuve Windows reste conditionnée à une procédure approuvée pour l'autotest SCM refusé, puis à la corrélation de trames et d'indications NDIS réelles.
