@@ -1,0 +1,25 @@
+{
+  "observed_utc": "2026-11-03T17:54:49.2640021Z",
+  "vm_name": "KVP-P10-NDIS-QUAL-01",
+  "vm_id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+  "smbios": "13FE9FCB-2000-4CD0-A46A-7D1D2E6ECF10",
+  "private_switch": "vSwitch-KVP-P10-NDIS-QUAL-01",
+  "checkpoints": [
+    "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+    "P10-DIAG-STAGED-OOBE-PENDING-20261103"
+  ],
+  "driver_state": "Running",
+  "driver_sha256": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+  "driver_bytes": 73216,
+  "cat_sha256": "17D1A2345A496D9D5D71B720248802FE97037292FD3238E0B3CCE79FFDDFECDD",
+  "cat_signature": "Valid",
+  "pnp_instance": "ROOT\\DEVGEN\\{E1990899-7114-4F41-849B-3DEDF0E56199}",
+  "pnp_status": "OK",
+  "nic_name": "Ethernet 2",
+  "nic_status": "Disconnected",
+  "nic_mac": "C6-6D-DD-FE-5A-FB",
+  "nic_version": "0.0.1.4",
+  "service_absent": true,
+  "interactive_admin_control_open": "ACCESS_DENIED",
+  "staged_zip_bytes": 33372756
+}

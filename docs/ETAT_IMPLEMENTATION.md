@@ -1,4 +1,8 @@
-# État d'implémentation — phase 10 en cours, 2 novembre 2026
+# État d'implémentation — phase 10 en cours, 3 novembre 2026
+
+## Phase 10D — observation dans la VM de qualification
+
+Le [rapport 10D](PHASE10D_RESULTATS.md) distingue le SYS DATA_TRIAL `572a00b` réellement chargé (SHA-256 `178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E`, PnP OK) de l'absence du service `KermariaVpnLabAgent` dans la VM `KVP-P10-NDIS-QUAL-01`. Le lien est `Disconnected`. L'accès au contrôle est refusé à un administrateur interactif ; aucun IPC positif, TX_PULL issu de Windows, RX_PUSH indiqué à NDIS ou parcours QUIC/NDIS n'a été testé. La politique d'exécution de l'invité a refusé `service-lab.ps1` avant toute installation. Un banc C candidat a été réparé et des tests locaux à doublures passent ; aucune source pilote ni paquet chargé n'a changé. **10D non terminée.**
 
 ## État courant du datapath service après `7f933c1`
 
