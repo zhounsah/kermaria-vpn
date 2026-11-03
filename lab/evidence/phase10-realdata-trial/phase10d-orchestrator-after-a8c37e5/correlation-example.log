@@ -1,0 +1,17 @@
+{
+  "result": "NON PROUV\u00c9",
+  "structure": "incompl\u00e8te ou incoh\u00e9rente",
+  "synthetic_present": true,
+  "missing_stages": [
+    "windows_tx",
+    "quic_write",
+    "relay",
+    "peer_quic_read",
+    "rx_push",
+    "ndis_indication",
+    "windows_rx"
+  ],
+  "errors": [],
+  "notice": "Les champs et r\u00e9f\u00e9rences d\u00e9clar\u00e9s ne prouvent ni authenticit\u00e9, ni livraison, ni s\u00e9curit\u00e9 ; examen ind\u00e9pendant requis."
+}
+EXIT_CODE=2

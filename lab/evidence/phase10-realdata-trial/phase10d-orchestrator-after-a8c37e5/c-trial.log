@@ -1,0 +1,18 @@
+PASS LAB_ONLY: KVL1 sans ACK partiel (KVB2 et une seule presence, commit double permissif), huit tailles de sortie
+PASS LAB_ONLY: stale epoch and nonce cannot commit with permissive owner double
+PASS LAB_ONLY: KPR1/KPH1, KVL0 positif 80 octets, KPC1 retire le proprietaire
+PASS LAB_ONLY: KVL1 sans ACK partiel (deux reservations logiques, workers non prouves), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (presence fraiche des deux workers, datapath ferme), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (presence expiree, aucun ACK), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (recovery bind confirme, pompes non attestees), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (KVB1 sans barriere KVB2, commit double permissif), huit tailles de sortie
+PASS LAB_ONLY: KVB1 cannot reserve KPR1, arm KVL0 or transfer TX/RX
+PASS LAB_ONLY: KVL1 sans ACK partiel (KVX1 en drainage), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (bail vivant, courtier autorise par doublure), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (handle identique, demandeur non autorise), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (echeance atteinte, puis publication revoquee), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (CLEANUP termine sur le meme FILE_OBJECT), huit tailles de sortie
+PASS LAB_ONLY: KVL1 sans ACK partiel (Pause/Restart, ancien fichier interdit de readmission), huit tailles de sortie
+LAB_ONLY: KVL1 concurrent CLEANUP, rundown du fichier simule
+LAB_ONLY DATA_TRIAL: KVA1 seul ne permet ni TX_PULL ni RX_PUSH
+EXIT_CODE=0

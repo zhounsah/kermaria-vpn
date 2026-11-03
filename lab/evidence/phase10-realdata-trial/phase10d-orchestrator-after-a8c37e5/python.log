@@ -1,0 +1,11 @@
+test_complete_synthetic_never_passes (test_evaluate.CorrelationTests.test_complete_synthetic_never_passes) ... ok
+test_incomplete_lists_each_missing_stage (test_evaluate.CorrelationTests.test_incomplete_lists_each_missing_stage) ... ok
+test_inconsistent_epoch_digest_role_and_duplicate (test_evaluate.CorrelationTests.test_inconsistent_epoch_digest_role_and_duplicate) ... ok
+test_malformed_and_local_order (test_evaluate.CorrelationTests.test_malformed_and_local_order) ... ok
+test_real_declarations_do_not_prove_themselves (test_evaluate.CorrelationTests.test_real_declarations_do_not_prove_themselves) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.001s
+
+OK
+EXIT_CODE=0

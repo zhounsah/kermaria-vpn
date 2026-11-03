@@ -1,0 +1,240 @@
+   Compiling libc v0.2.191
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling pin-project-lite v0.2.17
+   Compiling cfg-if v1.0.5
+   Compiling bytes v1.12.1
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling untrusted v0.9.0
+   Compiling once_cell v1.21.4
+   Compiling rand_core v0.10.1
+   Compiling getrandom v0.4.3
+   Compiling cc v1.10.0
+   Compiling zeroize v1.9.1
+   Compiling cfg_aliases v0.2.2
+   Compiling slab v0.4.12
+   Compiling rustls-pki-types v1.15.1
+   Compiling thiserror v2.0.21
+   Compiling tracing-core v0.1.36
+   Compiling rustls v0.23.46
+   Compiling cpufeatures v0.3.1
+   Compiling chacha20 v0.10.2
+   Compiling tracing v0.1.44
+   Compiling quinn-udp v0.5.16
+   Compiling subtle v2.6.1
+   Compiling quinn v0.11.12
+   Compiling rand_pcg v0.10.2
+   Compiling lru-slab v0.1.3
+   Compiling rustc-hash v2.1.3
+   Compiling syn v3.0.9
+   Compiling tinyvec v1.13.3
+   Compiling itoa v1.0.18
+   Compiling serde_core v1.0.229
+   Compiling num-conv v0.2.2
+   Compiling powerfmt v0.2.1
+   Compiling rustix v1.1.6
+   Compiling futures-core v0.3.34
+   Compiling time-core v0.1.9
+   Compiling deranged v0.5.9
+   Compiling http v1.5.0
+   Compiling base64 v0.22.1
+   Compiling bitflags v2.13.2
+   Compiling ring v0.17.14
+   Compiling linux-raw-sys v0.12.1
+   Compiling pem v3.0.6
+   Compiling errno v0.3.14
+   Compiling getrandom v0.2.17
+   Compiling socket2 v0.6.5
+   Compiling signal-hook-registry v1.4.8
+   Compiling mio v1.2.4
+   Compiling time v0.3.55
+   Compiling rand v0.10.3
+   Compiling http-body v1.1.0
+   Compiling httparse v1.10.1
+   Compiling zmij v1.0.23
+   Compiling yasna v0.5.2
+   Compiling serde v1.0.229
+   Compiling fastrand v2.5.0
+   Compiling serde_json v1.0.154
+   Compiling tower-service v0.3.3
+   Compiling memchr v2.8.3
+   Compiling futures-task v0.3.34
+   Compiling tower-layer v0.3.3
+   Compiling smallvec v1.16.4
+   Compiling sync_wrapper v1.0.2
+   Compiling percent-encoding v2.3.2
+   Compiling httpdate v1.0.3
+   Compiling atomic-waker v1.1.2
+   Compiling form_urlencoded v1.2.2
+   Compiling futures-util v0.3.34
+   Compiling http-body-util v0.1.5
+   Compiling mime v0.3.17
+   Compiling ryu v1.0.23
+   Compiling tokio-macros v2.7.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling tempfile v3.27.0
+   Compiling tokio v1.54.1
+   Compiling axum-core v0.5.6
+   Compiling serde_path_to_error v0.1.20
+   Compiling matchit v0.8.4
+   Compiling kvp-switch v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/p10-realdata-trial-01/source/crates/kvp-switch)
+   Compiling kvp-router v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/p10-realdata-trial-01/source/crates/kvp-router)
+   Compiling rustls-webpki v0.103.16
+   Compiling rcgen v0.13.2
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-policy v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/p10-realdata-trial-01/source/crates/kvp-policy)
+   Compiling hyper v1.12.0
+   Compiling tower v0.5.3
+   Compiling quinn-proto v0.11.19
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling kvp-transport-quic v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/p10-realdata-trial-01/source/crates/kvp-transport-quic)
+   Compiling kvp-server v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/p10-realdata-trial-01/source/crates/kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.53s
+     Running unittests src/lib.rs (/tmp/kvp-p10d-orch-target/debug/deps/kvp_server-c54611b274f21c41)
+
+running 11 tests
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test control::tests::changed_valid_record_is_rejected ... ok
+test control::tests::crlf_and_whitespace_records_are_rejected ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test control::tests::delete_is_durable_and_keys_are_action_bound ... ok
+test control::tests::durable_replay_scoping_lock_and_corruption ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-crl-host-lab.rs (/tmp/kvp-p10d-orch-target/debug/deps/kvp_crl_host_lab-e972c35d3ee455bf)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-probe-lab.rs (/tmp/kvp-p10d-orch-target/debug/deps/kvp_probe_lab-2dc2ded4d067a37d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-server-lab.rs (/tmp/kvp-p10d-orch-target/debug/deps/kvp_server_lab-ec3deaf31141a509)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/dual_endpoint_security.rs (/tmp/kvp-p10d-orch-target/debug/deps/dual_endpoint_security-7155e6aa0dedff0a)
+
+running 2 tests
+test both_listeners_share_acl_claims_and_close_on_shutdown ... ok
+test policy_reload_revokes_and_restarts_both_accept_loops ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+
+     Running tests/service_process.rs (/tmp/kvp-p10d-orch-target/debug/deps/service_process-b825209d43bc1a3e)
+
+running 15 tests
+test journal_authentication_rejects_tampering_wrong_key_and_middle_deletion ... ok
+test policy_store_rejects_replay_conflicts_corruption_and_cross_organization ... ok
+test interrupt_closes_live_server_and_releases_udp_socket ... ok
+test signature_is_required_and_invalid_topologies_fail_closed ... ok
+test routed_two_hubs_solicited_arp_and_ttl_error_in_real_service ... ok
+test signer_rotation_preserves_revision_floor_and_revokes_retired_key ... ok
+test disconnect_is_generation_bound_durable_and_closes_real_quic ... ok
+test v3_binding_is_from_signed_policy_and_v2_still_exchanges_frames ... ok
+test real_server_status_tracks_real_session_without_cross_organization_access ... ok
+test invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected ... ok
+test control_hub_collision_does_not_commit_policy_revision ... ok
+test live_revocation_and_persistent_rollback_guard ... ok
+test expiration_closes_a_live_session ... ok
+test signed_acl_validation_preserves_revision_for_corrected_document ... ok
+test two_clients_exchange_and_reconnect_with_signed_server_bindings ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.19s
+
+     Running unittests src/lib.rs (/tmp/kvp-p10d-orch-target/debug/deps/kvp_transport_quic-7609453b8f188b90)
+
+running 5 tests
+     Running unittests src/bin/interop_server.rs (/tmp/kvp-p10d-orch-target/debug/deps/interop_server-1e5f3fcfec5385f9)
+     Running unittests src/bin/kvp-quic-lab.rs (/tmp/kvp-p10d-orch-target/debug/deps/kvp_quic_lab-b2c82fdd382fcd84)
+     Running tests/admission_v3.rs (/tmp/kvp-p10d-orch-target/debug/deps/admission_v3-7bfa6fce065ac930)
+test datagram::tests::changing_datagram_ceiling_preserves_offsets_and_reassembles ... ok
+test lab_address_tests::only_explicit_benchmark_network_can_use_isolated_mode ... ok
+test lab_path_mtu_tests::validates_declared_path_and_ipv6_overhead ... ok
+test datagram::tests::reversed_duplicate_missing_and_expiry ... ok
+test datagram::tests::rejects_quota_collision_and_bad_headers ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test invalid_fields_never_generate_success ... ok
+test response_has_exact_network_order_and_scope ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/datagram_negative.rs (/tmp/kvp-p10d-orch-target/debug/deps/datagram_negative-4d09d875b0ddb17c)
+
+running 2 tests
+test malformed_offsets_and_inconsistent_sizes_do_not_complete_or_corrupt_a_frame ... ok
+test missing_fragment_expires_independently_and_frees_saturated_slots ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/loopback.rs (/tmp/kvp-p10d-orch-target/debug/deps/loopback-15da51f1e01e8961)
+
+running 13 tests
+test benchmark_loopback_stop_and_wait ... ignored
+test non_loopback_is_rejected_before_binding ... ok
+test unknown_client_ca_is_rejected ... ok
+test same_certificate_and_hub_do_not_authorize_another_organization ... ok
+test incompatible_version_is_rejected ... ok
+test hub_must_be_authorized_by_server ... ok
+test v3_only_client_never_falls_back_to_v2_endpoint ... ok
+échange LAB_ONLY réussi
+test wrong_server_name_is_rejected ... ok
+test wrong_server_ca_is_rejected ... ok
+test authenticated_bidirectional_frames ... ok
+test datagram_mode_rejects_stream_peer_without_fallback ... ok
+test experimental_datagram_bidirectional_fragmented ... ok
+test separate_processes_exchange_frames_on_loopback ... ok
+
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/saturation.rs (/tmp/kvp-p10d-orch-target/debug/deps/saturation-e7c0ee94fed3f86f)
+
+running 2 tests
+test benchmark_burst ... ignored
+test explicit_reconnection_after_forced_close ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests kvp_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_transport_quic
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT_CODE=0
