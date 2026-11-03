@@ -173,7 +173,7 @@ internal sealed class DriverControlLab : IDisposable
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
     }
 
-    internal void SubmitReadiness(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+    internal ReadinessAckLab SubmitReadiness(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
         FrameBridgeBinding binding, CandidateEpochLab candidate)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
@@ -192,10 +192,12 @@ internal sealed class DriverControlLab : IDisposable
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
             lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
             // Current KVL1 specifies no response. Even a successful return is not an ACK.
-            ReadinessContractLab.RequireAck([]);
+            return ReadinessContractLab.RequireAck([]);
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
     }
+
+    internal bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => !disposed && endpoint.UsesControl(io);
 
     internal DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding)
     {

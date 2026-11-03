@@ -1,6 +1,6 @@
 # Intégration service Windows 03 — LAB_ONLY
 
-**Actualisation du 3 novembre à 00:18 CET :** la dernière reprise depuis `b778b36` vérifie l'absence d'ACK au commit intégré `e612bc0`, corrige le drainage de l'endpoint TX/RX et précise les prérequis de recovery fence en fin de rapport. La reprise précédente depuis `6d3d7ce` a corrigé le cycle de vie QUIC et testé une perte distante réelle. Les résultats antérieurs restent historiques ; aucune nouvelle ouverture du datapath.
+**Actualisation du 3 novembre à 02:03 CET :** la dernière reprise depuis `fe8ca29` prépare le décodeur cible KVL0 80 octets et son gate local selon le contrat `dc0de1e`, toujours non annoncé/non émis par le noyau. Le SCM reste fermé. Les reprises précédentes et leurs résultats sont conservés plus bas ; la dernière section donne la portée et les écarts actuels.
 
 Le 2 novembre 2026, vérifications locales sur Windows avec SDK .NET `10.0.403` ; dernier relevé 23:31 CET. Base exacte `6a35d71406a9511b70accb9ae7cfca287fe1d1f4`, branche source `lab/p10-realdata-trial-01`. Nouveau worktree `C:\Users\zhounsah\Documents\Dev\p10-final-service-03`, créé avant toute édition sur `codex/p10-final-service-03`. Le SHA de livraison est celui du commit contenant ce rapport, à relever avec `git rev-parse HEAD`.
 
@@ -165,3 +165,60 @@ Cette liste décrit les garanties nécessaires ; elle **ne propose pas de wire f
 Aujourd'hui `UnavailableKernelReadinessGateLab` et `UnavailableKernelRecoveryFenceLab` refusent ces étapes. Cette fermeture est conservée, y compris après un arrêt local apparemment propre. Aucun journal local nouveau n'est présenté comme une preuve durable.
 
 Périmètre : uniquement `windows/client/**` et ce rapport. Aucun fichier pilote, `DriverControlLab.cs`, `ReadinessContractLab.cs` ou `docs/ETAT_IMPLEMENTATION.md` modifié. Aucun accès VM, signature, installation, chargement de pilote ni production. `main` demeure à `47346a82057d21c2c5a0ef1f64c5f802ef5a10fa` ; aucune branche d'intégration n'est modifiée.
+
+## Préparation du gate ACK cible KVL0 — 3 novembre, 02:03 CET
+
+Base client : `fe8ca29f293aaae056fa88946fe9eb4fd4b0600e`, même worktree et branche de service distincts. Contrat lu directement au commit noyau `dc0de1e69e95fc8dc6d0f27abf6ba6440fd468bf` : `windows/driver/KVL1-ACK-RESERVATION-LAB.md`, header du parseur et dispatch KVL1. Aucun commit pilote n'est fusionné dans ce worktree et aucun fichier pilote n'est modifié.
+
+### Contrat cible préparé, runtime toujours fermé
+
+Le document décrit maintenant un ACK cible KVL0 version 1 de **80 octets** : header/réservés à 0..7, LUID à 8, génération à 16, epoch à 24, nonce à 32, session KVP3 à 48, deadline à 64, numéro d'admission non nul à 72. Les entiers sont little-endian. KVL1 conserve son entrée de 72 octets et KVE1/KVE0 reste 24→32.
+
+Le même document précise que cet ACK n'est ni annoncé par une capacité ni émis. Le dispatch de `dc0de1e` exige toujours une sortie KVL1 de taille zéro et refuse l'admission. Un tampon de sortie de 80 octets y est invalide. **Aucune voie active de négociation ne peut donc être implémentée depuis ce seul contrat cible.**
+
+Le nouveau `ReadinessAckLab` est un décodeur strict du layout cible, pas une autorisation. Le vrai `DriverControlLab.SubmitReadiness` conserve son appel actuel à sortie nulle et son refus de réponse sans profil négocié ; même un vecteur KVL0 parfaitement formé est refusé par cette porte réelle. `UnavailableKernelReadinessGateLab` et `UnavailableKernelRecoveryFenceLab` restent utilisées par le point d'entrée SCM, sans option de remplacement. Aucune demande réelle de sortie 80 octets, aucun capability bit supposé et aucun nouveau code IOCTL.
+
+### Préparation du parcours service
+
+- `IReadinessSessionControlLab.Admit` renvoie maintenant un ACK typé ; un simple retour `void` ne peut plus libérer les pompes. Le fournisseur réel refuse toujours cette étape, tandis que seul le double de test implémente le profil cible 72→80.
+- Le parcours réel reste `RunAsync` → vérification du vrai transport QUIC/KVP3 et du profil → `RunRealFramesAsync` → préparation des deux consommateurs. Cette entrée exige le `QuicTransportLab` réel, l'admission serveur et la liaison session/génération/MAC avant d'atteindre la readiness. Les tests positifs de gate ci-dessous doublent le transport ; ils ne sont pas une preuve d'admission réelle ni d'ACK noyau réel.
+- Après KVE0 et préparation des deux tâches, la consommation de l'ACK vérifie longueur retournée exacte, magic/version/réservés, **LUID/génération/epoch/nonce/session/deadline et numéro**. La deadline doit correspondre au bail courant, et non seulement à une valeur non nulle.
+- `SessionLeaseProtocolLab` fixe le numéro, la session et l'epoch à la première acceptation du bail. Le même tuple peut être répété ; un numéro différent, une autre session, un autre epoch, une autre génération ou le nonce d'un autre bail est refusé. Le numéro initial est seulement vérifié non nul : sa non-réutilisation globale par instance reste une garantie noyau, pas une preuve persistante ajoutée au client.
+- Le contrôle possède un objet IO immuable qui contient le handle natif. L'endpoint doit référencer exactement ce même objet, encore ouvert ; l'identité de binding seule ne suffit plus. Ce contrôle conserve le même handle/FILE_OBJECT pour KVE1, KVL1 et les données. Un endpoint d'un autre contrôle, même avec des identifiants égaux, est refusé avant admission.
+- Les deux pompes restent bloquées tant que l'ACK n'est pas recoupé avec le bail actif et que transport, tâches préparées et contrôle n'ont pas été revérifiés. Leurs délégués contrôlent ensuite l'admission locale avant lecture et avant remise. L'ACK rendu tardivement après perte QUIC ou révocation ne réactive rien. La révocation/drainage existants restent propriétaires de la fermeture.
+- L'ACK possède ses octets ; les buffers contenant le nonce sont effacés après drainage, y compris lorsqu'une réponse arrive après l'erreur initiale. Les journaux n'ajoutent que le numéro d'admission, sans nonce et sans annoncer Connected ou livraison distante.
+
+### Tests ciblés exécutés
+
+| Commande | Résultat |
+|---|---|
+| `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-ack-target` | Code 0 sur les sources finales : nouveaux tests ACK/lease/gate, contrats existants, parcours readiness négatifs et quarantaine ; zéro avertissement/erreur de compilation |
+| `dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release` | Code 0, zéro avertissement/erreur |
+| `dotnet build lab/interop/Interop.csproj -c Release` | Code 0, zéro avertissement/erreur |
+| `dotnet build lab/interop/phase10-client/Phase10Client.csproj -c Release` | Code 0, zéro avertissement/erreur ; compatibilité des sources partagées, pas de publication |
+| `python windows/client/Kermaria.Client.Tests/test-service-real-local-03.py C:/Users/zhounsah/AppData/Local/Temp/kvp-p10-split-cdp-target/release/kvp-server-lab.exe --no-ack-only` | Code 0 : authentification QUIC/mTLS/KVP3 réelle contre le Rust local préexistant ; succès KVL1 vide sur double refusé, zéro TX/RX et deux KVX1 sur double |
+| `git diff --check` et diff des chemins interdits contre `fe8ca29` | Codes 0 |
+
+Nouveaux cas : compte retourné incorrect ; tailles 0/72/79/81 ; magic/version/réservés ; sélecteurs, nonce et session altérés ; deadline différente ; numéro nul ou différent ; répétition exacte ; copie propre des octets ; ACK d'un autre bail ; génération/hub/session/epoch différents ; révocation ; renouvellement en cours et deadline renouvelée.
+
+Le banc de gate à **pilote et QUIC doublés** vérifie cinq parcours :
+
+1. ACK cible valide après `pumps_prepared`, puis une trame de chaque direction à travers les vrais délégués de pompe et l'endpoint IOCTL doublé ; annulation, KVX1 et drainage.
+2. Mauvaise deadline : aucun ACK consommé et aucune donnée.
+3. Autre objet de contrôle : refus avant KVL1, aucune donnée.
+4. Bail révoqué pendant le retour ACK : aucun effet de réponse tardive.
+5. Perte QUIC observée puis début de KVX1 avant retour ACK : réponse tardive drainée, aucune réouverture. Le test synchronise l'observation de la perte ; la seule mise en file d'un EOF n'est pas prise comme preuve.
+
+Aucun de ces ACK positifs ne provient du noyau. Le test QUIC réel est uniquement négatif : session `5386E5077A5A15DE1034418548B10CC0`, `stage=candidate`, `stage=pumps_prepared`, pas de `stage=acknowledged`, compteurs locaux tous à zéro et `delivery_remote=not_measured`. Le serveur réutilisé garde SHA-256 `7F2E97A3D8B508C0013E75A5D08B5DC95FBED80C5C68E1B1369DA75510DACC65`. La campagne inter-VM n'a pas été relancée.
+
+DLL finales, hors Git : Agent `ECBDB685FA36F5283723F4362D52BD87B9E7C677A2490A2925ED592AA16FB8C6` ; tests `B1A2C1A45740FE68D8679AF18BAC38F89A78582B615D346B581E030A55AB7B17`.
+
+### Écarts conservés explicitement
+
+**Capacité et commit noyau manquants :** le layout cible ne suffit pas à ouvrir le client. Il manque l'annonce versionnée et le handler qui émet cet ACK après un vrai commit commun aux producteurs, à la session, au bail et au propriétaire. La vérification d'une réponse côté client ne résout pas l'invalidation atomique, les références d'effet, Pause/Halt ou les garanties de délai du timer noyau.
+
+**Renouvellement conservateur :** le gate préparé ferme la remise de données si le bail passe en renouvellement ou si sa deadline change. Il ne prolonge pas silencieusement la validité de l'ACK initial. La transition cliente vers la nouvelle deadline, liée au même numéro/epoch et au commit KVR1 du propriétaire, doit être négociée et intégrée avant activation. La source noyau `dc0de1e` prépare un renouvellement conjoint ; cela ne constitue pas un profil actif négocié par le client.
+
+**Fraîcheur et reprise :** comparer la deadline numérique ne lit pas l'horloge d'interruption noyau. Le client continue de surveiller l'expiration de l'admission distante ; le noyau doit faire autorité sur l'expiration du bail et la réservation au moment de chaque effet. La clôture d'une ancienne admission avant retour d'ACK reste à imposer côté noyau. La garde de propriété cliente est en mémoire seulement ; aucune preuve durable ni recovery fence de redémarrage n'est ajoutée. Une nouvelle session requiert toujours révocation/drainage et nouveau contrôle/bail, sans réemploi d'un ancien KVK1.
+
+Périmètre de ce commit : sources service et tests sous `windows/client/**`, plus cette preuve existante. Aucun fichier pilote, documentation globale, README, VM, SCM, signature, installation, chargement ou ressource de production modifié/exécuté. `main` demeure à `47346a82057d21c2c5a0ef1f64c5f802ef5a10fa`. Aucun runtime NDIS ni tunnel revendiqué.

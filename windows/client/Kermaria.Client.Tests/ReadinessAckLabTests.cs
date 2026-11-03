@@ -1,0 +1,219 @@
+using System.Buffers.Binary;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Channels;
+using Kermaria.Agent;
+
+internal static class ReadinessAckLabTests
+{
+    private static readonly byte[] Id = Enumerable.Range(1, 16).Select(i => (byte)i).ToArray();
+    private static readonly byte[] Mac = [2, 0, 0, 0, 0, 1];
+    private static readonly byte[] Session = Enumerable.Range(17, 16).Select(i => (byte)i).ToArray();
+    private static readonly DriverIdentityLab Identity = new(42, 5, Id, Mac);
+    private static readonly FrameBridgeBinding Binding = new(Convert.ToHexString(Id), "org-a", "hub-a", Convert.ToHexString(Session), 5);
+    private static readonly AuthorizedSessionProfileLab Profile = new(42, Id, Mac, "org-a", "hub-a", 1, 10);
+    private static void Check(bool value, string reason) { if (!value) throw new Exception(reason); }
+    private static void Reject<T>(Action action) where T : Exception
+    { try { action(); } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
+    private static async Task RejectAsync<T>(Task task) where T : Exception
+    { try { await task.WaitAsync(TimeSpan.FromSeconds(4)); } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
+    private static byte[] Wire(ReadinessRequestLab request, ulong deadline = 500, ulong number = 7)
+    {
+        var result = new byte[80]; "KVL0\u0001\0\0\0"u8.CopyTo(result);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(8), request.Luid);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(16), request.Generation);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(24), request.Epoch);
+        request.LeaseNonce.CopyTo(result, 32); request.SessionId.CopyTo(result, 48);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(64), deadline);
+        BinaryPrimitives.WriteUInt64LittleEndian(result.AsSpan(72), number); return result;
+    }
+    private static void Activate(SessionLeaseProtocolLab lease)
+    {
+        _ = lease.BeginActivate(SessionLeaseProtocolLab.MaximumTtl);
+        var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
+        BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), 500); lease.AcceptResponse(response);
+    }
+    private static void CodecAndLease()
+    {
+        var request = new ReadinessRequestLab(42, 5, 9, Id, Session);
+        var valid = Wire(request);
+        using var decoded = ReadinessAckLab.Parse(valid, 80, request, 500);
+        Check(decoded.AdmissionNumber == 7, "admission number decoded");
+        Array.Clear(valid); decoded.Verify(request, 500, 7); // ACK owns its bytes.
+        valid = Wire(request);
+        foreach (int offset in new[] { 0, 4, 5, 6, 7, 8, 16, 24, 32, 48, 64, 72 })
+        {
+            var bad = (byte[])valid.Clone(); bad[offset] ^= 0x80;
+            Reject<InvalidDataException>(() => ReadinessAckLab.Parse(bad, 80, request, 500, 7));
+        }
+        foreach (int length in new[] { 0, 72, 79, 81 })
+            Reject<InvalidDataException>(() => ReadinessAckLab.Parse(new byte[length], (uint)length, request, 500));
+        Reject<InvalidDataException>(() => ReadinessAckLab.Parse(valid, 79, request, 500));
+        Reject<InvalidDataException>(() => ReadinessAckLab.Parse(Wire(request, number: 0), 80, request, 500));
+        Reject<InvalidDataException>(() => ReadinessAckLab.Parse(valid, 80, request, 501));
+        Reject<InvalidDataException>(() => ReadinessContractLab.RequireAck(valid)); // No negotiated capability.
+        using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity); Activate(lease);
+        var candidate = new CandidateEpochLab(9, 5, 500); var snapshot = lease.ReadinessSnapshot(Identity);
+        try
+        {
+            var tuple = request with { LeaseNonce = snapshot.Nonce };
+            using var ack = ReadinessAckLab.Parse(Wire(tuple), 80, tuple, 500);
+            lease.AcceptReadinessAck(Identity, Binding, candidate, ack);
+            lease.AcceptReadinessAck(Identity, Binding, candidate, ack); // Exact repeat is idempotent.
+            lease.VerifyReadinessAdmission(Identity, Binding, candidate, ack);
+            using var differentNumber = ReadinessAckLab.Parse(Wire(tuple, number: 8), 80, tuple, 500);
+            Reject<InvalidDataException>(() => lease.AcceptReadinessAck(Identity, Binding, candidate, differentNumber));
+            Reject<InvalidOperationException>(() => lease.VerifyReadinessAdmission(new(42, 6, Id, Mac), Binding, candidate, ack));
+            Reject<InvalidDataException>(() => lease.VerifyReadinessAdmission(Identity, Binding with { Session = new string('A', 32) }, candidate, ack));
+            Reject<InvalidOperationException>(() => lease.VerifyReadinessAdmission(Identity, Binding with { Hub = "other" }, candidate, ack));
+            Reject<InvalidDataException>(() => lease.VerifyReadinessAdmission(Identity, Binding, candidate with { Epoch = 10 }, ack));
+            using var otherLease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity); Activate(otherLease);
+            Reject<InvalidDataException>(() => otherLease.AcceptReadinessAck(Identity, Binding, candidate, ack));
+            _ = lease.Revoke();
+            Reject<InvalidOperationException>(() => lease.VerifyReadinessAdmission(Identity, Binding, candidate, ack));
+        }
+        finally { CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+        using var renewedLease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity); Activate(renewedLease);
+        var before = renewedLease.ReadinessSnapshot(Identity);
+        try
+        {
+            var tuple = request with { LeaseNonce = before.Nonce };
+            using var ack = ReadinessAckLab.Parse(Wire(tuple), 80, tuple, 500);
+            renewedLease.AcceptReadinessAck(Identity, Binding, candidate, ack);
+            _ = renewedLease.BeginRenew(SessionLeaseProtocolLab.MaximumTtl);
+            Reject<InvalidOperationException>(() => renewedLease.VerifyReadinessAdmission(Identity, Binding, candidate, ack));
+            var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
+            BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), 501); renewedLease.AcceptResponse(response);
+            Reject<InvalidOperationException>(() => renewedLease.VerifyReadinessAdmission(Identity, Binding, candidate, ack));
+        }
+        finally { CryptographicOperations.ZeroMemory(before.Nonce); }
+    }
+    private sealed class QuicDouble : ILabFrameEndpoint
+    {
+        internal readonly Channel<byte[]?> Incoming = Channel.CreateUnbounded<byte[]?>();
+        internal readonly TaskCompletionSource TxReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public FrameBridgeBinding Binding => ReadinessAckLabTests.Binding;
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken token) => await Incoming.Reader.ReadAsync(token);
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+        { token.ThrowIfCancellationRequested(); TxReceived.TrySetResult(); return ValueTask.CompletedTask; }
+    }
+    private sealed class Io : IDriverControlIoLab
+    {
+        internal byte[]? Nonce;
+        internal bool Prepared, Accepted;
+        internal int Tx, Rx, Admits, Revokes;
+        internal readonly TaskCompletionSource RxReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly ManualResetEventSlim Revoked = new();
+        public uint Call(uint code, byte[] input, byte[]? output)
+        {
+            if (code == DriverControlLab.ActivateCode)
+            {
+                Nonce = input.AsSpan(64, 16).ToArray(); "KVR0\u0001\0\0\0"u8.CopyTo(output!);
+                BinaryPrimitives.WriteUInt64LittleEndian(output!.AsSpan(8), 500); return 16;
+            }
+            if (code == ReadinessContractLab.QueryIoctl)
+            {
+                Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(Nonce), "KVE1 other lease");
+                "KVE0\u0001\0\0\0"u8.CopyTo(output!);
+                BinaryPrimitives.WriteUInt64LittleEndian(output!.AsSpan(8), 9);
+                BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), 5);
+                BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(24), 500); return 32;
+            }
+            if (code == ReadinessContractLab.Ioctl)
+            {
+                Check(Prepared && Tx == 0 && Rx == 0 && output!.Length == 80, "KVL1 before both workers prepared or data before ACK");
+                ++Admits; var tuple = ReadinessContractLab.Parse(input);
+                Check(tuple.LeaseNonce.SequenceEqual(Nonce!) && tuple.SessionId.SequenceEqual(Session), "KVL1 other tuple");
+                Wire(tuple).CopyTo(output!, 0); return 80;
+            }
+            if (code == DriverControlLab.RevokeCode)
+            { Check(input.AsSpan(8).SequenceEqual(Nonce), "KVX1 other FILE_OBJECT lease"); ++Revokes; Revoked.Set(); return 0; }
+            Check(Accepted, "data before typed ACK consumption");
+            Check(input.AsSpan(8, 16).SequenceEqual(Id) && BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(40)) == 5,
+                "data generation or instance mismatch");
+            if (code == DriverFrameEndpointLab.TxPullCode)
+            {
+                if (Interlocked.Increment(ref Tx) != 1) return 0;
+                var frame = new byte[60]; Mac.CopyTo(frame, 6); frame[12] = 8; frame.CopyTo(output!, 0); return 60;
+            }
+            if (code == DriverFrameEndpointLab.RxPushCode) { ++Rx; RxReceived.TrySetResult(); return 0; }
+            throw new Exception("unexpected IOCTL");
+        }
+        public void Dispose() { if (Nonce is not null) CryptographicOperations.ZeroMemory(Nonce); Revoked.Dispose(); }
+    }
+    // Future kernel profile is injected only here, never in the SCM constructor.
+    private sealed class AckDouble(DriverControlLab control, Io io, string mode, QuicDouble quic) : IReadinessSessionControlLab
+    {
+        public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
+        public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
+            mode == "other_file" ? new(new Io(), identity, binding.Organization, binding.Hub, binding.Session) : control.OpenDataEndpoint(identity, binding);
+        public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => control.OwnsDataEndpoint(endpoint);
+        public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate)
+        {
+            var snapshot = lease.ReadinessSnapshot(identity); byte[]? input = null; var response = new byte[80];
+            try
+            {
+                input = ReadinessContractLab.Encode(identity.Luid, identity.Generation, candidate.Epoch, snapshot.Nonce, Convert.FromHexString(binding.Session));
+                uint count = io.Call(ReadinessContractLab.Ioctl, input, response);
+                if (mode == "bad_deadline") response[64] ^= 1;
+                var ack = ReadinessAckLab.Parse(response, count, ReadinessContractLab.Parse(input), snapshot.Deadline);
+                if (mode == "revoked") control.RevokeLease(lease);
+                if (mode == "quic_lost")
+                {
+                    quic.Incoming.Writer.TryWrite(null);
+                    // Return the ACK only after transport loss was actually
+                    // observed and KVX1 began; enqueueing EOF alone is not proof.
+                    if (!io.Revoked.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("loss not observed");
+                }
+                return ack;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(snapshot.Nonce); CryptographicOperations.ZeroMemory(response);
+                if (input is not null) CryptographicOperations.ZeroMemory(input);
+            }
+        }
+    }
+    internal static async Task RunAsync()
+    {
+        CodecAndLease();
+        foreach (string mode in new[] { "valid", "bad_deadline", "other_file", "revoked", "quic_lost" })
+        {
+            using var io = new Io(); using var control = new DriverControlLab(io);
+            using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(Profile, Identity);
+            control.ActivateLease(lease, SessionLeaseProtocolLab.MaximumTtl);
+            var local = new SessionControlLab(control); var quic = new QuicDouble();
+            var readiness = new AckDouble(control, io, mode, quic);
+            using var stop = new CancellationTokenSource();
+            void Report(string text)
+            {
+                if (text.StartsWith("readiness stage=pumps_prepared ")) io.Prepared = true;
+                if (text.StartsWith("readiness stage=acknowledged ")) io.Accepted = true;
+            }
+            var run = SessionOrchestratorLab.RunReadinessFramesAsync(local, readiness, Identity, Binding, lease,
+                quic, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl, Report);
+            try
+            {
+                if (mode == "valid")
+                {
+                    await quic.TxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    var frame = new byte[60]; Mac.CopyTo(frame, 0); frame[6] = 2; frame[11] = 2; frame[12] = 8;
+                    await quic.Incoming.Writer.WriteAsync(frame);
+                    await io.RxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3)); stop.Cancel();
+                    await RejectAsync<OperationCanceledException>(run);
+                    Check(io.Accepted && io.Tx >= 1 && io.Rx == 1 && io.Revokes == 1, "typed ACK did not release/drain both model directions");
+                }
+                else
+                {
+                    if (mode is "bad_deadline" or "other_file") await RejectAsync<InvalidDataException>(run);
+                    else if (mode == "revoked") await RejectAsync<InvalidOperationException>(run);
+                    else await RejectAsync<IOException>(run);
+                    Check(!io.Accepted && io.Tx == 0 && io.Rx == 0 && io.Revokes >= 1,
+                        $"invalid or late ACK mode={mode} accepted={io.Accepted} tx={io.Tx} rx={io.Rx} revoke={io.Revokes}");
+                }
+            }
+            finally { stop.Cancel(); try { await run; } catch { } }
+        }
+        Console.WriteLine("OK: KVL0 cible 80 strict, tuple/numéro/deadline, rejeu/génération/bail, même contrôle, ordre pompes/ACK et révocation (driver et QUIC doublés, aucun gate SCM ouvert)");
+    }
+}

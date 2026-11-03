@@ -65,8 +65,9 @@ internal interface ISessionControlLab : IDisposable
 internal interface IReadinessSessionControlLab
 {
     CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity);
-    void Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate);
+    ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate);
     DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding);
+    bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint);
 }
 
 internal sealed class SessionControlLab(DriverControlLab control) : ISessionControlLab, IReadinessSessionControlLab
@@ -78,7 +79,8 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.RenewLease(proposal, ttl);
     public void RevokeLease(SessionLeaseProtocolLab proposal) => control.RevokeLease(proposal);
     public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
-    public void Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate) => control.SubmitReadiness(lease, identity, binding, candidate);
+    public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate) => control.SubmitReadiness(lease, identity, binding, candidate);
+    public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => control.OwnsDataEndpoint(endpoint);
     public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
         control.OpenDataEndpoint(identity, binding);
     public void Dispose() => control.Dispose();
@@ -203,7 +205,8 @@ internal static class SessionOrchestratorLab
         Task<byte[]?> preRead = ReadFirst();
         Task expiry = WatchAdmissionAsync(leaseTtl, stop.Token);
         Task<CandidateEpochLab>? query = null;
-        Task? admit = null;
+        Task<ReadinessAckLab>? admit = null;
+        ReadinessAckLab? acceptedAck = null;
         Task? renewal = null;
         PreparedFramePumpsLab? pumps = null;
         DriverFrameEndpointLab? adapter = null;
@@ -257,12 +260,18 @@ internal static class SessionOrchestratorLab
             Report($"readiness stage=candidate session={binding.Session} generation={binding.Generation} epoch={candidate.Epoch}");
             if (preRead.IsCompleted || early.IsCompleted) throw new IOException("Transport arrêté avant préparation des pompes");
             adapter = readiness.OpenDataEndpoint(identity, binding);
-            if (adapter.Binding != binding) throw new InvalidDataException("Endpoint pilote d'une autre session");
+            if (adapter.Binding != binding || !readiness.OwnsDataEndpoint(adapter))
+                throw new InvalidDataException("Endpoint pilote d'une autre session ou FILE_OBJECT");
+            void VerifyDataAdmission()
+            {
+                if (acceptedAck is null) throw new InvalidOperationException("ACK absent avant les données");
+                lease.VerifyReadinessAdmission(identity, binding, candidate, acceptedAck);
+            }
             pumps = new PreparedFramePumpsLab(
                 cancellation => PumpReadinessDirectionAsync(binding, adapter, quic, identity.Mac, true,
-                    cancellation, leaseTtl, Observe),
+                    cancellation, leaseTtl, Observe, verifyReadiness: VerifyDataAdmission),
                 cancellation => PumpReadinessDirectionAsync(binding, quic, adapter, identity.Mac, false,
-                    cancellation, leaseTtl, Observe, preRead), early, stop.Token);
+                    cancellation, leaseTtl, Observe, preRead, VerifyDataAdmission), early, stop.Token);
             await pumps.Prepared.WaitAsync(stop.Token).ConfigureAwait(false);
             Report($"readiness stage=pumps_prepared session={binding.Session} generation={binding.Generation}");
             if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport prématurément arrêté");
@@ -270,15 +279,19 @@ internal static class SessionOrchestratorLab
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant KVL1");
                 ValidateCandidate(candidate);
-                readiness.Admit(lease, identity, binding, candidate);
+                if (!pumps.Prepared.IsCompletedSuccessfully) throw new IOException("Pompes non préparées avant KVL1");
+                return readiness.Admit(lease, identity, binding, candidate);
             });
             if (await Task.WhenAny(admit, pumps.Stopped, expiry).ConfigureAwait(false) != admit)
                 throw new IOException("Transport ou admission indisponible pendant KVL1");
-            await admit.ConfigureAwait(false);
+            acceptedAck = await admit.ConfigureAwait(false) ?? throw new InvalidDataException("ACK KVL0 absent");
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
             ValidateCandidate(candidate);
             if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant accusé KVL1");
-            Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation}");
+            if (!pumps.Prepared.IsCompletedSuccessfully || !readiness.OwnsDataEndpoint(adapter))
+                throw new IOException("Pompes ou FILE_OBJECT modifiés pendant KVL1");
+            lease.AcceptReadinessAck(identity, binding, candidate, acceptedAck);
+            Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation} admission={acceptedAck.AdmissionNumber}");
             release.TrySetResult();
             pumps.ReleaseAfterAck();
             renewal = RenewUntilStoppedAsync(control, lease, TimeSpan.FromSeconds(10), stop.Token, leaseTtl);
@@ -310,6 +323,7 @@ internal static class SessionOrchestratorLab
                 }
                 finally
                 {
+                    if (admit is { IsCompletedSuccessfully: true }) admit.Result?.Dispose();
                     Report($"frames session={binding.Session} generation={binding.Generation} tx_pull={Interlocked.Read(ref txPull)} quic_write={Interlocked.Read(ref quicWrite)} quic_read={Interlocked.Read(ref quicRead)} rx_push={Interlocked.Read(ref rxPush)} delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion");
                     stop.Dispose();
                 }
@@ -336,18 +350,21 @@ internal static class SessionOrchestratorLab
     // The loop is separately testable without inventing an ACK or opening SCM.
     internal static async Task PumpReadinessDirectionAsync(FrameBridgeBinding binding,
         ILabFrameEndpoint source, ILabFrameEndpoint destination, ReadOnlyMemory<byte> mac, bool outgoing,
-        CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe = null, Task<byte[]?>? initial = null)
+        CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe = null, Task<byte[]?>? initial = null,
+        Action? verifyReadiness = null)
     {
         if (mac.Length != 6 || (mac.Span[0] & 3) != 2) throw new InvalidDataException("MAC de pompe invalide");
         while (true)
         {
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            verifyReadiness?.Invoke();
             if (source.Binding != binding || destination.Binding != binding)
                 throw new InvalidDataException("Génération ou session de pompe modifiée");
             var frame = initial is null ? await source.ReadAsync(token).ConfigureAwait(false) :
                 await initial.WaitAsync(token).ConfigureAwait(false);
             initial = null;
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            verifyReadiness?.Invoke();
             if (frame is null) throw new IOException("Endpoint LAB_ONLY fermé");
             observe?.Invoke(outgoing ? "tx_pull" : "quic_read");
             if (!DriverProtocolLab.IsUntaggedAccessFrame(frame) ||

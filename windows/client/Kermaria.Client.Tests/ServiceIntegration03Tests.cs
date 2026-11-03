@@ -93,8 +93,9 @@ internal static class ServiceIntegration03Tests
     private sealed class CandidateControl(CandidateEpochLab candidate) : IReadinessSessionControlLab
     {
         public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => candidate;
-        public void Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab value) =>
+        public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab value) =>
             throw new Exception("KVL1 after invalid candidate");
+        public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => false;
         public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
             throw new Exception("endpoint after invalid candidate");
     }

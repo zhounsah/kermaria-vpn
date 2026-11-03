@@ -17,8 +17,12 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
     private readonly object sync = new();
     private readonly byte[] instanceId, mac, organization, nonce;
     private readonly ulong luid, generation;
+    private readonly string organizationId, hubId;
     private State state;
     private ulong deadline;
+    private ulong admissionNumber;
+    private string? admittedSession;
+    private ulong admittedEpoch;
 
     private SessionLeaseProtocolLab(AuthorizedSessionProfileLab profile, DriverIdentityLab identity)
     {
@@ -26,6 +30,7 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
         luid = identity.Luid; generation = identity.Generation;
         instanceId = identity.InstanceId.ToArray(); mac = identity.Mac.ToArray();
         organization = OrganizationTagLab.ForId(profile.Organization);
+        organizationId = profile.Organization; hubId = profile.Hub;
         do { nonce = RandomNumberGenerator.GetBytes(16); } while (nonce.All(b => b == 0));
     }
     internal static SessionLeaseProtocolLab PrepareAfterAdmission(AuthorizedSessionProfileLab profile, DriverIdentityLab identity)
@@ -91,6 +96,43 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
                 expectedDeadline != deadline || !CryptographicOperations.FixedTimeEquals(nonce, expectedNonce))
                 throw new InvalidOperationException("Instantané du bail périmé");
         }
+    }
+    internal void AcceptReadinessAck(DriverIdentityLab identity, FrameBridgeBinding binding,
+        CandidateEpochLab candidate, ReadinessAckLab ack)
+    {
+        lock (sync)
+        {
+            VerifyAckContext(identity, binding, candidate, ack);
+            if (admissionNumber != 0 && (admissionNumber != ack.AdmissionNumber ||
+                admittedSession != binding.Session || admittedEpoch != candidate.Epoch))
+                throw new InvalidDataException("Nouvelle admission sur un bail déjà attribué");
+            admissionNumber = ack.AdmissionNumber; admittedSession = binding.Session; admittedEpoch = candidate.Epoch;
+        }
+    }
+    internal void VerifyReadinessAdmission(DriverIdentityLab identity, FrameBridgeBinding binding,
+        CandidateEpochLab candidate, ReadinessAckLab ack)
+    {
+        lock (sync)
+        {
+            if (admissionNumber == 0 || admissionNumber != ack.AdmissionNumber ||
+                admittedSession != binding.Session || admittedEpoch != candidate.Epoch)
+                throw new InvalidDataException("Admission locale non courante");
+            VerifyAckContext(identity, binding, candidate, ack);
+        }
+    }
+    private void VerifyAckContext(DriverIdentityLab identity, FrameBridgeBinding binding,
+        CandidateEpochLab candidate, ReadinessAckLab ack)
+    {
+        // Called only under sync. A renewal in flight or a changed deadline is
+        // conservatively closed until its ACK/fencing semantics are negotiated.
+        if (state != State.Active || identity.Luid != luid || identity.Generation != generation ||
+            !identity.InstanceId.Span.SequenceEqual(instanceId) || !identity.Mac.Span.SequenceEqual(mac) ||
+            !binding.Valid || binding.Instance != Convert.ToHexString(instanceId) || binding.Generation != generation ||
+            binding.Organization != organizationId || binding.Hub != hubId ||
+            binding.Session.Length != 32 || !binding.Session.All(Uri.IsHexDigit) ||
+            candidate.Generation != generation || candidate.Deadline != deadline)
+            throw new InvalidOperationException("Bail, génération ou ACK de readiness non courants");
+        ack.Verify(new(luid, generation, candidate.Epoch, nonce, Convert.FromHexString(binding.Session)), deadline, admissionNumber);
     }
     // A response only records a candidate deadline; it is not evidence that
     // NDIS is running, that QUIC remains open, or that any data can pass.

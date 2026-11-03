@@ -22,6 +22,7 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
     private bool txActive, rxActive;
     private int closed;
     public FrameBridgeBinding Binding { get; }
+    internal bool UsesControl(IDriverControlIoLab control) => Volatile.Read(ref closed) == 0 && ReferenceEquals(io, control);
 
     internal DriverFrameEndpointLab(IDriverControlIoLab io, DriverIdentityLab identity,
         string organization, string hub, string session)

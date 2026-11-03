@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO;
+using System.Security.Cryptography;
 
 namespace Kermaria.Agent;
 
@@ -7,6 +8,53 @@ namespace Kermaria.Agent;
 internal sealed record ReadinessRequestLab(ulong Luid, ulong Generation, ulong Epoch,
     byte[] LeaseNonce, byte[] SessionId);
 internal readonly record struct CandidateEpochLab(ulong Epoch, ulong Generation, ulong Deadline);
+
+// Target KVL0 v1 from dc0de1e: decoding alone grants no authority. The live
+// driver neither emits this response nor advertises a capability for it.
+internal sealed class ReadinessAckLab : IDisposable
+{
+    internal const int Size = 80;
+    private readonly byte[] bytes;
+    private int disposed;
+    internal ulong AdmissionNumber { get; }
+    private ReadinessAckLab(ReadOnlySpan<byte> response)
+    {
+        bytes = response.ToArray();
+        AdmissionNumber = BinaryPrimitives.ReadUInt64LittleEndian(response[72..]);
+    }
+    internal static ReadinessAckLab Parse(ReadOnlySpan<byte> response, uint returned,
+        ReadinessRequestLab expected, ulong deadline, ulong number = 0)
+    {
+        Validate(response, returned, expected, deadline, number);
+        return new(response);
+    }
+    private static void Validate(ReadOnlySpan<byte> response, uint returned,
+        ReadinessRequestLab expected, ulong deadline, ulong number)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        if (returned != Size || response.Length != Size || !response[..4].SequenceEqual("KVL0"u8) ||
+            response[4] != 1 || response[5] != 0 || response[6] != 0 || response[7] != 0 ||
+            expected.Luid == 0 || expected.Generation == 0 || expected.Epoch == 0 || deadline == 0 ||
+            expected.LeaseNonce is not { Length: 16 } || !expected.LeaseNonce.Any(b => b != 0) ||
+            expected.SessionId is not { Length: 16 } || !expected.SessionId.Any(b => b != 0) ||
+            BinaryPrimitives.ReadUInt64LittleEndian(response[8..]) != expected.Luid ||
+            BinaryPrimitives.ReadUInt64LittleEndian(response[16..]) != expected.Generation ||
+            BinaryPrimitives.ReadUInt64LittleEndian(response[24..]) != expected.Epoch ||
+            !CryptographicOperations.FixedTimeEquals(response.Slice(32, 16), expected.LeaseNonce) ||
+            !CryptographicOperations.FixedTimeEquals(response.Slice(48, 16), expected.SessionId) ||
+            BinaryPrimitives.ReadUInt64LittleEndian(response[64..]) != deadline ||
+            BinaryPrimitives.ReadUInt64LittleEndian(response[72..]) == 0 ||
+            (number != 0 && BinaryPrimitives.ReadUInt64LittleEndian(response[72..]) != number))
+            throw new InvalidDataException("ACK KVL0 invalide, périmé ou d'une autre admission");
+    }
+    internal void Verify(ReadinessRequestLab expected, ulong deadline, ulong number)
+    {
+        if (Volatile.Read(ref disposed) != 0) throw new ObjectDisposedException(nameof(ReadinessAckLab));
+        Validate(bytes, Size, expected, deadline, number);
+    }
+    public void Dispose()
+    { if (Interlocked.Exchange(ref disposed, 1) == 0) CryptographicOperations.ZeroMemory(bytes); }
+}
 
 internal static class ReadinessContractLab
 {
@@ -63,18 +111,18 @@ internal static class ReadinessContractLab
     private static bool Nonzero(ReadOnlySpan<byte> value)
     { foreach (var b in value) if (b != 0) return true; return false; }
 
-    // KVC1 has no readiness capability or ACK format yet. KVE0 is a candidate snapshot only.
+    // KVL0 has a target layout, but KVC1 still advertises no capability for it.
     // An empty success response is not an ACK. Never call the sender.
     internal static void Negotiate(ReadOnlySpan<byte> capabilities, Action<byte[]> send)
     {
         ArgumentNullException.ThrowIfNull(send);
         if (!capabilities.SequenceEqual("KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8))
             throw new InvalidDataException("Capacités KVC1 inconnues");
-        throw new NotSupportedException("Capacité KVL1 et accusé noyau non définis");
+        throw new NotSupportedException("Capacité versionnée KVL0 non annoncée");
     }
-    internal static void RequireAck(ReadOnlySpan<byte> response)
+    internal static ReadinessAckLab RequireAck(ReadOnlySpan<byte> response)
     {
         if (!response.IsEmpty) throw new InvalidDataException("Accusé KVL1 inconnu");
-        throw new NotSupportedException("Aucun accusé KVL1 n'est défini");
+        throw new NotSupportedException("Profil ACK KVL0 non négocié");
     }
 }
