@@ -1,0 +1,32 @@
+
+C:\Users\KVPBuild\Documents>set "rc=0" 
+
+C:\Users\KVPBuild\Documents>echo 0 1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\setup-build.exitcode" 
+
+C:\Users\KVPBuild\Documents>if not "0" == "0" exit /b 0 
+
+C:\Users\KVPBuild\Documents>call "D:\BuildEnv\SetupVSEnv.cmd"  1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\setup-vs.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>set "rc=0" 
+
+C:\Users\KVPBuild\Documents>echo 0 1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\setup-vs.exitcode" 
+
+C:\Users\KVPBuild\Documents>if not "0" == "0" exit /b 0 
+
+C:\Users\KVPBuild\Documents>"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" "C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\source\windows\driver\KermariaVpnLab.vcxproj" /m:2 /nologo /p:Platform=x64 /p:SignMode=Off /p:KvpLabDataCandidate=true /p:KvpLabRealDataTrial=true /p:Configuration=Debug /bl:"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\Debug.binlog"  1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\Debug.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>set "rc=0" 
+
+C:\Users\KVPBuild\Documents>echo 0 1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\Debug.exitcode" 
+
+C:\Users\KVPBuild\Documents>if not "0" == "0" exit /b 0 
+
+C:\Users\KVPBuild\Documents>"D:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe" "C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\source\windows\driver\KermariaVpnLab.vcxproj" /m:2 /nologo /p:Platform=x64 /p:SignMode=Off /p:KvpLabDataCandidate=true /p:KvpLabRealDataTrial=true /p:Configuration=Release /bl:"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\Release.binlog"  1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\Release.log" 2>&1 
+
+C:\Users\KVPBuild\Documents>set "rc=0" 
+
+C:\Users\KVPBuild\Documents>echo 0 1>"C:\LAB_ONLY\wdk-exact-70b1710-20261104-01\Release.exitcode" 
+
+C:\Users\KVPBuild\Documents>if not "0" == "0" exit /b 0 
+
+C:\Users\KVPBuild\Documents>exit /b 0 

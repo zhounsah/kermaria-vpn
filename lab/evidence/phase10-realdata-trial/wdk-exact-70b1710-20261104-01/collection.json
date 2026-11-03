@@ -1,0 +1,92 @@
+﻿{
+    "ArchiveSHA256":  "92853A5226A1C128070EA47F52950B30BDC66345B1F2CA192E98A245D75C9051",
+    "VerifiedSourceFiles":  332,
+    "CollectedAt":  "2026-11-04T00:16:25.2552966+01:00",
+    "BatchExitCode":  null,
+    "Artifacts":  [
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-exact-70b1710-20261104-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Debug\\KermariaVpnLabDataTrial.sys",
+                          "Name":  "KermariaVpnLabDataTrial.sys",
+                          "Length":  73216,
+                          "SHA256":  "3A5A404A9B44381D49C46C9FC7C66CCB21F8E2FECD53256AEF7E6A4C8FD16CD0",
+                          "Signature":  "NotSigned"
+                      },
+                      {
+                          "Path":  "C:\\LAB_ONLY\\wdk-exact-70b1710-20261104-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Release\\KermariaVpnLabDataTrial.sys",
+                          "Name":  "KermariaVpnLabDataTrial.sys",
+                          "Length":  73216,
+                          "SHA256":  "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+                          "Signature":  "NotSigned"
+                      }
+                  ],
+    "Files":  {
+                  "value":  [
+                                {
+                                    "Name":  "build.cmd",
+                                    "Length":  1596,
+                                    "SHA256":  "7FC8F9D2EA42F8BB645C1D8DC78FDEC426F8FD0E71B7ACA777B72EFF258140AD"
+                                },
+                                {
+                                    "Name":  "Debug.binlog",
+                                    "Length":  325789,
+                                    "SHA256":  "401F0EEE54EEF35DF92FCEB84C389E0212ED557199160A199DD91317BCA68F79"
+                                },
+                                {
+                                    "Name":  "Debug.exitcode",
+                                    "Length":  3,
+                                    "SHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354"
+                                },
+                                {
+                                    "Name":  "Debug.log",
+                                    "Length":  12706,
+                                    "SHA256":  "BC367A4ED47A1245D4E1F48EF57347C07FA239508B7B112694539871B0ABB82B"
+                                },
+                                {
+                                    "Name":  "launcher.stderr.log",
+                                    "Length":  0,
+                                    "SHA256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+                                },
+                                {
+                                    "Name":  "launcher.stdout.log",
+                                    "Length":  1920,
+                                    "SHA256":  "55762793C7134D5B777669305B84817E0B7BFF1C58A67C9BBAB9889B9EC2AB33"
+                                },
+                                {
+                                    "Name":  "Release.binlog",
+                                    "Length":  326320,
+                                    "SHA256":  "86454B9CB0891684021BED5FDBB9CAD4E93F3432D840B1EE6161860290015CFB"
+                                },
+                                {
+                                    "Name":  "Release.exitcode",
+                                    "Length":  3,
+                                    "SHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354"
+                                },
+                                {
+                                    "Name":  "Release.log",
+                                    "Length":  12790,
+                                    "SHA256":  "4D57717747BBF9D9906C7EB60C3F417FB50386DD628CF137340D7813FA1DC67F"
+                                },
+                                {
+                                    "Name":  "setup-build.exitcode",
+                                    "Length":  3,
+                                    "SHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354"
+                                },
+                                {
+                                    "Name":  "setup-build.log",
+                                    "Length":  420,
+                                    "SHA256":  "9CA0098005358334A0885E9B5065BBB5E7B02213CE2B5D1CD9D177EB833A0164"
+                                },
+                                {
+                                    "Name":  "setup-vs.exitcode",
+                                    "Length":  3,
+                                    "SHA256":  "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354"
+                                },
+                                {
+                                    "Name":  "setup-vs.log",
+                                    "Length":  0,
+                                    "SHA256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+                                }
+                            ],
+                  "Count":  13
+              }
+}
