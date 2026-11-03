@@ -4,6 +4,33 @@
 
 **10D non terminée.** Le pilote DATA_TRIAL est chargé dans la VM de qualification et son identité binaire a été contrôlée, mais aucun service `KermariaVpnLabAgent` n'y est installé. Aucun parcours réel NDIS → service → QUIC → service → NDIS, aucune trame TX de la pile Windows et aucune indication RX observée par Windows ne sont prouvés. L'état `Connected` reste absent. Les essais locaux à doublures et la recette QUIC synthétique antérieure ne satisfont pas le critère de clôture.
 
+## Continuation multi-agents depuis `da6f9d8` — 3 novembre, 20:35–20:45 UTC
+
+La branche `lab/p10-realdata-trial-01` était propre à `da6f9d8e73a728e9de99aaf43052baf8addd6e0b` avant intervention. Trois sous-agents ont travaillé en parallèle dans des worktrees séparés, sur des chemins distincts. L'orchestrateur est resté en attente passive après leur lancement : fenêtre mesurée de `20:35:05` à `20:41:51` UTC, soit environ 6 min 46 s (borne supérieure incluant la réception du dernier résultat). Aucune compilation, analyse ou modification de l'orchestrateur n'a eu lieu pendant cette fenêtre.
+
+| Lot | Travail et preuve | Commits du lot → intégration |
+| --- | --- | --- |
+| A, service et paquet | [Audit de provenance, publication et script signé](../windows/client/preuves/phase10d-cont-a-da6f9d8/README.md). Différence DLL établie par la révision intégrée `b6e3ed4` contre `da6f9d8` ; 19 sommes de documents PDB identiques sur 20, chemins différents et `AssemblyInfo.cs` généré différent. Aucune modification du service exécutable. | `4fa6a09` → `31ea171` |
+| B, NDIS et IPC | [Audit et test de course TX](../lab/evidence/phase10-realdata-trial/phase10d-cont-b-da6f9d8/README.md). Nouveau banc de staging après purge, sans modification du pilote exécutable ni de l'INF. | `e994116` → `cec6f50` |
+| C, QUIC et observabilité | [Audit et journaux Rust](../lab/evidence/phase10-realdata-trial/phase10d-cont-c-da6f9d8/README.md). Trace de trames locale opt-in `KVPN_LAB_FRAME_TRACE=LAB_ONLY`, bornée à 256 événements par processus, sans contenu de trame ; empreinte SHA-256, longueur, session, port et heure. La mise en file ne prouve pas la livraison. | `eacafee`, `2243aff` → `a2bbbf4`, `7539e21` |
+
+La copie **locale** nouvellement signée de `service-lab.ps1` a été contrôlée `Valid` par A, SHA-256 `EEB0BBCCDC9DD8F340C5EF6926E884C590DC42CAED1AA9832F7627BCF4FA8FDD`. La signature et le préfixe de source correspondent au script avec garde SID de `f0e1cc4`, avec un CRLF supplémentaire avant la signature. Cette copie n'est **pas** celle, plus ancienne, observée dans la VM ci-dessous. L'archive corrigée, SHA-256 `E87BED0ABDD2BF4D6596DC64C72BA344732AD8F7FE8C935DC8C59E2EA3E5D676`, correspond au dossier historique de publication ; sa révision déclarée est `b6e3ed4`, non `da6f9d8`. Ces constats expliquent les écarts DLL/PDB observés, sans attester tous les intrants ni une reconstruction bit à bit du paquet. Le refus antérieur du transfert n'a été retenté par personne ; aucune opération VM ni installation n'a eu lieu dans cette continuation.
+
+### Vérifications sur les worktrees et la branche intégrée
+
+| Exécution | Résultat | Portée |
+| --- | --- | --- |
+| A : publication autonome Release `win-x64` et test du garde SID | Codes 0 | Publication locale ; garde testé avec SCM/registre simulés. Script signé contrôlé localement `Valid`. |
+| B : `trial_queue_epoch_test.sh`, `security_trial_data_closed_test.sh`, `security_owner_pause_epoch_test.sh`, `security_control_rundown_close_test.sh` | Codes 0 | Stubs NDIS, ASan/UBSan ; la première compilation du nouveau banc a échoué sur trois types absents des stubs, puis le banc corrigé a passé. |
+| C : `cargo test --offline --locked -p kvp-server -p kvp-transport-quic` | Code 0, 50 réussis, 2 ignorés | QUIC loopback réel avec trames synthétiques ; aucun NDIS. Test de trace activée et désactivée : codes 0. Une première commande enveloppe a retourné 1 à cause de l'expansion PowerShell ; la commande directe a passé. |
+| Intégration : `dotnet publish` agent Release autonome `win-x64`, `dotnet run` suite client Release, test de configuration SCM | Codes 0 | Publication et 30 groupes .NET locaux ; IOCTL de données doublés, sans service SCM. |
+| Intégration : les quatre bancs B ci-dessus | Codes 0 | Stubs NDIS et ordonnanceur contrôlé ; aucune indication RX Windows. |
+| Intégration : suite Rust serveur/transport et test de trace QUIC opt-in, `cargo fmt --check` | Codes 0 ; suite 50 réussis, 2 ignorés | Le premier appel Rust intégré a échoué en mode offline faute de cache `thiserror` dans le `CARGO_HOME` WSL par défaut ; relance avec le cache Cargo existant sous `/mnt/c/Users/zhounsah/.cargo` réussie. |
+
+Les journaux C montrent deux paires `quic_read_local` / `delivery_queued_local` de même empreinte et de ports opposés dans un test loopback. Ce sont des **trames synthétiques** ; aucun compteur, TX_PULL, RX_PUSH ou NBL de la VM n'y participe. La trace est inactive par défaut. Son empreinte peut identifier un trafic répété : réserver ce mode de diagnostic au laboratoire.
+
+Les preuves EWDK Debug/Release x64 et `InfVerif`/`Inf2Cat` de `572a00b` restent les seules preuves de compilation/paquet du pilote chargé : aucune source exécutable du pilote ni INF n'a changé dans cette continuation et aucun nouveau build WDK n'a été lancé. Aucun état SCM, jeton de SID, ACL effective, rollback ou `Connected` réel n'a été vérifié depuis la dernière observation VM décrite plus bas. L'ouverture IPC positive, la durée de vie NBL sous Windows, TX Ethernet Windows, RX indiqué par NDIS et le raccordement NDIS ↔ service ↔ QUIC restent à prouver après traitement régulier du blocage de transfert. Les essais approfondis de 10E ne sont pas engagés.
+
 ## Reprise orchestrée du 3 novembre, 19:09 UTC
 
 Le [prévol actuel en lecture seule](../lab/evidence/phase10-realdata-trial/phase10d-orchestrator-readonly-20261103.json) confirme que la VM et son commutateur `Private` sont toujours ceux de qualification, avec les deux checkpoints préexistants. Le SYS `572a00b` est encore `Running` et identique par SHA-256 ; `Ethernet 2` est `Disconnected` et le service SCM reste absent. Depuis l'essai décrit plus bas, la copie **signée** de `service-lab.ps1` présente dans la VM a l'empreinte `22D8D9E440A33AB274309A24F74A63979F6222A2CC0B79706BCF71FA902C6324`, une signature `Valid` et la politique locale observée `AllSigned`. Les certificats publics racine et éditeur attendus sont présents. Cette modification de l'état du laboratoire a été constatée, pas réalisée par cette reprise.

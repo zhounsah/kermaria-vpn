@@ -571,3 +571,9 @@ Apres autorisation administrative temporaire de CurrentUser=RemoteSigned dans la
 
 Debug et Release x64 ont chacun code 0, zero avertissement et zero erreur avec KvpLabDataCandidate=true, KvpLabRealDataTrial=true, SignMode=Off. SYS/PDB non signes hashes et verifies dans lab/evidence/phase10-realdata-trial/wdk-24a9b7e-04. Gate code 0. Le pilote n'est ni signe ni installe ; admission QUIC, liaison Connected, ownership NDIS runtime et ARP/ICMP Windows A/B restent non valides. Plan : docs/PHASE10-NDIS-QUALIFICATION-PLAN.md.
 
+## Phase 10D — état au 3 novembre 2026, continuation depuis `da6f9d8`
+
+Dans le laboratoire de qualification, le pilote DATA_TRIAL issu de `572a00b` a été observé chargé, PnP code 0, avec l'interface `Ethernet 2` déconnectée. Cette observation est antérieure à la continuation décrite ici ; aucun nouveau contrôle VM n'a été effectué. Le service Windows corrigé reste absent de cette VM, le transfert ayant été refusé par le contrôle automatique. Aucune nouvelle voie de transfert, installation, signature, modification de protection ou relance de VM n'a été tentée.
+
+Les lots A/B/C parallèles intégrés depuis `da6f9d8` ajoutent une preuve de provenance DLL/PDB, un banc de course TX avec stubs NDIS et une trace serveur QUIC facultative `LAB_ONLY` bornée. Les tests .NET locaux, les bancs ASan/UBSan et 50 tests Rust serveur/transport réussissent ; le loopback QUIC emploie des trames synthétiques. Le pilote exécutable et l'INF n'ont pas changé : Debug/Release EWDK et contrôles INF restent les preuves historiques de `572a00b`, sans nouveau build WDK. Le positif IPC sous SID SCM, TX émis par Windows, RX indiqué à NDIS, `Connected` authentifié et le trajet NDIS ↔ service ↔ QUIC ne sont pas prouvés. **Phase 10D ouverte ; 10E non commencée.** Détail, commits et limites : `docs/PHASE10D_RESULTATS.md`.
+
