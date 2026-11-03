@@ -1,6 +1,6 @@
 # Intégration service Windows 03 — LAB_ONLY
 
-**Actualisation du 3 novembre à 02:03 CET :** la dernière reprise depuis `fe8ca29` prépare le décodeur cible KVL0 80 octets et son gate local selon le contrat `dc0de1e`, toujours non annoncé/non émis par le noyau. Le SCM reste fermé. Les reprises précédentes et leurs résultats sont conservés plus bas ; la dernière section donne la portée et les écarts actuels.
+**Actualisation du 3 novembre à 03:16 CET :** la dernière reprise borne le recovery fence après crash SCM : refus explicite avant ouverture du contrôle en l'absence de protocole de récupération, sans mécanisme durable inventé. La préparation KVL0 précédente reste fermée au runtime. Les résultats antérieurs sont conservés ; la dernière section donne le diagnostic et les seules vérifications nouvelles.
 
 Le 2 novembre 2026, vérifications locales sur Windows avec SDK .NET `10.0.403` ; dernier relevé 23:31 CET. Base exacte `6a35d71406a9511b70accb9ae7cfca287fe1d1f4`, branche source `lab/p10-realdata-trial-01`. Nouveau worktree `C:\Users\zhounsah\Documents\Dev\p10-final-service-03`, créé avant toute édition sur `codex/p10-final-service-03`. Le SHA de livraison est celui du commit contenant ce rapport, à relever avec `git rev-parse HEAD`.
 
@@ -222,3 +222,46 @@ DLL finales, hors Git : Agent `ECBDB685FA36F5283723F4362D52BD87B9E7C677A2490A292
 **Fraîcheur et reprise :** comparer la deadline numérique ne lit pas l'horloge d'interruption noyau. Le client continue de surveiller l'expiration de l'admission distante ; le noyau doit faire autorité sur l'expiration du bail et la réservation au moment de chaque effet. La clôture d'une ancienne admission avant retour d'ACK reste à imposer côté noyau. La garde de propriété cliente est en mémoire seulement ; aucune preuve durable ni recovery fence de redémarrage n'est ajoutée. Une nouvelle session requiert toujours révocation/drainage et nouveau contrôle/bail, sans réemploi d'un ancien KVK1.
 
 Périmètre de ce commit : sources service et tests sous `windows/client/**`, plus cette preuve existante. Aucun fichier pilote, documentation globale, README, VM, SCM, signature, installation, chargement ou ressource de production modifié/exécuté. `main` demeure à `47346a82057d21c2c5a0ef1f64c5f802ef5a10fa`. Aucun runtime NDIS ni tunnel revendiqué.
+
+## Recovery fence critique après crash SCM — 3 novembre, 03:16 CET
+
+Reprise bornée depuis `72f59e9d15bd68eb48a83b694f5b5af0a38b1efc`, intégré ailleurs sous `5fa5f225a0b76440774789d8fc30f80dd0fbf72d`. Les sources client de ces deux commits ont été comparées : identiques. Aucun merge, aucun changement de pilote ou documentation générale dans ce worktree.
+
+### Conclusion de sûreté
+
+**Une reprise positive sûre ne peut pas être déduite des primitives actuelles.** Après un arrêt brutal du processus, sa garde statique en mémoire a disparu. Il faut considérer l'ancien propriétaire noyau, les effets déjà admis et leur drainage comme inconnus tant qu'une primitive noyau faisant autorité ne les a pas réconciliés. Cela ne signifie pas que le pilote conserve systématiquement son admission après crash : le comportement actif n'est pas qualifié ici et un retour CLEANUP ne constitue pas le nouvel ACK de récupération requis.
+
+Ni KVI2, ni KVE0, ni le layout cible KVL0 ne fournit cette preuve. KVE0 exige déjà le nonce et le fichier liés à la session ; un nouveau processus ne possède pas automatiquement ces identifiants. KVL0 ne constitue qu'une attestation de commit périssable de sa propre admission. Un KVX1 sur le nouveau fichier/bail ne prouve pas la clôture d'un autre ancien propriétaire. Un numéro de génération PnP identique, différent, ou un handle de requête fermé ne confirme pas le drainage des effets de l'ancienne session.
+
+### Correction locale limitée : refus avant tout contrôle
+
+Le point d'entrée réel `SessionOrchestratorLab.RunAsync` passe maintenant par `RunServiceCoreAsync`, où le recovery fence est un paramètre **obligatoire**, sans défaut permissif. La méthode exige `RequireProtocol()` avant d'invoquer la fabrique d'ouverture de contrôle, d'entrer dans l'orchestration ou d'établir QUIC. Il s'agit de la présence d'une implémentation de protocole de récupération, **pas** d'une négociation de capacité ni d'un constat noyau propre. Le fournisseur réel `UnavailableKernelRecoveryFenceLab` refuse cette étape.
+
+La barrière est indépendante de la readiness : rendre l'ACK de readiness disponible à l'avenir ne suffit pas à ouvrir l'entrée service. Aucun IOCTL compensatoire ou tentative KVX1 n'est envoyé pour une ancienne session inconnue. Le refus structuré `service_startup_blocked reason=recovery_protocol_unconfirmed` ne contient aucun secret et une erreur de journal ne masque pas le refus. Si le profil de récupération était implémenté, `RequireReconciled(identity)` resterait obligatoire après identification et avant BIND, QUIC et KVA1. Cette vérification ne doit pas être remplacée par la seule présence du profil.
+
+`RunCoreAsync` demeure le banc interne de modèle/interop, qui permet volontairement des doubles ; il ne constitue pas l'entrée SCM. Le chemin concret `RunAsync` n'omet aucune barrière de récupération. Aucun fichier « arrêt propre », verrou interprocessus présenté comme durable, journal de reprise ou drapeau persistant n'est ajouté.
+
+### Primitives noyau requises avant une reprise positive
+
+1. **Récupération authentifiée d'une instance** depuis un nouveau processus/FILE_OBJECT, sans faire passer un nouveau bail pour l'ancien. Le noyau doit identifier lui-même le propriétaire exact à clôturer, ou fournir un moyen autorisé de l'adresser sans le nonce volatil perdu ; le SID effectif reste à vérifier à chaque opération.
+2. **Fencing exclusif avant drainage** : fermer les nouvelles réservations de l'ancien tuple et empêcher admission/renouvellement/remplacement concurrents pendant la récupération. La révocation doit couvrir le propriétaire commun, les files et producteurs TX/RX, les indications et références déjà en cours, sans attendre une pile réentrante qui s'attend elle-même.
+3. **Accusé de drainage faisant autorité**, versionné, lié à l'instance, à son incarnation noyau/génération et à une récupération exacte. Succès seulement après fin des effets, rundown et état final requis ; BUSY/erreur/timeout ou résultat partiel restent des refus. Un instantané de compteurs n'est pas ce jeton.
+4. **Réservation valable jusqu'à la nouvelle attribution** : le jeton/exclusion de récupération doit rester lié au nouveau fichier et être consommé ou revalidé atomiquement au nouveau BIND/KVA1/KVL1. Une méthode `RequireReconciled(identity)` retournant `void` puis un BIND séparé laisse un intervalle de concurrence ; cette interface actuelle est donc elle aussi insuffisante pour annoncer une future récupération positive.
+5. **Incarnations et rejeu** : définir ce qui change et ce qui reste vérifiable après redémarrage du service, retrait/rechargement du pilote et redémarrage Windows. La non-réutilisation d'un numéro dans une instance ne fournit pas à elle seule une identité durable entre incarnations. Un fichier local, l'ancien PID, un mutex abandonné ou l'écoulement d'un TTL utilisateur ne prouve pas le drainage noyau. La stratégie peut s'appuyer sur une réconciliation noyau faisant autorité ; aucune preuve durable cliente n'est actuellement disponible ni fabriquée.
+
+Ce sont des garanties manquantes à spécifier avec le noyau, **pas un nouveau wire format proposé dans ce commit**. Le contrat `KVL1-ACK-RESERVATION-LAB.md` lu à `5fa5f22` exige déjà nouveau fichier/bail après révocation/drainage et précise que CLEANUP n'est pas un ACK de lien drainé ; il ne définit pas cette opération de récupération positive.
+
+### Vérifications nouvelles uniquement
+
+| Commande | Résultat |
+|---|---|
+| `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --phase10-service-recovery` | Code 0 : façade service et refus concret `RunAsync`, sans ouverture de contrôle/réseau/SCM ; compilation sans avertissement/erreur |
+| `dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release` | Code 0, zéro avertissement/erreur |
+| `dotnet build lab/interop/Interop.csproj -c Release` | Code 0, zéro avertissement/erreur ; compatibilité du banc interne conservée |
+| `git diff --check` et diff des chemins exclus contre `72f59e9` | Codes 0 |
+
+Les tests injectent une readiness disponible et un état noyau **doublé** où l'ancienne admission reste active à travers deux nouveaux appels de démarrage. Sans protocole de recovery, aucune fabrique de contrôle n'est appelée, aucun query/BIND/KVA1/KVX1/QUIC n'a lieu et le modèle reste inchangé, y compris si le journal échoue. Un autre double n'implémente que la syntaxe du profil : l'échec de réconciliation après KVI2 interdit encore BIND/QUIC/KVA1, pour génération PnP inchangée puis différente ; fermer la poignée de query ne modifie pas l'ancien état. Un recovery fence nul et une demande annulée restent refusés. Enfin, l'entrée concrète `RunAsync` refuse elle-même au précontrôle de protocole, sans périphérique ni certificat utilisé par ce test.
+
+**Aucun crash SCM, redémarrage Windows ou état noyau réel n'est testé.** Pas de tests QUIC/synthétiques ni des anciennes suites dans cette reprise. DLL Agent locale : SHA-256 `6F2C8B5A898AAF419CE65A839EB9842844EFB41F15173891F74A78E4480E8872`, hors Git.
+
+Périmètre : sources et tests client/service plus cette preuve existante. Aucun fichier pilote, README ou documentation générale modifié ; `DriverControlLab` et le codec ACK sont inchangés. Aucun accès VM, appel SCM, signature, installation, chargement ou production. `main` reste à `47346a82057d21c2c5a0ef1f64c5f802ef5a10fa`. Selon le cadrage administrateur, Secure Boot B sans HDC reste un blocage supplémentaire distinct ; aucune action n'est entreprise sur cette frontière.

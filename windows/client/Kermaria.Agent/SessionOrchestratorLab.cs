@@ -108,10 +108,15 @@ internal sealed class UnavailableKernelReadinessGateLab : IKernelReadinessGateLa
 // data effects are all drained. SCM must fail closed after every process start.
 internal interface IKernelRecoveryFenceLab
 {
+    // Implementation/profile availability only, not a claim of native recovery.
+    // Must be checked by the service before it opens any control handle.
+    void RequireProtocol();
     void RequireReconciled(DriverIdentityLab identity);
 }
 internal sealed class UnavailableKernelRecoveryFenceLab : IKernelRecoveryFenceLab
 {
+    public void RequireProtocol() =>
+        throw new NotSupportedException("Protocole noyau de recovery fence absent ; reprise du service refusée");
     public void RequireReconciled(DriverIdentityLab identity) =>
         throw new NotSupportedException("Réconciliation noyau après redémarrage indisponible");
 }
@@ -156,12 +161,35 @@ internal static class SessionOrchestratorLab
     private static readonly SessionOwnershipGuardLab SessionOwnership = new();
     internal static Task<SessionResultLab> RunAsync(AuthorizedSessionProfileLab profile,
         QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
-        RunCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
+        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
-            token, runFrames: (control, identity, binding, transport, lease, cancellation) =>
-                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report), verifyAdmission: VerifyRealAdmission,
-            kernelReadiness: new UnavailableKernelReadinessGateLab(), report: report,
-            recoveryFence: new UnavailableKernelRecoveryFenceLab());
+            token, new UnavailableKernelReadinessGateLab(), new UnavailableKernelRecoveryFenceLab(), report);
+
+    // Service-only facade: no optional recovery fence. A future readiness ACK
+    // implementation cannot accidentally enable startup without recovery support.
+    // RunCore remains the lower-level model/interop harness; it is not SCM startup.
+    internal static async Task<SessionResultLab> RunServiceCoreAsync(AuthorizedSessionProfileLab profile,
+        QuicTransportOptionsLab options, Func<ISessionControlLab> openControl,
+        Func<QuicTransportOptionsLab, CancellationToken, Task<IAsyncDisposable>> connect, CancellationToken token,
+        IKernelReadinessGateLab kernelReadiness, IKernelRecoveryFenceLab recoveryFence, Action<string>? report = null)
+    {
+        ArgumentNullException.ThrowIfNull(kernelReadiness);
+        ArgumentNullException.ThrowIfNull(recoveryFence);
+        token.ThrowIfCancellationRequested();
+        try { recoveryFence.RequireProtocol(); }
+        catch
+        {
+            // An unavailable profile is not an observation of a clean kernel.
+            // Diagnostics must never replace the refusal or trigger cleanup IOCTLs.
+            try { report?.Invoke("service_startup_blocked reason=recovery_protocol_unconfirmed"); } catch { }
+            throw;
+        }
+        return await RunCoreAsync(profile, options, openControl, connect, token,
+            runFrames: (control, identity, binding, transport, lease, cancellation) =>
+                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report),
+            verifyAdmission: VerifyRealAdmission, kernelReadiness: kernelReadiness, report: report,
+            recoveryFence: recoveryFence).ConfigureAwait(false);
+    }
 
     internal static FrameBridgeBinding VerifyRealAdmission(IAsyncDisposable transport,
         AuthorizedSessionProfileLab profile, DriverIdentityLab identity, FrameBridgeBinding requested)

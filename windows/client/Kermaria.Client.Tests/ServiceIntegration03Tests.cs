@@ -131,6 +131,7 @@ internal static class ServiceIntegration03Tests
     private sealed class Gate : IKernelReadinessGateLab, IKernelRecoveryFenceLab
     {
         // Test injection only, to reach the existing KVL1 rejection.
+        public void RequireProtocol() { }
         public void RequireCapability() { }
         public void RequireAvailable(FrameBridgeBinding binding) { }
         public void RequireReconciled(DriverIdentityLab identity) { }

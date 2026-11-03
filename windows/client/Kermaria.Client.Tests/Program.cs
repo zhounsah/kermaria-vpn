@@ -5,6 +5,11 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10-service-recovery"))
+{
+    await ServiceRecoveryFenceLabTests.RunAsync();
+    return;
+}
 if (args.Contains("--phase10-ack-target"))
 {
     await ReadinessAckLabTests.RunAsync();
@@ -258,6 +263,7 @@ await ReadinessAckLabTests.RunAsync();
 await ReadinessServicePathTests.RunAsync();
 await ServiceIntegration03Tests.RunPumpTestsAsync();
 await SessionQuarantineLabTests.RunAsync();
+await ServiceRecoveryFenceLabTests.RunAsync();
 await FrameBridgeLabTests.RunAsync();
 
 await QuicFrameCodecLabTests.RunAsync();
