@@ -1,6 +1,10 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
-## Jalon PREPARE → ARM → COMMIT → ACTIVE `572a00b` — source non compilée WDK
+## Build et paquet exacts `572a00b` — qualification Windows toujours absente
+
+La source pilote `572a00b3eae97eb5f9bc478d480680e4a2f163bf` a été compilée dans KVP-WDK-BUILD-LAB en DATA_TRIAL Debug/Release x64, codes 0, zéro avertissement et erreur. L'archive Git de 329 fichiers et les quatre SYS/PDB ont été vérifiés par SHA-256 dans la VM et sur RDC-07. Le gate DATA_TRIAL rend 0 avec `TrialBuild=PASS_LOCAL_AND_GUEST_HASH_MANIFEST` ; standard/candidat sont périmés. Le paquet INF/SYS/CAT non signé issu du SYS Release passe InfVerif et Inf2Cat, codes 0. Voir [build](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-572a00b-01/README.md) et [paquet](../lab/evidence/phase10-realdata-trial/package-p10-final-package-572a00b-01/README.md). Aucun pilote n'a été signé, installé ou chargé. Les tests NDIS Windows, Connected, Ethernet A ↔ B, ARP et ICMP VPN restent absents. **Phase 10 EN COURS.**
+
+## Jalon PREPARE → ARM → COMMIT → ACTIVE `572a00b` — état du code avant build
 
 La source DATA_TRIAL `572a00b3eae97eb5f9bc478d480680e4a2f163bf` relie les réservations KPR1 aux échantillons KPH1 des deux tâches du service. KVL1 vérifie les ressources TX/RX, le propriétaire et le bail sous le verrou d'admission, puis commet le propriétaire avec une échéance par direction et produit KVL0 (80 octets) seulement si le commit réussit. KVC1 annonce cette capacité dans le profil DATA_TRIAL. Les IOCTL TX_PULL/RX_PUSH et le TX NDIS natif demandent ensuite un effet typé du propriétaire courant. L'expiration d'une direction ferme le lien par timer ; KPC1, KVX1, CLEANUP et Pause ferment la publication et empêchent la réadmission de l'ancien propriétaire. Le service SCM dispose d'une option explicite `KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY`, distincte de la sonde de présence, qui utilise KVB2 et le transport QUIC réel, attend l'ACK validé avant de lancer les deux pompes de données et cesse d'attester un IOCTL bloqué plus d'une seconde.
 

@@ -1,6 +1,10 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant après `572a00b` — admission DATA_TRIAL locale, qualification Windows absente
+## État courant après build DATA_TRIAL de `572a00b`
+
+La source pilote `572a00b3eae97eb5f9bc478d480680e4a2f163bf` a passé une seule campagne EWDK DATA_TRIAL Debug/Release x64 avec codes 0, zéro avertissement/erreur et 329 fichiers de source vérifiés. SYS/PDB ont été comparés par SHA-256 entre invité et RDC-07. Le gate DATA_TRIAL rend 0 ; standard/candidat restent périmés. [Preuve de build](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-572a00b-01/README.md). [Paquet INF/CAT](../lab/evidence/phase10-realdata-trial/package-p10-final-package-572a00b-01/README.md) : InfVerif et Inf2Cat codes 0, SYS/CAT non signés. Ce résultat qualifie la compilation et le paquet seulement ; il ne qualifie ni le runtime NDIS, ni Connected, ni les données Ethernet Windows. Signature, installation et chargement restent non autorisés. **Phase 10 EN COURS.**
+
+## État du code `572a00b` avant build — admission DATA_TRIAL locale, qualification Windows absente
 
 PREPARE : KPR1 enregistre TX et RX sur le même FILE_OBJECT/claim/bail/génération sans transfert. ARM : chaque tâche réelle du service émet KPH1 avant KVL1, puis toutes les 100 ms ; TX_PULL utilise un appel synchrone surveillé, RX_PUSH reste un push sans IRP permanente. COMMIT : KVL1 exige les deux échantillons frais, les ressources et le tuple courant, commet l'owner et renvoie KVL0 versionné. ACTIVE : les effets TX/RX et le lien ne sont possibles que pour cet owner courant, avec échéance indépendante par direction. L'arrêt d'une tâche déclenche KPC1 ; un IOCTL bloqué cesse de recevoir des KPH1 ; le timer ferme le propriétaire à expiration. L'option SCM active est strictement `KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY`.
 
