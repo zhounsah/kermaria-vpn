@@ -1,5 +1,7 @@
 # État d'implémentation — phase 10 en cours, 3 novembre 2026
 
+**Mission nocturne au 3 novembre 2026 à 23 h 45 :** trois lots isolés ont été intégrés après `58ffeaf` : banc RX/Pause avec doublures, garde agent KVC1/KVL0 avant admission et plan 10E en lecture seule. Le prévol Hyper-V confirme la VM QUAL sur un switch `Private`. Après correction du chemin du fichier d'identification local, la lecture invitée confirme service `Stopped`, pilote `Running`, PnP `OK` et lien `Disconnected`, avec les empreintes attendues. Aucun événement `kernel_ipc_probe` récent n'est observé. L'autotest IPC automatisé reste refusé par le contrôle de l'outil. **NO-GO pour chacun des quatre objectifs 10D/10E** ; aucun essai 10E destructif. Voir [le rapport de nuit](PHASE10D_10E_RAPPORT_NUIT_20261104.md).
+
 ## Phase 10D — observation dans la VM de qualification
 
 **État confirmé le plus récent :** dans `KVP-P10-NDIS-QUAL-01`, le SYS DATA_TRIAL `572a00b` reste chargé, PnP code 0, et `Ethernet 2` est `Disconnected`. Le service `KermariaVpnLabAgent` a été installé par l'opérateur, arrêté, manuel, sous `LocalSystem` avec SID `unrestricted` et DLL/EXE vérifiés. Son autotest IPC natif n'a pas été exécuté : le lancement automatisé a été refusé par le contrôle de sécurité de l'outil, sans nouvel essai. Aucun TX Windows, RX indiqué à NDIS, `Connected` authentifié ou parcours QUIC/NDIS complet n'est prouvé. Les paragraphes datés ci-dessous conservent les observations antérieures à l'installation ; le [rapport 10D](PHASE10D_RESULTATS.md) détaille le jalon SCM plus récent.
