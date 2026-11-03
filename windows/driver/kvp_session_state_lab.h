@@ -20,6 +20,13 @@ typedef struct _KVP_SESSION_STATE_LAB {
     KVP_SESSION_LEASE_LAB lease;
     KVP_SESSION_PHASE_LAB phase;
     int drain_started, drained;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* state.lock: staging and the control-only renewal must never overlap.
+     * A prepared tuple is terminally revoked on KVR1 until joint renewal is
+     * implemented. This number is a preparation identity, never admission. */
+    ULONG64 trial_preparation_number;
+    int trial_renewing;
+#endif
 } KVP_SESSION_STATE_LAB;
 typedef struct _KVP_SESSION_RESERVATION_LAB {
     KVP_SESSION_STATE_LAB *session;
@@ -94,6 +101,10 @@ BOOLEAN KvpDataCandidatePrepareReadinessTrial(KVP_SESSION_STATE_LAB *state,
  * Revokes only the exact binding/claim generation before file rundown waits;
  * no new rundown acquisition, blocking operation or NDIS indication. */
 VOID KvpDataCandidateCloseBindingTrialLocked(KVP_FILE_BINDING_LAB *binding);
+/* Timer-only restriction, never admission. Registry owns both associations
+ * until Forget/Withdraw; does not acquire binding or rundown under registry. */
+VOID KvpDataCandidatePollLeaseTrial(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry);
 #endif
 /* LAB_ONLY candidate. No production path publishes a session yet. Publish
  * holds only a protected pointer, never a long-lived PnP reference. Caller

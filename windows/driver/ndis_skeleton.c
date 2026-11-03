@@ -81,6 +81,13 @@ typedef struct _KVP_ADAPTER_CONTEXT {
 #endif
 
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+VOID KvpDriverTrialLeasePoll(PVOID context)
+{
+    KVP_ADAPTER_CONTEXT *adapter = (KVP_ADAPTER_CONTEXT *)context;
+    /* g_instances precedes miniport registration; adapter outlives the
+     * periodic DPC, including failed Initialize and concurrent withdrawal. */
+    KvpDataCandidatePollLeaseTrial(&g_instances,&adapter->instance_entry);
+}
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 {
@@ -519,7 +526,10 @@ NDIS_STATUS KvpInitialize(NDIS_HANDLE handle, NDIS_HANDLE driver_context,
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
     if (status == NDIS_STATUS_SUCCESS) {
         status = KvpLinkOwnerTrialInitialize(&adapter->trial_link_owner, handle);
-        if (status == NDIS_STATUS_SUCCESS) adapter->trial_link_initialized = TRUE;
+        if (status == NDIS_STATUS_SUCCESS) {
+            adapter->trial_link_initialized = TRUE;
+            KvpLinkOwnerTrialSetLeaseObserver(&adapter->trial_link_owner,KvpDriverTrialLeasePoll,adapter);
+        }
     }
     if (status == NDIS_STATUS_SUCCESS) {
         adapter->trial_pause_workitem = NdisAllocateIoWorkItem(handle);

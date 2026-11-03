@@ -10,7 +10,7 @@ source = (root / "ndis_skeleton.c").read_text(encoding="utf-8")
 # denied/replayed user requests cannot even allocate a preparation number.
 assert "KvpDataCandidatePrepareReadinessTrial(" not in (root / "kvp_control_device_lab.c").read_text(encoding="utf-8")
 chunks = []
-for name in ("KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialSessionRevoked"):
+for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialSessionRevoked"):
     match, = re.finditer(r"(?m)^(?:VOID|ULONG64) " + name + r"\s*\(", source)
     brace = source.index("{", match.end())
     depth = 0
@@ -23,7 +23,8 @@ for name in ("KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialSessionRevoked"):
         raise RuntimeError("Unclosed " + name)
 with tempfile.TemporaryDirectory(prefix="kvp-owner-tuple-") as temp:
     folder = Path(temp)
-    (folder / "link_owner_tuple_bridge.inc").write_text("\n\n".join(chunks), encoding="utf-8")
+    (folder / "link_owner_tuple_bridge.inc").write_text(
+        "#define g_instances registry\n" + "\n\n".join(chunks) + "\n#undef g_instances\n", encoding="utf-8")
     exe = folder / "test"
     sources = ["ndis_link_owner_trial_lab.c", "kvp_session_state_lab.c",
                "kvp_session_lease_lab.c", "kvp_file_binding_lab.c",
@@ -35,5 +36,6 @@ with tempfile.TemporaryDirectory(prefix="kvp-owner-tuple-") as temp:
                     "-DKVP_LAB_REALDATA_TRIAL=1", "-I", str(root / "tests/link_session_stubs"),
                     "-I", str(root), "-I", str(folder), *[str(root / s) for s in sources],
                     "-o", str(exe)], check=True, timeout=30)
-    for scenario in ("transaction", "effects"):
+    for scenario in ("transaction", "effects", "renewal-barrier", "renewal-revoke",
+                     "idle-expiry", "idle-rollback"):
         subprocess.run([str(exe), scenario], check=True, timeout=10)

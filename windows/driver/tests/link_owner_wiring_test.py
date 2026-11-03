@@ -10,6 +10,8 @@ restart = source[source.index("NDIS_STATUS KvpRestart("):source.index("NDIS_STAT
 remove = source[source.index("VOID KvpDevicePnpEvent("):source.index("VOID KvpShutdown(")]
 shutdown = source[source.index("VOID KvpShutdown("):]
 assert init.index("KvpSetAdapterAttributes(") < init.index("KvpLinkOwnerTrialInitialize(") < init.index("KvpInstancePublishWithIdentity(")
+assert init.index("KvpLinkOwnerTrialInitialize(") < init.index("KvpLinkOwnerTrialSetLeaseObserver(") < init.index("KvpInstancePublishWithIdentity(")
+assert "KvpLinkOwnerTrialSetLeaseObserver(&adapter->trial_link_owner,KvpDriverTrialLeasePoll,adapter)" in init
 assert "if (adapter->trial_link_initialized) KvpLinkOwnerTrialDestroy(" in init
 assert halt.index("KvpInstanceWithdrawAndDrain(") < halt.index("KvpLinkOwnerTrialDestroy(") < halt.index("KvpResourcesDestroy(")
 assert halt.index("KvpLinkOwnerTrialStop(") < halt.index("KvpDrainSends(")

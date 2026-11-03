@@ -67,19 +67,40 @@ NDIS_STATUS KvpSessionStateRenew(KVP_SESSION_STATE_LAB *state,
 {
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     int active;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    int close_prepared = 0;
+#endif
     if (!state || !deadline || KeGetCurrentIrql() > DISPATCH_LEVEL) return NDIS_STATUS_INVALID_DATA;
     *deadline = 0;
     if (!ExAcquireRundownProtection(&state->operations)) return status;
-    NdisAcquireSpinLock(&state->lock); active = state->phase == KVP_SESSION_ACTIVE; NdisReleaseSpinLock(&state->lock);
+    NdisAcquireSpinLock(&state->lock);
+    active = state->phase == KVP_SESSION_ACTIVE;
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (active && state->trial_preparation_number) {
+        /* Lease-only renewal cannot preserve a bound owner deadline. Close
+         * staging first, then revoke using our EXISTING rundown reference.
+         * Never take binding/registry while holding state.lock. */
+        state->phase = KVP_SESSION_REVOKED;
+        close_prepared = 1; active = 0;
+    } else if (active && state->trial_renewing) active = 0;
+    else if (active) state->trial_renewing = 1;
+#endif
+    NdisReleaseSpinLock(&state->lock);
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if (close_prepared) (VOID)KvpSessionStateRevokeReserved(state);
+#endif
     if (active) {
         status = KvpSessionLeaseRenew(&state->lease,nonce,prior_deadline,ttl,deadline);
         if (status != NDIS_STATUS_SUCCESS) {
             KVP_SESSION_SNAPSHOT_LAB snapshot;
             if (KvpSessionLeaseInspect(&state->lease,&snapshot) != NDIS_STATUS_SUCCESS)
-                (VOID)KvpSessionStateRevoke(state);
+                (VOID)KvpSessionStateRevokeReserved(state);
         }
         NdisAcquireSpinLock(&state->lock);
         if (state->phase != KVP_SESSION_ACTIVE) { status = NDIS_STATUS_NOT_ACCEPTED; *deadline = 0; }
+#if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+        state->trial_renewing = 0;
+#endif
         NdisReleaseSpinLock(&state->lock);
     }
     ExReleaseRundownProtection(&state->operations);
@@ -274,6 +295,34 @@ static VOID KvpDataCandidateUnpublishEntryLocked(KVP_INSTANCE_ENTRY_LAB *entry, 
     entry->candidate_session = NULL;
 }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+VOID KvpDataCandidatePollLeaseTrial(KVP_INSTANCE_REGISTRY_LAB *registry,
+    KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    ULONG i;
+    if (!registry || !entry || KeGetCurrentIrql() > DISPATCH_LEVEL) return;
+    /* Only restrict the CURRENT publication. Forget/Withdraw require this
+     * lock before destroying either state or entry. No binding acquisition:
+     * a closing file already seals under binding -> registry -> session. */
+    NdisAcquireSpinLock(&registry->lock);
+    for (i = 0; i < KVP_INSTANCE_REGISTRY_CAPACITY; ++i) {
+        if (registry->entries[i] == entry) {
+            if (entry->published && entry->candidate_registry == registry &&
+                entry->candidate_session && entry->candidate_session == entry->candidate_owner) {
+                KVP_SESSION_STATE_LAB *state = (KVP_SESSION_STATE_LAB *)entry->candidate_session;
+                NdisAcquireSpinLock(&state->lock);
+                if (state->phase != KVP_SESSION_ACTIVE ||
+                    !KvpSessionLeaseCurrentForData(&state->lease,entry)) {
+                    state->phase = KVP_SESSION_REVOKED;
+                    (VOID)KvpSessionLeaseRevoke(&state->lease);
+                    KvpDataCandidateUnpublishEntryLocked(entry,state);
+                }
+                NdisReleaseSpinLock(&state->lock);
+            }
+            break;
+        }
+    }
+    NdisReleaseSpinLock(&registry->lock);
+}
 VOID KvpDataCandidateCloseBindingTrialLocked(KVP_FILE_BINDING_LAB *binding)
 {
     KVP_INSTANCE_REGISTRY_LAB *registry;
@@ -436,7 +485,8 @@ static BOOLEAN KvpDataCandidateObserveReadinessTrial(KVP_SESSION_STATE_LAB *stat
         entry->candidate_session == state && entry->candidate_owner == state &&
         entry->claimant == file->candidate_claimant &&
         entry->candidate_claim_generation == file->candidate_claim_generation &&
-        state->phase == KVP_SESSION_ACTIVE && !state->drain_started) {
+        state->phase == KVP_SESSION_ACTIVE && !state->drain_started &&
+        (!preparation_number || !state->trial_renewing)) {
         matches = KvpSessionLeaseMatchTrial(&state->lease,entry,nonce,deadline,&terminal);
         if (terminal) {
             /* The caller's existing session/PnP reservation survives concurrent
@@ -456,15 +506,16 @@ static BOOLEAN KvpDataCandidateObserveReadinessTrial(KVP_SESSION_STATE_LAB *stat
                 tuple.attested_flags = service_attested_flags; /* broker assertion, not kernel QUIC verification */
                 NdisMoveMemory(tuple.lease_nonce,nonce,16);
                 NdisMoveMemory(tuple.kvp3_session_id,kvp3_session_id,16);
-                /* A renewal can have already acquired its binding reference
-                 * before this observation. Hold lease.lock through staging,
-                 * and reject any changed deadline instead of binding a mixed
-                 * lease/owner tuple. No automatic renewal is implemented. */
+                /* state.lock and trial_renewing exclude a lease-only renewal
+                 * through its entire operation, including its binding lookup.
+                 * Keep lease locked through staging and record the barrier
+                 * before releasing state.lock. No joint renewal is claimed. */
                 NdisAcquireSpinLock(&state->lease.lock);
                 if (state->lease.active && !state->lease.sealed &&
                     state->lease.session.deadline == tuple.deadline) {
                     tuple.observed_time = state->lease.last_time;
                     *preparation_number = KvpDriverTrialPrepareLinkOwner(entry,&tuple);
+                    if (*preparation_number) state->trial_preparation_number = *preparation_number;
                 }
                 NdisReleaseSpinLock(&state->lease.lock);
                 matches = (BOOLEAN)(*preparation_number != 0);

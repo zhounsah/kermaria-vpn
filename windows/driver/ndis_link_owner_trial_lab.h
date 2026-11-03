@@ -43,9 +43,16 @@ typedef struct _KVP_LINK_OWNER_TRIAL_LAB {
     ULONG effect_kinds[KVP_LINK_EFFECT_CAPACITY_TRIAL];
     VOID (*pause_drained)(PVOID context);
     PVOID pause_context;
+    VOID (*lease_observer)(PVOID context);
+    PVOID lease_context;
 } KVP_LINK_OWNER_TRIAL_LAB;
 
 NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HANDLE miniport);
+/* Register once before instance publication, PASSIVE_LEVEL. Observer/context
+ * remain live through Destroy's periodic timer cancellation. Called outside
+ * owner.lock, before indications; must not wait, destroy or admit a session. */
+VOID KvpLinkOwnerTrialSetLeaseObserver(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    VOID (*observer)(PVOID), PVOID context);
 /* Stages an exact binding; nonzero is a preparation number, NEVER admission.
  * Caller already holds binding/registry/session protection and a PnP pin.
  * Tuple storage is stable/private and disjoint from the owner and outputs.

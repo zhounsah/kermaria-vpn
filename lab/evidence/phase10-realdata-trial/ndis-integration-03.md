@@ -648,3 +648,172 @@ SHA-256 des sources finales principales et du nouveau banc :
 Modifications strictement sources/tests NDIS et cette preuve. Aucun fichier de
 documentation générale ou du driver, client, package ou branche intégrée n'est
 modifié. Aucun WDK, signature, installation, chargement, accès VM ou production.
+
+## Jalon KVR1 et expiration sans trafic — 3 novembre 2026, avant 01:30 Paris
+
+Parent exact de ce jalon : `c74a74151c8c99cd1efbdf719678ed863136aa7d`,
+intégré par l'orchestrateur comme `c494dac3cb6f1686fb5eff04456d3f213a3fc3ad`.
+Travail exclusivement dans le worktree `p10-final-ndis-03`. Cette section
+remplace les limites du jalon précédent seulement pour les corrections décrites
+ci-dessous. Le renouvellement conjoint réussi, l'ACK et les données restent
+non qualifiés et fermés.
+
+### Défaut confirmé et décision de livraison
+
+`KvpSessionStateRenew` appelait `KvpSessionLeaseRenew` après avoir relâché
+`state.lock`. Le renouvellement ne connaissait pas la préparation du propriétaire.
+La préparation pouvait donc survenir après sa recherche du binding, puis le
+bail seul pouvait changer d'échéance. Vérifier la phase après l'appel, ou lire
+KVE0 ensuite, ne rend pas atomiques ces deux écritures.
+
+Le correctif livré choisit le refus avec fermeture explicite autorisé par la
+revue, sans refonte du contrat de renouvellement ni nouvel ACK provisoire :
+
+- `trial_renewing`, sous `state.lock`, exclut la préparation pendant toute
+  l'opération KVR1 du bail de contrôle, y compris recherche du binding et
+  vérification finale. Un second renouvellement est refusé sans effacer la
+  barrière du premier.
+- Une préparation réussie enregistre son numéro dans la même transaction
+  `binding → registry → session → lease → send_lock → owner` que sa création.
+  Ce marqueur terminal de session n'est jamais effacé pour la réadmettre.
+- Si ce numéro existe, KVR1 met d'abord la phase à REVOKED sous `state.lock`,
+  puis dépublie, ferme le propriétaire et scelle le bail avant de répondre
+  NOT_ACCEPTED avec échéance zéro. **Aucun appel à LeaseRenew dans ce cas.**
+  Toute tentative KVR1 atteignant ce chemin, y compris un rejeu, est terminale
+  pour cette préparation. Le numéro et l'ancienne échéance du tuple restent
+  conservés pour son identité et son drainage ; le tuple est scellé/inactif.
+- Sur un bail sans préparation, le renouvellement de contrôle existant reste
+  disponible. Mauvais nonce ou ancienne échéance sont refusés sans consommer
+  de numéro ni révoquer un bail encore valide. Une fermeture concurrente peut
+  faire échouer le résultat ; aucune préparation n'a pu se glisser pendant
+  cette opération.
+- La révocation après un échec terminal de renouvellement utilise désormais
+  la référence rundown déjà détenue (`RevokeReserved`). Elle ne tente plus
+  d'en reprendre une quand un drain concurrent peut en avoir fermé l'accès.
+
+Ce résultat ne constitue pas le KVR1 conjoint attendu pour un futur ACK. Le
+plus petit invariant restant est un point de commit unique, sous les protections
+du tuple courant et du cycle miniport, qui valide nonce/ancienne échéance/horloge,
+préserve le numéro d'admission et écrit **la même nouvelle échéance** dans le
+bail, `owner.deadline` et `owner.tuple.deadline`, ou ne modifie aucun des trois
+et ferme la session. Appeler l'ancienne fonction LeaseRenew en tenant ces
+locks reprendrait binding/registry dans le mauvais ordre. Il faudrait extraire
+sa primitive sans recherche du binding, puis raccorder et éprouver ce commit
+avec le propriétaire et les réservations d'effets. Cette refonte n'est pas
+introduite partiellement sous la limite de livraison.
+
+### Expiration et scellement de publication à trafic nul
+
+Le timer périodique existant appelle maintenant un observateur effectivement
+raccordé dans `KvpInitialize`, avant publication de l'instance. Après lecture
+du callback sous `owner.lock`, il **relâche ce lock avant l'appel**.
+`KvpDriverTrialLeasePoll` transmet le registre global déjà initialisé et
+l'adresse de l'entrée de son adaptateur à `KvpDataCandidatePollLeaseTrial`.
+
+Sous `registry.lock`, le contrôle retrouve exactement cette entrée encore
+publiée et exige `candidate_session == candidate_owner`. Sous `session.lock`,
+il réutilise le contrôle de bail courant qui prend `lease.lock` et scelle sur
+expiration, recul d'horloge ou dérive d'identité PnP. Un résultat terminal ferme
+la phase, le bail, la publication, la barrière de réadmission et le propriétaire
+avant de rendre les protections extérieures. Aucune admission, indication NDIS,
+attente ou recherche de binding n'a lieu dans cet observateur. Il consulte
+l'échéance courante sous lock ; un ancien timeout nominal ne révoque donc pas
+un bail de contrôle renouvelé avant sa nouvelle échéance.
+
+Il s'agit d'un entretien périodique, sans garantie de latence Windows de 10 ms.
+La période nominale ne prouve aucune sûreté de Pause et n'autorise aucun effet
+à partir d'un instantané. Les gates d'admission/données restent fermés.
+Le recul d'horloge détecté par cet entretien est celui du plancher du bail ;
+il ne constitue pas une horloge de commit commune avec les lectures ultérieures
+du propriétaire. La transaction globale future doit également coordonner ces
+planchers, sans déduire d'un contrôle périodique un droit d'effet plus tardif.
+
+### Ordre des locks et durée de vie revus
+
+- Préparation et CLEANUP : `binding → registry → session → lease`, puis
+  `send_lock → owner` pour préparer, ou `owner` pour révoquer après avoir
+  relâché lease. Aucun lock extérieur repris depuis owner.
+- Renouvellement : barrière sous session, **relâchée** avant le chemin existant
+  binding/registry puis lease ; vérification finale sous session une fois
+  ces locks relâchés. La révocation conservant le rundown prend session,
+  le relâche, prend registry/owner, les relâche, puis prend lease.
+- Timer : owner pris seulement pour copier le callback, relâché ; puis
+  `registry → session → lease` et éventuellement owner, lease étant déjà
+  relâché. Retour de l'observateur avant les indications du timer.
+- `Forget` retire les associations sous registry avant la destruction des
+  locks session/bail. `Withdraw` retire l'entrée sous le même lock. Le timer
+  ne prend aucun nouveau rundown et ne conserve aucune adresse de session
+  après avoir relâché registry. Le contexte adaptateur et le registre restent
+  vivants jusqu'à la fin du timer périodique et de Halt/Unload respectivement.
+- Pause/Halt ne conservent ni send_lock ni owner en entrant dans StopByInstance.
+  Halt retire l'instance puis détruit le timer avant ressources/adaptateur.
+  L'échec Initialize détruit également le timer avant de libérer son contexte.
+
+Pour le timer périodique, [NdisCancelTimerObject](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndiscanceltimerobject)
+exige PASSIVE_LEVEL et décrit le flush des DPC en cours. Ce mécanisme existant
+borne la durée de vie du nouveau callback ; il ne démontre pas l'ordre de
+PauseComplete par rapport au retour physique de MiniportPause.
+
+### Tests ciblés exécutés sur la source finale
+
+Commande : `python3 windows/driver/tests/link_owner_tuple_test.py` sous
+WSL Ubuntu-26.04, GCC utilisateur, pthread, `-Wall -Wextra -Werror`, ASan/UBSan.
+Le banc compile les vrais modules et extrait trois ponts du miniport, dont le
+nouvel observateur. Les anciennes hypothèses tuple/références restent couvertes.
+Deux nouvelles hypothèses sont éprouvées par quatre scénarios supplémentaires :
+
+1. Exclusion KVR1/préparation : `renewal-barrier` suspend sans délai arbitraire
+   le vrai renouvellement après sa recherche du binding, à la lecture d'horloge
+   sous lease.lock. Une préparation et un second renouvellement doivent revenir
+   refusés sans attendre ce lock ni perdre la barrière. Après reprise, le bail
+   de contrôle se renouvelle, le rejeu de son ancienne échéance échoue sans
+   révocation, le timer à l'ancienne échéance garde la publication valide,
+   puis une préparation lie le nouveau deadline et le numéro 1. Le KVR1 frais
+   suivant est refusé et scelle bail/publication/propriétaire sans prolongation
+   seule ni consommation de numéro. Stop/Resume et retrait ne réadmettent rien.
+   Variante `renewal-revoke` : KVX1/révocation pendant ce même renouvellement
+   suspendu ; aucune réussite résiduelle, bail scellé et publication retirée.
+2. Entretien sans trafic : `idle-expiry` et `idle-rollback` n'appellent que
+   le timer après préparation, à l'échéance ou avec recul d'horloge. Ils exigent
+   bail scellé, phase révoquée, publication retirée, barrière exacte, propriétaire
+   inactif/scellé, numéro inchangé ; horloge redevenue valide, rejeu et KVR1 ne
+   ressuscitent rien. La doublure refuse toute indication Connected.
+
+Le banc appelle également le timer avant publication, après Forget/destruction
+des locks de session et après retrait de l'entrée, avant annulation du timer.
+Ces appels ne touchent pas de session disparue. Le test de raccordement source
+vérifie que l'observateur est inscrit dans Initialize avant publication.
+Six scénarios du banc terminent à zéro, sans diagnostic ASan/UBSan.
+
+Douze régressions ciblées terminent également à zéro :
+`trial_admission_invariants_test.py` (huit cas),
+`security_trial_data_closed_test.sh`, `trial_link_revoke_gap_test.sh`,
+`link_owner_trial_test.sh`, `readiness_contract_trial_test.sh`,
+`link_owner_wiring_test.py`, `link_guard_wiring_test.py`,
+`trial_pause_link_test.py`, `security_candidate_data_test.sh`,
+`ownership_session_state_test.sh`, `ownership_session_drain_test.sh`,
+`security_worker_late_admission_test.sh`. Les doubles NDIS/pthread ne sont pas
+une preuve d'ordonnancement, d'IRQL ni d'intégration Windows réelle.
+
+### Contrat livré et gates restants
+
+Pas de changement binaire : KVE1 24 → KVE0 32 ; KVL1 72 octets, toujours
+refusé, sortie zéro ; aucun ACK actif. Le projet KVL0 versionné de 80 octets
+reste seulement le contrat documentaire du jalon antérieur. Aucune assertion
+de QUIC ou de pompes n'est fabriquée par le noyau ; le SID du service demeure
+la frontière explicite de l'attestation future.
+
+Les exigences [MiniportPause](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_pause)
+et [NdisMPauseComplete](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismpausecomplete)
+ont été relues ce tour. SendComplete des sends et retour des RX restent requis.
+Ces pages ne démontrent pas une complétion concurrente avant le retour physique
+PENDING ; cette réserve demeure entière. Aucun worker, délai ou succès du banc
+ne lève ce point. L'ACK/admission, le renouvellement conjoint réussi et le
+raccordement effectif de tous les producteurs aux références numérotées restent
+à démontrer. KVL1/Admit, TX_PULL/RX_PUSH et TX natif DATA_TRIAL restent fermés.
+
+Aucun build WDK de ce jalon : gate `MISSING_FOR_CURRENT_SOURCES` jusqu'au build
+par l'orchestrateur du commit exact intégré, avec l'INF DATA_TRIAL ajouté dans
+sa branche. Aucun fichier package/INF, client ou documentation générale modifié.
+Aucune signature, installation, charge de pilote, VM, campagne QUIC ou mutation
+de production effectuée.

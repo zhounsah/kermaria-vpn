@@ -136,7 +136,15 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
     int target;
     VOID (*drained)(PVOID) = NULL;
     PVOID drained_context = NULL;
+    VOID (*observer)(PVOID);
+    PVOID observer_context;
     UNREFERENCED_PARAMETER(a); UNREFERENCED_PARAMETER(b); UNREFERENCED_PARAMETER(c);
+    NdisAcquireSpinLock(&owner->lock);
+    observer = owner->lease_observer; observer_context = owner->lease_context;
+    NdisReleaseSpinLock(&owner->lock);
+    /* Never call registry/session/lease code from under owner.lock. Caller
+     * keeps adapter/context live through periodic cancellation at Destroy. */
+    if (observer) observer(observer_context);
     NdisAcquireSpinLock(&owner->lock);
     if (owner->indicating) { NdisReleaseSpinLock(&owner->lock); return; }
     owner->indicating = 1;
@@ -165,6 +173,17 @@ VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)
     }
     NdisReleaseSpinLock(&owner->lock);
     if (drained) drained(drained_context); /* no owner access after callback */
+}
+
+VOID KvpLinkOwnerTrialSetLeaseObserver(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    VOID (*observer)(PVOID), PVOID context)
+{
+    if (!owner || !observer || !context || KeGetCurrentIrql() != PASSIVE_LEVEL) return;
+    NdisAcquireSpinLock(&owner->lock);
+    if (!owner->lease_observer) {
+        owner->lease_context = context; owner->lease_observer = observer;
+    }
+    NdisReleaseSpinLock(&owner->lock);
 }
 
 NDIS_STATUS KvpLinkOwnerTrialInitialize(KVP_LINK_OWNER_TRIAL_LAB *owner, NDIS_HANDLE miniport)
