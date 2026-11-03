@@ -1,6 +1,12 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
-## État courant après correctif service `7f933c1`
+## État courant du datapath service après `7f933c1`
+
+Source service intégrée sous `8f812c9` ; dernière source pilote `572a00b`.
+
+Le service SCM actif est raccordé en source à KVB2/KBR0, au bail, aux deux pompes, à KVL1/KVL0 et aux opérations KVK1 TX_PULL/RX_PUSH sur le même contrôle. Un contrôle final bail/ACK empêche une écriture lorsque la révocation est constatée à la frontière après lecture. Une trace bornée des étapes locales de trame comporte SHA-256, session, génération, epoch et admission, sans charge utile. Les tests à doubles vérifient l'identité commune KPR1/KPH1/KVL1/KVK1, le refus de l'écriture après révocation et les quatre empreintes de stage. Build .NET Release, tests ACK et service ciblés : codes 0. Cela ne prouve pas une trame NDIS réelle ni une indication RX. Le pilote exact `572a00b` reste compilé et inchangé ; aucun build WDK nouveau. L'essai Windows est défini dans le [plan de qualification](PHASE10-NDIS-QUALIFICATION-PLAN.md), après autorisation noyau distincte. **Phase 10 EN COURS.**
+
+## État après correctif service `7f933c1`
 
 La source pilote exacte `572a00b` reste celle du build DATA_TRIAL accepté ; aucune compilation WDK supplémentaire. Le service a maintenant une observation KPH1 pendant KVR1 et attend KVR0 avant de laisser passer une trame ; les tests locaux ACK et service passent sur doubles, avec échec fermé si renouvellement révoqué. Le chemin TX_PULL/RX_PUSH vers QUIC est raccordé en source, mais sa composition avec un miniport NDIS chargé n'a jamais été exécutée. Aucune livraison Ethernet Windows ni indication RX confirmée. Le [dossier de qualification](PHASE10-NDIS-QUALIFICATION-PLAN.md) décrit la VM jetable et les gates de signature, checkpoint, Verifier et retour arrière. Signature/installation/chargement non autorisés ; CLIENT-B Secure Boot demeure inchangé. **Phase 10 EN COURS.**
 

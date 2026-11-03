@@ -1,5 +1,11 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Raccordement service et instrumentation — qualification Windows toujours absente
+
+Dernier commit de source service : `8f812c9` ; dernière source pilote compilée : `572a00b`.
+
+Le service actif utilise le même contrôle/FILE_OBJECT pour KVB2, KVA1, KPR1/KPH1, KVL1 et les IOCTL KVK1 TX_PULL/RX_PUSH ; l'identité PnP, l'organisation et la génération sont revérifiées dans le codec de données. Une dernière vérification locale de l'admission intervient juste avant les écritures QUIC et RX_PUSH. Les quatre étapes locales d'une trame sont corrélées par SHA-256, session, génération, epoch et numéro d'admission, dans une limite de 256 événements par session. Build du service Release et tests ciblés ACK/SCM codes 0, avec pilotes et QUIC doublés. Aucun SYS Windows n'a exécuté ce code ; la sémantique des traces est locale. La source pilote reste `572a00b` compilée, sans nouveau WDK. La [procédure du premier essai réel](PHASE10-NDIS-QUALIFICATION-PLAN.md) attend une signature et l'autorisation distincte de pose/charge. La VM jetable est préparée dans une autre conversation ; ici aucune opération Hyper-V ou checkpoint. **Phase 10 EN COURS.**
+
 ## État après correctif service `7f933c1` — qualification Windows toujours absente
 
 Le pilote compilé demeure exactement `572a00b` ; aucun nouveau WDK n'a été lancé. Les opérations natives NDIS TX → TX_PULL → service → QUIC et QUIC → service → RX_PUSH → worker NDIS RX sont raccordées dans le code DATA_TRIAL, mais pas exercées avec un miniport chargé. `7f933c1` garde les KPH1 liés au propriétaire pendant KVR1, suspend les transferts jusqu'à KVR0 et révoque l'attente sur échec. Build .NET Release et tests ciblés `--phase10-ack-target` / `--phase10-service-03` : codes 0, sur doubles. Le [dossier de qualification jetable](PHASE10-NDIS-QUALIFICATION-PLAN.md) fixe prévol, signature acceptée, checkpoint, installation, instrumentation, Verifier et rollback ; aucune de ces opérations n'a été exécutée. Le verrou immédiat est une signature acceptée et une autorisation distincte pour le paquet exact dans une VM jetable, puis la preuve de composition SCM/NDIS/QUIC et d'indication RX réelle. CLIENT-B reste inchangé. **Phase 10 EN COURS.**
