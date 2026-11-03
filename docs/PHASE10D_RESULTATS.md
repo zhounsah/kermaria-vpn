@@ -2,7 +2,7 @@
 
 ## Décision
 
-**10D non terminée.** Le pilote DATA_TRIAL est chargé dans la VM de qualification et son identité binaire a été contrôlée, mais aucun service `KermariaVpnLabAgent` n'y est installé. Aucun parcours réel NDIS → service → QUIC → service → NDIS, aucune trame TX de la pile Windows et aucune indication RX observée par Windows ne sont prouvés. L'état `Connected` reste absent. Les essais locaux à doublures et la recette QUIC synthétique antérieure ne satisfont pas le critère de clôture.
+**10D non terminée.** Depuis les campagnes de sous-agents, le service Windows `KermariaVpnLabAgent` a été **installé dans la VM isolée** (état `Stopped`, démarrage manuel, `LocalSystem`, SID `unrestricted`), avec DLL et EXE vérifiés par SHA-256. Le pilote `KermariaVpnLab` reste `Running`, PnP code 0, et `Ethernet 2` demeure `Disconnected`. L'autotest IPC sous le jeton SCM n'a **pas** été exécuté : sa tentative de lancement automatisé a été refusée par le contrôle de sécurité de l'outil. Aucun TX Windows → TX_PULL → QUIC → RX_PUSH → indication NDIS → réception Windows n'est prouvé ; aucun état `Connected` observé. Les essais synthétiques ne permettent pas de clôturer 10D. Voir le [jalon SCM du 3 novembre](../lab/evidence/phase10-realdata-trial/phase10d-scm-installed-20261103.md).
 
 ## Continuation multi-agents depuis `da6f9d8` — 3 novembre, 20:35–20:45 UTC
 
