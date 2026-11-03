@@ -1,0 +1,144 @@
+{
+  "Start": "2026-11-03T23:53:11.7218331+01:00",
+  "End": "2026-11-03T23:53:38.8884288+01:00",
+  "Code": 0,
+  "Result": {
+    "HostName": "KERMARIA-SRV-01",
+    "Timestamp": "2026-11-03T23:53:38.7549456+01:00",
+    "VMs": [
+      {
+        "Name": "KVP-P10-NDIS-TEST-01",
+        "Id": "d581af1b-7270-4374-a5db-fe4f71283374",
+        "State": {
+          "value": 2,
+          "Value": "Running"
+        }
+      },
+      {
+        "Name": "KVP-P10-CLIENT-B",
+        "Id": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+        "State": {
+          "value": 2,
+          "Value": "Running"
+        }
+      },
+      {
+        "Name": "KVP-P10-SERVER",
+        "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "State": {
+          "value": 2,
+          "Value": "Running"
+        }
+      }
+    ],
+    "Adapters": [
+      {
+        "VMName": "KVP-P10-NDIS-TEST-01",
+        "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ],
+        "MacAddress": "00155D00D446"
+      },
+      {
+        "VMName": "KVP-P10-CLIENT-B",
+        "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ],
+        "MacAddress": "00155D00D449"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ],
+        "MacAddress": "00155D00D44A"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "KVP-Control-B",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ],
+        "MacAddress": "00155D00D44B"
+      }
+    ],
+    "Switches": [
+      {
+        "Name": "vSwitch-KVP-P10-NDIS-TEST",
+        "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+        "SwitchType": {
+          "value": 0,
+          "Value": "Private"
+        }
+      },
+      {
+        "Name": "vSwitch-KVP-P10-B",
+        "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "SwitchType": {
+          "value": 0,
+          "Value": "Private"
+        }
+      }
+    ],
+    "Attachments": [
+      {
+        "VMName": "KVP-P10-CLIENT-B",
+        "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+      },
+      {
+        "VMName": "KVP-P10-NDIS-TEST-01",
+        "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "KVP-Control-B",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "6591c384-130a-4871-9e9b-cd5d3fcb1ead",
+    "PSShowComputerName": true
+  }
+}
