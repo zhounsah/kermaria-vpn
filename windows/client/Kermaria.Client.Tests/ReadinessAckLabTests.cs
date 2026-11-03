@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading.Channels;
@@ -134,6 +135,25 @@ internal static class ReadinessAckLabTests
         }
         finally { CryptographicOperations.ZeroMemory(snapshot.Nonce); }
     }
+    private static async Task LastTransferFenceAsync()
+    {
+        var source = new QuicDouble(); var destination = new QuicDouble();
+        var frame = new byte[60]; Mac.CopyTo(frame, 6); frame[12] = 8;
+        await source.Incoming.Writer.WriteAsync(frame);
+        int checks = 0;
+        var stages = new List<string>();
+        await RejectAsync<InvalidOperationException>(SessionOrchestratorLab.PumpReadinessDirectionAsync(
+            Binding, source, destination, Mac, outgoing: true, CancellationToken.None,
+            () => SessionLeaseProtocolLab.MaximumTtl,
+            verifyReadiness: _ => {
+                if (++checks == 3) throw new InvalidOperationException("admission révoquée avant écriture");
+                return ValueTask.CompletedTask;
+            },
+            traceFrame: (stage, _) => stages.Add(stage)));
+        Check(checks == 3 && stages.SequenceEqual(["tx_pull_local"]) &&
+            !destination.TxReceived.Task.IsCompleted,
+            "a frame crossed the final admission fence after revocation");
+    }
     private sealed class QuicDouble : ILabFrameEndpoint
     {
         internal readonly Channel<byte[]?> Incoming = Channel.CreateUnbounded<byte[]?>();
@@ -168,6 +188,7 @@ internal static class ReadinessAckLabTests
             if (code == DriverControlLab.PumpReserveCode)
             {
                 Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(Nonce) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(16)) == 42 &&
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(24)) == 5 &&
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9,
                     "KPR1 other lease, generation or epoch");
@@ -176,6 +197,9 @@ internal static class ReadinessAckLabTests
             if (code == DriverControlLab.PumpPresenceCode)
             {
                 Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(Nonce) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(16)) == 42 &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(24)) == 5 &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9 &&
                     (Reservations & input[8]) != 0, "KPH1 without matching KPR1");
                 Interlocked.Or(ref PresenceMask, input[8]); return 0;
             }
@@ -194,12 +218,25 @@ internal static class ReadinessAckLabTests
             Check(Accepted, "data before typed ACK consumption");
             Check(input.AsSpan(8, 16).SequenceEqual(Id) && BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(40)) == 5,
                 "data generation or instance mismatch");
+            Check(input.AsSpan(24, 16).SequenceEqual(OrganizationTagLab.ForId("org-a")) &&
+                input.AsSpan(0, 4).SequenceEqual("KVK1"u8) && input[4] == 1,
+                "data organization or protocol mismatch");
             if (code == DriverFrameEndpointLab.TxPullCode)
             {
+                Check(input[5] == 1 && input.Length == DriverProtocolLab.HeaderSize &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(48)) == 0,
+                    "TX_PULL framing mismatch");
                 if (Interlocked.Increment(ref Tx) != 1) return 0;
                 var frame = new byte[60]; Mac.CopyTo(frame, 6); frame[12] = 8; frame.CopyTo(output!, 0); return 60;
             }
-            if (code == DriverFrameEndpointLab.RxPushCode) { ++Rx; RxReceived.TrySetResult(); return 0; }
+            if (code == DriverFrameEndpointLab.RxPushCode)
+            {
+                Check(input[5] == 2 && input.Length == DriverProtocolLab.HeaderSize + 60 &&
+                    BinaryPrimitives.ReadUInt32LittleEndian(input.AsSpan(48)) == 60 &&
+                    DriverProtocolLab.IsUntaggedAccessFrame(input.AsSpan(DriverProtocolLab.HeaderSize)),
+                    "RX_PUSH framing mismatch");
+                ++Rx; RxReceived.TrySetResult(); return 0;
+            }
             throw new Exception("unexpected IOCTL");
         }
         public void Dispose() { if (Nonce is not null) CryptographicOperations.ZeroMemory(Nonce); Revoked.Dispose(); }
@@ -246,6 +283,7 @@ internal static class ReadinessAckLabTests
     {
         CodecAndLease();
         await RenewalOverlapAsync();
+        await LastTransferFenceAsync();
         foreach (string mode in new[] { "valid", "bad_deadline", "other_file", "revoked", "quic_lost", "probe_only" })
         {
             using var io = new Io(); using var control = new DriverControlLab(io);
@@ -254,8 +292,10 @@ internal static class ReadinessAckLabTests
             var local = new SessionControlLab(control); var quic = new QuicDouble();
             var readiness = new AckDouble(control, io, mode, quic);
             using var stop = new CancellationTokenSource();
+            var frameTraces = new ConcurrentQueue<string>();
             void Report(string text)
             {
+                if (text.StartsWith("frame stage=")) frameTraces.Enqueue(text);
                 if (text.StartsWith("readiness stage=pumps_reserved ")) io.Prepared = true;
                 if (text.StartsWith("readiness stage=acknowledged ")) io.Accepted = true;
             }
@@ -272,6 +312,14 @@ internal static class ReadinessAckLabTests
                     await io.RxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3)); stop.Cancel();
                     await RejectAsync<OperationCanceledException>(run);
                     Check(io.Accepted && io.Tx >= 1 && io.Rx == 1 && io.Revokes == 1, "typed ACK did not release/drain both model directions");
+                    var txFrame = new byte[60]; Mac.CopyTo(txFrame, 6); txFrame[12] = 8;
+                    var txHash = Convert.ToHexString(SHA256.HashData(txFrame));
+                    var rxHash = Convert.ToHexString(SHA256.HashData(frame));
+                    foreach (var stage in new[] { "tx_pull_local", "quic_write_local", "quic_read_local", "rx_push_local" })
+                        Check(frameTraces.Any(line => line.Contains("stage=" + stage + " ") &&
+                            line.Contains("session=" + Binding.Session + " generation=5 epoch=9 admission=7 ") &&
+                            line.Contains("bytes=60 sha256=" + (stage.StartsWith("tx_") || stage == "quic_write_local" ? txHash : rxHash)) &&
+                            line.Contains("semantics=local_stage_completion")), "missing bound frame trace " + stage);
                 }
                 else
                 {

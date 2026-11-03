@@ -288,6 +288,7 @@ internal static class SessionOrchestratorLab
         Task<CandidateEpochLab>? query = null;
         Task<ReadinessAckLab>? admit = null;
         ReadinessAckLab? acceptedAck = null;
+        ulong traceEpoch = 0;
         int ackAccepted = 0;
         Task? renewal = null;
         PreparedFramePumpsLab? pumps = null;
@@ -295,6 +296,7 @@ internal static class SessionOrchestratorLab
         byte[]? pumpNonce = null; // retained until every KPR1/KPC1 call drains
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         long txPull = 0, quicWrite = 0, quicRead = 0, rxPush = 0;
+        long frameTraceEvents = 0;
         void Report(string value) { try { report?.Invoke(value); } catch { /* Diagnostics must not interrupt rundown. */ } }
         void Observe(string value)
         {
@@ -305,6 +307,22 @@ internal static class SessionOrchestratorLab
                 case "quic_read": Interlocked.Increment(ref quicRead); break;
                 case "rx_push": Interlocked.Increment(ref rxPush); break;
             }
+        }
+        void TraceFrame(string stage, ReadOnlyMemory<byte> frame)
+        {
+            // Bound Application event volume during the LAB_ONLY capture.
+            var eventNumber = Interlocked.Increment(ref frameTraceEvents);
+            if (eventNumber > 256)
+            {
+                if (eventNumber == 257) Report("frame_trace_limit_reached count=256");
+                return;
+            }
+            // Same digest on both clients identifies a frame without recording
+            // its payload. These are local stage observations, not delivery ACKs.
+            var digest = SHA256.HashData(frame.Span);
+            Report($"frame stage={stage} session={binding.Session} generation={binding.Generation} " +
+                $"epoch={traceEpoch} admission={acceptedAck?.AdmissionNumber ?? 0} " +
+                $"bytes={frame.Length} sha256={Convert.ToHexString(digest)} semantics=local_stage_completion");
         }
         void ValidateCandidate(CandidateEpochLab candidate, bool presence = false)
         {
@@ -344,6 +362,7 @@ internal static class SessionOrchestratorLab
             if (await Task.WhenAny(query, early, expiry).ConfigureAwait(false) != query)
                 throw new IOException("Transport ou admission indisponible pendant KVE1");
             var candidate = await query.ConfigureAwait(false);
+            traceEpoch = candidate.Epoch;
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
             ValidateCandidate(candidate);
             var pumpSnapshot = lease.ReadinessSnapshot(identity);
@@ -388,9 +407,9 @@ internal static class SessionOrchestratorLab
             }
             pumps = new PreparedFramePumpsLab(
                 cancellation => PumpReadinessDirectionAsync(binding, adapter, quic, identity.Mac, true,
-                    cancellation, leaseTtl, Observe, verifyReadiness: VerifyDataAdmission),
+                    cancellation, leaseTtl, Observe, verifyReadiness: VerifyDataAdmission, traceFrame: TraceFrame),
                 cancellation => PumpReadinessDirectionAsync(binding, quic, adapter, identity.Mac, false,
-                    cancellation, leaseTtl, Observe, preRead, VerifyDataAdmission), early, stop.Token,
+                    cancellation, leaseTtl, Observe, preRead, VerifyDataAdmission, TraceFrame), early, stop.Token,
                 RegisterDirection, CancelReservations, ObserveDirection);
             await pumps.Reserved.WaitAsync(stop.Token).ConfigureAwait(false);
             Report($"readiness stage=pumps_reserved session={binding.Session} generation={binding.Generation} epoch={candidate.Epoch}");
@@ -474,7 +493,8 @@ internal static class SessionOrchestratorLab
     internal static async Task PumpReadinessDirectionAsync(FrameBridgeBinding binding,
         ILabFrameEndpoint source, ILabFrameEndpoint destination, ReadOnlyMemory<byte> mac, bool outgoing,
         CancellationToken token, Func<ulong> leaseTtl, Action<string>? observe = null, Task<byte[]?>? initial = null,
-        Func<CancellationToken, ValueTask>? verifyReadiness = null)
+        Func<CancellationToken, ValueTask>? verifyReadiness = null,
+        Action<string, ReadOnlyMemory<byte>>? traceFrame = null)
     {
         if (mac.Length != 6 || (mac.Span[0] & 3) != 2) throw new InvalidDataException("MAC de pompe invalide");
         while (true)
@@ -496,8 +516,12 @@ internal static class SessionOrchestratorLab
                 throw new InvalidDataException("Trame access ou identité MAC non autorisée");
             if (source.Binding != binding || destination.Binding != binding)
                 throw new InvalidDataException("Liaison modifiée pendant la lecture");
+            traceFrame?.Invoke(outgoing ? "tx_pull_local" : "quic_read_local", frame);
+            token.ThrowIfCancellationRequested(); _ = leaseTtl();
+            if (verifyReadiness is not null) await verifyReadiness(token).ConfigureAwait(false);
             await destination.WriteAsync(frame, token).ConfigureAwait(false);
             observe?.Invoke(outgoing ? "quic_write" : "rx_push");
+            traceFrame?.Invoke(outgoing ? "quic_write_local" : "rx_push_local", frame);
         }
     }
 
