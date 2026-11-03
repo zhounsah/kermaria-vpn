@@ -78,6 +78,11 @@ internal sealed class PreparedFramePumpsLab : IAsyncDisposable
         { ready.TrySetException(error); throw; }
         finally
         {
+            // A presence failure must reach the session owner before waiting
+            // for an uninterruptible data IOCTL. The owner can then issue KVX1
+            // while this task continues retaining the endpoint and buffers.
+            stopped.TrySetResult();
+            stop.Cancel();
             if (running is not null) { try { await running.ConfigureAwait(false); } catch { } }
         }
     }

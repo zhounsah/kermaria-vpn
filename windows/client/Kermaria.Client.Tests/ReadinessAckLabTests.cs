@@ -167,7 +167,8 @@ internal static class ReadinessAckLabTests
     {
         internal byte[]? Nonce;
         internal bool Prepared, Accepted;
-        internal int Tx, Rx, Admits, Revokes, Reservations, Cancellations, PresenceMask;
+        internal int Tx, Rx, Admits, Revokes, Reservations, Cancellations, PresenceMask, PostRxPresenceMask;
+        internal readonly TaskCompletionSource PostRxPresence = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource RxReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly ManualResetEventSlim Revoked = new();
         public uint Call(uint code, byte[] input, byte[]? output)
@@ -201,7 +202,10 @@ internal static class ReadinessAckLabTests
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(24)) == 5 &&
                     BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9 &&
                     (Reservations & input[8]) != 0, "KPH1 without matching KPR1");
-                Interlocked.Or(ref PresenceMask, input[8]); return 0;
+                Interlocked.Or(ref PresenceMask, input[8]);
+                if (Volatile.Read(ref Rx) > 0 && (Interlocked.Or(ref PostRxPresenceMask, input[8]) | input[8]) == 3)
+                    PostRxPresence.TrySetResult();
+                return 0;
             }
             if (code == DriverControlLab.PumpCancelCode)
             { Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(Nonce), "KPC1 other lease"); ++Cancellations; return 0; }
@@ -309,7 +313,12 @@ internal static class ReadinessAckLabTests
                     await quic.TxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
                     var frame = new byte[60]; Mac.CopyTo(frame, 0); frame[6] = 2; frame[11] = 2; frame[12] = 8;
                     await quic.Incoming.Writer.WriteAsync(frame);
-                    await io.RxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3)); stop.Cancel();
+                    await io.RxReceived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    // Exercise the next KPH1 from BOTH workers after preRead
+                    // completed. A successful first RX is not transport loss.
+                    await io.PostRxPresence.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    Check(!run.IsCompleted && io.Revokes == 0, "first RX stopped the admitted session");
+                    stop.Cancel();
                     await RejectAsync<OperationCanceledException>(run);
                     Check(io.Accepted && io.Tx >= 1 && io.Rx == 1 && io.Revokes == 1, "typed ACK did not release/drain both model directions");
                     var txFrame = new byte[60]; Mac.CopyTo(txFrame, 6); txFrame[12] = 8;

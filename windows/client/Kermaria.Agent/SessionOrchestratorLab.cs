@@ -393,7 +393,7 @@ internal static class SessionOrchestratorLab
             {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 ValidateCandidate(candidate, presence: true);
-                if (preRead.IsCompleted || !adapter.DirectionResponsive(tx) ||
+                if ((Volatile.Read(ref ackAccepted) == 0 && preRead.IsCompleted) || !adapter.DirectionResponsive(tx) ||
                     adapter.Binding != binding || quic.Binding != binding ||
                     !readiness.OwnsDataEndpoint(adapter))
                     throw new IOException("Direction ou transport perdu avant KPH1");

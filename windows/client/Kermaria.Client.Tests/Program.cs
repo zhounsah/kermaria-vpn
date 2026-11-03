@@ -5,6 +5,17 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--phase10d-pump-liveness"))
+{
+    await Phase10DServiceLabTests.RunAsync();
+    return;
+}
+if (args.Contains("--phase10d-service"))
+{
+    await Phase10DServiceLabTests.RunAsync();
+    await ReadinessAckLabTests.RunAsync();
+    return;
+}
 if (args.Contains("--phase10-service-recovery"))
 {
     await ServiceRecoveryFenceLabTests.RunAsync();
