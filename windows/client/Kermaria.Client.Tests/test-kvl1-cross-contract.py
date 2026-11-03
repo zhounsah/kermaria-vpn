@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[3]
-commit = "6a35d71406a9511b70accb9ae7cfca287fe1d1f4"
+commit = "572a00b3eae97eb5f9bc478d480680e4a2f163bf"
 compiler = Path(os.environ["TEMP"]) / "kermaria-llvm-mingw/llvm-mingw-20261020-ucrt-x86_64/bin/clang.exe"
 if not compiler.is_file():
     raise SystemExit("clang LLVM-MinGW de laboratoire introuvable")
@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory(prefix="kvp-kvl1-cross-") as name:
         print(f"SOURCE {file} sha256={hashlib.sha256(data).hexdigest()}", flush=True)
     (temp / "kvp_ndis.h").write_text('''#include <string.h>
 typedef unsigned char UCHAR; typedef unsigned long ULONG; typedef unsigned long long ULONG64;
+typedef void VOID;
 #define NdisZeroMemory(p,n) memset((p),0,(n))
 #define NdisMoveMemory(d,s,n) memmove((d),(s),(n))
 ''')

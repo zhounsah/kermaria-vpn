@@ -2,6 +2,8 @@
 
 ## État courant du datapath service après `7f933c1`
 
+Une [remise de binaires et de recette](../lab/evidence/phase10-realdata-trial/ndis-qual-handoff-572a00b-20261103.md) relie le SYS Release exact `572a00b` au service Windows autonome issu de `8f812c9`. Les codes, tailles et champs KVB2/KBR0, KPR1/KPH1, KVL1/KVL0 et TX_PULL/RX_PUSH ont été comparés à la source compilée. Le paquet pilote reste non signé ; aucun essai Windows DATA_TRIAL réel n'est déclaré. La VM jetable et son checkpoint sont préparés dans une autre conversation.
+
 Source service intégrée sous `8f812c9` ; dernière source pilote `572a00b`.
 
 Le service SCM actif est raccordé en source à KVB2/KBR0, au bail, aux deux pompes, à KVL1/KVL0 et aux opérations KVK1 TX_PULL/RX_PUSH sur le même contrôle. Un contrôle final bail/ACK empêche une écriture lorsque la révocation est constatée à la frontière après lecture. Une trace bornée des étapes locales de trame comporte SHA-256, session, génération, epoch et admission, sans charge utile. Les tests à doubles vérifient l'identité commune KPR1/KPH1/KVL1/KVK1, le refus de l'écriture après révocation et les quatre empreintes de stage. Build .NET Release, tests ACK et service ciblés : codes 0. Cela ne prouve pas une trame NDIS réelle ni une indication RX. Le pilote exact `572a00b` reste compilé et inchangé ; aucun build WDK nouveau. L'essai Windows est défini dans le [plan de qualification](PHASE10-NDIS-QUALIFICATION-PLAN.md), après autorisation noyau distincte. **Phase 10 EN COURS.**

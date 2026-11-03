@@ -1,5 +1,7 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
+La [remise locale de qualification `572a00b` + service `8f812c9`](../lab/evidence/phase10-realdata-trial/ndis-qual-handoff-572a00b-20261103.md) contient les empreintes, la comparaison des formats IOCTL, les commandes de la première recette Windows et les critères d'arrêt. La VM `KVP-P10-NDIS-QUAL-01` (VMId annoncé `40900de7-8bf6-434e-8575-e626c52ecd14`) est préparée dans une autre conversation ; aucune infrastructure Hyper-V, signature, pose ou charge n'est modifiée par cette remise. Le CAT/SYS demeurent non signés.
+
 ## Dossier exécutable à préparer — source pilote `572a00b`, service `7f933c1`
 
 ### Premier essai de datapath après livraison de la VM par l'autre conversation

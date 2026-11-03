@@ -2,6 +2,8 @@
 
 ## Raccordement service et instrumentation — qualification Windows toujours absente
 
+La [remise de qualification NDIS](../lab/evidence/phase10-realdata-trial/ndis-qual-handoff-572a00b-20261103.md) assemble hors Git SYS/INF/CAT/PDB exacts `572a00b`, service autonome `8f812c9`, `msquic.dll` signé Microsoft et binaires serveur/CRL de la recette synthétique antérieure, avec SHA-256. Les formats KVB2, KPR1/KPH1, KVL1 et KVK1 sont compatibles en source et par empreinte avec le build figé ; les IOCTL sur ce SYS chargé restent à exécuter. La politique/certificats expirés sont exclus. La VM de qualification est prise en charge séparément. Aucun transfert, signature, installation ou chargement ici.
+
 Dernier commit de source service : `8f812c9` ; dernière source pilote compilée : `572a00b`.
 
 Le service actif utilise le même contrôle/FILE_OBJECT pour KVB2, KVA1, KPR1/KPH1, KVL1 et les IOCTL KVK1 TX_PULL/RX_PUSH ; l'identité PnP, l'organisation et la génération sont revérifiées dans le codec de données. Une dernière vérification locale de l'admission intervient juste avant les écritures QUIC et RX_PUSH. Les quatre étapes locales d'une trame sont corrélées par SHA-256, session, génération, epoch et numéro d'admission, dans une limite de 256 événements par session. Build du service Release et tests ciblés ACK/SCM codes 0, avec pilotes et QUIC doublés. Aucun SYS Windows n'a exécuté ce code ; la sémantique des traces est locale. La source pilote reste `572a00b` compilée, sans nouveau WDK. La [procédure du premier essai réel](PHASE10-NDIS-QUALIFICATION-PLAN.md) attend une signature et l'autorisation distincte de pose/charge. La VM jetable est préparée dans une autre conversation ; ici aucune opération Hyper-V ou checkpoint. **Phase 10 EN COURS.**
