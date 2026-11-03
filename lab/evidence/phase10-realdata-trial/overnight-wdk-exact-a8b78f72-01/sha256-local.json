@@ -1,0 +1,197 @@
+[
+  {
+    "Path": ".gitattributes",
+    "Length": 93,
+    "SHA256": "C23050173F3E6B2041D821D3EC48550B0B72DC3CA9AD1501A54105FF7C2A0EFC"
+  },
+  {
+    "Path": "execute-trial.ps1",
+    "Length": 5024,
+    "SHA256": "8F6584F17121AAB094A9E5CFF068F898420CB19C263FFA3908F2C485A138A106"
+  },
+  {
+    "Path": "guest-observation.json",
+    "Length": 1332,
+    "SHA256": "FFFA3D94734AA97283DEB003139007C0839993A8C3D091DAE5B32697AA209AB9"
+  },
+  {
+    "Path": "launcher-observation.txt",
+    "Length": 267,
+    "SHA256": "360C1D257D59A34E8729D7434BC9916D5528CB76536563DA26F0859A7747CBAC"
+  },
+  {
+    "Path": "README.md",
+    "Length": 3779,
+    "SHA256": "BBC8AC6DE9DE19D6D734BE92E1CF82519AD8AD512FD209067FB1DD5BACDF278B"
+  },
+  {
+    "Path": "trial-build.cmd",
+    "Length": 1308,
+    "SHA256": "8E228CB25019E7AD024C7F61706DAA36391DA164CCF75C6DFEAA686AA0FDE48B"
+  },
+  {
+    "Path": "trial-Debug.binlog",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Path": "trial-Debug.exitcode",
+    "Length": 5,
+    "SHA256": "B6626DDE5FEADBB3302A67528088E8F7CF8536DE683F152639D3727AC4B24B3A"
+  },
+  {
+    "Path": "trial-Debug.log",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Path": "trial-Release.binlog",
+    "Length": 326143,
+    "SHA256": "031D4045FEB56D01E6552714D52F2FCEAD23DCE86622152D6B25E9BCBCE76FA0"
+  },
+  {
+    "Path": "trial-Release.log",
+    "Length": 12602,
+    "SHA256": "79B6FF75B16F64A3961C7A203EE3B2FA78E66C0344E603161F4796A7A4E4DC3C"
+  },
+  {
+    "Path": "trial-setup.log",
+    "Length": 420,
+    "SHA256": "9CA0098005358334A0885E9B5065BBB5E7B02213CE2B5D1CD9D177EB833A0164"
+  },
+  {
+    "Path": "standard-candidate/batch-console.log",
+    "Length": 7612,
+    "SHA256": "B453C5BAFF5ABCE0FA305168C4B2C4CC759CF402102DE4C1A70D5792A4ACFF10"
+  },
+  {
+    "Path": "standard-candidate/candidate-Debug.binlog",
+    "Length": 325932,
+    "SHA256": "D1CA675DA57ACBE355487B23DD5A79FCBDA3BAC3399604A174C2A5C97419F0EB"
+  },
+  {
+    "Path": "standard-candidate/candidate-Debug.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/candidate-Debug.log",
+    "Length": 11915,
+    "SHA256": "DCED5EADF6D583008C466240061BC2F079A655A16F679A94D9156FE5FB7D2844"
+  },
+  {
+    "Path": "standard-candidate/candidate-Release.binlog",
+    "Length": 325250,
+    "SHA256": "454EDCB53000E40BE7B5032D4E0CF424D29F1C3C00E2A35F0CF4457DB971234E"
+  },
+  {
+    "Path": "standard-candidate/candidate-Release.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/candidate-Release.log",
+    "Length": 11999,
+    "SHA256": "4BB97333E662A2D6AF8C3A5DE3ABE2650D69999FBDE0C6D4E3FF6F379DC52574"
+  },
+  {
+    "Path": "standard-candidate/cl-version.txt",
+    "Length": 1312,
+    "SHA256": "ED62BF5433761BB1DA28B69A414137BB7AC41FB4A5ED25D4FAE96B0241B73E63"
+  },
+  {
+    "Path": "standard-candidate/Debug.binlog",
+    "Length": 324990,
+    "SHA256": "50DA9CE3BB59914B864B2506D3A4DC1E865C2E9CBD7F156E4F6ABA49308A3A54"
+  },
+  {
+    "Path": "standard-candidate/Debug.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/Debug.log",
+    "Length": 7935,
+    "SHA256": "356D62D96510DD1ECF7BC2AA53BED516C510AB80372AF95732EF43570FDCD7AB"
+  },
+  {
+    "Path": "standard-candidate/ewdk-environment.txt",
+    "Length": 79,
+    "SHA256": "5E7FA5F39FC75EB027BF07122650E105CDB886EE45AB8C68CDE29299CB641C1C"
+  },
+  {
+    "Path": "standard-candidate/infverif-path.txt",
+    "Length": 70,
+    "SHA256": "EA1CB9B5DCA5C4F7354C4A7D2A4216A7308C78C27E6CAA73EF70F61978C1189A"
+  },
+  {
+    "Path": "standard-candidate/InfVerif-w.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/InfVerif-w.log",
+    "Length": 149,
+    "SHA256": "7A136E70CBE1BAA87DDAB1372BCFD678BFBF715AE5944386A4C19656943EC0F5"
+  },
+  {
+    "Path": "standard-candidate/KermariaVpnLab-candidate.inf",
+    "Length": 1403,
+    "SHA256": "97292846EDB5488E26E94E5AADAC8B85B7BE3F860483042F19FE94862DCD0215"
+  },
+  {
+    "Path": "standard-candidate/msbuild-path.txt",
+    "Length": 90,
+    "SHA256": "319E875F16CD4208C95525244A230355447B35DA551D96C6C23FEF68ACEBD7B5"
+  },
+  {
+    "Path": "standard-candidate/msbuild-version.txt",
+    "Length": 16,
+    "SHA256": "BFE4D94E2525870E3439D6E7C25EF76176F2EF5AE4C511749B653882FE179C49"
+  },
+  {
+    "Path": "standard-candidate/Release.binlog",
+    "Length": 325094,
+    "SHA256": "8A00BAA0496FC6287B8D089F2486BF2985880CA53D7D29B8C7E0D13DF5B1A741"
+  },
+  {
+    "Path": "standard-candidate/Release.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/Release.log",
+    "Length": 8005,
+    "SHA256": "EF1FFA3F03D23109BBEF4DE62EA9A257F82EC2C9AC888DC5D24DCD5797434ED0"
+  },
+  {
+    "Path": "standard-candidate/setup-build-env.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/setup-build-env.log",
+    "Length": 420,
+    "SHA256": "9CA0098005358334A0885E9B5065BBB5E7B02213CE2B5D1CD9D177EB833A0164"
+  },
+  {
+    "Path": "standard-candidate/setup-vs.exitcode",
+    "Length": 4,
+    "SHA256": "9ACA8DFCE962538FB8131D73F84CADA05E4DC79F5A0D3612C511B1150F3E33E2"
+  },
+  {
+    "Path": "standard-candidate/setup-vs.log",
+    "Length": 0,
+    "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Path": "standard-candidate/summary.json",
+    "Length": 5284,
+    "SHA256": "53D3647F4984634645D6BC1BC94497861948A72274AF072954D2A360F55E7EF7"
+  },
+  {
+    "Path": "standard-candidate/where-cl.txt",
+    "Length": 107,
+    "SHA256": "87130CA84A80241FAE8B702A32FF7FB3021D2CAB3C7AFC0FD755B7D12065CFF4"
+  }
+]

@@ -1,0 +1,7 @@
+*.log -text
+*.exitcode -text
+*.binlog -text
+*.json -text
+*.txt -text
+*.cmd -text
+*.inf -text

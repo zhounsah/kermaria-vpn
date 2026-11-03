@@ -1,0 +1,4 @@
+Sortie observée du processus local execute-trial.ps1 :
+Le processus ne peut pas accéder au fichier car ce fichier est utilisé par un autre processus.
+Code de sortie du processus local : 1
+Observation à 2026-11-03T23:55:54+01:00 : voir guest-observation.json.
