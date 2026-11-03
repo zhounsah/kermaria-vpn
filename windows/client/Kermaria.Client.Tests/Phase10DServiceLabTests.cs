@@ -10,6 +10,7 @@ internal static class Phase10DServiceLabTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var presenceFailed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancellationObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var siblingExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var neverLost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int cancelled = 0;
         async Task BlockedTx(CancellationToken token)
@@ -21,8 +22,13 @@ internal static class Phase10DServiceLabTests
             // Model an uninterruptible data IOCTL. Only explicit release drains it.
             await release.Task;
         }
+        async Task Rx(CancellationToken token)
+        {
+            try { await Task.Delay(Timeout.Infinite, token); }
+            finally { siblingExited.TrySetResult(); }
+        }
         await using var pumps = new PreparedFramePumpsLab(BlockedTx,
-            token => Task.Delay(Timeout.Infinite, token), neverLost.Task, CancellationToken.None,
+            Rx, neverLost.Task, CancellationToken.None,
             presence: tx => {
                 if (tx && entered.Task.IsCompleted)
                 {
@@ -38,6 +44,9 @@ internal static class Phase10DServiceLabTests
             await presenceFailed.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await pumps.Stopped.WaitAsync(TimeSpan.FromSeconds(1));
             await cancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            // The cancelled sibling exits while the initiating worker remains
+            // blocked. Completion must preserve the KPH1 IOException.
+            await siblingExited.Task.WaitAsync(TimeSpan.FromSeconds(1));
             if (Volatile.Read(ref cancelled) != 1 || pumps.DirectionsPresent || pumps.Completion.IsCompleted)
                 throw new Exception("Échec KPH1 non signalé avant drainage de l'IOCTL bloqué");
         }
