@@ -1,0 +1,10 @@
+{
+  "archiveFiles": 192,
+  "equal": 190,
+  "different": [
+    "Kermaria.Agent.dll",
+    "Kermaria.Agent.pdb"
+  ],
+  "missing": [],
+  "localFiles": 192
+}
