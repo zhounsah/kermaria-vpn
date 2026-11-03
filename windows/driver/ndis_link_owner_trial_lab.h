@@ -33,6 +33,7 @@ typedef struct _KVP_LINK_OWNER_TRIAL_LAB {
     NDIS_SPIN_LOCK lock;
     NDIS_HANDLE timer, miniport;
     ULONG64 epoch, deadline, last_time;
+    ULONG64 pump_tx_deadline, pump_rx_deadline; /* exact active tuple, 100 ns */
     int active, stopped, removed, indicating, indicated, force_disconnect;
     ULONG rx_effects, tx_effects; /* includes typed effect reservations */
     KVP_LINK_TUPLE_TRIAL_LAB tuple;
@@ -65,7 +66,11 @@ ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
  * independent PnP pin. It accepts only the exact prepared tuple and number;
  * no NDIS callback occurs under owner.lock. Publication is left to the timer. */
 ULONG64 KvpLinkOwnerTrialCommitPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
-    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    ULONG64 tx_deadline, ULONG64 rx_deadline);
+BOOLEAN KvpLinkOwnerTrialPumpHeartbeat(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    PVOID file_token, PVOID session_token, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], ULONG direction, ULONG64 deadline);
 /* Prepared or active exact tuple. Caller holds binding/registry/session/lease and
  * send_lock, validates the bounded TTL and exact live lease, and passes its
  * actual deadline/last_time fields as private, disjoint commit storage.

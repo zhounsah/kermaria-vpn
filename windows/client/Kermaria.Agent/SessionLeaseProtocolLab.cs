@@ -23,6 +23,7 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
     private ulong admissionNumber;
     private string? admittedSession;
     private ulong admittedEpoch;
+    private ulong admittedDeadline;
 
     private SessionLeaseProtocolLab(AuthorizedSessionProfileLab profile, DriverIdentityLab identity)
     {
@@ -102,11 +103,12 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
     {
         lock (sync)
         {
-            VerifyAckContext(identity, binding, candidate, ack);
+            VerifyAckContext(identity, binding, candidate, ack, accepting: true);
             if (admissionNumber != 0 && (admissionNumber != ack.AdmissionNumber ||
                 admittedSession != binding.Session || admittedEpoch != candidate.Epoch))
                 throw new InvalidDataException("Nouvelle admission sur un bail déjà attribué");
-            admissionNumber = ack.AdmissionNumber; admittedSession = binding.Session; admittedEpoch = candidate.Epoch;
+            admissionNumber = ack.AdmissionNumber; admittedSession = binding.Session;
+            admittedEpoch = candidate.Epoch; admittedDeadline = deadline;
         }
     }
     internal void VerifyReadinessAdmission(DriverIdentityLab identity, FrameBridgeBinding binding,
@@ -117,22 +119,25 @@ internal sealed class SessionLeaseProtocolLab : IDisposable
             if (admissionNumber == 0 || admissionNumber != ack.AdmissionNumber ||
                 admittedSession != binding.Session || admittedEpoch != candidate.Epoch)
                 throw new InvalidDataException("Admission locale non courante");
-            VerifyAckContext(identity, binding, candidate, ack);
+            VerifyAckContext(identity, binding, candidate, ack, accepting: false);
         }
     }
     private void VerifyAckContext(DriverIdentityLab identity, FrameBridgeBinding binding,
-        CandidateEpochLab candidate, ReadinessAckLab ack)
+        CandidateEpochLab candidate, ReadinessAckLab ack, bool accepting)
     {
-        // Called only under sync. A renewal in flight or a changed deadline is
-        // conservatively closed until its ACK/fencing semantics are negotiated.
+        // A renewal in flight closes data locally. A completed KVR1 keeps the
+        // original ACK number and tuple while the kernel extends the same owner.
         if (state != State.Active || identity.Luid != luid || identity.Generation != generation ||
             !identity.InstanceId.Span.SequenceEqual(instanceId) || !identity.Mac.Span.SequenceEqual(mac) ||
             !binding.Valid || binding.Instance != Convert.ToHexString(instanceId) || binding.Generation != generation ||
             binding.Organization != organizationId || binding.Hub != hubId ||
             binding.Session.Length != 32 || !binding.Session.All(Uri.IsHexDigit) ||
-            candidate.Generation != generation || candidate.Deadline != deadline)
+            candidate.Generation != generation ||
+            (accepting ? candidate.Deadline != deadline :
+                candidate.Deadline != admittedDeadline || deadline < admittedDeadline))
             throw new InvalidOperationException("Bail, génération ou ACK de readiness non courants");
-        ack.Verify(new(luid, generation, candidate.Epoch, nonce, Convert.FromHexString(binding.Session)), deadline, admissionNumber);
+        ack.Verify(new(luid, generation, candidate.Epoch, nonce, Convert.FromHexString(binding.Session)),
+            accepting ? deadline : admittedDeadline, admissionNumber);
     }
     // A response only records a candidate deadline; it is not evidence that
     // NDIS is running, that QUIC remains open, or that any data can pass.

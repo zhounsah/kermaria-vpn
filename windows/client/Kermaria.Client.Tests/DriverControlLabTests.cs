@@ -10,6 +10,7 @@ internal static class DriverControlLabTests
         internal int Mode;
         internal int Queries, IdentityQueries, Binds, Activations, Renewals, Revocations;
         internal int EpochQueries, ReadinessCalls;
+        internal bool ReadinessCapable;
         internal byte[]? ActiveNonce;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
@@ -18,6 +19,7 @@ internal static class DriverControlLabTests
             {
                 Check(input.AsSpan().SequenceEqual("KVQ1\u0001\0\0\0"u8) && output?.Length == 16, "caps request");
                 "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8.CopyTo(output!);
+                if (ReadinessCapable) output![8] = 1;
                 if (Mode == 1) output![0] = (byte)'X';
                 return Mode == 2 ? 15u : 16u;
             }
@@ -111,8 +113,20 @@ internal static class DriverControlLabTests
                 Check(request.Luid == 42 && request.Generation == 0x1234 && request.Epoch == 9 &&
                     ActiveNonce is not null && request.LeaseNonce.SequenceEqual(ActiveNonce) &&
                     request.SessionId.SequenceEqual(Enumerable.Range(17,16).Select(i => (byte)i)), "KVL1 request");
+                if (Mode == 20)
+                {
+                    Check(output?.Length == 80, "KVL0 output buffer missing");
+                    "KVL0\u0001\0\0\0"u8.CopyTo(output);
+                    BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(8), request.Luid);
+                    BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), request.Generation);
+                    BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(24), request.Epoch);
+                    request.LeaseNonce.CopyTo(output!,32); request.SessionId.CopyTo(output!,48);
+                    BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(64),500);
+                    BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(72),7);
+                    return 80;
+                }
                 if (Mode != 19) throw new IOException("KVL1 denied");
-                return 0; // No ACK exists even when a fake reports success.
+                return 0; // Empty success is not an ACK.
             }
             if (code == DriverControlLab.RenewCode)
             {
@@ -202,10 +216,18 @@ internal static class DriverControlLabTests
             var candidate = leaseControl.QueryReadinessCandidate(candidateLease, leaseIdentity);
             var candidateBinding = new FrameBridgeBinding(Convert.ToHexString(leaseIdentity.InstanceId.Span),
                 "org-a", "hub", Convert.ToHexString(Enumerable.Range(17,16).Select(i => (byte)i).ToArray()), leaseIdentity.Generation);
+            Reject<NotSupportedException>(() => leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate));
+            leaseIo.ReadinessCapable = true; leaseControl.VerifyCapabilities();
             Reject<IOException>(() => leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate));
             leaseIo.Mode = 19;
-            Reject<NotSupportedException>(() => leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate));
-            Check(leaseIo.ReadinessCalls == 2, "empty KVL1 success was accepted as ACK");
+            Reject<InvalidDataException>(() => leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate));
+            leaseIo.Mode = 20;
+            using (var ack = leaseControl.SubmitReadiness(candidateLease, leaseIdentity, candidateBinding, candidate))
+            {
+                candidateLease.AcceptReadinessAck(leaseIdentity,candidateBinding,candidate,ack);
+                candidateLease.VerifyReadinessAdmission(leaseIdentity,candidateBinding,candidate,ack);
+            }
+            Check(leaseIo.ReadinessCalls == 3, "KVL0 was not decoded after two refusals");
             leaseControl.RevokeLease(candidateLease);
             Reject<InvalidOperationException>(() => leaseControl.QueryReadinessCandidate(candidateLease, leaseIdentity));
         }

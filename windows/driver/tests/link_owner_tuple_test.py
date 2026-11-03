@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="kvp-owner-tuple-") as temp:
                     "-DKVP_LAB_REALDATA_TRIAL=1", "-I", str(root / "tests/link_session_stubs"),
                     "-I", str(root), "-I", str(folder), *[str(root / s) for s in sources],
                     "-o", str(exe)], check=True, timeout=30)
-    for scenario in ("transaction", "effects", "owner-commit", "renewal-barrier", "renewal-revoke",
+    for scenario in ("transaction", "effects", "owner-commit", "pump-expiry", "renewal-barrier", "renewal-revoke",
                      "idle-expiry", "idle-rollback", "commit-expiry", "commit-rollback",
                      "commit-concurrent", "commit-revoke", "commit-mismatch", "commit-visible"):
         subprocess.run([str(exe), scenario], check=True, timeout=10)

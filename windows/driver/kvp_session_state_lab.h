@@ -77,7 +77,11 @@ ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry,
 /* Internal only: same outer transaction and PnP pin as preparation, with
  * lease.lock held. No IOCTL path may call this until recovery is available. */
 ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
-    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number);
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    ULONG64 tx_deadline, ULONG64 rx_deadline);
+BOOLEAN KvpDriverTrialPumpHeartbeat(KVP_INSTANCE_ENTRY_LAB *entry,
+    KVP_FILE_BINDING_LAB *file, KVP_SESSION_STATE_LAB *state,
+    const UCHAR nonce[16], ULONG direction, ULONG64 deadline);
 /* Same protections, additionally lease.lock held through the positive commit.
  * Derives the lease commit storage from the exact kernel session association. */
 BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
@@ -110,6 +114,7 @@ BOOLEAN KvpDataCandidatePrepareReadinessTrial(KVP_SESSION_STATE_LAB *state,
 BOOLEAN KvpDataCandidateCommitReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
     const UCHAR nonce[16], const UCHAR kvp3_session_id[16], ULONG service_attested_flags,
+    ULONG64 tx_deadline, ULONG64 rx_deadline,
     ULONG64 *admission_number, ULONG64 *deadline);
 /* Internal close barrier: caller owns binding.lock and has set closed=1.
  * Storage is protected by the calling file dispatch and the registry's

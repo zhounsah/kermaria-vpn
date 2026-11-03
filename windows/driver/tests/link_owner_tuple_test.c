@@ -32,7 +32,7 @@ static atomic_uint_fast64_t ticks = 100;
 static atomic_int release_success;
 static NDIS_TIMER_FUNCTION *timer_callback;
 static PVOID timer_context;
-static int timer_token, dummy_queue, pause_callbacks;
+static int timer_token, dummy_queue, pause_callbacks, allow_connected_status, connected_status;
 static pthread_mutex_t clock_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t clock_cond = PTHREAD_COND_INITIALIZER;
 static int clock_entered, clock_continue;
@@ -78,7 +78,7 @@ BOOLEAN NdisSetTimerObject(NDIS_HANDLE h, LARGE_INTEGER due, long period, PVOID 
 BOOLEAN NdisCancelTimerObject(NDIS_HANDLE h) { assert(h == &timer_token); return 1; }
 void NdisFreeTimerObject(NDIS_HANDLE h) { assert(h == &timer_token); }
 NDIS_STATUS KvpNdisIndicateLinkStateLab(NDIS_HANDLE h, BOOLEAN connected)
-{ assert(h == &adapter && !connected); return NDIS_STATUS_SUCCESS; }
+{ assert(h == &adapter && (!connected || allow_connected_status)); connected_status=connected; return NDIS_STATUS_SUCCESS; }
 #include "link_owner_tuple_bridge.inc"
 
 static void setup(void)
@@ -371,6 +371,11 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1],"renewal-barrier") || !strcmp(argv[1],"renewal-revoke")) {
         test_renewal_barrier(epoch,!strcmp(argv[1],"renewal-revoke")); return 0;
     }
+    if (!strcmp(argv[1],"pump-expiry")) {
+        ULONG64 extended=0;
+        assert(KvpSessionStateRenew(&session,nonce,deadline,2*KVP_LEASE_MIN_TICKS,&extended)==NDIS_STATUS_SUCCESS);
+        deadline=extended;
+    }
     assert(prepare(epoch,kvp3,&number) && number);
     tuple = owner->tuple;
     assert(tuple.file_token == &file && tuple.session_token == &session && tuple.claimant == &retirement &&
@@ -382,17 +387,41 @@ int main(int argc, char **argv)
     assert(!reserve(&tuple,number,KVP_LINK_EFFECT_TX_TRIAL,&denied));
     assert(!reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&denied));
 
+    if (!strcmp(argv[1],"pump-expiry")) {
+        ULONG64 committed=0, checked=0;
+        allow_connected_status=1;
+        assert(KvpDataCandidateCommitReadinessTrial(&session,&adapter.instance_entry,42,
+            adapter.instance_entry.generation,epoch,nonce,kvp3,KVP_LINK_ATTESTED_FLAGS_TRIAL,
+            10000100,10000100,&committed,&checked));
+        assert(committed==number && checked==deadline && owner->active);
+        timer_callback(NULL,timer_context,NULL,NULL);
+        assert(connected_status && owner->active);
+        assert(!KvpLinkOwnerTrialPumpHeartbeat(owner,&file,&session,adapter.instance_entry.generation,
+            epoch+1,nonce,1,11000100));
+        atomic_store(&ticks,1000100);
+        assert(KvpLinkOwnerTrialPumpHeartbeat(owner,&file,&session,adapter.instance_entry.generation,
+            epoch,nonce,1,11000100));
+        atomic_store(&ticks,10000100);
+        timer_callback(NULL,timer_context,NULL,NULL);
+        assert(!connected_status && !owner->active && owner->tuple_closed &&
+            session.phase==KVP_SESSION_ACTIVE && session.lease.active);
+        drop_pins(); finish(0);
+        puts("PASS LAB_ONLY: armement TX prolonge, RX perdu ferme Connected avant bail");
+        return 0;
+    }
+
     if (!strcmp(argv[1],"owner-commit")) {
         ULONG64 committed=0, committed_deadline=0, extended=0;
         wrong=tuple; wrong.availability_epoch++;
-        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&wrong,number));
-        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number+1));
+        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&wrong,number,10000100,10000100));
+        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number+1,10000100,10000100));
         assert(!owner->active);
         assert(KvpDataCandidateCommitReadinessTrial(&session,&adapter.instance_entry,42,
             adapter.instance_entry.generation,epoch,nonce,kvp3,KVP_LINK_ATTESTED_FLAGS_TRIAL,
+            10000100,10000100,
             &committed,&committed_deadline));
         assert(committed==number && committed_deadline==deadline);
-        assert(KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number)==number);
+        assert(KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number,10000100,10000100)==number);
         assert(owner->active && owner->admission_number==number);
         assert(reserve(&tuple,number,KVP_LINK_EFFECT_TX_TRIAL,&tx));
         atomic_store(&ticks,101);
@@ -404,7 +433,7 @@ int main(int argc, char **argv)
         tuple=owner->tuple;
         assert(reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&rx));
         KvpLinkOwnerTrialSessionRevoked(owner);
-        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number));
+        assert(!KvpLinkOwnerTrialCommitPrepared(owner,&tuple,number,10000100,10000100));
         assert(!reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&denied));
         assert(KvpLinkOwnerTrialBeginPause(owner,pause_drained,&adapter)==1);
         assert(!pause_callbacks);
@@ -470,7 +499,10 @@ int main(int argc, char **argv)
         pthread_t first, second;
         /* Test-only future COMMITTED state, solely for reference lifetime.
          * Never reached by KVL1/Admit; no QUIC or Connected is simulated. */
-        NdisAcquireSpinLock(&owner->lock); owner->active = 1; NdisReleaseSpinLock(&owner->lock);
+        NdisAcquireSpinLock(&owner->lock);
+        owner->active = 1;
+        owner->pump_tx_deadline = owner->pump_rx_deadline = 10000100;
+        NdisReleaseSpinLock(&owner->lock);
         assert(reserve(&tuple,number,KVP_LINK_EFFECT_TX_TRIAL,&tx));
         assert(reserve(&tuple,number,KVP_LINK_EFFECT_RX_TRIAL,&rx));
         assert(!KvpLinkOwnerTrialRxBegin(owner)); /* no legacy counter bypass */

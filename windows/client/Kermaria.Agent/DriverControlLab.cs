@@ -46,6 +46,7 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint PumpPresenceCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Eu << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
+    private bool readinessCapable;
 
     internal DriverControlLab(IDriverControlIoLab io) => this.io = io ?? throw new ArgumentNullException(nameof(io));
     internal static DriverControlLab Open() => new(WindowsDriverControlIoLab.Open());
@@ -56,8 +57,11 @@ internal sealed class DriverControlLab : IDisposable
         var output = new byte[16];
         var written = io.Call(CapsCode, "KVQ1\u0001\0\0\0"u8.ToArray(), output);
         ReadOnlySpan<byte> expected = "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8;
-        if (written != output.Length || !output.AsSpan().SequenceEqual(expected))
+        var capability = output[8]; output[8] = 0;
+        if (written != output.Length || capability is not (0 or 1) ||
+            !output.AsSpan().SequenceEqual(expected))
             throw new InvalidDataException("Réponse de capacités pilote invalide");
+        readinessCapable = capability == 1;
     }
 
     internal DriverInstanceLab QueryInstance(ulong luid)
@@ -213,7 +217,7 @@ internal sealed class DriverControlLab : IDisposable
         try
         {
             if (candidate.Epoch == 0 || candidate.Generation != identity.Generation ||
-                candidate.Deadline != snapshot.Deadline)
+                (!presence && candidate.Deadline != snapshot.Deadline))
                 throw new InvalidDataException("Réservation de pompe périmée");
             var request = new byte[56];
             try
@@ -251,6 +255,7 @@ internal sealed class DriverControlLab : IDisposable
         FrameBridgeBinding binding, CandidateEpochLab candidate)
     {
         ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        if (!readinessCapable) throw new NotSupportedException("Capacité KVL0 non annoncée");
         if (!binding.Valid || binding.Instance != Convert.ToHexString(identity.InstanceId.Span) ||
             binding.Generation != identity.Generation || candidate.Generation != identity.Generation ||
             binding.Session.Length != 32 || !binding.Session.All(Uri.IsHexDigit))
@@ -262,11 +267,20 @@ internal sealed class DriverControlLab : IDisposable
             var request = ReadinessContractLab.Encode(identity.Luid, identity.Generation, candidate.Epoch,
                 snapshot.Nonce, Convert.FromHexString(binding.Session));
             lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
-            try { _ = io.Call(ReadinessContractLab.Ioctl, request, null); }
-            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
-            lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
-            // Current KVL1 specifies no response. Even a successful return is not an ACK.
-            return ReadinessContractLab.RequireAck([]);
+            var reply = new byte[ReadinessAckLab.Size];
+            try
+            {
+                var written = io.Call(ReadinessContractLab.Ioctl, request, reply);
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+                return ReadinessAckLab.Parse(reply, written,
+                    new(identity.Luid, identity.Generation, candidate.Epoch, snapshot.Nonce,
+                        Convert.FromHexString(binding.Session)), snapshot.Deadline);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(request);
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(reply);
+            }
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
     }

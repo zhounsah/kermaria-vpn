@@ -126,6 +126,15 @@ internal sealed class PresenceProbeOnlyGateLab : IKernelReadinessGateLab
             throw new InvalidDataException("Liaison de sonde LAB_ONLY invalide");
     }
 }
+internal sealed class ActiveTrialReadinessGateLab : IKernelReadinessGateLab
+{
+    public void RequireCapability() { } // DriverControlLab verifies the exact KVC1 bit before KVL1.
+    public void RequireAvailable(FrameBridgeBinding binding)
+    {
+        if (!binding.Valid || binding.Session == "pending")
+            throw new InvalidDataException("Liaison active LAB_ONLY invalide");
+    }
+}
 
 // No existing KVI2/KVE0 response proves that an old owner, indications and
 // data effects are all drained. SCM must fail closed after every process start.
@@ -181,8 +190,8 @@ internal sealed class ReadinessDrainPendingException(Task completion) : IOExcept
     internal void RetainUntil(Task cleanup) => Completion = cleanup;
 }
 
-// LAB_ONLY: the SCM path attempts frames only after identity and QUIC admission.
-// The current kernel denies TX/RX, so no connected VPN is ever reported.
+// LAB_ONLY: the explicitly enabled trial path attempts frames only after
+// identity, QUIC admission, KVB2 recovery and a verified KVL0 ACK.
 // DeviceIoControl calls are synchronous; cancellation is checked immediately
 // before and after them, not while a driver call is blocked.
 internal static class SessionOrchestratorLab
@@ -200,6 +209,12 @@ internal static class SessionOrchestratorLab
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
             token, new PresenceProbeOnlyGateLab(), new KernelRecoveryFenceTrialLab(), report,
             _ => throw new NotSupportedException("Sonde de présence LAB_ONLY : ACK et Connected interdits"));
+
+    internal static Task<SessionResultLab> RunActiveTrialAsync(AuthorizedSessionProfileLab profile,
+        QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
+        RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
+            async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
+            token, new ActiveTrialReadinessGateLab(), new KernelRecoveryFenceTrialLab(), report);
 
     // Service-only facade: no optional recovery fence. A future readiness ACK
     // implementation cannot accidentally enable startup without recovery support.
@@ -273,6 +288,7 @@ internal static class SessionOrchestratorLab
         Task<CandidateEpochLab>? query = null;
         Task<ReadinessAckLab>? admit = null;
         ReadinessAckLab? acceptedAck = null;
+        int ackAccepted = 0;
         Task? renewal = null;
         PreparedFramePumpsLab? pumps = null;
         DriverFrameEndpointLab? adapter = null;
@@ -295,10 +311,13 @@ internal static class SessionOrchestratorLab
             var snapshot = lease.ReadinessSnapshot(identity);
             try
             {
-                if (candidate.Epoch == 0 || candidate.Generation != identity.Generation || candidate.Deadline != snapshot.Deadline ||
+                if (candidate.Epoch == 0 || candidate.Generation != identity.Generation ||
+                    (Volatile.Read(ref ackAccepted) == 0 ? candidate.Deadline != snapshot.Deadline : snapshot.Deadline < candidate.Deadline) ||
                     binding.Instance != Convert.ToHexString(identity.InstanceId.Span) || binding.Generation != identity.Generation)
                     throw new InvalidDataException("Epoch, génération ou bail de readiness incohérents");
                 lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+                if (Volatile.Read(ref ackAccepted) != 0 && acceptedAck is not null)
+                    lease.VerifyReadinessAdmission(identity,binding,candidate,acceptedAck);
             }
             finally { CryptographicOperations.ZeroMemory(snapshot.Nonce); }
         }
@@ -340,7 +359,8 @@ internal static class SessionOrchestratorLab
             {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 ValidateCandidate(candidate);
-                if (preRead.IsCompleted || adapter.Binding != binding || quic.Binding != binding ||
+                if (preRead.IsCompleted || !adapter.DirectionResponsive(tx) ||
+                    adapter.Binding != binding || quic.Binding != binding ||
                     !readiness.OwnsDataEndpoint(adapter))
                     throw new IOException("Endpoint ou transport indisponible avant réservation");
                 readiness.RegisterPump(lease, identity, candidate, tx);
@@ -350,7 +370,8 @@ internal static class SessionOrchestratorLab
             {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 ValidateCandidate(candidate);
-                if (preRead.IsCompleted || adapter.Binding != binding || quic.Binding != binding ||
+                if (preRead.IsCompleted || !adapter.DirectionResponsive(tx) ||
+                    adapter.Binding != binding || quic.Binding != binding ||
                     !readiness.OwnsDataEndpoint(adapter))
                     throw new IOException("Direction ou transport perdu avant KPH1");
                 readiness.ReportPumpPresence(lease, identity, candidate, tx);
@@ -387,6 +408,7 @@ internal static class SessionOrchestratorLab
                 throw new IOException("Pompes ou FILE_OBJECT modifiés pendant KVL1");
             beforeAcceptAck?.Invoke(acceptedAck);
             lease.AcceptReadinessAck(identity, binding, candidate, acceptedAck);
+            Volatile.Write(ref ackAccepted, 1);
             Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation} admission={acceptedAck.AdmissionNumber}");
             release.TrySetResult();
             pumps.ReleaseAfterAck();

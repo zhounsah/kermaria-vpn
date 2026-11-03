@@ -1,4 +1,4 @@
-/* LAB_ONLY timer owned by the trial miniport; admission is hard-denied. */
+/* LAB_ONLY timer owned by the trial miniport; armed tuple expiry closes data. */
 #include "ndis_link_owner_trial_lab.h"
 #include "ndis_link_lab.h"
 #define KVP_LINK_TIMER_TAG 'tLvK'
@@ -33,11 +33,15 @@ static int KvpLinkTupleEqual(const KVP_LINK_TUPLE_TRIAL_LAB *a,
 static VOID KvpLinkOwnerCloseLocked(KVP_LINK_OWNER_TRIAL_LAB *owner)
 {
     owner->active = 0; owner->tuple_closed = 1;
+    owner->pump_tx_deadline = owner->pump_rx_deadline = 0;
 }
 static VOID KvpLinkOwnerCheckTimeLocked(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 now)
 {
     if ((owner->active || (owner->tuple_bound && !owner->tuple_closed)) &&
-        (now < owner->last_time || now >= owner->deadline)) KvpLinkOwnerCloseLocked(owner);
+        (now < owner->last_time || now >= owner->deadline ||
+         (owner->tuple_bound && owner->active && (!owner->pump_tx_deadline || !owner->pump_rx_deadline ||
+          now >= owner->pump_tx_deadline || now >= owner->pump_rx_deadline))))
+        KvpLinkOwnerCloseLocked(owner);
 }
 
 ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
@@ -68,14 +72,16 @@ ULONG64 KvpLinkOwnerTrialPrepare(KVP_LINK_OWNER_TRIAL_LAB *owner,
         number = owner->next_admission_number++;
         owner->admission_number = number;
         owner->epoch = tuple->availability_epoch; owner->deadline = tuple->deadline; owner->last_time = now;
-        /* Deliberately leave active=0. Admission/ACK/renewal are not qualified. */
+        owner->pump_tx_deadline = owner->pump_rx_deadline = 0;
+        /* PREPARE leaves the data gate closed until the atomic commit. */
     }
     NdisReleaseSpinLock(&owner->lock);
     return number;
 }
 
 ULONG64 KvpLinkOwnerTrialCommitPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
-    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    ULONG64 tx_deadline, ULONG64 rx_deadline)
 {
     ULONG64 now, admitted = 0;
     if (!owner || !tuple || !number || KeGetCurrentIrql() > DISPATCH_LEVEL) return 0;
@@ -86,14 +92,39 @@ ULONG64 KvpLinkOwnerTrialCommitPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,
         owner->admission_number == number && owner->epoch == tuple->availability_epoch &&
         owner->deadline == tuple->deadline && KvpLinkTupleEqual(&owner->tuple,tuple) &&
         now >= owner->last_time && now >= tuple->observed_time && now < tuple->deadline &&
+        tx_deadline > now && rx_deadline > now &&
         (owner->active || (!owner->indicating && !owner->indicated &&
             !owner->rx_effects && !owner->tx_effects))) {
         /* This is the sole transition from a prepared owner. A duplicate of
          * the exact current transaction returns the same number. */
-        owner->active = 1; owner->last_time = now; admitted = number;
+        owner->active = 1; owner->last_time = now;
+        owner->pump_tx_deadline = tx_deadline; owner->pump_rx_deadline = rx_deadline;
+        admitted = number;
     }
     NdisReleaseSpinLock(&owner->lock);
     return admitted;
+}
+BOOLEAN KvpLinkOwnerTrialPumpHeartbeat(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    PVOID file_token, PVOID session_token, ULONG64 generation, ULONG64 epoch,
+    const UCHAR nonce[16], ULONG direction, ULONG64 deadline)
+{
+    ULONG64 now;
+    BOOLEAN updated = FALSE;
+    if (!owner || !file_token || !session_token || !nonce || !generation || !epoch ||
+        (direction != 1 && direction != 2) || KeGetCurrentIrql() > DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&owner->lock);
+    now = KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner,now);
+    if (owner->active && !owner->tuple_closed && !owner->stopped && !owner->removed &&
+        owner->tuple.file_token == file_token && owner->tuple.session_token == session_token &&
+        owner->tuple.instance_generation == generation && owner->tuple.availability_epoch == epoch &&
+        KvpLinkBytesEqual(owner->tuple.lease_nonce,nonce) &&
+        deadline > now && deadline <= owner->deadline) {
+        if (direction == 1) owner->pump_tx_deadline = deadline;
+        else owner->pump_rx_deadline = deadline;
+        owner->last_time = now; updated = (BOOLEAN)1;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return updated;
 }
 
 BOOLEAN KvpLinkOwnerTrialRenewPrepared(KVP_LINK_OWNER_TRIAL_LAB *owner,

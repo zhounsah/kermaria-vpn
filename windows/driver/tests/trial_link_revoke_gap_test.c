@@ -26,8 +26,8 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 { assert(entry && tuple); return 0; }
 ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
-    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
-{ assert(entry && tuple && number); return 0; }
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 tx_deadline, ULONG64 rx_deadline)
+{ assert(entry && tuple && number); (void)tx_deadline; (void)rx_deadline; return 0; }
 BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
 { assert(entry && tuple && number && ttl && deadline); return FALSE; }

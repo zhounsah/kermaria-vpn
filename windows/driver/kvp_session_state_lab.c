@@ -624,7 +624,7 @@ static BOOLEAN KvpDataCandidateObserveReadinessTrial(KVP_SESSION_STATE_LAB *stat
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 expected_epoch,
     const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline,
     const UCHAR kvp3_session_id[16], ULONG service_attested_flags, ULONG64 *preparation_number,
-    BOOLEAN commit)
+    BOOLEAN commit, ULONG64 tx_deadline, ULONG64 rx_deadline)
 {
     KVP_FILE_BINDING_LAB *file;
     KVP_INSTANCE_REGISTRY_LAB *registry;
@@ -686,7 +686,8 @@ static BOOLEAN KvpDataCandidateObserveReadinessTrial(KVP_SESSION_STATE_LAB *stat
                     if (*preparation_number) {
                         state->trial_preparation_number = *preparation_number;
                         NdisMoveMemory(state->trial_kvp3_session_id,kvp3_session_id,16);
-                        if (commit && KvpDriverTrialCommitPrepared(entry,&tuple,*preparation_number) != *preparation_number)
+                        if (commit && KvpDriverTrialCommitPrepared(entry,&tuple,*preparation_number,
+                                tx_deadline,rx_deadline) != *preparation_number)
                             *preparation_number = 0;
                     }
                 }
@@ -710,7 +711,7 @@ BOOLEAN KvpDataCandidateMatchReadinessTrial(KVP_SESSION_STATE_LAB *state,
     if (deadline) *deadline = 0;
     if (!epoch) return FALSE; /* zero is reserved for internal query semantics */
     return KvpDataCandidateObserveReadinessTrial(state,entry,luid,generation,epoch,
-        nonce,&observed_epoch,deadline,NULL,0,NULL,FALSE);
+        nonce,&observed_epoch,deadline,NULL,0,NULL,FALSE,0,0);
 }
 BOOLEAN KvpDataCandidateQueryReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, const UCHAR nonce[16], ULONG64 *epoch, ULONG64 *deadline)
@@ -721,7 +722,7 @@ BOOLEAN KvpDataCandidateQueryReadinessTrial(KVP_SESSION_STATE_LAB *state,
         return FALSE;
     }
     return KvpDataCandidateObserveReadinessTrial(state,entry,entry->luid,entry->generation,0,
-        nonce,epoch,deadline,NULL,0,NULL,FALSE);
+        nonce,epoch,deadline,NULL,0,NULL,FALSE,0,0);
 }
 BOOLEAN KvpDataCandidatePrepareReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
@@ -733,11 +734,12 @@ BOOLEAN KvpDataCandidatePrepareReadinessTrial(KVP_SESSION_STATE_LAB *state,
     if (preparation_number) *preparation_number = 0;
     if (!epoch || !kvp3_session_id || !preparation_number || preparation_number == deadline) return FALSE;
     return KvpDataCandidateObserveReadinessTrial(state,entry,luid,generation,epoch,
-        nonce,&observed_epoch,deadline,kvp3_session_id,service_attested_flags,preparation_number,FALSE);
+        nonce,&observed_epoch,deadline,kvp3_session_id,service_attested_flags,preparation_number,FALSE,0,0);
 }
 BOOLEAN KvpDataCandidateCommitReadinessTrial(KVP_SESSION_STATE_LAB *state,
     KVP_INSTANCE_ENTRY_LAB *entry, ULONG64 luid, ULONG64 generation, ULONG64 epoch,
     const UCHAR nonce[16], const UCHAR kvp3_session_id[16], ULONG service_attested_flags,
+    ULONG64 tx_deadline, ULONG64 rx_deadline,
     ULONG64 *admission_number, ULONG64 *deadline)
 {
     ULONG64 observed_epoch=0;
@@ -745,7 +747,8 @@ BOOLEAN KvpDataCandidateCommitReadinessTrial(KVP_SESSION_STATE_LAB *state,
     if (admission_number) *admission_number=0;
     if (!epoch || !kvp3_session_id || !admission_number || admission_number==deadline) return FALSE;
     return KvpDataCandidateObserveReadinessTrial(state,entry,luid,generation,epoch,
-        nonce,&observed_epoch,deadline,kvp3_session_id,service_attested_flags,admission_number,(BOOLEAN)1);
+        nonce,&observed_epoch,deadline,kvp3_session_id,service_attested_flags,admission_number,
+        (BOOLEAN)1,tx_deadline,rx_deadline);
 }
 #endif
 VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *reservation)

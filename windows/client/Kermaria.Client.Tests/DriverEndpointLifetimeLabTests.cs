@@ -61,6 +61,11 @@ internal static class DriverEndpointLifetimeLabTests
             try
             {
                 await Task.WhenAll(io.TxEntered.Task, io.RxEntered.Task).WaitAsync(TimeSpan.FromSeconds(3));
+                Check(endpoint.DirectionResponsive(true) && endpoint.DirectionResponsive(false),
+                    "fresh synchronous operations were reported lost");
+                await Task.Delay(TimeSpan.FromMilliseconds(1100));
+                Check(!endpoint.DirectionResponsive(true) && !endpoint.DirectionResponsive(false),
+                    "blocked TX/RX IOCTLs still attest worker presence");
                 await Failure<InvalidOperationException>(endpoint.ReadAsync(CancellationToken.None).AsTask());
                 await Failure<InvalidOperationException>(Write(endpoint));
                 Check(io.TxCalls == 1 && io.RxCalls == 1, "same-direction overlap reached IOCTL");
@@ -97,6 +102,6 @@ internal static class DriverEndpointLifetimeLabTests
             await endpoint.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
             Check(io.Closes == 0, "failed IOCTL leaked operation or closed handle");
         }
-        Console.WriteLine("OK: endpoint TX_PULL/RX_PUSH simultanés, refus des doublons, fermeture partagée après retour des deux IOCTL, retours tardifs refusés et handle emprunté conservé (doubles)");
+        Console.WriteLine("OK: endpoint TX_PULL/RX_PUSH simultanés, présence révoquée si IOCTL bloqué, refus des doublons, drainage et handle emprunté conservé (doubles)");
     }
 }

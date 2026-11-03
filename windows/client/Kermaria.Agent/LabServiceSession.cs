@@ -10,7 +10,8 @@ namespace Kermaria.Agent;
 // certificate stores must be writable only by trusted administrators.
 internal sealed record LabServiceSettings(
     AuthorizedSessionProfileLab Profile, IPEndPoint Local, IPEndPoint Remote,
-    string ServerName, byte[] RootSha256, byte[] ClientSha256, bool PresenceProbeEnabled = false)
+    string ServerName, byte[] RootSha256, byte[] ClientSha256,
+    bool PresenceProbeEnabled = false, bool ActiveTrialEnabled = false)
 {
     internal static LabServiceSettings? Read(Func<string, string?> get)
     {
@@ -19,15 +20,18 @@ internal sealed record LabServiceSettings(
         if (enabled is null)
         {
             string[] fields = ["LOCAL_IP", "REMOTE_IP", "REMOTE_PORT", "LUID", "INSTANCE_ID", "MAC",
-                "ORGANIZATION", "HUB", "PORT", "VLAN", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256", "PRESENCE_PROBE"];
+                "ORGANIZATION", "HUB", "PORT", "VLAN", "SERVER_NAME", "ROOT_SHA256", "CLIENT_SHA256", "PRESENCE_PROBE", "ACTIVE_TRIAL"];
             if (fields.Any(name => get("KVPN_LAB_SESSION_" + name) is not null))
                 throw new InvalidDataException("Configuration LAB_ONLY présente sans activation explicite");
             return null;
         }
         if (enabled != "LAB_ONLY") throw new InvalidDataException("Activation LAB_ONLY invalide");
         var probe = get("KVPN_LAB_SESSION_PRESENCE_PROBE");
+        var active = get("KVPN_LAB_SESSION_ACTIVE_TRIAL");
         if (probe is not null && probe != "LAB_ONLY")
             throw new InvalidDataException("Sonde de présence LAB_ONLY invalide");
+        if ((active is not null && active != "LAB_ONLY") || (active is not null && probe is not null))
+            throw new InvalidDataException("Admission LAB_ONLY invalide ou conflictuelle");
         string Required(string name) => get("KVPN_LAB_SESSION_" + name) is { Length: > 0 } value && value.Length <= 253
             ? value : throw new InvalidDataException("Configuration LAB_ONLY incomplète");
         byte[] Hex(string name, int length)
@@ -48,7 +52,7 @@ internal sealed record LabServiceSettings(
             throw new InvalidDataException("Port ou VLAN LAB_ONLY invalide");
         var profile = new AuthorizedSessionProfileLab(luid, Hex("INSTANCE_ID", 16), Hex("MAC", 6), Required("ORGANIZATION"), Required("HUB"), accessPort, vlan);
         return new(profile, localEndpoint, remoteEndpoint, Required("SERVER_NAME"), Hex("ROOT_SHA256", 32), Hex("CLIENT_SHA256", 32),
-            probe == "LAB_ONLY");
+            probe == "LAB_ONLY", active == "LAB_ONLY");
     }
 }
 
@@ -120,9 +124,11 @@ internal static class LabServiceSession
                 var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
                 var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
                     certificates.Root, certificates.Client, binding);
-                _ = await (settings.PresenceProbeEnabled
-                    ? SessionOrchestratorLab.RunPresenceProbeAsync(settings.Profile, options, stop, report)
-                    : SessionOrchestratorLab.RunAsync(settings.Profile, options, stop, report)).ConfigureAwait(false);
+                _ = await (settings.ActiveTrialEnabled
+                    ? SessionOrchestratorLab.RunActiveTrialAsync(settings.Profile, options, stop, report)
+                    : settings.PresenceProbeEnabled
+                        ? SessionOrchestratorLab.RunPresenceProbeAsync(settings.Profile, options, stop, report)
+                        : SessionOrchestratorLab.RunAsync(settings.Profile, options, stop, report)).ConfigureAwait(false);
                 throw new InvalidOperationException("Pompe LAB_ONLY terminée sans arrêt demandé");
             }, report).ConfigureAwait(false);
         }

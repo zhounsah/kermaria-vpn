@@ -27,7 +27,7 @@ internal static class ReadinessServicePathTests
         public uint Call(uint code, byte[] input, byte[]? output)
         {
             if (code == DriverControlLab.CapsCode)
-            { "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8.CopyTo(output!); return 16; }
+            { "KVC1\u0001\0\0\0\0\0\0\0\0\0\0\0"u8.CopyTo(output!); output![8]=1; return 16; }
             if (code == DriverControlLab.IdentityCode)
             {
                 "KVO2\u0002\0\0\0"u8.CopyTo(output!);
@@ -153,12 +153,13 @@ internal static class ReadinessServicePathTests
             var io = new Io { SucceedWithoutAck = mode == 1, Stale = mode == 2,
                 FailTxReservation = mode == 3, FailTxPresence = mode == 4 };
             using var local = new SessionControlLab(new DriverControlLab(io));
+            local.VerifyCapabilities();
             using var lease = SessionLeaseProtocolLab.PrepareAfterAdmission(profile,identity);
             local.ActivateLease(lease, SessionLeaseProtocolLab.MinimumTtl);
             var run = SessionOrchestratorLab.RunReadinessFramesAsync(local, local, identity, binding, lease,
                 new Quic(binding), CancellationToken.None, () => SessionLeaseProtocolLab.MaximumTtl);
             if (mode == 0) await Reject<IOException>(run);
-            if (mode == 1) await Reject<NotSupportedException>(run);
+            if (mode == 1) await Reject<InvalidDataException>(run);
             if (mode == 2) await Reject<InvalidDataException>(run);
             if (mode == 3) await Reject<IOException>(run);
             if (mode == 4) await Reject<IOException>(run);

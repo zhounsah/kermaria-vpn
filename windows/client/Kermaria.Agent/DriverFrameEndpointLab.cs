@@ -1,10 +1,11 @@
 using System.IO;
+using System.Diagnostics;
 
 namespace Kermaria.Agent;
 
 // LAB_ONLY candidate for the synchronous, non-pending data IOCTL contract.
-// The kernel currently denies both codes. The caller keeps the bound control
-// handle alive until the two frame pumps have drained.
+// The trial kernel accepts these codes only for a current committed owner.
+// The caller keeps the bound control handle alive until both pumps drain.
 internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposable
 {
     private const uint DeviceType = 0x22, MethodBuffered = 0;
@@ -20,9 +21,16 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
     private readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private TaskCompletionSource? disposal;
     private bool txActive, rxActive;
+    private long txIoStarted, rxIoStarted;
     private int closed;
     public FrameBridgeBinding Binding { get; }
     internal bool UsesControl(IDriverControlIoLab control) => Volatile.Read(ref closed) == 0 && ReferenceEquals(io, control);
+    internal bool DirectionResponsive(bool tx)
+    {
+        if (Volatile.Read(ref closed) != 0) return false;
+        var started = Volatile.Read(ref (tx ? ref txIoStarted : ref rxIoStarted));
+        return started == 0 || Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(1);
+    }
 
     internal DriverFrameEndpointLab(IDriverControlIoLab io, DriverIdentityLab identity,
         string organization, string hub, string session)
@@ -52,7 +60,10 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
                 linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
                 // A synchronous IOCTL cannot be interrupted mid-call. Disposal
                 // waits for this operation; a late reply is never handed onward.
-                var written = io.Call(TxPullCode, txRequest, output);
+                Volatile.Write(ref txIoStarted, Stopwatch.GetTimestamp());
+                uint written;
+                try { written = io.Call(TxPullCode, txRequest, output); }
+                finally { Volatile.Write(ref txIoStarted, 0); }
                 linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();
                 if (written == 0)
                 {
@@ -80,7 +91,9 @@ internal sealed class DriverFrameEndpointLab : ILabFrameEndpoint, IAsyncDisposab
             if (!DriverProtocolLab.IsUntaggedAccessFrame(frame.Span))
                 throw new InvalidDataException("Taille RX pilote invalide");
             var request = DriverProtocolLab.RxPush(instanceId, organizationTag, generation, frame.Span);
-            _ = io.Call(RxPushCode, request, null);
+            Volatile.Write(ref rxIoStarted, Stopwatch.GetTimestamp());
+            try { _ = io.Call(RxPushCode, request, null); }
+            finally { Volatile.Write(ref rxIoStarted, 0); }
             // This cannot undo a kernel-side enqueue that already happened.
             // It prevents reporting a late success after local revocation.
             linked.Token.ThrowIfCancellationRequested(); ThrowIfClosed();

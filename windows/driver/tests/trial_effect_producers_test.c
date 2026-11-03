@@ -140,10 +140,15 @@ static void open_control(void)
         deadline=checked;
         KvpDataCandidateTxRelease(&r); KvpFileBindingEndControl(&cf->binding);
     }
-    /* Private model injection solely to reach effect code. No Admit/KVL1 ACK
-     * or Connected succeeds, and the checked-in driver gates remain FALSE. */
-    NdisAcquireSpinLock(&adapter.trial_link_owner.lock); adapter.trial_link_owner.active=1;
-    NdisReleaseSpinLock(&adapter.trial_link_owner.lock);
+    /* Private owner injection solely to reach effect code; this fixture does
+     * not establish KPR1/KPH1 or run the service and cannot prove admission. */
+    if (!public_closed) {
+        NdisAcquireSpinLock(&adapter.trial_link_owner.lock);
+        adapter.trial_link_owner.active=1;
+        adapter.trial_link_owner.pump_tx_deadline=deadline;
+        adapter.trial_link_owner.pump_rx_deadline=deadline;
+        NdisReleaseSpinLock(&adapter.trial_link_owner.lock);
+    }
 }
 static void initialize(void)
 {
@@ -334,6 +339,6 @@ int main(int argc,char **argv)
         }
     }
     finish_control();
-    printf("PASS LAB_ONLY private effect probe: %s; closed driver gates unchanged, NDIS lifetime NOT qualified\n",argv[1]);
+    printf("PASS LAB_ONLY private effect probe: %s; owner effects tested, NDIS lifetime NOT qualified\n",argv[1]);
     return 0;
 }

@@ -50,13 +50,22 @@ internal static class LabServiceSessionTests
         var values = Valid(); var settings = Read(values)!;
         Check(settings.Profile.Luid == 42 && settings.Profile.Organization == "org-a" && settings.Remote.Port == 4433 &&
               settings.RootSha256.Length == 32 && settings.ClientSha256.Length == 32 &&
-              settings.Profile.Port == 7 && settings.Profile.Vlan == 10 && !settings.PresenceProbeEnabled,
+              settings.Profile.Port == 7 && settings.Profile.Vlan == 10 &&
+              !settings.PresenceProbeEnabled && !settings.ActiveTrialEnabled,
               "valid LAB_ONLY configuration");
         var probeOnly = Valid(); probeOnly["KVPN_LAB_SESSION_PRESENCE_PROBE"] = "LAB_ONLY";
         Check(Read(probeOnly)!.PresenceProbeEnabled, "sonde de présence non activée explicitement");
         probeOnly["KVPN_LAB_SESSION_PRESENCE_PROBE"] = "true";
         Reject<InvalidDataException>(() => Read(probeOnly));
         Reject<InvalidDataException>(() => Read(new() { ["KVPN_LAB_SESSION_PRESENCE_PROBE"] = "LAB_ONLY" }));
+        var activeOnly = Valid(); activeOnly["KVPN_LAB_SESSION_ACTIVE_TRIAL"] = "LAB_ONLY";
+        Check(Read(activeOnly)!.ActiveTrialEnabled, "admission LAB_ONLY non activée explicitement");
+        activeOnly["KVPN_LAB_SESSION_PRESENCE_PROBE"] = "LAB_ONLY";
+        Reject<InvalidDataException>(() => Read(activeOnly));
+        activeOnly.Remove("KVPN_LAB_SESSION_PRESENCE_PROBE");
+        activeOnly["KVPN_LAB_SESSION_ACTIVE_TRIAL"] = "true";
+        Reject<InvalidDataException>(() => Read(activeOnly));
+        Reject<InvalidDataException>(() => Read(new() { ["KVPN_LAB_SESSION_ACTIVE_TRIAL"] = "LAB_ONLY" }));
         foreach (var (local, remote) in new[] { ("198.18.10.2", "198.18.10.1"), ("198.18.20.2", "198.18.20.1") })
         {
             var isolated = Valid(); isolated["KVPN_LAB_SESSION_LOCAL_IP"] = local; isolated["KVPN_LAB_SESSION_REMOTE_IP"] = remote;

@@ -84,7 +84,7 @@ internal static class ReadinessAckLabTests
             Reject<InvalidOperationException>(() => renewedLease.VerifyReadinessAdmission(Identity, Binding, candidate, ack));
             var response = new byte[16]; "KVR0\u0001\0\0\0"u8.CopyTo(response);
             BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(8), 501); renewedLease.AcceptResponse(response);
-            Reject<InvalidOperationException>(() => renewedLease.VerifyReadinessAdmission(Identity, Binding, candidate, ack));
+            renewedLease.VerifyReadinessAdmission(Identity, Binding, candidate, ack);
         }
         finally { CryptographicOperations.ZeroMemory(before.Nonce); }
     }

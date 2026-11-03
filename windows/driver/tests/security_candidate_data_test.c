@@ -12,20 +12,29 @@
 #include <stdatomic.h>
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
-static int trial_preparation_calls;
 static int recovery_reentry;
+static int allow_commit, committed;
+static ULONG64 ticks = 100;
 static int issue(int major,ULONG code,UCHAR *buffer,ULONG in,ULONG out,ULONG *info);
 #include "trial_effect_closed_stubs.h"
 KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue,UCHAR *destination,
     ULONG capacity,ULONG *length,const KVP_LINK_TUPLE_TRIAL_LAB *tuple,ULONG64 number)
 { (void)queue; (void)destination; (void)capacity; (void)length; (void)tuple; (void)number;
   assert(!"hard-deny must not pop trial data"); return KVP_QUEUE_POP_INVALID; }
-VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); }
+VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); committed=0; }
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
-{ assert(entry && tuple); ++trial_preparation_calls; return 0; /* never stages/adopts a link */ }
+{ assert(entry && tuple); return allow_commit ? 7 : 0; }
 ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
-    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
-{ assert(entry && tuple && number); assert(!"closed gate must not commit"); return 0; }
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 tx_deadline, ULONG64 rx_deadline)
+{
+    assert(entry && tuple && number && tx_deadline>ticks && rx_deadline>ticks);
+    if (!allow_commit) return 0;
+    committed=1; return number;
+}
+BOOLEAN KvpDriverTrialPumpHeartbeat(KVP_INSTANCE_ENTRY_LAB *entry,
+    KVP_FILE_BINDING_LAB *binding, KVP_SESSION_STATE_LAB *state,
+    const UCHAR nonce[16], ULONG direction, ULONG64 deadline)
+{ assert(entry && binding && state && nonce && direction && deadline); return (BOOLEAN)committed; }
 static int trial_link_drained=1;
 BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG64 ttl, ULONG64 *deadline)
@@ -56,7 +65,7 @@ typedef struct {
     NDIS_SPIN_LOCK admission_lock;
     int recovery_ready, pumps_ready, recovery_closing, recovery_in_progress;
     ULONG pump_mask; ULONG64 pump_luid, pump_generation, pump_epoch;
-    ULONG64 pump_seen_tx, pump_seen_rx; UCHAR pump_nonce[16]; int pump_terminal;
+    ULONG64 pump_seen_tx, pump_seen_rx, active_admission_number; UCHAR pump_nonce[16]; int pump_terminal;
 #endif
 } TEST_FILE;
 static KVP_CONTROL_DEVICE_LAB control;
@@ -66,7 +75,6 @@ static KVP_ADAPTER_RESOURCES resources;
 static DEVICE_OBJECT device;
 static PDRIVER_DISPATCH *dispatch;
 static FILE_OBJECT file;
-static ULONG64 ticks = 100;
 static int mode, effects, finishes, completions, queued, tx_success, tx_handoffs, rx_success;
 static atomic_int irp_completed;
 static int reenter_cleanup, resolver_allowed=1, submits, requestor_allowed=1;
@@ -208,7 +216,7 @@ static void assert_kvl_no_ack(const char *state)
             buffer,72,output_sizes[i],&info)!=STATUS_SUCCESS);
         /* Same METHOD_BUFFERED storage: neither a prefix nor an 80-byte
          * prepared ACK may leak on an error. Include both outer canaries. */
-        assert(!info && !memcmp(storage,before,sizeof(storage)) && !trial_preparation_calls);
+        assert(!info && !memcmp(storage,before,sizeof(storage)));
     }
     printf("PASS LAB_ONLY: KVL1 sans ACK partiel (%s), huit tailles de sortie\n",state);
 }
@@ -248,6 +256,40 @@ int main(void)
     assert(KvpDataCandidateResumeByInstance(&instance)==NDIS_STATUS_SUCCESS);
     assert(KvpControlRegisterWithRegistryLab(&device,&control,&registry)==NDIS_STATUS_SUCCESS);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    {
+        TEST_FILE *armed;
+        unsigned int direction;
+        ticks=100;
+        assert(issue(IRP_MJ_CREATE,0,NULL,0,0,NULL)==STATUS_SUCCESS);
+        memset(b,0,sizeof(b)); memcpy(b,"KVB2",4); b[4]=2;
+        put64(b+8,42); put64(b+16,instance.generation);
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_RECOVER_BIND_TRIAL_LAB,b,24,48,&info)==STATUS_SUCCESS);
+        armed=(TEST_FILE *)file.FsContext;
+        activate_current_ttl(100000000);
+        for(direction=1;direction<=2;++direction) {
+            memset(b,0,sizeof(b)); memcpy(b,"KPR1",4); b[4]=1; b[8]=(UCHAR)direction;
+            put64(b+16,42); put64(b+24,instance.generation);
+            put64(b+32,instance.candidate_epoch); b[40]=3;
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_RESERVE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+            memcpy(b,"KPH1",4);
+            assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+        }
+        assert(armed->pumps_ready && !committed);
+        memset(b,0,sizeof(b)); memcpy(b,"KVL1",4); b[4]=1;
+        put64(b+8,42); put64(b+16,instance.generation); put64(b+24,instance.candidate_epoch);
+        b[32]=3; b[48]=1; b[64]=7;
+        allow_commit=1;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_READINESS_V1_TRIAL_LAB,b,72,80,&info)==STATUS_SUCCESS);
+        assert(info==80 && !memcmp(b,"KVL0",4) && committed && armed->active_admission_number==7);
+        memset(b,0,sizeof(b)); memcpy(b,"KPH1",4); b[4]=1; b[8]=1;
+        put64(b+16,42); put64(b+24,instance.generation); put64(b+32,instance.candidate_epoch); b[40]=3;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_PRESENCE_TRIAL_LAB,b,56,0,&info)==STATUS_SUCCESS);
+        memset(b,0,sizeof(b)); memcpy(b,"KPC1",4); b[4]=1; b[8]=3;
+        assert(issue(IRP_MJ_DEVICE_CONTROL,KVP_IOCTL_PUMP_CANCEL_TRIAL_LAB,b,24,0,&info)==STATUS_SUCCESS);
+        assert(!committed && !armed->active_admission_number && !instance.candidate_session);
+        close_file(); allow_commit=0;
+        puts("PASS LAB_ONLY: KPR1/KPH1, KVL0 positif 80 octets, KPC1 retire le proprietaire");
+    }
     {
         int old_claimant;
         TEST_FILE *recovered;

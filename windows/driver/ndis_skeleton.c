@@ -43,7 +43,7 @@ static LIST_ENTRY g_adapters;
 /* Serializes a whole read/generate/reserve/write cycle for two initializers. */
 static KMUTEX g_identity_mutex;
 /* Driver-owned registry: initialized before miniport registration and drained
- * by NDIS Halt callbacks before MiniportUnload. Control remains data-deny. */
+ * by NDIS Halt callbacks before MiniportUnload. Trial data requires an owner. */
 static KVP_INSTANCE_REGISTRY_LAB g_instances;
 static KVP_CONTROL_DEVICE_LAB g_control_device;
 KVP_INSTANCE_REGISTRY_LAB *KvpDriverInstanceRegistryLab(VOID) { return &g_instances; }
@@ -134,7 +134,8 @@ BOOLEAN KvpDriverTrialRenewPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
     return accepted;
 }
 ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
-    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number)
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    ULONG64 tx_deadline, ULONG64 rx_deadline)
 {
     KVP_ADAPTER_CONTEXT *adapter;
     KVP_SESSION_STATE_LAB *state;
@@ -151,7 +152,8 @@ ULONG64 KvpDriverTrialCommitPrepared(KVP_INSTANCE_ENTRY_LAB *entry,
         tuple->claim_generation!=entry->candidate_claim_generation) return 0;
     NdisAcquireSpinLock(&adapter->send_lock);
     if (!adapter->stopping && !adapter->removed)
-        admitted=KvpLinkOwnerTrialCommitPrepared(&adapter->trial_link_owner,tuple,number);
+        admitted=KvpLinkOwnerTrialCommitPrepared(&adapter->trial_link_owner,tuple,number,
+            tx_deadline,rx_deadline);
     NdisReleaseSpinLock(&adapter->send_lock);
     return admitted;
 }
@@ -162,6 +164,22 @@ VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry)
      * Publication and registry storage protect this adapter until return. */
     if (adapter != NULL && &adapter->instance_entry == entry && adapter->trial_link_initialized)
         KvpLinkOwnerTrialSessionRevoked(&adapter->trial_link_owner);
+}
+BOOLEAN KvpDriverTrialPumpHeartbeat(KVP_INSTANCE_ENTRY_LAB *entry,
+    KVP_FILE_BINDING_LAB *file, KVP_SESSION_STATE_LAB *state,
+    const UCHAR nonce[16], ULONG direction, ULONG64 deadline)
+{
+    KVP_ADAPTER_CONTEXT *adapter;
+    BOOLEAN updated=FALSE;
+    if (!entry || !file || !state || !nonce ||
+        !(adapter=(KVP_ADAPTER_CONTEXT *)entry->adapter) || &adapter->instance_entry!=entry ||
+        !adapter->trial_link_initialized) return FALSE;
+    NdisAcquireSpinLock(&adapter->send_lock);
+    if (!adapter->stopping && !adapter->removed)
+        updated=KvpLinkOwnerTrialPumpHeartbeat(&adapter->trial_link_owner,file,state,
+            entry->generation,entry->candidate_epoch,nonce,direction,deadline);
+    NdisReleaseSpinLock(&adapter->send_lock);
+    return updated;
 }
 BOOLEAN KvpDriverTrialEffectAcquireLocked(KVP_INSTANCE_ENTRY_LAB *entry,
     const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number, ULONG kind, KVP_TRIAL_EFFECT_LAB *effect, BOOLEAN *terminal)
@@ -905,11 +923,10 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
              * final TX decision with the Pause transition after acquisition. */
             NdisAcquireSpinLock(&adapter->send_lock);
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
-            /* Resolving resources after KVA1 is only a lifetime snapshot.
-             * Like TX_PULL/RX_PUSH, native TX must stay closed until an
-             * authenticated session and both pumps share a proven admission
-             * and rundown contract. No local queue success without it. */
-            tx_ready = FALSE;
+            /* This is only a cheap adapter snapshot. The typed effect below
+             * requires the exact committed owner and live pump deadlines
+             * before a queue push can succeed. */
+            tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);
 #else
             tx_ready = (BOOLEAN)(!adapter->stopping && !adapter->removed);
 #endif
@@ -939,8 +956,8 @@ VOID KvpSend(NDIS_HANDLE context, PNET_BUFFER_LIST lists, NDIS_PORT_NUMBER port,
             NDIS_STATUS queue_status;
             /* All NB in one NBL are copied atomically; no NBL is retained.
              * SUCCESS reports local queue acceptance, not tunnel delivery.
-             * Resolving must stay denied until a live TX consumer and link
-             * lifecycle are verified; a stranded queue must not report send. */
+             * The trial typed effect requires a live owner and pump deadlines;
+             * a stranded queue must not report send. */
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
             queue_status = KvpNdisQueuePushNblTrial(tx_effect->resources->tx,entry,&tx_effect->tuple,tx_effect->number);
 #else
