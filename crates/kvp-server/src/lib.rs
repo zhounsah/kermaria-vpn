@@ -4,7 +4,10 @@ use std::{
     future::Future,
     net::IpAddr,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex, OnceLock,
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -106,6 +109,56 @@ fn event_record(name: &str, org: &str, hub: &str, port: u32) -> serde_json::Valu
 
 fn event(name: &str, org: &str, hub: &str, port: u32) {
     eprintln!("{}", event_record(name, org, hub, port));
+}
+
+// Opt-in only: digests can still identify repeated traffic. The bound applies to
+// the whole process, and a queue event never asserts delivery to the peer.
+fn frame_trace_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("KVPN_LAB_FRAME_TRACE").as_deref() == Ok("LAB_ONLY"))
+}
+
+fn frame_trace_record(
+    stage: &str,
+    org: &str,
+    hub: &str,
+    port: u32,
+    generation: [u8; 16],
+    frame: &[u8],
+) -> serde_json::Value {
+    use std::fmt::Write;
+    let digest = ring::digest::digest(&ring::digest::SHA256, frame);
+    let mut sha256 = String::with_capacity(64);
+    let mut session = String::with_capacity(32);
+    for b in digest.as_ref() {
+        write!(&mut sha256, "{b:02X}").expect("string write");
+    }
+    for b in generation {
+        write!(&mut session, "{b:02X}").expect("string write");
+    }
+    let mut record = event_record("frame_trace", org, hub, port);
+    record["stage"] = stage.into();
+    record["session"] = session.into();
+    record["bytes"] = frame.len().into();
+    record["sha256"] = sha256.into();
+    record["semantics"] = "local_stage_completion".into();
+    record
+}
+
+fn trace_frame(stage: &str, org: &str, hub: &str, port: u32, generation: [u8; 16], frame: &[u8]) {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    if !frame_trace_enabled() {
+        return;
+    }
+    let index = COUNT.fetch_add(1, Ordering::Relaxed);
+    if index < 256 {
+        eprintln!(
+            "{}",
+            frame_trace_record(stage, org, hub, port, generation, frame)
+        );
+    } else if index == 256 {
+        event("frame_trace_limit_reached", "", "", 0);
+    }
 }
 
 fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
@@ -633,7 +686,16 @@ impl Server {
     }
 }
 
-fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Vec<u8>, now: u64) {
+fn dispatch_frame(
+    shared: &mut State,
+    org: &str,
+    hub: &str,
+    port: u32,
+    generation: [u8; 16],
+    frame: Vec<u8>,
+    now: u64,
+) {
+    trace_frame("quic_read_local", org, hub, port, generation, &frame);
     let mut queue = std::collections::VecDeque::from([(hub.to_owned(), port, frame)]);
     let mut budget = 128usize;
     while let Some((hub, port, frame)) = queue.pop_front() {
@@ -669,8 +731,22 @@ fn dispatch_frame(shared: &mut State, org: &str, hub: &str, port: u32, frame: Ve
                     .sessions
                     .get(&(org.to_owned(), hub.clone(), delivery.port))
             {
-                if tx.sender.try_send(delivery.frame).is_err() {
-                    event("delivery_queue_full", org, &hub, delivery.port);
+                // The optional copy is only for the bounded diagnostic trace.
+                let trace = frame_trace_enabled().then(|| delivery.frame.clone());
+                match tx.sender.try_send(delivery.frame) {
+                    Ok(()) => {
+                        if let Some(frame) = trace {
+                            trace_frame(
+                                "delivery_queued_local",
+                                org,
+                                &hub,
+                                delivery.port,
+                                tx.generation,
+                                &frame,
+                            );
+                        }
+                    }
+                    Err(_) => event("delivery_queue_full", org, &hub, delivery.port),
                 }
             }
         }
@@ -703,7 +779,7 @@ async fn serve_session(
                     break;
                 }
                 let now = shared.start.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-                dispatch_frame(&mut shared, &key.0, &key.1, key.2, frame, now);
+                dispatch_frame(&mut shared, &key.0, &key.1, key.2, generation, frame, now);
             }
         };
         let outgoing_task = async {
@@ -754,6 +830,26 @@ mod generation_tests {
         assert_eq!(record["hub_id"], "hub-a");
         assert_eq!(record["port_id"], 7);
         assert_eq!(record["mode"], "LAB_ONLY");
+    }
+    #[test]
+    fn frame_trace_identifies_local_stage_without_payload() {
+        let frame = b"abc";
+        let record = frame_trace_record(
+            "delivery_queued_local",
+            "org-a",
+            "hub-a",
+            7,
+            [0xab; 16],
+            frame,
+        );
+        assert_eq!(
+            record["sha256"],
+            "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+        );
+        assert_eq!(record["session"], "ABABABABABABABABABABABABABABABAB");
+        assert_eq!(record["bytes"], 3);
+        assert_eq!(record["semantics"], "local_stage_completion");
+        assert!(!record.to_string().contains("abc"));
     }
     #[test]
     fn dual_listener_addresses_require_distinct_ips() {
