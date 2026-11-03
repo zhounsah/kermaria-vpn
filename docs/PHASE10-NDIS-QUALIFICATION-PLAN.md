@@ -1,6 +1,10 @@
 # Plan de qualification NDIS après build DATA_TRIAL
 
-## Gate courant du 3 novembre — build exact `dc0de1e`
+## Gate courant du 3 novembre — build exact `620e8b0`
+
+La [source pilote exacte](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-620e8b0-01/README.md) et son [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-620e8b0-01/README.md) passent EWDK DATA_TRIAL Debug/Release, gate, InfVerif et Inf2Cat ; tous les codes sont 0. Les producteurs TX, TX_PULL, RX_PUSH et worker RX ont des effets typés raccordés, mais les gates restent fermés. KVL1/ACK, Admit, TX/RX et Connected n'ont pas de preuve Windows. La [sonde Pause](../lab/evidence/phase10-realdata-trial/ndis-integration-03.md) montre un ordre direct du dernier TX où `PauseComplete` précède le retour physique `PENDING` sous ordonnanceur double ; la conformité Windows reste à établir. La [reprise SCM](../lab/evidence/phase10-realdata-trial/service-integration-03.md) exige une primitive noyau de récupération et de drainage attesté. Les checkpoints de A/B sont encore antérieurs au réseau actuel, d'après la [revérification en lecture seule](../lab/evidence/phase10-realdata-trial/private-inventory-20261103.md). B garde Secure Boot actif, sans accès Hardware Developer Center selon l'administrateur. Aucun test de chargement ou d'installation n'est autorisé ni techniquement prêt sur ce paquet.
+
+## Gate précédent du 3 novembre — build exact `dc0de1e`
 
 La [source compilée](../lab/evidence/phase10-realdata-trial/wdk-p10-final-ndis-dc0de1e-01/README.md) et le [paquet non signé](../lab/evidence/phase10-realdata-trial/package-p10-final-package-dc0de1e-01/README.md) passent leurs gates Debug/Release, InfVerif et Inf2Cat. Seul le renouvellement conjoint du propriétaire préparé a été ajouté depuis `79c9df3`. Pour une recette Windows, restent à réaliser l'ACK KVL1 atomique, les références de tous les effets TX/RX, le drainage et l'ordonnancement PauseComplete/PENDING, la qualification de chargement sous Secure Boot et les checkpoints actuels. Garder Connected et les données fermés jusqu'à ces preuves ; ne pas installer le paquet fail-closed.
 
