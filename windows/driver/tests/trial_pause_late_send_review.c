@@ -19,7 +19,9 @@ typedef struct { KVP_NDIS_QUEUE *tx; int oid; } RESOURCES;
 typedef struct NB { struct NB *next; } NET_BUFFER, *PNET_BUFFER;
 typedef struct NBL { PNET_BUFFER first; struct NBL *next; NDIS_STATUS status; }
     NET_BUFFER_LIST, *PNET_BUFFER_LIST;
-typedef struct { PVOID instance; } KVP_SESSION_RESERVATION_LAB;
+typedef struct { PVOID instance, session; } KVP_SESSION_RESERVATION_LAB;
+typedef struct { int unused; } KVP_LINK_TUPLE_TRIAL_LAB;
+typedef struct { RESOURCES *resources; KVP_LINK_TUPLE_TRIAL_LAB tuple; uint64_t number; } KVP_TRIAL_EFFECT_LAB;
 typedef struct { RESOURCES *resources; NDIS_HANDLE miniport; } KVP_ADAPTER_DATA_VIEW_LAB;
 typedef struct { PVOID owner_address, adapter, resources; NDIS_HANDLE miniport; }
     KVP_ADAPTER_WORK_REF_LAB;
@@ -49,6 +51,9 @@ typedef VOID NDIS_IO_WORKITEM_FUNCTION(PVOID, NDIS_HANDLE);
 #define NDIS_STATUS_RESOURCES 5
 #define NDIS_STATUS_INVALID_LENGTH 6
 #define NDIS_STATUS_FAILURE 7
+#define POOL_FLAG_NON_PAGED 1
+#define KVP_TRIAL_EFFECT_TAG 1
+#define KVP_LINK_EFFECT_TX_TRIAL 1
 #define NDIS_SEND_FLAGS_DISPATCH_LEVEL 1
 #define NDIS_SEND_COMPLETE_FLAGS_DISPATCH_LEVEL 1
 #define UNREFERENCED_PARAMETER(x) ((void)(x))
@@ -104,8 +109,16 @@ static BOOLEAN KvpAdapterCandidateResolve(PVOID p, KVP_ADAPTER_DATA_VIEW_LAB *v)
 { (void)p; (void)v; assert(0); return FALSE; }
 static VOID KvpDataCandidateTxRelease(KVP_SESSION_RESERVATION_LAB *r)
 { (void)r; assert(0); }
-static NDIS_STATUS KvpNdisQueuePushNbl(KVP_NDIS_QUEUE *q, PNET_BUFFER_LIST p)
-{ (void)q; (void)p; assert(0); return NDIS_STATUS_FAILURE; }
+static NDIS_STATUS KvpNdisQueuePushNblTrial(KVP_NDIS_QUEUE *q,PNET_BUFFER_LIST p,const KVP_LINK_TUPLE_TRIAL_LAB *t,uint64_t n)
+{ (void)q; (void)p; (void)t; (void)n; assert(0); return NDIS_STATUS_FAILURE; }
+static void *ExAllocatePool2(int f,size_t n,int t) { (void)f;(void)n;(void)t; assert(0); return NULL; }
+static void ExFreePoolWithTag(void *p,int t) { (void)p;(void)t; assert(0); }
+static BOOLEAN KvpDataCandidateEffectAcquireTrial(PVOID s,PVOID e,ULONG k,KVP_TRIAL_EFFECT_LAB *r)
+{ (void)s;(void)e;(void)k;(void)r; assert(0); return FALSE; }
+static BOOLEAN KvpDataCandidateEffectCurrentTrial(KVP_TRIAL_EFFECT_LAB *r)
+{ (void)r; assert(0); return FALSE; }
+static NDIS_STATUS KvpDriverTrialEffectDispose(KVP_TRIAL_EFFECT_LAB *r)
+{ (void)r; assert(0); return NDIS_STATUS_FAILURE; }
 static void NdisMSendNetBufferListsComplete(NDIS_HANDLE h, PNET_BUFFER_LIST p, ULONG flags)
 {
     assert(h == &adapter && p && flags == 0 && p->status == NDIS_STATUS_PAUSED);

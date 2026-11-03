@@ -7,6 +7,7 @@
 #include <sched.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include "trial_effect_closed_stubs.h"
 
 typedef int NDIS_PORT_NUMBER;
 typedef struct { int signaled; } KEVENT;

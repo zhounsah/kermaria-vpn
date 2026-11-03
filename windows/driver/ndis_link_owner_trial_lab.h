@@ -79,6 +79,11 @@ BOOLEAN KvpLinkOwnerTrialReserveEffect(KVP_LINK_OWNER_TRIAL_LAB *owner,
     ULONG kind, KVP_LINK_EFFECT_REF_TRIAL_LAB *reference);
 NDIS_STATUS KvpLinkOwnerTrialReleaseEffect(KVP_LINK_OWNER_TRIAL_LAB *owner,
     KVP_LINK_EFFECT_REF_TRIAL_LAB *reference);
+/* Revalidate an already reserved effect immediately before its final action.
+ * Same outer protection as Reserve, no new token or counter. */
+BOOLEAN KvpLinkOwnerTrialEffectCurrent(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    const KVP_LINK_EFFECT_REF_TRIAL_LAB *reference);
 /* Hard-deny until Pause drains all in-flight indications and the verified
  * session, consumers and kernel lease are bound to the same lifetime. */
 ULONG64 KvpLinkOwnerTrialAdmit(KVP_LINK_OWNER_TRIAL_LAB *owner, ULONG64 deadline);

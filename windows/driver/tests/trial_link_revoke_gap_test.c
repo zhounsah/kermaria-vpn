@@ -4,6 +4,7 @@
 #include "ndis_link_owner_trial_lab.h"
 #include <assert.h>
 #include <stdio.h>
+#include "trial_effect_closed_stubs.h"
 
 static NDIS_TIMER_FUNCTION *callback;
 static PVOID callback_context;

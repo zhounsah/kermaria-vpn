@@ -1,6 +1,7 @@
 #ifndef KVP_NDIS_RX_WORKER_LAB_H
 #define KVP_NDIS_RX_WORKER_LAB_H
-/* LAB_ONLY candidate; no caller is wired and the adapter resolver is closed. */
+/* LAB_ONLY candidate; trial effect propagation is preparatory. The real
+ * DATA_TRIAL control dispatch gate remains closed; no active RX producer. */
 #include "ndis_data_candidate_lab.h"
 #include "kvp_rx_retirement_lab.h"
 #if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE

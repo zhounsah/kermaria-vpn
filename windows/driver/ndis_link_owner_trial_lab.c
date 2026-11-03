@@ -156,6 +156,27 @@ NDIS_STATUS KvpLinkOwnerTrialReleaseEffect(KVP_LINK_OWNER_TRIAL_LAB *owner,
     return status;
 }
 
+BOOLEAN KvpLinkOwnerTrialEffectCurrent(KVP_LINK_OWNER_TRIAL_LAB *owner,
+    const KVP_LINK_TUPLE_TRIAL_LAB *tuple, ULONG64 number,
+    const KVP_LINK_EFFECT_REF_TRIAL_LAB *reference)
+{
+    ULONG64 now; BOOLEAN current = FALSE;
+    if (!owner || !tuple || !reference || !number || KeGetCurrentIrql()>DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&owner->lock);
+    now=KvpLinkOwnerNow(); KvpLinkOwnerCheckTimeLocked(owner,now);
+    if (now<tuple->observed_time) KvpLinkOwnerCloseLocked(owner);
+    if (owner->active && owner->tuple_bound && !owner->tuple_closed && !owner->stopped && !owner->removed &&
+        number==owner->admission_number && KvpLinkTupleEqual(&owner->tuple,tuple) &&
+        reference->owner_address==reference && reference->owner==owner && reference->admission_number==number &&
+        reference->slot<KVP_LINK_EFFECT_CAPACITY_TRIAL && reference->serial &&
+        owner->effect_addresses[reference->slot]==reference && owner->effect_serials[reference->slot]==reference->serial &&
+        owner->effect_kinds[reference->slot]==reference->kind) {
+        owner->last_time=now; current=(BOOLEAN)1;
+    }
+    NdisReleaseSpinLock(&owner->lock);
+    return current;
+}
+
 NDIS_TIMER_FUNCTION KvpLinkOwnerTrialTimer;
 _Use_decl_annotations_
 VOID KvpLinkOwnerTrialTimer(PVOID a, PVOID context, PVOID b, PVOID c)

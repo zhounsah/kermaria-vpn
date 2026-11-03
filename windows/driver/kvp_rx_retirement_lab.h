@@ -1,8 +1,12 @@
 #ifndef KVP_RX_RETIREMENT_LAB_H
 #define KVP_RX_RETIREMENT_LAB_H
-/* LAB_ONLY model. Not an IPC/NDIS integration or an unload barrier. */
+/* LAB_ONLY retirement and preparatory typed effect propagation. Data gates
+ * stay closed; this is not Windows NDIS qualification or an unload barrier. */
 #include "kvp_instance_registry_lab.h"
 #include "ndis_rx_detached_lab.h"
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+#include "ndis_effect_trial_lab.h"
+#endif
 #if !defined(KVP_LAB_DATA_CANDIDATE) || !KVP_LAB_DATA_CANDIDATE
 #error RX retirement model is restricted to the isolated LAB_ONLY candidate.
 #endif
@@ -30,6 +34,11 @@ typedef struct _KVP_RX_RETIREMENT_LAB {
     ULONG effect_worker_slots[KVP_RX_DETACHED_CAPACITY];
     ULONG64 effect_worker_serials[KVP_RX_DETACHED_CAPACITY];
     int phase;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *trial_effects[KVP_RX_DETACHED_CAPACITY];
+    ULONG64 trial_serials[KVP_RX_DETACHED_CAPACITY];
+    ULONG trial_states[KVP_RX_DETACHED_CAPACITY]; /* staged=1, ready=2, legacy take=3 */
+#endif
 } KVP_RX_RETIREMENT_LAB;
 typedef struct _KVP_RX_RETIREMENT_TICKET {
     KVP_RX_RETIREMENT_LAB *owner;
@@ -91,6 +100,16 @@ NDIS_STATUS KvpRxRetirementAbortPreparedTransferred(KVP_RX_RETIREMENT_LAB *owner
 VOID KvpRxRetirementDestroy(KVP_RX_RETIREMENT_LAB *owner);
 NDIS_STATUS KvpRxRetirementStage(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
     ULONG length, KVP_RX_RETIREMENT_TICKET *ticket);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+/* On SUCCESS only, transfers this heap-allocated stable effect to the slot.
+ * Discard/failed Commit/Seal free it once. TakeTrial transfers it to the worker;
+ * that worker releases/frees it after indication, before retirement Release. */
+NDIS_STATUS KvpRxRetirementStageTrial(KVP_RX_RETIREMENT_LAB *owner, const UCHAR *frame,
+    ULONG length, KVP_TRIAL_EFFECT_LAB *effect, KVP_RX_RETIREMENT_TICKET *ticket);
+NDIS_STATUS KvpRxRetirementTakeTrial(KVP_RX_RETIREMENT_LAB *owner, UCHAR *destination,
+    ULONG capacity, ULONG *length, const struct _KVP_RX_RETIREMENT_WORKER_TICKET *worker,
+    const KVP_RX_RETIREMENT_TICKET *expected, KVP_RX_RETIREMENT_TICKET *ticket, KVP_TRIAL_EFFECT_LAB **effect);
+#endif
 /* A successful Stage holds the owner until exactly one Commit or Discard,
  * including after Seal. Commit requires the exact live worker ticket and a
  * still-published claim. A failed Commit also ACKs and discards the stage.

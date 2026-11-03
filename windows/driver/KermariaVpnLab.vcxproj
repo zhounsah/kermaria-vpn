@@ -101,6 +101,7 @@
     <ClInclude Include="kvp_session_state_lab.h" />
     <ClInclude Include="ndis_link_lab.h" />
     <ClInclude Include="ndis_link_owner_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
+    <ClInclude Include="ndis_effect_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
     <ClInclude Include="kvp_readiness_contract_trial_lab.h" Condition="'$(KvpLabRealDataTrial)' == 'true'" />
     <ClInclude Include="kvp_link_admission_lab.h" />
     <ClInclude Include="ndis_data_candidate_lab.h" />

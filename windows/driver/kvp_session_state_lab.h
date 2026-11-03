@@ -3,6 +3,7 @@
 #include "kvp_session_lease_lab.h"
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE && defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include "ndis_link_owner_trial_lab.h"
+#include "ndis_effect_trial_lab.h"
 #endif
 struct _KVP_NDIS_QUEUE;
 

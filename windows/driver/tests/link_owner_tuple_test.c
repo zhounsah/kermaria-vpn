@@ -9,10 +9,15 @@
 #include <stdio.h>
 
 typedef struct {
+    NDIS_HANDLE miniport_handle;
     KVP_INSTANCE_ENTRY_LAB instance_entry;
     KVP_ADAPTER_RESOURCES resources;
     NDIS_SPIN_LOCK send_lock;
     BOOLEAN stopping, removed, trial_link_initialized;
+    ULONG sends_active;
+    int sends_drained;
+    BOOLEAN pause_pending;
+    UCHAR current_mac[6], instance_id[16];
     KVP_LINK_OWNER_TRIAL_LAB trial_link_owner;
 } KVP_ADAPTER_CONTEXT;
 static KVP_ADAPTER_CONTEXT adapter;
@@ -83,6 +88,7 @@ static void setup(void)
     NdisAllocateSpinLock(&adapter.send_lock);
     adapter.resources.initialized = 1; adapter.resources.tx = (KVP_NDIS_QUEUE *)&dummy_queue;
     adapter.resources.rx_nbl_pool = &adapter;
+    adapter.miniport_handle=&adapter;
     assert(KvpInstanceRegistryInitialize(&registry,1) == NDIS_STATUS_SUCCESS);
     KvpInstanceEntryInitialize(&adapter.instance_entry);
     assert(KvpLinkOwnerTrialInitialize(&adapter.trial_link_owner,&adapter) == NDIS_STATUS_SUCCESS);

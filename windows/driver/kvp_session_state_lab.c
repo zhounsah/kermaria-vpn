@@ -297,6 +297,105 @@ static VOID KvpDataCandidateUnpublishEntryLocked(KVP_INSTANCE_ENTRY_LAB *entry, 
     entry->candidate_session = NULL;
 }
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+static VOID KvpTrialTupleLocked(KVP_SESSION_STATE_LAB *state, KVP_INSTANCE_ENTRY_LAB *entry,
+    KVP_LINK_TUPLE_TRIAL_LAB *tuple)
+{
+    NdisZeroMemory(tuple,sizeof(*tuple));
+    tuple->file_token=state->lease.file; tuple->session_token=state; tuple->claimant=entry->claimant;
+    tuple->claim_generation=entry->candidate_claim_generation; tuple->luid=entry->luid;
+    tuple->instance_generation=entry->generation; tuple->availability_epoch=entry->candidate_epoch;
+    tuple->deadline=state->lease.session.deadline; tuple->observed_time=state->lease.last_time;
+    tuple->attested_flags=KVP_LINK_ATTESTED_FLAGS_TRIAL;
+    NdisMoveMemory(tuple->lease_nonce,state->lease.session.nonce,16);
+    NdisMoveMemory(tuple->kvp3_session_id,state->trial_kvp3_session_id,16);
+}
+static BOOLEAN KvpTrialPublishedLocked(KVP_SESSION_STATE_LAB *state, KVP_INSTANCE_ENTRY_LAB *entry)
+{
+    return (BOOLEAN)(entry->published && !entry->candidate_paused && !entry->candidate_epoch_exhausted &&
+        entry->candidate_epoch && entry->candidate_claim_epoch==entry->candidate_epoch &&
+        !entry->trial_revocation_session && entry->candidate_session==state && entry->candidate_owner==state &&
+        entry->claimant && state->phase==KVP_SESSION_ACTIVE && !state->drain_started &&
+        state->trial_preparation_number && !state->trial_renewing);
+}
+BOOLEAN KvpDataCandidateEffectAcquireTrial(KVP_SESSION_STATE_LAB *state,
+    KVP_INSTANCE_ENTRY_LAB *entry, ULONG kind, KVP_TRIAL_EFFECT_LAB *effect)
+{
+    KVP_FILE_BINDING_LAB *file;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    KVP_INSTANCE_ENTRY_LAB *pin;
+    KVP_LINK_TUPLE_TRIAL_LAB tuple;
+    BOOLEAN accepted=FALSE,terminal=FALSE;
+    if (!state || !entry || !effect || effect->release_owner || effect->instance || effect->resources ||
+        effect->miniport || effect->number || effect->link.owner_address || effect->link.owner ||
+        KeGetCurrentIrql()>DISPATCH_LEVEL || !(file=state->lease.file) || !(registry=file->registry)) return FALSE;
+    pin=KvpInstanceAcquire(registry,entry->luid,entry->generation);
+    if (pin!=entry) { if(pin) KvpInstanceRelease(pin); return FALSE; }
+    NdisAcquireSpinLock(&file->lock); NdisAcquireSpinLock(&registry->lock); NdisAcquireSpinLock(&state->lock);
+    if (!file->closed && file->bound && file->luid==entry->luid && file->generation==entry->generation &&
+        entry->candidate_registry==registry && entry->claimant==file->candidate_claimant &&
+        entry->candidate_claim_generation==file->candidate_claim_generation && KvpTrialPublishedLocked(state,entry)) {
+        if (KvpSessionLeaseCurrentForData(&state->lease,entry)) {
+            NdisAcquireSpinLock(&state->lease.lock);
+            if (state->lease.active && !state->lease.sealed) {
+                KvpTrialTupleLocked(state,entry,&tuple);
+                accepted=KvpDriverTrialEffectAcquireLocked(entry,&tuple,state->trial_preparation_number,kind,effect,&terminal);
+                NdisZeroMemory(&tuple,sizeof(tuple));
+            }
+            NdisReleaseSpinLock(&state->lease.lock);
+            if(terminal) {
+                state->phase=KVP_SESSION_REVOKED; (VOID)KvpSessionLeaseRevoke(&state->lease);
+                KvpDataCandidateUnpublishEntryLocked(entry,state);
+            }
+        } else {
+            state->phase=KVP_SESSION_REVOKED; KvpDataCandidateUnpublishEntryLocked(entry,state);
+        }
+    }
+    NdisReleaseSpinLock(&state->lock); NdisReleaseSpinLock(&registry->lock); NdisReleaseSpinLock(&file->lock);
+    if (!accepted) KvpInstanceRelease(pin);
+    return accepted;
+}
+BOOLEAN KvpDataCandidateEffectCurrentTrial(KVP_TRIAL_EFFECT_LAB *effect)
+{
+    KVP_INSTANCE_ENTRY_LAB *entry;
+    KVP_INSTANCE_REGISTRY_LAB *registry;
+    KVP_SESSION_STATE_LAB *state;
+    KVP_LINK_TUPLE_TRIAL_LAB tuple;
+    BOOLEAN current=FALSE,terminal=FALSE;
+    /* Existing effect owns the pin and remains exclusive through this call.
+     * Never acquire/dereference the captured FILE_OBJECT/session after CLOSE.
+     * Only dereference the CURRENT registry association while holding its lock;
+     * Forget removes it before storage destruction. This is continuation of
+     * an existing reservation, not a new admission after binding closure. */
+    if (!effect || effect->release_owner!=effect || !(entry=effect->instance) ||
+        !(registry=entry->candidate_registry) || KeGetCurrentIrql()>DISPATCH_LEVEL) return FALSE;
+    NdisAcquireSpinLock(&registry->lock);
+    state=(KVP_SESSION_STATE_LAB *)entry->candidate_session;
+    if (state && state==effect->tuple.session_token && entry->candidate_owner==state) {
+        NdisAcquireSpinLock(&state->lock);
+        if (KvpTrialPublishedLocked(state,entry) && state->lease.file==effect->tuple.file_token &&
+            state->trial_preparation_number==effect->number) {
+            if (KvpSessionLeaseCurrentForData(&state->lease,entry)) {
+                NdisAcquireSpinLock(&state->lease.lock);
+                if (state->lease.active && !state->lease.sealed) {
+                    KvpTrialTupleLocked(state,entry,&tuple);
+                    if (KvpTrialTupleEqual(&tuple,&effect->tuple))
+                        current=KvpDriverTrialEffectCurrentLocked(entry,&tuple,effect,&terminal);
+                    NdisZeroMemory(&tuple,sizeof(tuple));
+                }
+                NdisReleaseSpinLock(&state->lease.lock);
+                if(terminal) {
+                    state->phase=KVP_SESSION_REVOKED; (VOID)KvpSessionLeaseRevoke(&state->lease);
+                    KvpDataCandidateUnpublishEntryLocked(entry,state);
+                }
+            } else {
+                state->phase=KVP_SESSION_REVOKED; KvpDataCandidateUnpublishEntryLocked(entry,state);
+            }
+        }
+        NdisReleaseSpinLock(&state->lock);
+    }
+    NdisReleaseSpinLock(&registry->lock);
+    return current;
+}
 static NDIS_STATUS KvpSessionStateRenewPrepared(KVP_SESSION_STATE_LAB *state,
     const UCHAR nonce[16], ULONG64 prior_deadline, ULONG64 ttl, ULONG64 *deadline)
 {

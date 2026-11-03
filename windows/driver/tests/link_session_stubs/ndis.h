@@ -4,6 +4,9 @@
 #define NdisReleaseSpinLock KvpTestBaseReleaseSpinLock
 #endif
 #include "../ownership_lease_stubs/ndis.h"
+#ifndef InterlockedExchangePointer
+#define InterlockedExchangePointer(p,v) __atomic_exchange_n((p),(v),__ATOMIC_SEQ_CST)
+#endif
 #if defined(KVP_LINK_COMMIT_TEST_HOOK)
 #undef NdisReleaseSpinLock
 void KvpTestLockReleased(NDIS_SPIN_LOCK *lock);

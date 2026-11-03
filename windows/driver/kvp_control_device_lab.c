@@ -194,17 +194,19 @@ static struct _KVP_DATA_GATE_LAB *KvpControlResolveClosedLab(PVOID adapter)
     return NULL;
 }
 #endif
-/* Authenticate and validate before data effects. The standard build uses a
- * hard-deny resolver. Candidate RX copies into an owner-held stage, with no
- * FILE_OBJECT/PnP pin in the later indication. The real adapter resolver is
- * still closed; NDIS and unload reentrancy remain unqualified. */
-#if !defined(KVP_LAB_REALDATA_TRIAL) || !KVP_LAB_REALDATA_TRIAL
+/* Authenticate and validate before data effects. Standard/candidate resolution
+ * and the REALDATA_TRIAL dispatch gate keep data closed. Trial stages carry a
+ * typed effect with an independent PnP pin, never a FILE_OBJECT/session ref
+ * across completion. NDIS/Halt/unload reentrancy remains unqualified. */
 static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     ULONG code, ULONG input_length, ULONG output_length
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     , KVP_ADAPTER_PAUSE_TICKET_LAB *pause_ticket,
     KVP_RX_RETIREMENT_LAB **deferred_owner,
     KVP_RX_RETIREMENT_TICKET *deferred_stage
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    , KVP_TRIAL_EFFECT_LAB **deferred_tx, int data_gate
+#endif
 #endif
     )
 {
@@ -221,8 +223,16 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
     int pause_ready = 0;
 #endif
     int has_session;
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    /* Fixed FALSE in the real dispatch, never a field from an IOCTL. The
+     * compiled producer path below is testable without opening this gate. */
+    UNREFERENCED_PARAMETER(pause_ticket);
+    if (!data_gate) return STATUS_ACCESS_DENIED;
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
+#if !defined(KVP_LAB_REALDATA_TRIAL) || !KVP_LAB_REALDATA_TRIAL
     KVP_ADAPTER_RX_REF_LAB rx = {0};
+#endif
     int session_released = 0;
     *deferred_owner = NULL;
     NdisZeroMemory(deferred_stage, sizeof(*deferred_stage));
@@ -282,8 +292,22 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                  * not acknowledge a frame that it cannot schedule. */
                 if (KvpAdapterCandidateResolve(reservation.instance, &ready_view) &&
                     KvpSessionLeaseInspect(&file->session.lease, &snapshot) == NDIS_STATUS_SUCCESS) {
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+                    KVP_TRIAL_EFFECT_LAB *effect=(KVP_TRIAL_EFFECT_LAB *)ExAllocatePool2(
+                        POOL_FLAG_NON_PAGED,sizeof(*effect),KVP_TRIAL_EFFECT_TAG);
+                    bridge_status=NDIS_STATUS_RESOURCES;
+                    if(effect) {
+                        NdisZeroMemory(effect,sizeof(*effect)); bridge_status=NDIS_STATUS_NOT_ACCEPTED;
+                        if(KvpDataCandidateEffectAcquireTrial(&file->session,reservation.instance,KVP_LINK_EFFECT_RX_TRIAL,effect)) {
+                            bridge_status=KvpRxRetirementStageTrial(file->candidate_owner,request.frame,
+                                (ULONG)request.frame_length,effect,deferred_stage);
+                            if(bridge_status!=NDIS_STATUS_SUCCESS) (VOID)KvpDriverTrialEffectDispose(effect);
+                        } else ExFreePoolWithTag(effect,KVP_TRIAL_EFFECT_TAG);
+                    }
+#else
                     bridge_status = KvpRxRetirementStage(file->candidate_owner,
                         request.frame, (ULONG)request.frame_length, deferred_stage);
+#endif
                     if (bridge_status == NDIS_STATUS_SUCCESS) {
                         *deferred_owner = file->candidate_owner;
                         status = STATUS_SUCCESS; /* copied, not delivered */
@@ -292,7 +316,31 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                     else if (bridge_status == NDIS_STATUS_RESOURCES)
                         status = STATUS_INSUFFICIENT_RESOURCES;
                 }
-            } else if (admitted && expected == KVP_IPC_TX_PULL &&
+            }
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+            else if(admitted && expected==KVP_IPC_TX_PULL) {
+                KVP_TRIAL_EFFECT_LAB *effect=(KVP_TRIAL_EFFECT_LAB *)ExAllocatePool2(
+                    POOL_FLAG_NON_PAGED,sizeof(*effect),KVP_TRIAL_EFFECT_TAG);
+                if(!effect) status=STATUS_INSUFFICIENT_RESOURCES;
+                else {
+                    NdisZeroMemory(effect,sizeof(*effect));
+                    if(KvpDataCandidateEffectAcquireTrial(&file->session,reservation.instance,KVP_LINK_EFFECT_TX_TRIAL,effect)) {
+                        *deferred_tx=effect; /* unique storage, retained through IRP completion */
+                        if(KvpDataCandidateEffectCurrentTrial(effect)) {
+                            ULONG length=0;
+                            KVP_QUEUE_POP_RESULT_LAB result=KvpNdisQueueTryPopTrial(effect->resources->tx,
+                                (UCHAR *)irp->AssociatedIrp.SystemBuffer,output_length,&length,&effect->tuple,effect->number);
+                            if(result==KVP_QUEUE_POP_EMPTY) status=STATUS_SUCCESS;
+                            else if(result==KVP_QUEUE_POP_FRAME) {
+                                KvpOidRecordTxServiceHandoff(&effect->resources->oid,length);
+                                irp->IoStatus.Information=length; status=STATUS_SUCCESS;
+                            } else if(result==KVP_QUEUE_POP_SHORT) status=STATUS_BUFFER_TOO_SMALL;
+                        }
+                    } else ExFreePoolWithTag(effect,KVP_TRIAL_EFFECT_TAG);
+                }
+            }
+#else
+            else if (admitted && expected == KVP_IPC_TX_PULL &&
                        KvpAdapterCandidateRxAcquire(&reservation, &rx)) {
                 /* A reservation acquired before Pause must not cross a
                  * completed Pause/Restart into the new adapter epoch. */
@@ -315,6 +363,7 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
                 if (KvpAdapterCandidateRxFinish(&rx, pause_ticket) != NDIS_STATUS_SUCCESS)
                     status = STATUS_INTERNAL_ERROR;
             }
+#endif
             if (admitted) {
                 NdisAcquireSpinLock(&g_control->file_lock);
                 --file->candidate_rx_active;
@@ -341,7 +390,6 @@ static NTSTATUS KvpControlDataPreflight(KVP_CONTROL_FILE_LAB *file, PIRP irp,
         KvpSessionStateRelease(&reservation);
     return status;
 }
-#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
 static BOOLEAN KvpControlCandidatePurgeComplete(KVP_CONTROL_FILE_LAB *file)
 {
@@ -712,6 +760,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     KVP_ADAPTER_PAUSE_TICKET_LAB pause_ticket = {0};
     KVP_RX_RETIREMENT_LAB *deferred_owner = NULL;
     KVP_RX_RETIREMENT_TICKET deferred_stage = {0};
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    KVP_TRIAL_EFFECT_LAB *deferred_tx=NULL;
+#endif
 #endif
     NTSTATUS status = STATUS_DELETE_PENDING;
     UNREFERENCED_PARAMETER(device);
@@ -787,7 +838,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
                     /* KVA1 is not a readiness attestation. Keep this gate
                      * closed until the timer, session epoch and miniport
                      * indication rundown are integrated and qualified. */
-                    status = STATUS_ACCESS_DENIED;
+                    /* The constant FALSE is the DATA_TRIAL hard-deny. */
+                    status = KvpControlDataPreflight(file,irp,code,in_size,out_size,
+                        &pause_ticket,&deferred_owner,&deferred_stage,&deferred_tx,FALSE);
 #else
                     status = KvpControlDataPreflight(file, irp, code, in_size, out_size
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
@@ -892,6 +945,9 @@ static NTSTATUS KvpControlDispatch(PDEVICE_OBJECT device, PIRP irp)
     if (operation) KvpFileBindingEndControl(&file->binding);
     if (file != NULL) ExReleaseRundownProtection(&file->dispatches);
     IoCompleteRequest(irp, IO_NO_INCREMENT);
+#if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
+    if(deferred_tx) (VOID)KvpDriverTrialEffectDispose(deferred_tx);
+#endif
 #if defined(KVP_LAB_DATA_CANDIDATE) && KVP_LAB_DATA_CANDIDATE
     if (deferred_owner != NULL) {
         KVP_RX_RETIREMENT_WORKER_TICKET worker = {0};

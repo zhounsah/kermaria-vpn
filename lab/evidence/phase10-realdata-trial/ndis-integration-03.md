@@ -1133,3 +1133,182 @@ sans nouvelle qualification runtime déduite du commit de tests/documentation.
 Aucun nouveau build lancé, aucun codec ou capability actif ajouté, aucun
 changement client, INF/package, main, branche intégrée ou documentation générale.
 Aucune VM, campagne QUIC, signature, installation ou charge de pilote.
+
+## Étape 2 — effets typés raccordés sous gates fermés, 3 novembre 2026
+
+Parent exact du worktree A : `0a3dd85134e8b6ea6d2d0aba440f65450505b2ce`,
+intégré comme `459441ec30eca121b4d133754b202bde4f66ab6b`. Le présent code est
+un **raccordement préparatoire**, pas une qualification du cycle de vie NDIS.
+KVL1/ACK/Admit, TX/RX et Connected ne sont pas ouverts. Aucun nouveau WDK.
+
+### Référence commune, identité et pin
+
+`KVP_TRIAL_EFFECT_LAB` possède une référence typée du propriétaire, un numéro,
+le tuple complet et une référence PnP indépendante acquise avant les locks de
+transaction. Le stockage ne bouge jamais pendant sa propriété par le noyau.
+Il ne conserve aucun rundown fichier/session au travers des callbacks ; les
+adresses de fichier/session dans le tuple deviennent des **identités opaques**,
+jamais des pointeurs à déréférencer dans Release/Dispose.
+
+La capture prend binding → registry → session → lease → send_lock → owner,
+revalide la publication/claim/epoch/bail et réserve le propriétaire exact.
+Une saturation des slots ou un refus non terminal rend le pin temporaire.
+Une expiration/recul/fermeture détectée à la lecture finale du propriétaire
+est remontée comme terminale et scelle bail/phase/publication sous les mêmes
+protections extérieures. La préparation inactive ne permet aucune réservation.
+
+`EffectCurrent` ne crée pas de nouvelle référence : c'est la continuation
+d'une réservation déjà comptée. Il prend registry → session courante → lease
+→ send_lock → owner, sans reprendre de binding après CLOSE. Il ne déréférence
+la session que si elle est encore l'association publiée, protégée contre
+Forget/destruction par registry. Il compare ensuite tuple/numéro et le jeton
+privé, puis relit l'horloge juste avant l'effet final. Une fermeture peut donc
+retirer la publication sans attendre sa propre pile d'indication.
+
+**Propriété exclusive : Current/utilisation ne sont jamais concurrents de
+Release/Dispose sur le même stockage.** Un double Release peut être concurrent
+si le stockage reste vivant jusqu'aux deux retours. InterlockedExchangePointer
+attribue alors une seule fois le droit de toucher le propriétaire et de rendre
+le pin. Une copie dont l'adresse propriétaire est différente est refusée sans
+toucher l'original. Dispose est réservé au propriétaire privé unique et libère
+le heap seulement après Release réussi.
+
+Les erreurs ordinaires d'allocation, de staging, de capacité, de génération,
+de révocation et d'expiration drainent les références détenues. Une corruption
+du jeton privé qui empêche de prouver sa libération garde stockage/pin en
+quarantaine ; aucun décrément ou free forcé n'est inventé. Ce dernier cas
+interne n'est pas une promesse de récupération ni d'absence de fuite après
+corruption mémoire.
+
+### Raccordement des producteurs et transferts
+
+| Producteur | Propriété et fin de vie préparatoires |
+| --- | --- |
+| TX natif | Référence heap/pin pour la chaîne NBL, avant copie. Chaque copie porte tuple/numéro. Les références fichier/session sont rendues avant SendComplete ; effet/pin restent détenus jusqu'au retour du callback. Aucun NBL/NB n'est relu après SendComplete. Le compteur sends_active existant protège les derniers accès adaptateur après ce retour. |
+| TX_PULL | Capture/revalidation typée, pop uniquement d'une copie portant le tuple/numéro courant. La référence heap est transférée au dispatch, au travers de IoCompleteRequest, après restitution des références fichier/session. Dispose après complétion ne déréférence plus le fichier, même si CLEANUP/CLOSE l'a détruit. Handoff local seulement, pas livraison distante. |
+| RX_PUSH → stage | La référence heap/pin est transférée à un slot du propriétaire de retraite uniquement après StageTrial réussi. Incarnation/slot/serial imposent une prise unique. Le stage protège le propriétaire pendant la complétion de l'IRP ; une erreur garde la référence chez son appelant pour destruction ou la détache sous lock pour la libérer hors lock. |
+| Retraite → worker | Le job conserve le ticket exact du stage. TakeTrial utilise TakeExpected : un worker ne peut pas prendre le frame d'un autre job. Le transfert détache atomiquement la référence du tableau vers le worker, sans copie de sa structure et sans déplacer son adresse. Seal ne peut ensuite la libérer concurremment de Current. |
+| RX final | Revalidation avec la session actuellement publiée et le jeton capturé, puis indication. L'effet/pin et le work-ref adaptateur restent vivants jusqu'au retour RESOURCES. Dispose précède Release du ticket de retraite, WorkFinish puis WorkerRelease ; aucune référence de fichier/session ne traverse cette indication. |
+
+Discard, échec de Commit, annulation d'un frame ready, Seal et prise worker
+détachent sous le lock de retraite ; Release/Dispose s'effectue **hors** de ce
+lock. TryFinish refuse un tableau d'effets non vide. Un worker dont Take échoue
+annule son stage exact pour ne pas laisser son pin ready orphelin après expiry.
+Les copies de ticket et Submit concurrents restent soumis aux serials/rotations
+existants ; aucun chemin nouveau ne libère deux fois une même référence.
+
+### Queue TX, révocation et changements de tuple
+
+Le push NBL étiquette chaque copie nonpaged, sans conserver NBL/NB ni référence
+de session. Le pop typé refuse toute trame non étiquetée ou de tuple/numéro
+différent. Sur mismatch, il purge les copies et avance l'epoch de queue sous
+son lock (épuisement = fermeture). Il ne remet rien au service et ne laisse
+pas indéfiniment une ancienne tête bloquante. Clear/Close conservent la purge
+sur révocation/changement de génération et l'invalidation du staging en cours.
+
+La comparaison est stricte, deadline comprise. Un futur KVR1 activé qui change
+la deadline pourra provoquer drop/purge des anciennes copies, pas un blocage
+jusqu'à une purge extérieure. La politique de conservation lors de ce futur
+renouvellement reste à qualifier ; le KVR1 actuel refuse/scelle un propriétaire
+actif ou détenteur d'effets. Aucune détente de comparaison n'est ajoutée ici.
+
+### Tests ciblés et limites de leurs hypothèses
+
+`trial_effect_producers_test.py` compile les vrais modules C, le dispatcher et
+les ponts miniport extraits, avec GCC/pthread/ASan/UBSan/-Werror. Il construit
+d'abord un profil conservant les **corps source et gates originaux** : même
+avec un propriétaire actif injecté dans le test, TX natif rejette, TX_PULL et
+RX_PUSH refusent, KVL1 sortie 80 reste invalide et sortie zéro refusée.
+
+Pour atteindre les branches inertes, un second exécutable remplace seulement
+les deux constantes de gate dans des **copies temporaires**. L'activité du
+propriétaire est injectée uniquement dans cette fixture, sans Admit, ACK,
+Connected ni QUIC. Aucun de ces commutateurs n'existe dans le pilote compilé.
+Ces sondes privées éprouvent les transferts locaux, pas une admission active
+ou la permission d'installer/charger. Les 14 cas sont :
+
+- `closed` : fermetures effectives du profil source, malgré l'injection locale.
+- `tx` : le faux NDIS libère NBL/NB/bytes dans SendComplete ; CLEANUP/CLOSE
+  réel du module contrôle est réentré pendant l'effet. ASan ne relève aucun
+  accès au NBL ou au fichier après transfert/destruction ; pin/compteur finissent
+  à zéro. La dépendance hypothétique d'un Halt sur cette pile est enregistrée,
+  **sans appeler ni autoriser un faux Halt**.
+- `txpull` : copie d'une ancienne admission sauvegardée, vraie fermeture/purge,
+  nouveau fichier/KVA/claim/préparation avec numéro supérieur. Le test réinjecte
+  délibérément cette vieille copie : refus et purge d'epoch, aucune remise.
+  Une nouvelle copie courante est ensuite remise localement, avec CLOSE
+  réentrant dans IoCompleteRequest et libération après destruction du fichier.
+- `rx` : CLEANUP/CLOSE réentrant dans l'indication, jeton vivant et NBL RESOURCES
+  encore possédé par NDIS pendant l'appel ; libération du NBL et du pin ensuite.
+- `rx-close` : CLOSE dès la complétion RX_PUSH, avant Submit ; le stage et son
+  pin drainent sans worker ni indication.
+- `rx-expire`, `rx-pause`, `rx-revoke` : invalidation avant le callback en queue,
+  aucune indication ; stage/effet/pins/work-ref finissent drainés. KVX1 rend BUSY
+  tant que la retraite a son worker, sans attendre sa pile.
+- `rx-alloc`, `rx-item` : échec du job puis échec du work item après capture du
+  work-ref ; rollback des propriétaires et pins dans ces deux états distincts.
+- `release` : copie refusée, deux Release concurrents avec une seule réussite ;
+  capacité 32 puis capture refusée sans fuite de pin temporaire.
+- `current-expiry-cleanup`, `current-rollback-cleanup` : suspension à la lecture
+  finale sous owner, après observation du bail ; expiration ou recul, CLEANUP
+  concurrent puis destruction du fichier, refus avant effet et Release ultérieur
+  sur le stockage indépendant. Current et Release ne se chevauchent pas.
+- `rx-order` : deux stages/jobs exécutés à l'envers ; chacun prend exactement
+  sa trame, avec sa propre référence, sans vol du frame FIFO de l'autre.
+
+La revue finale a décelé un vrai défaut du nouveau pont : il passait le plancher
+capturé par l'effet au lieu du plancher fraîchement observé du bail. Un recul
+101→100 entre les deux vérifications pouvait être accepté. Le nouveau test
+`current-rollback-cleanup` a échoué sur cette version, puis passé après passage
+du tuple courant sous lease.lock au contrôle propriétaire. Aucun succès de test
+n'a été forcé. L'orchestrateur a également signalé à 02:57 Paris son exécution
+indépendante des 14 cas, code 0 en 10,4 s, explicitement sans preuve Windows.
+
+Régressions ciblées passées sur les sources modifiées : banc tuple/KVR1
+`link_owner_tuple_test.py` (12 scénarios), `trial_admission_invariants_test.py`
+(8), `security_trial_data_closed_test.sh` (dont 48 refus ACK et KVL1/CLEANUP),
+`trial_link_revoke_gap_test.sh`, `link_owner_trial_test.sh`,
+`readiness_contract_trial_test.sh`, tests Pause/link/late-send et raccordement,
+`security_candidate_data_test.sh`, `security_worker_late_admission_test.sh`,
+session/state/drain, RX detached/retirement/worker. Le modèle historique
+`security_candidate_queue_isolation_test.sh` conserve son **contre-exemple
+attendu** avec API non typée ; son code 0 n'est pas une preuve d'isolation.
+Le chemin typé a sa vérification distincte ancien claim/numéro ci-dessus.
+Pas de diagnostic ASan/UBSan final ; projet XML et git diff --check valides.
+
+### Qualification NDIS toujours manquante, aucun gate provisoire
+
+Les références file/session de la pile émettrice sont rendues avant
+IoCompleteRequest et SendComplete ; la fermeture contrôle maîtrisée a été
+testée. En revanche, si NdisMSendNetBufferListsComplete pouvait réentrer un
+Halt destructif sur la même pile, Halt attendrait le pin/compteur qui ne sont
+rendus qu'après ce retour : cycle d'attente. Le nouveau test le constate comme
+dépendance, pas comme comportement autorisé ou observé sous Windows.
+
+Les docs [SendComplete](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nf-ndis-ndismsendnetbufferlistscomplete)
+et [MiniportSend](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_send_net_buffer_lists)
+définissent le transfert des NBL ; [Halt](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ndis/nc-ndis-miniport_halt)
+exclut les sends/OID outstanding. Ces pages relues ne suffisent pas ici à
+démontrer l'absence du cycle de pile après la remise de propriété. De même,
+le retour physique PENDING avant PauseComplete reste non qualifié. Aucun
+Halt pendant Pausing/outstanding ni délai worker n'est inventé pour conclure.
+
+Le RX reste RESOURCES : l'effet couvre l'appel d'indication jusqu'au retour,
+puis le NBL est libéré ; aucun Return ultérieur n'est attendu. Les pins
+indépendants protègent les accès ordinaires jusqu'au retrait PnP, sans rendre
+ces réentrées NDIS sûres par simple assertion. CLOSE avant drainage confirmé
+garde sa quarantaine existante, même quand les effets finissent ensuite.
+
+La suite demeure : qualifier/résoudre Pause et les réentrées NDIS, étendre
+KVR1 aux propriétaires activés, puis seulement admission/ACK/capacité cohérente.
+KVL1 72 → sortie zéro refusée, KVL0 80 absent, Admit et données refusés, aucune
+livraison distante revendiquée. Le service SID reste la frontière d'attestation.
+
+### Remise
+
+Changements limités à windows/driver/** et cette preuve existante. Nouveau
+header d'effet ajouté au projet, aucun fichier client, package/INF, main,
+branche intégrée ou documentation générale touché. Aucun WDK/VM/signature/
+installation/chargement ou nouvelle campagne QUIC. Le build dc0de1e antérieur
+ne compile pas ces nouvelles sources : WDK MISSING_FOR_CURRENT_SOURCES jusqu'au
+build exact par l'orchestrateur après intégration. Le code reste préparatoire.

@@ -10,8 +10,9 @@ source = (root / "ndis_skeleton.c").read_text(encoding="utf-8")
 # denied/replayed user requests cannot even allocate a preparation number.
 assert "KvpDataCandidatePrepareReadinessTrial(" not in (root / "kvp_control_device_lab.c").read_text(encoding="utf-8")
 chunks = []
-for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialRenewPrepared", "KvpDriverTrialSessionRevoked"):
-    match, = re.finditer(r"(?m)^(?:VOID|ULONG64|BOOLEAN) " + name + r"\s*\(", source)
+for name in ("KvpDriverTrialLeasePoll", "KvpDriverTrialPrepareLinkOwner", "KvpDriverTrialRenewPrepared", "KvpDriverTrialSessionRevoked",
+             "KvpDriverTrialEffectAcquireLocked", "KvpDriverTrialEffectCurrentLocked", "KvpDriverTrialEffectRelease", "KvpDriverTrialEffectDispose"):
+    match, = re.finditer(r"(?m)^(?:VOID|ULONG64|BOOLEAN|NDIS_STATUS) " + name + r"\s*\(", source)
     brace = source.index("{", match.end())
     depth = 0
     for pos in range(brace, len(source)):

@@ -13,6 +13,11 @@
 #if defined(KVP_LAB_REALDATA_TRIAL) && KVP_LAB_REALDATA_TRIAL
 #include <sched.h>
 static int trial_preparation_calls;
+#include "trial_effect_closed_stubs.h"
+KVP_QUEUE_POP_RESULT_LAB KvpNdisQueueTryPopTrial(KVP_NDIS_QUEUE *queue,UCHAR *destination,
+    ULONG capacity,ULONG *length,const KVP_LINK_TUPLE_TRIAL_LAB *tuple,ULONG64 number)
+{ (void)queue; (void)destination; (void)capacity; (void)length; (void)tuple; (void)number;
+  assert(!"hard-deny must not pop trial data"); return KVP_QUEUE_POP_INVALID; }
 VOID KvpDriverTrialSessionRevoked(KVP_INSTANCE_ENTRY_LAB *entry) { assert(entry != NULL); }
 ULONG64 KvpDriverTrialPrepareLinkOwner(KVP_INSTANCE_ENTRY_LAB *entry, const KVP_LINK_TUPLE_TRIAL_LAB *tuple)
 { assert(entry && tuple); ++trial_preparation_calls; return 0; /* never stages/adopts a link */ }

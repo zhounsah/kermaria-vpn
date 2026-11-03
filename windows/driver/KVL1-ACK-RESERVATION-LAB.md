@@ -103,25 +103,27 @@ Disconnected si une invalidation survient pendant son appel.
 
 ## Écarts concrets qui empêchent l'ouverture actuelle
 
-Actualisation sur source `287d5f1`, intégrée `dc0de1e` le 3 novembre 2026.
-Le build EWDK exact réussi de `dc0de1e` est signalé par l'orchestrateur ; il ne
-qualifie pas les callbacks et n'autorise ni installation ni activation.
+Acquis KVR1 : source `287d5f1`, intégrée `dc0de1e` le 3 novembre 2026 et
+compilée EWDK selon l'orchestrateur. La reprise après `0a3dd85` (intégré
+`459441e`) raccorde maintenant les effets **à titre préparatoire sous gates
+fermés**, sans nouveau WDK ni qualification des callbacks.
 
 - Le propriétaire conserve maintenant le tuple complet et un numéro de
-  préparation idempotent. Les références typées TX/RX existent et refusent un
-  tuple seulement préparé. **Aucun producteur réel n'appelle ReserveEffect ou
-  ReleaseEffect** : leurs appels restent dans les tests. Le worker RX appelle
-  encore `KvpDriverTrialRxEffectBegin` puis le compteur ancien `RxBegin`, qui
-  refuse tout propriétaire lié à un tuple. Il ne transporte pas le numéro et
-  le tuple attestés à travers Stage/Worker/indication.
+  préparation idempotent. Les références typées TX/RX refusent un tuple
+  seulement préparé. Les branches TX natif, TX_PULL, RX_PUSH et worker sont
+  raccordées aux mêmes références numérotées et pins indépendants. Le stage
+  transfère une référence à adresse stable, le worker prend son stage exact
+  et revalide avant indication, sans conserver de référence fichier/session.
+  Ce raccordement est éprouvé par sondes privées, **pas activé** dans le pilote.
 - KVR1 possède désormais un commit commun bail/propriétaire/tuple et leurs
   planchers d'horloge, pour le propriétaire **préparé et inactif uniquement**.
   Le timer contrôle la publication hors owner.lock, puis revient sous l'ordre
   commun pour fermer. Le renouvellement d'un propriétaire activé ou détenteur
   d'effets reste refusé/scellé : ce point doit être résolu avant admission.
 - TX natif force `tx_ready=FALSE` en DATA_TRIAL ; TX_PULL/RX_PUSH sont refusés
-  dans le dispatch. Enlever ces gardes ne crée pas leurs réservations d'effets,
-  ni la propagation d'identité dans les queues et les workers.
+  par l'argument noyau constant FALSE du preflight dans le dispatch. Les copies
+  TX sont étiquetées tuple/numéro et un mismatch purge l'epoch de queue sans
+  remise de trame. Ces gardes restent nécessaires malgré le raccordement.
 - Le retour physique PENDING et la complétion de Pause n'ont pas de contrat de
   durée de vie démontré ici. Ajouter un worker ou un délai ne fournit pas cette
   preuve ; une attente synchrone peut créer une dépendance de réentrée.
@@ -153,6 +155,31 @@ exigé : le service SID reste bien la frontière de confiance de l'attestation.
    staging, la retraite et le worker ; revalider/réserver à l'effet final après
    libération des références fichier/session, sans acquérir un ancien tuple à
    partir d'un simple pointeur de session détruite.
+
+   Le code préparatoire de cette étape est désormais raccordé. Son objet
+   `KVP_TRIAL_EFFECT_LAB` est mono-propriétaire : Current/utilisation ne sont
+   jamais concurrents de Release/Dispose ; seul un double Release sur stockage
+   encore vivant est toléré et sérialisé. Les échecs ordinaires de staging,
+   worker et allocation drainent la référence et le pin. Une corruption de
+   jeton privé conserve stockage/pin en quarantaine, sans libération forcée.
+   Toute capture vérifie binding → registry → session → lease → send_lock →
+   owner ; la continuation d'un effet existant ne reprend pas de binding après
+   CLOSE et ne déréférence que la session actuellement publiée sous registry.
+   La revalidation utilise le plancher du bail fraîchement observé, pas celui
+   capturé antérieurement par l'effet.
+
+   Une copie TX d'une ancienne admission est purgée, jamais livrée ni laissée
+   bloquante en tête. Une deadline différente produit aussi cette purge/drop ;
+   la politique de conservation des copies lors d'un futur KVR1 activé reste
+   à qualifier. Les fermetures continuent de purger après drainage des
+   producteurs. Ne pas confondre disparition du pin et droit de réadmission :
+   CLOSE avant drainage du lien garde sa quarantaine existante.
+
+   Le pin et le compteur d'adaptateur sont conservés à travers SendComplete.
+   Un Halt synchrone sur cette pile, s'il était permis par NDIS, attendrait
+   ces mêmes références. Les sondes vérifient CLEANUP/CLOSE maîtrisés et
+   ownership NBL, **pas** l'absence de ce cycle NDIS. Ne pas ouvrir les gates
+   tant que ce point et le retour physique PENDING ne sont pas qualifiés.
 3. **Conserver le régime RX RESOURCES ou livrer le vrai retour NBL.** Dans le
    régime actuel, garder l'effet et les ressources jusqu'au retour de
    NdisMIndicateReceiveNetBufferLists ; le miniport reprend alors le NBL et le
