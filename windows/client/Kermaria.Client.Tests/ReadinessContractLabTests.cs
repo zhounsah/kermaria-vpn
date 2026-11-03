@@ -67,7 +67,7 @@ internal static class ReadinessContractLabTests
         }
         await using (var pumps = new PreparedFramePumpsLab(Pump, Pump, loss.Task, CancellationToken.None))
         {
-            await pumps.Prepared.WaitAsync(TimeSpan.FromSeconds(3));
+            await pumps.Reserved.WaitAsync(TimeSpan.FromSeconds(3));
             Check(started == 0, "pompe démarrée avant admission");
             pumps.ReleaseAfterAck();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
@@ -76,6 +76,44 @@ internal static class ReadinessContractLabTests
             try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("perte QUIC non propagée"); }
             catch (IOException) { }
             Check(drained == 2, "pompes non drainées après perte QUIC simulée");
+            Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
+        }
+        // A reservation that has not returned cannot be counted as a live
+        // direction. Cancellation must wait for the blocked owner before exit.
+        using (var registrationGate = new ManualResetEventSlim())
+        using (var shutdown = new CancellationTokenSource())
+        {
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int reservations = 0, cancellations = 0;
+            await using var pumps = new PreparedFramePumpsLab(Pump, Pump,
+                new TaskCompletionSource().Task, shutdown.Token,
+                tx => { if (tx) { entered.TrySetResult(); registrationGate.Wait(); }
+                    Interlocked.Increment(ref reservations); },
+                () => Interlocked.Increment(ref cancellations));
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Check(!pumps.Reserved.IsCompleted, "réservation bloquée comptée disponible");
+                Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
+                shutdown.Cancel();
+                await Task.Delay(20);
+                Check(!pumps.Completion.IsCompleted, "propriétaire KPR1 libéré avant retour IOCTL");
+            }
+            finally { registrationGate.Set(); }
+            try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); } catch (OperationCanceledException) { }
+            Check(cancellations == 1 && reservations <= 2 && started == 2,
+                "annulation ou drainage d'une réservation bloquée incorrect");
+        }
+        {
+            int cancellations = 0;
+            await using var pumps = new PreparedFramePumpsLab(Pump, Pump,
+                new TaskCompletionSource().Task, CancellationToken.None,
+                tx => { if (tx) throw new IOException("KPR1 refusé"); },
+                () => Interlocked.Increment(ref cancellations));
+            try { await pumps.Completion.WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("échec KPR1 ignoré"); }
+            catch (IOException) { }
+            Check(!pumps.Reserved.IsCompletedSuccessfully && cancellations == 1 && started == 2,
+                "worker absent admis ou KPC1 non tenté");
             Reject<InvalidOperationException>(pumps.ReleaseAfterAck);
         }
         var lostEarly = Task.CompletedTask;

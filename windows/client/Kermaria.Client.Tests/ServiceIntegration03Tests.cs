@@ -93,6 +93,10 @@ internal static class ServiceIntegration03Tests
     private sealed class CandidateControl(CandidateEpochLab candidate) : IReadinessSessionControlLab
     {
         public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => candidate;
+        public void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab value, bool tx) =>
+            throw new Exception("pump after invalid candidate");
+        public void CancelPumps(ReadOnlySpan<byte> leaseNonce) =>
+            throw new Exception("cancel after invalid candidate");
         public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab value) =>
             throw new Exception("KVL1 after invalid candidate");
         public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => false;
@@ -140,7 +144,7 @@ internal static class ServiceIntegration03Tests
     {
         private byte[]? nonce;
         internal byte[]? ExpectedSession;
-        internal int DataCalls, Queries, Admits, Revokes;
+        internal int DataCalls, Queries, Admits, Revokes, Reservations, Cancellations;
         internal bool Disposed;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
@@ -169,8 +173,18 @@ internal static class ServiceIntegration03Tests
                 BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), identity.Generation);
                 BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(24), 500); return 32;
             }
+            if (code == DriverControlLab.PumpReserveCode)
+            {
+                Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(nonce) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(24)) == identity.Generation &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9, "KPR1 tuple");
+                Interlocked.Or(ref Reservations, input[8]); return 0;
+            }
+            if (code == DriverControlLab.PumpCancelCode)
+            { Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(nonce), "KPC1 nonce"); ++Cancellations; return 0; }
             if (code == ReadinessContractLab.Ioctl)
             {
+                Check(Reservations == 3, "KVL1 before workers registered");
                 ++Admits; Check(input.Length == 72 && output is null, "KVL1 size");
                 var request = ReadinessContractLab.Parse(input);
                 Check(request.SessionId.SequenceEqual(ExpectedSession!) && request.LeaseNonce.SequenceEqual(nonce!) &&
@@ -242,7 +256,7 @@ internal static class ServiceIntegration03Tests
             if (noAck) await Reject<NotSupportedException>(run);
             else await Reject<IOException>(run);
             Check(io.Queries == 1 && io.Admits == 1 && io.Revokes == 2 && io.DataCalls == 0 && io.Disposed, "readiness/revoke lifecycle");
-            Check(reports.Any(s => s.StartsWith("readiness stage=pumps_prepared ")) &&
+            Check(reports.Any(s => s.StartsWith("readiness stage=pumps_reserved ")) &&
                 !reports.Any(s => s.StartsWith("readiness stage=acknowledged ")), "pump readiness ordering");
             Check(reports.Any(s => s.Contains("tx_pull=0 quic_write=0 quic_read=0 rx_push=0 delivery_remote=not_measured")), "stage counters absent");
             foreach (var line in reports) Console.WriteLine(line);

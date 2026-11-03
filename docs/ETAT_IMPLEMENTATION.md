@@ -1,5 +1,11 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
+## État courant — raccordement service des réservations KPR1/KPC1
+
+Les tâches TX et RX appellent réellement les IOCTL de réservation KPR1 avant la tentative KVL1, avec le même handle de contrôle que l'endpoint de données. La perte du transport, l'arrêt ou l'échec d'une tâche déclenche KPC1 et le drainage ; le nonce reste disponible après révocation locale pour tenter cette annulation. Les [tests .NET ciblés](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md) couvrent l'ordre KPR1→KVL1, le refus d'une direction, l'enregistrement bloqué et la fermeture sans transfert précoce. Ils utilisent des doubles IOCTL, pas un pilote Windows chargé.
+
+**EN COURS :** KPR1 prouve une réservation et des ressources inspectées au moment de l'appel, pas la disponibilité durable des workers. `pumps_ready=0`, aucun ACK positif, SCM réel fermé, TX_PULL/RX_PUSH et Connected inaccessibles. La source WDK la plus récente est `fc97886`, postérieure au dernier build `b14808b`. Aucune compilation WDK, signature, installation ou qualification Windows nouvelle.
+
 ## État courant après `fc97886`
 
 Les [réservations logiques KPR1/KPC1](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) peuvent précéder KVL1 et s'annuler sur le même fichier ; le banc C ciblé passe. Elles ne détiennent pas les workers et ne constituent pas l'attestation de disponibilité durable exigée pour l'ACK. `pumps_ready`, KVL1 positif, TX/RX, Connected et le SCM réel restent fermés. Dernier build WDK : `b14808b`, antérieur à `fc97886`. Phase 10 EN COURS.

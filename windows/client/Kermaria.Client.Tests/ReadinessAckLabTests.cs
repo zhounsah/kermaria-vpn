@@ -101,7 +101,7 @@ internal static class ReadinessAckLabTests
     {
         internal byte[]? Nonce;
         internal bool Prepared, Accepted;
-        internal int Tx, Rx, Admits, Revokes;
+        internal int Tx, Rx, Admits, Revokes, Reservations, Cancellations;
         internal readonly TaskCompletionSource RxReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly ManualResetEventSlim Revoked = new();
         public uint Call(uint code, byte[] input, byte[]? output)
@@ -119,9 +119,19 @@ internal static class ReadinessAckLabTests
                 BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(16), 5);
                 BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(24), 500); return 32;
             }
+            if (code == DriverControlLab.PumpReserveCode)
+            {
+                Check(input.Length == 56 && input.AsSpan(40).SequenceEqual(Nonce) &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(24)) == 5 &&
+                    BinaryPrimitives.ReadUInt64LittleEndian(input.AsSpan(32)) == 9,
+                    "KPR1 other lease, generation or epoch");
+                Interlocked.Or(ref Reservations, input[8]); return 0;
+            }
+            if (code == DriverControlLab.PumpCancelCode)
+            { Check(input.Length == 24 && input.AsSpan(8).SequenceEqual(Nonce), "KPC1 other lease"); ++Cancellations; return 0; }
             if (code == ReadinessContractLab.Ioctl)
             {
-                Check(Prepared && Tx == 0 && Rx == 0 && output!.Length == 80, "KVL1 before both workers prepared or data before ACK");
+                Check(Prepared && Reservations == 3 && Tx == 0 && Rx == 0 && output!.Length == 80, "KVL1 before both workers reserved or data before ACK");
                 ++Admits; var tuple = ReadinessContractLab.Parse(input);
                 Check(tuple.LeaseNonce.SequenceEqual(Nonce!) && tuple.SessionId.SequenceEqual(Session), "KVL1 other tuple");
                 Wire(tuple).CopyTo(output!, 0); return 80;
@@ -145,6 +155,9 @@ internal static class ReadinessAckLabTests
     private sealed class AckDouble(DriverControlLab control, Io io, string mode, QuicDouble quic) : IReadinessSessionControlLab
     {
         public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
+        public void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx) =>
+            control.RegisterPump(lease, identity, candidate, tx);
+        public void CancelPumps(ReadOnlySpan<byte> leaseNonce) => control.CancelPumps(leaseNonce);
         public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
             mode == "other_file" ? new(new Io(), identity, binding.Organization, binding.Hub, binding.Session) : control.OpenDataEndpoint(identity, binding);
         public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => control.OwnsDataEndpoint(endpoint);
@@ -187,7 +200,7 @@ internal static class ReadinessAckLabTests
             using var stop = new CancellationTokenSource();
             void Report(string text)
             {
-                if (text.StartsWith("readiness stage=pumps_prepared ")) io.Prepared = true;
+                if (text.StartsWith("readiness stage=pumps_reserved ")) io.Prepared = true;
                 if (text.StartsWith("readiness stage=acknowledged ")) io.Accepted = true;
             }
             var run = SessionOrchestratorLab.RunReadinessFramesAsync(local, readiness, Identity, Binding, lease,

@@ -1,5 +1,11 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Jalon service KPR1/KPC1 après `1a6fd2f` — réservation par worker, admission fermée
+
+Chaque tâche TX/RX de `PreparedFramePumpsLab` appelle maintenant KPR1 sur le même contrôle/FILE_OBJECT, avec nonce de bail, LUID, génération et epoch vérifiés, avant de signaler sa réservation. Le chemin d'arrêt du service déclenche KPC1 avec le nonce conservé jusqu'au drainage, même si KVX1 a déjà révoqué le bail local. Une réservation refusée ou bloquée empêche KVL1 ; les tâches ne commencent les données qu'après ACK. [Tests ciblés et limites](../lab/evidence/phase10-realdata-trial/service-pump-reservation-20261103.md).
+
+Cette réservation reste **distincte d'une preuve noyau de disponibilité durable** : KPR1 est synchrone, aucun IRP pendant ne représente les workers, et le noyau ne possède pas de producteur sûr pour `pumps_ready`. KVC1 n'annonce pas KVL0 ; l'entrée SCM réelle reste fermée par ses gardes, KVL1 positif et Connected restent impossibles. La dernière source pilote demeure `fc97886`, non compilée sous WDK ; aucun nouveau build ni installation. Phase 10 EN COURS.
+
 ## Jalon pré-admission `fc97886` — source pilote non compilée
 
 KPR1/KPC1 enregistrent puis annulent deux réservations logiques TX/RX sur le claim, le bail, le FILE_OBJECT et l'epoch exacts. Le [test ciblé](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) passe sous ASan/UBSan : les deux directions existent avant KVL1, l'annulation est terminale, aucun ACK ni transfert ne résulte de cet enregistrement. La preuve durable des workers et l'attestation QUIC manquent ; `pumps_ready=0`, KVC1 n'annonce pas KVL0, le service SCM et les données restent fermés. Cette source n'a pas de build WDK. Phase 10 EN COURS.

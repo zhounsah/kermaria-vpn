@@ -41,6 +41,8 @@ internal sealed class DriverControlLab : IDisposable
     internal const uint RenewCode = (DeviceType << 16) | (FileWriteData << 14) | (0x807u << 2) | MethodBuffered;
     internal const uint RevokeCode = (DeviceType << 16) | (FileWriteData << 14) | (0x808u << 2) | MethodBuffered;
     internal const uint RecoverBindCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Bu << 2) | MethodBuffered;
+    internal const uint PumpReserveCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Cu << 2) | MethodBuffered;
+    internal const uint PumpCancelCode = (DeviceType << 16) | (FileWriteData << 14) | (0x80Du << 2) | MethodBuffered;
     private readonly IDriverControlIoLab io;
     private bool disposed;
 
@@ -194,6 +196,47 @@ internal sealed class DriverControlLab : IDisposable
             return ReadinessContractLab.ParseEpochResponse(reply, count, identity.Generation, snapshot.Deadline);
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
+    internal void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity,
+        CandidateEpochLab candidate, bool tx)
+    {
+        ThrowIfDisposed(); ArgumentNullException.ThrowIfNull(lease);
+        var snapshot = lease.ReadinessSnapshot(identity);
+        try
+        {
+            if (candidate.Epoch == 0 || candidate.Generation != identity.Generation ||
+                candidate.Deadline != snapshot.Deadline)
+                throw new InvalidDataException("Réservation de pompe périmée");
+            var request = new byte[56];
+            try
+            {
+                "KPR1"u8.CopyTo(request); request[4] = 1; request[8] = tx ? (byte)1 : (byte)2;
+                BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(16), identity.Luid);
+                BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(24), identity.Generation);
+                BinaryPrimitives.WriteUInt64LittleEndian(request.AsSpan(32), candidate.Epoch);
+                snapshot.Nonce.CopyTo(request, 40);
+                _ = io.Call(PumpReserveCode, request, null);
+                lease.VerifyReadinessSnapshot(identity, snapshot.Nonce, snapshot.Deadline);
+            }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(snapshot.Nonce); }
+    }
+
+    internal void CancelPumps(ReadOnlySpan<byte> leaseNonce)
+    {
+        ThrowIfDisposed();
+        if (leaseNonce.Length != 16 || leaseNonce.IndexOfAnyExcept((byte)0) < 0)
+            throw new ArgumentException("Nonce de réservation invalide", nameof(leaseNonce));
+        var request = new byte[24];
+        try
+        {
+            "KPC1"u8.CopyTo(request); request[4] = 1;
+            leaseNonce.CopyTo(request.AsSpan(8));
+            _ = io.Call(PumpCancelCode, request, null);
+        }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
     }
 
     internal ReadinessAckLab SubmitReadiness(SessionLeaseProtocolLab lease, DriverIdentityLab identity,

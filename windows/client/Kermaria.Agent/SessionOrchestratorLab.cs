@@ -67,6 +67,8 @@ internal interface ISessionControlLab : IDisposable
 internal interface IReadinessSessionControlLab
 {
     CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity);
+    void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx);
+    void CancelPumps(ReadOnlySpan<byte> leaseNonce);
     ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate);
     DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding);
     bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint);
@@ -82,6 +84,9 @@ internal sealed class SessionControlLab(DriverControlLab control) : ISessionCont
     public void RenewLease(SessionLeaseProtocolLab proposal, ulong ttl) => control.RenewLease(proposal, ttl);
     public void RevokeLease(SessionLeaseProtocolLab proposal) => control.RevokeLease(proposal);
     public CandidateEpochLab QueryCandidate(SessionLeaseProtocolLab lease, DriverIdentityLab identity) => control.QueryReadinessCandidate(lease, identity);
+    public void RegisterPump(SessionLeaseProtocolLab lease, DriverIdentityLab identity, CandidateEpochLab candidate, bool tx) =>
+        control.RegisterPump(lease, identity, candidate, tx);
+    public void CancelPumps(ReadOnlySpan<byte> leaseNonce) => control.CancelPumps(leaseNonce);
     public ReadinessAckLab Admit(SessionLeaseProtocolLab lease, DriverIdentityLab identity, FrameBridgeBinding binding, CandidateEpochLab candidate) => control.SubmitReadiness(lease, identity, binding, candidate);
     public bool OwnsDataEndpoint(DriverFrameEndpointLab endpoint) => control.OwnsDataEndpoint(endpoint);
     public DriverFrameEndpointLab OpenDataEndpoint(DriverIdentityLab identity, FrameBridgeBinding binding) =>
@@ -247,6 +252,7 @@ internal static class SessionOrchestratorLab
         Task? renewal = null;
         PreparedFramePumpsLab? pumps = null;
         DriverFrameEndpointLab? adapter = null;
+        byte[]? pumpNonce = null; // retained until every KPR1/KPC1 call drains
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         long txPull = 0, quicWrite = 0, quicRead = 0, rxPush = 0;
         void Report(string value) { try { report?.Invoke(value); } catch { /* Diagnostics must not interrupt rundown. */ } }
@@ -294,6 +300,8 @@ internal static class SessionOrchestratorLab
             var candidate = await query.ConfigureAwait(false);
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
             ValidateCandidate(candidate);
+            var pumpSnapshot = lease.ReadinessSnapshot(identity);
+            pumpNonce = pumpSnapshot.Nonce;
             Report($"readiness stage=candidate session={binding.Session} generation={binding.Generation} epoch={candidate.Epoch}");
             if (preRead.IsCompleted || early.IsCompleted) throw new IOException("Transport arrêté avant préparation des pompes");
             adapter = readiness.OpenDataEndpoint(identity, binding);
@@ -304,19 +312,35 @@ internal static class SessionOrchestratorLab
                 if (acceptedAck is null) throw new InvalidOperationException("ACK absent avant les données");
                 lease.VerifyReadinessAdmission(identity, binding, candidate, acceptedAck);
             }
+            void RegisterDirection(bool tx)
+            {
+                stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
+                ValidateCandidate(candidate);
+                if (preRead.IsCompleted || adapter.Binding != binding || quic.Binding != binding ||
+                    !readiness.OwnsDataEndpoint(adapter))
+                    throw new IOException("Endpoint ou transport indisponible avant réservation");
+                readiness.RegisterPump(lease, identity, candidate, tx);
+                stop.Token.ThrowIfCancellationRequested();
+            }
+            void CancelReservations()
+            {
+                try { readiness.CancelPumps(pumpNonce); Report("readiness stage=pumps_cancelled"); }
+                catch { Report("readiness stage=pump_cancel_unconfirmed"); }
+            }
             pumps = new PreparedFramePumpsLab(
                 cancellation => PumpReadinessDirectionAsync(binding, adapter, quic, identity.Mac, true,
                     cancellation, leaseTtl, Observe, verifyReadiness: VerifyDataAdmission),
                 cancellation => PumpReadinessDirectionAsync(binding, quic, adapter, identity.Mac, false,
-                    cancellation, leaseTtl, Observe, preRead, VerifyDataAdmission), early, stop.Token);
-            await pumps.Prepared.WaitAsync(stop.Token).ConfigureAwait(false);
-            Report($"readiness stage=pumps_prepared session={binding.Session} generation={binding.Generation}");
+                    cancellation, leaseTtl, Observe, preRead, VerifyDataAdmission), early, stop.Token,
+                RegisterDirection, CancelReservations);
+            await pumps.Reserved.WaitAsync(stop.Token).ConfigureAwait(false);
+            Report($"readiness stage=pumps_reserved session={binding.Session} generation={binding.Generation} epoch={candidate.Epoch}");
             if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport prématurément arrêté");
             admit = Task.Run(() => {
                 stop.Token.ThrowIfCancellationRequested(); _ = leaseTtl();
                 if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant KVL1");
                 ValidateCandidate(candidate);
-                if (!pumps.Prepared.IsCompletedSuccessfully) throw new IOException("Pompes non préparées avant KVL1");
+                if (!pumps.Reserved.IsCompletedSuccessfully) throw new IOException("Pompes non réservées avant KVL1");
                 return readiness.Admit(lease, identity, binding, candidate);
             });
             if (await Task.WhenAny(admit, pumps.Stopped, expiry).ConfigureAwait(false) != admit)
@@ -325,7 +349,7 @@ internal static class SessionOrchestratorLab
             token.ThrowIfCancellationRequested(); _ = leaseTtl();
             ValidateCandidate(candidate);
             if (preRead.IsCompleted || pumps.Stopped.IsCompleted) throw new IOException("Transport arrêté avant accusé KVL1");
-            if (!pumps.Prepared.IsCompletedSuccessfully || !readiness.OwnsDataEndpoint(adapter))
+            if (!pumps.Reserved.IsCompletedSuccessfully || !readiness.OwnsDataEndpoint(adapter))
                 throw new IOException("Pompes ou FILE_OBJECT modifiés pendant KVL1");
             lease.AcceptReadinessAck(identity, binding, candidate, acceptedAck);
             Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation} admission={acceptedAck.AdmissionNumber}");
@@ -362,6 +386,7 @@ internal static class SessionOrchestratorLab
                 {
                     if (admit is { IsCompletedSuccessfully: true }) admit.Result?.Dispose();
                     Report($"frames session={binding.Session} generation={binding.Generation} tx_pull={Interlocked.Read(ref txPull)} quic_write={Interlocked.Read(ref quicWrite)} quic_read={Interlocked.Read(ref quicRead)} rx_push={Interlocked.Read(ref rxPush)} delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion");
+                    if (pumpNonce is not null) CryptographicOperations.ZeroMemory(pumpNonce);
                     stop.Dispose();
                 }
             }
