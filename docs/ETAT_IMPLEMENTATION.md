@@ -1,5 +1,9 @@
 # État d'implémentation — phase 10 en cours, 2 novembre 2026
 
+## État courant après `fc97886`
+
+Les [réservations logiques KPR1/KPC1](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) peuvent précéder KVL1 et s'annuler sur le même fichier ; le banc C ciblé passe. Elles ne détiennent pas les workers et ne constituent pas l'attestation de disponibilité durable exigée pour l'ACK. `pumps_ready`, KVL1 positif, TX/RX, Connected et le SCM réel restent fermés. Dernier build WDK : `b14808b`, antérieur à `fc97886`. Phase 10 EN COURS.
+
 ## État courant du 3 novembre après `9732d9b`
 
 Le [protocole KVB2/KBR0 local](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) acquiert l'instance via le claim exclusif sur le nouveau fichier, contrôle l'absence d'effet de lien et lie l'accusé à l'identité PnP. Le service a un codec strict et une interface `ReconcileAndBind` qui supprime l'intervalle entre preuve et BIND. `9732d9b` interdit un KVA1 réentrant tant que KVB2 n'a pas répondu. Les doubles C et .NET passent ; aucune reprise SCM Windows réelle n'est exécutée. L'entrée SCM demeure fermée, les pompes ne sont pas attestées, aucun ACK KVL0 positif ni trame NDIS n'est livré. **Le dernier WDK validé est `b14808b`, pas la nouvelle source `9732d9b`.** Le build final doit attendre l'intégration TX/RX et la stabilisation du contrat. Phase 10 EN COURS.

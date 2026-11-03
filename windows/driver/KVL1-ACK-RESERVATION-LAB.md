@@ -11,6 +11,10 @@ génération, à l'instance et à la MAC. Un claim encore détenu par l'ancien
 propriétaire, un lien non drainé ou CLEANUP concurrent entraînent un refus.
 Cette préparation ne donne aucune preuve de pompe QUIC ni de tunnel Windows.
 `9732d9b` refuse aussi KVA1 réentrant pendant la transaction KVB2.
+`fc97886` ajoute KPR1/KPC1 : les deux réservations logiques peuvent être
+enregistrées avant KVL1, sur le même fichier, claim, bail, epoch et génération.
+KPC1 est terminal pour ce fichier. Le masque ne prouve pas la durée de vie des
+workers et n'autorise ni ACK ni données ; `pumps_ready` reste zéro.
 
 ## Frontière de confiance
 

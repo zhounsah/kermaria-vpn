@@ -1,5 +1,9 @@
 # Kermaria VPN ÔÇö dossier de reprise pour le prochain agent
 
+## Jalon pré-admission `fc97886` — source pilote non compilée
+
+KPR1/KPC1 enregistrent puis annulent deux réservations logiques TX/RX sur le claim, le bail, le FILE_OBJECT et l'epoch exacts. Le [test ciblé](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) passe sous ASan/UBSan : les deux directions existent avant KVL1, l'annulation est terminale, aucun ACK ni transfert ne résulte de cet enregistrement. La preuve durable des workers et l'attestation QUIC manquent ; `pumps_ready=0`, KVC1 n'annonce pas KVL0, le service SCM et les données restent fermés. Cette source n'a pas de build WDK. Phase 10 EN COURS.
+
 ## Jalon du 3 novembre 2026 — réconciliation `9732d9b`, sources non recompilées
 
 Le [bind de récupération KVB2](../lab/evidence/phase10-realdata-trial/recovery-kvb2-20261103.md) lie un claim exclusif et un accusé KBR0 au même FILE_OBJECT ; le service possède le codec et une façade de récupération atomique. `973b72c` répare le banc local de transfert de claim ; `9732d9b` ferme la course KVA1 contre KVB2 en cours. Les tests C ASan/UBSan et .NET à doublures passent après correction de leurs erreurs de fixture. **Le SCM réel reste sur les fournisseurs indisponibles, `pumps_ready` n'a aucun producteur, KVC1 n'annonce pas KVL0, TX/RX et Connected restent fermés.** Le build WDK de `b14808b` ci-dessous est antérieur à la nouvelle source pilote `9732d9b` : il ne la qualifie pas. Aucun WDK, pilote signé/installé/chargé, NDIS Windows ou Ethernet VPN nouveau à ce jalon. La validation QUIC inter-VM demeure synthétique et séparée.
