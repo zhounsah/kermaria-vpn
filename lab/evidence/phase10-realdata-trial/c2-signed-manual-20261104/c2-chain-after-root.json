@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-11-04T12:37:48.4322276Z",
+  "CATStatus": "Valid",
+  "CATStatusMessage": "Signature vérifiée.",
+  "CATSigner": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "ChainBuild": true,
+  "ChainStatuses": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "95e00b75-11ae-4bf3-a61d-55d100afb59c"
+}

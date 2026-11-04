@@ -25,3 +25,5 @@ Le dossier `C:\LAB_ONLY\DATA_TRIAL-25H2-stage-20261104`, créé après le checkp
 ## Gates restants
 
 CAT et SYS restent `NotSigned` selon le chantier WDK. Le refus antérieur de l'outil relatif à la signature n'a pas été relancé ni contourné. Aucun certificat n'a été importé et aucun paquet n'a été installé. Le second miniport, sa MAC PnP et QUAL ↔ QUIC ↔ C2 restent **NO-GO**. La restauration après installation ne peut être qualifiée qu'après l'obtention d'un paquet signé et accepté par une voie autorisée.
+
+**Mise à jour à 12:45 UTC :** les phrases précédentes décrivent la fin de la campagne initiale. Après réception du CAT signé manuellement, C2 a été remise en TESTSIGNING avec Secure Boot Off ; [preuve et état courant](../lab/evidence/phase10-realdata-trial/c2-signed-manual-20261104/README.md). Le checkpoint préinstallation demeure présent. Aucun pilote n'a été installé et aucune restauration postinstallation n'a été tentée.

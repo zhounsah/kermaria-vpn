@@ -1,0 +1,75 @@
+{
+  "Utc": "2026-11-04T12:33:21.3323669Z",
+  "Computer": "DESKTOP-SU5F9BA",
+  "Directory": "C:\\LAB_ONLY\\C2-25H2-SIGNED",
+  "SignTool": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x64\\signtool.exe",
+  "Files": [
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Length": 1414,
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+      "Authenticode": "UnknownError"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 73216,
+      "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "Authenticode": "NotSigned"
+    },
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Length": 2954,
+      "SHA256": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B",
+      "Authenticode": "UnknownError"
+    }
+  ],
+  "CatalogStatus": "UnknownError",
+  "CatalogStatusMessage": "Une chaîne de certificats a été traitée mais s’est terminée par un certificat racine qui n’est pas approuvé par le fournisseur d’approbation",
+  "SignerThumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "SignerSubject": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+  "SignerIssuer": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+  "SignerNotBefore": "2026-11-01T09:51:32.0000000+01:00",
+  "SignerNotAfter": "2026-12-01T09:56:32.0000000+01:00",
+  "Checks": [
+    {
+      "Policy": "/pa",
+      "File": "kermariavpnlabdatatrial.cat",
+      "ExitCode": 1,
+      "Output": "\r\nsigntool.exe : SignTool Error: A certificate chain processed, but terminated in a root\r\nAu caractère Ligne:30 : 28\r\n+                 $output = (& $tool @args 2>&1 | Out-String)\r\n+                            ~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (SignTool Error:...nated in a root:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n\tcertificate which is not trusted by the trust provider.\r\n\r\nVerifying: C:\\LAB_ONLY\\C2-25H2-SIGNED\\kermariavpnlabdatatrial.cat\r\n\r\n\r\nSignature Index: 0 (Primary Signature)\r\nHash of file (sha256): F886A3DEA70154C58C82FAA246ADEC2184998ADF6740D9811A350EA75F96BAEF\r\n\r\nSigning Certificate Chain:\r\n    Issued to: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Issued by: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Expires:   Tue Dec 01 09:56:32 2026\r\n\r\n    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B\r\n\r\n\r\nFile is not timestamped.\r\n\r\n\r\nNumber of files successfully Verified: 0\r\n\r\nNumber of warnings: 0\r\n\r\nNumber of errors: 1\r\n\r\n"
+    },
+    {
+      "Policy": "/pa",
+      "File": "KermariaVpnLabDataTrial.inf",
+      "ExitCode": 1,
+      "Output": "\r\n\r\nVerifying: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.inf\r\n\r\nFile is signed in catalog: C:\\LAB_ONLY\\C2-25H2-SIGNED\\kermariavpnlabdatatrial.cat\r\n\r\nHash of file (sha1): E3636931CB915C46268C87856AB2CFBB9B2693C1\r\n\r\nSigning Certificate Chain:\r\n    Issued to: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Issued by: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\nsigntool.exe : SignTool Error: A certificate chain processed, but terminated in a root\r\nAu caractère Ligne:30 : 28\r\n+                 $output = (& $tool @args 2>&1 | Out-String)\r\n+                            ~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (SignTool Error:...nated in a root:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n\tcertificate which is not trusted by the trust provider.\r\nSignTool Error: File not valid: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.inf\r\n\r\n    Expires:   Tue Dec 01 09:56:32 2026\r\n\r\n    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B\r\n\r\n\r\nFile is not timestamped.\r\n\r\n\r\nNumber of files successfully Verified: 0\r\n\r\nNumber of warnings: 0\r\n\r\nNumber of errors: 1\r\n\r\n"
+    },
+    {
+      "Policy": "/pa",
+      "File": "KermariaVpnLabDataTrial.sys",
+      "ExitCode": 1,
+      "Output": "\r\n\r\nVerifying: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.sys\r\n\r\nFile is signed in catalog: C:\\LAB_ONLY\\C2-25H2-SIGNED\\kermariavpnlabdatatrial.cat\r\n\r\nHash of file (sha1): BA1EE310E792824E6973916AAF957878CFC30BCC\r\n\r\nSigning Certificate Chain:\r\n    Issued to: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Issued by: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Expires:   Tue Dec 01 09:56:32 2026\r\n\r\n    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B\r\n\r\n\r\nFile is not timestamped.\r\n\r\n\r\nNumber of files successfully Verified: 0\r\n\r\nNumber of warnings: 0\r\n\r\nNumber of errors: 1\r\n\r\nsigntool.exe : SignTool Error: A certificate chain processed, but terminated in a root\r\nAu caractère Ligne:30 : 28\r\n+                 $output = (& $tool @args 2>&1 | Out-String)\r\n+                            ~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (SignTool Error:...nated in a root:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n\tcertificate which is not trusted by the trust provider.\r\nSignTool Error: File not valid: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.sys\r\n\r\n"
+    },
+    {
+      "Policy": "/kp",
+      "File": "kermariavpnlabdatatrial.cat",
+      "ExitCode": 1,
+      "Output": "\r\n\r\nVerifying: C:\\LAB_ONLY\\C2-25H2-SIGNED\\kermariavpnlabdatatrial.cat\r\n\r\n\r\nSignature Index: 0 (Primary Signature)\r\nHash of file (sha256): F886A3DEA70154C58C82FAA246ADEC2184998ADF6740D9811A350EA75F96BAEF\r\n\r\nSigning Certificate Chain:\r\n    Issued to: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Issued by: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Expires:   Tue Dec 01 09:56:32 2026\r\n\r\n    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B\r\n\r\n\r\nFile is not timestamped.\r\n\r\n\r\nNumber of files successfully Verified: 0\r\n\r\nNumber of warnings: 0\r\n\r\nNumber of errors: 1\r\n\r\nsigntool.exe : SignTool Error: A certificate chain processed, but terminated in a root\r\nAu caractère Ligne:30 : 28\r\n+                 $output = (& $tool @args 2>&1 | Out-String)\r\n+                            ~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (SignTool Error:...nated in a root:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n\tcertificate which is not trusted by the trust provider.\r\n"
+    },
+    {
+      "Policy": "/kp",
+      "File": "KermariaVpnLabDataTrial.inf",
+      "ExitCode": 1,
+      "Output": "\r\n\r\nVerifying: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.inf\r\n\r\nFile is signed in catalog: C:\\LAB_ONLY\\C2-25H2-SIGNED\\kermariavpnlabdatatrial.cat\r\n\r\nHash of file (sha1): E3636931CB915C46268C87856AB2CFBB9B2693C1\r\n\r\nsigntool.exe : SignTool Error: A certificate chain processed, but terminated in a root\r\nAu caractère Ligne:30 : 28\r\n+                 $output = (& $tool @args 2>&1 | Out-String)\r\n+                            ~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (SignTool Error:...nated in a root:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n\tcertificate which is not trusted by the trust provider.\r\nSignTool Error: File not valid: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.inf\r\n\r\nSigning Certificate Chain:\r\n    Issued to: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Issued by: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Expires:   Tue Dec 01 09:56:32 2026\r\n\r\n    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B\r\n\r\n\r\nFile is not timestamped.\r\n\r\n\r\nNumber of files successfully Verified: 0\r\n\r\nNumber of warnings: 0\r\n\r\nNumber of errors: 1\r\n\r\n"
+    },
+    {
+      "Policy": "/kp",
+      "File": "KermariaVpnLabDataTrial.sys",
+      "ExitCode": 1,
+      "Output": "\r\n\r\nVerifying: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.sys\r\n\r\nFile is signed in catalog: C:\\LAB_ONLY\\C2-25H2-SIGNED\\kermariavpnlabdatatrial.cat\r\n\r\nHash of file (sha1): BA1EE310E792824E6973916AAF957878CFC30BCC\r\n\r\nSigning Certificate Chain:\r\n    Issued to: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Issued by: Kermaria VPN NDIS LAB ONLY 20261101\r\n\r\n    Expires:   Tue Dec 01 09:56:32 2026\r\n\r\n    SHA1 hash: 2703A88BAE3B08D14161EF48D818B35186D0630B\r\n\r\n\r\nFile is not timestamped.\r\n\r\n\r\nNumber of files successfully Verified: 0\r\n\r\nNumber of warnings: 0\r\n\r\nNumber of errors: 1\r\n\r\nsigntool.exe : SignTool Error: A certificate chain processed, but terminated in a root\r\nAu caractère Ligne:30 : 28\r\n+                 $output = (& $tool @args 2>&1 | Out-String)\r\n+                            ~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (SignTool Error:...nated in a root:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\n\tcertificate which is not trusted by the trust provider.\r\nSignTool Error: File not valid: C:\\LAB_ONLY\\C2-25H2-SIGNED\\KermariaVpnLabDataTrial.sys\r\n\r\n"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4556a4b6-9e9a-4223-a1ab-1490cfb4c6eb",
+  "PublicCertificateSHA256": "10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384"
+}

@@ -100,3 +100,31 @@ La [lecture finale indépendante Hyper-V](../lab/evidence/phase10-realdata-trial
 | Paquet WDK et porte de signature | `a322750` | `6354927` |
 | QUIC/PKI et agent | `5dc7ccd` | `bf9d27a` |
 | Mode test et restauration C2 | `4308730` | `15262bf` |
+
+## Reprise depuis `fd7fe9c` — CAT signé et préparation C2, 12:33–12:45 UTC
+
+L'utilisateur a annoncé une signature **manuelle** du CAT dans `KVP-WDK-BUILD-LAB`. L'orchestrateur n'a pas signé à nouveau. Le [dossier de preuves](../lab/evidence/phase10-realdata-trial/c2-signed-manual-20261104/README.md) archive le CAT signé, l'INF, le SYS, le certificat public et les relevés WDK/RDC-07/C2. Le transfert a été ciblé sur `C:\LAB_ONLY\C2-25H2-SIGNED-20261104` dans la seule VM C2, après contrôle de son VMId, du checkpoint, de la NIC, du vSwitch Private et de l'absence de PnP Kermaria. Aucune clé privée n'a été transférée.
+
+| Artefact exact | Octets | SHA-256 |
+| --- | ---: | --- |
+| INF | 1 414 | `1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1` |
+| SYS | 73 216 | `99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267` |
+| CAT signé | 2 954 | `E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B` |
+| Certificat public DER | 1 072 | `10FD617981418E42CCB02854EC4D9681A1E7DD9AFFBDF505E4623830C69DC384` |
+
+SignTool a identifié le signataire `2703A88BAE3B08D14161EF48D818B35186D0630B` et l'appartenance de l'INF et du SYS au CAT. Dans WDK, les six vérifications `/pa`/`/kp` échouaient avec une racine non approuvée. Sur C2 après l'ajout dans `LocalMachine\Root`, [les trois contrôles `/pa`](../lab/evidence/phase10-realdata-trial/c2-signed-manual-20261104/c2-signtool-verification.json) donnent code 0, y compris INF/SYS par le catalogue. `Get-AuthenticodeSignature` donne `Valid` et la chaîne X.509 se construit sans statut d'erreur. Les trois `/kp` donnent code 1 avec erreur de racine non approuvée pour cette politique. [Microsoft documente ce résultat possible pour un pilote signé en test](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/test-signing) ; il ne démontre ni un chargement valide ni que l'absence de TrustedPublisher explique à elle seule `/kp`.
+
+L'import du certificat public dans `LocalMachine\TrustedPublisher` a **échoué** avec `E_ACCESSDENIED` (`0x80070005`) après la réussite de Root. Le [relevé natif](../lab/evidence/phase10-realdata-trial/c2-signed-manual-20261104/trust-denied-readonly.json) voit Root présent sans clé privée, TrustedPublisher absent, compte administrateur en intégrité élevée et aucun PnP Kermaria. La cause du refus n'est pas démontrée ; l'import refusé n'a été ni répété ni déporté. Cette absence empêche de déclarer acquise la confiance de l'éditeur exigée dans la recette. Aucun `pnputil /add-driver` ni autre mécanisme de pose n'a été utilisé.
+
+Sur C2 seulement, le mode de test préalablement qualifié a été **rétabli** : Secure Boot Off, `bcdedit /set {current} testsigning on` code 0, redémarrage, BCD `testsigning Yes`, option Code Integrity de test active, BitLocker Off ; [journal](../lab/evidence/phase10-realdata-trial/c2-signed-manual-20261104/mode-return/verified-testmode.json). Le [contrôle final](../lab/evidence/phase10-realdata-trial/c2-signed-manual-20261104/final-c2-readonly.json) à 12:45 UTC retrouve les quatre hashes, le certificat Root public, TrustedPublisher absent, le CAT valide, zéro PnP Kermaria et aucune mention Kermaria dans l'énumération Driver Store classe Net. C2 demeure en TESTSIGNING avec le paquet signé stagé et son checkpoint préinstallation disponible. Le rollback testé auparavant concernait C2 **avant** installation ; aucun retour arrière post-pose n'est prouvé.
+
+Le sous-agent QUIC/PKI, attendu après sa lecture indépendante, a observé à 12:42 UTC QUAL, C2 et relais sur deux vSwitch Private distincts, avec relais `198.18.10.1/24` et `198.18.20.1/24`, forwarding IPv4/IPv6 désactivé et aucun listener UDP 4433/TCP 18080 au moment de son relevé. Il confirme que la MAC de transport Hyper-V `00-15-5D-00-D4-4E` n'est pas une MAC miniport VPN. Une preuve PnP C2 et une relecture de QUAL doivent précéder une PKI LAB_ONLY neuve ; aucune clé, CRL ou politique nouvelle n'a été créée. L'admission mTLS/KVP3 et les huit étapes Ethernet dans chaque sens n'ont pas été lancées.
+
+| Objectif | Statut après cette reprise | Fondement |
+| --- | --- | --- |
+| 10D IPC noyau ↔ service SCM | **GO borné historique** | Sonde native antérieure dans QUAL ; aucune répétition ni extension à C2. |
+| 10D TX/RX via QUIC | **GO borné historique QUAL ↔ pair logiciel ; NO-GO QUAL ↔ C2** | Le CAT signé, le staging et le mode test C2 sont réels ; C2 n'a pas de miniport chargé ni de session. |
+| 10E Ethernet Windows ↔ Windows | **NO-GO, non exécuté** | Pas de MAC PnP C2, de PKI à deux miniports ni de huit étapes dans chaque sens. |
+| 10E stabilité, déchargement, réinstallation | **NO-GO, non ouvert** | Rollback préinstallation C2 prouvé ; rollback après pilote et transport réel absents. |
+
+**Prochain gate concret :** lever légitimement le refus sur `TrustedPublisher` par la procédure administrative prévue, sans retenter l'import refusé par un autre canal ; établir ensuite l'acceptation du paquet en mode test sur C2. Seulement après cette validation, qualifier la pose ciblée, le chargement, la MAC PnP réelle et le retour arrière postinstallation. La PKI et les tests Ethernet restent conditionnés par deux miniports chargés et l'isolation recontrôlée.

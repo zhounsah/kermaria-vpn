@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-11-04T12:39:10.1624898Z",
+  "Computer": "KVP-P10D-C2",
+  "Path": "C:\\LAB_ONLY\\C2-signing-tools-20261104\\signtool.exe",
+  "Length": 543088,
+  "SHA256": "010B6A17FD7803E3FC74AF1F2E89BBD2BD225AAB5F3368F4ED7D7EA4A09EB287",
+  "Authenticode": "Valid",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "7bb3408f-f94f-4759-84f7-90155e264c91"
+}
