@@ -284,6 +284,19 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check(await L3(null) == HttpStatusCode.Unauthorized, "L3 effectif refuse sans identité");
         Check(await L3(auditor) == HttpStatusCode.Forbidden, "L3 effectif réservé à l'administrateur");
         Check(await L3(admin) == HttpStatusCode.OK, "L3 effectif relayé depuis le moteur simulé");
+        const string effectiveSessionsPath = "/api/v1/engine/effective-sessions";
+        Check(await L3(null, effectiveSessionsPath) == HttpStatusCode.Unauthorized, "sessions effectives refusées sans identité");
+        Check(await L3(auditor, effectiveSessionsPath) == HttpStatusCode.Forbidden, "sessions effectives réservées à l'administrateur");
+        using (var sessionRequest = new HttpRequestMessage(HttpMethod.Get, effectiveSessionsPath))
+        {
+            sessionRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            using var response = await linkedClient.SendAsync(sessionRequest);
+            var listing = await response.Content.ReadFromJsonAsync<EffectiveSessions>();
+            Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true &&
+                listing?.Organization == "org-lab" && listing.Revision == "3" &&
+                listing.Sessions is [{ HubId: "hub-a", PortId: 1, CertificateThumbprint: not null }],
+                "sessions effectives authentifiées non relayées ou mises en cache");
+        }
         badL3Digest = true;
         Check(await L3(admin) == HttpStatusCode.ServiceUnavailable, "empreinte de politique L3 divergente refusée");
         badL3Digest = false;

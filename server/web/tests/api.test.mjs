@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -211,4 +211,29 @@ test("confirmation et manifeste public gardent les données liées à la demande
   await assert.rejects(enrollClient("token","org-lab",input,"raison","same-key",true),/conflict/);
   globalThis.fetch=async ()=>json({mode:"LAB_ONLY",sha256:"B".repeat(64)});
   assert.equal(await validatePublicCa("token","public"),"B".repeat(64));
+});
+
+test("lecture Web des sessions et droits L3 effectifs liés au moteur", async t => {
+  const old = globalThis.fetch; t.after(() => { globalThis.fetch = old; });
+  const session = {hubId:"hub-a", portId:1, generation:"a".repeat(32), certificateThumbprint:"b".repeat(64), state:"connected"};
+  const listing = {mode:"LAB_ONLY", organization:"org-lab", revision:"3", sessions:[session]};
+  let observedUrl = "";
+  globalThis.fetch = async (url, options) => { observedUrl = url; assert.equal(options.cache,"no-store"); return json(listing); };
+  assert.deepEqual(await listEffectiveSessions("org-lab"), {revision:"3", sessions:[session]});
+  assert.equal(observedUrl,"/api/v1/engine/effective-sessions");
+  listing.organization = "other";
+  await assert.rejects(listEffectiveSessions("org-lab"), /unexpected/);
+  listing.organization = "org-lab"; listing.sessions.push({...session});
+  await assert.rejects(listEffectiveSessions("org-lab"), /unexpected/);
+  listing.sessions.pop();
+  const grant = {mode:"LAB_ONLY", organization:"org-lab", hubId:"hub-a", portId:1,
+    certificateSha256:session.certificateThumbprint, revision:"3", generation:session.generation,
+    policySha256:"c".repeat(64), routes:[{prefix:"10.20.1.0/24",next_hop:"10.1.0.1"}], dns:[]};
+  globalThis.fetch = async (url, options) => { observedUrl = url; assert.equal(options.cache,"no-store"); return json(grant); };
+  assert.deepEqual(await readEffectiveL3("org-lab","3",session), {revision:"3",policySha256:"c".repeat(64),routes:[{prefix:"10.20.1.0/24",nextHop:"10.1.0.1"}],dns:[]});
+  assert.match(observedUrl,/\/engine\/effective-l3\?hubId=hub-a&portId=1&certificateSha256=/);
+  grant.generation = "d".repeat(32);
+  await assert.rejects(readEffectiveL3("org-lab","3",session), /unexpected/);
+  globalThis.fetch = async () => new Response("",{status:403});
+  assert.equal(await readEffectiveL3("org-lab","3",session),null);
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -14,6 +14,7 @@ const dictionaries = {
 
     dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
     observedPorts: "Ports observés", noPorts: "Aucun port observé dans cet instantané.", diagnosticsHint: "État de l’API et du moteur à la dernière actualisation. Aucune mesure de connectivité ou de route Windows.", configured: "Configuré", notConfigured: "Non configuré", engineRead: "Lecture moteur", engineControl: "Contrôle moteur", hubCount: "Hubs observés", portCount: "Ports observés", sessionCount: "Sessions observées", noEngineSnapshot: "Instantané moteur indisponible ; les nombres de ports et sessions ne sont pas connus.",
+    effectiveSessions: "Sessions authentifiées du moteur", policyRevision: "Révision appliquée", inspectGrant: "Lire le droit L3", noGrant: "Aucun droit L3 démontré pour cette session.", noEffectiveSessions: "Aucune session authentifiée observée.", policyHint: "Lecture seule du droit issu de la politique appliquée par le moteur. Une route affichée ne prouve pas sa présence dans Windows.", signedRoutes: "Routes autorisées", splitDns: "DNS split tunnel autorisé", policyHash: "Empreinte de politique", noSignedRoutes: "Aucune route autorisée", noSplitDns: "Aucun DNS autorisé",
 
     title: "Console d’administration", subtitle: "Supervision et configuration de Kermaria VPN en laboratoire.", lab: "LAB uniquement", simulated: "Données simulées",
 
@@ -34,6 +35,7 @@ const dictionaries = {
     closeClient: "Disconnect", closeClientTitle: "Disconnect this session", closeClientHint: "This closes the observed session. If an error occurs, retry with the same reason; a new connection will not be closed.", clientClosed: "Disconnection confirmed or request already processed.",
     dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
     observedPorts: "Observed ports", noPorts: "No ports observed in this snapshot.", diagnosticsHint: "API and engine state at the last refresh. This is not a Windows route or connectivity measurement.", configured: "Configured", notConfigured: "Not configured", engineRead: "Engine read", engineControl: "Engine control", hubCount: "Observed hubs", portCount: "Observed ports", sessionCount: "Observed sessions", noEngineSnapshot: "Engine snapshot unavailable; port and session counts are unknown.",
+    effectiveSessions: "Authenticated engine sessions", policyRevision: "Applied revision", inspectGrant: "Read L3 grant", noGrant: "No L3 grant demonstrated for this session.", noEffectiveSessions: "No authenticated sessions observed.", policyHint: "Read-only grant from the policy applied by the engine. A displayed route does not prove its presence in Windows.", signedRoutes: "Authorized routes", splitDns: "Authorized split DNS", policyHash: "Policy fingerprint", noSignedRoutes: "No authorized routes", noSplitDns: "No authorized DNS",
 
     title: "Administration console", subtitle: "Monitor and configure Kermaria VPN in a laboratory.", lab: "LAB only", simulated: "Simulated data",
 
@@ -100,6 +102,11 @@ export default function App() {
   const [isolatedFirstPort, setIsolatedFirstPort] = useState(false);
   const [enrollmentList, setEnrollmentList] = useState<EnrollmentList | null>(null);
   const [listError, setListError] = useState(false);
+  const [effectiveSessions, setEffectiveSessions] = useState<EffectiveSessionList | null>(null);
+  const [effectiveGrant, setEffectiveGrant] = useState<EffectiveL3Summary | null>(null);
+  const [selectedGrantKey, setSelectedGrantKey] = useState("");
+  const [policyError, setPolicyError] = useState(false);
+  const [policyBusy, setPolicyBusy] = useState(false);
   const enrollmentKey = useRef(crypto.randomUUID());
   const [pendingEnrollment, setPendingEnrollment] = useState<{ input: Enrollment; reason: string; key: string; organization: string } | null>(null);
   const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
@@ -120,6 +127,23 @@ export default function App() {
     if (token && data?.organization) listEnrollments(token, data.organization).then(value => { if (active) setEnrollmentList(value); }).catch(() => { if (active) setListError(true); });
     return () => { active = false; };
   }, [token, data]);
+  useEffect(() => {
+    let active = true;
+    setEffectiveSessions(null); setEffectiveGrant(null); setSelectedGrantKey(""); setPolicyError(false);
+    if (page === "policies" && token && data?.organization && data.capabilities.role === "admin")
+      listEffectiveSessions(data.organization).then(value => { if (active) setEffectiveSessions(value); })
+        .catch(() => { if (active) setPolicyError(true); });
+    return () => { active = false; };
+  }, [page, token, data]);
+
+  async function chooseGrant(session: EffectiveSession) {
+    if (!data || !effectiveSessions || policyBusy) return;
+    setPolicyBusy(true); setPolicyError(false); setEffectiveGrant(null);
+    setSelectedGrantKey(`${session.hubId}/${session.portId}`);
+    try { setEffectiveGrant(await readEffectiveL3(data.organization, effectiveSessions.revision, session)); }
+    catch { setPolicyError(true); }
+    finally { setPolicyBusy(false); }
+  }
 
 
 
@@ -283,6 +307,24 @@ export default function App() {
 
           {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>{t.action}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.session.disconnect", true)} onClick={() => void chooseSession(session.hubId, session.portId)}>{t.closeClient}</button></td></tr>) : <tr><td colSpan={4}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
 
+          {page === "policies" && <Panel title={t.effectiveSessions} icon={<ShieldCheck size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy || policyBusy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
+            {!token ? <div className="empty">{t.unauth}</div> : data?.capabilities.role !== "admin" ? <div className="empty">{t.forbidden}</div> : <>
+              <p className="panel-note">{t.policyHint}</p>
+              {policyError && <p className="panel-note" role="alert">{t.unavailable}</p>}
+              {!effectiveSessions ? <div className="empty">{policyError ? t.unavailable : t.pending}</div> : <>
+                <p className="panel-note">{t.policyRevision} : {effectiveSessions.revision}</p>
+                <div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>{t.action}</th></tr></thead><tbody>
+                  {effectiveSessions.sessions.length ? effectiveSessions.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td><button className="secondary" disabled={policyBusy || !session.certificateThumbprint} onClick={() => void chooseGrant(session)}>{t.inspectGrant}</button></td></tr>) : <tr><td colSpan={4}>{t.noEffectiveSessions}</td></tr>}
+                </tbody></table></div>
+                {selectedGrantKey && <div className="policy-grant"><h3>{selectedGrantKey}</h3>{policyBusy ? <p>{t.pending}</p> : effectiveGrant ? <>
+                  <p>{t.policyHash} : <code>{effectiveGrant.policySha256}</code></p>
+                  <h4>{t.signedRoutes}</h4>{effectiveGrant.routes.length ? <ul>{effectiveGrant.routes.map(route => <li key={route.prefix}>{route.prefix} → {route.nextHop}</li>)}</ul> : <p>{t.noSignedRoutes}</p>}
+                  <h4>{t.splitDns}</h4>{effectiveGrant.dns.length ? <ul>{effectiveGrant.dns.map(rule => <li key={rule.suffix}>{rule.suffix} → {rule.servers.join(", ")}</li>)}</ul> : <p>{t.noSplitDns}</p>}
+                </> : !policyError && <p>{t.noGrant}</p>}</div>}
+              </>}
+            </>}
+          </Panel>}
+
           {page === "portsPage" && <Panel title={t.observedPorts} icon={<Activity size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
             {!token ? <div className="empty">{t.unauth}</div> : !data?.engine ? <div className="empty">{t.noEngineSnapshot}</div> : <div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{observedPorts.length ? observedPorts.map(port => <tr key={`${port.hubId}/${port.id}`}><td>{port.hubId}</td><td>{port.id}</td><td>{port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}</td></tr>) : <tr><td colSpan={3}>{t.noPorts}</td></tr>}</tbody></table></div>}
           </Panel>}
@@ -351,7 +393,7 @@ export default function App() {
           </Panel>}
           {page === "clients" && !data?.engine && <Panel title={t.observedSessions} icon={<CloudOff size={21}/>}><div className="empty">{t.engineText}</div></Panel>}
 
-          {!["dashboard", "hubs", "portsPage", "diagnostics", "audit", "clients"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
+          {!["dashboard", "hubs", "portsPage", "policies", "diagnostics", "audit", "clients"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
 
         </main></div></div>
 

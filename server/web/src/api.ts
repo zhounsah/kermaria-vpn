@@ -88,6 +88,40 @@ export async function deleteEngineHub(token: string, id: string, reason: string,
 }
 
 export type SessionTarget = { hubId: string; portId: number; generation: string };
+export type EffectiveSession = SessionTarget & { state: "connected"; certificateThumbprint: string | null };
+export type EffectiveSessionList = { revision: string; sessions: EffectiveSession[] };
+export type EffectiveL3Summary = { revision: string; policySha256: string; routes: { prefix: string; nextHop: string }[]; dns: { suffix: string; servers: string[] }[] };
+export async function listEffectiveSessions(organization: string): Promise<EffectiveSessionList> {
+  const response = await fetch("/api/v1/engine/effective-sessions", { cache: "no-store" });
+  if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : "unavailable");
+  const value = await response.json() as EffectiveSessionList & { mode?: string; organization?: string };
+  if (value.mode !== "LAB_ONLY" || value.organization !== organization || !/^[1-9][0-9]{0,19}$/.test(value.revision) ||
+      !Array.isArray(value.sessions) || value.sessions.length > 256 || value.sessions.some(s => !s ||
+        !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId < 1 || s.portId > 4294967295 ||
+        !/^[0-9a-f]{32}$/.test(s.generation) || s.state !== "connected" ||
+        (s.certificateThumbprint !== null && !/^[0-9a-f]{64}$/.test(s.certificateThumbprint))) ||
+      new Set(value.sessions.map(s => `${s.hubId}/${s.portId}`)).size !== value.sessions.length) throw new Error("unexpected");
+  return { revision: value.revision, sessions: value.sessions };
+}
+export async function readEffectiveL3(organization: string, revision: string, session: EffectiveSession): Promise<EffectiveL3Summary | null> {
+  if (!session.certificateThumbprint) return null;
+  const query = new URLSearchParams({ hubId: session.hubId, portId: String(session.portId), certificateSha256: session.certificateThumbprint,
+    revision, generation: session.generation });
+  const response = await fetch(`/api/v1/engine/effective-l3?${query}`, { cache: "no-store" });
+  if (response.status === 403) return null;
+  if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
+  const value = await response.json() as { mode?: string; organization?: string; hubId?: string; portId?: number;
+    certificateSha256?: string; revision?: string; generation?: string; policySha256?: string;
+    routes?: { prefix: string; next_hop: string }[]; dns?: { suffix: string; servers: string[] }[] };
+  const ipv4 = (address: string) => /^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/.test(address) && address.split(".").every(part => Number(part) <= 255);
+  if (value.mode !== "LAB_ONLY" || value.organization !== organization || value.hubId !== session.hubId ||
+      value.portId !== session.portId || value.certificateSha256 !== session.certificateThumbprint ||
+      value.revision !== revision || value.generation !== session.generation || !/^[0-9a-f]{64}$/.test(value.policySha256 ?? "") ||
+      !Array.isArray(value.routes) || value.routes.length > 64 || !Array.isArray(value.dns) || value.dns.length > 32 ||
+      value.routes.some(r => !r || !/^\S+\/(?:[1-9]|[12][0-9]|3[0-2])$/.test(r.prefix) || !ipv4(r.prefix.split("/")[0]) || !ipv4(r.next_hop)) ||
+      value.dns.some(d => !d || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d.suffix) || !Array.isArray(d.servers) || d.servers.length < 1 || d.servers.length > 4 || d.servers.some(s => !ipv4(s)))) throw new Error("unexpected");
+  return { revision, policySha256: value.policySha256!, routes: value.routes.map(r => ({ prefix: r.prefix, nextHop: r.next_hop })), dns: value.dns };
+}
 export async function sessionTargets(_token: string, organization: string): Promise<SessionTarget[]> {
   const response = await fetch("/api/v1/engine/session-targets", { cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : "unavailable");

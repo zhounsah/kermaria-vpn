@@ -401,6 +401,20 @@ public static class ControlApi
             state.Audit(principal, "engine.l3.read", hub + "/" + portText, result.Status == 200 ? "observed" : "unavailable", correlation);
             return result.Status == 200 ? Results.Ok(result.Result) : Results.StatusCode(result.Status);
         });
+        app.MapGet("/api/v1/engine/effective-sessions", async (HttpContext c) =>
+        {
+            var principal = (Principal)c.Items["principal"]!;
+            var correlation = (string)c.Items["correlation"]!;
+            if (principal.Role != "admin")
+            {
+                state.Audit(principal, "engine.l3.sessions.read", "", "forbidden", correlation);
+                return Results.StatusCode(403);
+            }
+            var sessions = await engine.ReadEffectiveSessions(principal.Organization, c.RequestAborted);
+            state.Audit(principal, "engine.l3.sessions.read", "", sessions is null ? "unavailable" : "observed", correlation);
+            c.Response.Headers.CacheControl = "no-store";
+            return sessions is null ? Results.StatusCode(503) : Results.Ok(sessions);
+        });
         app.MapGet("/api/v1/engine/hubs", async (HttpContext c) =>
         {
             var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
