@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enrollClient, listEnrollments, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, listEnrollments, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -16,6 +16,24 @@ test("liste isolée, observation du port et moteur indisponible", async t => {
 
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+
+test("session admin : le secret est limité à l'ouverture et les mutations portent le CSRF", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const calls = []; const csrf = "a".repeat(43);
+  globalThis.fetch = async (url, options) => {
+    calls.push({url, options});
+    return url.endsWith("logout") ? new Response(null, {status:204}) : json({mode:"LAB_ONLY",csrf,expiresAt:"2026-11-04T20:00:00Z"});
+  };
+  assert.equal(await loginAdmin("secret-temporaire"), csrf);
+  assert.equal(calls[0].options.headers.Authorization, "Bearer secret-temporaire");
+  assert.equal(await restoreAdminSession(), csrf);
+  assert.equal(calls[1].options.headers, undefined);
+  await logoutAdmin(csrf);
+  assert.equal(calls[2].options.headers["X-KVPN-CSRF"], csrf);
+  assert.equal(calls[2].options.headers.Authorization, undefined);
+  globalThis.fetch = async () => json({mode:"LAB_ONLY",csrf:"invalide",expiresAt:"2026-11-04T20:00:00Z"});
+  await assert.rejects(restoreAdminSession(), /unexpected/);
+});
 
 test("lit uniquement un état moteur indisponible et des hubs simulés", async t => {
   const original = globalThis.fetch;
@@ -46,6 +64,8 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
   await createHub("test-token", "hub-a", "Hub A", "test lab");
   assert.equal(request.url, "/api/v1/hubs");
   assert.deepEqual(JSON.parse(request.body), { id: "hub-a", name: "Hub A" });
+  assert.equal(request.headers["X-KVPN-CSRF"], "test-token");
+  assert.equal(request.headers.Authorization, undefined);
   assert.match(request.headers["Idempotency-Key"], /^[0-9a-f-]{36}$/);
   assert.equal(request.headers["X-Action-Reason"], "test lab");
 });

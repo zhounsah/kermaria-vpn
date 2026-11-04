@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { enrollClient, listEnrollments, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, listEnrollments, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -18,7 +18,7 @@ const dictionaries = {
 
     engineAvailable: "Moteur disponible", engineAvailableText: "État observé du moteur de laboratoire.", realHubs: "Hubs observés", trafficCounters: "Depuis reconstruction : trames reçues (octets) / livraisons décidées (octets) / rejets du switch", observedSessions: "Sessions observées", noSessions: "Aucune session active dans cet instantané.", port: "Port", ports: "Ports", portConnected: "Connecté", portDisconnected: "Déconnecté", portUnknown: "Inconnu", engine: "Moteur indisponible", engineText: "Le moteur ne répond pas ou son état ne peut pas être vérifié.", organization: "Organisation", role: "Rôle", api: "API d’administration", apiOnline: "Disponible", apiOffline: "Non authentifiée", sessions: "Sessions actives", connected: "Clients connectés", notMeasured: "Non mesuré",
 
-    login: "Accéder à l’API de laboratoire", token: "Jeton d’accès", tokenHint: "Le jeton reste uniquement dans la mémoire de cet onglet.", connect: "Ouvrir la session", disconnect: "Fermer la session", refresh: "Actualiser",
+    login: "Accéder à l’API de laboratoire", token: "Jeton d’accès", tokenHint: "Le jeton sert uniquement à ouvrir une session d’administration de 15 minutes.", connect: "Ouvrir la session", disconnect: "Fermer la session", refresh: "Actualiser",
 
     hubList: "Hubs simulés", addHub: "Ajouter un hub", id: "Identifiant", name: "Nom", status: "État", action: "Action", actor: "Utilisateur", date: "Date et heure", result: "Résultat", noHubs: "Aucun hub simulé", noHubsDetail: "Les hubs créés ici existent uniquement dans le backend de laboratoire.", noAudit: "Aucun événement pour cette organisation.", unauth: "Renseignez un jeton de laboratoire pour lire l’API.",
 
@@ -37,7 +37,7 @@ const dictionaries = {
 
     engineAvailable: "Engine available", engineAvailableText: "Observed laboratory engine state.", realHubs: "Observed hubs", trafficCounters: "Since rebuild: received frames (bytes) / forwarding decisions (bytes) / switch rejections", observedSessions: "Observed sessions", noSessions: "No active sessions in this snapshot.", port: "Port", ports: "Ports", portConnected: "Connected", portDisconnected: "Disconnected", portUnknown: "Unknown", engine: "Engine unavailable", engineText: "The engine is not responding or its state cannot be verified.", organization: "Organization", role: "Role", api: "Administration API", apiOnline: "Available", apiOffline: "Not authenticated", sessions: "Active sessions", connected: "Connected clients", notMeasured: "Not measured",
 
-    login: "Access the laboratory API", token: "Access token", tokenHint: "The token stays in this tab’s memory only.", connect: "Open session", disconnect: "Close session", refresh: "Refresh",
+    login: "Access the laboratory API", token: "Access token", tokenHint: "The token opens a 15-minute administration session.", connect: "Open session", disconnect: "Close session", refresh: "Refresh",
 
     hubList: "Simulated hubs", addHub: "Add a hub", id: "Identifier", name: "Name", status: "State", action: "Action", actor: "User", date: "Date and time", result: "Result", noHubs: "No simulated hubs", noHubsDetail: "Hubs created here exist only in the laboratory backend.", noAudit: "No events for this organization.", unauth: "Enter a laboratory token to access the API.",
 
@@ -108,6 +108,8 @@ export default function App() {
   const t = dictionaries[language];
 
   const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : t.unavailable;
+
+  useEffect(() => { let active = true; void restoreAdminSession().then(csrf => { if (active) void refresh(csrf); }).catch(() => {}); return () => { active = false; }; }, []);
 
   useEffect(() => {
     let active = true;
@@ -247,7 +249,8 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
-  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); }
+  async function disconnect() { try { await logoutAdmin(token); setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); } catch { setError("unavailable"); } }
+  async function login() { const secret = tokenInput; setTokenInput(""); setBusy(true); setError(""); try { const csrf = await loginAdmin(secret); await refresh(csrf); } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); setBusy(false); } }
 
   const heading = page === "dashboard" ? t.title : t[page];
 
@@ -259,7 +262,7 @@ export default function App() {
 
     <div className="shell"><aside className="sidebar"><nav aria-label={t.title}>{nav.map(({ id, icon: Icon }) => <button key={id} className={page === id ? "nav-item active" : "nav-item"} onClick={() => setPage(id)} aria-label={t[id]} aria-current={page === id ? "page" : undefined}><Icon size={20} aria-hidden="true"/><span>{t[id]}</span></button>)}</nav><div className="sidebar-foot">Kermaria VPN<br/><span>LAB_ONLY · 0.1</span></div></aside>
 
-      <div className="workspace"><div className="utility"><label>{t.language} <select value={language} onChange={e => { const next = e.target.value as Lang; setLanguage(next); document.documentElement.lang = next; }}><option value="fr">Français</option><option value="en">English</option></select></label><span className="utility-divider"/><span>{t.organization} : <strong>{data?.organization ?? "—"}</strong></span><span>{t.role} : <strong>{data?.capabilities.role ?? "—"}</strong></span>{token && <button className="link-button" onClick={disconnect}><LogOut size={16}/>{t.disconnect}</button>}</div>
+      <div className="workspace"><div className="utility"><label>{t.language} <select value={language} onChange={e => { const next = e.target.value as Lang; setLanguage(next); document.documentElement.lang = next; }}><option value="fr">Français</option><option value="en">English</option></select></label><span className="utility-divider"/><span>{t.organization} : <strong>{data?.organization ?? "—"}</strong></span><span>{t.role} : <strong>{data?.capabilities.role ?? "—"}</strong></span>{token && <button className="link-button" onClick={() => void disconnect()}><LogOut size={16}/>{t.disconnect}</button>}</div>
 
         <main><div className="page-title"><div><h1>{heading}</h1><p>{t.subtitle}</p></div><span className="mode-label">{t.lab}</span></div>
 
@@ -267,7 +270,7 @@ export default function App() {
 
           {notice && <div className="message success" role="status">{notice === "clientClosed" ? t.clientClosed : notice === "deleted" ? t.deleted : notice === "realCreated" ? t.realCreated : t.created}</div>}
 
-          {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void refresh(tokenInput); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></form>}
+          {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void login(); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></form>}
 
           {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "—"}</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
 

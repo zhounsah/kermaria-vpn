@@ -4,11 +4,27 @@ type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
 export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
 export type Capabilities = { mode: "LAB_ONLY"; organization: string; role: "admin" | "auditor"; permissions: string[]; engineReadConfigured: boolean; engineControlConfigured: boolean };
+async function sessionResponse(response: Response): Promise<string> {
+  if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
+  const value = await response.json() as {mode?:string; csrf?:string; expiresAt?:string};
+  if (value.mode !== "LAB_ONLY" || !/^[A-Za-z0-9_-]{43}$/.test(value.csrf ?? "") || !Number.isFinite(Date.parse(value.expiresAt ?? ""))) throw new Error("unexpected");
+  return value.csrf!;
+}
+export async function loginAdmin(secret: string): Promise<string> {
+  return sessionResponse(await fetch("/api/v1/admin-session/login", {method:"POST", headers:{Authorization:"Bearer " + secret, "X-KVPN-Login":"1"}, cache:"no-store"}));
+}
+export async function restoreAdminSession(): Promise<string> {
+  return sessionResponse(await fetch("/api/v1/admin-session", {cache:"no-store"}));
+}
+export async function logoutAdmin(csrf: string): Promise<void> {
+  const response = await fetch("/api/v1/admin-session/logout", {method:"POST", headers:{"X-KVPN-CSRF":csrf}, cache:"no-store"});
+  if (!response.ok && response.status !== 401) throw new Error("unavailable");
+}
 export function canUse(capabilities: Capabilities | undefined, permission: string, engineControl = false): boolean {
   return !!capabilities && capabilities.permissions.includes(permission) && (!engineControl || capabilities.engineControlConfigured);
 }
-export async function loadDashboard(token: string): Promise<{ organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; capabilities: Capabilities }> {
-  const headers = { Authorization: "Bearer " + token };
+export async function loadDashboard(_token: string): Promise<{ organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; capabilities: Capabilities }> {
+  const headers = {};
   const responses = await Promise.all(["/api/v1/health", "/api/v1/hubs", "/api/v1/audit", "/api/v1/capabilities"].map(url => fetch(url, { headers, cache: "no-store" })));
   if (responses.some(r => !r.ok)) throw new Error(responses.some(r => r.status === 401) ? "unauthorized" : "unavailable");
   const [health, hubs, audit, capabilities] = await Promise.all(responses.map(r => r.json())) as [{ mode: string; engineState: string }, HubList, AuditList, Capabilities];
@@ -53,34 +69,34 @@ export async function loadDashboard(token: string): Promise<{ organization: stri
   return { organization: hubs.organization, hubs: hubs.hubs, audit: audit.entries.map(entry => JSON.parse(entry) as Audit).reverse(), engine, capabilities };
 }
 export async function createHub(token: string, id: string, name: string, reason: string): Promise<void> {
-  const response = await fetch("/api/v1/hubs", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
+  const response = await fetch("/api/v1/hubs", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
 }
 
 export async function createEngineHub(token: string, id: string, name: string, reason: string, key: string): Promise<void> {
-  const response = await fetch("/api/v1/engine/hubs", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
+  const response = await fetch("/api/v1/engine/hubs", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (result.mode !== "LAB_ONLY" || result.id !== id || !["created", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
 
 export async function deleteEngineHub(token: string, id: string, reason: string, key: string): Promise<void> {
-  const response = await fetch("/api/v1/engine/hubs/delete", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name: id }) });
+  const response = await fetch("/api/v1/engine/hubs/delete", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name: id }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (result.mode !== "LAB_ONLY" || result.id !== id || !["deleted", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
 
 export type SessionTarget = { hubId: string; portId: number; generation: string };
-export async function sessionTargets(token: string, organization: string): Promise<SessionTarget[]> {
-  const response = await fetch("/api/v1/engine/session-targets", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+export async function sessionTargets(_token: string, organization: string): Promise<SessionTarget[]> {
+  const response = await fetch("/api/v1/engine/session-targets", { cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; sessions?: SessionTarget[]};
   if (result.mode !== "LAB_ONLY" || result.organization !== organization || !Array.isArray(result.sessions) || result.sessions.some(s => !s || !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId <= 0 || s.portId > 4294967295 || !/^[0-9a-f]{32}$/.test(s.generation))) throw new Error("unexpected");
   return result.sessions;
 }
 export async function disconnectSession(token: string, target: SessionTarget, reason: string, key: string): Promise<void> {
-  const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(target) });
+  const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(target) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (result.mode !== "LAB_ONLY" || result.id !== target.hubId || !["disconnected", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
@@ -88,15 +104,15 @@ export async function disconnectSession(token: string, target: SessionTarget, re
 
 export type Enrollment = { hubId: string; portId: number; vlanId: number; clientId: string; mac: string; certificateThumbprint: string; certificateDerBase64: string; acl: {fromPort: number; toPort: number}[] };
 export type EnrollmentList = { engineState: "available" | "unavailable"; enrollments: {clientId: string; hubId: string; portId: number; lastConfirmedState: "requested" | "signed" | "applied"; revision: number; updatedAt: string; portSession: "connected" | "not_observed" | "unavailable"}[] };
-export async function listEnrollments(token: string, organization: string): Promise<EnrollmentList> {
-  const response = await fetch("/api/v1/enrollments", {headers:{Authorization:"Bearer " + token}, cache:"no-store"});
+export async function listEnrollments(_token: string, organization: string): Promise<EnrollmentList> {
+  const response = await fetch("/api/v1/enrollments", {cache:"no-store"});
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
   const value = await response.json() as EnrollmentList & {mode?: string; organization?: string};
   if (value.mode !== "LAB_ONLY" || value.organization !== organization || !["available", "unavailable"].includes(value.engineState) || !Array.isArray(value.enrollments) || value.enrollments.some(e => !e || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || !/^[A-Za-z0-9_-]{1,64}$/.test(e.hubId) || !Number.isInteger(e.portId) || e.portId < 1 || e.portId > 4294967295 || !["requested", "signed", "applied"].includes(e.lastConfirmedState) || !Number.isSafeInteger(e.revision) || e.revision < 0 || (e.lastConfirmedState !== "requested" && e.revision < 1) || !Number.isFinite(Date.parse(e.updatedAt)) || !["connected", "not_observed", "unavailable"].includes(e.portSession) || (value.engineState === "unavailable") !== (e.portSession === "unavailable"))) throw new Error("unexpected");
   return {engineState:value.engineState, enrollments:value.enrollments};
 }
 export async function enrollClient(token: string, organization: string, input: Enrollment, reason: string, key: string, confirm = false): Promise<{state: string; revision: number}> {
-  const response = await fetch(confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
+  const response = await fetch(confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; clientId?: string; state?: string; revision?: number};
   if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied") || (confirm && (response.status !== 200 || result.state !== "applied"))) throw new Error("unexpected");
@@ -104,7 +120,7 @@ export async function enrollClient(token: string, organization: string, input: E
 }
 
 export async function validatePublicCa(token: string, certificateDerBase64: string): Promise<string> {
-  const response = await fetch("/api/v1/enrollments/validate-ca", {method:"POST", headers:{Authorization:"Bearer " + token, "Content-Type":"application/json"}, body:JSON.stringify({certificateDerBase64})});
+  const response = await fetch("/api/v1/enrollments/validate-ca", {method:"POST", headers:{"X-KVPN-CSRF":token, "Content-Type":"application/json"}, body:JSON.stringify({certificateDerBase64})});
   if (!response.ok) throw new Error("invalid_manifest");
   const value = await response.json() as {mode?:string; sha256?:string};
   if (value.mode !== "LAB_ONLY" || !/^[0-9A-F]{64}$/.test(value.sha256 ?? "")) throw new Error("invalid_manifest");
