@@ -302,3 +302,4 @@ DriverControlLabTests.Run();
 LabKernelControlProbeTests.Run();
 await DriverFrameEndpointLabTests.RunAsync();
 await DriverEndpointLifetimeLabTests.RunAsync();
+await PilotUiTests.RunAsync();
