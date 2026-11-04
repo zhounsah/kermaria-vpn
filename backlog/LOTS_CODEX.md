@@ -2,7 +2,7 @@
 
 > **Nouvelle priorité du 4 novembre 2026 :** [sprints fonctionnels post-MVP](../docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le VPN L2/QUIC et WPF ont une preuve native LAB_ONLY ; **10E suspendue**. Les statuts historiques des lots ci-dessous sont conservés pour traçabilité.
 
-> **Sprints 11.1 et 11.2, NO-GO produit :** 11.1 a livré demandes d'enrôlement, politique signée, API/Web, clé machine/CSR et tests loopback ; son parcours natif Web → WPF → QUAL/C2 reste à prouver. Le [Sprint 11.2](../docs/SPRINT_11_2_ETAT.md) ajoute les droits L3 signés, leur lecture de session effective, le transport machine mTLS et l'application conditionnelle côté service Windows. Builds et tests locaux passent ; routes et DNS split tunnel n'ont pas été créés puis retirés sur les VM privées avec preuve OS. La priorité reste cette qualification et un second miniport, puis l'identité administrateur produit. 10E reste suspendue.
+> **Sprints 11.1 et 11.2, NO-GO produit :** 11.1 a livré demandes d'enrôlement, politique signée, API/Web, clé machine/CSR et tests loopback ; son parcours natif Web → WPF → QUAL/C2 reste à prouver. Le [Sprint 11.2](../docs/SPRINT_11_2_ETAT.md) ajoute droits L3 signés, lecture de session effective, transport machine mTLS et application Windows. Le sous-lot route-only passe les tests locaux, avec `dns=[]` et NRPT désactivé. **Priorité : GO natif IPv4 sur QUAL après point de retour vérifié**, politique valide et service/relai actualisés ; capturer route sur miniport, suppression exacte et baseline. Ensuite seulement trafic vers deuxième subnet et DNS autonome. 10E reste suspendue.
 
 ## Convention de priorité
 - `P0` : vital pour le produit final, pas forcément livré dans le premier prototype.
