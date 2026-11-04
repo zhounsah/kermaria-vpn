@@ -10,6 +10,14 @@
 
 Ce contrat définit le format et les refus. Il ne déclare ni un canal QUIC de distribution ni une mutation DNS/route native déjà opérationnels ; ces points doivent être prouvés séparément.
 
+## Incrément 11.2.2 — transport mTLS et application Windows
+
+- Un profil machine peut déclarer `L3Required=true` pour exiger l'application de sa politique réseau. Ce drapeau ne crée aucun droit ; s'il est absent, le parcours L2 antérieur reste possible sans route ou DNS supplémentaires. Pour `L3Required=true`, aucune réponse `Connected` avant application et vérification des routes et règles DNS demandées.
+- Le relais offre, seulement avec configuration explicite LAB_ONLY, `GET /machine/v1/effective-l3` sur HTTPS/mTLS TCP à la même valeur de port que QUIC UDP, lié uniquement aux adresses privées `198.18.10.1` et `198.18.20.1`. Le certificat serveur vient du magasin machine et doit couvrir ces IP ; le client présente son certificat machine. Les deux côtés valident chaîne, EKU, dates, révocation et racine épinglée. Aucun jeton Web/admin dans le service Windows.
+- La requête machine porte `hubId`, `portId` et la génération QUIC de 16 octets reconnue par le service après ACK. L'API prend l'empreinte SHA-256 du certificat **mTLS présenté**, l'organisation configurée côté serveur et la révision courante de l'instantané moteur ; elle vérifie l'identité/génération de session, puis interroge `effective-l3` avec le jeton de contrôle interne. Un écart ou une indisponibilité donne un refus. La réponse conserve les octets de politique signée et les droits filtrés, sans secret.
+- Le service Windows compare la réponse au profil machine, au certificat local, au miniport PnP et à la génération QUIC ; il refuse une réponse expirée, une révision incohérente ou un droit différent du document signé. Le GUID local de commande WPF n'est pas la génération QUIC. Le service n'utilise jamais directement l'endpoint loopback du moteur ni le jeton d'administration Web.
+- Le backend NRPT peut utiliser une API CIM Windows ou un auxiliaire PowerShell fixe et audité, aux opérations bornées `Get/Add/Remove-DnsClientNrptRule`. Aucun shell arbitraire ni DNS global. Un nom de règle et un marqueur d'opération uniques sont nécessaires pour reconnaître une règle créée dans le processus courant. Après crash, absence de preuve de propriété ou mutation concurrente : `Ambiguous` et quarantaine, sans suppression automatique.
+
 Base Git : fin du Sprint 11.1. La phase 10E reste suspendue. Ce contrat amorce le lot E05+G04 puis D02 de la [feuille de route](ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md) sans prétendre clore le Sprint 11.1.
 
 ## Autorité et données
