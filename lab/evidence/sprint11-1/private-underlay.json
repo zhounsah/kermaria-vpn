@@ -1,0 +1,129 @@
+{
+  "Mode": "LAB_ONLY",
+  "Utc": "2026-11-04T19:30:43.1179669Z",
+  "GuestsChecked": true,
+  "UnderlayPing": true,
+  "UnderlayPass": false,
+  "VMs": [
+    {
+      "Role": "QUAL",
+      "Name": "KVP-P10-NDIS-QUAL-01",
+      "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "State": "Running",
+      "PrivateSwitch": "vSwitch-KVP-P10-NDIS-TEST",
+      "Guest": {
+        "Computer": "KVP-P10-NDISQ1",
+        "DefaultRoutes": 0,
+        "ForwardingInterfaces": 0,
+        "UnderlayReplies": 0,
+        "UnderlayPass": false,
+        "PrivateIPv4": [
+          {
+            "InterfaceAlias": "Ethernet 3",
+            "IPAddress": "198.18.10.3"
+          },
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "IPAddress": "198.19.10.1"
+          }
+        ],
+        "Service": [
+          {
+            "Name": "KermariaVpnLabAgent",
+            "State": "Running",
+            "StartName": "LocalSystem"
+          }
+        ],
+        "Miniports": [
+          {
+            "Name": "Ethernet 2",
+            "Status": "Disconnected",
+            "MacAddress": "C6-6D-DD-FE-5A-FB"
+          }
+        ],
+        "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+        "RunspaceId": "d6bf4c95-40d9-462d-b9f1-da2547ac4527",
+        "PSShowComputerName": true
+      },
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "91624e52-5b9d-4ad4-833d-f47f5c62b926",
+      "PSShowComputerName": true
+    },
+    {
+      "Role": "C2",
+      "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+      "State": "Running",
+      "PrivateSwitch": "vSwitch-KVP-P10-B",
+      "Guest": {
+        "Computer": "KVP-P10D-C2",
+        "DefaultRoutes": 0,
+        "ForwardingInterfaces": 0,
+        "UnderlayReplies": 0,
+        "UnderlayPass": false,
+        "PrivateIPv4": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "IPAddress": "198.19.10.2"
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "IPAddress": "198.18.20.3"
+          }
+        ],
+        "Service": [
+          {
+            "Name": "KermariaVpnLabAgent",
+            "State": "Running",
+            "StartName": "LocalSystem"
+          }
+        ],
+        "Miniports": [
+          {
+            "Name": "Ethernet 2",
+            "Status": "Disconnected",
+            "MacAddress": "BA-E8-34-21-9C-57"
+          }
+        ],
+        "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+        "RunspaceId": "e29c5f72-6b9a-44aa-aa59-d451320b2f10",
+        "PSShowComputerName": true
+      },
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "91624e52-5b9d-4ad4-833d-f47f5c62b926",
+      "PSShowComputerName": true
+    },
+    {
+      "Role": "Relay",
+      "Name": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "State": "Running",
+      "PrivateSwitch": "vSwitch-KVP-P10-B",
+      "Guest": {
+        "Computer": "WIN-A23GHFAEL9P",
+        "DefaultRoutes": 0,
+        "ForwardingInterfaces": 0,
+        "UnderlayReplies": null,
+        "UnderlayPass": null,
+        "PrivateIPv4": [
+          {
+            "InterfaceAlias": "Ethernet 2",
+            "IPAddress": "198.18.20.1"
+          },
+          {
+            "InterfaceAlias": "Ethernet",
+            "IPAddress": "198.18.10.1"
+          }
+        ],
+        "Service": [],
+        "Miniports": [],
+        "PSComputerName": "KVP-P10-SERVER",
+        "RunspaceId": "ebf71faf-5643-4782-9306-710f73f594a2",
+        "PSShowComputerName": true
+      },
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "91624e52-5b9d-4ad4-833d-f47f5c62b926",
+      "PSShowComputerName": true
+    }
+  ]
+}
