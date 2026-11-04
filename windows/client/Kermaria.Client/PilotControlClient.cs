@@ -23,22 +23,62 @@ public static class PilotControlClient
     const PipeAccessRights Rights = PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
 
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint pid);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenService(IntPtr manager, string name, uint access);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool QueryServiceStatusEx(IntPtr service, int level,
+        out ServiceStatusProcess status, int bufferSize, out int bytesNeeded);
+    [DllImport("advapi32.dll", EntryPoint = "QueryServiceConfigW", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool QueryServiceConfig(IntPtr service, IntPtr buffer, int bufferSize, out int bytesNeeded);
+    [DllImport("advapi32.dll")] static extern bool CloseServiceHandle(IntPtr handle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ServiceStatusProcess
+    {
+        public uint serviceType, currentState, controlsAccepted, win32ExitCode, serviceSpecificExitCode,
+            checkPoint, waitHint, processId, serviceFlags;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ServiceConfig
+    {
+        public uint serviceType, startType, errorControl;
+        public IntPtr binaryPath, loadOrderGroup;
+        public uint tagId;
+        public IntPtr dependencies, startName, displayName;
+    }
 
     static void VerifySystemServer(NamedPipeClientStream pipe)
     {
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid)) throw new IOException("Server identity unavailable");
-        var process = OpenProcess(0x1000, false, pid);
-        if (process == IntPtr.Zero) throw new IOException("Server process unavailable");
+        // SCM status is queryable by an authorized standard user; SYSTEM's process token often is not.
+        var manager = OpenSCManager(null, null, 0x0001); // SC_MANAGER_CONNECT
+        if (manager == IntPtr.Zero) throw new IOException("Service manager unavailable");
         try
         {
-            if (!OpenProcessToken(process, 8, out var token)) throw new IOException("Server token unavailable");
-            try { using var identity = new WindowsIdentity(token); if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true) throw new IOException("Untrusted server"); }
-            finally { CloseHandle(token); }
+            var service = OpenService(manager, "KermariaVpnLabAgent", 0x0005); // SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS
+            if (service == IntPtr.Zero) throw new IOException("Service unavailable");
+            try
+            {
+                if (!QueryServiceStatusEx(service, 0, out var status, Marshal.SizeOf<ServiceStatusProcess>(), out var bytes) ||
+                    bytes < Marshal.SizeOf<ServiceStatusProcess>() || status.currentState != 4 ||
+                    status.serviceType != 0x10 || status.processId == 0 || status.processId != pid)
+                    throw new IOException("Untrusted server");
+                _ = QueryServiceConfig(service, IntPtr.Zero, 0, out var configBytes);
+                if (configBytes is <= 0 or > 4096) throw new IOException("Service configuration unavailable");
+                var buffer = Marshal.AllocHGlobal(configBytes);
+                try
+                {
+                    if (!QueryServiceConfig(service, buffer, configBytes, out var written) || written > configBytes)
+                        throw new IOException("Service configuration unavailable");
+                    var config = Marshal.PtrToStructure<ServiceConfig>(buffer);
+                    if (config.serviceType != 0x10 ||
+                        !string.Equals(Marshal.PtrToStringUni(config.startName), "LocalSystem", StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("Untrusted service identity");
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            finally { CloseServiceHandle(service); }
         }
-        finally { CloseHandle(process); }
+        finally { CloseServiceHandle(manager); }
     }
 
     static async Task<string> ReadLineAsync(Stream stream, CancellationToken ct)
