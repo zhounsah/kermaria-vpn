@@ -4,6 +4,12 @@ using Kermaria.Client;
 using Kermaria.Agent;
 
 // LAB_ONLY: no adapter, route, DNS, or VPN mutations.
+if (args.Length == 2 && args[0] == "--validate-pilot-profiles")
+{
+    var profiles = PilotProfilesLab.Load(args[1]);
+    Console.WriteLine(JsonSerializer.Serialize(profiles.Select(p => new { p.Id, p.DisplayName, readiness = PilotProfilesLab.Readiness(p) })));
+    return;
+}
 if (args.SequenceEqual(new[] { "--process-lab" }))
 {
     using var stop = new CancellationTokenSource();
@@ -82,6 +88,18 @@ static class Scm
                 if (!LabKernelControlProbe.Run(result => Log("kernel_ipc_probe", result))) error = 1064;
                 return;
             }
+            var pilot = Environment.GetEnvironmentVariable("KVPN_LAB_PILOT");
+            if (pilot is not null)
+            {
+                if (pilot != "LAB_ONLY") throw new InvalidOperationException("Activation du pilotage invalide");
+                // Pilot mode never reads or starts the legacy environment session.
+                var profiles = PilotProfilesLab.Load(Environment.GetEnvironmentVariable("KVPN_LAB_PILOT_PROFILE_FILE") ?? "");
+                var controller = new PilotControllerLab(profiles, WriteEvent);
+                var pilotTask = RunPilotAsync(profiles, controller, Stop.Token);
+                error = Lifecycle.Run(pilotTask, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
+                if (error != 0) Log("service_failure", "failed");
+                return;
+            }
             var settings = LabServiceSettings.Read(Environment.GetEnvironmentVariable);
             var revokeTimeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var task = LabServiceSupervisor.RunAsync(settings,
@@ -96,5 +114,25 @@ static class Scm
         }
         catch (Exception) { error = 1064; Log("service_failure", "failed"); }
         finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Lifecycle.Finish(() => Set(Stopped, error)); } catch { } }
+    }
+
+    static async Task RunPilotAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, CancellationToken stop)
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var inventory = Agent.RunAsync(cancel.Token, service: true);
+        var commands = PilotPipeLab.RunAsync(profiles, controller, WriteEvent, cancel.Token);
+        try
+        {
+            var stopped = Task.Delay(Timeout.Infinite, stop);
+            var first = await Task.WhenAny(inventory, commands, stopped).ConfigureAwait(false);
+            if (first != stopped) { await first.ConfigureAwait(false); throw new IOException("Pipe arrêté"); }
+        }
+        finally
+        {
+            cancel.Cancel();
+            await controller.StopAsync().ConfigureAwait(false);
+            try { await Task.WhenAll(inventory, commands).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        }
     }
 }

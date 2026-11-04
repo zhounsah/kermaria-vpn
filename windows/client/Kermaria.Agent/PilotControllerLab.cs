@@ -1,0 +1,149 @@
+using System.Text.Json;
+using Kermaria.Client;
+
+namespace Kermaria.Agent;
+
+internal sealed record PilotRequest(int version, string challenge, Guid requestId, string operation, string? profileId, Guid? commandId, Guid? sessionId);
+internal sealed record PilotPublicProfile(string id, string displayName, string organization, string hub, uint port, string serverName, string mac, string readiness);
+internal sealed record PilotResponse(int version, Guid requestId, string result, string state, DateTimeOffset observedAtUtc,
+    PilotPublicProfile[]? profiles = null, Guid? sessionId = null, string? errorCode = null, DateTimeOffset? errorAtUtc = null, string? profileId = null);
+
+// All state, commands, replay records and session transitions share one lock.
+internal sealed class PilotControllerLab
+{
+    private readonly object gate = new();
+    private readonly IReadOnlyList<PilotProfile> profiles;
+    private readonly Action<string> audit;
+    private readonly Func<LabServiceSettings, Action<string>, CancellationToken, Task> run;
+    private readonly Func<PilotProfile, string> readiness;
+    private readonly Dictionary<(string, Guid), (string fingerprint, string result, string? error)> commands = new();
+    private string state = "Disconnected";
+    private string? errorCode;
+    private DateTimeOffset? errorAt;
+    private PilotProfile? current;
+    private Guid? sessionId;
+    private CancellationTokenSource? cancellation;
+    private Task? sessionTask;
+    private bool finalAck, unconfirmed, stopping;
+
+    internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
+        Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null)
+    { this.profiles = profiles; this.audit = audit; this.run = run ?? LabServiceSession.RunOnceAsync; this.readiness = readiness ?? PilotProfilesLab.Readiness; }
+
+    private void State(string value, string? error = null)
+    { state = value; errorCode = error; errorAt = error is null ? null : DateTimeOffset.UtcNow; }
+
+    private PilotResponse Reply(PilotRequest request, string result, string? code = null, PilotPublicProfile[]? list = null)
+        => new(1, request.requestId, result, state, DateTimeOffset.UtcNow, list, sessionId, code ?? errorCode, code is null ? errorAt : DateTimeOffset.UtcNow, current?.Id);
+
+    private PilotPublicProfile Public(PilotProfile p) => new(p.Id, p.DisplayName, p.Settings.Profile.Organization,
+        p.Settings.Profile.Hub, p.Settings.Profile.Port, p.Settings.ServerName, BitConverter.ToString(p.Settings.Profile.Mac.ToArray()), readiness(p));
+
+    internal PilotResponse Handle(string sid, PilotRequest r)
+    {
+        lock (gate)
+        {
+            PilotResponse response;
+            var visible = profiles.Where(p => p.AuthorizedSids.Contains(sid)).ToArray();
+            var selected = visible.FirstOrDefault(p => p.Id == r.profileId);
+            if (r.operation == "list")
+                response = new(1, r.requestId, "accepted", current is null || current.AuthorizedSids.Contains(sid) ? state : "Disconnected", DateTimeOffset.UtcNow,
+                    visible.Select(Public).ToArray(), current?.AuthorizedSids.Contains(sid) == true ? sessionId : null,
+                    profileId: current?.AuthorizedSids.Contains(sid) == true ? current.Id : null);
+            else if (r.operation == "status")
+                response = current is null || current.AuthorizedSids.Contains(sid)
+                    ? Reply(r, "accepted") : new(1, r.requestId, "denied", "Disconnected", DateTimeOffset.UtcNow, errorCode: "denied", errorAtUtc: DateTimeOffset.UtcNow);
+            else if (r.operation is not ("connect" or "disconnect") || selected is null || r.commandId is null)
+                response = ReplyHidden(r, "denied", "denied");
+            else if (current is not null && !current.AuthorizedSids.Contains(sid))
+                response = ReplyHidden(r, "conflict", "session_active");
+            else
+            {
+                var key = (sid, r.commandId.Value);
+                var fingerprint = r.operation + "|" + r.profileId + "|" + r.sessionId;
+                if (commands.TryGetValue(key, out var cached))
+                    response = cached.fingerprint == fingerprint ? Reply(r, cached.result, cached.error) : ReplyHidden(r, "conflict", "command_reused");
+                else if (commands.Count >= 256)
+                    response = ReplyHidden(r, "error", "command_cache_full");
+                else
+                {
+                    string result = "accepted"; string? code = null;
+                    if (stopping || state == "Quarantine") { result = "denied"; code = "quarantine"; }
+                    else if (r.operation == "connect")
+                    {
+                        if (state is "Connecting" or "Connected" or "Disconnecting" || sessionTask is { IsCompleted: false }) { result = "conflict"; code = "session_active"; }
+                        else if (readiness(selected) != "ready") { result = "denied"; code = "profile_not_ready"; }
+                        else
+                        {
+                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; unconfirmed = false;
+                            cancellation = new CancellationTokenSource(); State("Connecting");
+                            var id = sessionId.Value; var token = cancellation.Token;
+                            sessionTask = Task.Run(() => RunSession(selected, id, token));
+                        }
+                    }
+                    else if (current?.Id != selected.Id || sessionId != r.sessionId || state is not ("Connecting" or "Connected"))
+                    { result = "conflict"; code = "session_mismatch"; }
+                    else { State("Disconnecting"); cancellation!.Cancel(); _ = WatchDrain(sessionId!.Value); }
+                    commands.Add(key, (fingerprint, result, code));
+                    response = Reply(r, result, code);
+                }
+            }
+            audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, sid, operation = r.operation, profileId = r.profileId,
+                commandId = r.commandId, decision = response.result, code = response.errorCode }));
+            return response;
+        }
+    }
+    private PilotResponse ReplyHidden(PilotRequest r, string result, string code) =>
+        new(1, r.requestId, result, "Disconnected", DateTimeOffset.UtcNow, errorCode: code, errorAtUtc: DateTimeOffset.UtcNow);
+
+    private async Task RunSession(PilotProfile p, Guid id, CancellationToken token)
+    {
+        bool failed = false;
+        try { await run(p.Settings, message => Observe(id, message), token).ConfigureAwait(false); failed = !token.IsCancellationRequested; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch { failed = true; }
+        lock (gate)
+        {
+            if (sessionId != id) return;
+            if (unconfirmed || (token.IsCancellationRequested && !finalAck)) State("Quarantine", "revoke_unconfirmed");
+            else if (failed) State("Error", "session_failed");
+            else if (finalAck) { State("Disconnected"); current = null; sessionId = null; }
+            else State("Error", "session_ended");
+        }
+    }
+    private void Observe(Guid id, string message)
+    {
+        lock (gate)
+        {
+            if (sessionId != id) return;
+            if (message.StartsWith("readiness stage=acknowledged ", StringComparison.Ordinal) && state == "Connecting") State("Connected");
+            else if (message == "final_revoke_acknowledged") finalAck = true;
+            else if (message.StartsWith("final_revoke_unconfirmed", StringComparison.Ordinal) || message == "early_revoke_pending_timeout" ||
+                message.StartsWith("drain_unconfirmed", StringComparison.Ordinal) || message.StartsWith("session_quarantined", StringComparison.Ordinal) ||
+                message == "session_cleanup_unconfirmed_resources_retained") { unconfirmed = true; State("Quarantine", "revoke_unconfirmed"); }
+            else if (message.StartsWith("session_path_failed", StringComparison.Ordinal) && state is "Connecting" or "Connected") State("Error", "session_failed");
+        }
+    }
+    private async Task WatchDrain(Guid id)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        lock (gate) if (sessionId == id && state == "Disconnecting") { unconfirmed = true; State("Quarantine", "drain_timeout"); }
+    }
+    internal async Task StopAsync()
+    {
+        Task? task;
+        lock (gate)
+        {
+            stopping = true;
+            if (sessionTask is { IsCompleted: false })
+            {
+                if (state is "Connecting" or "Connected") State("Disconnecting");
+                cancellation!.Cancel();
+            }
+            task = sessionTask;
+        }
+        if (task is not null && await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(4))).ConfigureAwait(false) != task)
+            throw new IOException("Drainage non confirmé");
+        lock (gate) if (state == "Quarantine") throw new IOException("Révocation non confirmée");
+    }
+}

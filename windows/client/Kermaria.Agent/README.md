@@ -97,3 +97,80 @@ dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.
 Le test IPC lit la DACL du pipe réellement créé en processus : héritage désactivé, règles SYSTEM, refus réseau et droits interactifs sans création d'instance. Il contrôle les règles déclarées, pas les accès effectifs de plusieurs comptes distincts. Le test PowerShell inspecte statiquement le script sans appeler SCM.
 
 **Limites :** aucun service n'a été installé ou démarré sous SCM pour ces changements ; reprise SCM, arrêt réel et événement Windows ne sont pas validés en VM. L'accès au pipe entre utilisateur standard et LocalSystem, les ACL effectives et l'identité applicative restent à vérifier. Le défi et le SID du serveur ne prouvent ni l'identité d'une application ni une protection complète contre le déni de service. Une VM isolée explicitement autorisée et identifiée ainsi qu'un retour arrière sont requis avant essai SCM ; aucune installation de pilote n'est autorisée par ce script.
+# Pilotage du service LAB_ONLY (IPC version 1)
+
+Le service garde le pipe d'inventaire historique. Il crée le pipe de commande
+`KermariaVpnLabPilotV1` uniquement si `KVPN_LAB_PILOT=LAB_ONLY` est présent dans
+son environnement machine. Dans ce mode, les anciennes variables
+`KVPN_LAB_SESSION_*` sont ignorées et aucune session ne démarre automatiquement.
+`KVPN_LAB_PILOT_PROFILE_FILE` désigne un fichier local unique chargé au démarrage.
+Redémarrer le service pour prendre en compte une modification de profil.
+
+Le fichier UTF-8, de 64 Kio au maximum, contient entre un et huit profils. Les
+noms de propriétés sont sensibles à la casse ; aucune propriété supplémentaire,
+clé répétée, PFX, clé privée ou mot de passe n'est accepté. Les identifiants de
+profil contiennent seulement lettres/chiffres ASCII, point, tiret ou souligné.
+Exemple de structure à compléter avec les valeurs réelles et la nouvelle PKI de
+laboratoire (les valeurs ci-dessous ne sont pas un profil utilisable) :
+
+```json
+{
+  "Version": 1,
+  "Profiles": [{
+    "Id": "client-a",
+    "DisplayName": "Laboratoire A",
+    "AuthorizedSids": ["S-1-5-21-111-222-333-1001"],
+    "Settings": {
+      "LOCAL_IP": "198.18.10.3",
+      "REMOTE_IP": "198.18.10.1",
+      "REMOTE_PORT": "4433",
+      "LUID": "1",
+      "INSTANCE_ID": "11111111111111111111111111111111",
+      "MAC": "020000000001",
+      "ORGANIZATION": "org-lab",
+      "HUB": "hub-lab",
+      "PORT": "1",
+      "VLAN": "1",
+      "SERVER_NAME": "relay.lab",
+      "ROOT_SHA256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "CLIENT_SHA256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }]
+}
+```
+
+Les 13 valeurs `Settings` sont des chaînes correspondant aux suffixes des
+anciennes variables `KVPN_LAB_SESSION_*`. `INSTANCE_ID` est l'identité noyau de
+16 octets en hexadécimal, `MAC` les six octets sans séparateur, et les empreintes
+SHA-256 désignent les certificats dans `LocalMachine\Root` et `LocalMachine\My`.
+Le certificat client doit avoir sa clé privée accessible au service LocalSystem.
+Les SID désignent des comptes individuels : l'autorisation utilise le SID réel du
+jeton du client interactif, et non un SID fourni par la requête.
+
+Un administrateur de laboratoire peut vérifier le contenu du JSON, calculer son
+empreinte SHA-256, puis utiliser `Prepare-PilotProfile-LAB.ps1` sous Windows
+PowerShell 5.1 élevé avec `-SourceJson`, `-NewDirectory` et `-ExpectedSha256`.
+Le script refuse une destination existante, vérifie l'empreinte des octets lus et
+crée le nouveau répertoire avec une ACL protégée SYSTEM/Administrators. Il ne
+modifie ni le service ni le pilote. Le parent et les ancêtres doivent déjà être
+administrés : le service refuse les points de réanalyse, lecteurs non fixes,
+propriétaires non fiables et ACL autorisant des écritures ou suppressions non
+fiables. La validation ne corrige jamais ces ACL automatiquement. Conserver la
+source uniquement dans un emplacement de travail fiable.
+
+La commande `Kermaria.Agent.exe --validate-pilot-profiles <chemin>` effectue la
+même validation du fichier et affiche seulement les ID, libellés et précontrôles
+de certificats ; elle ne démarre ni service ni tunnel. `ready` est un précontrôle
+local, pas une admission QUIC. L'accès aux clés peut différer entre le compte de
+validation et LocalSystem. La politique signée, la CRL, l'identité réelle du
+miniport et l'admission restent contrôlées pendant la connexion.
+
+Les commandes `connect` et `disconnect` acceptées sont asynchrones. Seul l'ACK
+réel de disponibilité fait publier `Connected` ; `Disconnected` après une
+session exige une révocation finale confirmée et la fin du travail. Une
+révocation ou un drainage non confirmé entraîne `Quarantine`. Les réponses de
+statut ajoutent `profileId` pour la session visible par l'appelant. Un arrêt SCM
+attend le drainage et rapporte une erreur si la révocation n'est pas confirmée.
+
+`Test-PilotService-LAB.ps1` lance les tests ciblés dans un projet temporaire :
+ils utilisent des doubles et ne prouvent pas une session ou un pipe natif.

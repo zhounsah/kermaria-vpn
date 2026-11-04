@@ -1,0 +1,89 @@
+#if PILOT_SERVICE_TESTS
+using System.Net;
+using Kermaria.Agent;
+
+// Linked by a standalone test runner; no Windows service or driver is started.
+internal static class PilotServiceTests
+{
+    private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+    private static PilotRequest Request(string op, string? profile = null, Guid? command = null, Guid? session = null) =>
+        new(1, new string('A', 64), Guid.NewGuid(), op, profile, command, session);
+    private static PilotProfile Profile(string id, string sid)
+    {
+        var identity = new AuthorizedSessionProfileLab(1, Enumerable.Repeat((byte)1, 16).ToArray(), [2, 0, 0, 0, 0, 1], "org", "hub", 1, 1);
+        var settings = new LabServiceSettings(identity, new IPEndPoint(IPAddress.Parse("198.18.10.3"), 0),
+            new IPEndPoint(IPAddress.Parse("198.18.10.1"), 443), "server", new byte[32], new byte[32], ActiveTrialEnabled: true);
+        return new(id, id, new HashSet<string> { sid }, settings);
+    }
+    private static async Task Until(Func<bool> condition)
+    {
+        for (int n = 0; n < 100; n++) { if (condition()) return; await Task.Delay(10); }
+        throw new Exception("Transition expirée");
+    }
+    internal static async Task Run()
+    {
+        const string alice = "S-1-5-21-1-2-3-1001", bob = "S-1-5-21-1-2-3-1002";
+        var profile = Profile("A", alice); Action<string>? report = null; int runs = 0; bool sendFinal = true;
+        async Task Session(LabServiceSettings _, Action<string> observer, CancellationToken stop)
+        {
+            Interlocked.Increment(ref runs); report = observer;
+            try { await Task.Delay(Timeout.Infinite, stop); } catch (OperationCanceledException) { }
+            if (sendFinal) observer("final_revoke_acknowledged");
+            throw new OperationCanceledException(stop);
+        }
+        var ctl = new PilotControllerLab([profile], _ => { }, Session, _ => "ready");
+        Require(ctl.Handle(bob, Request("list")).profiles!.Length == 0, "SID non filtré");
+        Require(ctl.Handle(bob, Request("connect", "A", Guid.NewGuid())).result == "denied", "SID non refusé");
+        var command = Guid.NewGuid(); var connect = Request("connect", "A", command);
+        var first = ctl.Handle(alice, connect);
+        Require(first.result == "accepted" && first.state == "Connecting" && first.sessionId is not null, "Connexion anticipée");
+        await Until(() => report is not null);
+        Require(ctl.Handle(alice, connect).sessionId == first.sessionId && runs == 1, "Rejeu relancé");
+        Require(ctl.Handle(alice, Request("disconnect", "A", command, first.sessionId)).result == "conflict", "UUID réutilisé");
+        Require(ctl.Handle(alice, Request("connect", "A", Guid.NewGuid())).result == "conflict", "Double connexion");
+        Require(ctl.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), Guid.NewGuid())).result == "conflict", "Ancienne session acceptée");
+        report!("readiness stage=acknowledged session=real generation=1 admission=1");
+        Require(ctl.Handle(alice, Request("status")).state == "Connected", "ACK non observé");
+        var stopping = ctl.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), first.sessionId));
+        Require(stopping.result == "accepted" && stopping.state == "Disconnecting", "Déconnexion prématurée");
+        await Until(() => ctl.Handle(alice, Request("status")).state == "Disconnected");
+        sendFinal = false; report = null;
+        var second = ctl.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => report is not null);
+        ctl.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), second.sessionId));
+        await Until(() => ctl.Handle(alice, Request("status")).state == "Quarantine");
+        Require(ctl.Handle(alice, Request("connect", "A", Guid.NewGuid())).result == "denied", "Quarantaine contournée");
+        try { await ctl.StopAsync(); throw new Exception("Arrêt non confirmé accepté"); } catch (IOException) { }
+        var expired = new PilotControllerLab([profile], _ => { }, Session, _ => "expired");
+        Require(expired.Handle(alice, Request("connect", "A", Guid.NewGuid())).errorCode == "profile_not_ready", "Certificat expiré");
+        var refused = new PilotControllerLab([profile], _ => { }, (_, _, _) => Task.FromException(new IOException("admission refused")), _ => "ready");
+        refused.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => refused.Handle(alice, Request("status")).state == "Error");
+        var ambiguous = new PilotControllerLab([profile], _ => { }, (_, observer, _) => {
+            observer("session_quarantined reason=KVA1_ambiguous"); return Task.FromException(new IOException()); }, _ => "ready");
+        ambiguous.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => ambiguous.Handle(alice, Request("status")).state == "Quarantine");
+        sendFinal = true; report = null; runs = 0;
+        var raced = new PilotControllerLab([profile, Profile("B", bob)], _ => { }, Session, _ => "ready");
+        var clicks = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => raced.Handle(alice, Request("connect", "A", Guid.NewGuid())))));
+        Require(clicks.Count(c => c.result == "accepted") == 1 && clicks.Count(c => c.result == "conflict") == 7, "Course de connexion");
+        await Until(() => report is not null);
+        var hidden = raced.Handle(bob, Request("connect", "B", Guid.NewGuid()));
+        Require(hidden.sessionId is null && hidden.profileId is null && hidden.state == "Disconnected", "Session révélée à un autre SID");
+        await raced.StopAsync();
+        Require(raced.Handle(alice, Request("status")).state == "Disconnected", "Arrêt pendant connexion");
+        bool remoteRejected = false;
+        try { PilotProfilesLab.Load(@"\\other-host\share\profiles.json"); } catch (InvalidDataException) { remoteRejected = true; }
+        Require(remoteRejected, "Chemin réseau accepté");
+        string challenge = new('A', 64);
+        string valid = "{\"version\":1,\"challenge\":\"" + challenge + "\",\"requestId\":\"" + Guid.NewGuid() + "\",\"operation\":\"list\",\"profileId\":null,\"commandId\":null,\"sessionId\":null}";
+        Require(PilotPipeLab.Parse(valid, challenge).operation == "list", "Requête valide refusée");
+        foreach (var bad in new[] { valid.Replace(challenge, new string('B', 64)), valid.Replace("\"version\":1", "\"version\":2"),
+            valid.Replace("\"version\":1", "\"version\":1,\"version\":1"), valid.Replace("\"profileId\":null", "\"profileId\":null,\"endpoint\":\"x\"") })
+        {
+            bool rejected = false; try { PilotPipeLab.Parse(bad, challenge); } catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { rejected = true; }
+            Require(rejected, "Requête invalide acceptée");
+        }
+    }
+}
+#endif
