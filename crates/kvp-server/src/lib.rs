@@ -72,6 +72,8 @@ pub(crate) struct State {
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
     pub(crate) policy: Policy,
+    pub(crate) policy_document: Vec<u8>,
+    pub(crate) policy_signature: Vec<u8>,
     pub(crate) control: Option<control::ControlStore>,
     pub(crate) router: Option<router::RouterEngine>,
 }
@@ -485,6 +487,8 @@ impl Server {
                 start: Instant::now(),
                 epoch: 0,
                 policy: verified.policy().clone(),
+                policy_document: verified.document().to_vec(),
+                policy_signature: verified.signature().to_vec(),
                 control: None,
                 router,
             })),
@@ -545,6 +549,8 @@ impl Server {
                                     state.fabric = fabric;
                                     state.router = router;
                                     state.policy = next.policy().clone();
+                                    state.policy_document = next.document().to_vec();
+                                    state.policy_signature = next.signature().to_vec();
                                     self.grants = grants;
                                     self.policy = next;
                                     accepting.abort_all();

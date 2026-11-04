@@ -1197,6 +1197,7 @@ fn routed_two_hubs_solicited_arp_and_ttl_error_in_real_service() {
     let rb = [2, 0, 0, 0, 1, 2];
     let ip = |v: [u8; 4]| Ipv4Addr::from(v);
     p.router = Some(RouterConfig {
+        client_networks: vec![],
         interfaces: vec![
             RouterInterface {
                 id: "a".into(),
@@ -1299,6 +1300,7 @@ fn invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected() {
     let mut p = f.policy.clone();
     p.revision = 2;
     p.router = Some(RouterConfig {
+        client_networks: vec![],
         interfaces: vec![RouterInterface {
             id: "bad".into(),
             hub_id: "lab".into(),

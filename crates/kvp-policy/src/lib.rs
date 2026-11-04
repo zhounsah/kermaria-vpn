@@ -41,6 +41,32 @@ pub struct Policy {
 pub struct RouterConfig {
     pub interfaces: Vec<RouterInterface>,
     pub permits: Vec<RouterPermit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub client_networks: Vec<ClientNetwork>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientNetwork {
+    pub hub_id: String,
+    pub port_id: u32,
+    pub certificate_sha256: String,
+    pub routes: Vec<ClientRoute>,
+    pub dns: Vec<ClientDns>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientRoute {
+    pub prefix: String,
+    pub next_hop: std::net::Ipv4Addr,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientDns {
+    pub suffix: String,
+    pub servers: Vec<std::net::Ipv4Addr>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -221,28 +247,205 @@ pub fn propose_enrollment(
 mod enrollment_proposal_tests {
     use super::*;
 
-    fn policy() -> VerifiedPolicy {
-        VerifiedPolicy(Policy {
-            version: 2,
-            lab_only: true,
+    #[test]
+    fn client_grants_require_private_canonical_routes_binding_acl_and_permits() {
+        let mut p = policy().0;
+        let interface =
+            |id: &str, hub: &str, port: u32, network: &str, address: &str, mac| RouterInterface {
+                id: id.into(),
+                hub_id: hub.into(),
+                port_id: port,
+                vlan_id: 10,
+                network: network.parse().unwrap(),
+                address: address.parse().unwrap(),
+                prefix: 24,
+                mac,
+                mtu: 1500,
+                neighbors: vec![],
+            };
+        let mut a = interface("a", "hub", 100, "10.1.0.0", "10.1.0.1", [2, 0, 0, 0, 1, 1]);
+        a.neighbors.push(RouterNeighbor {
+            address: "10.1.0.2".parse().unwrap(),
+            mac: p.bindings[0].source_mac,
+        });
+        p.bindings.push(Binding {
+            certificate_der: vec![2],
             organization_id: "org-a".into(),
-            revision: 2,
-            issued_at: 10,
-            expires_at: 100,
-            max_sessions: 4,
-            queue_capacity: 4,
-            bindings: vec![Binding {
-                certificate_der: vec![1],
+            hub_id: "other".into(),
+            port_id: 2,
+            vlan_id: 10,
+            source_mac: [2, 0, 0, 0, 0, 2],
+        });
+        p.rules = vec![
+            Rule {
                 organization_id: "org-a".into(),
                 hub_id: "hub".into(),
+                from_port: 1,
+                to_port: 100,
+            },
+            Rule {
+                organization_id: "org-a".into(),
+                hub_id: "hub".into(),
+                from_port: 100,
+                to_port: 1,
+            },
+        ];
+        let mut r = RouterConfig {
+            interfaces: vec![
+                a,
+                interface(
+                    "b",
+                    "other",
+                    200,
+                    "10.2.0.0",
+                    "10.2.0.1",
+                    [2, 0, 0, 0, 1, 2],
+                ),
+            ],
+            permits: vec![
+                RouterPermit {
+                    from: "a".into(),
+                    to: "b".into(),
+                },
+                RouterPermit {
+                    from: "b".into(),
+                    to: "a".into(),
+                },
+            ],
+            client_networks: vec![ClientNetwork {
+                hub_id: "hub".into(),
                 port_id: 1,
-                vlan_id: 10,
-                source_mac: [2, 0, 0, 0, 0, 1],
+                certificate_sha256: fingerprint(&[1]),
+                routes: vec![ClientRoute {
+                    prefix: "10.2.0.0/24".into(),
+                    next_hop: "10.1.0.1".parse().unwrap(),
+                }],
+                dns: vec![ClientDns {
+                    suffix: "internal.example".into(),
+                    servers: vec!["10.2.0.53".parse().unwrap()],
+                }],
             }],
-            rules: vec![],
-            revoked_subjects: vec![],
-            router: None,
-        })
+        };
+        assert!(validate_client_networks(&p, &r).is_ok());
+        let original = r.clone();
+        for bad in [
+            "0.0.0.0/0",
+            "10.2.0.1/24",
+            "8.8.8.0/24",
+            "10.0.0.0/8",
+            "10.2.0.0/024",
+        ] {
+            r.client_networks[0].routes[0].prefix = bad.into();
+            assert_eq!(
+                validate_client_networks(&p, &r),
+                Err(Error::Invalid),
+                "{bad}"
+            );
+        }
+        r = original.clone();
+        r.client_networks[0].certificate_sha256 = fingerprint(&[2]);
+        assert!(validate_client_networks(&p, &r).is_err());
+        r = original.clone();
+        r.permits.pop();
+        assert!(validate_client_networks(&p, &r).is_err());
+        r = original.clone();
+        r.client_networks[0].dns[0].servers = vec!["10.3.0.1".parse().unwrap()];
+        assert!(validate_client_networks(&p, &r).is_err());
+        r = original.clone();
+        r.client_networks[0].dns[0].suffix = "example..test".into();
+        assert!(validate_client_networks(&p, &r).is_err());
+        r = original.clone();
+        r.client_networks.push(r.client_networks[0].clone());
+        assert!(validate_client_networks(&p, &r).is_err());
+        // Exercise the actual signed-policy verification path, not only the validator.
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let path = std::env::temp_dir().join(format!("kvp-l3-policy-{}.log", std::process::id()));
+        drop(std::fs::File::create(&path).unwrap());
+        let mut store =
+            RevisionStore::open(&path, "org-a", signer.public_key().as_ref(), &[4; 32]).unwrap();
+        p.router = Some(original.clone());
+        let bytes = serde_json::to_vec(&p).unwrap();
+        let sig = signer.sign(&bytes);
+        let verified = VerifiedPolicy::verify_and_commit(
+            &bytes,
+            sig.as_ref(),
+            signer.public_key().as_ref(),
+            "org-a",
+            20,
+            &mut store,
+        )
+        .unwrap();
+        assert_eq!(verified.document(), bytes);
+        assert_eq!(verified.signature(), sig.as_ref());
+        assert!(matches!(
+            VerifiedPolicy::verify_and_commit(
+                &bytes,
+                sig.as_ref(),
+                signer.public_key().as_ref(),
+                "other",
+                20,
+                &mut store
+            ),
+            Err(Error::Invalid)
+        ));
+        assert!(matches!(
+            VerifiedPolicy::verify_and_commit(
+                &bytes,
+                sig.as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                100,
+                &mut store
+            ),
+            Err(Error::Time)
+        ));
+        let mut changed = p.clone();
+        changed.revision = 1;
+        let old = serde_json::to_vec(&changed).unwrap();
+        assert!(matches!(
+            VerifiedPolicy::verify_and_commit(
+                &old,
+                signer.sign(&old).as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                20,
+                &mut store
+            ),
+            Err(Error::Replay)
+        ));
+        drop(store);
+        std::fs::remove_file(path).unwrap();
+        p.rules.pop();
+        assert!(validate_client_networks(&p, &original).is_err());
+    }
+
+    fn policy() -> VerifiedPolicy {
+        VerifiedPolicy(
+            Policy {
+                version: 2,
+                lab_only: true,
+                organization_id: "org-a".into(),
+                revision: 2,
+                issued_at: 10,
+                expires_at: 100,
+                max_sessions: 4,
+                queue_capacity: 4,
+                bindings: vec![Binding {
+                    certificate_der: vec![1],
+                    organization_id: "org-a".into(),
+                    hub_id: "hub".into(),
+                    port_id: 1,
+                    vlan_id: 10,
+                    source_mac: [2, 0, 0, 0, 0, 1],
+                }],
+                rules: vec![],
+                revoked_subjects: vec![],
+                router: None,
+            },
+            Vec::new(),
+            Vec::new(),
+        )
     }
 
     #[test]
@@ -383,6 +586,149 @@ fn valid_id(s: &str) -> bool {
         && s.len() <= 64
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn private_prefix(s: &str) -> Option<(u32, u8)> {
+    let (ip, bits) = s.split_once('/')?;
+    let address: std::net::Ipv4Addr = ip.parse().ok()?;
+    let prefix: u8 = bits.parse().ok()?;
+    if prefix == 0 || prefix > 32 || bits != prefix.to_string() || ip != address.to_string() {
+        return None;
+    }
+    let value = u32::from(address);
+    let mask = u32::MAX << (32 - prefix);
+    if value & mask != value {
+        return None;
+    }
+    let private = [
+        (u32::from(std::net::Ipv4Addr::new(10, 0, 0, 0)), 8),
+        (u32::from(std::net::Ipv4Addr::new(172, 16, 0, 0)), 12),
+        (u32::from(std::net::Ipv4Addr::new(192, 168, 0, 0)), 16),
+    ];
+    private
+        .iter()
+        .any(|(net, size)| prefix >= *size && value >> (32 - size) == net >> (32 - size))
+        .then_some((value, prefix))
+}
+
+fn contains(net: u32, bits: u8, address: std::net::Ipv4Addr) -> bool {
+    u32::from(address) >> (32 - bits) == net >> (32 - bits)
+}
+
+fn valid_suffix(s: &str) -> bool {
+    s.len() <= 253
+        && s.contains('.')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
+        && s.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+}
+
+fn validate_client_networks(p: &Policy, router: &RouterConfig) -> Result<(), Error> {
+    if router.client_networks.len() > 256 {
+        return Err(Error::Invalid);
+    }
+    let mut seen = BTreeSet::new();
+    for grant in &router.client_networks {
+        if !is_hex_digest(&grant.certificate_sha256)
+            || grant.routes.is_empty()
+            || grant.routes.len() > 32
+            || grant.dns.len() > 16
+            || !seen.insert((&grant.hub_id, grant.port_id, &grant.certificate_sha256))
+            || p.revoked_subjects.contains(&grant.certificate_sha256)
+        {
+            return Err(Error::Invalid);
+        }
+        let binding = p
+            .bindings
+            .iter()
+            .find(|b| {
+                b.hub_id == grant.hub_id
+                    && b.port_id == grant.port_id
+                    && fingerprint(&b.certificate_der) == grant.certificate_sha256
+            })
+            .ok_or(Error::Invalid)?;
+        let ingress = router
+            .interfaces
+            .iter()
+            .find(|i| i.hub_id == binding.hub_id && i.vlan_id == binding.vlan_id)
+            .ok_or(Error::Invalid)?;
+        if !ingress
+            .neighbors
+            .iter()
+            .any(|n| n.mac == binding.source_mac)
+            || ![
+                (binding.port_id, ingress.port_id),
+                (ingress.port_id, binding.port_id),
+            ]
+            .iter()
+            .all(|(from, to)| {
+                p.rules
+                    .iter()
+                    .any(|r| r.hub_id == binding.hub_id && r.from_port == *from && r.to_port == *to)
+            })
+        {
+            return Err(Error::Invalid);
+        }
+        let mut prefixes = BTreeSet::new();
+        let mut routes = Vec::new();
+        for route in &grant.routes {
+            let (net, bits) = private_prefix(&route.prefix).ok_or(Error::Invalid)?;
+            if !prefixes.insert((net, bits)) || route.next_hop != ingress.address {
+                return Err(Error::Invalid);
+            }
+            let destination = router
+                .interfaces
+                .iter()
+                .find(|i| {
+                    let candidate = format!("{}/{}", i.network, i.prefix);
+                    private_prefix(&candidate).is_some_and(|(other, size)| {
+                        bits >= size && (net >> (32 - size)) == (other >> (32 - size))
+                    })
+                })
+                .ok_or(Error::Invalid)?;
+            if destination.id == ingress.id
+                || ![
+                    (ingress.id.as_str(), destination.id.as_str()),
+                    (destination.id.as_str(), ingress.id.as_str()),
+                ]
+                .iter()
+                .all(|(from, to)| {
+                    router
+                        .permits
+                        .iter()
+                        .any(|permit| permit.from == *from && permit.to == *to)
+                })
+            {
+                return Err(Error::Invalid);
+            }
+            routes.push((net, bits));
+        }
+        let mut suffixes = BTreeSet::new();
+        for dns in &grant.dns {
+            if !valid_suffix(&dns.suffix)
+                || !suffixes.insert(&dns.suffix)
+                || dns.servers.is_empty()
+                || dns.servers.len() > 8
+            {
+                return Err(Error::Invalid);
+            }
+            let mut servers = BTreeSet::new();
+            if dns.servers.iter().any(|server| {
+                !servers.insert(*server)
+                    || !routes
+                        .iter()
+                        .any(|(net, bits)| contains(*net, *bits, *server))
+            }) {
+                return Err(Error::Invalid);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// LAB_ONLY : fichier local et répertoire protégés par les ACL appropriées.
@@ -591,7 +937,7 @@ impl RevisionStore {
 }
 
 #[derive(Clone)]
-pub struct VerifiedPolicy(Policy);
+pub struct VerifiedPolicy(Policy, Vec<u8>, Vec<u8>);
 impl VerifiedPolicy {
     pub fn verify_and_commit(
         document: &[u8],
@@ -734,9 +1080,12 @@ impl VerifiedPolicy {
                 return Err(Error::Invalid);
             }
         }
+        if let Some(router) = &p.router {
+            validate_client_networks(&p, router)?;
+        }
         prepare(&p)?;
         store.commit(p.revision, document, signer)?;
-        Ok(Self(p))
+        Ok(Self(p, document.to_vec(), signature.to_vec()))
     }
     pub fn authorize(
         &self,
@@ -761,6 +1110,12 @@ impl VerifiedPolicy {
     }
     pub fn policy(&self) -> &Policy {
         &self.0
+    }
+    pub fn document(&self) -> &[u8] {
+        &self.1
+    }
+    pub fn signature(&self) -> &[u8] {
+        &self.2
     }
     pub fn into_policy(self) -> Policy {
         self.0

@@ -380,6 +380,7 @@ mod tests {
             source_mac: mac,
         };
         let config = RouterConfig {
+            client_networks: vec![],
             interfaces: vec![
                 iface(
                     "a",

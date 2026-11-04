@@ -142,6 +142,7 @@ impl StatusService {
             .route("/internal/v1/hubs/delete", post(delete_hub))
             .route("/internal/v1/session-targets", get(session_targets))
             .route("/internal/v1/effective-sessions", get(effective_sessions))
+            .route("/internal/v1/effective-l3", get(effective_l3))
             .route("/internal/v1/sessions/disconnect", post(disconnect_session))
             .layer(DefaultBodyLimit::max(16384))
             .with_state(self.state);
@@ -475,6 +476,83 @@ async fn status(
         hubs,
         sessions,
     }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EffectiveL3Query {
+    organization: String,
+    hub_id: String,
+    port_id: u32,
+    certificate_sha256: String,
+    revision: String,
+    generation: String,
+}
+
+async fn effective_l3(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<EffectiveL3Query>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    use base64::Engine as _;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let session = engine
+        .sessions
+        .get(&(
+            query.organization.clone(),
+            query.hub_id.clone(),
+            query.port_id,
+        ))
+        .filter(|s| s.admitted && s.certificate_sha256.is_some())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let certificate = session
+        .certificate_sha256
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let generation = session
+        .generation
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    if query.certificate_sha256 != certificate
+        || query.generation != generation
+        || query.revision != engine.policy.revision.to_string()
+        || engine.policy_document.is_empty()
+        || engine.policy_signature.is_empty()
+        || engine.policy.revoked_subjects.contains(&certificate)
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let grant = engine
+        .policy
+        .router
+        .as_ref()
+        .and_then(|r| {
+            r.client_networks.iter().find(|g| {
+                g.hub_id == query.hub_id
+                    && g.port_id == query.port_id
+                    && g.certificate_sha256 == certificate
+            })
+        })
+        .ok_or(StatusCode::FORBIDDEN)?;
+    Ok(Json(serde_json::json!({
+        "mode":"LAB_ONLY", "organization":query.organization, "hubId":query.hub_id,
+        "portId":query.port_id, "certificateSha256":certificate,
+        "revision":engine.policy.revision.to_string(), "generation":generation,
+        "policySha256":kvp_policy::fingerprint(&engine.policy_document),
+        "policyDocumentBase64":base64::engine::general_purpose::STANDARD.encode(&engine.policy_document),
+        "policySignatureBase64":base64::engine::general_purpose::STANDARD.encode(&engine.policy_signature),
+        "routes":grant.routes, "dns":grant.dns
+    })))
 }
 
 async fn effective_sessions(
@@ -882,6 +960,8 @@ mod tests {
             start: Instant::now(),
             epoch: 0,
             policy: policy.clone(),
+            policy_document: vec![],
+            policy_signature: vec![],
             control: None,
             router: None,
         }));
@@ -1126,6 +1206,73 @@ mod tests {
         assert!(!request(address, &"a".repeat(32), "org-a")
             .await
             .contains("new-hub"));
+        let cert_hash = kvp_policy::fingerprint(&[1]);
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy_document = b"captured signed policy bytes".to_vec();
+            state.policy_signature = vec![9; 64];
+            state.policy.router = Some(kvp_policy::RouterConfig {
+                interfaces: vec![],
+                permits: vec![],
+                client_networks: vec![kvp_policy::ClientNetwork {
+                    hub_id: "hub".into(),
+                    port_id: 1,
+                    certificate_sha256: cert_hash.clone(),
+                    routes: vec![kvp_policy::ClientRoute {
+                        prefix: "10.2.0.0/24".into(),
+                        next_hop: "10.1.0.1".parse().unwrap(),
+                    }],
+                    dns: vec![],
+                }],
+            });
+            state
+                .sessions
+                .get_mut(&session_key)
+                .unwrap()
+                .certificate_sha256 = Some(
+                ring::digest::digest(&ring::digest::SHA256, &[1])
+                    .as_ref()
+                    .try_into()
+                    .unwrap(),
+            );
+        }
+        let l3_path = format!("/internal/v1/effective-l3?organization=org-a&hubId=hub&portId=1&certificateSha256={cert_hash}&revision=1&generation={}", "01".repeat(16));
+        assert!(get_request(address, &"a".repeat(32), &l3_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        for bad in [
+            l3_path.replace("org-a", "org-b"),
+            l3_path.replace("revision=1", "revision=2"),
+            l3_path.replace(&"01".repeat(16), &"02".repeat(16)),
+            l3_path.replace(&cert_hash, &"0".repeat(64)),
+        ] {
+            assert!(get_request(address, &"b".repeat(32), &bad)
+                .await
+                .starts_with("HTTP/1.1 403"));
+        }
+        let l3 = get_request(address, &"b".repeat(32), &l3_path).await;
+        assert!(l3.starts_with("HTTP/1.1 200"));
+        let data: serde_json::Value =
+            serde_json::from_str(l3.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            data["policySha256"],
+            kvp_policy::fingerprint(b"captured signed policy bytes")
+        );
+        assert_eq!(data["routes"][0]["prefix"], "10.2.0.0/24");
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .admitted = false;
+        assert!(get_request(address, &"b".repeat(32), &l3_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
+        engine.lock().unwrap().sessions.remove(&session_key);
+        assert!(get_request(address, &"b".repeat(32), &l3_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
         task.abort();
         engine.lock().unwrap().control.take();
         let reopened = crate::control::ControlStore::open(control_config()).unwrap();
