@@ -1,5 +1,9 @@
 #if PILOT_SERVICE_TESTS
 using System.Net;
+using System.IO.Pipes;
+using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Kermaria.Agent;
 
 // Linked by a standalone test runner; no Windows service or driver is started.
@@ -34,6 +38,22 @@ internal static class PilotServiceTests
         var ctl = new PilotControllerLab([profile], _ => { }, Session, _ => "ready");
         Require(ctl.Handle(bob, Request("list")).profiles!.Length == 0, "SID non filtré");
         Require(ctl.Handle(bob, Request("connect", "A", Guid.NewGuid())).result == "denied", "SID non refusé");
+        // INTERACTIVE is only a session property checked by the pipe. It is not
+        // an individual profile grant, even when the caller carries that group.
+        Require(ctl.Handle("S-1-5-4", Request("list")).profiles!.Length == 0, "Groupe INTERACTIVE utilisé comme autorisation individuelle");
+        Require(ctl.Handle("S-1-5-4", Request("connect", "A", Guid.NewGuid())).result == "denied", "Groupe INTERACTIVE autorisé à connecter");
+        var createPipe = typeof(PilotPipeLab).GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new Exception("Fabrique du pipe absente");
+        using (var pipe = createPipe.Invoke(null, [new PilotProfile[] { profile }]) as NamedPipeServerStream
+            ?? throw new Exception("Pipe de test absent"))
+        {
+            var rules = pipe.GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<PipeAccessRule>().ToArray();
+            Require(rules.Any(r => r.IdentityReference.Value == alice && r.AccessControlType == AccessControlType.Allow),
+                "SID individuel absent de la DACL du pipe");
+            Require(!rules.Any(r => r.IdentityReference.Value == "S-1-5-4" && r.AccessControlType == AccessControlType.Allow),
+                "DACL du pipe ouvre INTERACTIVE sans autorisation individuelle");
+        }
         var command = Guid.NewGuid(); var connect = Request("connect", "A", command);
         var first = ctl.Handle(alice, connect);
         Require(first.result == "accepted" && first.state == "Connecting" && first.sessionId is not null, "Connexion anticipée");

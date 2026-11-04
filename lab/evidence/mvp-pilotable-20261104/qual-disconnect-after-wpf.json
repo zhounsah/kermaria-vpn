@@ -1,0 +1,48 @@
+{
+  "Utc": "2026-11-04T18:41:16.1958954Z",
+  "DisconnectCode": 0,
+  "Disconnect": {
+    "utc": "2026-11-04T18:41:10.5848774+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "disconnect",
+    "reply": {
+      "Result": "accepted",
+      "State": "Disconnecting",
+      "ObservedAtUtc": "2026-11-04T18:41:10.5242663+00:00",
+      "Profiles": [],
+      "SessionId": "9d0fe9ff-2110-4c71-ac24-4d5aae21fc90",
+      "ErrorCode": null,
+      "ProfileId": "qual-lab"
+    }
+  },
+  "StatusCode": 0,
+  "Status": {
+    "utc": "2026-11-04T18:41:13.9934447+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "status",
+    "reply": {
+      "Result": "accepted",
+      "State": "Disconnected",
+      "ObservedAtUtc": "2026-11-04T18:41:13.9528219+00:00",
+      "Profiles": [],
+      "SessionId": null,
+      "ErrorCode": null,
+      "ProfileId": null
+    }
+  },
+  "Miniport": {
+    "Name": "Ethernet 2",
+    "Status": "Disconnected",
+    "MacAddress": "C6-6D-DD-FE-5A-FB",
+    "ifIndex": 12
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "994d3423-8cde-4f63-988d-8ac7dbf120f6"
+}

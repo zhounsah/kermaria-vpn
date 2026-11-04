@@ -1,0 +1,53 @@
+{
+  "Utc": "2026-11-04T18:36:26.6299448Z",
+  "ListCode": 0,
+  "List": {
+    "utc": "2026-11-04T18:36:26.1756785+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "list",
+    "reply": {
+      "Result": "accepted",
+      "State": "Disconnected",
+      "ObservedAtUtc": "2026-11-04T18:36:26.060053+00:00",
+      "Profiles": [
+        {
+          "Id": "qual-lab",
+          "DisplayName": "QUAL — laboratoire",
+          "Organization": "lab-org",
+          "Hub": "lab",
+          "Port": 1,
+          "ServerName": "kvp-p10-server.lab.invalid",
+          "Mac": "C6-6D-DD-FE-5A-FB",
+          "Readiness": "ready"
+        }
+      ],
+      "SessionId": null,
+      "ErrorCode": null,
+      "ProfileId": null
+    }
+  },
+  "StatusCode": 0,
+  "Status": {
+    "utc": "2026-11-04T18:36:26.5971291+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "status",
+    "reply": {
+      "Result": "accepted",
+      "State": "Disconnected",
+      "ObservedAtUtc": "2026-11-04T18:36:26.5569288+00:00",
+      "Profiles": [],
+      "SessionId": null,
+      "ErrorCode": null,
+      "ProfileId": null
+    }
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "16b85fa2-beba-44e6-8ef8-9a45f8a89cca"
+}

@@ -1,0 +1,103 @@
+{
+  "Utc": "2026-11-04T17:50:30.3741514Z",
+  "C2Host": {
+    "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+    "State": {
+      "value": 2,
+      "Value": "Running"
+    },
+    "Status": "Fonctionnement normal"
+  },
+  "QualHost": {
+    "Name": "KVP-P10-NDIS-QUAL-01",
+    "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "State": {
+      "value": 2,
+      "Value": "Running"
+    },
+    "Status": "Fonctionnement normal"
+  },
+  "QualIntegration": [
+    {
+      "Name": "Interface de services d’invité",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK"
+    },
+    {
+      "Name": "Pulsation",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK"
+    },
+    {
+      "Name": "Échange de paires clé-valeur",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK"
+    },
+    {
+      "Name": "Arrêt",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK"
+    },
+    {
+      "Name": "Synchronisation date/heure",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK"
+    },
+    {
+      "Name": "VSS",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK"
+    }
+  ],
+  "C2": {
+    "Guest": "KVP-P10D-C2",
+    "Utc": "2026-11-04T17:50:25.6746603Z",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Manual",
+      "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab"
+    },
+    "ImagePath": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab",
+    "Environment": [
+      "KVPN_LAB_PILOT=LAB_ONLY",
+      "KVPN_LAB_PILOT_PROFILE_FILE=C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json"
+    ],
+    "ProfileId": "c2-lab",
+    "AuthorizedSids": [
+      "S-1-5-21-67227021-2980848525-1770505443-1001",
+      "S-1-5-21-67227021-2980848525-1770505443-1000"
+    ],
+    "Accounts": [
+      {
+        "Name": "defaultuser0",
+        "Sid": "S-1-5-21-67227021-2980848525-1770505443-1001",
+        "Enabled": false
+      },
+      {
+        "Name": "KvpC2Admin",
+        "Sid": "S-1-5-21-67227021-2980848525-1770505443-1000",
+        "Enabled": true
+      }
+    ],
+    "ProfileHash": "9FD0C6F7E431C0BD0194A6AD4043290529AAB55E3F364B3EE95094E8588F0D3E",
+    "ProfileOwner": "BUILTIN\\Administrateurs",
+    "Miniport": [
+      {
+        "Name": "Ethernet 2",
+        "Status": "Disconnected",
+        "MacAddress": "BA-E8-34-21-9C-57"
+      }
+    ],
+    "DefaultRoutes": [],
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "4ae1cbc9-c4cf-4799-b9a1-e601808f1ad7",
+    "PSShowComputerName": true
+  },
+  "QualPowerShellDirect": "NotRetriedAfterAuthenticationFailure",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "7f9f2627-6c9d-42f5-a77c-d69d618d9b5d",
+  "PSShowComputerName": true
+}

@@ -92,8 +92,9 @@ public partial class MainWindow : Window
         {
             var reply = await PilotControlClient.SendAsync(connecting ? "connect" : "disconnect", selected.Id, Guid.NewGuid(), connecting ? null : snapshot.SessionId);
             if (reply.Result != "accepted") message.Text = T("Commande refusée : ", "Command refused: ") + (reply.ErrorCode ?? reply.Result);
+            // Show the server's transitional state while polling for the final state.
             // An accepted command is not a connection or a confirmed revocation.
-            snapshot = null;
+            else snapshot = reply;
         }
         catch (Exception ex) when (IsUnavailable(ex)) { snapshot = null; message.Text = T("Commande non confirmée.", "Command not confirmed."); }
         finally { busy = false; if (!closed) Render(); }

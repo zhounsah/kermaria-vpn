@@ -1,0 +1,113 @@
+{
+  "Utc": "2026-11-04T18:23:16.1369989Z",
+  "Guest": "WIN-A23GHFAEL9P",
+  "Valid": true,
+  "PolicyRevision": 2,
+  "PolicyExpiresUtc": "2026-11-04T19:48:01.0000000+00:00",
+  "ServerPid": 4608,
+  "CrlPid": 5616,
+  "Processes": [
+    {
+      "ProcessId": 5616,
+      "ExecutablePath": "C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\bin\\kvp-crl-host-lab.exe",
+      "CommandLine": "\"C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\bin\\kvp-crl-host-lab.exe\" --lab-only LAB_ONLY --public-dir C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\public --sha256 73B7D7AF87EC9B3953462A6E60555AA472A6CA6D260D83BC3941BBF00F43CE3D --provisioning-authorization KVP-MVP-LAB-AUTH-20261104 "
+    },
+    {
+      "ProcessId": 4608,
+      "ExecutablePath": "C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\bin\\kvp-server-lab.exe",
+      "CommandLine": "\"C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\bin\\kvp-server-lab.exe\" 198.18.10.1:4433 C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\server-a.der C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\server-a.key.der C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\ca.der C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\policy-rev-2.json C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\policy-rev-2.sig C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\public.bin --second-listen 198.18.20.1:4433 --second-server-cert C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\server-b.der --second-server-key C:\\LAB_ONLY\\KVP-MVP-20261104-1615\\private\\server-b.key.der "
+    }
+  ],
+  "UdpSockets": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 4433,
+      "OwningProcess": 4608
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 4433,
+      "OwningProcess": 4608
+    }
+  ],
+  "TcpSockets": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 18080,
+      "OwningProcess": 5616
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 18080,
+      "OwningProcess": 5616
+    }
+  ],
+  "Rules": [
+    {
+      "Name": "KVP-MVP-CRL-A-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-CRL-B-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-A-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-B-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    }
+  ],
+  "DefaultRoutes": [],
+  "PolicyHash": "62668AF245292AE2B78C1AD2734AB16F782923429A612EB762DBD46B33BABEF6",
+  "SignatureHash": "33834F6EE423F6FC63A6E2556D48DB5472844C97C2D04E1D4F15BDC5D6ADBC36",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "be51df16-9b1d-4c1b-8268-f0ad7074f411"
+}

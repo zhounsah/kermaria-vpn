@@ -1,0 +1,9 @@
+{
+  "Utc": "2026-11-04T18:48:01.7883895Z",
+  "FullCommand": "dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release",
+  "FullExitCode": 0,
+  "TargetCommand": "windows/client/Kermaria.Agent/Test-PilotService-LAB.ps1",
+  "TargetSuccess": true,
+  "FullLogHash": "A449667676C34BCF63B36215F5A67508857BFAF03B0F64B381F8ECFEECB429B6",
+  "TargetLogHash": "627847A834F2607D7E72530A4B95DA21C6F4DE8467700E87A4A3AE48925CFDDC"
+}

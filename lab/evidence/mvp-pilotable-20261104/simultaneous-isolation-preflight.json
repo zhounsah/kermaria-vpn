@@ -1,0 +1,67 @@
+{
+  "Utc": "2026-11-04T18:39:11.1532557Z",
+  "Hosts": [
+    {
+      "Name": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "Id": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+      "State": "Running",
+      "NIC": [
+        {
+          "Name": "KVP-C2-Transport",
+          "SwitchName": "vSwitch-KVP-P10-B",
+          "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-P10-NDIS-QUAL-01",
+      "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "State": "Running",
+      "NIC": [
+        {
+          "Name": "Network Adapter",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+          "SwitchId": "34a71977-6075-4bac-a93c-4946d1e8905c"
+        },
+        {
+          "Name": "KVP-P10D-QUIC-A",
+          "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+          "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d"
+        }
+      ]
+    }
+  ],
+  "Guests": [
+    {
+      "Name": "KVP-P10D-C2",
+      "MiniportStatus": "Up",
+      "MiniportIP": [
+        {
+          "IPAddress": "198.19.10.2",
+          "PrefixLength": 24
+        }
+      ],
+      "DefaultRoutes": [],
+      "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "RunspaceId": "7ad89034-f7bb-4246-8e5e-d25a076667e0",
+      "PSShowComputerName": true
+    },
+    {
+      "Name": "KVP-P10-NDISQ1",
+      "MiniportStatus": "Up",
+      "MiniportIP": [
+        {
+          "IPAddress": "198.19.10.1",
+          "PrefixLength": 24
+        }
+      ],
+      "DefaultRoutes": [],
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "fcc0d3dd-feb7-4d41-9bc4-672c39599d53",
+      "PSShowComputerName": true
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e4440c3c-fdd2-4c5a-91e2-88d0422f0b46",
+  "PSShowComputerName": true
+}
