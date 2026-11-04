@@ -359,6 +359,7 @@ name = "kvp-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "kvp-policy",
  "kvp-router",
  "kvp-switch",
@@ -368,6 +369,7 @@ dependencies = [
  "rcgen",
  "ring",
  "rustls",
+ "rustls-webpki",
  "serde",
  "serde_json",
  "subtle",
