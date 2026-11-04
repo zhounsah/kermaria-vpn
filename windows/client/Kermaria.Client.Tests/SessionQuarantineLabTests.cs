@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO;
+using System.ComponentModel;
 using System.Net;
 using Kermaria.Agent;
 
@@ -10,7 +11,8 @@ internal static class SessionQuarantineLabTests
     private sealed class Device : IDriverControlIoLab
     {
         internal bool ActivationReplyLost, RevokeReplyLost, KernelActive, Disposed;
-        internal int Binds, Activations, Revokes;
+        internal int Binds, Activations, Revokes, BusyReplies, RejectCode;
+        internal List<byte[]> RevokeRequests = [];
         internal ulong Generation = 5;
         public uint Call(uint code, byte[] input, byte[]? output)
         {
@@ -34,7 +36,9 @@ internal static class SessionQuarantineLabTests
             }
             if (code == DriverControlLab.RevokeCode)
             {
-                ++Revokes;
+                ++Revokes; RevokeRequests.Add((byte[])input.Clone());
+                if (RejectCode != 0) throw new IOException("denied", new Win32Exception(RejectCode));
+                if (Revokes <= BusyReplies) throw new IOException("busy", new Win32Exception(170));
                 if (RevokeReplyLost) throw new IOException("KVX1 not acknowledged");
                 KernelActive = false; return 0;
             }
@@ -74,6 +78,45 @@ internal static class SessionQuarantineLabTests
                 (_, _) => throw new Exception("network opened"), CancellationToken.None, ownership: guard));
             Check(!reopened, "quarantine allowed new control handle");
         }
+        // STATUS_DEVICE_BUSY is an explicit, same-FILE_OBJECT retry contract.
+        foreach (int busyReplies in new[] { 2, 6 })
+        {
+            var device = new Device { BusyReplies = busyReplies };
+            var guard = new SessionOwnershipGuardLab(); var reports = new List<string>();
+            var run = SessionOrchestratorLab.RunCoreAsync(profile, options,
+                () => new SessionControlLab(new DriverControlLab(device)),
+                (_, _) => Task.FromResult<IAsyncDisposable>(new Transport()), CancellationToken.None,
+                kernelReadiness: new Gate(), ownership: guard, report: reports.Add);
+            if (busyReplies == 2)
+            {
+                var outcome = await run.WaitAsync(TimeSpan.FromSeconds(5));
+                Check(outcome == SessionResultLab.DriverDataUnavailable && !device.KernelActive &&
+                    device.Revokes == 3 && reports.Contains("final_revoke_acknowledged"), "busy retry did not acknowledge");
+            }
+            else
+            {
+                await Reject<IOException>(run);
+                Check(device.KernelActive && device.Revokes == 6 &&
+                    reports.Contains("session_quarantined reason=KVX1_unconfirmed"), "persistent busy did not quarantine");
+                bool reopened = false;
+                await Reject<InvalidOperationException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
+                    () => { reopened = true; throw new Exception("reopened"); },
+                    (_, _) => throw new Exception("connected"), CancellationToken.None, ownership: guard));
+                Check(!reopened, "busy exhaustion released the guard");
+            }
+            Check(device.RevokeRequests.All(r => r.SequenceEqual(device.RevokeRequests[0])), "retry changed nonce or request");
+        }
+        {
+            var device = new Device { RejectCode = 5 }; var guard = new SessionOwnershipGuardLab();
+            var reports = new List<string>();
+            await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
+                () => new SessionControlLab(new DriverControlLab(device)),
+                (_, _) => Task.FromResult<IAsyncDisposable>(new Transport()), CancellationToken.None,
+                kernelReadiness: new Gate(), ownership: guard, report: reports.Add));
+            Check(device.Revokes == 1 && device.KernelActive &&
+                reports.Contains("session_quarantined reason=KVX1_unconfirmed"), "non-busy error retried or released");
+        }
+        Console.WriteLine("PASS KVX1: bounded busy retry, same request, persistent busy and denied quarantine");
         // Simulated fresh processes and both matching and changed PnP generation:
         // the currently unavailable recovery fence must refuse before binding.
         foreach (ulong generation in new[] { 5UL, 6UL })

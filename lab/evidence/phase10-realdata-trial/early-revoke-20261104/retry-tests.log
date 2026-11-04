@@ -1,0 +1,4 @@
+PASS revoke diagnostics: native code, ambiguous errors, no exception messages
+PASS early revoke failure: drain retained; final retry acknowledged
+PASS KVX1: bounded busy retry, same request, persistent busy and denied quarantine
+OK: quarantaine KVA/KVX aux frontières IOCTL et garde de réconciliation après redémarrage simulé

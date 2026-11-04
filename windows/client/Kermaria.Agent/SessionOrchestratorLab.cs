@@ -528,6 +528,26 @@ internal static class SessionOrchestratorLab
             "error_kind=other native_code=unavailable";
     }
 
+    // KVX1 is idempotent for this nonce on this FILE_OBJECT. The driver may
+    // return STATUS_DEVICE_BUSY while a previously initiated revoke drains.
+    // Retry only the explicit Win32 mapping, sequentially and with a bound;
+    // other or ambiguous failures still quarantine the session immediately.
+    internal static async Task RevokeAfterDrainAsync(ISessionControlLab control, SessionLeaseProtocolLab proposal,
+        Action<string>? report = null)
+    {
+        const int maxAttempts = 6;
+        for (int attempt = 1; ; attempt++)
+        {
+            try { await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false); return; }
+            catch (IOException error) when (attempt < maxAttempts &&
+                error.InnerException is Win32Exception { NativeErrorCode: 170 })
+            {
+                try { report?.Invoke($"final_revoke_busy attempt={attempt}"); } catch { }
+                await Task.Delay(TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
+            }
+        }
+    }
+
     // Only the prepared workers call this in the service, after a kernel ACK.
     // The loop is separately testable without inventing an ACK or opening SCM.
     internal static async Task PumpReadinessDirectionAsync(FrameBridgeBinding binding,
@@ -778,7 +798,7 @@ internal static class SessionOrchestratorLab
                         {
                             try
                             {
-                                await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false);
+                                await RevokeAfterDrainAsync(control, proposal, report).ConfigureAwait(false);
                                 try { report?.Invoke("final_revoke_acknowledged"); } catch { }
                             }
                             catch (Exception error)
