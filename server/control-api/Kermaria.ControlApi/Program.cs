@@ -70,7 +70,7 @@ public sealed record PublicCaInput(string CertificateDerBase64);
 public sealed record EnrollmentRule(uint FromPort, uint ToPort);
 public sealed record EnrollmentInput(string HubId, uint PortId, ushort VlanId, string ClientId, string Mac, string CertificateThumbprint, string CertificateDerBase64, EnrollmentRule[] Acl);
 public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, [property: JsonRequired] ulong Revision);
-public sealed record EnrollmentEntry(string ClientId, string HubId, uint PortId, string State, ulong Revision, DateTimeOffset UpdatedAt);
+public sealed record EnrollmentEntry(string ClientId, string HubId, uint PortId, string State, ulong Revision, DateTimeOffset UpdatedAt, string? CertificateThumbprint = null);
 public sealed record DisconnectInput(string HubId, uint PortId, string Generation);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
@@ -106,6 +106,8 @@ public sealed class LabState : IDisposable
                     enrollments[observedKey] = (item.Organization, item.Enrollment);
                 if (item.Action == "engine.enrollment.index" && item.Key is { } indexedKey && item.Enrollment is not null && enrollmentIntents.TryGetValue(indexedKey, out var intent) && intent.Organization == item.Organization)
                     enrollments.Add(indexedKey, (item.Organization, item.Enrollment));
+                if (item.Action == "engine.enrollment.identity" && item.Key is { } identityKey && item.Enrollment is not null && enrollments.TryGetValue(identityKey, out var identityPrior) && identityPrior.Organization == item.Organization)
+                    enrollments[identityKey] = (item.Organization, item.Enrollment);
                 if (item.Action != "hub.create" || item.Result != "accepted") continue;
                 if (item.Key is not { } key || item.Fingerprint is null || item.Hub is null ||
                     item.Hub.Organization != item.Organization || mutations.Count >= 10000 || hubs.Count >= 1024)
@@ -129,18 +131,18 @@ public sealed class LabState : IDisposable
         lock (sync) return Append(new(DateTimeOffset.UtcNow, actor?.Name ?? "anonymous", actor?.Organization ?? "", action, target, result, correlationId));
     }
 
-    public int BeginEnrollment(Principal actor, Guid key, string fingerprint, string target, string correlationId, string? hubId = null, uint portId = 0)
+    public int BeginEnrollment(Principal actor, Guid key, string fingerprint, string target, string correlationId, string? hubId = null, uint portId = 0, string? certificateThumbprint = null)
     {
         lock (sync)
         {
             if (enrollmentIntents.TryGetValue(key, out var previous))
             {
                 if (previous != (actor.Name, actor.Organization, fingerprint)) return 409;
-                if (!IndexEnrollment(actor, key, target, hubId, portId, correlationId)) return 503;
+                if (!IndexEnrollment(actor, key, target, hubId, portId, correlationId, certificateThumbprint)) return 503;
                 return Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.create", target, "retry", correlationId)) ? 200 : 503;
             }
             if (enrollmentIntents.Count >= 10000) return 429;
-            var entry = hubId is null ? null : new EnrollmentEntry(target, hubId, portId, "requested", 0, DateTimeOffset.UtcNow);
+            var entry = hubId is null ? null : new EnrollmentEntry(target, hubId, portId, "requested", 0, DateTimeOffset.UtcNow, certificateThumbprint);
             if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.create", target, "intent", correlationId, key, fingerprint, Enrollment: entry))) return 503;
             enrollmentIntents.Add(key, (actor.Name, actor.Organization, fingerprint));
             if (entry is not null) enrollments.Add(key, (actor.Organization, entry));
@@ -165,21 +167,27 @@ public sealed class LabState : IDisposable
         lock (sync) return enrollments.Values.Where(x => x.Organization == organization).Select(x => x.Entry).ToArray();
     }
 
-    private bool IndexEnrollment(Principal actor, Guid key, string target, string? hubId, uint portId, string correlationId)
+    private bool IndexEnrollment(Principal actor, Guid key, string target, string? hubId, uint portId, string correlationId, string? certificateThumbprint)
     {
-        if (enrollments.ContainsKey(key) || hubId is null) return true;
-        var entry = new EnrollmentEntry(target, hubId, portId, "requested", 0, DateTimeOffset.UtcNow);
+        if (enrollments.TryGetValue(key, out var existing)) {
+            if (existing.Entry.CertificateThumbprint is not null || certificateThumbprint is null) return true;
+            var indexed = existing.Entry with { CertificateThumbprint = certificateThumbprint };
+            if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.identity", target, "indexed", correlationId, key, Enrollment: indexed))) return false;
+            enrollments[key] = (actor.Organization, indexed); return true;
+        }
+        if (hubId is null) return true;
+        var entry = new EnrollmentEntry(target, hubId, portId, "requested", 0, DateTimeOffset.UtcNow, certificateThumbprint);
         if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.index", target, "intent", correlationId, key, Enrollment: entry))) return false;
         enrollments.Add(key, (actor.Organization, entry));
         return true;
     }
 
-    public int CheckEnrollment(Principal actor, Guid key, string fingerprint, string target, string correlationId, string? hubId = null, uint portId = 0)
+    public int CheckEnrollment(Principal actor, Guid key, string fingerprint, string target, string correlationId, string? hubId = null, uint portId = 0, string? certificateThumbprint = null)
     {
         lock (sync)
         {
             if (!enrollmentIntents.TryGetValue(key, out var previous) || previous != (actor.Name, actor.Organization, fingerprint)) return 409;
-            if (!IndexEnrollment(actor, key, target, hubId, portId, correlationId)) return 503;
+            if (!IndexEnrollment(actor, key, target, hubId, portId, correlationId, certificateThumbprint)) return 503;
             return Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.confirm", target, "intent", correlationId)) ? 200 : 503;
         }
     }
@@ -394,9 +402,13 @@ public static class ControlApi
             if (!LabAuthorization.Allows(p, "observe")) return Results.StatusCode(403);
             c.Response.Headers.CacheControl = "no-store";
             var snapshot = await engine.Read(p.Organization, c.RequestAborted);
-            var items = state.Enrollments(p.Organization).Select(e => new {
+            var effective = snapshot is null ? null : await engine.ReadEffectiveSessions(p.Organization, c.RequestAborted);
+            var targets = effective is null ? null : await engine.ReadTargets(p.Organization, c.RequestAborted);
+            var entries = state.Enrollments(p.Organization);
+            var items = entries.Select(e => new {
                 e.ClientId, e.HubId, e.PortId, lastConfirmedState = e.State, e.Revision, e.UpdatedAt,
-                portSession = snapshot is null ? "unavailable" : snapshot.Sessions.Any(s => s.HubId == e.HubId && s.PortId == e.PortId) ? "connected" : "not_observed"
+                portSession = snapshot is null ? "unavailable" : snapshot.Sessions.Any(s => s.HubId == e.HubId && s.PortId == e.PortId) ? "connected" : "not_observed",
+                clientSession = ClientSession(e, entries, snapshot, effective, targets)
             });
             return Results.Ok(new { mode = "LAB_ONLY", organization = p.Organization, engineState = snapshot is null ? "unavailable" : "available", enrollments = items });
         });
@@ -424,6 +436,19 @@ public static class ControlApi
         app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
         return app;
+    }
+
+    private static string ClientSession(EnrollmentEntry entry, EnrollmentEntry[] entries, EngineSnapshot? snapshot, EffectiveSessions? effective, SessionTargets? targets)
+    {
+        if (snapshot is null || effective is null || targets is null || entry.CertificateThumbprint is null) return "unavailable";
+        var port = snapshot.Sessions.FirstOrDefault(s => s.HubId == entry.HubId && s.PortId == entry.PortId);
+        var session = effective.Sessions.FirstOrDefault(s => s.HubId == entry.HubId && s.PortId == entry.PortId);
+        var target = targets.Sessions.FirstOrDefault(s => s.HubId == entry.HubId && s.PortId == entry.PortId);
+        if (port is null && session is null && target is null) return "not_observed";
+        if (port is null || session is null || target is null || session.CertificateThumbprint is null || session.Generation != target.Generation) return "unavailable";
+        if (session.CertificateThumbprint != entry.CertificateThumbprint) return "not_observed";
+        if (entries.Where(e => e.HubId == entry.HubId && e.PortId == entry.PortId && e.CertificateThumbprint == entry.CertificateThumbprint).Select(e => e.ClientId).Distinct(StringComparer.Ordinal).Count() != 1) return "unavailable";
+        return "connected";
     }
 
     public static async Task<IResult> ValidateCa(HttpContext c, LabState state)
@@ -480,7 +505,7 @@ public static class ControlApi
         catch (Exception ex) when (ex is FormatException or CryptographicException) { return Results.BadRequest(); }
         var reasonHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { p.Organization, input, reasonHash })));
-        var begin = confirm ? state.CheckEnrollment(p, key, fingerprint, input.ClientId!, correlation, input.HubId, input.PortId) : state.BeginEnrollment(p, key, fingerprint, input.ClientId!, correlation, input.HubId, input.PortId);
+        var begin = confirm ? state.CheckEnrollment(p, key, fingerprint, input.ClientId!, correlation, input.HubId, input.PortId, input.CertificateThumbprint) : state.BeginEnrollment(p, key, fingerprint, input.ClientId!, correlation, input.HubId, input.PortId, input.CertificateThumbprint);
         if (begin != 200) return Results.StatusCode(begin);
         var (status, result) = await engine.Enroll(p.Organization, input, reasonHash, key, confirm, c.RequestAborted);
         if (result is not null && !state.ObserveEnrollment(p, key, result, correlation)) return Results.StatusCode(503);
@@ -583,6 +608,8 @@ public sealed record EngineHub(string Id, EnginePort[] Ports, EngineCounters Cou
 public sealed record EngineSession(string HubId, uint PortId, string State);
 public sealed record SessionTarget(string HubId, uint PortId, string Generation);
 public sealed record SessionTargets(string Mode, string Organization, SessionTarget[] Sessions);
+public sealed record EffectiveSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint);
+public sealed record EffectiveSessions(string Mode, string Organization, string Revision, EffectiveSession[] Sessions);
 public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
 
 public sealed class EngineStatusClient : IDisposable
@@ -637,6 +664,23 @@ public sealed class EngineStatusClient : IDisposable
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
     }
     public static bool ValidGeneration(string? value) => value is { Length: 32 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    public static bool ValidThumbprint(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    public async Task<EffectiveSessions?> ReadEffectiveSessions(string organization, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0) return null;
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/effective-sessions?organization={Uri.EscapeDataString(organization)}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is not > 0 or > 65536) return null;
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length > 65536) return null;
+            var value = JsonSerializer.Deserialize<EffectiveSessions>(bytes, JsonOptions);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || !ulong.TryParse(value.Revision, out var revision) || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.Revision || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(s => s is null || !LabSettings.ValidId(s.HubId ?? "") || s.PortId == 0 || !ValidGeneration(s.Generation) || s.State != "connected" || (s.CertificateThumbprint is not null && !ValidThumbprint(s.CertificateThumbprint))) || value.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            return value;
+        } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
+    }
     public async Task<SessionTargets?> ReadTargets(string organization, CancellationToken cancellation)
     {
         if (settings.EnginePort is null || settings.ControlToken.Length == 0) return null;

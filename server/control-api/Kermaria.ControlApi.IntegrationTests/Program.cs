@@ -135,6 +135,10 @@ using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-
 var certDer = cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert);
 var certBase64 = Convert.ToBase64String(certDer);
 var thumb = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(certDer)).ToLowerInvariant();
+var targetGeneration = new string('a', 32);
+var effectiveGeneration = targetGeneration;
+string? effectiveThumbprint = thumb;
+var effectiveOrganization = "org-lab";
 
 using var engineStop = new CancellationTokenSource();
 
@@ -172,6 +176,7 @@ var engineTask = Task.Run(async () =>
             var authorized = request == "GET /internal/v1/status?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
 
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            var isEffective = request == "GET /internal/v1/effective-sessions?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEnrollment = (request == "POST /internal/v1/enrollments HTTP/1.1" || request == "POST /internal/v1/enrollments/apply HTTP/1.1") && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             if (isEnrollment) {
@@ -187,8 +192,8 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : isTargets ? """{"mode":"LAB_ONLY","organization":"org-lab","sessions":[{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""" : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
-            var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isDisconnect ? "200 OK" : "401 Unauthorized";
+            var body = authorized ? engineBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = "3", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
+            var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
@@ -206,12 +211,12 @@ var intentPath = path + ".intent";
 var intentKey = Guid.NewGuid();
 using (var state = new LabState(intentPath)) {
     var principal = new Principal("a", "admin", "org-lab");
-    Check(state.BeginEnrollment(principal, intentKey, "fingerprint", "client-a", "c", "hub-a", 1) == 200, "intention persistée");
+    Check(state.BeginEnrollment(principal, intentKey, "fingerprint", "client-a", "c", "hub-a", 1, thumb) == 200, "intention persistée");
     Check(state.ObserveEnrollment(principal, intentKey, new("LAB_ONLY", "org-lab", "client-a", "applied", 3), "c"), "observation persistée");
     Check(state.Enrollments("org-other").Length == 0, "isolation des organisations");
 }
 using (var state = new LabState(intentPath)) {
-    Check(state.Enrollments("org-lab") is [{ ClientId: "client-a", HubId: "hub-a", PortId: 1, State: "applied", Revision: 3 }], "liste et observation reprises après redémarrage");
+    Check(state.Enrollments("org-lab") is [{ ClientId: "client-a", HubId: "hub-a", PortId: 1, State: "applied", Revision: 3 }] && state.Enrollments("org-lab")[0].CertificateThumbprint == thumb, "liste, identité et observation reprises après redémarrage");
     Check(state.Enrollments("org-other").Length == 0, "isolation après redémarrage");
     Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "reprise après redémarrage");
     Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "changed", "client-a", "c") == 409, "conflit après redémarrage");
@@ -225,7 +230,11 @@ using (var state = new LabState(legacyPath)) {
     Check(state.Enrollments("org-lab").Length == 0, "ancien format sans hub ni port non inventé");
     Check(state.CheckEnrollment(new("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c", "hub-a", 1) == 200, "indexation au rejeu identique");
 }
-using (var state = new LabState(legacyPath)) Check(state.Enrollments("org-lab") is [{ HubId: "hub-a", PortId: 1, State: "requested" }], "index repris après redémarrage");
+using (var state = new LabState(legacyPath)) {
+    Check(state.Enrollments("org-lab") is [{ HubId: "hub-a", PortId: 1, State: "requested", CertificateThumbprint: null }], "ancien index repris sans identité inventée");
+    Check(state.CheckEnrollment(new("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c", "hub-a", 1, thumb) == 200, "empreinte indexée après rejeu identique");
+}
+using (var state = new LabState(legacyPath)) Check(state.Enrollments("org-lab")[0].CertificateThumbprint == thumb, "identité indexée reprise après redémarrage");
 File.Delete(legacyPath);
 
 using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken)))
@@ -275,13 +284,30 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
             list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
             var body = await (await linkedClient.SendAsync(list)).Content.ReadAsStringAsync();
-            Check(body.Contains("\"clientId\":\"client-a\"") && body.Contains("\"lastConfirmedState\":\"applied\"") && body.Contains("\"portSession\":\"connected\"") && !body.Contains(certBase64) && !body.Contains(thumb), "auditeur : application historique et session de port observée sans certificat");
+            Check(body.Contains("\"clientId\":\"client-a\"") && body.Contains("\"lastConfirmedState\":\"applied\"") && body.Contains("\"portSession\":\"connected\"") && body.Contains("\"clientSession\":\"connected\"") && !body.Contains(certBase64) && !body.Contains(thumb), "auditeur : identité et génération concordantes sans exposition du certificat");
         }
+        async Task<string> AuditorList() {
+            using var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments");
+            list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+            return await (await linkedClient.SendAsync(list)).Content.ReadAsStringAsync();
+        }
+        effectiveThumbprint = new string('f', 64);
+        var mismatched = await AuditorList();
+        Check(mismatched.Contains("\"portSession\":\"connected\"") && mismatched.Contains("\"clientSession\":\"not_observed\""), "certificat différent : port seul");
+        effectiveThumbprint = thumb; effectiveGeneration = new string('b', 32);
+        Check((await AuditorList()).Contains("\"clientSession\":\"unavailable\""), "génération périmée refusée");
+        effectiveGeneration = targetGeneration; effectiveThumbprint = null;
+        Check((await AuditorList()).Contains("\"clientSession\":\"unavailable\""), "identité absente non attribuée");
+        effectiveThumbprint = new string('A', 64);
+        Check((await AuditorList()).Contains("\"clientSession\":\"unavailable\""), "empreinte moteur non canonique refusée");
+        effectiveThumbprint = thumb; effectiveOrganization = "org-other";
+        Check((await AuditorList()).Contains("\"clientSession\":\"unavailable\""), "identité inter-organisation refusée");
+        effectiveOrganization = "org-lab";
         engineStatus = "503 Service Unavailable";
         using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
             list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
             var body = await (await linkedClient.SendAsync(list)).Content.ReadAsStringAsync();
-            Check(body.Contains("\"engineState\":\"unavailable\"") && body.Contains("\"portSession\":\"unavailable\"") && body.Contains("\"lastConfirmedState\":\"applied\""), "moteur absent : historique conservé et session indisponible");
+            Check(body.Contains("\"engineState\":\"unavailable\"") && body.Contains("\"portSession\":\"unavailable\"") && body.Contains("\"clientSession\":\"unavailable\"") && body.Contains("\"lastConfirmedState\":\"applied\""), "moteur absent : historique conservé et session indisponible");
         }
         engineStatus = "200 OK";
         enrollmentStatus = "409 Conflict";

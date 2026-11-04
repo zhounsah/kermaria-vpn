@@ -4,13 +4,17 @@ import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnroll
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
-  const value = {mode:"LAB_ONLY", organization:"org-lab", engineState:"unavailable", enrollments:[{clientId:"client-a",hubId:"hub-a",portId:1,lastConfirmedState:"applied",revision:3,updatedAt:"2026-11-04T19:00:00Z",portSession:"unavailable"}]};
+  const value = {mode:"LAB_ONLY", organization:"org-lab", engineState:"unavailable", enrollments:[{clientId:"client-a",hubId:"hub-a",portId:1,lastConfirmedState:"applied",revision:3,updatedAt:"2026-11-04T19:00:00Z",portSession:"unavailable",clientSession:"unavailable"}]};
   globalThis.fetch = async (url, options) => { assert.equal(url,"/api/v1/enrollments"); assert.equal(options.cache,"no-store"); return json(value); };
   assert.equal((await listEnrollments("token","org-lab")).enrollments[0].portSession,"unavailable");
   value.enrollments[0].portSession = "connected";
   await assert.rejects(listEnrollments("token","org-lab"), /unexpected/);
   value.engineState = "available";
   assert.equal((await listEnrollments("token","org-lab")).enrollments[0].portSession,"connected");
+  value.enrollments[0].clientSession = "connected";
+  assert.equal((await listEnrollments("token","org-lab")).enrollments[0].clientSession,"connected");
+  value.enrollments[0].portSession = "not_observed";
+  await assert.rejects(listEnrollments("token","org-lab"), /unexpected/);
   await assert.rejects(listEnrollments("token","org-other"), /unexpected/);
 });
 
