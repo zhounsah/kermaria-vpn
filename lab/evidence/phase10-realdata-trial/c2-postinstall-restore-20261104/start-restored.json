@@ -1,0 +1,10 @@
+{
+  "Utc": "2026-11-04T13:39:41.3265012Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Action": "Start restored C2",
+  "State": "Running",
+  "SecureBoot": "On",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "eaab7e06-e16f-49d4-9d92-85440fc5bb4a",
+  "PSShowComputerName": true
+}
