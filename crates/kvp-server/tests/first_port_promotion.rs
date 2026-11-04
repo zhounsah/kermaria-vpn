@@ -50,7 +50,7 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
         (cert.der().to_vec(), key.serialize_der())
     };
     let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
-    let (old_cert, _) = issue("old", ExtendedKeyUsagePurpose::ClientAuth);
+    let (old_cert, old_key) = issue("old", ExtendedKeyUsagePurpose::ClientAuth);
     let (new_cert, new_key) = issue("new", ExtendedKeyUsagePurpose::ClientAuth);
     let (other_cert, _) = issue("other", ExtendedKeyUsagePurpose::ClientAuth);
     let signing_pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
@@ -69,7 +69,7 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
         max_sessions: 4,
         queue_capacity: 4,
         bindings: vec![Binding {
-            certificate_der: old_cert,
+            certificate_der: old_cert.clone(),
             organization_id: "org-a".into(),
             hub_id: "existing".into(),
             port_id: 1,
@@ -322,14 +322,26 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
         quic_addr,
         "localhost",
         CertificateDer::from(ca.der().to_vec()),
-        vec![CertificateDer::from(new_cert)],
-        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(new_key)),
+        vec![CertificateDer::from(new_cert.clone())],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(new_key.clone())),
         "org-a",
         "empty",
     )
     .await
     .unwrap();
     client.await_admission().await.unwrap();
+    let mut other = kvp_transport_quic::connect(
+        quic_addr,
+        "localhost",
+        CertificateDer::from(ca.der().to_vec()),
+        vec![CertificateDer::from(old_cert.clone())],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(old_key)),
+        "org-a",
+        "existing",
+    )
+    .await
+    .unwrap();
+    other.await_admission().await.unwrap();
     let status = http(
         addr,
         "GET",
@@ -339,7 +351,115 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
     )
     .await;
     assert!(status.contains("\"id\":42,\"state\":\"connected\""));
-    drop(client);
+    let ep = "/internal/v1/effective-sessions?organization=org-a";
+    let get_sessions = || async {
+        let response = http(addr, "GET", ep, &token, "").await;
+        assert!(response.starts_with("HTTP/1.1 200"));
+        assert!(!response.contains("PRIVATE KEY"));
+        assert!(!response.contains(&base64::engine::general_purpose::STANDARD.encode(&new_key)));
+        assert!(!response.contains(&base64::engine::general_purpose::STANDARD.encode(&new_cert)));
+        serde_json::from_str::<serde_json::Value>(response.split("\r\n\r\n").nth(1).unwrap())
+            .unwrap()
+    };
+    let snapshot = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let value = get_sessions().await;
+            if value["sessions"].as_array().unwrap().len() == 2 {
+                break value;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let sessions = snapshot["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 2);
+    let first = sessions.iter().find(|s| s["portId"] == 42).unwrap();
+    assert_eq!(
+        first["certificateThumbprint"],
+        kvp_policy::fingerprint(&new_cert)
+    );
+    let old_generation = first["generation"].as_str().unwrap().to_owned();
+    let second = sessions.iter().find(|s| s["portId"] == 1).unwrap();
+    assert_eq!(
+        second["certificateThumbprint"],
+        kvp_policy::fingerprint(&old_cert)
+    );
+    assert!(http(
+        addr,
+        "GET",
+        "/internal/v1/effective-sessions?organization=org-b",
+        &token,
+        ""
+    )
+    .await
+    .starts_with("HTTP/1.1 403"));
+    client.close();
+    let mut removed = false;
+    for _ in 0..50 {
+        if get_sessions().await["sessions"].as_array().unwrap().len() == 1 {
+            removed = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(removed);
+    let mut client = kvp_transport_quic::connect(
+        quic_addr,
+        "localhost",
+        CertificateDer::from(ca.der().to_vec()),
+        vec![CertificateDer::from(new_cert.clone())],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(new_key.clone())),
+        "org-a",
+        "empty",
+    )
+    .await
+    .unwrap();
+    client.await_admission().await.unwrap();
+    let snapshot = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let value = get_sessions().await;
+            if value["sessions"].as_array().unwrap().len() == 2 {
+                break value;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let first = snapshot["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["portId"] == 42)
+        .unwrap();
+    assert_ne!(first["generation"], old_generation);
+    assert_eq!(
+        first["certificateThumbprint"],
+        kvp_policy::fingerprint(&new_cert)
+    );
+    let stale = serde_json::json!({"organization":"org-a","id":"empty", "name":format!("42-{old_generation}"), "reasonHash":"a".repeat(64), "key":"791a568f-bec0-4924-badd-94c5fa0b8caa"}).to_string();
+    assert!(http(
+        addr,
+        "POST",
+        "/internal/v1/sessions/disconnect",
+        &token,
+        &stale
+    )
+    .await
+    .starts_with("HTTP/1.1 409"));
+    let snapshot = get_sessions().await;
+    assert_eq!(
+        snapshot["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["portId"] == 42)
+            .unwrap()["certificateThumbprint"],
+        kvp_policy::fingerprint(&new_cert)
+    );
+    client.close();
+    other.close();
     server_task.abort();
     status_task.abort();
 }

@@ -40,6 +40,18 @@ Dans une console, Ctrl+C déclenche la fermeture des sessions et des endpoints d
 
 ## Bornes et événements
 
+`GET /internal/v1/effective-sessions?organization=...` exige le jeton de
+commande et la même organisation que le moteur. Pour chaque session admise,
+`certificateThumbprint` contient le SHA-256 en hexadécimal minuscule du
+certificat public présenté par cette connexion mTLS. L'empreinte est calculée
+depuis le certificat authentifié par le transport, conservée avec la génération
+de session, et non déduite du numéro de port. Si cette identité n'est pas
+disponible, le champ vaut `null` ; aucun client ne doit alors être attribué.
+La réservation n'apparaît pas comme session effective avant l'envoi réussi de
+l'admission. Déconnexion, remplacement de politique et expiration retirent la
+session ; une ancienne génération ne peut pas retirer la nouvelle. L'instantané
+ne contient ni certificat DER, ni clé privée, ni identifiant client inféré.
+
 La politique limite les sessions globales à 256 au maximum, la file de chaque session à 128 trames, les bindings à 256 et les règles à 4096. Le switch applique également les limites de ports, FDB et débit configurées par défaut. Une deuxième session sur le même port est refusée. Une file pleine provoque l'abandon de la trame et un événement, sans file infinie. La déconnexion retire la session et purge les MAC de son port, en conservant le port et ses ACL pour une reconnexion. Les événements JSON sur stderr indiquent ouvertures, refus, déconnexions, purge FDB et saturation, sans contenu de trame ni certificat.
 
 Le flux fiable permet émission et réception simultanées via deux moitiés indépendantes. L'attente du premier octet d'une nouvelle trame n'impose pas le délai de cinq secondes ; une trame commencée doit terminer son cadrage dans ce délai. Un keepalive QUIC de cinq secondes maintient la session inactive ; un test la laisse inactive 35 secondes avant un nouvel échange. Aucun mécanisme de reconnexion automatique n'est implémenté.

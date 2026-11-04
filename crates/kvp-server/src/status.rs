@@ -403,11 +403,14 @@ async fn status(
     let mut hubs: BTreeMap<String, Vec<PortStatus>> = BTreeMap::new();
     for binding in &engine.policy.bindings {
         if binding.organization_id == source.organization_id {
-            let connected = engine.sessions.contains_key(&(
-                binding.organization_id.clone(),
-                binding.hub_id.clone(),
-                binding.port_id,
-            ));
+            let connected = engine
+                .sessions
+                .get(&(
+                    binding.organization_id.clone(),
+                    binding.hub_id.clone(),
+                    binding.port_id,
+                ))
+                .is_some_and(|session| session.admitted);
             hubs.entry(binding.hub_id.clone())
                 .or_default()
                 .push(PortStatus {
@@ -454,9 +457,11 @@ async fn status(
         .collect::<Result<Vec<_>, StatusCode>>()?;
     let sessions = engine
         .sessions
-        .keys()
-        .filter(|(organization, _, _)| organization == &source.organization_id)
-        .map(|(_, hub_id, port_id)| SessionStatus {
+        .iter()
+        .filter(|((organization, _, _), session)| {
+            organization == &source.organization_id && session.admitted
+        })
+        .map(|((_, hub_id, port_id), _)| SessionStatus {
             hub_id: hub_id.clone(),
             port_id: *port_id,
             state: "connected",
@@ -486,11 +491,12 @@ async fn effective_sessions(
         return Err(StatusCode::FORBIDDEN);
     }
     let sessions: Vec<_> = engine.sessions.iter()
-        .filter(|(key, _)| key.0 == query.organization)
+        .filter(|(key, session)| key.0 == query.organization && session.admitted)
         .map(|(key, session)| serde_json::json!({
             "hubId": key.1,
             "portId": key.2,
             "generation": session.generation.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "certificateThumbprint": session.certificate_sha256.map(|hash| hash.iter().map(|b| format!("{b:02x}")).collect::<String>()),
             "state": "connected"
         })).collect();
     Ok(Json(
@@ -549,7 +555,7 @@ async fn session_targets(
     let sessions: Vec<_> = engine
         .sessions
         .iter()
-        .filter(|(key, _)| key.0 == query.organization)
+        .filter(|(key, session)| key.0 == query.organization && session.admitted)
         .map(|(key, value)| {
             let generation: String = value
                 .generation
@@ -855,6 +861,8 @@ mod tests {
             crate::ActiveSession {
                 sender,
                 generation: [1; 16],
+                certificate_sha256: None,
+                admitted: true,
                 closer: None,
             },
         );
@@ -941,7 +949,27 @@ mod tests {
             "01010101010101010101010101010101"
         );
         assert_eq!(snapshot["sessions"][0]["state"], "connected");
+        assert!(snapshot["sessions"][0]["certificateThumbprint"].is_null());
         assert!(!effective.contains("org-b"));
+        let session_key = ("org-a".to_owned(), "hub".to_owned(), 1);
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .admitted = false;
+        let pending = get_request(address, &"b".repeat(32), effective_path).await;
+        let pending: serde_json::Value =
+            serde_json::from_str(pending.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert!(pending["sessions"].as_array().unwrap().is_empty());
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .admitted = true;
         async fn call(
             address: std::net::SocketAddr,
             token: &str,

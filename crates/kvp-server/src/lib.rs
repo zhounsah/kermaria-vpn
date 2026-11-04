@@ -55,6 +55,8 @@ struct ActiveSession {
     sender: mpsc::Sender<Vec<u8>>,
     // Identifiant aléatoire distinct à chaque admission, y compris après redémarrage.
     generation: [u8; 16],
+    certificate_sha256: Option<[u8; 32]>,
+    admitted: bool,
     closer: Option<kvp_transport_quic::SessionCloseHandle>,
 }
 impl Drop for ActiveSession {
@@ -591,6 +593,12 @@ impl Server {
                     binding.port_id,
                 );
                 let (tx, rx) = mpsc::channel(self.policy.policy().queue_capacity);
+                // This leaf is the identity returned by the authenticated TLS
+                // connection, not a lookup of the policy binding for the port.
+                let digest =
+                    ring::digest::digest(&ring::digest::SHA256, authenticated.certificate.as_ref());
+                let mut certificate_sha256 = [0u8; 32];
+                certificate_sha256.copy_from_slice(digest.as_ref());
                 let mut generation = [0u8; 16];
                 use ring::rand::SecureRandom;
                 if ring::rand::SystemRandom::new()
@@ -612,6 +620,8 @@ impl Server {
                             ActiveSession {
                                 sender: tx,
                                 generation,
+                                certificate_sha256: Some(certificate_sha256),
+                                admitted: false,
                                 closer: Some(authenticated.session.close_handle()),
                             },
                         );
@@ -622,12 +632,6 @@ impl Server {
                     let result = match authenticated.admission {
                         AdmissionRequest::V2 => authenticated.session.send_admission(true).await,
                         AdmissionRequest::V3 { nonce } => {
-                            let digest = ring::digest::digest(
-                                &ring::digest::SHA256,
-                                authenticated.certificate.as_ref(),
-                            );
-                            let mut certificate_sha256 = [0u8; 32];
-                            certificate_sha256.copy_from_slice(digest.as_ref());
                             authenticated
                                 .session
                                 .send_admission_v3(&AdmissionBindingV3 {
@@ -648,6 +652,25 @@ impl Server {
                     if result.is_err() {
                         let mut state = self.state.lock().expect("state lock");
                         remove_session_generation(&mut state.sessions, &key, generation);
+                        authenticated.session.close();
+                        continue;
+                    }
+                    let still_current = {
+                        let mut state = self.state.lock().expect("state lock");
+                        if state.epoch != epoch {
+                            false
+                        } else if let Some(session) = state.sessions.get_mut(&key) {
+                            if session.generation == generation {
+                                session.admitted = true;
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        }
+                    };
+                    if !still_current {
                         authenticated.session.close();
                         continue;
                     }
@@ -874,6 +897,8 @@ mod generation_tests {
             ActiveSession {
                 sender: old_sender,
                 generation: [1; 16],
+                certificate_sha256: Some([1; 32]),
+                admitted: true,
                 closer: None,
             },
         );
@@ -888,10 +913,13 @@ mod generation_tests {
             ActiveSession {
                 sender: new_sender,
                 generation: [2; 16],
+                certificate_sha256: Some([2; 32]),
+                admitted: true,
                 closer: None,
             },
         );
         assert!(!remove_session_generation(&mut sessions, &key, [1; 16]));
+        assert_eq!(sessions[&key].certificate_sha256, Some([2; 32]));
         assert!(matches!(
             new_rx.try_recv(),
             Err(mpsc::error::TryRecvError::Empty)
