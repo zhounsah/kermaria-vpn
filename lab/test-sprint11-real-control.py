@@ -73,7 +73,7 @@ def stop(process):
             process.wait(timeout=5)
 
 
-def main():
+def main(first_port=False):
     for binary in (SERVER, APPROVER, API):
         if not binary.is_file():
             raise FileNotFoundError(binary)
@@ -131,11 +131,18 @@ def main():
         health = wait_http(api_root + "/health", admin, api)
         if health.get("engineState") != "available":
             raise AssertionError("Engine unavailable")
+        if first_port:
+            created, hub = request(api_root + "/engine/hubs", admin, "POST",
+                                   {"id": "new-hub", "name": "Premier hub isolé"},
+                                   {"Idempotency-Key": str(uuid.uuid4()), "X-Action-Reason": "test premier port labo"})
+            if created != 201 or hub.get("id") != "new-hub":
+                raise AssertionError(f"Administrative hub not created: {created}")
         cert = (base / "clientB.der").read_bytes()
-        body = {"hubId": "lab", "portId": 2, "vlanId": 10, "clientId": "client-b",
+        body = {"hubId": "new-hub" if first_port else "lab", "portId": 1 if first_port else 2,
+                "vlanId": 20 if first_port else 10, "clientId": "client-b",
                 "mac": "02:00:00:00:00:02", "certificateThumbprint": hashlib.sha256(cert).hexdigest(),
                 "certificateDerBase64": base64.b64encode(cert).decode(),
-                "acl": [{"fromPort": 1, "toPort": 2}, {"fromPort": 2, "toPort": 1}]}
+                "acl": [] if first_port else [{"fromPort": 1, "toPort": 2}, {"fromPort": 2, "toPort": 1}]}
         headers = {"Idempotency-Key": str(uuid.uuid4()), "X-Action-Reason": "test integration labo"}
         denied, _ = request(api_root + "/enrollments", auditor, "POST", body, headers)
         if denied != 403:
@@ -179,12 +186,16 @@ def main():
         if confirmed_status != 200 or confirmed.get("state") != "applied" or confirmed.get("revision") != 2:
             raise AssertionError(f"Signed policy not confirmed: {confirmed_status}")
         snapshot_status, snapshot = request(api_root + "/engine/status", admin)
-        if snapshot_status != 200 or [p["id"] for p in snapshot["hubs"][0]["ports"]] != [1, 2]:
+        hubs = {hub["id"]: hub for hub in snapshot.get("hubs", [])}
+        expected_hub = "new-hub" if first_port else "lab"
+        expected_ports = [1] if first_port else [1, 2]
+        if snapshot_status != 200 or expected_hub not in hubs or [p["id"] for p in hubs[expected_hub]["ports"]] != expected_ports:
             raise AssertionError("Real engine port not visible")
         print(json.dumps({"utc": datetime.now(timezone.utc).isoformat(), "mode": "LAB_ONLY", "result": "PASS", "runtime": "Windows loopback",
             "path": "Web API -> Rust request -> separate Ed25519 signer -> Rust restart/apply -> Web API confirm",
+            "firstIsolatedPort": first_port,
             "auditor403": True, "crossOrg403": True, "replay200": True, "changed409": True, "revision": confirmed["revision"],
-            "ports": [1, 2], "nativeWpfOrNdis": False}, separators=(",", ":")))
+            "ports": expected_ports, "nativeWpfOrNdis": False}, separators=(",", ":")))
     finally:
         stop(api)
         stop(server)
@@ -194,4 +205,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] not in ([], ["--first-port"]):
+        raise SystemExit("Usage: test-sprint11-real-control.py [--first-port]")
+    main(first_port=sys.argv[1:] == ["--first-port"])

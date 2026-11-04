@@ -12,6 +12,8 @@ Version `11.1.0`, base Git `651416f`. Ce contrat lie le moteur Rust, Control API
 
 La commande interne de laboratoire est `POST /internal/v1/enrollments` avec `organization`, `hubId`, `portId`, `vlanId`, `clientId`, `mac` (hexadécimal minuscule séparé par `:`), `certificateThumbprint` (SHA-256 hexadécimal minuscule), `certificateDerBase64`, `acl` (tableau directionnel `{fromPort,toPort}`), `idempotencyKey` (UUID) et `reasonHash` (SHA-256). Le moteur compare `vlanId` au VLAN du hub déterminé par la politique signée et refuse tout cas ambigu. La réponse porte `mode`, `organization`, `clientId`, `state`, `revision` ; `revision=0` n'est permis que pour `requested`. L'API ne transforme jamais `requested` en `applied`.
 
+**Amendement 11.1.1 :** pour le premier port d'un hub administratif vide déjà journalisé, `vlanId` est explicite et `acl: []` est la seule proposition admise ; le port reste isolé par défaut. Pour un hub possédant déjà un binding signé, `acl` doit être non vide et le VLAN doit correspondre à celui du hub. L'absence du champ `acl` est toujours refusée. Une confirmation `applied` exige une politique signée effective ; la signature reste faite hors API Web.
+
 ## Frontières et opérations
 
 1. `POST /api/v1/enrollments` et mutations hub/port/ACL : Bearer admin, tenant du principal, `Idempotency-Key` UUID, raison, validation stricte, audit durable avant effet. Auditeur : 403. Rejeu identique : même résultat ; clé réutilisée avec charge différente : 409.

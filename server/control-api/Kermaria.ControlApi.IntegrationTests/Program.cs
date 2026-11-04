@@ -257,6 +257,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var pfx = Convert.ToBase64String(cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
         try { using var bad = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(pfx)); throw new InvalidOperationException("PFX accepté par le chargeur DER"); }
         catch (System.Security.Cryptography.CryptographicException) { }
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = pfx, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "PFX refusé à l'enrôlement");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 0, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "VLAN zéro refusé avant le moteur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 4095, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "VLAN réservé refusé avant le moteur");
         using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
@@ -305,6 +306,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         HttpRequestMessage ValidateCa(string who, string value) { var r = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments/validate-ca") { Content = JsonContent.Create(new { certificateDerBase64 = value }) }; r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who); return r; }
         Check((await linkedClient.SendAsync(ValidateCa(admin, caPublic))).StatusCode == HttpStatusCode.OK, "CA publique acceptée");
         Check((await linkedClient.SendAsync(ValidateCa(admin, certBase64))).StatusCode == HttpStatusCode.BadRequest, "certificat non CA refusé");
+        Check((await linkedClient.SendAsync(ValidateCa(admin, Convert.ToBase64String(ca.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx))))).StatusCode == HttpStatusCode.BadRequest, "PFX CA refusé");
         Check((await linkedClient.SendAsync(ValidateCa(auditor, caPublic))).StatusCode == HttpStatusCode.Forbidden, "CA refusée à l'auditeur");
         using var auditReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
         using (var malformedCa = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments/validate-ca") { Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json") }) {

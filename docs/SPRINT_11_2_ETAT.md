@@ -1,0 +1,17 @@
+# Sprint 11.2 — premier incrément L3, routes/DNS et adaptateurs
+
+État au 4 novembre 2026 sur `lab/p10-realdata-trial-01`, selon le [contrat](CONTRAT_SPRINT_11_2.md). Le Sprint 11.1 reste NO-GO sur son critère natif ; la phase 10E est suspendue. Aucun changement de production HOME.BZH.
+
+## Code intégré
+
+- Rust `ab2bde0` : le serveur utilise déjà les interfaces, préfixes, voisins et permis L3 de la politique Ed25519 ; il refuse désormais une interface signée avec préfixe `/0` avant de consommer la révision. Les ACL L2 et L3 demeurent nécessaires au trafic. Le test couvre politique signée, organisation, conflits de routes, permis inconnus, destination sans route et refus par défaut. Il n'est pas une preuve de trafic L3 Windows.
+- Windows `ce92cb1`, `675e75b`, `05e8d72`, `2ccb8bd`, `7d3b5ae` : `NetworkChangeSet` valide route IPv4 et DNS par suffixe contre des listes autorisées, profil, génération et adaptateur ; un journal machine protégé précède les mutations. Le backend IPv4 utilise IP Helper et reconnaît les routes créées dans le processus courant. Le contrôleur peut appeler l'application après ACK de connexion et tente le rollback en fin de session ; un journal ambigu force une quarantaine ou empêche la disponibilité au démarrage. **Aucun fournisseur de politique L3 effective ne livre encore de `NetworkChangeSet` au contrôleur : l'application réseau est inactive dans le service actuel.** Aucun backend DNS NRPT n'est présent.
+- Windows `8083a8f` : inventaire de plusieurs miniports PnP Kermaria, recoupé avec GUID, LUID, index, identité d'instance et MAC. L'affectation des profils refuse les doublons et les divergences. Aucun second miniport n'a été installé ou qualifié.
+
+## Vérification et limites
+
+Après intégration, `cargo +1.88.0 test -p kvp-policy -p kvp-server --offline --locked` a rendu code 0 avec 24 tests réussis ; `cargo build -p kvp-server --bins --release --offline --locked` a rendu code 0. `dotnet run -c Release --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj` et le build Release de `Kermaria.Agent` avec avertissements traités comme erreurs ont rendu code 0. Les tests de changements réseau utilisent des doubles et la lecture locale de la table IPv4 est sans mutation. Ces résultats ne démontrent ni création/suppression réelle de routes, ni résolution DNS split tunnel, ni rollback après panne sous SCM.
+
+Le backend refuse automatiquement la suppression d'une route dont l'origine n'est plus attribuable au processus courant après redémarrage. La comparaison puis la suppression ne forment pas une opération atomique : une mutation concurrente entre les deux reste un risque. L'API Windows utilisée décrit la route par champs et non par jeton de création conditionnel ([structure](https://learn.microsoft.com/en-us/windows/win32/api/ipmib/ns-ipmib-mib_ipforwardrow), [suppression](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-deleteipforwardentry)). La découverte de miniports sous le jeton SCM et le cycle PnP à deux adaptateurs ne sont pas testés.
+
+**Statut 11.2 : incrément de code intégré, NO-GO produit.** Pour avancer vers le critère de deux subnets et DNS split tunnel : transporter une autorisation L3 effective et liée à la session jusqu'au service, implémenter les règles DNS à suffixe et leur rollback, qualifier les mutations OS sur VM privée, puis ajouter et qualifier un second miniport. Aucun bridge physique ou VLAN de production.

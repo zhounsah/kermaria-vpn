@@ -2,7 +2,7 @@
 
 > **Nouvelle priorité du 4 novembre 2026 :** [sprints fonctionnels post-MVP](../docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le VPN L2/QUIC et WPF ont une preuve native LAB_ONLY ; **10E suspendue**. Les statuts historiques des lots ci-dessous sont conservés pour traçabilité.
 
-> **Sprint 11.1 en cours, NO-GO critère final :** demandes d'enrôlement, signature séparée, API/Web, liste durable par organisation et import machine implémentés ; contrôle API → moteur → politique appliquée testé sur loopback Windows. Voir [résultats](../docs/SPRINT_11_1_RESULTATS.md). Restent en P0 la promotion signée du premier port, une identité administrative produit, la délivrance des certificats, l'attribution certaine de la session au client et le parcours natif Web → WPF → QUAL/C2. Le [contrat 11.2](../docs/CONTRAT_SPRINT_11_2.md) ouvre le travail de code L3/routes/DNS/adaptateurs en parallèle sans déclarer 11.1 terminé.
+> **Sprint 11.1 en cours, NO-GO critère final :** demandes d'enrôlement, signature séparée, API/Web, liste durable par organisation, premier port isolé et import machine implémentés ; deux contrôles API → moteur → politique appliquée testés sur loopback Windows. Voir [résultats](../docs/SPRINT_11_1_RESULTATS.md). Restent en P0 une identité administrative produit, la délivrance des certificats, l'attribution certaine de la session au client et le parcours natif Web → WPF → QUAL/C2. Le [Sprint 11.2](../docs/SPRINT_11_2_ETAT.md) a commencé L3/routes/DNS/adaptateurs en code, sans démonstration réseau Windows ni fin du 11.1.
 
 ## Convention de priorité
 - `P0` : vital pour le produit final, pas forcément livré dans le premier prototype.
