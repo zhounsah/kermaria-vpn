@@ -5,6 +5,14 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--sprint11-2-readonly-routes"))
+{
+    var routes = new WindowsRouteApi().List();
+    if (routes.Length == 0) throw new Exception("Table IPv4 vide ou illisible");
+    Console.WriteLine($"Lecture native seule : {routes.Length} routes IPv4");
+    return;
+}
+
 if (args.Contains("--sprint11-2-network"))
 {
     NetworkChangeSetTests.Run();
