@@ -12,6 +12,8 @@ Les deux anciens checkpoints QUAL datent du **3 novembre**. Après accord distin
 
 Le service QUAL encore installé est le paquet MVP, et aucun manifeste machine `C:\ProgramData\KermariaVpnLab\profiles.json` n'a été trouvé à 23 h 58 CET. Le relais n'écoutait ni UDP/TCP 4433 ni TCP 18080 ; aucun certificat de nom LAB_ONLY n'a été relevé dans son magasin `LocalMachine\My` par le filtre utilisé. Le seul certificat QUAL observé encore valide a l'usage **signature de code**, pas client VPN. Une politique Ed25519 LAB_ONLY réellement appliquée, une identité machine mTLS valide, la CRL et les écouteurs privés doivent être vérifiés **à nouveau** juste avant l'essai. L'opération CA précédemment refusée ne doit pas être retentée ou déplacée sur un autre canal.
 
+L'inventaire des politiques déjà disponibles sur RDC-07 et `KVP-P10-SERVER` ne trouve aucune révision valide à l'heure du contrôle : la plus récente expire le 4 novembre à 18:14:01 UTC. Les certificats VPN publics de ce jeu expirent à 20:14:01 UTC. Aucune clé privée n'a été lue. Les publications autonomes win-x64 sont archivées localement avec SHA-256 dans le [relevé intégré](../evidence/sprint11-2/route-only-integration-20261104.md) ; elles ne sont pas installées.
+
 ## Recette après franchissement de tous les prérequis
 
 1. Relever les versions et SHA-256 du serveur, de l'API et du service Windows à déployer, ainsi que la révision, l'empreinte et l'expiration de la politique signée. Le droit `client_networks` du certificat QUAL doit porter **un préfixe IPv4 privé exact**, une passerelle privée présente sur le miniport et `dns=[]`. Vérifier organisation, hub, port, MAC, ACL, permis L3 et génération de session. Ne choisir aucun préfixe ou next-hop sur la base d'une fixture synthétique.
