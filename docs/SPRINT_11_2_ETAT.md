@@ -12,6 +12,8 @@
 
 ## Vérifications effectuées
 
+Le [relevé intégré](../lab/evidence/sprint11-2/integration-20261104.md) distingue les tests locaux, la lecture NRPT réelle et les relances Rust bloquées par le toolchain ou son cache.
+
 - Rust : `cargo +1.88.0 test -p kvp-policy -p kvp-server --offline --locked`, 25 tests réussis ; build Release du serveur réussi. Ce sont des tests de modèle et de moteur local.
 - .NET : tests d'intégration de Control API réussis sur faux moteur ; build Release de l'API et de `Kermaria.Agent` avec avertissements traités comme erreurs réussis ; tests Windows sur doubles et certificats synthétiques réussis. Aucun certificat nouveau n'a été utilisé pour une session native du Sprint 11.2.
 - Web : 14 tests et build réussis.
