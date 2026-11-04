@@ -1,0 +1,56 @@
+{
+  "Utc": "2026-11-04T14:51:24.1975399Z",
+  "StartUtc": "2026-11-04T14:51:19.1229141Z",
+  "Guest": "KVP-P10D-C2",
+  "PnPCode": 0,
+  "PnPOutput": [
+    "Utilitaire Plug-and-Play Microsoft",
+    "",
+    "RedÚmarrage de l'appareilá:         ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "L'appareil a redÚmarrÚ.",
+    ""
+  ],
+  "Before": {
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "Status": "OK",
+    "Problem": {
+      "value": 0,
+      "Value": "CM_PROB_NONE"
+    }
+  },
+  "After": {
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+    "Status": "OK",
+    "Problem": {
+      "value": 0,
+      "Value": "CM_PROB_NONE"
+    }
+  },
+  "DriverBefore": {
+    "Name": "KermariaVpnLab",
+    "State": "Running"
+  },
+  "DriverAfter": {
+    "Name": "KermariaVpnLab",
+    "State": "Running"
+  },
+  "AdapterBefore": {
+    "Name": "Ethernet 2",
+    "ifIndex": 10,
+    "MacAddress": "BA-E8-34-21-9C-57",
+    "Status": "Disconnected"
+  },
+  "AdapterAfter": [
+    {
+      "Name": "Ethernet 2",
+      "ifIndex": 10,
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Disconnected"
+    }
+  ],
+  "SysHashAfter": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+  "SystemEvents": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "6ca879d5-641c-49aa-9eee-58a70f5e8200"
+}
