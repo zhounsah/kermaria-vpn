@@ -1,0 +1,64 @@
+{
+  "Utc": "2026-11-04T09:17:29.0250656Z",
+  "Members": [
+    {
+      "VM": "KVP-P10-CLIENT-B",
+      "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "Name": "Carte réseau",
+      "MAC": "00155D00D449"
+    },
+    {
+      "VM": "KVP-P10-SERVER",
+      "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "Name": "KVP-Control-B",
+      "MAC": "00155D00D44B"
+    }
+  ],
+  "Relay": {
+    "Forwarding": [
+      {
+        "InterfaceAlias": "Ethernet 2",
+        "InterfaceIndex": 5,
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Ethernet",
+        "InterfaceIndex": 3,
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      },
+      {
+        "InterfaceAlias": "Loopback Pseudo-Interface 1",
+        "InterfaceIndex": 1,
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        }
+      }
+    ],
+    "NAT": [],
+    "Bridge": [],
+    "TestIP3": false,
+    "Neighbors": [
+      {
+        "IPAddress": "198.18.20.3",
+        "LinkLayerAddress": "00-00-00-00-00-00",
+        "State": {
+          "value": 0,
+          "Value": "Unreachable"
+        }
+      }
+    ],
+    "PSComputerName": "KVP-P10-SERVER",
+    "RunspaceId": "cc42114c-75ac-4c40-bffe-7e0d153e5d9a",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "1cc367eb-1ab9-4e4c-bff5-fcd65291ee48",
+  "PSShowComputerName": true
+}

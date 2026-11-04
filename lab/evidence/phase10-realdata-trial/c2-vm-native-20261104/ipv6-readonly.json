@@ -1,0 +1,263 @@
+[
+  {
+    "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+    "Guest": {
+      "Addresses": [
+        {
+          "IPAddress": "fe80::a448:30a1:1b9e:e204%4",
+          "PrefixLength": 64,
+          "InterfaceIndex": 4
+        },
+        {
+          "IPAddress": "::1",
+          "PrefixLength": 128,
+          "InterfaceIndex": 1
+        }
+      ],
+      "Routes": [
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "fe80::a448:30a1:1b9e:e204/128",
+          "NextHop": "::",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "::1/128",
+          "NextHop": "::",
+          "InterfaceIndex": 1
+        }
+      ],
+      "Forwarding": [
+        {
+          "InterfaceAlias": "Ethernet",
+          "InterfaceIndex": 4,
+          "Forwarding": "Disabled"
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "InterfaceIndex": 1,
+          "Forwarding": "Disabled"
+        }
+      ],
+      "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+      "RunspaceId": "27145cf8-ccd4-4a5f-9782-bbf1690c6ee4",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c5d3b84c-dd44-4563-8075-db3a80e803d6",
+    "PSShowComputerName": true
+  },
+  {
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "Guest": {
+      "Addresses": [
+        {
+          "IPAddress": "fe80::5ee8:42dc:af9c:36ed%22",
+          "PrefixLength": 64,
+          "InterfaceIndex": 22
+        },
+        {
+          "IPAddress": "fe80::3bad:f8d6:a15:e854%18",
+          "PrefixLength": 64,
+          "InterfaceIndex": 18
+        },
+        {
+          "IPAddress": "fe80::78cc:e6a8:ba69:35c5%11",
+          "PrefixLength": 64,
+          "InterfaceIndex": 11
+        },
+        {
+          "IPAddress": "::1",
+          "PrefixLength": 128,
+          "InterfaceIndex": 1
+        }
+      ],
+      "Routes": [
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 22
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 18
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 11
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "fe80::78cc:e6a8:ba69:35c5/128",
+          "NextHop": "::",
+          "InterfaceIndex": 11
+        },
+        {
+          "DestinationPrefix": "fe80::5ee8:42dc:af9c:36ed/128",
+          "NextHop": "::",
+          "InterfaceIndex": 22
+        },
+        {
+          "DestinationPrefix": "fe80::3bad:f8d6:a15:e854/128",
+          "NextHop": "::",
+          "InterfaceIndex": 18
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 22
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 18
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 11
+        },
+        {
+          "DestinationPrefix": "::1/128",
+          "NextHop": "::",
+          "InterfaceIndex": 1
+        }
+      ],
+      "Forwarding": [
+        {
+          "InterfaceAlias": "Ethernet 3",
+          "InterfaceIndex": 22,
+          "Forwarding": "Disabled"
+        },
+        {
+          "InterfaceAlias": "Ethernet 2",
+          "InterfaceIndex": 18,
+          "Forwarding": "Disabled"
+        },
+        {
+          "InterfaceAlias": "Ethernet",
+          "InterfaceIndex": 11,
+          "Forwarding": "Disabled"
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "InterfaceIndex": 1,
+          "Forwarding": "Disabled"
+        }
+      ],
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "a31e4394-b0b7-40f4-bacf-b98bead6f023",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c5d3b84c-dd44-4563-8075-db3a80e803d6",
+    "PSShowComputerName": true
+  },
+  {
+    "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "Guest": {
+      "Addresses": [
+        {
+          "IPAddress": "fe80::3196:e2e7:e98:85a%5",
+          "PrefixLength": 64,
+          "InterfaceIndex": 5
+        },
+        {
+          "IPAddress": "fe80::50bd:5fb3:d32f:2ffd%3",
+          "PrefixLength": 64,
+          "InterfaceIndex": 3
+        },
+        {
+          "IPAddress": "::1",
+          "PrefixLength": 128,
+          "InterfaceIndex": 1
+        }
+      ],
+      "Routes": [
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 5
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 3
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "fe80::50bd:5fb3:d32f:2ffd/128",
+          "NextHop": "::",
+          "InterfaceIndex": 3
+        },
+        {
+          "DestinationPrefix": "fe80::3196:e2e7:e98:85a/128",
+          "NextHop": "::",
+          "InterfaceIndex": 5
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 5
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 3
+        },
+        {
+          "DestinationPrefix": "::1/128",
+          "NextHop": "::",
+          "InterfaceIndex": 1
+        }
+      ],
+      "Forwarding": [
+        {
+          "InterfaceAlias": "Ethernet 2",
+          "InterfaceIndex": 5,
+          "Forwarding": "Disabled"
+        },
+        {
+          "InterfaceAlias": "Ethernet",
+          "InterfaceIndex": 3,
+          "Forwarding": "Disabled"
+        },
+        {
+          "InterfaceAlias": "Loopback Pseudo-Interface 1",
+          "InterfaceIndex": 1,
+          "Forwarding": "Disabled"
+        }
+      ],
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "746ddd52-b260-475d-8bc5-00069f9e0295",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c5d3b84c-dd44-4563-8075-db3a80e803d6",
+    "PSShowComputerName": true
+  }
+]

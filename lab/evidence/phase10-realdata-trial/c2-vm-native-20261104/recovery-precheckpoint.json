@@ -1,0 +1,79 @@
+{
+  "WitnessOne": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+  "WitnessTwo": false,
+  "IP": [
+    {
+      "IPAddress": "198.18.20.3",
+      "PrefixLength": 24
+    },
+    {
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8
+    }
+  ],
+  "DNS": [
+    {
+      "InterfaceIndex": 4,
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceIndex": 1,
+      "ServerAddresses": []
+    }
+  ],
+  "Route": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "198.18.20.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "198.18.20.3/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "198.18.20.0/24",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "838a3faf-9674-486e-888f-b774a9ab7e8b"
+}

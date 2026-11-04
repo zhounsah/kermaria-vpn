@@ -1,0 +1,141 @@
+{
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "Disk": "F:\\KVP-P10D-C2-DISPOSABLE-20261104\\C2-final-system.vhdx",
+  "NICCount": 1,
+  "HostNIC": {
+    "Name": "KVP-C2-Transport",
+    "MacAddress": "00155D00D44E",
+    "SwitchName": "vSwitch-KVP-P10-B",
+    "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96"
+  },
+  "Guest": {
+    "Utc": "2026-11-04T09:28:55.7601755Z",
+    "Network": {
+      "Mac": "00-15-5D-00-D4-4E",
+      "IfIndex": 4,
+      "Addresses": [
+        {
+          "IPAddress": "198.18.20.3",
+          "PrefixLength": 24
+        }
+      ],
+      "DNS": [],
+      "AllRoutes": [
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "198.18.20.255/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "198.18.20.3/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "198.18.20.0/24",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 4
+        },
+        {
+          "DestinationPrefix": "127.255.255.255/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "127.0.0.1/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 1
+        },
+        {
+          "DestinationPrefix": "127.0.0.0/8",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 1
+        }
+      ],
+      "QualPing": false,
+      "DefaultRoutes": []
+    },
+    "Computer": "KVP-P10D-C2",
+    "DisplayVersion": "25H2",
+    "Build": "26200",
+    "UBR": 8875,
+    "SecureBoot": true,
+    "Tpm": {
+      "TpmPresent": true,
+      "TpmReady": true
+    },
+    "BitLocker": {
+      "VolumeStatus": {
+        "value": 0,
+        "Value": "FullyDecrypted"
+      },
+      "ProtectionStatus": {
+        "value": 0,
+        "Value": "Off"
+      }
+    },
+    "Witness": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+    "WitnessTwo": false,
+    "Services": [
+      {
+        "Name": "EventLog",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        },
+        "StartType": {
+          "value": 2,
+          "Value": "Automatic"
+        }
+      },
+      {
+        "Name": "RpcSs",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        },
+        "StartType": {
+          "value": 2,
+          "Value": "Automatic"
+        }
+      },
+      {
+        "Name": "Winmgmt",
+        "Status": {
+          "value": 4,
+          "Value": "Running"
+        },
+        "StartType": {
+          "value": 2,
+          "Value": "Automatic"
+        }
+      }
+    ],
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "a19148f9-6e8c-422e-89bc-d7a95062c141",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "1790611f-b7af-44ac-a63e-067b8a017ecf",
+  "PSShowComputerName": true
+}
