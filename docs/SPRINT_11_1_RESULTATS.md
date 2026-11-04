@@ -2,6 +2,8 @@
 
 Base `651416f`, branche `lab/p10-realdata-trial-01`. La phase 10E est suspendue. Toutes les opérations de ce sprint sont limitées à du code local et au laboratoire privé ; aucune mutation HOME.BZH de production.
 
+Commits de fonctionnalité intégrés : Rust `541d9d1`, `ae3fb5b`, `aa2960e` ; API/Web `f29d498`, `99d3661`, `9aa7281`, `8ac81d6`, `8a4dcab` ; Windows `b13fdb8`, `65362af`. Le verrouillage des dépendances est `ced9274` ; les bancs et prévols sont `4f9d7f0`, `912a6b1`, `6b10828`, `d532f6a`, `01b3b45`. Les contrats et limites sont dans `bb38645`, `ad81fe1`, `032fe66`, `07f4627`.
+
 ## Livré dans le code
 
 - Le [contrat](CONTRAT_SPRINT_11_1.md) distingue `requested`, `signed`, `applied` et `connected`. Une réponse Web seule ne constitue pas un état effectif.
