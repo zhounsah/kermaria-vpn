@@ -1,5 +1,7 @@
 # Phase 10D — décision d'orchestration et campagne native préparée, 4 novembre 2026
 
+> **Mise à jour après exécution :** ce document conserve la décision de préparation au moment où elle a été écrite. L'autorisation ultérieure du laboratoire et les essais natifs sont consignés dans le [rapport de reprise native](PHASE10D_10E_RAPPORT_REPRISE_NATIVE_20261104.md). La topologie effectivement utilisée réemploie les switches Private existants avec une carte QUAL ajoutée ; elle a prouvé QUAL DATA_TRIAL ↔ QUIC ↔ pair logiciel A, sans deuxième DATA_TRIAL ni ouverture 10E. Les `NO-GO` de préparation ci-dessous ne décrivent plus à eux seuls l'état actuel.
+
 **LAB_ONLY. G1–G3 NO-GO en exécution ; 10E fermé.** Ce document intègre les trois lots indépendants issus de `38cc22e` sur `lab/p10-realdata-trial-01`. Il prépare l'essai ; il ne constitue ni un ordre de modifier SRV-01, ni une preuve de transport.
 
 ## Sources et résultats contrôlés
