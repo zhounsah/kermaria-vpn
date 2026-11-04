@@ -292,6 +292,9 @@ public static class ControlApi
             var hub = state.Hubs(p.Organization).FirstOrDefault(h => h.Id == id);
             return hub is null ? Results.NotFound() : Results.Ok(hub);
         });
+        // Le moteur ne propose pas encore de lecture des bindings effectivement appliqués.
+        // Ne jamais reconstruire leur état courant depuis le journal des intentions.
+        app.MapGet("/api/v1/enrollments", () => Results.StatusCode(503));
         app.MapGet("/api/v1/audit", (HttpContext c) =>
         {
             var p = (Principal)c.Items["principal"]!;

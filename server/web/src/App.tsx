@@ -205,7 +205,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
-  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setShowForm(false); setSessionTarget(null); }
+  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setShowForm(false); setSessionTarget(null); }
 
   const heading = page === "dashboard" ? t.title : t[page];
 
@@ -249,6 +249,8 @@ export default function App() {
             <p>Certificat public DER en Base64 uniquement. ACL directionnelles : port source:port destination, séparées par des virgules. Une politique signée doit être appliquée par le moteur.</p>
             <p>En cas de délai ou erreur, conservez les mêmes champs pour reprendre la demande ; rechargez la page pour une nouvelle demande.</p>
             {enrollmentNotice && <p role="status">{enrollmentNotice}</p>}
+            <p>La liste des enrôlements appliqués et l’export de profil sont indisponibles : le moteur ne fournit pas encore la lecture vérifiée des paramètres effectifs.</p>
+            <button type="button" className="secondary" disabled>Exporter le profil machine</button>
             <form className="enrollment-form" onSubmit={e => void submitEnrollment(e)}>
               <label>Hub <input name="hubId" pattern="[A-Za-z0-9_\-]{1,64}" required /></label>
               <label>Port <input name="portId" type="number" min="1" max="4294967295" required /></label>
