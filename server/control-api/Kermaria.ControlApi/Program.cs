@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 var settings = LabSettings.FromEnvironment();
 await ControlApi.Build(args, settings).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "")
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null)
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -19,7 +19,8 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
         int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_PORT"), out var enginePort) ? enginePort : null,
         Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_TOKEN") ?? "",
-        Environment.GetEnvironmentVariable("KVPN_LAB_WEB_ORIGIN") ?? "");
+        Environment.GetEnvironmentVariable("KVPN_LAB_WEB_ORIGIN") ?? "",
+        MachineEndpointSettings.FromEnvironment());
 
     public void Validate()
     {
@@ -30,6 +31,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             (ControlToken.Length != 0 && (EnginePort is null || ControlToken.Length < 32 || ControlToken == EngineToken || ControlToken == AdminToken || ControlToken == AuditorToken)) ||
             (WebOrigin.Length != 0 && !ValidWebOrigin(WebOrigin)))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
+        Machine?.Validate(this);
     }
 
     private static bool ValidIdentityToken(string token)
@@ -278,14 +280,17 @@ public static class ControlApi
     public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null)
     {
         settings.Validate();
+        var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
         var builder = WebApplication.CreateBuilder(args);
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, settings.Port);
+            machine?.Configure(options);
             options.Limits.MaxRequestBodySize = 8192;
         });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
+        if (machine is not null) app.Lifetime.ApplicationStopped.Register(machine.Dispose);
         var engine = new EngineStatusClient(settings);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
         var state = new LabState(settings.AuditPath);
@@ -297,6 +302,12 @@ public static class ControlApi
             context.Response.Headers.XContentTypeOptions = "nosniff";
             var correlation = Guid.NewGuid().ToString("N");
             context.Items["correlation"] = correlation;
+            if (machine is not null && machine.IsListener(context))
+            {
+                await machine.Handle(context, settings.Organization, engine, state, correlation);
+                return;
+            }
+            if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }
             var auth = context.Request.Headers.Authorization.ToString();
             var candidate = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth[7..] : "";
             Principal? bearer = SameToken(candidate, settings.AdminToken) ? new("lab-admin", "admin", settings.Organization) :
@@ -704,9 +715,17 @@ public sealed class EngineStatusClient : IDisposable
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (response.StatusCode == HttpStatusCode.Forbidden) return (403, null);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 262144) return (503, null);
-            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
-            if (bytes.Length is 0 or > 262144) return (503, null);
-            var value = JsonSerializer.Deserialize<EffectiveL3Grant>(bytes, JsonOptions);
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[4096];
+            int count;
+            while ((count = await stream.ReadAsync(chunk, deadline.Token)) != 0)
+            {
+                if (buffer.Length + count > 262144) return (503, null);
+                buffer.Write(chunk, 0, count);
+            }
+            if (buffer.Length == 0) return (503, null);
+            var value = JsonSerializer.Deserialize<EffectiveL3Grant>(buffer.ToArray(), JsonOptions);
             if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.HubId != hubId ||
                 value.PortId != portId || value.CertificateSha256 != certificateSha256 || value.Revision != revision ||
                 value.Generation != generation || !ValidThumbprint(value.PolicySha256) ||

@@ -135,13 +135,26 @@ using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-
 var certDer = cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert);
 var certBase64 = Convert.ToBase64String(certDer);
 var thumb = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(certDer)).ToLowerInvariant();
+var machineConfig = new MachineEndpointSettings("LAB_ONLY", "198.18.10.1,198.18.20.1", 4433, thumb, thumb);
+machineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken));
+foreach (var invalid in new[] {
+    machineConfig with { Mode = "" }, machineConfig with { Addresses = "127.0.0.1" },
+    machineConfig with { Addresses = "198.18.10.1,198.18.10.1" }, machineConfig with { Port = 0 },
+    machineConfig with { ServerCertificateSha256 = thumb.ToUpperInvariant() } }) {
+    try { invalid.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken)); throw new Exception("configuration machine acceptée"); }
+    catch (InvalidOperationException) { }
+}
+Check(!MachineEndpoint.ValidateChain(cert, cert, null, "1.3.6.1.5.5.7.3.2"), "certificat client sans EKU et CA épinglée refusé");
 var targetGeneration = new string('a', 32);
 var effectiveGeneration = targetGeneration;
 string? effectiveThumbprint = thumb;
 var effectiveOrganization = "org-lab";
+var effectiveRevision = "3";
 var l3Document = System.Text.Encoding.UTF8.GetBytes("{\"version\":2,\"lab_only\":true}");
 var l3Digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(l3Document)).ToLowerInvariant();
 bool badL3Digest = false;
+bool oversizedL3 = false;
+bool duplicateEffective = false;
 
 using var engineStop = new CancellationTokenSource();
 
@@ -196,14 +209,18 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = "3", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
+            var body = authorized ? engineBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = effectiveRevision, sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
             var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
 
+            if (isEffective && duplicateEffective)
+                body = System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", revision = "3", sessions = Enumerable.Repeat(new { hubId = "hub-a", portId = 1, generation = targetGeneration, state = "connected", certificateThumbprint = thumb }, 2).ToArray() });
+            if (isEffectiveL3 && oversizedL3) body = new string('x', 270000);
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
-            var head = System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+            var head = System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{(isEffectiveL3 && oversizedL3 ? "" : $"Content-Length: {bytes.Length}\r\n")}Connection: close\r\n\r\n");
 
-            await stream.WriteAsync(head); await stream.WriteAsync(bytes);
+            try { await stream.WriteAsync(head); await stream.WriteAsync(bytes); }
+            catch (IOException) when (isEffectiveL3 && oversizedL3) { }
 
         }
 
@@ -270,6 +287,27 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         badL3Digest = true;
         Check(await L3(admin) == HttpStatusCode.ServiceUnavailable, "empreinte de politique L3 divergente refusée");
         badL3Digest = false;
+        oversizedL3 = true;
+        Check(await L3(admin) == HttpStatusCode.ServiceUnavailable, "flux L3 sans taille déclarée plafonné avant désérialisation");
+        oversizedL3 = false;
+        using (var machineEngine = new EngineStatusClient(new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken, controlToken))) {
+            async Task<int> Resolve(string candidateThumb, string generation) => (await MachineEndpoint.ResolveGrant(machineEngine, "org-lab", "hub-a", 1, generation, candidateThumb, default)).Status;
+            Check(await Resolve(thumb, targetGeneration) == 200, "machine : droit issu de la session moteur simulée");
+            Check(await Resolve(new string('f', 64), targetGeneration) == 403, "machine : autre certificat refusé");
+            Check(await Resolve(thumb, new string('b', 32)) == 403, "machine : génération périmée refusée");
+            effectiveRevision = "4";
+            Check(await Resolve(thumb, targetGeneration) == 503, "machine : révision différente refusée par le moteur simulé");
+            effectiveRevision = "0";
+            Check(await Resolve(thumb, targetGeneration) == 503, "machine : révision nulle refusée");
+            effectiveRevision = "3"; effectiveOrganization = "org-other";
+            Check(await Resolve(thumb, targetGeneration) == 503, "machine : autre organisation refusée");
+            effectiveOrganization = "org-lab";
+            duplicateEffective = true;
+            Check(await Resolve(thumb, targetGeneration) == 503, "machine : sessions dupliquées refusées");
+            duplicateEffective = false;
+        }
+        Check((await linkedClient.GetAsync("/machine/v1/effective-l3")).StatusCode == HttpStatusCode.NotFound,
+            "endpoint machine interdit sur le listener administrateur loopback");
         Check(await L3(admin, l3Path.Replace(thumb, new string('A', 64))) == HttpStatusCode.BadRequest,
             "empreinte client non canonique refusée");
         HttpRequestMessage Enrollment(string who, object body, string key = "841a568f-bec0-4924-badd-94c5fa0b8caa", bool confirm = false) {

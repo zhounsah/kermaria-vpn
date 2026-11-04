@@ -1,0 +1,178 @@
+using System.Formats.Asn1;
+using System.Net;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
+
+public sealed record MachineEndpointSettings(string Mode, string Addresses, int Port, string ServerCertificateSha256, string RootCertificateSha256)
+{
+    public static MachineEndpointSettings? FromEnvironment()
+    {
+        var mode = Environment.GetEnvironmentVariable("KVPN_LAB_MACHINE_ENDPOINT") ?? "";
+        var addresses = Environment.GetEnvironmentVariable("KVPN_LAB_MACHINE_ADDRESSES") ?? "";
+        var portText = Environment.GetEnvironmentVariable("KVPN_LAB_MACHINE_PORT") ?? "";
+        var server = Environment.GetEnvironmentVariable("KVPN_LAB_MACHINE_SERVER_CERT_SHA256") ?? "";
+        var root = Environment.GetEnvironmentVariable("KVPN_LAB_MACHINE_CA_SHA256") ?? "";
+        if (mode.Length == 0 && addresses.Length == 0 && portText.Length == 0 && server.Length == 0 && root.Length == 0) return null;
+        return new(mode, addresses, int.TryParse(portText, out var port) ? port : -1, server, root);
+    }
+    public IPAddress[] ParseAddresses()
+    {
+        var items = Addresses.Split(',', StringSplitOptions.None);
+        if (items.Length is < 1 or > 2 || items.Distinct(StringComparer.Ordinal).Count() != items.Length ||
+            items.Any(x => x is not ("198.18.10.1" or "198.18.20.1"))) throw new InvalidOperationException("Adresses du relais LAB_ONLY invalides.");
+        return items.Select(IPAddress.Parse).ToArray();
+    }
+    public void Validate(LabSettings lab)
+    {
+        if (Mode != "LAB_ONLY" || Port is < 1 or > 65535 || lab.EnginePort is null || lab.ControlToken.Length == 0 ||
+            !EngineStatusClient.ValidThumbprint(ServerCertificateSha256) || !EngineStatusClient.ValidThumbprint(RootCertificateSha256))
+            throw new InvalidOperationException("Configuration mTLS machine LAB_ONLY incomplète ou invalide.");
+        _ = ParseAddresses();
+    }
+}
+
+public sealed class MachineEndpoint : IDisposable
+{
+    private readonly MachineEndpointSettings settings;
+    private readonly IPAddress[] addresses;
+    private readonly X509Certificate2 server;
+    private readonly X509Certificate2 root;
+    private MachineEndpoint(MachineEndpointSettings settings, X509Certificate2 server, X509Certificate2 root)
+    { this.settings = settings; this.server = server; this.root = root; addresses = settings.ParseAddresses(); }
+
+    private static X509Certificate2 LoadCertificate(StoreName name, string sha256)
+    {
+        using var store = new X509Store(name, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+        var matches = store.Certificates.Cast<X509Certificate2>().Where(c => Convert.ToHexStringLower(SHA256.HashData(c.RawData)) == sha256).ToArray();
+        if (matches.Length != 1) throw new InvalidOperationException("Certificat machine absent ou ambigu.");
+        return matches[0];
+    }
+
+    public static MachineEndpoint Load(MachineEndpointSettings settings)
+    {
+        var server = LoadCertificate(StoreName.My, settings.ServerCertificateSha256);
+        X509Certificate2? root = null;
+        try
+        {
+            root = LoadCertificate(StoreName.Root, settings.RootCertificateSha256);
+            if (!server.HasPrivateKey || !root.Extensions.OfType<X509BasicConstraintsExtension>().Any(e => e.CertificateAuthority) ||
+                !ValidateChain(server, root, null, "1.3.6.1.5.5.7.3.1") || !HasIpSans(server, settings.ParseAddresses()))
+                throw new InvalidOperationException("Certificat serveur LAB_ONLY invalide, révoqué ou sans SAN des relais.");
+            return new(settings, server, root);
+        }
+        catch { server.Dispose(); root?.Dispose(); throw; }
+    }
+
+    public static bool ValidateChain(X509Certificate2 certificate, X509Certificate2 root, X509Chain? presentedChain, string eku)
+    {
+        try
+        {
+            var purposes = certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().ToArray();
+            if (purposes.Length != 1 || !purposes[0].EnhancedKeyUsages.Cast<Oid>().Any(o => o.Value == eku) ||
+                DateTime.UtcNow < root.NotBefore.ToUniversalTime() || DateTime.UtcNow >= root.NotAfter.ToUniversalTime()) return false;
+            using var chain = new X509Chain();
+            chain.ChainPolicy = CreateChainPolicy(root, eku);
+            if (presentedChain is not null)
+                foreach (var element in presentedChain.ChainElements.Cast<X509ChainElement>().Skip(1)) chain.ChainPolicy.ExtraStore.Add(element.Certificate);
+            return chain.Build(certificate) && chain.ChainElements.Count >= 2 &&
+                CryptographicOperations.FixedTimeEquals(chain.ChainElements[^1].Certificate.RawData, root.RawData);
+        }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException) { return false; }
+    }
+
+    private static X509ChainPolicy CreateChainPolicy(X509Certificate2 root, string eku)
+    {
+        var policy = new X509ChainPolicy {
+            TrustMode = X509ChainTrustMode.CustomRootTrust,
+            RevocationMode = X509RevocationMode.Online,
+            RevocationFlag = X509RevocationFlag.ExcludeRoot,
+            DisableCertificateDownloads = true,
+            VerificationFlags = X509VerificationFlags.NoFlag,
+            UrlRetrievalTimeout = TimeSpan.FromSeconds(2)
+        };
+        policy.CustomTrustStore.Add(root);
+        policy.ApplicationPolicy.Add(new Oid(eku));
+        return policy;
+    }
+
+    private static bool HasIpSans(X509Certificate2 certificate, IPAddress[] required)
+    {
+        try
+        {
+            var sans = certificate.Extensions.Cast<X509Extension>().Where(e => e.Oid?.Value == "2.5.29.17").ToArray();
+            if (sans.Length != 1) return false;
+            var reader = new AsnReader(sans[0].RawData, AsnEncodingRules.DER);
+            var sequence = reader.ReadSequence();
+            var found = new HashSet<IPAddress>();
+            var ipTag = new Asn1Tag(TagClass.ContextSpecific, 7);
+            while (sequence.HasData)
+            {
+                if (sequence.PeekTag().HasSameClassAndValue(ipTag)) found.Add(new IPAddress(sequence.ReadOctetString(ipTag)));
+                else sequence.ReadEncodedValue();
+            }
+            reader.ThrowIfNotEmpty();
+            return required.All(found.Contains);
+        }
+        catch (Exception ex) when (ex is AsnContentException or ArgumentException) { return false; }
+    }
+
+    public void Configure(KestrelServerOptions options)
+    {
+        foreach (var address in addresses)
+            options.Listen(address, settings.Port, listen => {
+                listen.Protocols = HttpProtocols.Http1;
+                listen.UseHttps(https => {
+                    https.ServerCertificate = server;
+                    https.SslProtocols = SslProtocols.Tls13;
+                    https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+                    https.OnAuthenticate = (_, ssl) => ssl.CertificateChainPolicy = CreateChainPolicy(root, "1.3.6.1.5.5.7.3.2");
+                    https.ClientCertificateValidation = (cert, chain, _) => cert is not null && ValidateChain(cert, root, chain, "1.3.6.1.5.5.7.3.2");
+                });
+            });
+    }
+    public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
+        context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
+
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation)
+    {
+        if (!context.Request.IsHttps || context.Request.Path != "/machine/v1/effective-l3" || !HttpMethods.IsGet(context.Request.Method))
+        { context.Response.StatusCode = 404; return; }
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.l3.read", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        var result = await Read(context, organization, engine);
+        if (!audit.Audit(actor, "machine.l3.read", "", result.Status == 200 ? "allowed" : "denied", correlation))
+        { context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = result.Status;
+        if (result.Result is not null) await context.Response.WriteAsJsonAsync(result.Result, context.RequestAborted);
+    }
+
+    private async Task<(int Status, EffectiveL3Grant? Result)> Read(HttpContext context, string organization, EngineStatusClient engine)
+    {
+        var query = context.Request.Query;
+        if (context.Request.Headers.ContainsKey("Authorization") || context.Request.Headers.ContainsKey("Cookie") || context.Request.Headers.ContainsKey("Origin") ||
+            query.Count != 3 || !query.TryGetValue("hubId", out var hubs) || hubs.Count != 1 || !LabSettings.ValidId(hubs.ToString()) ||
+            !query.TryGetValue("portId", out var ports) || ports.Count != 1 ||
+            !uint.TryParse(ports.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port) ||
+            port == 0 || port.ToString(System.Globalization.CultureInfo.InvariantCulture) != ports.ToString() ||
+            !query.TryGetValue("generation", out var generations) || generations.Count != 1 || !EngineStatusClient.ValidGeneration(generations.ToString())) return (400, null);
+        var cert = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+        if (cert is null || !ValidateChain(cert, root, null, "1.3.6.1.5.5.7.3.2")) return (403, null);
+        var thumb = Convert.ToHexStringLower(SHA256.HashData(cert.RawData));
+        return await ResolveGrant(engine, organization, hubs.ToString(), port, generations.ToString(), thumb, context.RequestAborted);
+    }
+
+    public static async Task<(int Status, EffectiveL3Grant? Result)> ResolveGrant(EngineStatusClient engine, string organization,
+        string hub, uint port, string generation, string thumb, CancellationToken cancellation)
+    {
+        var snapshot = await engine.ReadEffectiveSessions(organization, cancellation);
+        if (snapshot is null || snapshot.Revision == "0") return (503, null);
+        var session = snapshot.Sessions.SingleOrDefault(s => s.HubId == hub && s.PortId == port);
+        if (session is null || session.Generation != generation || session.CertificateThumbprint != thumb) return (403, null);
+        return await engine.ReadEffectiveL3(organization, session.HubId, port, thumb, snapshot.Revision, session.Generation, cancellation);
+    }
+    public void Dispose() { server.Dispose(); root.Dispose(); }
+}
