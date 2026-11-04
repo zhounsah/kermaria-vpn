@@ -414,6 +414,40 @@ mod enrollment_proposal_tests {
             ),
             Err(Error::Replay)
         ));
+        // A route-only grant is a complete signed L3 grant. Empty DNS must not
+        // prevent the private IPv4 route from being admitted.
+        p.revision += 1;
+        p.router.as_mut().unwrap().client_networks[0].dns.clear();
+        let route_only = serde_json::to_vec(&p).unwrap();
+        let route_only_signature = signer.sign(&route_only);
+        assert!(matches!(
+            VerifiedPolicy::verify_and_commit(
+                &route_only,
+                sig.as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                20,
+                &mut store
+            ),
+            Err(Error::Signature)
+        ));
+        let verified_route_only = VerifiedPolicy::verify_and_commit(
+            &route_only,
+            route_only_signature.as_ref(),
+            signer.public_key().as_ref(),
+            "org-a",
+            20,
+            &mut store,
+        )
+        .unwrap();
+        let grant = &verified_route_only
+            .policy()
+            .router
+            .as_ref()
+            .unwrap()
+            .client_networks[0];
+        assert_eq!(grant.routes[0].prefix, "10.2.0.0/24");
+        assert!(grant.dns.is_empty());
         drop(store);
         std::fs::remove_file(path).unwrap();
         p.rules.pop();
