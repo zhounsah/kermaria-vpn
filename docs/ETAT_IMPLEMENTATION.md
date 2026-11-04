@@ -601,3 +601,7 @@ Le [paquet de reprise non signé](PHASE10D_PACKAGE_DATA_TRIAL_REPRISE_20261104.m
 
 Serveur Rust, hôte CRL et agent compilés localement depuis `38cc22e` dans des dossiers isolés ; aucune pose ni exécution en VM. La [préparation LAB_ONLY](PHASE10D_QUIC_PKI_REPRISE_20261104.md) précise les empreintes, la PKI éphémère, les négatifs et les gates G1/G2. 10D QUIC et 10E restent **NO-GO**, non validés par ces builds.
 
+## Synthèse de reprise orchestrée du 4 novembre 2026
+
+Les trois lots indépendants ont été intégrés sur `lab/p10-realdata-trial-01` : `ef3ae38` (Hyper-V/rollback), `94cc80b` (paquet DATA_TRIAL), `affc717` (QUIC/PKI). La [campagne native préparée](PHASE10D_CAMPAGNE_NATIVE_REPRISE_20261104.md) fixe les prérequis, preuves requises et gates. Le plan topologique a été harmonisé avec les deux CDP PKI sur deux **nouveaux** switches Private, sans créer de VM ni modifier le réseau. Le CAT et le SYS de reprise restent non signés ; aucune restauration sur copie, installation, admission QUIC ou trame Windows↔Windows n'a été prouvée. **10D IPC : GO limité à la sonde historique sous SCM ; 10D QUIC : NO-GO ; 10E Ethernet : NO-GO ; 10E stabilité : NO-GO.**
+
