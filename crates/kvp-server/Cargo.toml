@@ -6,6 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.22"
+rustls-webpki = { version = "0.103", features = ["std"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 kvp-switch = { path = "../kvp-switch" }
 kvp-policy = { path = "../kvp-policy" }

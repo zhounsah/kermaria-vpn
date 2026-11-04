@@ -52,7 +52,7 @@ fn sha(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
-fn hex_hash(s: &str) -> bool {
+pub(crate) fn hex_hash(s: &str) -> bool {
     s.len() == 64
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -67,7 +67,7 @@ fn valid_session_target(value: &str) -> bool {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     })
 }
-fn valid_key(s: &str) -> bool {
+pub(crate) fn valid_key(s: &str) -> bool {
     s.len() == 36
         && s.bytes().enumerate().all(|(i, b)| {
             if [8, 13, 18, 23].contains(&i) {
@@ -93,8 +93,15 @@ pub(crate) struct ControlStore {
     pub token: String,
     pub hubs: BTreeSet<String>,
     keys: BTreeMap<String, (String, String)>,
+    pub enrollments: BTreeMap<String, EnrollmentRecord>,
     last_hash: String,
     poisoned: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EnrollmentRecord {
+    pub request: crate::enrollment::EnrollmentRequest,
+    pub revision: u64,
 }
 impl ControlStore {
     #[cfg(any(unix, windows))]
@@ -164,6 +171,7 @@ impl ControlStore {
         }
         let mut hubs = BTreeSet::new();
         let mut keys = BTreeMap::new();
+        let mut enrollments = BTreeMap::new();
         let mut last_hash = "0".repeat(64);
         for (i, line) in data.split_terminator('\n').enumerate() {
             if i >= MAX_RECORDS {
@@ -183,20 +191,36 @@ impl ControlStore {
                 || p.actor != "lab-control"
                 || !matches!(
                     p.action.as_str(),
-                    "hub.create" | "hub.delete" | "session.disconnect"
+                    "hub.create" | "hub.delete" | "session.disconnect" | "enrollment.request"
                 )
                 || !super::valid_id(&p.id)
                 || !valid_key(&p.key)
                 || !hex_hash(&p.request_hash)
                 || (p.action == "session.disconnect"
                     && !p.target.as_deref().is_some_and(valid_session_target))
-                || (p.action != "session.disconnect" && p.target.is_some())
+                || (matches!(p.action.as_str(), "hub.create" | "hub.delete") && p.target.is_some())
+                || (p.action == "enrollment.request"
+                    && !p.target.as_ref().is_some_and(|s| {
+                        let Ok(entry) = serde_json::from_str::<EnrollmentRecord>(s) else {
+                            return false;
+                        };
+                        entry.revision > 0
+                            && entry.request.organization == config.organization_id
+                            && entry.request.client_id == p.id
+                            && entry.request.idempotency_key == p.key
+                            && entry.request.certificate_and_mac().is_ok()
+                            && serde_json::to_string(&entry).is_ok_and(|v| v == *s)
+                            && serde_json::to_vec(&entry.request)
+                                .is_ok_and(|v| sha(&v) == p.request_hash)
+                            && enrollments.insert(p.id.clone(), entry).is_none()
+                    }))
                 || p.previous != last_hash
                 || r.hash != sha(&serde_json::to_vec(p).map_err(|_| invalid())?)
                 || !(match p.action.as_str() {
                     "hub.create" => hubs.insert(p.id.clone()),
                     "hub.delete" => hubs.remove(&p.id),
                     "session.disconnect" => true,
+                    "enrollment.request" => true,
                     _ => false,
                 })
                 || keys
@@ -215,6 +239,7 @@ impl ControlStore {
             token: config.token,
             hubs,
             keys,
+            enrollments,
             last_hash,
             poisoned: false,
         })
@@ -231,6 +256,85 @@ impl ControlStore {
     }
     pub fn poison(&mut self) {
         self.poisoned = true;
+    }
+    pub fn inspect_enrollment(
+        &self,
+        request: &crate::enrollment::EnrollmentRequest,
+    ) -> Result<Option<&EnrollmentRecord>, u16> {
+        if self.poisoned {
+            return Err(503);
+        }
+        if request.organization != self.organization {
+            return Err(403);
+        }
+        request.certificate_and_mac().map_err(|_| 400u16)?;
+        let hash = sha(&serde_json::to_vec(request).map_err(|_| 503u16)?);
+        if let Some((id, previous)) = self.keys.get(&request.idempotency_key) {
+            return if id == &request.client_id && previous == &hash {
+                self.enrollments.get(id).map(Some).ok_or(503)
+            } else {
+                Err(409)
+            };
+        }
+        if self.enrollments.contains_key(&request.client_id) {
+            return Err(409);
+        }
+        if self.keys.len() >= MAX_RECORDS {
+            return Err(429);
+        }
+        Ok(None)
+    }
+    pub fn commit_enrollment(
+        &mut self,
+        request: &crate::enrollment::EnrollmentRequest,
+        revision: u64,
+    ) -> Result<(), u16> {
+        if self.inspect_enrollment(request)?.is_some() || revision == 0 {
+            return Err(409);
+        }
+        let entry = EnrollmentRecord {
+            request: request.clone(),
+            revision,
+        };
+        let request_hash = sha(&serde_json::to_vec(request).map_err(|_| 503u16)?);
+        let payload = Payload {
+            version: 1,
+            sequence: self.keys.len() as u64 + 1,
+            organization: self.organization.clone(),
+            actor: "lab-control".into(),
+            action: "enrollment.request".into(),
+            id: request.client_id.clone(),
+            key: request.idempotency_key.clone(),
+            request_hash: request_hash.clone(),
+            target: Some(serde_json::to_string(&entry).map_err(|_| 503u16)?),
+            previous: self.last_hash.clone(),
+        };
+        let entry_hash = sha(&serde_json::to_vec(&payload).map_err(|_| 503u16)?);
+        let mut bytes = serde_json::to_vec(&Record {
+            payload,
+            hash: entry_hash.clone(),
+        })
+        .map_err(|_| 503u16)?;
+        bytes.push(b'\n');
+        if self.file.metadata().map_err(|_| 503u16)?.len() + bytes.len() as u64 > MAX_BYTES {
+            return Err(429);
+        }
+        if self
+            .file
+            .write_all(&bytes)
+            .and_then(|_| self.file.sync_all())
+            .is_err()
+        {
+            self.poisoned = true;
+            return Err(503);
+        }
+        self.last_hash = entry_hash;
+        self.keys.insert(
+            request.idempotency_key.clone(),
+            (request.client_id.clone(), request_hash),
+        );
+        self.enrollments.insert(request.client_id.clone(), entry);
+        Ok(())
     }
     #[cfg(all(test, unix))]
     pub fn inspect(&self, request: &CreateRequest) -> Result<bool, u16> {

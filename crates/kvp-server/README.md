@@ -43,3 +43,43 @@ Le flux fiable permet émission et réception simultanées via deux moitiés ind
 `cargo test -p kvp-server -p kvp-switch -p kvp-transport-quic` exécute notamment un serveur et deux clients dans trois processus distincts sur loopback : échange bidirectionnel de trames de type ARP simulées, politique signée altérée, identité d'une autre organisation, usurpation de MAC, quota, déconnexion et reconnexion, purge ciblée de FDB et inactivité de 35 secondes. Les tests phase 5 couvrent aussi routeur, ARP sollicité, erreurs ICMP, intégrité du journal et collision avec les hubs administratifs. Le test Rust seul ne démontre pas un ping OS. Les campagnes [L2](../../lab/evidence/phase5-integrated-l2/README.md) et [L3](../../lab/evidence/phase5-integrated-l3/README.md) sur deux VM Linux apportent séparément ces preuves avec TAP, ARP, ping et captures.
 
 Le service n'est pas utilisable en production : le mode non-loopback exige une configuration LAB_ONLY explicite mais ne prouve pas à lui seul l'isolation du système ; aucune PKI, rotation automatisée ou rotation de la clé HMAC du journal, protection externe du journal de révisions, stockage sécurisé des clés, API de gestion complète, défense anti-DoS globale ni pilote Windows. La négociation est traitée séquentiellement et une mise à jour interrompt la négociation en cours. La disponibilité sous charge n'est pas démontrée. Les sessions et compteurs sont volatils. Le service HTTP optionnel n'écoute que sur `127.0.0.1`, est limité à une organisation configurée et possède des jetons distincts pour lecture et commande. Sa seule mutation crée un hub L2 vide dans le Fabric via un journal local synchronisé ; elle ne crée ni port, ni ACL, ni interface physique. Voir [ADR-009](../../docs/ADR-009-CONTROLE-ADMIN-LAB.md).
+# Enrôlement manuel LAB_ONLY — Sprint 11.1
+
+Le contrôle loopback authentifié accepte `POST /internal/v1/enrollments` avec
+`organization`, `hubId`, `portId`, `vlanId`, `clientId`, `mac` (hexadécimal
+minuscule séparé par `:`), `certificateThumbprint` (SHA-256 DER en hexadécimal
+minuscule), `certificateDerBase64`, `acl` (tableau de `{fromPort,toPort}`),
+`idempotencyKey` et `reasonHash`. Les ACL sont directionnelles. Le VLAN doit
+être celui, unique, des ports signés du hub. La réponse 201 ou 200 au rejeu
+contient `mode`, `organization`, `clientId`, `state: requested` et `revision`
+numérique : cette révision est celle de la politique effective lors de la
+demande et ne prouve pas l'application de la demande. Une clé réutilisée avec
+un autre contenu retourne 409. Le journal de contrôle doit se trouver dans un
+répertoire protégé ; il contient le certificat public, jamais la clé privée.
+
+L'opérateur autorisé récupère l'intention par
+`GET /internal/v1/enrollments/pending?organization=...&clientId=...` avec le
+jeton de commande, la vérifie, puis exécute séparément :
+
+```
+kvp-enrollment-approve-lab INTENTION_JSON POLICY_JSON SIGNATURE CLE_PUBLIQUE CLE_PRIVEE_PKCS8 JOURNAL_SIGNATAIRE SECRET_JOURNAL EXPIRATION_UNIX SORTIE_JSON SORTIE_SIGNATURE
+```
+
+Tous les chemins, en particulier la clé privée, les sorties et le journal du
+signataire, doivent être protégés par les ACL du compte autorisé. Utiliser un
+journal et un secret distincts de ceux du moteur. Les sorties sont des fichiers
+neufs ; une préparation `SORTIE_JSON.approval.pending` signée permet la reprise
+de la même commande après interruption. Un artefact existant différent est
+refusé. La résistance aux pertes électriques dépend de la durabilité du système
+de fichiers ; elle n'est pas démontrée sous Windows. La clé privée ne transite
+pas par l'API Web. L'opérateur publie ensuite les deux fichiers par la procédure
+de distribution protégée du laboratoire ; le moteur vérifie la signature et
+la période, puis reconstruit le fabric et ses autorisations. Les deux fichiers
+ne sont pas une publication atomique : une paire incohérente est refusée.
+
+`POST /internal/v1/enrollments/apply` avec la même intention vérifie que la
+révision effective est supérieure à celle demandée et que son binding et ses
+ACL sont ceux demandés. Il retourne `applied` seulement dans ce cas ; sinon
+409. Cet appel confirme une publication déjà effectuée, il ne publie rien.
+Le statut `applied` ne démontre ni connexion QUIC ni connectivité du client.
+Ce chemin ne remplace pas la démonstration Web → WPF sur le laboratoire privé.

@@ -136,14 +136,229 @@ impl StatusService {
         let app = Router::new()
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/hubs", post(create_hub))
+            .route("/internal/v1/enrollments", post(request_enrollment))
+            .route("/internal/v1/enrollments/pending", get(pending_enrollment))
+            .route("/internal/v1/enrollments/apply", post(confirm_enrollment))
             .route("/internal/v1/hubs/delete", post(delete_hub))
             .route("/internal/v1/session-targets", get(session_targets))
             .route("/internal/v1/effective-sessions", get(effective_sessions))
             .route("/internal/v1/sessions/disconnect", post(disconnect_session))
-            .layer(DefaultBodyLimit::max(8192))
+            .layer(DefaultBodyLimit::max(16384))
             .with_state(self.state);
         axum::serve(listener, app).await
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PendingQuery {
+    organization: String,
+    client_id: String,
+}
+
+async fn pending_enrollment(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<PendingQuery>,
+    headers: HeaderMap,
+) -> Result<Json<crate::enrollment::EnrollmentRequest>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let control = authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let entry = control
+        .enrollments
+        .get(&query.client_id)
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(entry.request.clone()))
+}
+
+// Confirmation only: PolicySource is the single verifier and publisher. This
+// handler never creates grants or mutates the switch itself.
+async fn confirm_enrollment(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::enrollment::EnrollmentRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let (cert, mac) = request
+        .certificate_and_mac()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let record = engine
+        .control
+        .as_ref()
+        .unwrap()
+        .inspect_enrollment(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?
+        .ok_or(StatusCode::CONFLICT)?;
+    let p = &engine.policy;
+    if p.revision <= record.revision
+        || !p.bindings.iter().any(|b| {
+            b.organization_id == request.organization
+                && b.hub_id == request.hub_id
+                && b.port_id == request.port_id
+                && b.vlan_id == request.vlan_id
+                && b.source_mac == mac
+                && b.certificate_der == cert
+        })
+        || p.revoked_subjects.contains(&request.certificate_thumbprint)
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let expected: std::collections::BTreeSet<_> = request
+        .acl
+        .iter()
+        .map(|r| (r.from_port, r.to_port))
+        .collect();
+    let actual: std::collections::BTreeSet<_> = p
+        .rules
+        .iter()
+        .filter(|r| {
+            r.organization_id == request.organization
+                && r.hub_id == request.hub_id
+                && (r.from_port == request.port_id || r.to_port == request.port_id)
+        })
+        .map(|r| (r.from_port, r.to_port))
+        .collect();
+    if actual != expected {
+        return Err(StatusCode::CONFLICT);
+    }
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":request.organization,
+        "clientId":request.client_id, "state":"applied", "revision":p.revision}),
+    ))
+}
+
+async fn request_enrollment(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
+    let mut engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let request: crate::enrollment::EnrollmentRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if request.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let (cert, mac) = request
+        .certificate_and_mac()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let control = engine
+        .control
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let replay = control
+        .inspect_enrollment(&request)
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?
+        .map(|record| record.revision);
+    let revision = if let Some(revision) = replay {
+        revision
+    } else {
+        if control.enrollments.values().any(|entry| {
+            let other = &entry.request;
+            (other.hub_id == request.hub_id
+                && (other.port_id == request.port_id || other.mac == request.mac))
+                || other.certificate_thumbprint == request.certificate_thumbprint
+        }) {
+            return Err(StatusCode::CONFLICT);
+        }
+        let policy = &engine.policy;
+        let bindings: Vec<_> = policy
+            .bindings
+            .iter()
+            .filter(|b| b.hub_id == request.hub_id)
+            .collect();
+        if bindings.is_empty()
+            || bindings.iter().any(|b| b.vlan_id != request.vlan_id)
+            || bindings.iter().any(|b| {
+                b.port_id == request.port_id || b.source_mac == mac || b.certificate_der == cert
+            })
+            || policy
+                .revoked_subjects
+                .contains(&request.certificate_thumbprint)
+            || policy.router.as_ref().is_some_and(|r| {
+                r.interfaces.iter().any(|i| {
+                    i.hub_id == request.hub_id
+                        && (i.port_id == request.port_id
+                            || (i.vlan_id == request.vlan_id && i.mac == mac))
+                })
+            })
+        {
+            return Err(StatusCode::CONFLICT);
+        }
+        let mut pairs = std::collections::BTreeSet::new();
+        for rule in &request.acl {
+            let other = if rule.from_port == request.port_id {
+                rule.to_port
+            } else if rule.to_port == request.port_id {
+                rule.from_port
+            } else {
+                return Err(StatusCode::BAD_REQUEST);
+            };
+            if other == request.port_id
+                || !bindings.iter().any(|b| b.port_id == other)
+                || !pairs.insert((rule.from_port, rule.to_port))
+            {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+        }
+        let revision = policy.revision;
+        if revision == 0 {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        engine
+            .control
+            .as_mut()
+            .unwrap()
+            .commit_enrollment(&request, revision)
+            .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+        revision
+    };
+    Ok((
+        if replay.is_some() {
+            StatusCode::OK
+        } else {
+            StatusCode::CREATED
+        },
+        Json(serde_json::json!({
+            "mode":"LAB_ONLY", "organization":request.organization, "clientId":request.client_id,
+            "state":"requested", "revision":revision
+        })),
+    ))
 }
 
 async fn status(
@@ -733,6 +948,55 @@ mod tests {
         async fn create(address: std::net::SocketAddr, token: &str, body: &str) -> String {
             call(address, token, body, "/internal/v1/hubs").await
         }
+        use base64::Engine as _;
+        let cert_key = rcgen::KeyPair::generate().unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["client.test".into()])
+            .unwrap()
+            .self_signed(&cert_key)
+            .unwrap();
+        let cert_der = cert.der().as_ref();
+        let enrollment = serde_json::json!({"organization":"org-a", "hubId":"hub", "portId":2, "vlanId":10,
+            "clientId":"client-a", "mac":"02:00:00:00:00:02", "certificateThumbprint":kvp_policy::fingerprint(cert_der),
+            "certificateDerBase64":base64::engine::general_purpose::STANDARD.encode(cert_der),
+            "acl":[{"fromPort":1,"toPort":2},{"fromPort":2,"toPort":1}],
+            "idempotencyKey":"491a568f-bec0-4924-badd-94c5fa0b8caa", "reasonHash":"a".repeat(64)});
+        let enrollment_body = enrollment.to_string();
+        let ep = "/internal/v1/enrollments";
+        assert!(call(address, &"a".repeat(32), &enrollment_body, ep)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        let mut mismatch = enrollment.clone();
+        mismatch["vlanId"] = 11.into();
+        assert!(call(address, &"b".repeat(32), &mismatch.to_string(), ep)
+            .await
+            .starts_with("HTTP/1.1 409"));
+        let first = call(address, &"b".repeat(32), &enrollment_body, ep).await;
+        assert!(first.starts_with("HTTP/1.1 201"));
+        assert!(first.contains("\"state\":\"requested\""));
+        assert!(call(address, &"b".repeat(32), &enrollment_body, ep)
+            .await
+            .starts_with("HTTP/1.1 200"));
+        mismatch = enrollment.clone();
+        mismatch["reasonHash"] = "b".repeat(64).into();
+        assert!(call(address, &"b".repeat(32), &mismatch.to_string(), ep)
+            .await
+            .starts_with("HTTP/1.1 409"));
+        assert!(call(
+            address,
+            &"b".repeat(32),
+            &enrollment_body,
+            "/internal/v1/enrollments/apply"
+        )
+        .await
+        .starts_with("HTTP/1.1 409"));
+        let pending = get_request(
+            address,
+            &"b".repeat(32),
+            "/internal/v1/enrollments/pending?organization=org-a&clientId=client-a",
+        )
+        .await;
+        assert!(pending.starts_with("HTTP/1.1 200"));
+        assert!(pending.contains("\"clientId\":\"client-a\""));
         let body = r#"{"organization":"org-a","id":"new-hub","name":"New","reasonHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","key":"391a568f-bec0-4924-badd-94c5fa0b8caa"}"#;
         assert!(create(address, &"a".repeat(32), body)
             .await
@@ -825,5 +1089,17 @@ mod tests {
             .await
             .contains("new-hub"));
         task.abort();
+        engine.lock().unwrap().control.take();
+        let reopened = crate::control::ControlStore::open(control_config()).unwrap();
+        let parsed: crate::enrollment::EnrollmentRequest =
+            serde_json::from_str(&enrollment_body).unwrap();
+        assert_eq!(
+            reopened
+                .inspect_enrollment(&parsed)
+                .unwrap()
+                .unwrap()
+                .revision,
+            1
+        );
     }
 }

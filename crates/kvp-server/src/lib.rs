@@ -22,6 +22,7 @@ use thiserror::Error;
 use tokio::sync::mpsc;
 
 mod control;
+pub mod enrollment;
 mod router;
 mod status;
 pub use control::ControlConfig;
