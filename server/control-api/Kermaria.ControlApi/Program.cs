@@ -369,6 +369,27 @@ public static class ControlApi
                 engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });
         });
         app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
+        app.MapGet("/api/v1/engine/effective-l3", async (HttpContext c) =>
+        {
+            var principal = (Principal)c.Items["principal"]!;
+            var correlation = (string)c.Items["correlation"]!;
+            if (principal.Role != "admin") { state.Audit(principal, "engine.l3.read", "", "forbidden", correlation); return Results.StatusCode(403); }
+            var hub = c.Request.Query["hubId"].ToString();
+            var portText = c.Request.Query["portId"].ToString();
+            var certificate = c.Request.Query["certificateSha256"].ToString();
+            var revision = c.Request.Query["revision"].ToString();
+            var generation = c.Request.Query["generation"].ToString();
+            if (!LabSettings.ValidId(hub) || !uint.TryParse(portText, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var port) || port == 0 ||
+                port.ToString(System.Globalization.CultureInfo.InvariantCulture) != portText ||
+                !EngineStatusClient.ValidThumbprint(certificate) || !EngineStatusClient.ValidGeneration(generation) ||
+                !ulong.TryParse(revision, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var revisionValue) ||
+                revisionValue == 0 || revisionValue.ToString(System.Globalization.CultureInfo.InvariantCulture) != revision)
+                return Results.BadRequest();
+            var result = await engine.ReadEffectiveL3(principal.Organization, hub, port, certificate, revision, generation, c.RequestAborted);
+            state.Audit(principal, "engine.l3.read", hub + "/" + portText, result.Status == 200 ? "observed" : "unavailable", correlation);
+            return result.Status == 200 ? Results.Ok(result.Result) : Results.StatusCode(result.Status);
+        });
         app.MapGet("/api/v1/engine/hubs", async (HttpContext c) =>
         {
             var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
@@ -610,6 +631,9 @@ public sealed record SessionTarget(string HubId, uint PortId, string Generation)
 public sealed record SessionTargets(string Mode, string Organization, SessionTarget[] Sessions);
 public sealed record EffectiveSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint);
 public sealed record EffectiveSessions(string Mode, string Organization, string Revision, EffectiveSession[] Sessions);
+public sealed record EffectiveL3Grant(string Mode, string Organization, string HubId, uint PortId,
+    string CertificateSha256, string Revision, string Generation, string PolicySha256,
+    string PolicyDocumentBase64, string PolicySignatureBase64, JsonElement[] Routes, JsonElement[] Dns);
 public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
 
 public sealed class EngineStatusClient : IDisposable
@@ -665,6 +689,41 @@ public sealed class EngineStatusClient : IDisposable
     }
     public static bool ValidGeneration(string? value) => value is { Length: 32 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     public static bool ValidThumbprint(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+    public async Task<(int Status, EffectiveL3Grant? Result)> ReadEffectiveL3(string organization, string hubId,
+        uint portId, string certificateSha256, string revision, string generation, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            var query = $"organization={Uri.EscapeDataString(organization)}&hubId={Uri.EscapeDataString(hubId)}&portId={portId}&certificateSha256={certificateSha256}&revision={revision}&generation={generation}";
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"http://127.0.0.1:{settings.EnginePort}/internal/v1/effective-l3?{query}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (response.StatusCode == HttpStatusCode.Forbidden) return (403, null);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 262144) return (503, null);
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length is 0 or > 262144) return (503, null);
+            var value = JsonSerializer.Deserialize<EffectiveL3Grant>(bytes, JsonOptions);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.HubId != hubId ||
+                value.PortId != portId || value.CertificateSha256 != certificateSha256 || value.Revision != revision ||
+                value.Generation != generation || !ValidThumbprint(value.PolicySha256) ||
+                value.Routes is null || value.Dns is null || value.Routes.Length > 64 || value.Dns.Length > 32 ||
+                value.PolicyDocumentBase64 is null || value.PolicyDocumentBase64.Length > 200000 ||
+                value.PolicySignatureBase64 is null || value.PolicySignatureBase64.Length > 128)
+                return (503, null);
+            var document = Convert.FromBase64String(value.PolicyDocumentBase64);
+            var signature = Convert.FromBase64String(value.PolicySignatureBase64);
+            if (document.Length > 131072 || signature.Length != 64 ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(document), Convert.FromHexString(value.PolicySha256)))
+                return (503, null);
+            return (200, value);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or FormatException or OperationCanceledException)
+        { return (503, null); }
+    }
     public async Task<EffectiveSessions?> ReadEffectiveSessions(string organization, CancellationToken cancellation)
     {
         if (settings.EnginePort is null || settings.ControlToken.Length == 0) return null;

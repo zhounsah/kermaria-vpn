@@ -104,6 +104,7 @@ L'API refuse les VLAN hors 1–4094. Le moteur doit aussi comparer ce VLAN au VL
 
 ## Confirmation et export du profil LAB_ONLY
 
+
 `POST /api/v1/enrollments/confirm` reprend le corps de l'enrôlement initial, la même clé UUID et le même motif. L'API refuse une intention inconnue ou modifiée, synchronise l'audit, puis interroge `POST /internal/v1/enrollments/apply` avec le corps interne initial. Seul un HTTP 200 `applied` du même client et de la même organisation, avec révision positive, est accepté. La confirmation ne signe aucune politique. Un refus moteur tel que 409 est transmis et un endpoint indisponible donne 503.
 
 L'interface conserve la demande, son motif et sa clé dans la mémoire de l'onglet après réception ; un rechargement les efface. Après confirmation, l'administrateur saisit les paramètres publics de la machine, son SID et la CA. `POST /api/v1/enrollments/validate-ca`, réservé à l'admin, valide le DER public, les contraintes CA et la période de validité ; il retourne uniquement l'empreinte SHA-256. Le navigateur vérifie les valeurs fournies, les adresses loopback ou 198.18/15, redemande la confirmation de la même révision et produit le JSON public version 2. Le nom TLS, l'endpoint, le SID, le LUID et la CA sont fournis par l'administrateur et ne sont pas attestés par le moteur ; ils doivent être vérifiés avec la machine et le laboratoire. La clé privée doit déjà exister sur la machine. Une confirmation est une observation ponctuelle ; une révocation ou une nouvelle révision peut intervenir après export. Le service Windows doit appliquer ses propres contrôles.
@@ -111,3 +112,9 @@ L'interface conserve la demande, son motif et sa clé dans la mémoire de l'ongl
 Les tests de confirmation utilisent un faux moteur local ; la vérification réelle de la politique, son expiration, l'import du manifeste et une session WPF restent à démontrer sur les composants intégrés et en laboratoire.
 
 La validation de CA inscrit une tentative et un résultat borné (`valid`, `forbidden`, `invalid_content_type`, `invalid_json`, `invalid_certificate`) dans le journal synchronisé, sans certificat, empreinte ou jeton. Si l'audit échoue avant le traitement ou avant la réponse, la validation renvoie 503.
+
+## Lecture de l'autorisation L3 effective
+
+`GET /api/v1/engine/effective-l3` est réservé à l'administrateur et exige `hubId`, `portId`, `certificateSha256`, `revision` et `generation`. L'API prend l'organisation de l'identité serveur, interroge le moteur par son canal loopback avec le jeton de contrôle et vérifie le cadrage, les identifiants et le SHA-256 des octets de politique renvoyés. Le moteur ne répond que pour une session mTLS admise et une révision signée effectivement chargée. Un auditeur reçoit 403, une entrée malformée 400, une preuve indisponible 503. La réponse contient la politique et sa signature **publiques**, sans clé privée.
+
+Ce proxy est une lecture administrative LAB_ONLY. Son écoute reste sur `127.0.0.1` et son jeton administratif ne doit pas être installé dans le service Windows. Il ne constitue pas à lui seul un canal authentifié vers la VM ni une permission d'appliquer routes ou DNS ; le service doit vérifier indépendamment l'autorisation effective avant tout effet OS.

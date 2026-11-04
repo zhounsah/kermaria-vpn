@@ -139,6 +139,9 @@ var targetGeneration = new string('a', 32);
 var effectiveGeneration = targetGeneration;
 string? effectiveThumbprint = thumb;
 var effectiveOrganization = "org-lab";
+var l3Document = System.Text.Encoding.UTF8.GetBytes("{\"version\":2,\"lab_only\":true}");
+var l3Digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(l3Document)).ToLowerInvariant();
+bool badL3Digest = false;
 
 using var engineStop = new CancellationTokenSource();
 
@@ -177,6 +180,7 @@ var engineTask = Task.Run(async () =>
 
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffective = request == "GET /internal/v1/effective-sessions?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            var isEffectiveL3 = request == $"GET /internal/v1/effective-l3?organization=org-lab&hubId=hub-a&portId=1&certificateSha256={thumb}&revision=3&generation={targetGeneration} HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEnrollment = (request == "POST /internal/v1/enrollments HTTP/1.1" || request == "POST /internal/v1/enrollments/apply HTTP/1.1") && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             if (isEnrollment) {
@@ -192,8 +196,8 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = "3", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
-            var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isDisconnect ? "200 OK" : "401 Unauthorized";
+            var body = authorized ? engineBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = "3", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
+            var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
@@ -253,6 +257,21 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         await linkedApi.StartAsync();
         var address = linkedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var linkedClient = new HttpClient { BaseAddress = new Uri(address) };
+        var l3Path = $"/api/v1/engine/effective-l3?hubId=hub-a&portId=1&certificateSha256={thumb}&revision=3&generation={targetGeneration}";
+        async Task<HttpStatusCode> L3(string? who, string pathValue = "") {
+            using var request = new HttpRequestMessage(HttpMethod.Get, pathValue.Length == 0 ? l3Path : pathValue);
+            if (who is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who);
+            using var response = await linkedClient.SendAsync(request);
+            return response.StatusCode;
+        }
+        Check(await L3(null) == HttpStatusCode.Unauthorized, "L3 effectif refuse sans identité");
+        Check(await L3(auditor) == HttpStatusCode.Forbidden, "L3 effectif réservé à l'administrateur");
+        Check(await L3(admin) == HttpStatusCode.OK, "L3 effectif relayé depuis le moteur simulé");
+        badL3Digest = true;
+        Check(await L3(admin) == HttpStatusCode.ServiceUnavailable, "empreinte de politique L3 divergente refusée");
+        badL3Digest = false;
+        Check(await L3(admin, l3Path.Replace(thumb, new string('A', 64))) == HttpStatusCode.BadRequest,
+            "empreinte client non canonique refusée");
         HttpRequestMessage Enrollment(string who, object body, string key = "841a568f-bec0-4924-badd-94c5fa0b8caa", bool confirm = false) {
             var req = new HttpRequestMessage(HttpMethod.Post, confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments") { Content = JsonContent.Create(body) };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who);
