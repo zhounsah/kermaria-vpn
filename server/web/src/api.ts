@@ -135,7 +135,7 @@ export async function validatePublicCa(token: string, certificateDerBase64: stri
   if (value.mode !== "LAB_ONLY" || !/^[0-9A-F]{64}$/.test(value.sha256 ?? "")) throw new Error("invalid_manifest");
   return value.sha256!;
 }
-export type ManifestOptions = {profileId:string; displayName:string; sid:string; localIp:string; remoteIp:string; remotePort:string; luid:string; instanceId:string; serverName:string; ca:string};
+export type ManifestOptions = {profileId:string; displayName:string; sid:string; localIp:string; remoteIp:string; remotePort:string; luid:string; instanceId:string; serverName:string; ca:string; l3Required?:boolean};
 export function publicManifest(organization:string, input:Enrollment, revision:number, o:ManifestOptions, rootHash:string) {
   const invalid = () => { throw new Error("invalid_manifest"); };
   const address = (v:string) => { const a=v.split("."); return a.length === 4 && a.every(x => /^(0|[1-9][0-9]{0,2})$/.test(x) && Number(x)<=255) ? a.map(Number) : null; };
@@ -148,5 +148,5 @@ export function publicManifest(organization:string, input:Enrollment, revision:n
       !/^[1-9][0-9]{0,19}$/.test(o.luid) || BigInt(o.luid)>18446744073709551615n ||
       !/^[0-9a-fA-F]{32}$/.test(o.instanceId) || !/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(o.serverName) ||
       !Number.isSafeInteger(revision) || revision<1 || !/^[0-9A-F]{64}$/.test(rootHash)) invalid();
-  return {Version:2, Revision:revision, Organization:organization, Profiles:[{Id:o.profileId, DisplayName:o.displayName.trim(), AuthorizedSids:[o.sid], Settings:{LOCAL_IP:o.localIp, REMOTE_IP:o.remoteIp, REMOTE_PORT:o.remotePort, LUID:o.luid, INSTANCE_ID:o.instanceId.toUpperCase(), MAC:input.mac.replaceAll(":", "").toUpperCase(), ORGANIZATION:organization, HUB:input.hubId, PORT:String(input.portId), VLAN:String(input.vlanId), SERVER_NAME:o.serverName, ROOT_SHA256:rootHash, CLIENT_SHA256:input.certificateThumbprint.toUpperCase()}, CertificateDerBase64:input.certificateDerBase64, CaDerBase64:o.ca}]};
+  return {Version:2, Revision:revision, Organization:organization, Profiles:[{Id:o.profileId, DisplayName:o.displayName.trim(), AuthorizedSids:[o.sid], Settings:{LOCAL_IP:o.localIp, REMOTE_IP:o.remoteIp, REMOTE_PORT:o.remotePort, LUID:o.luid, INSTANCE_ID:o.instanceId.toUpperCase(), MAC:input.mac.replaceAll(":", "").toUpperCase(), ORGANIZATION:organization, HUB:input.hubId, PORT:String(input.portId), VLAN:String(input.vlanId), SERVER_NAME:o.serverName, ROOT_SHA256:rootHash, CLIENT_SHA256:input.certificateThumbprint.toUpperCase()}, CertificateDerBase64:input.certificateDerBase64, CaDerBase64:o.ca, ...(o.l3Required ? {L3Required:true} : {})}]};
 }

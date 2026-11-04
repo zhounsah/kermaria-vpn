@@ -235,7 +235,7 @@ export default function App() {
       const root = await validatePublicCa(token, ca);
       const confirmation = await enrollClient(token, pendingEnrollment.organization, pendingEnrollment.input, pendingEnrollment.reason, pendingEnrollment.key, true);
       if (confirmation.revision !== confirmedRevision) { setConfirmedRevision(null); throw new Error("conflict"); }
-      const manifest = publicManifest(pendingEnrollment.organization, pendingEnrollment.input, confirmation.revision, {profileId:String(form.get("profileId")), displayName:String(form.get("displayName")), sid:String(form.get("sid")), localIp:String(form.get("localIp")), remoteIp:String(form.get("remoteIp")), remotePort:String(form.get("remotePort")), luid:String(form.get("luid")), instanceId:String(form.get("instanceId")), serverName:String(form.get("serverName")), ca}, root);
+      const manifest = publicManifest(pendingEnrollment.organization, pendingEnrollment.input, confirmation.revision, {profileId:String(form.get("profileId")), displayName:String(form.get("displayName")), sid:String(form.get("sid")), localIp:String(form.get("localIp")), remoteIp:String(form.get("remoteIp")), remotePort:String(form.get("remotePort")), luid:String(form.get("luid")), instanceId:String(form.get("instanceId")), serverName:String(form.get("serverName")), ca, l3Required:form.get("l3Required") === "on"}, root);
       const url = URL.createObjectURL(new Blob([JSON.stringify(manifest, null, 2)], {type:"application/json"}));
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = "kermaria-profil-public.json"; anchor.click(); URL.revokeObjectURL(url);
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
@@ -310,6 +310,8 @@ export default function App() {
               <label>Port UDP du serveur <input name="remotePort" required /></label><label>LUID de l’adaptateur <input name="luid" required /></label>
               <label>Identifiant miniport (32 chiffres hexadécimaux) <input name="instanceId" required /></label><label>Nom TLS du serveur <input name="serverName" required /></label>
               <label>Certificat CA public DER (Base64) <textarea name="ca" required maxLength={6000}/></label>
+              <label><input type="checkbox" name="l3Required" /> Exiger une autorisation réseau L3 signée pour ce profil</label>
+              <p>Cette exigence ne crée aucun droit réseau. Sans autorisation L3 effective et canal mTLS disponible, le service refusera la connexion de ce profil.</p>
               <button className="primary" disabled={busy}>Vérifier et exporter le profil public</button>
             </form>}
             <form className="enrollment-form" onSubmit={e => void submitEnrollment(e)}>
