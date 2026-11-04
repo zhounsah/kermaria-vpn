@@ -99,7 +99,7 @@ export async function listEffectiveSessions(organization: string): Promise<Effec
       !Array.isArray(value.sessions) || value.sessions.length > 256 || value.sessions.some(s => !s ||
         !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId < 1 || s.portId > 4294967295 ||
         !/^[0-9a-f]{32}$/.test(s.generation) || s.state !== "connected" ||
-        (s.certificateThumbprint !== null && !/^[0-9a-f]{64}$/.test(s.certificateThumbprint))) ||
+        !/^[0-9a-f]{64}$/.test(s.certificateThumbprint ?? "")) ||
       new Set(value.sessions.map(s => `${s.hubId}/${s.portId}`)).size !== value.sessions.length) throw new Error("unexpected");
   return { revision: value.revision, sessions: value.sessions };
 }

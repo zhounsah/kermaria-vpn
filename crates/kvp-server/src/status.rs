@@ -569,7 +569,14 @@ async fn effective_sessions(
         return Err(StatusCode::FORBIDDEN);
     }
     let sessions: Vec<_> = engine.sessions.iter()
-        .filter(|(key, session)| key.0 == query.organization && session.admitted)
+        .filter(|(key, session)| {
+            key.0 == query.organization
+                && session.admitted
+                && session.certificate_sha256.is_some_and(|hash| {
+                    let certificate = hash.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                    !engine.policy.revoked_subjects.contains(&certificate)
+                })
+        })
         .map(|(key, session)| serde_json::json!({
             "hubId": key.1,
             "portId": key.2,
@@ -1024,14 +1031,36 @@ mod tests {
         let snapshot: serde_json::Value =
             serde_json::from_str(effective.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(snapshot["revision"], "1");
-        assert_eq!(
-            snapshot["sessions"][0]["generation"],
-            "01010101010101010101010101010101"
-        );
-        assert_eq!(snapshot["sessions"][0]["state"], "connected");
-        assert!(snapshot["sessions"][0]["certificateThumbprint"].is_null());
+        assert!(snapshot["sessions"].as_array().unwrap().is_empty());
         assert!(!effective.contains("org-b"));
         let session_key = ("org-a".to_owned(), "hub".to_owned(), 1);
+        engine
+            .lock()
+            .unwrap()
+            .sessions
+            .get_mut(&session_key)
+            .unwrap()
+            .certificate_sha256 = Some([7; 32]);
+        let authenticated = get_request(address, &"b".repeat(32), effective_path).await;
+        let authenticated: serde_json::Value =
+            serde_json::from_str(authenticated.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(authenticated["sessions"][0]["generation"], "01".repeat(16));
+        assert_eq!(authenticated["sessions"][0]["state"], "connected");
+        assert_eq!(
+            authenticated["sessions"][0]["certificateThumbprint"],
+            "07".repeat(32)
+        );
+        engine
+            .lock()
+            .unwrap()
+            .policy
+            .revoked_subjects
+            .push("07".repeat(32));
+        let revoked = get_request(address, &"b".repeat(32), effective_path).await;
+        let revoked: serde_json::Value =
+            serde_json::from_str(revoked.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert!(revoked["sessions"].as_array().unwrap().is_empty());
+        engine.lock().unwrap().policy.revoked_subjects.clear();
         engine
             .lock()
             .unwrap()

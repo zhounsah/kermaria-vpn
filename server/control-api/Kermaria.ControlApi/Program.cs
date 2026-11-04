@@ -769,7 +769,7 @@ public sealed class EngineStatusClient : IDisposable
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 65536) return null;
             var value = JsonSerializer.Deserialize<EffectiveSessions>(bytes, JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || !ulong.TryParse(value.Revision, out var revision) || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.Revision || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(s => s is null || !LabSettings.ValidId(s.HubId ?? "") || s.PortId == 0 || !ValidGeneration(s.Generation) || s.State != "connected" || (s.CertificateThumbprint is not null && !ValidThumbprint(s.CertificateThumbprint))) || value.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || !ulong.TryParse(value.Revision, out var revision) || revision == 0 || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.Revision || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(s => s is null || !LabSettings.ValidId(s.HubId ?? "") || s.PortId == 0 || !ValidGeneration(s.Generation) || s.State != "connected" || !ValidThumbprint(s.CertificateThumbprint)) || value.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != value.Sessions.Length) return null;
             return value;
         } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
     }

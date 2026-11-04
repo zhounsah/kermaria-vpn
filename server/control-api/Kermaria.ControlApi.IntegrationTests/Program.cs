@@ -297,6 +297,14 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
                 listing.Sessions is [{ HubId: "hub-a", PortId: 1, CertificateThumbprint: not null }],
                 "sessions effectives authentifiées non relayées ou mises en cache");
         }
+        effectiveThumbprint = null;
+        Check(await L3(admin, effectiveSessionsPath) == HttpStatusCode.ServiceUnavailable,
+            "session sans certificat authentifié refusée par l'API");
+        effectiveThumbprint = thumb;
+        effectiveRevision = "0";
+        Check(await L3(admin, effectiveSessionsPath) == HttpStatusCode.ServiceUnavailable,
+            "révision effective nulle refusée par l'API");
+        effectiveRevision = "3";
         badL3Digest = true;
         Check(await L3(admin) == HttpStatusCode.ServiceUnavailable, "empreinte de politique L3 divergente refusée");
         badL3Digest = false;

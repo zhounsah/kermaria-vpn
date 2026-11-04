@@ -226,6 +226,9 @@ test("lecture Web des sessions et droits L3 effectifs liés au moteur", async t 
   listing.organization = "org-lab"; listing.sessions.push({...session});
   await assert.rejects(listEffectiveSessions("org-lab"), /unexpected/);
   listing.sessions.pop();
+  listing.sessions[0] = {...session, certificateThumbprint:null};
+  await assert.rejects(listEffectiveSessions("org-lab"), /unexpected/);
+  listing.sessions[0] = session;
   const grant = {mode:"LAB_ONLY", organization:"org-lab", hubId:"hub-a", portId:1,
     certificateSha256:session.certificateThumbprint, revision:"3", generation:session.generation,
     policySha256:"c".repeat(64), routes:[{prefix:"10.20.1.0/24",next_hop:"10.1.0.1"}], dns:[]};
