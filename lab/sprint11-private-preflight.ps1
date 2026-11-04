@@ -36,12 +36,15 @@ $result = Invoke-Command -ComputerName 'KERMARIA-SRV-01.home.bzh' -ArgumentList 
                 if ($defaultRoutes.Count -ne 0 -or $forwarding.Count -ne 0) { throw 'Guest isolation mismatch' }
                 $pingReplies = $null
                 $pingPass = $null
+                $underlayNeighbor = @()
                 if ($pingUnderlay -and $source) {
                     if (@(Get-NetIPAddress -AddressFamily IPv4 -IPAddress $source -ErrorAction SilentlyContinue).Count -ne 1) { throw 'Source IP mismatch' }
                     $output = & ping.exe -S $source -n 3 $target
                     $pingCode = $LASTEXITCODE
                     $pingReplies = @($output | Select-String -Pattern 'TTL=').Count
                     $pingPass = ($pingCode -eq 0 -and $pingReplies -eq 3)
+                    $underlayNeighbor = @(Get-NetNeighbor -AddressFamily IPv4 -IPAddress $target -ErrorAction SilentlyContinue |
+                        ForEach-Object { [pscustomobject]@{ InterfaceAlias=[string]$_.InterfaceAlias; IPAddress=[string]$_.IPAddress; LinkLayerAddress=[string]$_.LinkLayerAddress; State=[string]$_.State } })
                 }
                 [pscustomobject]@{
                     Computer = $env:COMPUTERNAME
@@ -49,6 +52,7 @@ $result = Invoke-Command -ComputerName 'KERMARIA-SRV-01.home.bzh' -ArgumentList 
                     ForwardingInterfaces = 0
                     UnderlayReplies = $pingReplies
                     UnderlayPass = $pingPass
+                    UnderlayNeighbor = $underlayNeighbor
                     PrivateIPv4 = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -like '198.*' | Select-Object InterfaceAlias,IPAddress)
                     Service = @(Get-CimInstance Win32_Service -Filter "Name='KermariaVpnLabAgent'" | Select-Object Name,State,StartName)
                     Miniports = @(Get-NetAdapter -IncludeHidden | Where-Object InterfaceDescription -like 'Kermaria*' | Select-Object Name,Status,MacAddress)
