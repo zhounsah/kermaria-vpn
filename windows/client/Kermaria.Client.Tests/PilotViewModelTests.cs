@@ -10,6 +10,7 @@ public static class PilotViewModelTests
         public readonly PilotProfile Profile = new("lab", "Lab", "Org", "Hub", 443, "host", "00-11-22-33-44-55", "ready");
         public string State = "Disconnected";
         public bool Fail;
+        public bool DenyList;
         public int Connects;
         public Guid? DisconnectSession;
         public bool DenyDisconnect;
@@ -26,6 +27,7 @@ public static class PilotViewModelTests
                 DisconnectSession = sessionId;
                 return Task.FromResult(Reply(State) with { Result = DenyDisconnect ? "denied" : "accepted", ErrorCode = DenyDisconnect ? "denied" : null });
             }
+            if (operation == "list" && DenyList) return Task.FromResult(Reply(State) with { Result = "denied" });
             return Task.FromResult(Reply(State, operation == "list" ? IncludeOther ? [Profile, Profile with { Id = "other", DisplayName = "Other" }] : [Profile] : []));
         }
         public PilotReply Reply(string state, PilotProfile[]? profiles = null) => new("accepted", state, DateTimeOffset.UtcNow, profiles ?? [], state is "Connected" or "Connecting" ? Session : null, null, state is "Connected" or "Connecting" ? ActiveProfileId : null);
@@ -81,6 +83,10 @@ public static class PilotViewModelTests
         await vm.RefreshAsync();
         Check(vm.State == "Unavailable" && vm.Profiles.Count == 0 && vm.ActiveProfileName == "Unavailable" && !vm.DisconnectCommand.CanExecute(null), "Absent service");
         Check(observations.Last() == "Unavailable", "Unavailable is observed");
+        service.Fail = false;
+        service.DenyList = true;
+        await vm.RefreshAsync();
+        Check(vm.State == "Unavailable" && vm.Profiles.Count == 0, "Denied list must fail closed without crashing the window");
         var count = observations.Count;
         vm.Dispose();
         Check(observations.Count == count, "Dispose must not produce notification");

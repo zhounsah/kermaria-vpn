@@ -23,7 +23,7 @@ public sealed class ClientPreferences : INotifyPropertyChanged
     public static ClientPreferences Load()
     {
         try { if (!File.Exists(PathName)) return new(); if (new FileInfo(PathName).Length > 8192) throw new InvalidDataException(); return JsonSerializer.Deserialize<ClientPreferences>(File.ReadAllText(PathName)) ?? new(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return new() { statusKey = "LoadFailed" }; }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or NotSupportedException) { return new() { statusKey = "LoadFailed" }; }
     }
     public bool Save()
     {

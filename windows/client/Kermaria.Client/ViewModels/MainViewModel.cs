@@ -106,7 +106,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         messageCode is null ? "" : T("Commande refusée : ", "Command refused: ") + messageCode;
     bool CanConnect() => !busy && !disposed && SelectedProfile?.Readiness == "ready" && State is "Disconnected" or "Error";
     bool CanDisconnect() => !busy && !disposed && SelectedProfile is not null && SelectedProfile.Id == snapshot?.ProfileId && snapshot.SessionId is not null && State is "Connecting" or "Connected";
-    static bool IsUnavailable(Exception ex) => ex is IOException or UnauthorizedAccessException or TimeoutException or OperationCanceledException or JsonException or FormatException or System.ComponentModel.Win32Exception or DecoderFallbackException;
+    static bool IsUnavailable(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or OperationCanceledException or JsonException or FormatException or System.ComponentModel.Win32Exception or DecoderFallbackException;
     void NotifyAll()
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
