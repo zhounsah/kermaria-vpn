@@ -202,6 +202,41 @@ internal static class PilotServiceTests
                     api.Rows.Count == 2 && api.Rows[0].Equals(baseline) && (scenario != "ambiguous" || api.Deletes == 0),
                     scenario + ": propriété incertaine ou échec de suppression masqué");
         }
+        // The latest controller fetches policy outside its lock: a late response
+        // must not create a route after a concurrent disconnect.
+        var lookupEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseLookup = new ManualResetEventSlim();
+        var sessionEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var overlapApi = new RouteOnlyApi(); var overlapJournal = new MemoryJournal();
+        var overlapNetwork = new NetworkChangeManager(new WindowsIpv4RouteBackend(overlapApi, (_, _) => { }), overlapJournal);
+        async Task OverlapSession(LabServiceSettings _, Action<string> observer, CancellationToken stop)
+        {
+            sessionEntered.SetResult();
+            try { await Task.Delay(Timeout.Infinite, stop); } catch (OperationCanceledException) { }
+            observer("final_revoke_acknowledged");
+        }
+        var overlap = new PilotControllerLab([profile], _ => { }, OverlapSession, _ => "ready", overlapNetwork,
+            effectiveNetworkPolicy: (_, id, _) => {
+                lookupEntered.SetResult();
+                if (!releaseLookup.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("attente du test");
+                return Parse(id);
+            });
+        var overlapStart = overlap.Handle(sid, Request("connect", profile.Id, Guid.NewGuid()));
+        await sessionEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var lateAck = Task.Run(() => overlap.ObserveAccepted(settings, proof));
+        try
+        {
+            await lookupEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Require(overlap.Handle(sid, Request("status")).state == "Connecting" && overlapApi.Creates == 0,
+                "recherche de politique doit précéder Connected");
+            var disconnect = overlap.Handle(sid, Request("disconnect", profile.Id, Guid.NewGuid(), overlapStart.sessionId));
+            Require(disconnect.state == "Disconnecting", "déconnexion bloquée par la recherche de politique");
+            await Until(() => overlap.Handle(sid, Request("status")).state == "Disconnected");
+        }
+        finally { releaseLookup.Set(); }
+        await lateAck.WaitAsync(TimeSpan.FromSeconds(5));
+        Require(overlap.Handle(sid, Request("status")).state == "Disconnected" && overlapApi.Creates == 0 && overlapJournal.Entry is null,
+            "réponse tardive de politique a créé une route après déconnexion");
         Console.WriteLine("OK: route-only, session et API IPv4 doublées ; aucune preuve native ou serveur");
     }
     internal static async Task Run()
@@ -289,13 +324,22 @@ internal static class PilotServiceTests
         report = null; sendFinal = true;
         var fakeJournal = new MemoryJournal(); var fakeBackend = new NetworkBackend();
         var network = new NetworkChangeManager(fakeBackend, fakeJournal);
-        var routed = new PilotControllerLab([profile], _ => { }, Session, _ => "ready", network, (p, generation) =>
+        // Dedicated handshake prevents an observer from an earlier session satisfying this test.
+        var routedObserver = new TaskCompletionSource<Action<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task RoutedSession(LabServiceSettings _, Action<string> observer, CancellationToken stop)
+        {
+            routedObserver.SetResult(observer);
+            try { await Task.Delay(Timeout.Infinite, stop); } catch (OperationCanceledException) { }
+            observer("final_revoke_acknowledged");
+        }
+        var routed = new PilotControllerLab([profile], _ => { }, RoutedSession, _ => "ready", network, (p, generation) =>
             new NetworkChangeSet(p.Id, generation, "pnp", 42, ["10.20.1.0/24"], [], [new("10.20.1.0/24", "10.20.1.1")], []));
         var routedStart = routed.Handle(alice, Request("connect", "A", Guid.NewGuid()));
-        await Until(() => report is not null);
+        var routedReport = await routedObserver.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Require(!fakeBackend.Present, "route appliquée avant ACK");
-        report!("readiness stage=acknowledged session=real generation=1 admission=1");
-        Require(fakeBackend.Present && routed.Handle(alice, Request("status")).state == "Connected", "route absente après ACK");
+        routedReport("readiness stage=acknowledged session=real generation=1 admission=1");
+        var routedStatus = routed.Handle(alice, Request("status"));
+        Require(fakeBackend.Present && routedStatus.state == "Connected", $"route absente après ACK : état={routedStatus.state}, erreur={routedStatus.errorCode}");
         fakeBackend.FailDelete = true;
         _ = routed.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), routedStart.sessionId));
         await Until(() => routed.Handle(alice, Request("status")).state == "Quarantine");
