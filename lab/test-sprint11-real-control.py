@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""LAB_ONLY: exercise Web API -> real Rust request -> separate signer -> applied policy."""
+import base64
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "lab/interop/tests/phase10_guest_fixture.py"
+PRIVATE_ROOT = Path(os.environ["LOCALAPPDATA"]) / "KermariaVPN/Phase10PolicySigning"
+TARGET = Path(os.environ.get("TEMP", ".")) / "kvp-sprint11-native-target/release"
+SERVER = Path(os.environ.get("KVPN_SPRINT11_SERVER_BIN", TARGET / "kvp-server-lab.exe"))
+APPROVER = Path(os.environ.get("KVPN_SPRINT11_APPROVER_BIN", TARGET / "kvp-enrollment-approve-lab.exe"))
+API = Path(os.environ.get("KVPN_SPRINT11_API_DLL", ROOT / "server/control-api/Kermaria.ControlApi/bin/Release/net10.0/Kermaria.ControlApi.dll"))
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def request(url, token, method="GET", value=None, headers=None):
+    data = None if value is None else json.dumps(value, separators=(",", ":")).encode()
+    fields = {"Authorization": "Bearer " + token}
+    if data is not None:
+        fields["Content-Type"] = "application/json"
+    fields.update(headers or {})
+    req = urllib.request.Request(url, data=data, headers=fields, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as error:
+        return error.code, None
+
+
+def wait_http(url, token, process, deadline=15):
+    until = time.monotonic() + deadline
+    while time.monotonic() < until:
+        if process.poll() is not None:
+            raise RuntimeError("Process exited before readiness")
+        try:
+            status, value = request(url, token)
+            if status == 200:
+                return value
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            pass
+        time.sleep(0.1)
+    raise TimeoutError("HTTP readiness")
+
+
+def stop(process):
+    if process is not None and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def main():
+    for binary in (SERVER, APPROVER, API):
+        if not binary.is_file():
+            raise FileNotFoundError(binary)
+    PRIVATE_ROOT.mkdir(parents=True, exist_ok=True)
+    base = PRIVATE_ROOT / ("sprint11-" + uuid.uuid4().hex)
+    base.mkdir()
+    if base.resolve().parent != PRIVATE_ROOT.resolve() or base.is_symlink():
+        raise RuntimeError("Unsafe fixture directory")
+    server = api = None
+    try:
+        subprocess.run([sys.executable, str(FIXTURE), str(base), "--retain-signer"], check=True, stdout=subprocess.DEVNULL)
+        policy_path = base / "policy.json"
+        policy = json.loads(policy_path.read_bytes())
+        policy["bindings"] = policy["bindings"][:1]
+        policy["rules"] = []
+        signer = serialization.load_der_private_key((base / "policy-signing-private.der").read_bytes(), password=None)
+        if not isinstance(signer, Ed25519PrivateKey):
+            raise RuntimeError("Unexpected signer")
+        policy_bytes = json.dumps(policy, separators=(",", ":")).encode()
+        policy_path.write_bytes(policy_bytes)
+        (base / "policy.sig").write_bytes(signer.sign(policy_bytes))
+        (base / "signer-journal").write_bytes(b"")
+        (base / "signer-secret").write_bytes(secrets.token_bytes(32))
+        engine_port, api_port = port(), port()
+        admin, auditor, engine_token, control = (secrets.token_urlsafe(32) for _ in range(4))
+        server_env = os.environ.copy()
+        server_env.update(KVPN_LAB_POLICY_ORGANIZATION="lab-org",
+                          KVPN_LAB_POLICY_STATE=str(base / "policy-journal"),
+                          KVPN_LAB_POLICY_JOURNAL_KEY=str(base / "journal-key.bin"),
+                          KVPN_LAB_ENGINE_TOKEN=engine_token,
+                          KVPN_LAB_ENGINE_ORGANIZATION="lab-org",
+                          KVPN_LAB_ENGINE_PORT=str(engine_port),
+                          KVPN_LAB_CONTROL_TOKEN=control,
+                          KVPN_LAB_CONTROL_ORGANIZATION="lab-org",
+                          KVPN_LAB_CONTROL_JOURNAL=str(base / "control-journal"))
+        def start_server():
+            with (base / "server.log").open("ab") as log:
+                child = subprocess.Popen([str(SERVER), "127.0.0.1:0", str(base / "server.der"),
+                    str(base / "server.key.der"), str(base / "ca.der"), str(policy_path),
+                    str(base / "policy.sig"), str(base / "public.bin")], env=server_env, cwd=ROOT,
+                    stdout=log, stderr=log)
+            wait_http(f"http://127.0.0.1:{engine_port}/internal/v1/status?organization=lab-org", engine_token, child)
+            return child
+        server = start_server()
+        api_env = os.environ.copy()
+        api_env.update(KVPN_LAB_ADMIN_TOKEN=admin, KVPN_LAB_AUDITOR_TOKEN=auditor,
+                       KVPN_LAB_ORGANIZATION="lab-org", KVPN_LAB_AUDIT_PATH=str(base / "audit.jsonl"),
+                       KVPN_LAB_PORT=str(api_port), KVPN_LAB_ENGINE_TOKEN=engine_token,
+                       KVPN_LAB_ENGINE_PORT=str(engine_port), KVPN_LAB_CONTROL_TOKEN=control,
+                       Logging__LogLevel__Default="Warning")
+        with (base / "api.log").open("ab") as log:
+            api = subprocess.Popen(["dotnet", str(API)], env=api_env, cwd=ROOT, stdout=log, stderr=log)
+        api_root = f"http://127.0.0.1:{api_port}/api/v1"
+        health = wait_http(api_root + "/health", admin, api)
+        if health.get("engineState") != "available":
+            raise AssertionError("Engine unavailable")
+        cert = (base / "clientB.der").read_bytes()
+        body = {"hubId": "lab", "portId": 2, "vlanId": 10, "clientId": "client-b",
+                "mac": "02:00:00:00:00:02", "certificateThumbprint": hashlib.sha256(cert).hexdigest(),
+                "certificateDerBase64": base64.b64encode(cert).decode(),
+                "acl": [{"fromPort": 1, "toPort": 2}, {"fromPort": 2, "toPort": 1}]}
+        headers = {"Idempotency-Key": str(uuid.uuid4()), "X-Action-Reason": "test integration labo"}
+        denied, _ = request(api_root + "/enrollments", auditor, "POST", body, headers)
+        if denied != 403:
+            raise AssertionError("Auditor write was not denied")
+        status, requested = request(api_root + "/enrollments", admin, "POST", body, headers)
+        if status != 201 or requested.get("state") != "requested":
+            raise AssertionError(f"Request not journaled: {status}")
+        replay, _ = request(api_root + "/enrollments", admin, "POST", body, headers)
+        if replay != 200:
+            raise AssertionError("Idempotent replay failed")
+        changed = dict(body, clientId="different")
+        conflict, _ = request(api_root + "/enrollments", admin, "POST", changed, headers)
+        if conflict != 409:
+            raise AssertionError("Modified replay accepted")
+        pending_status, pending = request(
+            f"http://127.0.0.1:{engine_port}/internal/v1/enrollments/pending?organization=lab-org&clientId=client-b",
+            control)
+        if pending_status != 200 or pending.get("clientId") != "client-b":
+            raise AssertionError("Pending request not available")
+        wrong_scope = dict(pending, organization="other-org")
+        scope_status, _ = request(f"http://127.0.0.1:{engine_port}/internal/v1/enrollments",
+                                  control, "POST", wrong_scope)
+        if scope_status != 403:
+            raise AssertionError("Engine accepted cross-organization request")
+        pending_path = base / "pending.json"
+        pending_path.write_text(json.dumps(pending, separators=(",", ":")), encoding="utf-8")
+        expiry = str(int(time.time()) + 3600)
+        approval = subprocess.run([str(APPROVER), str(pending_path), str(policy_path), str(base / "policy.sig"),
+            str(base / "public.bin"), str(base / "policy-signing-private.der"),
+            str(base / "signer-journal"), str(base / "signer-secret"), expiry,
+            str(base / "next-policy.json"), str(base / "next-policy.sig")],
+            capture_output=True, text=True)
+        if approval.returncode != 0:
+            raise RuntimeError("Signer refused: " + approval.stderr[:500])
+        stop(server)
+        server = None
+        os.replace(base / "next-policy.json", policy_path)
+        os.replace(base / "next-policy.sig", base / "policy.sig")
+        server = start_server()
+        confirmed_status, confirmed = request(api_root + "/enrollments/confirm", admin, "POST", body, headers)
+        if confirmed_status != 200 or confirmed.get("state") != "applied" or confirmed.get("revision") != 2:
+            raise AssertionError(f"Signed policy not confirmed: {confirmed_status}")
+        snapshot_status, snapshot = request(api_root + "/engine/status", admin)
+        if snapshot_status != 200 or [p["id"] for p in snapshot["hubs"][0]["ports"]] != [1, 2]:
+            raise AssertionError("Real engine port not visible")
+        print(json.dumps({"utc": datetime.now(timezone.utc).isoformat(), "mode": "LAB_ONLY", "result": "PASS", "runtime": "Windows loopback",
+            "path": "Web API -> Rust request -> separate Ed25519 signer -> Rust restart/apply -> Web API confirm",
+            "auditor403": True, "crossOrg403": True, "replay200": True, "changed409": True, "revision": confirmed["revision"],
+            "ports": [1, 2], "nativeWpfOrNdis": False}, separators=(",", ":")))
+    finally:
+        stop(api)
+        stop(server)
+        if base.resolve().parent != PRIVATE_ROOT.resolve() or base.is_symlink() or not base.name.startswith("sprint11-"):
+            raise RuntimeError("Refusing unsafe fixture cleanup")
+        shutil.rmtree(base)
+
+
+if __name__ == "__main__":
+    main()
