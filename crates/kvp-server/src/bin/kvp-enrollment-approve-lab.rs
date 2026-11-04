@@ -88,8 +88,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("clé privée : lien refusé".into());
     }
-    let key =
-        Ed25519KeyPair::from_pkcs8(&std::fs::read(&args[5])?).map_err(|_| "clé privée invalide")?;
+    // PKCS#8 v1 omits the public key. ring derives it; compare it against the
+    // explicitly configured authority key before signing or opening its journal.
+    let key = Ed25519KeyPair::from_pkcs8_maybe_unchecked(&std::fs::read(&args[5])?)
+        .map_err(|_| "clé privée invalide")?;
     if key.public_key().as_ref() != public {
         return Err("clé publique différente".into());
     }

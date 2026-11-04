@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use kvp_policy::{Binding, Policy};
 use ring::{
-    rand::SystemRandom,
+    rand::{SecureRandom, SystemRandom},
     signature::{Ed25519KeyPair, KeyPair},
 };
 use std::{
@@ -12,9 +12,35 @@ use std::{
 
 #[test]
 fn approval_recovers_after_publication_interruption() {
+    exercise_approval(false);
+}
+
+#[test]
+fn approval_accepts_pkcs8_v1_and_rejects_wrong_public_key() {
+    exercise_approval(true);
+}
+
+fn exercise_approval(v1: bool) {
     let dir = tempfile::tempdir().unwrap();
-    let key_doc = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
-    let key = Ed25519KeyPair::from_pkcs8(key_doc.as_ref()).unwrap();
+    let (key, key_doc) = if v1 {
+        // RFC 8410 PrivateKeyInfo, matching Python cryptography's PKCS#8 DER.
+        let mut seed = [0u8; 32];
+        SystemRandom::new().fill(&mut seed).unwrap();
+        let key = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+        let mut der = vec![
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+            0x04, 0x20,
+        ];
+        der.extend_from_slice(&seed);
+        assert!(Ed25519KeyPair::from_pkcs8(&der).is_err());
+        (key, der)
+    } else {
+        let doc = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        (
+            Ed25519KeyPair::from_pkcs8(doc.as_ref()).unwrap(),
+            doc.as_ref().to_vec(),
+        )
+    };
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -57,7 +83,7 @@ fn approval_recovers_after_publication_interruption() {
         ("policy", doc.clone()),
         ("signature", key.sign(&doc).as_ref().to_vec()),
         ("public", key.public_key().as_ref().to_vec()),
-        ("private", key_doc.as_ref().to_vec()),
+        ("private", key_doc),
         ("journal", vec![]),
         ("secret", vec![7; 32]),
     ] {
@@ -82,6 +108,15 @@ fn approval_recovers_after_publication_interruption() {
             .output()
             .unwrap()
     };
+    if v1 {
+        fs::write(dir.path().join("public"), [42u8; 32]).unwrap();
+        let rejected = invoke();
+        assert!(!rejected.status.success());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("clé publique différente"));
+        assert!(!dir.path().join("out").exists());
+        assert_eq!(fs::metadata(dir.path().join("journal")).unwrap().len(), 0);
+        fs::write(dir.path().join("public"), key.public_key().as_ref()).unwrap();
+    }
     let first = invoke();
     assert!(
         first.status.success(),
