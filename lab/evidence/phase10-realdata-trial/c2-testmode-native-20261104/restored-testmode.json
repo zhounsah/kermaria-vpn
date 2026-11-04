@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-11-04T11:10:32.7560632Z",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "Action": "Restore-VMSnapshot",
+  "State": "Off",
+  "SecureBoot": "Off",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0183ea32-6b6f-4a7b-a54c-851e889e13f4",
+  "PSShowComputerName": true
+}

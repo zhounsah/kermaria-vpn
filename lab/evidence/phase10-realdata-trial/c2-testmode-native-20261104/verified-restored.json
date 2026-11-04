@@ -1,0 +1,29 @@
+{
+  "Utc": "2026-11-04T11:12:44.7421841Z",
+  "Computer": "KVP-P10D-C2",
+  "Services": [
+    {
+      "Name": "EventLog",
+      "State": "Running"
+    },
+    {
+      "Name": "RpcSs",
+      "State": "Running"
+    },
+    {
+      "Name": "Winmgmt",
+      "State": "Running"
+    }
+  ],
+  "Tpm": {
+    "TpmPresent": true,
+    "TpmReady": true
+  },
+  "Witness": "63068F91582DC72F614D29273907FC8A26AB58AF33C3DA55D983CDAA47F6AE1D",
+  "WitnessTwo": false,
+  "Staged25H2": false,
+  "SecureBoot": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "bef156e6-528e-4051-90ff-117fd9bc93a3"
+}
