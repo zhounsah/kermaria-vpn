@@ -138,6 +138,7 @@ impl StatusService {
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/hubs/delete", post(delete_hub))
             .route("/internal/v1/session-targets", get(session_targets))
+            .route("/internal/v1/effective-sessions", get(effective_sessions))
             .route("/internal/v1/sessions/disconnect", post(disconnect_session))
             .layer(DefaultBodyLimit::max(8192))
             .with_state(self.state);
@@ -252,6 +253,33 @@ async fn status(
         hubs,
         sessions,
     }))
+}
+
+async fn effective_sessions(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let sessions: Vec<_> = engine.sessions.iter()
+        .filter(|(key, _)| key.0 == query.organization)
+        .map(|(key, session)| serde_json::json!({
+            "hubId": key.1,
+            "portId": key.2,
+            "generation": session.generation.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "state": "connected"
+        })).collect();
+    Ok(Json(
+        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization,
+        "revision":engine.policy.revision.to_string(), "sessions":sessions}),
+    ))
 }
 
 fn authorize_control<'a>(
@@ -537,9 +565,18 @@ mod tests {
     };
 
     async fn request(address: std::net::SocketAddr, token: &str, organization: &str) -> String {
+        get_request(
+            address,
+            token,
+            &format!("/internal/v1/status?organization={organization}"),
+        )
+        .await
+    }
+
+    async fn get_request(address: std::net::SocketAddr, token: &str, path: &str) -> String {
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
         let message = format!(
-            "GET /internal/v1/status?organization={organization} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
         );
         stream.write_all(message.as_bytes()).await.unwrap();
         let mut response = Vec::new();
@@ -658,6 +695,28 @@ mod tests {
         assert_eq!(snapshot["hubs"][0]["counters"]["forwarded"], "0");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
+        let effective_path = "/internal/v1/effective-sessions?organization=org-a";
+        assert!(get_request(address, &"a".repeat(32), effective_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"b".repeat(32),
+            "/internal/v1/effective-sessions?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        let effective = get_request(address, &"b".repeat(32), effective_path).await;
+        assert!(effective.starts_with("HTTP/1.1 200"));
+        let snapshot: serde_json::Value =
+            serde_json::from_str(effective.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(snapshot["revision"], "1");
+        assert_eq!(
+            snapshot["sessions"][0]["generation"],
+            "01010101010101010101010101010101"
+        );
+        assert_eq!(snapshot["sessions"][0]["state"], "connected");
+        assert!(!effective.contains("org-b"));
         async fn call(
             address: std::net::SocketAddr,
             token: &str,

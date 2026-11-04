@@ -92,6 +92,209 @@ pub struct Rule {
     pub to_port: u32,
 }
 
+/// A validated policy proposal, never an authorization until signed and verified.
+/// The caller persists client_id separately; v2 policies contain no client identifier.
+pub struct EnrollmentProposal<'a> {
+    pub organization: &'a str,
+    pub hub_id: &'a str,
+    pub port_id: u32,
+    pub client_id: &'a str,
+    pub mac: [u8; 6],
+    pub certificate_der: &'a [u8],
+    pub certificate_thumbprint: &'a str,
+    pub acl: &'a [(u32, u32)],
+}
+
+/// Prepare a new v2 policy from the effective verified policy. The VLAN is inherited
+/// only when all existing bindings on the hub have the same VLAN. This function
+/// does not sign, publish, persist an identity, or commit a revision.
+pub fn propose_enrollment(
+    effective: &VerifiedPolicy,
+    input: &EnrollmentProposal<'_>,
+    now: u64,
+    expires_at: u64,
+) -> Result<Policy, Error> {
+    let old = effective.policy();
+    if input.organization != old.organization_id {
+        return Err(Error::Denied);
+    }
+    if now < old.issued_at || now >= old.expires_at || expires_at <= now {
+        return Err(Error::Time);
+    }
+    if !valid_id(input.hub_id)
+        || !valid_id(input.client_id)
+        || input.port_id == 0
+        || input.mac == [0; 6]
+        || input.mac[0] & 1 != 0
+        || input.certificate_der.is_empty()
+        || input.certificate_der.len() > 8192
+        || !is_hex_digest(input.certificate_thumbprint)
+        || fingerprint(input.certificate_der) != input.certificate_thumbprint
+        || old
+            .revoked_subjects
+            .iter()
+            .any(|s| s == input.certificate_thumbprint)
+        || input.acl.is_empty()
+        || input.acl.len() > 4096
+        || old.bindings.len() >= 256
+    {
+        return Err(Error::Invalid);
+    }
+    let mut vlans = BTreeSet::new();
+    for binding in old.bindings.iter().filter(|b| b.hub_id == input.hub_id) {
+        vlans.insert(binding.vlan_id);
+        if binding.port_id == input.port_id
+            || binding.source_mac == input.mac
+            || binding.certificate_der == input.certificate_der
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    if vlans.len() != 1 {
+        return Err(Error::Invalid);
+    }
+    let vlan = *vlans.iter().next().ok_or(Error::Invalid)?;
+    if old.router.as_ref().is_some_and(|router| {
+        router.interfaces.iter().any(|i| {
+            i.hub_id == input.hub_id
+                && (i.port_id == input.port_id || (i.vlan_id == vlan && i.mac == input.mac))
+        })
+    }) {
+        return Err(Error::Invalid);
+    }
+    let mut rules = BTreeSet::new();
+    for &(from, to) in input.acl {
+        let other = if from == input.port_id {
+            to
+        } else if to == input.port_id {
+            from
+        } else {
+            return Err(Error::Invalid);
+        };
+        if other == input.port_id
+            || !old
+                .bindings
+                .iter()
+                .any(|b| b.hub_id == input.hub_id && b.port_id == other && b.vlan_id == vlan)
+            || !rules.insert((from, to))
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    if old
+        .rules
+        .len()
+        .checked_add(rules.len())
+        .is_none_or(|n| n > 4096)
+    {
+        return Err(Error::Invalid);
+    }
+    let mut next = old.clone();
+    next.revision = old.revision.checked_add(1).ok_or(Error::Replay)?;
+    next.issued_at = now;
+    next.expires_at = expires_at;
+    next.bindings.push(Binding {
+        certificate_der: input.certificate_der.to_vec(),
+        organization_id: input.organization.to_owned(),
+        hub_id: input.hub_id.to_owned(),
+        port_id: input.port_id,
+        vlan_id: vlan,
+        source_mac: input.mac,
+    });
+    next.rules
+        .extend(rules.into_iter().map(|(from_port, to_port)| Rule {
+            organization_id: input.organization.to_owned(),
+            hub_id: input.hub_id.to_owned(),
+            from_port,
+            to_port,
+        }));
+    Ok(next)
+}
+
+#[cfg(test)]
+mod enrollment_proposal_tests {
+    use super::*;
+
+    fn policy() -> VerifiedPolicy {
+        VerifiedPolicy(Policy {
+            version: 2,
+            lab_only: true,
+            organization_id: "org-a".into(),
+            revision: 2,
+            issued_at: 10,
+            expires_at: 100,
+            max_sessions: 4,
+            queue_capacity: 4,
+            bindings: vec![Binding {
+                certificate_der: vec![1],
+                organization_id: "org-a".into(),
+                hub_id: "hub".into(),
+                port_id: 1,
+                vlan_id: 10,
+                source_mac: [2, 0, 0, 0, 0, 1],
+            }],
+            rules: vec![],
+            revoked_subjects: vec![],
+            router: None,
+        })
+    }
+
+    #[test]
+    fn proposal_enforces_scope_certificate_acl_vlan_and_time() {
+        let p = policy();
+        let cert = [2u8, 3, 4];
+        let thumb = fingerprint(&cert);
+        let acl = [(1, 2), (2, 1)];
+        let mut request = EnrollmentProposal {
+            organization: "org-a",
+            hub_id: "hub",
+            port_id: 2,
+            client_id: "client-a",
+            mac: [2, 0, 0, 0, 0, 2],
+            certificate_der: &cert,
+            certificate_thumbprint: &thumb,
+            acl: &acl,
+        };
+        let next = propose_enrollment(&p, &request, 20, 90).unwrap();
+        assert_eq!(next.revision, 3);
+        assert_eq!(next.bindings[1].vlan_id, 10);
+        assert_eq!(next.rules.len(), 2);
+        assert_eq!(p.policy().bindings.len(), 1);
+        request.organization = "org-b";
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Denied
+        );
+        request.organization = "org-a";
+        request.certificate_thumbprint =
+            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Invalid
+        );
+        request.certificate_thumbprint = &thumb;
+        request.acl = &[(2, 99)];
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Invalid
+        );
+        request.acl = &acl;
+        assert_eq!(
+            propose_enrollment(&p, &request, 100, 200).unwrap_err(),
+            Error::Time
+        );
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 20).unwrap_err(),
+            Error::Time
+        );
+        request.port_id = 1;
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Invalid
+        );
+    }
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum Error {
     #[error("signature invalide")]
