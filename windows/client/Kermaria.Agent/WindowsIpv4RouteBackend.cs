@@ -73,42 +73,70 @@ internal sealed class WindowsRouteApi : IWindowsRouteApi
 
 internal sealed class WindowsIpv4RouteBackend(IWindowsRouteApi api, Action<string, int> verifyAdapter) : INetworkChangeBackend
 {
-    private sealed record CreatedRoute(string ProfileId, Guid Generation, string AdapterIdentity, NativeIpv4Route Snapshot);
+    private sealed record CreatedRoute(string ProfileId, Guid Generation, string AdapterIdentity,
+        int InterfaceIndex, string Key, string Value, NativeIpv4Route Snapshot);
     private readonly Dictionary<Guid, CreatedRoute> createdInProcess = [];
+    private readonly HashSet<Guid> uncertain = [];
+    private readonly object gate = new();
     public void VerifyAdapter(string identity, int interfaceIndex) => verifyAdapter(identity, interfaceIndex);
+
+    private static bool Private(byte[] bytes) => bytes[0] == 10 ||
+        (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) || (bytes[0] == 192 && bytes[1] == 168);
 
     private static NativeIpv4Route Row(NetworkChangeSet set, NetworkOperation operation)
     {
-        if (operation.Kind != "route" || set.InterfaceIndex <= 0) throw new InvalidDataException("Seules les routes IPv4 sont prises en charge");
-        var parts = operation.Key.Split('/');
+        if (set is null || operation is null || operation.Id == Guid.Empty || operation.Kind != "route" ||
+            string.IsNullOrWhiteSpace(set.ProfileId) || set.ProfileId.Length > 64 || set.SessionGeneration == Guid.Empty ||
+            string.IsNullOrWhiteSpace(set.AdapterIdentity) || set.AdapterIdentity.Length > 256 || set.InterfaceIndex <= 0)
+            throw new InvalidDataException("Paramètres de route invalides");
+        var parts = operation.Key?.Split('/') ?? [];
         if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var prefix) || prefix.AddressFamily != AddressFamily.InterNetwork ||
-            !int.TryParse(parts[1], out int bits) || bits is < 1 or > 32 ||
-            !IPAddress.TryParse(operation.Value, out var hop) || hop.AddressFamily != AddressFamily.InterNetwork)
+            prefix.ToString() != parts[0] || !int.TryParse(parts[1], out int bits) || bits is < 1 or > 32 || bits.ToString() != parts[1] ||
+            !IPAddress.TryParse(operation.Value, out var hop) || hop.AddressFamily != AddressFamily.InterNetwork ||
+            hop.ToString() != operation.Value || !Private(hop.GetAddressBytes()))
             throw new InvalidDataException("Route IPv4 invalide");
         var maskBytes = new byte[4];
         for (int i = 0; i < bits; i++) maskBytes[i / 8] |= (byte)(0x80 >> (i % 8));
         var bytes = prefix.GetAddressBytes();
-        if (bytes.Where((b, i) => (b & maskBytes[i]) != b).Any()) throw new InvalidDataException("Préfixe non canonique");
+        var last = bytes.Select((b, i) => (byte)(b | (byte)~maskBytes[i])).ToArray();
+        if (bytes.Where((b, i) => (b & maskBytes[i]) != b).Any() || !Private(bytes) || !Private(last))
+            throw new InvalidDataException("Préfixe IPv4 non canonique ou non privé");
         return new NativeIpv4Route { Destination = BitConverter.ToUInt32(bytes), Mask = BitConverter.ToUInt32(maskBytes),
             NextHop = BitConverter.ToUInt32(hop.GetAddressBytes()), InterfaceIndex = checked((uint)set.InterfaceIndex),
             Protocol = 3, Metric1 = 256, Metric2 = uint.MaxValue, Metric3 = uint.MaxValue, Metric4 = uint.MaxValue, Metric5 = uint.MaxValue };
     }
 
+    private static bool Bound(CreatedRoute claim, NetworkChangeSet set, NetworkOperation op) =>
+        claim.ProfileId == set.ProfileId && claim.Generation == set.SessionGeneration &&
+        claim.AdapterIdentity == set.AdapterIdentity && claim.InterfaceIndex == set.InterfaceIndex &&
+        claim.Key == op.Key && claim.Value == op.Value;
+
     public NetworkObjectState Inspect(NetworkChangeSet set, NetworkOperation operation)
     {
+        lock (gate) return InspectCore(set, operation);
+    }
+
+    private NetworkObjectState InspectCore(NetworkChangeSet set, NetworkOperation operation)
+    {
         var expected = Row(set, operation);
+        if (createdInProcess.TryGetValue(operation.Id, out var claim) && !Bound(claim, set, operation))
+            return NetworkObjectState.Ambiguous;
         var matches = api.List().Where(r => r.Destination == expected.Destination && r.Mask == expected.Mask).ToArray();
-        if (matches.Length == 0) { createdInProcess.Remove(operation.Id); return NetworkObjectState.Absent; }
+        if (matches.Length == 0)
+        {
+            createdInProcess.Remove(operation.Id);
+            uncertain.Remove(operation.Id);
+            return NetworkObjectState.Absent;
+        }
         if (matches.Length != 1 || matches[0].InterfaceIndex != expected.InterfaceIndex || matches[0].NextHop != expected.NextHop)
         {
-            createdInProcess.Remove(operation.Id);
+            if (claim is not null) uncertain.Add(operation.Id);
             return NetworkObjectState.Conflict;
         }
-        if (!createdInProcess.TryGetValue(operation.Id, out var created)) return NetworkObjectState.Ambiguous;
-        if (created.ProfileId != set.ProfileId || created.Generation != set.SessionGeneration ||
-            created.AdapterIdentity != set.AdapterIdentity || !created.Snapshot.Equals(matches[0]))
+        if (claim is null || uncertain.Contains(operation.Id)) return NetworkObjectState.Ambiguous;
+        if (!claim.Snapshot.Equals(matches[0]))
         {
-            createdInProcess.Remove(operation.Id);
+            uncertain.Add(operation.Id);
             return NetworkObjectState.Ambiguous;
         }
         return NetworkObjectState.Owned;
@@ -116,25 +144,37 @@ internal sealed class WindowsIpv4RouteBackend(IWindowsRouteApi api, Action<strin
 
     public void Create(NetworkChangeSet set, NetworkOperation operation)
     {
-        var row = Row(set, operation);
-        if (Inspect(set, operation) != NetworkObjectState.Absent) throw new InvalidOperationException("Route en conflit");
-        api.Create(row);
-        var matches = api.List().Where(r => r.Destination == row.Destination && r.Mask == row.Mask).ToArray();
-        if (matches.Length != 1 || matches[0].InterfaceIndex != row.InterfaceIndex || matches[0].NextHop != row.NextHop || matches[0].Protocol != 3)
-            throw new InvalidOperationException("Route créée non identifiable");
-        createdInProcess.Add(operation.Id, new(set.ProfileId, set.SessionGeneration, set.AdapterIdentity, matches[0]));
+        lock (gate)
+        {
+            var row = Row(set, operation);
+            if (InspectCore(set, operation) != NetworkObjectState.Absent) throw new InvalidOperationException("Route en conflit");
+            // A failure from Create or from the following observation can occur after
+            // mutation. Only a successful call and identifiable snapshot give a claim.
+            uncertain.Add(operation.Id);
+            api.Create(row);
+            var matches = api.List().Where(r => r.Destination == row.Destination && r.Mask == row.Mask).ToArray();
+            if (matches.Length != 1 || matches[0].InterfaceIndex != row.InterfaceIndex || matches[0].NextHop != row.NextHop ||
+                matches[0].Protocol != row.Protocol || matches[0].Policy != row.Policy || matches[0].Metric1 != row.Metric1)
+                throw new InvalidOperationException("Route créée non identifiable");
+            createdInProcess.Add(operation.Id, new(set.ProfileId, set.SessionGeneration, set.AdapterIdentity,
+                set.InterfaceIndex, operation.Key, operation.Value, matches[0]));
+            uncertain.Remove(operation.Id);
+        }
     }
 
     public void DeleteOwned(NetworkChangeSet set, NetworkOperation operation)
     {
-        if (Inspect(set, operation) != NetworkObjectState.Owned || !createdInProcess.TryGetValue(operation.Id, out var created))
-            throw new InvalidOperationException("Propriété de route ambiguë : suppression automatique refusée");
-        // Discard the in-memory claim before the call. Failure or a crash cannot
-        // make a later attempt delete a route created by somebody else.
-        createdInProcess.Remove(operation.Id);
-        api.Delete(created.Snapshot);
-        var expected = Row(set, operation);
-        if (api.List().Any(r => r.Destination == expected.Destination && r.Mask == expected.Mask))
-            throw new InvalidOperationException("Absence de route non confirmée");
+        lock (gate)
+        {
+            if (InspectCore(set, operation) != NetworkObjectState.Owned || !createdInProcess.TryGetValue(operation.Id, out var created))
+                throw new InvalidOperationException("Propriété de route ambiguë : suppression automatique refusée");
+            // The OS offers no atomic compare-and-delete or unique ownership token.
+            // An intervening identical replacement remains undetectable.
+            createdInProcess.Remove(operation.Id);
+            uncertain.Add(operation.Id);
+            api.Delete(created.Snapshot);
+            if (InspectCore(set, operation) != NetworkObjectState.Absent)
+                throw new InvalidOperationException("Absence de route non confirmée");
+        }
     }
 }
