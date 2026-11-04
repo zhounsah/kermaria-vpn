@@ -1,0 +1,8 @@
+LAB_ONLY - contrôle local du 4 novembre 2026
+Base : 38cc22ef86102ddad68331daf41a4589a451375f
+Build WDK antérieur : 70b1710db041ce7cc23ac3cbcc5b97ef70d6fa1a
+Commande : git diff --quiet 70b1710 38cc22e -- windows/driver windows/client/Kermaria.Agent
+Code natif : 0 ; aucune différence dans ces deux chemins.
+Arbre de base propre avant création du worktree ; branche source lab/p10-realdata-trial-01.
+Main observé à 47346a82057d21c2c5a0ef1f64c5f802ef5a10fa ; trois chemins RX non suivis préexistants préservés.
+Les journaux du build antérieur enregistrent séparément SetupBuildEnv, SetupVSEnv et MSBuild Debug/Release à 0 ; code global batch inconnu.

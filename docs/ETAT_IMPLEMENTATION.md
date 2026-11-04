@@ -593,3 +593,7 @@ Trois nouveaux lots isolés ont été intégrés : `4c6112e` améliore en source
 
 Le service SCM est installé mais arrêté dans la VM de qualification. Le contrôle automatique a refusé le lancement de son autotest IPC natif ; aucun résultat positif n'est revendiqué et le refus n'a pas été contourné. Il manque toujours les preuves Windows TX, TX_PULL, écriture et relais QUIC, lecture pair, RX_PUSH, indication NDIS et réception Windows, ainsi que la durée de vie NBL sous Windows. **10D ouverte, 10E fermée.** Voir `docs/PHASE10D_RESULTATS.md` et `lab/evidence/phase10-realdata-trial/phase10d-orchestrator-after-a8c37e5/README.md`.
 
+# Reprise paquet DATA_TRIAL — 4 novembre 2026
+
+Le [paquet de reprise non signé](PHASE10D_PACKAGE_DATA_TRIAL_REPRISE_20261104.md) réutilise le SYS Release `70b1710`, dont les sources pilote et agent sont inchangées jusqu'à `38cc22e`. InfVerif et Inf2Cat réussissent, mais la validation de signature échoue : **NO-GO installation et chargement**. Cela ne prouve pas la compatibilité système ni le datapath. Aucun nouveau build, pilote installé ou chargé, ni signature.
+

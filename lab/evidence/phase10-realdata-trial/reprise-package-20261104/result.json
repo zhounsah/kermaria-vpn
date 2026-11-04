@@ -1,0 +1,74 @@
+{
+  "TimeUtc": "2026-11-04T06:12:51.4039302Z",
+  "Guest": "DESKTOP-SU5F9BA",
+  "GuestPath": "C:\\LAB_ONLY\\reprise-package-20261104",
+  "BuildPath": "C:\\LAB_ONLY\\wdk-exact-70b1710-20261104-01",
+  "SourceCommit": "70b1710db041ce7cc23ac3cbcc5b97ef70d6fa1a",
+  "TargetOS": "10_GE_X64,Server2025_X64",
+  "InfSourceSHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+  "ReleaseSysSHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+  "InfVerifExitCode": 0,
+  "Inf2CatNoCatExitCode": 0,
+  "Inf2CatExitCode": 0,
+  "DumpbinExitCode": 0,
+  "Tools": [
+    "D:\\Program Files\\Windows Kits\\10\\Tools\\10.0.26100.0\\x64\\InfVerif.exe",
+    "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x86\\Inf2Cat.exe",
+    "D:\\Program Files\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\dumpbin.exe"
+  ],
+  "Files": [
+    {
+      "Name": "dumpbin-headers.log",
+      "Length": 12022,
+      "SHA256": "E683DE877B64F1033A9510D7F48AC806553EE0DF0A6367EF8B580C369E12488B",
+      "Signature": null
+    },
+    {
+      "Name": "inf2cat-nocat.log",
+      "Length": 186,
+      "SHA256": "34439F171890163FF251C98C26FA3D2510491270246EE9615E778D804A443EC0",
+      "Signature": null
+    },
+    {
+      "Name": "inf2cat.log",
+      "Length": 384,
+      "SHA256": "1A467C38F86784634AB164187167942524E453A3A56659F41AAD6AA4980DAFE4",
+      "Signature": null
+    },
+    {
+      "Name": "infverif.log",
+      "Length": 300,
+      "SHA256": "99AD37A4D796F66FDE51E5E0CFD7D114FABC6186A5DC84FF687F24B2AC3D482E",
+      "Signature": null
+    },
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Length": 1285,
+      "SHA256": "BF64E94E198770FDC9FC4377F516669EDD53B56BCE38084680C3455751BF9FD4",
+      "Signature": "NotSigned"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Length": 1414,
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+      "Signature": null
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 73216,
+      "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "Signature": "NotSigned"
+    }
+  ],
+  "Logs": {
+    "inf2cat.log": "...........................\r\nSignability test complete.\r\n\r\nErrors:\r\nNone\r\n\r\nWarnings:\r\nNone\r\n\r\nCatalog generation complete.\r\nC:\\LAB_ONLY\\reprise-package-20261104\\kermariavpnlabdatatrial.cat\r\n",
+    "dumpbin-headers.log": "Microsoft (R) COFF/PE Dumper Version 14.44.35209.0\r\nCopyright (C) Microsoft Corporation.  All rights reserved.\r\n\r\n\r\nDump of file C:\\LAB_ONLY\\reprise-package-20261104\\KermariaVpnLabDataTrial.sys\r\n\r\nPE signature found\r\n\r\nFile Type: EXECUTABLE IMAGE\r\n\r\nFILE HEADER VALUES\r\n            8664 machine (x64)\r\n               6 number of sections\r\n        6AEA6AD2 time date stamp Wed Nov  4 00:14:26 2026\r\n               0 file pointer to symbol table\r\n               0 number of symbols\r\n              F0 size of optional header\r\n              22 characteristics\r\n                   Executable\r\n                   Application can handle large (>2GB) addresses\r\n\r\nOPTIONAL HEADER VALUES\r\n             20B magic # (PE32+)\r\n           14.44 linker version\r\n            FA00 size of code\r\n            2200 size of initialized data\r\n               0 size of uninitialized data\r\n           14000 entry point (0000000140014000) GsDriverEntry\r\n            1000 base of code\r\n       140000000 image base (0000000140000000 to 0000000140015FFF)\r\n            1000 section alignment\r\n             200 file alignment\r\n           10.00 operating system version\r\n           10.00 image version\r\n           10.00 subsystem version\r\n               0 Win32 version\r\n           16000 size of image\r\n             400 size of headers\r\n           1F321 checksum\r\n               1 subsystem (Native)\r\n            4160 DLL characteristics\r\n                   High Entropy Virtual Addresses\r\n                   Dynamic base\r\n                   NX compatible\r\n                   Control Flow Guard\r\n          100000 size of stack reserve\r\n            1000 size of stack commit\r\n          100000 size of heap reserve\r\n            1000 size of heap commit\r\n               0 loader flags\r\n              10 number of directories\r\n               0 [       0] RVA [size] of Export Directory\r\n           1405C [      50] RVA [size] of Import Directory\r\n               0 [       0] RVA [size] of Resource Directory\r\n           13000 [     9A8] RVA [size] of Exception Directory\r\n               0 [       0] RVA [size] of Certificates Directory\r\n           15000 [      24] RVA [size] of Base Relocation Directory\r\n           10588 [      38] RVA [size] of Debug Directory\r\n               0 [       0] RVA [size] of Architecture Directory\r\n               0 [       0] RVA [size] of Global Pointer Directory\r\n               0 [       0] RVA [size] of Thread Storage Directory\r\n           10440 [     148] RVA [size] of Load Configuration Directory\r\n               0 [       0] RVA [size] of Bound Import Directory\r\n           10000 [     220] RVA [size] of Import Address Table Directory\r\n               0 [       0] RVA [size] of Delay Import Directory\r\n               0 [       0] RVA [size] of COM Descriptor Directory\r\n               0 [       0] RVA [size] of Reserved Directory\r\n\r\n\r\nSECTION HEADER #1\r\n   .text name\r\n    EEE0 virtual size\r\n    1000 virtual address (0000000140001000 to 000000014000FEDF)\r\n    F000 size of raw data\r\n     400 file pointer to raw data (00000400 to 0000F3FF)\r\n       0 file pointer to relocation table\r\n       0 file pointer to line numbers\r\n       0 number of relocations\r\n       0 number of line numbers\r\n68000020 flags\r\n         Code\r\n         Not Paged\r\n         Execute Read\r\n\r\nSECTION HEADER #2\r\n  .rdata name\r\n    1114 virtual size\r\n   10000 virtual address (0000000140010000 to 0000000140011113)\r\n    1200 size of raw data\r\n    F400 file pointer to raw data (0000F400 to 000105FF)\r\n       0 file pointer to relocation table\r\n       0 file pointer to line numbers\r\n       0 number of relocations\r\n       0 number of line numbers\r\n48000040 flags\r\n         Initialized Data\r\n         Not Paged\r\n         Read Only\r\n\r\n  Debug Directories\r\n\r\n        Time Type        Size      RVA  Pointer\r\n    -------- ------- -------- -------- --------\r\n    6AEA6AD2 cv            98 00010600     FA00    Format: RSDS, {DF6F7AFB-43B5-4B83-8922-E0D244B7C38B}, 1, C:\\LAB_ONLY\\wdk-exact-70b1710-20261104-01\\source\\windows\\driver\\LAB_ONLY_DATA_TRIAL\\bin\\x64\\Release\\KermariaVpnLabDataTrial.pdb\r\n    6AEA6AD2 coffgrp      14C 00010698     FA98\r\n\r\nSECTION HEADER #3\r\n   .data name\r\n     2D8 virtual size\r\n   12000 virtual address (0000000140012000 to 00000001400122D7)\r\n     200 size of raw data\r\n   10600 file pointer to raw data (00010600 to 000107FF)\r\n       0 file pointer to relocation table\r\n       0 file pointer to line numbers\r\n       0 number of relocations\r\n       0 number of line numbers\r\nC8000040 flags\r\n         Initialized Data\r\n         Not Paged\r\n         Read Write\r\n\r\nSECTION HEADER #4\r\n  .pdata name\r\n     9A8 virtual size\r\n   13000 virtual address (0000000140013000 to 00000001400139A7)\r\n     A00 size of raw data\r\n   10800 file pointer to raw data (00010800 to 000111FF)\r\n       0 file pointer to relocation table\r\n       0 file pointer to line numbers\r\n       0 number of relocations\r\n       0 number of line numbers\r\n48000040 flags\r\n         Initialized Data\r\n         Not Paged\r\n         Read Only\r\n\r\nSECTION HEADER #5\r\n    INIT name\r\n     8FC virtual size\r\n   14000 virtual address (0000000140014000 to 00000001400148FB)\r\n     A00 size of raw data\r\n   11200 file pointer to raw data (00011200 to 00011BFF)\r\n       0 file pointer to relocation table\r\n       0 file pointer to line numbers\r\n       0 number of relocations\r\n       0 number of line numbers\r\n62000020 flags\r\n         Code\r\n         Discardable\r\n         Execute Read\r\n\r\nSECTION HEADER #6\r\n  .reloc name\r\n      24 virtual size\r\n   15000 virtual address (0000000140015000 to 0000000140015023)\r\n     200 size of raw data\r\n   11C00 file pointer to raw data (00011C00 to 00011DFF)\r\n       0 file pointer to relocation table\r\n       0 file pointer to line numbers\r\n       0 number of relocations\r\n       0 number of line numbers\r\n42000040 flags\r\n         Initialized Data\r\n         Discardable\r\n         Read Only\r\n\r\n  Summary\r\n\r\n        1000 .data\r\n        1000 .pdata\r\n        2000 .rdata\r\n        1000 .reloc\r\n        F000 .text\r\n        1000 INIT\r\n",
+    "inf2cat-nocat.log": "..........................\r\nSignability test complete.\r\n\r\nErrors:\r\nNone\r\n\r\nWarnings:\r\nNone\r\n",
+    "infverif.log": "Running in Verbose\r\nRunning Windows Driver INF check\r\n\r\n\r\nValidating KermariaVpnLabDataTrial.inf\r\nINF is VALID\r\n\r\nChecked 1 INF(s) in 0 m 0 s 11 ms\r\n"
+  },
+  "Signing": "Off",
+  "DriverInstallAttempted": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01",
+  "RunspaceId": "1db2fd60-f1eb-4ebe-b700-62f54ba26dda"
+}
