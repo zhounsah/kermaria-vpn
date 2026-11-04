@@ -1,5 +1,7 @@
 # Phase 10D — signature du second client C2
 
+> **Mise à jour après autorisation spécifique C2 :** l'interdiction de modifier les protections, rappelée plus bas comme état de la première reprise, a été levée par l'utilisateur pour **C2 uniquement**. Le [mode TESTSIGNING a été qualifié nativement puis restauré](PHASE10D_C2_TESTMODE_NATIVE_20261104.md). Le refus antérieur du contrôle de sécurité sur une **signature** demeure sans levée documentée ; aucun CAT/SYS signé ni deuxième miniport n'en résultent. Les conclusions historiques ci-dessous doivent être lues avec cette mise à jour.
+
 **État au 4 novembre 2026 : NO-GO signature et installation.** Le paquet historique est intact et non signé ; le contrôle de sécurité de l'outil a déjà refusé une tentative de signature, sans motif détaillé fourni. La documentation Microsoft ne constitue pas une autorisation d'exécution ni une levée de ce refus. Aucune signature, installation de certificat, modification de VM, ni installation de pilote n'a été effectuée dans ce chantier. Un retour arrière testé sur la future C2 elle-même et la licence applicable restent à établir par le chantier VM.
 
 ## Paquet réellement observé
