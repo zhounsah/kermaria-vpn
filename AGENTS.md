@@ -1,5 +1,7 @@
 # Consignes permanentes pour Codex — Kermaria VPN
 
+> **État actuel au 4 novembre 2026 :** les deux miniports Windows DATA_TRIAL ont échangé Ethernet via QUIC, et le MVP WPF Connecter/Déconnecter a été validé en LAB_ONLY (commit fa62fa). **10E suspendue**. Développer désormais les fonctionnalités selon [la feuille de route post-MVP](docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Les comptes rendus historiques ci-dessous ne reflètent pas nécessairement l'état le plus récent.
+
 > **Reprise Kermaria VPN / phase 10 (novembre 2026) :** avant tout nouveau chantier pilote NDIS, lire [docs/REPRISE_AGENT_PHASE10.md](docs/REPRISE_AGENT_PHASE10.md) et v├®rifier les commits r├®els. Le test PnP/IPC Windows est valid├®, les donn├®es ne le sont pas. Ne pas r├®p├®ter les campagnes sans un nouveau crit├¿re de validation.
 
 - Langue de la documentation, des rapports et des écrans : français. Code / identifiants techniques en anglais idiomatique.

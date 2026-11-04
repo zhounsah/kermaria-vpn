@@ -1,5 +1,7 @@
 # Kermaria VPN — prototype de laboratoire
 
+> **État validé au 4 novembre 2026 :** deux miniports Windows DATA_TRIAL ont transporté de vraies trames Ethernet via QUIC dans un laboratoire Hyper-V privé ; le client WPF a piloté Connecter/Déconnecter avec état natif, et QUAL/C2 ont obtenu des sessions simultanées. Cela **ne qualifie pas le produit en production**. La phase 10E de robustesse est temporairement suspendue. Prochain objectif : [Web Admin réel + enrôlement de clients](docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le tableau historique qui suit décrit la progression initiale et n'est pas un inventaire actuel.
+
 Ce dépôt contient le moteur expérimental Kermaria VPN, destiné à devenir un produit autonome, auto-hébergé et multi-organisations. **Le L2 Ethernet et un chemin L3 IPv4 ont été démontrés séparément entre deux VM Linux de laboratoire** avec TAP, ARP, ping et captures QUIC. Le serveur et les VM étaient isolés de toute interface physique. Le code ne crée aucune carte Windows et n'installe aucun service de production.
 
 ## État des composants

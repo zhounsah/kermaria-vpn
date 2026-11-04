@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Nouvelle priorité du 4 novembre 2026 :** [sprints fonctionnels post-MVP](../docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le VPN L2/QUIC et WPF ont une preuve native LAB_ONLY ; **10E suspendue**. Les statuts historiques des lots ci-dessous sont conservés pour traçabilité.
+
 ## Convention de priorité
 - `P0` : vital pour le produit final, pas forcément livré dans le premier prototype.
 - `P1` : important après fondations.
