@@ -10,6 +10,12 @@ La CRL client est chargée une seule fois au démarrage : une modification du fi
 
 Ce service est un prototype de plan de données. Par défaut il n'accepte que la boucle locale ; le mode `*_isolated_lab` ouvre explicitement une adresse `198.18.0.0/15` avec liste exacte des pairs dans un namespace ou des VM sans interface physique. Il vérifie les certificats TLS de chaque client et recherche dans une politique signée le triplet exact certificat, organisation et hub. Cette politique attribue aussi un seul port, un VLAN virtuel et une MAC source autorisée. Le client ne peut pas choisir son port. Les règles de remise sont directionnelles et refusées par défaut ; un hub appartient à une organisation. Le serveur commute en mémoire ; une section `router` signée active optionnellement le routage IPv4 entre hubs virtuels. Aucun bridge physique n'est créé.
 
+### Routage IPv4 signé — incrément 11.2
+
+Chaque interface `router` de la politique Ed25519 crée une route vers son préfixe directement connecté ; les voisins autorisés doivent correspondre à des MAC de ports signés du même hub et VLAN. Les permissions L3 sont directionnelles entre interfaces et portent sur leurs préfixes respectifs. Les règles L2 entre chaque client et le port routeur restent nécessaires dans chaque direction utile ; une permission L3 ne les remplace pas. Sans permission L2 ou L3 correspondante, la remise est refusée. Les préfixes qui se recouvrent et les interfaces créant une route par défaut `/0` sont refusés lors de la préparation, avant toute inscription de la révision. La même révision peut alors être corrigée et signée de nouveau.
+
+Le test `signed_policy_controls_routes_acl_and_tenant_before_commit` exerce la vérification Ed25519, le journal, la préparation du moteur et ses décisions en mémoire : refus d'un binding d'une autre organisation, d'une route par défaut, de préfixes chevauchants, d'une interface d'ACL inconnue, d'un hub inconnu, d'une destination sans route et d'une ACL absente. La sortie positive observée est une sollicitation ARP, pas une livraison finale ni un ping OS. Ce changement n'ajoute ni routes statiques avec passerelle, ni DNS, ni configuration des routes Windows. Aucun déploiement ni trafic natif n'est établi par ce test ; l'actualisation d'une politique valide existante conserve le comportement de fermeture et reconnexion des sessions décrit ci-dessous.
+
 ## Démarrage
 
 ```text
