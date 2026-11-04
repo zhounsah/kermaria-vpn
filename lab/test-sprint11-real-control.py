@@ -98,7 +98,8 @@ def main():
         (base / "signer-journal").write_bytes(b"")
         (base / "signer-secret").write_bytes(secrets.token_bytes(32))
         engine_port, api_port = port(), port()
-        admin, auditor, engine_token, control = (secrets.token_urlsafe(32) for _ in range(4))
+        admin, auditor = (base64.b64encode(secrets.token_bytes(32)).decode("ascii") for _ in range(2))
+        engine_token, control = (secrets.token_urlsafe(32) for _ in range(2))
         server_env = os.environ.copy()
         server_env.update(KVPN_LAB_POLICY_ORGANIZATION="lab-org",
                           KVPN_LAB_POLICY_STATE=str(base / "policy-journal"),
