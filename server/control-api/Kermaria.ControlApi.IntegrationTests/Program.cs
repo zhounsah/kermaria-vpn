@@ -148,14 +148,29 @@ var engineTask = Task.Run(async () =>
 
 var intentPath = path + ".intent";
 var intentKey = Guid.NewGuid();
-using (var state = new LabState(intentPath)) Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "intention persistée");
 using (var state = new LabState(intentPath)) {
+    var principal = new Principal("a", "admin", "org-lab");
+    Check(state.BeginEnrollment(principal, intentKey, "fingerprint", "client-a", "c", "hub-a", 1) == 200, "intention persistée");
+    Check(state.ObserveEnrollment(principal, intentKey, new("LAB_ONLY", "org-lab", "client-a", "applied", 3), "c"), "observation persistée");
+    Check(state.Enrollments("org-other").Length == 0, "isolation des organisations");
+}
+using (var state = new LabState(intentPath)) {
+    Check(state.Enrollments("org-lab") is [{ ClientId: "client-a", HubId: "hub-a", PortId: 1, State: "applied", Revision: 3 }], "liste et observation reprises après redémarrage");
+    Check(state.Enrollments("org-other").Length == 0, "isolation après redémarrage");
     Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "reprise après redémarrage");
     Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "changed", "client-a", "c") == 409, "conflit après redémarrage");
     Check(state.CheckEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "confirmation après redémarrage");
     Check(state.CheckEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "changed", "client-a", "c") == 409, "confirmation modifiée après redémarrage refusée");
 }
 File.Delete(intentPath);
+var legacyPath = path + ".legacy";
+using (var state = new LabState(legacyPath)) Check(state.BeginEnrollment(new("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "ancien format");
+using (var state = new LabState(legacyPath)) {
+    Check(state.Enrollments("org-lab").Length == 0, "ancien format sans hub ni port non inventé");
+    Check(state.CheckEnrollment(new("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c", "hub-a", 1) == 200, "indexation au rejeu identique");
+}
+using (var state = new LabState(legacyPath)) Check(state.Enrollments("org-lab") is [{ HubId: "hub-a", PortId: 1, State: "requested" }], "index repris après redémarrage");
+File.Delete(legacyPath);
 
 using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken)))
 
@@ -189,8 +204,9 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 4095, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "VLAN réservé refusé avant le moteur");
         using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
             list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
-            Check((await linkedClient.SendAsync(list)).StatusCode == HttpStatusCode.ServiceUnavailable, "aucune liste d'enrôlements effectifs sans source moteur vérifiée");
+            Check((await linkedClient.SendAsync(list)).StatusCode == HttpStatusCode.OK, "liste initiale accessible");
         }
+        Check((await linkedClient.GetAsync("/api/v1/enrollments")).StatusCode == HttpStatusCode.Unauthorized, "liste refusée sans authentification");
         var enrolled = await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody));
         Check(enrolled.StatusCode == HttpStatusCode.OK && (await enrolled.Content.ReadAsStringAsync()).Contains("applied"), "réponse d'enrôlement moteur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-b", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.Conflict && enrollmentCalls == 1, "anti-rejeu avant transfert");
@@ -198,6 +214,18 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check((await linkedClient.SendAsync(Enrollment(auditor, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.Forbidden, "confirmation refusée à l'auditeur");
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, Guid.NewGuid().ToString(), true))).StatusCode == HttpStatusCode.Conflict, "confirmation sans intention initiale refusée");
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.OK, "confirmation moteur appliquée");
+        using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
+            list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+            var body = await (await linkedClient.SendAsync(list)).Content.ReadAsStringAsync();
+            Check(body.Contains("\"clientId\":\"client-a\"") && body.Contains("\"lastConfirmedState\":\"applied\"") && body.Contains("\"portSession\":\"connected\"") && !body.Contains(certBase64) && !body.Contains(thumb), "auditeur : application historique et session de port observée sans certificat");
+        }
+        engineStatus = "503 Service Unavailable";
+        using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
+            list.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+            var body = await (await linkedClient.SendAsync(list)).Content.ReadAsStringAsync();
+            Check(body.Contains("\"engineState\":\"unavailable\"") && body.Contains("\"portSession\":\"unavailable\"") && body.Contains("\"lastConfirmedState\":\"applied\""), "moteur absent : historique conservé et session indisponible");
+        }
+        engineStatus = "200 OK";
         enrollmentStatus = "409 Conflict";
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.Conflict, "politique non appliquée reste en attente");
         enrollmentStatus = "200 OK";
@@ -265,6 +293,8 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check(counts.Contains("\"hubs\":1") && counts.Contains("\"ports\":1") && counts.Contains("\"connectedPorts\":1") && counts.Contains("\"sessions\":1") && counts.Contains("engine_snapshot"), "comptes de l'instantané");
         var originalBody = engineBody;
         engineBody = engineBody.Replace("org-lab", "org-other");
+        var isolatedList = await linkedClient.GetStringAsync("/api/v1/enrollments");
+        Check(isolatedList.Contains("\"portSession\":\"unavailable\"") && !isolatedList.Contains("\"portSession\":\"connected\""), "instantané d'une autre organisation refusé pour la liste");
         foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
             Check((await linkedClient.GetAsync(route)).StatusCode == HttpStatusCode.ServiceUnavailable, "réponse inter-organisation: " + route);
         engineBody = originalBody.Replace("\"received\":\"2\"", "\"received\":\"02\"");
@@ -285,9 +315,18 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
     finally
     {
         await linkedApi.StopAsync(); await linkedApi.DisposeAsync();
+    }
+    var restartedApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken, controlToken));
+    try {
+        await restartedApi.StartAsync();
+        using var restartedClient = new HttpClient { BaseAddress = new Uri(restartedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+        restartedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+        var restartedList = await restartedClient.GetStringAsync("/api/v1/enrollments");
+        Check(restartedList.Contains("\"clientId\":\"client-a\"") && restartedList.Contains("\"lastConfirmedState\":\"requested\"") && restartedList.Contains("\"portSession\":\"connected\"") && !restartedList.Contains(certBase64), "liste HTTP reprise après redémarrage de l'API");
+    } finally {
+        await restartedApi.StopAsync(); await restartedApi.DisposeAsync();
         if (File.Exists(engineAudit)) File.Delete(engineAudit);
     }
-
 
     var validBody = engineBody;
     engineBody = engineBody.Replace("\"sessions\":[{\"hubId\":\"hub-a\",\"portId\":1,\"state\":\"connected\"}]", "\"sessions\":[]");

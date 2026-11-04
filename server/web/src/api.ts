@@ -87,6 +87,14 @@ export async function disconnectSession(token: string, target: SessionTarget, re
 }
 
 export type Enrollment = { hubId: string; portId: number; vlanId: number; clientId: string; mac: string; certificateThumbprint: string; certificateDerBase64: string; acl: {fromPort: number; toPort: number}[] };
+export type EnrollmentList = { engineState: "available" | "unavailable"; enrollments: {clientId: string; hubId: string; portId: number; lastConfirmedState: "requested" | "signed" | "applied"; revision: number; updatedAt: string; portSession: "connected" | "not_observed" | "unavailable"}[] };
+export async function listEnrollments(token: string, organization: string): Promise<EnrollmentList> {
+  const response = await fetch("/api/v1/enrollments", {headers:{Authorization:"Bearer " + token}, cache:"no-store"});
+  if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
+  const value = await response.json() as EnrollmentList & {mode?: string; organization?: string};
+  if (value.mode !== "LAB_ONLY" || value.organization !== organization || !["available", "unavailable"].includes(value.engineState) || !Array.isArray(value.enrollments) || value.enrollments.some(e => !e || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || !/^[A-Za-z0-9_-]{1,64}$/.test(e.hubId) || !Number.isInteger(e.portId) || e.portId < 1 || e.portId > 4294967295 || !["requested", "signed", "applied"].includes(e.lastConfirmedState) || !Number.isSafeInteger(e.revision) || e.revision < 0 || (e.lastConfirmedState !== "requested" && e.revision < 1) || !Number.isFinite(Date.parse(e.updatedAt)) || !["connected", "not_observed", "unavailable"].includes(e.portSession) || (value.engineState === "unavailable") !== (e.portSession === "unavailable"))) throw new Error("unexpected");
+  return {engineState:value.engineState, enrollments:value.enrollments};
+}
 export async function enrollClient(token: string, organization: string, input: Enrollment, reason: string, key: string, confirm = false): Promise<{state: string; revision: number}> {
   const response = await fetch(confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");

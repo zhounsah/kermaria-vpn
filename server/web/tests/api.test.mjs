@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enrollClient, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { enrollClient, listEnrollments, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+
+test("liste isolée, observation du port et moteur indisponible", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const value = {mode:"LAB_ONLY", organization:"org-lab", engineState:"unavailable", enrollments:[{clientId:"client-a",hubId:"hub-a",portId:1,lastConfirmedState:"applied",revision:3,updatedAt:"2026-11-04T19:00:00Z",portSession:"unavailable"}]};
+  globalThis.fetch = async (url, options) => { assert.equal(url,"/api/v1/enrollments"); assert.equal(options.cache,"no-store"); return json(value); };
+  assert.equal((await listEnrollments("token","org-lab")).enrollments[0].portSession,"unavailable");
+  value.enrollments[0].portSession = "connected";
+  await assert.rejects(listEnrollments("token","org-lab"), /unexpected/);
+  value.engineState = "available";
+  assert.equal((await listEnrollments("token","org-lab")).enrollments[0].portSession,"connected");
+  await assert.rejects(listEnrollments("token","org-other"), /unexpected/);
+});
 
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });

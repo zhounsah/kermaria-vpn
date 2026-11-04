@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { enrollClient, validatePublicCa, publicManifest, type Enrollment, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { enrollClient, listEnrollments, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -95,6 +95,8 @@ export default function App() {
   const [sessionTarget, setSessionTarget] = useState<SessionTarget | null>(null);
   const [realForm, setRealForm] = useState(false);
   const [enrollmentNotice, setEnrollmentNotice] = useState("");
+  const [enrollmentList, setEnrollmentList] = useState<EnrollmentList | null>(null);
+  const [listError, setListError] = useState(false);
   const enrollmentKey = useRef(crypto.randomUUID());
   const [pendingEnrollment, setPendingEnrollment] = useState<{ input: Enrollment; reason: string; key: string; organization: string } | null>(null);
   const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
@@ -106,6 +108,13 @@ export default function App() {
   const t = dictionaries[language];
 
   const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : t.unavailable;
+
+  useEffect(() => {
+    let active = true;
+    setEnrollmentList(null); setListError(false);
+    if (token && data?.organization) listEnrollments(token, data.organization).then(value => { if (active) setEnrollmentList(value); }).catch(() => { if (active) setListError(true); });
+    return () => { active = false; };
+  }, [token, data]);
 
 
 
@@ -208,6 +217,7 @@ export default function App() {
     try {
       const result = await enrollClient(token, pendingEnrollment.organization, pendingEnrollment.input, pendingEnrollment.reason, pendingEnrollment.key, true);
       setConfirmedRevision(result.revision); setEnrollmentNotice(`Politique appliquée confirmée : révision ${result.revision}. La connexion est observée séparément.`);
+      setData(await loadDashboard(token));
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
@@ -277,11 +287,15 @@ export default function App() {
 
           </Panel>}
 
-          {page === "clients" && token && <Panel title="Enrôler un client de laboratoire" icon={<KeyRound size={21}/>}>
+          {page === "clients" && token && <Panel title="Enrôlements" icon={<Monitor size={21}/>} actions={<button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>Actualiser</button>}>
+            <p>La dernière réponse confirmée est historique. La session observée concerne le port ; l’identité du client connecté n’est pas fournie par cet instantané.</p>
+            {listError ? <p role="alert">Liste indisponible.</p> : !enrollmentList ? <p>Chargement…</p> : <><p>Moteur : {enrollmentList.engineState === "available" ? "disponible" : "indisponible"}</p><div className="table-wrap"><table><thead><tr><th>Client</th><th>Hub / port</th><th>Dernier état confirmé</th><th>Révision</th><th>Observation du port</th></tr></thead><tbody>{enrollmentList.enrollments.length ? enrollmentList.enrollments.map((entry, i) => <tr key={i}><td>{entry.clientId}</td><td>{entry.hubId} / {entry.portId}</td><td>{entry.lastConfirmedState === "requested" ? "Demandé" : entry.lastConfirmedState === "signed" ? "Signé" : "Appliqué"} · {new Date(entry.updatedAt).toLocaleString(language)}</td><td>{entry.revision}</td><td>{entry.portSession === "connected" ? "Session connectée observée" : entry.portSession === "not_observed" ? "Aucune session observée" : "Indisponible"}</td></tr>) : <tr><td colSpan={5}>Aucun enrôlement enregistré.</td></tr>}</tbody></table></div></>}
+          </Panel>}
+          {page === "clients" && token && <Panel title="Enrôler un client de laboratoire" icon={<KeyRound size={21}/> }>
             <p>Certificat public DER en Base64 uniquement. ACL directionnelles : port source:port destination, séparées par des virgules. Une politique signée doit être appliquée par le moteur.</p>
             <p>En cas de délai ou erreur, conservez les mêmes champs pour reprendre la demande ; rechargez la page pour une nouvelle demande.</p>
             {enrollmentNotice && <p role="status">{enrollmentNotice}</p>}
-            <p>La liste des enrôlements reste indisponible ; la demande ci-dessous peut être revérifiée après signature tant que cet onglet reste ouvert.</p>
+            <p>La demande ci-dessous peut être revérifiée après signature tant que cet onglet reste ouvert.</p>
             <button type="button" className="secondary" disabled={busy || !pendingEnrollment} onClick={() => void confirmEnrollment()}>Vérifier la politique appliquée</button>
             {confirmedRevision !== null && <form className="enrollment-form" onSubmit={e => void exportManifest(e)}>
               <p>Profil public : vérifiez les coordonnées et la CA du serveur auprès de l’administrateur du laboratoire. La clé privée du client reste sur sa machine.</p>
