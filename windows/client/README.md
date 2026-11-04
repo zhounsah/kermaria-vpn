@@ -43,3 +43,5 @@ Un noyau interne `NetworkChangeSet` valide des routes IPv4 et des règles DNS à
 **Non opérationnel sur Windows à ce stade :** aucun backend Windows ni journal persistant n'est implémenté ; le gestionnaire n'est pas raccordé au cycle `Connected` du service. Les préfixes, serveurs et suffixes doivent encore provenir d'une politique effectivement autorisée, et l'identité stable du miniport ainsi que la propriété des objets Windows doivent être vérifiées. Les tests sur doubles ne prouvent ni l'application réelle de routes ou de DNS, ni la récupération après redémarrage du service. Aucun réglage réseau n'est effectué par ce code.
 
 Vérification ciblée : `dotnet run --project windows/client/Kermaria.Client.Tests -c Release -- --sprint11-2-network`.
+
+Le journal `ProtectedNetworkJournal` est un début d'implémentation persistante pour le répertoire machine déjà protégé : verrou exclusif, contrôles d'ACL et de redirection, JSON borné et remplacement après écriture synchronisée. Il n'est pas encore instancié par le service ; sa résistance à une coupure système et son comportement avec le jeton SCM restent à vérifier sur une machine de test.
