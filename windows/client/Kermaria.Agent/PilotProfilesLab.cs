@@ -113,6 +113,8 @@ internal static class PilotProfilesLab
             }
             result.Add(new PilotProfile(entry.Id, entry.DisplayName, allowed, settings));
         }
+        PilotMiniports.ValidateAssignments(result.Select(p => new MiniportAssignment(p.Id, p.Settings.Profile.Luid,
+            Convert.ToHexString(p.Settings.Profile.InstanceId), Convert.ToHexString(p.Settings.Profile.Mac))).ToArray());
         return (document, result);
     }
     internal static void ValidatePublicCertificate(string encoded, byte[] expectedSha256)
@@ -150,6 +152,8 @@ internal static class PilotProfilesLab
     {
         try
         {
+            _ = PilotMiniports.Assign(new MiniportAssignment(profile.Id, profile.Settings.Profile.Luid,
+                Convert.ToHexString(profile.Settings.Profile.InstanceId), Convert.ToHexString(profile.Settings.Profile.Mac)), PilotMiniports.Discover());
             using var certificates = LabServiceCertificates.Open(profile.Settings);
             var now = DateTime.UtcNow;
             if (now < certificates.Root.NotBefore.ToUniversalTime() || now > certificates.Root.NotAfter.ToUniversalTime() ||

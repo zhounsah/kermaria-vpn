@@ -107,6 +107,15 @@ internal static class NetworkChangeSetTests
         Check(restarted.Inspect(set, route) == NetworkObjectState.Ambiguous, "propriété après redémarrage ambiguë");
         Reject(() => restarted.Create(set, route));
         Check(api.Routes.Count == 1, "route conservée");
+        var first = new PilotMiniport("ROOT\\DEVGEN\\A", Guid.NewGuid(), 41, 101, new string('A', 32), "020000000001");
+        var second = new PilotMiniport("ROOT\\DEVGEN\\B", Guid.NewGuid(), 42, 102, new string('B', 32), "020000000002");
+        var assignment = new MiniportAssignment("A", first.Luid, first.InstanceHex, first.MacHex);
+        Check(PilotMiniports.Assign(assignment, [first, second]) == first, "affectation exacte");
+        Reject(() => PilotMiniports.Assign(assignment with { MacHex = second.MacHex }, [first, second]));
+        Reject(() => PilotMiniports.Assign(assignment, [first, second with { MacHex = first.MacHex }]));
+        Reject(() => PilotMiniports.Assign(assignment, [first, second with { InstanceHex = first.InstanceHex }]));
+        Reject(() => PilotMiniports.ValidateAssignments([assignment, assignment with { ProfileId = "B" }]));
+        PilotMiniports.ValidateAssignments([assignment, new("B", second.Luid, second.InstanceHex, second.MacHex)]);
         Console.WriteLine("OK: NetworkChangeSet, journal et rollback sur doubles uniquement");
     }
 }

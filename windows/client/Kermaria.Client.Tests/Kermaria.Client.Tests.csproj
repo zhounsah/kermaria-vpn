@@ -11,6 +11,7 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/ServiceLifecycle.cs" Link="ServiceLifecycle.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/NetworkChangeSet.cs" Link="NetworkChangeSet.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/WindowsIpv4RouteBackend.cs" Link="WindowsIpv4RouteBackend.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/PilotMiniports.cs" Link="PilotMiniports.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/AdapterProvider.cs" Link="AdapterProvider.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/FrameBridgeLab.cs" Link="FrameBridgeLab.cs" /></ItemGroup>
