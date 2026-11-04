@@ -145,7 +145,7 @@ internal static class LabServiceSession
         }
         finally { owned?.Dispose(); }
     }
-    internal static async Task RunOnceAsync(LabServiceSettings settings, Action<string> report, CancellationToken stop)
+    internal static async Task RunOnceAsync(LabServiceSettings settings, Action<string> report, CancellationToken stop, Action<AcceptedSessionLab>? accepted = null)
     {
         try
         {
@@ -155,7 +155,7 @@ internal static class LabServiceSession
                 var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
                     certificates.Root, certificates.Client, binding);
                 _ = await (settings.ActiveTrialEnabled
-                    ? SessionOrchestratorLab.RunActiveTrialAsync(settings.Profile, options, stop, report)
+                    ? SessionOrchestratorLab.RunActiveTrialAsync(settings.Profile, options, stop, report, accepted)
                     : settings.PresenceProbeEnabled
                         ? SessionOrchestratorLab.RunPresenceProbeAsync(settings.Profile, options, stop, report)
                         : SessionOrchestratorLab.RunAsync(settings.Profile, options, stop, report)).ConfigureAwait(false);

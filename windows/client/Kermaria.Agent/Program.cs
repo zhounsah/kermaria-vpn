@@ -128,7 +128,6 @@ static class Scm
                 network?.ReconcileAndRollback();
                 // No authenticated, session-bound effective policy transport exists yet.
                 // A signed file or a machine manifest is not proof of the server's active revision.
-                NetworkChangeSet UnavailablePolicy(PilotProfile _, Guid __) => throw new EffectivePolicyUnavailableException();
                 string Ready(PilotProfile profile)
                 {
                     try { MachineEnrollmentLab.ValidateProfile(profile); return PilotProfilesLab.Readiness(profile); }
@@ -140,10 +139,10 @@ static class Scm
                     var matches = controller!.ProfilesSnapshot().Where(p => ReferenceEquals(p.Settings, settings)).ToArray();
                     if (matches.Length != 1) throw new InvalidDataException("Profil de session absent ou ambigu");
                     MachineEnrollmentLab.ValidateProfile(matches[0]);
-                    await LabServiceSession.RunOnceAsync(settings, report, token).ConfigureAwait(false);
+                    await LabServiceSession.RunOnceAsync(settings, report, token, accepted => controller.ObserveAccepted(settings, accepted)).ConfigureAwait(false);
                 }
                 controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network,
-                    networkPolicy: machinePilot ? UnavailablePolicy : null);
+                    effectiveNetworkPolicy: machinePilot ? EffectiveL3ClientLab.Fetch : null);
                 void Refresh()
                 {
                     try

@@ -10,8 +10,8 @@ namespace Kermaria.Agent;
 
 // The only input to this loader is administrator-provisioned machine data.
 internal sealed record PilotProfileFile(int Version, PilotProfileEntry[] Profiles, long Revision = 0, string? Organization = null);
-internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null);
-internal sealed record PilotProfile(string Id, string DisplayName, HashSet<string> AuthorizedSids, LabServiceSettings Settings);
+internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null, bool L3Required = false);
+internal sealed record PilotProfile(string Id, string DisplayName, HashSet<string> AuthorizedSids, LabServiceSettings Settings, bool L3Required = false);
 
 internal static class PilotProfilesLab
 {
@@ -99,6 +99,7 @@ internal static class PilotProfilesLab
                 _ when key.StartsWith("KVPN_LAB_SESSION_", StringComparison.Ordinal) => entry.Settings.GetValueOrDefault(key[17..]),
                 _ => null
             }) ?? throw new InvalidDataException("Profil inactif");
+            if (entry.L3Required && document.Version != 2) throw new InvalidDataException("L3 exige un profil machine versionné");
             if (document.Version == 2 && (settings.Profile.Organization != document.Organization ||
                 entry.CertificateDerBase64 is null || entry.CaDerBase64 is null))
                 throw new InvalidDataException("Organisation ou certificat de manifeste invalide");
@@ -111,7 +112,7 @@ internal static class PilotProfilesLab
                 if (!ca.Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority))
                     throw new InvalidDataException("CA publique invalide");
             }
-            result.Add(new PilotProfile(entry.Id, entry.DisplayName, allowed, settings));
+            result.Add(new PilotProfile(entry.Id, entry.DisplayName, allowed, settings, entry.L3Required));
         }
         PilotMiniports.ValidateAssignments(result.Select(p => new MiniportAssignment(p.Id, p.Settings.Profile.Luid,
             Convert.ToHexString(p.Settings.Profile.InstanceId), Convert.ToHexString(p.Settings.Profile.Mac))).ToArray());

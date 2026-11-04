@@ -215,10 +215,10 @@ internal static class SessionOrchestratorLab
             _ => throw new NotSupportedException("Sonde de présence LAB_ONLY : ACK et Connected interdits"));
 
     internal static Task<SessionResultLab> RunActiveTrialAsync(AuthorizedSessionProfileLab profile,
-        QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null) =>
+        QuicTransportOptionsLab options, CancellationToken token, Action<string>? report = null, Action<AcceptedSessionLab>? accepted = null) =>
         RunServiceCoreAsync(profile, options, () => new SessionControlLab(DriverControlLab.Open()),
             async (config, cancellation) => await QuicTransportLab.ConnectV3Async(config, cancellation).ConfigureAwait(false),
-            token, new ActiveTrialReadinessGateLab(), new KernelRecoveryFenceTrialLab(), report);
+            token, new ActiveTrialReadinessGateLab(), new KernelRecoveryFenceTrialLab(), report, accepted: accepted);
 
     // Service-only facade: no optional recovery fence. A future readiness ACK
     // implementation cannot accidentally enable startup without recovery support.
@@ -227,7 +227,7 @@ internal static class SessionOrchestratorLab
         QuicTransportOptionsLab options, Func<ISessionControlLab> openControl,
         Func<QuicTransportOptionsLab, CancellationToken, Task<IAsyncDisposable>> connect, CancellationToken token,
         IKernelReadinessGateLab kernelReadiness, IKernelRecoveryFenceLab recoveryFence, Action<string>? report = null,
-        Action<ReadinessAckLab>? beforeAcceptAck = null)
+        Action<ReadinessAckLab>? beforeAcceptAck = null, Action<AcceptedSessionLab>? accepted = null)
     {
         ArgumentNullException.ThrowIfNull(kernelReadiness);
         ArgumentNullException.ThrowIfNull(recoveryFence);
@@ -242,7 +242,7 @@ internal static class SessionOrchestratorLab
         }
         return await RunCoreAsync(profile, options, openControl, connect, token,
             runFrames: (control, identity, binding, transport, lease, cancellation) =>
-                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report, beforeAcceptAck),
+                RunRealFramesAsync(control, identity, binding, transport, lease, cancellation, report, beforeAcceptAck, accepted),
             verifyAdmission: VerifyRealAdmission, kernelReadiness: kernelReadiness, report: report,
             recoveryFence: recoveryFence, requireReadinessCapability: kernelReadiness is ActiveTrialReadinessGateLab).ConfigureAwait(false);
     }
@@ -261,7 +261,7 @@ internal static class SessionOrchestratorLab
 
     internal static async Task RunRealFramesAsync(ISessionControlLab control, DriverIdentityLab identity,
         FrameBridgeBinding binding, IAsyncDisposable transport, SessionLeaseProtocolLab lease,
-        CancellationToken token, Action<string>? report, Action<ReadinessAckLab>? beforeAcceptAck = null)
+        CancellationToken token, Action<string>? report, Action<ReadinessAckLab>? beforeAcceptAck = null, Action<AcceptedSessionLab>? accepted = null)
     {
         if (control is not IReadinessSessionControlLab local || transport is not ILabFrameEndpoint quic)
             throw new InvalidOperationException("Endpoints de données LAB_ONLY incompatibles");
@@ -271,7 +271,8 @@ internal static class SessionOrchestratorLab
             !identity.Mac.Span.SequenceEqual(admission.Mac.Span))
             throw new AuthenticationException("Session KVP3 modifiée avant les pompes");
         await RunReadinessFramesAsync(control, local, identity, binding, lease, quic, token,
-            () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report, beforeAcceptAck).ConfigureAwait(false);
+            () => admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl), report, beforeAcceptAck,
+            value => accepted?.Invoke(new AcceptedSessionLab(value, admission.Revision, admission.ExpiresAtUnixSeconds))).ConfigureAwait(false);
     }
 
     // The real caller supplies the authenticated stream and the bound device.
@@ -280,7 +281,7 @@ internal static class SessionOrchestratorLab
     internal static async Task RunReadinessFramesAsync(ISessionControlLab control, IReadinessSessionControlLab readiness,
         DriverIdentityLab identity, FrameBridgeBinding binding, SessionLeaseProtocolLab lease,
         ILabFrameEndpoint quic, CancellationToken token, Func<ulong> leaseTtl, Action<string>? report = null,
-        Action<ReadinessAckLab>? beforeAcceptAck = null)
+        Action<ReadinessAckLab>? beforeAcceptAck = null, Action<FrameBridgeBinding>? accepted = null)
     {
         if (!binding.Valid || quic.Binding != binding) throw new InvalidDataException("Liaison QUIC incohérente");
         var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -450,6 +451,8 @@ internal static class SessionOrchestratorLab
             beforeAcceptAck?.Invoke(acceptedAck);
             lease.AcceptReadinessAck(identity, binding, candidate, acceptedAck);
             Volatile.Write(ref ackAccepted, 1);
+            accepted?.Invoke(binding);
+            token.ThrowIfCancellationRequested();
             Report($"readiness stage=acknowledged session={binding.Session} generation={binding.Generation} admission={acceptedAck.AdmissionNumber}");
             release.TrySetResult();
             pumps.ReleaseAfterAck();

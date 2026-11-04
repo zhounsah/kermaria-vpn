@@ -18,6 +18,7 @@ internal sealed class PilotControllerLab
     private readonly Func<PilotProfile, string> readiness;
     private readonly NetworkChangeManager? network;
     private readonly Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy;
+    private readonly Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy;
     private readonly Dictionary<(string, Guid), (string fingerprint, string result, string? error)> commands = new();
     private string state = "Disconnected";
     private string? errorCode;
@@ -30,9 +31,10 @@ internal sealed class PilotControllerLab
 
     internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
         Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null,
-        NetworkChangeManager? network = null, Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy = null)
-    { this.profiles = profiles; this.audit = audit; this.run = run ?? LabServiceSession.RunOnceAsync; this.readiness = readiness ?? PilotProfilesLab.Readiness;
-      this.network = network; this.networkPolicy = networkPolicy; }
+        NetworkChangeManager? network = null, Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy = null,
+        Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy = null)
+    { this.profiles = profiles; this.audit = audit; this.run = run ?? ((settings, report, token) => LabServiceSession.RunOnceAsync(settings, report, token)); this.readiness = readiness ?? PilotProfilesLab.Readiness;
+      this.network = network; this.networkPolicy = networkPolicy; this.effectiveNetworkPolicy = effectiveNetworkPolicy; }
 
     internal IReadOnlyList<PilotProfile> ProfilesSnapshot() { lock (gate) return profiles; }
     internal bool ReplaceProfiles(IReadOnlyList<PilotProfile> replacement)
@@ -138,6 +140,7 @@ internal sealed class PilotControllerLab
             if (sessionId != id) return;
             if (message.StartsWith("readiness stage=acknowledged ", StringComparison.Ordinal) && state == "Connecting")
             {
+                if (current?.L3Required == true) return; // diagnostic text is not an authenticated session identity
                 try
                 {
                     var changes = current is not null ? networkPolicy?.Invoke(current, id) : null;
@@ -158,6 +161,31 @@ internal sealed class PilotControllerLab
                 message.StartsWith("drain_unconfirmed", StringComparison.Ordinal) || message.StartsWith("session_quarantined", StringComparison.Ordinal) ||
                 message == "session_cleanup_unconfirmed_resources_retained") { unconfirmed = true; State("Quarantine", "revoke_unconfirmed"); }
             else if (message.StartsWith("session_path_failed", StringComparison.Ordinal) && state is "Connecting" or "Connected") State("Error", "session_failed");
+        }
+    }
+    internal void ObserveAccepted(LabServiceSettings settings, AcceptedSessionLab accepted)
+    {
+        lock (gate)
+        {
+            if (state != "Connecting" || current is null || !ReferenceEquals(current.Settings, settings) || !current.L3Required || sessionId is null) return;
+            try
+            {
+                var b = accepted.Binding;
+                if (!b.Valid || b.Organization != settings.Profile.Organization || b.Hub != settings.Profile.Hub ||
+                    b.Instance != Convert.ToHexString(settings.Profile.InstanceId) || b.Generation == 0 ||
+                    b.Session.Length != 32 || b.Session.Any(c => !char.IsAsciiHexDigit(c)) ||
+                    b.Session.All(c => c == '0') || accepted.PolicyRevision == 0 ||
+                    accepted.ExpiresAtUnixSeconds <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                    throw new EffectivePolicyUnavailableException();
+                var changes = effectiveNetworkPolicy?.Invoke(current, sessionId.Value, accepted)
+                    ?? throw new EffectivePolicyUnavailableException();
+                if (network is null || changes.ProfileId != current.Id || changes.SessionGeneration != sessionId.Value)
+                    throw new InvalidDataException("Politique réseau incompatible avec la session");
+                network.ApplyConnected(changes);
+                State("Connected");
+            }
+            catch (EffectivePolicyUnavailableException) { unconfirmed = true; State("Quarantine", "effective_policy_unavailable"); cancellation?.Cancel(); }
+            catch { unconfirmed = true; State("Quarantine", "network_apply_failed"); cancellation?.Cancel(); }
         }
     }
     private async Task WatchDrain(Guid id)

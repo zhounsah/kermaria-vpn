@@ -190,3 +190,32 @@ attend le drainage et rapporte une erreur si la révocation n'est pas confirmée
 
 `Test-PilotService-LAB.ps1` lance les tests ciblés dans un projet temporaire :
 ils utilisent des doubles et ne prouvent pas une session ou un pipe natif.
+# Sprint 11.2 — politique L3 machine LAB_ONLY
+
+Un profil machine version 2 peut porter `L3Required: true`. Ce drapeau exige une
+autorisation effective ; il n'accorde aucun droit. En son absence, le parcours L2
+existant reste disponible. La génération QUIC de 16 octets provient de l'admission
+KVP3 et est transmise après ACK ; elle est distincte du GUID local de commande.
+
+Le client HTTPS joint l'adresse et le port du relais configurés pour QUIC, présente
+le certificat machine et utilise la racine épinglée, le nom serveur, TLS 1.3 et la
+révocation en ligne. Le relais authentifié atteste la signature et le chargement
+effectif de la révision Rust ; le service ne possède pas de clé publique Ed25519
+de politique et ne vérifie pas indépendamment cette signature. Il compare le
+document retourné, son empreinte, son expiration, l'identité, la révision, la
+génération QUIC et les routes et DNS filtrés. Aucun jeton d'administration n'est
+utilisé par le client machine.
+
+Le miniport doit déjà posséder une adresse IPv4 privée dans le sous-réseau de la
+passerelle signée. Le service vérifie son identité PnP, MAC, LUID et index, puis
+vérifie à nouveau l'inventaire après la requête. Il ne configure pas cette adresse
+et cette vérification ne prouve pas la joignabilité du voisin.
+
+Le backend NRPT natif est indisponible : tout droit contenant du DNS est refusé
+avant création de route. Le modèle de conflit et de journal est testé sur doubles.
+Une future intégration des méthodes CIM [Add](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/dnsclientpsprov/add-ps-dnsclientnrptrule)
+et [Remove](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/dnsclientpsprov/remove-ps-dnsclientnrptrule)
+doit tenir compte de l'absence de suppression atomique conditionnée par une
+empreinte ; une comparaison avant suppression laisse une course possible. Après
+redémarrage, une propriété indémontrable reste ambiguë et interdit la suppression.
+Les tests synthétiques ne prouvent ni échange mTLS réel ni mutation réseau Windows.

@@ -26,6 +26,52 @@ internal static class PilotServiceTests
         { if (FailDelete) throw new IOException("rollback refusé"); Present = false; }
     }
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
+    private static void TestEffectiveL3(PilotProfile profile, byte[] certificate)
+    {
+        var s = profile.Settings;
+        var proof = new AcceptedSessionLab(new FrameBridgeBinding(Convert.ToHexString(s.Profile.InstanceId), "org", "hub", new string('A', 32), 1), 7,
+            (ulong)DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds());
+        var cert = Convert.ToHexString(s.ClientSha256).ToLowerInvariant();
+        var routes = new[] { new { prefix = "10.20.0.0/16", next_hop = "10.1.0.1" } };
+        var dns = new[] { new { suffix = "lab.example", servers = new[] { "10.20.1.53" } } };
+        var doc = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new {
+            version = 2, lab_only = true, organization_id = "org", revision = 7,
+            issued_at = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds(), expires_at = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds(),
+            revoked_subjects = Array.Empty<string>(), bindings = new[] { new { organization_id = "org", hub_id = "hub", port_id = 1, vlan_id = 10,
+                source_mac = s.Profile.Mac.ToArray().Select(x => (int)x).ToArray(), certificate_der = certificate.Select(x => (int)x).ToArray() } },
+            router = new { client_networks = new[] { new { hub_id = "hub", port_id = 1, certificate_sha256 = cert, routes, dns } } }
+        });
+        var envelope = System.Text.Json.JsonSerializer.SerializeToNode(new { mode = "LAB_ONLY", organization = "org", hubId = "hub", portId = 1,
+            certificateSha256 = cert, revision = "7", generation = new string('a', 32),
+            policySha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(doc)).ToLowerInvariant(),
+            policyDocumentBase64 = Convert.ToBase64String(doc), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes, dns })!;
+        var adapter = new PilotMiniport("LAB-PNP", Guid.NewGuid(), 42, s.Profile.Luid, Convert.ToHexString(s.Profile.InstanceId), Convert.ToHexString(s.Profile.Mac));
+        var session = Guid.NewGuid();
+        byte[] Bytes() => System.Text.Encoding.UTF8.GetBytes(envelope.ToJsonString());
+        var set = EffectiveL3ClientLab.Parse(Bytes(), profile with { L3Required = true }, session, proof, adapter);
+        Require(set.SessionGeneration == session && set.Routes.Single().NextHop == "10.1.0.1" && set.Dns.Single().Suffix == "lab.example",
+            "droits L3 non extraits de la preuve synthétique");
+        bool dnsUnavailable = false;
+        try { EffectiveL3ClientLab.EnsureSupported(set); } catch (NotSupportedException) { dnsUnavailable = true; }
+        Require(dnsUnavailable, "autorisation DNS acceptée sans backend natif");
+        EffectiveL3ClientLab.EnsureSupported(set with { Dns = [] });
+        foreach (string key in new[] { "organization", "certificateSha256", "revision", "generation", "policySha256" })
+        {
+            var saved = envelope[key]!.DeepClone(); envelope[key] = "invalid";
+            bool denied = false;
+            try { EffectiveL3ClientLab.Parse(Bytes(), profile, session, proof, adapter); } catch (InvalidDataException) { denied = true; }
+            Require(denied, "enveloppe altérée acceptée : " + key);
+            envelope[key] = saved;
+        }
+        envelope["routes"]![0]!["next_hop"] = "10.1.0.2";
+        bool changed = false;
+        try { EffectiveL3ClientLab.Parse(Bytes(), profile, session, proof, adapter); } catch (InvalidDataException) { changed = true; }
+        Require(changed, "route différente de la politique acceptée");
+        Require(EffectiveL3ClientLab.CompatibleNextHop(IPAddress.Parse("10.1.0.2"), IPAddress.Parse("255.255.255.0"), IPAddress.Parse("10.1.0.1")), "passerelle privée valide refusée");
+        foreach (var pair in new[] { ("0.0.0.0", "10.1.0.1"), ("255.255.255.0", "10.1.1.1"),
+            ("255.255.255.0", "10.1.0.255"), ("255.255.255.0", "10.1.0.2"), ("255.255.0.255", "10.1.0.1") })
+            Require(!EffectiveL3ClientLab.CompatibleNextHop(IPAddress.Parse("10.1.0.2"), IPAddress.Parse(pair.Item1), IPAddress.Parse(pair.Item2)), "passerelle invalide acceptée");
+    }
     private static PilotRequest Request(string op, string? profile = null, Guid? command = null, Guid? session = null) =>
         new(1, new string('A', 64), Guid.NewGuid(), op, profile, command, session);
     private static PilotProfile Profile(string id, string sid)
@@ -147,6 +193,21 @@ internal static class PilotServiceTests
         Require(unavailable.Handle(alice, Request("status")).errorCode == "effective_policy_unavailable" && !fakeBackend.Present,
             "politique effective absente masquée ou réseau modifié");
         try { await unavailable.StopAsync(); } catch (IOException) { }
+        report = null;
+        var l3Profile = profile with { L3Required = true };
+        var l3 = new PilotControllerLab([l3Profile], _ => { }, Session, _ => "ready", network,
+            effectiveNetworkPolicy: (_, _, _) => throw new EffectivePolicyUnavailableException());
+        l3.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => report is not null);
+        report!("readiness stage=acknowledged session=forged generation=1 admission=1");
+        Require(l3.Handle(alice, Request("status")).state == "Connecting", "texte ACK accepté comme preuve L3");
+        l3.ObserveAccepted(l3Profile.Settings, new AcceptedSessionLab(new FrameBridgeBinding(
+            Convert.ToHexString(l3Profile.Settings.Profile.InstanceId), "org", "hub", new string('A', 32), 1), 1,
+            (ulong)DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds()));
+        await Until(() => l3.Handle(alice, Request("status")).state == "Quarantine");
+        Require(l3.Handle(alice, Request("status")).errorCode == "effective_policy_unavailable" && !fakeBackend.Present,
+            "autorisation effective L3 absente masquée");
+        try { await l3.StopAsync(); } catch (IOException) { }
         var enroll = new MachineEnrollmentRequest(1, "org", "A", 1, new string('1', 32), "020000000001", new string('A', 64));
         MachineEnrollmentLab.ValidateRequest(enroll);
         foreach (var bad in new[] { enroll with { Organization = "other, CN=x" }, enroll with { Luid = 0 },
@@ -207,6 +268,27 @@ internal static class PilotServiceTests
             var manifest = new PilotProfileFile(2, [entry], 2, "org");
             byte[] serialized = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(manifest);
             var parsed = PilotProfilesLab.Parse(new MemoryStream(serialized));
+            TestEffectiveL3(parsed.Profiles[0], der);
+            using (var https = EffectiveL3ClientLab.CreateHandler(parsed.Profiles[0].Settings, certificate, certificate))
+            {
+                Require(https.SslOptions.TargetHost == parsed.Profiles[0].Settings.ServerName && https.SslOptions.EnabledSslProtocols == System.Security.Authentication.SslProtocols.Tls13 &&
+                    https.SslOptions.CertificateChainPolicy!.RevocationMode == System.Security.Cryptography.X509Certificates.X509RevocationMode.Online &&
+                    https.SslOptions.CertificateChainPolicy.TrustMode == System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust &&
+                    !https.AllowAutoRedirect && !https.UseProxy && !https.UseCookies, "configuration mTLS incorrecte");
+                Require(!https.SslOptions.RemoteCertificateValidationCallback!(null!, certificate, null!, System.Net.Security.SslPolicyErrors.None),
+                    "racine acceptée comme certificat serveur");
+                using var leafKey = System.Security.Cryptography.RSA.Create(2048);
+                var leafRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=autre", leafKey,
+                    System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+                using var leaf = leafRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(5));
+                Require(https.SslOptions.RemoteCertificateValidationCallback!(null!, leaf, null!, System.Net.Security.SslPolicyErrors.None) &&
+                    !https.SslOptions.RemoteCertificateValidationCallback!(null!, leaf, null!, System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch),
+                    "erreur de nom TLS non refusée");
+            }
+            Require(!parsed.Profiles[0].L3Required, "L2 historique modifié");
+            var l3Manifest = manifest with { Profiles = [entry with { L3Required = true }] };
+            Require(PilotProfilesLab.Parse(new MemoryStream(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(l3Manifest))).Profiles[0].L3Required,
+                "drapeau L3 perdu");
             MachineManifestLab.CheckTransition(parsed.Document, new PilotProfileFile(2, [entry], 1, "org"), "org");
             foreach (var pair in new[] { (manifest, new PilotProfileFile(2, [entry], 2, "org"), "org"),
                 (manifest, new PilotProfileFile(2, [entry], 3, "org"), "org"),

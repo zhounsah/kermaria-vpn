@@ -300,6 +300,7 @@ internal static class ReadinessAckLabTests
             var readiness = new AckDouble(control, io, mode, quic);
             using var stop = new CancellationTokenSource();
             var frameTraces = new ConcurrentQueue<string>();
+            int typedSessions = 0;
             void Report(string text)
             {
                 if (text.StartsWith("frame stage=")) frameTraces.Enqueue(text);
@@ -308,7 +309,8 @@ internal static class ReadinessAckLabTests
             }
             var run = SessionOrchestratorLab.RunReadinessFramesAsync(local, readiness, Identity, Binding, lease,
                 quic, stop.Token, () => SessionLeaseProtocolLab.MaximumTtl, Report,
-                mode == "probe_only" ? _ => throw new NotSupportedException("probe-only ACK") : null);
+                mode == "probe_only" ? _ => throw new NotSupportedException("probe-only ACK") : null,
+                binding => { Check(binding == Binding && !io.Accepted, "identité typée invalide ou hors ordre"); Interlocked.Increment(ref typedSessions); });
             try
             {
                 if (mode == "valid")
@@ -323,7 +325,7 @@ internal static class ReadinessAckLabTests
                     Check(!run.IsCompleted && io.Revokes == 0, "first RX stopped the admitted session");
                     stop.Cancel();
                     await RejectAsync<OperationCanceledException>(run);
-                    Check(io.Accepted && io.Tx >= 1 && io.Rx == 1 && io.Revokes == 1, "typed ACK did not release/drain both model directions");
+                    Check(typedSessions == 1 && io.Accepted && io.Tx >= 1 && io.Rx == 1 && io.Revokes == 1, "typed ACK did not release/drain both model directions");
                     var txFrame = new byte[60]; Mac.CopyTo(txFrame, 6); txFrame[12] = 8;
                     var txHash = Convert.ToHexString(SHA256.HashData(txFrame));
                     var rxHash = Convert.ToHexString(SHA256.HashData(frame));
@@ -339,7 +341,7 @@ internal static class ReadinessAckLabTests
                     else if (mode == "revoked") await RejectAsync<InvalidOperationException>(run);
                     else if (mode == "probe_only") await RejectAsync<NotSupportedException>(run);
                     else await RejectAsync<IOException>(run);
-                    Check(!io.Accepted && io.Tx == 0 && io.Rx == 0 && io.Revokes >= 1,
+                    Check(typedSessions == 0 && !io.Accepted && io.Tx == 0 && io.Rx == 0 && io.Revokes >= 1,
                         $"invalid or late ACK mode={mode} accepted={io.Accepted} tx={io.Tx} rx={io.Rx} revoke={io.Revokes}");
                 }
             }
