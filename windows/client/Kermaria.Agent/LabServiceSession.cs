@@ -62,7 +62,7 @@ internal sealed class LabServiceCertificates : IDisposable
     internal X509Certificate2 Client { get; }
     private LabServiceCertificates(X509Certificate2 root, X509Certificate2 client) { Root = root; Client = client; }
 
-    private static X509Certificate2 Find(StoreName name, byte[] expected, bool requirePrivateKey)
+    internal static X509Certificate2 Find(StoreName name, byte[] expected, bool requirePrivateKey)
     {
         using var store = new X509Store(name, StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);

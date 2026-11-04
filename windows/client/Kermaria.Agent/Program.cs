@@ -4,6 +4,17 @@ using Kermaria.Client;
 using Kermaria.Agent;
 
 // LAB_ONLY: pilot mode can bind the NDIS miniport and open a QUIC session on explicit IPC connect.
+if (args.Length == 2 && args[0] == "--enrollment-csr")
+{
+    Console.WriteLine("CSR public : " + MachineEnrollmentLab.RequestCsr(args[1]));
+    return;
+}
+if (args.Length == 5 && args[0] == "--enrollment-install" && args[3] == "--organization")
+{
+    MachineEnrollmentLab.Install(args[1], args[2], args[4]);
+    Console.WriteLine("Certificat public installé et lié à la clé machine.");
+    return;
+}
 if (args.Length == 4 && args[0] == "--import-pilot-manifest" && args[2] == "--organization")
 {
     MachineManifestLab.Import(args[1], args[3]);
@@ -116,7 +127,20 @@ static class Scm
                 // Any uncertain residual change prevents the service from reporting ready.
                 network?.ReconcileAndRollback();
                 // No source of effectively authorized L3 policy exists yet; no change set is supplied.
-                var controller = new PilotControllerLab(profiles, WriteEvent, network: network);
+                string Ready(PilotProfile profile)
+                {
+                    try { MachineEnrollmentLab.ValidateProfile(profile); return PilotProfilesLab.Readiness(profile); }
+                    catch { return "unavailable"; }
+                }
+                PilotControllerLab? controller = null;
+                async Task RunChecked(LabServiceSettings settings, Action<string> report, CancellationToken token)
+                {
+                    var matches = controller!.ProfilesSnapshot().Where(p => ReferenceEquals(p.Settings, settings)).ToArray();
+                    if (matches.Length != 1) throw new InvalidDataException("Profil de session absent ou ambigu");
+                    MachineEnrollmentLab.ValidateProfile(matches[0]);
+                    await LabServiceSession.RunOnceAsync(settings, report, token).ConfigureAwait(false);
+                }
+                controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network);
                 void Refresh()
                 {
                     try
@@ -138,6 +162,7 @@ static class Scm
                 return;
             }
             var settings = LabServiceSettings.Read(Environment.GetEnvironmentVariable);
+            if (settings is not null) throw new InvalidDataException("Session de service sans profil machine enrôlé refusée");
             var revokeTimeout = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var task = LabServiceSupervisor.RunAsync(settings,
                 token => Agent.RunAsync(token, service: true),

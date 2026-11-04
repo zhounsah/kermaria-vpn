@@ -136,6 +136,44 @@ internal static class PilotServiceTests
         await Until(() => routed.Handle(alice, Request("status")).state == "Quarantine");
         Require(fakeJournal.Entry is not null && fakeBackend.Present, "échec rollback masqué");
         fakeBackend.FailDelete = false; network.ReconcileAndRollback();
+        var enroll = new MachineEnrollmentRequest(1, "org", "A", 1, new string('1', 32), "020000000001", new string('A', 64));
+        MachineEnrollmentLab.ValidateRequest(enroll);
+        foreach (var bad in new[] { enroll with { Organization = "other, CN=x" }, enroll with { Luid = 0 },
+            enroll with { InstanceHex = new string('0', 32) }, enroll with { MacHex = "010000000001" },
+            enroll with { ProfileId = "../other" }, enroll with { RootSha256 = new string('a', 64) } })
+        {
+            bool rejectedEnrollment = false;
+            try { MachineEnrollmentLab.ValidateRequest(bad); } catch (InvalidDataException) { rejectedEnrollment = true; }
+            Require(rejectedEnrollment, "demande d'enrôlement invalide acceptée");
+        }
+        using (var key = System.Security.Cryptography.RSA.Create(2048))
+        using (var otherKey = System.Security.Cryptography.RSA.Create(2048))
+        {
+            string csr = MachineEnrollmentLab.CreateCsr(enroll, key);
+            var parsedCsr = System.Security.Cryptography.X509Certificates.CertificateRequest.LoadSigningRequestPem(csr,
+                System.Security.Cryptography.HashAlgorithmName.SHA256,
+                System.Security.Cryptography.X509Certificates.CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions,
+                System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            Require(parsedCsr.SubjectName.Name == "CN=A, O=org" &&
+                parsedCsr.PublicKey.ExportSubjectPublicKeyInfo().SequenceEqual(key.ExportSubjectPublicKeyInfo()), "CSR identité ou signature");
+            var request = new System.Security.Cryptography.X509Certificates.CertificateRequest(
+                new System.Security.Cryptography.X509Certificates.X500DistinguishedName("CN=A, O=org"), key,
+                System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            using var issued = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(5));
+            var publicHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(key.ExportSubjectPublicKeyInfo()));
+            var enrollmentState = new MachineEnrollmentState(enroll, "test-only", publicHash, null);
+            MachineEnrollmentLab.ValidateCertificate(enrollmentState, issued, key);
+            foreach (var badState in new[] { enrollmentState with { Request = enroll with { Organization = "other" } },
+                enrollmentState with { PublicKeySha256 = new string('B', 64) } })
+            {
+                bool rejectedIdentity = false;
+                try { MachineEnrollmentLab.ValidateCertificate(badState, issued, key); } catch (InvalidDataException) { rejectedIdentity = true; }
+                Require(rejectedIdentity, "identité de certificat invalide acceptée");
+            }
+            bool wrongKey = false;
+            try { MachineEnrollmentLab.ValidateCertificate(enrollmentState, issued, otherKey); } catch (InvalidDataException) { wrongKey = true; }
+            Require(wrongKey, "clé différente acceptée");
+        }
         string challenge = new('A', 64);
         string valid = "{\"version\":1,\"challenge\":\"" + challenge + "\",\"requestId\":\"" + Guid.NewGuid() + "\",\"operation\":\"list\",\"profileId\":null,\"commandId\":null,\"sessionId\":null}";
         Require(PilotPipeLab.Parse(valid, challenge).operation == "list", "Requête valide refusée");
