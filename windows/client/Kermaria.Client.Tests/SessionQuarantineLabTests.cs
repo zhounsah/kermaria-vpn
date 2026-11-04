@@ -58,14 +58,15 @@ internal static class SessionQuarantineLabTests
         foreach (bool activationAmbiguous in new[] { true, false })
         {
             var device = new Device { ActivationReplyLost = activationAmbiguous, RevokeReplyLost = !activationAmbiguous };
-            var guard = new SessionOwnershipGuardLab(); string? report = null;
+            var guard = new SessionOwnershipGuardLab(); var reports = new List<string>();
             await Reject<IOException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
                 () => new SessionControlLab(new DriverControlLab(device)),
                 (_, _) => Task.FromResult<IAsyncDisposable>(new Transport()), CancellationToken.None,
-                kernelReadiness: new Gate(), ownership: guard, report: value => report = value));
+                kernelReadiness: new Gate(), ownership: guard, report: reports.Add));
             Check(device.Disposed && device.KernelActive && device.Activations == 1 &&
                 device.Revokes == (activationAmbiguous ? 0 : 1) &&
-                report == "session_quarantined reason=" + (activationAmbiguous ? "KVA1_ambiguous" : "KVX1_unconfirmed"),
+                reports.Last() == "session_quarantined reason=" + (activationAmbiguous ? "KVA1_ambiguous" : "KVX1_unconfirmed") &&
+                (activationAmbiguous || reports.Contains("final_revoke_unconfirmed error_kind=io native_code=unavailable")),
                 "quarantine not established after ambiguous kernel outcome");
             bool reopened = false;
             await Reject<InvalidOperationException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
@@ -90,12 +91,12 @@ internal static class SessionQuarantineLabTests
         var healthyGuard = new SessionOwnershipGuardLab();
         for (int i = 0; i < 2; i++)
         {
-            var device = new Device();
+            var device = new Device(); var reports = new List<string>();
             var outcome = await SessionOrchestratorLab.RunCoreAsync(profile, options,
                 () => new SessionControlLab(new DriverControlLab(device)),
                 (_, _) => Task.FromResult<IAsyncDisposable>(new Transport()), CancellationToken.None,
-                kernelReadiness: new Gate(), ownership: healthyGuard);
-            Check(outcome == SessionResultLab.DriverDataUnavailable && !device.KernelActive && device.Revokes == 1,
+                kernelReadiness: new Gate(), ownership: healthyGuard, report: reports.Add);
+            Check(outcome == SessionResultLab.DriverDataUnavailable && !device.KernelActive && device.Revokes == 1 && reports.Contains("final_revoke_acknowledged"),
                 "confirmed revocation did not release guard");
         }
         Console.WriteLine("OK: quarantaine KVA/KVX aux frontières IOCTL et garde de réconciliation après redémarrage simulé");

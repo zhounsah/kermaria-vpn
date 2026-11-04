@@ -1,4 +1,5 @@
 using System.IO;
+using System.ComponentModel;
 using System.Net;
 using System.Buffers.Binary;
 using System.Security.Authentication;
@@ -108,8 +109,45 @@ internal static class SessionOrchestratorLabTests
     private static async Task Reject<T>(Task task) where T : Exception
     { try { await task; } catch (T) { return; } throw new Exception("Expected " + typeof(T).Name); }
 
+    internal static void TestRevokeDiagnostics()
+    {
+        var busy = new IOException("secret", new Win32Exception(170, "secret"));
+        Check(SessionOrchestratorLab.RevokeFailureDiagnostic(busy) == "error_kind=win32 native_code=170", "native error not retained");
+        Check(SessionOrchestratorLab.RevokeFailureDiagnostic(new IOException("secret")) == "error_kind=io native_code=unavailable", "ambiguous IO error misclassified");
+        Check(SessionOrchestratorLab.RevokeFailureDiagnostic(new InvalidOperationException("secret")) == "error_kind=other native_code=unavailable", "other error misclassified");
+        Console.WriteLine("PASS revoke diagnostics: native code, ambiguous errors, no exception messages");
+    }
+
+    internal static async Task TestEarlyRevokeAsync()
+    {
+        var events = new List<string>();
+        var reports = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var control = new Control(events) { FailFirstRevoke = true };
+        BlockedEndpoint? blocked = null;
+        var run = SessionOrchestratorLab.RunCoreAsync(Profile(), Options(), () => control,
+            (_, _) => Task.FromResult<IAsyncDisposable>(new Transport(events)), CancellationToken.None,
+            report: reports.Enqueue,
+            runFrames: (admitted, _, binding, _, lease, cancellation) =>
+            {
+                blocked = new BlockedEndpoint(binding);
+                return SessionOrchestratorLab.RunFramesWithRenewalAsync(admitted, lease, binding,
+                    blocked, new ClosedEndpoint(binding, blocked.Entered.Task), cancellation, report: reports.Enqueue);
+            });
+        await control.Revoked.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Check(!run.IsCompleted && blocked is not null && !events.Contains("control-close"), "resources released before blocked I/O drained");
+        blocked!.Release.TrySetResult();
+        await Reject<IOException>(run.WaitAsync(TimeSpan.FromSeconds(3)));
+        Check(events.Count(e => e == "revoke") == 2 &&
+            reports.Contains("early_revoke_unconfirmed") &&
+            reports.Contains("early_revoke_failure error_kind=io native_code=unavailable") &&
+            reports.Contains("final_revoke_acknowledged") &&
+            !reports.Any(e => e.StartsWith("session_quarantined")), "early failure/final success misreported");
+        Console.WriteLine("PASS early revoke failure: drain retained; final retry acknowledged");
+    }
+
     internal static async Task RunAsync()
     {
+        TestRevokeDiagnostics();
         Check(Convert.ToHexString(OrganizationTagLab.ForId("org-a")) == "2BFE08CD6E81F22940B1E39F8707FA5F", "organization tag vector");
         Check(!OrganizationTagLab.ForId("org-a").SequenceEqual(OrganizationTagLab.ForId("ORG-A")), "organization case collision");
         var list = new List<string>(); var control = new Control(list); var profile = Profile();

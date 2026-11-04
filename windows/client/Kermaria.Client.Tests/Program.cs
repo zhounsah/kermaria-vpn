@@ -22,6 +22,13 @@ if (args.Contains("--phase10d-service"))
     await ServiceIntegration03Tests.RunPumpTestsAsync();
     return;
 }
+if (args.Contains("--phase10e-revoke-diagnostic"))
+{
+    SessionOrchestratorLabTests.TestRevokeDiagnostics();
+    await SessionOrchestratorLabTests.TestEarlyRevokeAsync();
+    await SessionQuarantineLabTests.RunAsync();
+    return;
+}
 if (args.Contains("--phase10-service-recovery"))
 {
     await ServiceRecoveryFenceLabTests.RunAsync();

@@ -1,4 +1,5 @@
 using System.IO;
+using System.ComponentModel;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
@@ -478,7 +479,7 @@ internal static class SessionOrchestratorLab
                     revokeTask = Task.Run(() => control.RevokeLease(lease));
                     pumpTask = pumps?.DisposeAsync().AsTask();
                     try { await revokeTask.ConfigureAwait(false); Report("early_revoke_acknowledged"); }
-                    catch { Report("early_revoke_unconfirmed"); }
+                    catch (Exception error) { Report("early_revoke_unconfirmed"); Report("early_revoke_failure " + RevokeFailureDiagnostic(error)); }
                     if (query is not null) { try { await query.ConfigureAwait(false); } catch { } }
                     if (admit is not null) { try { await admit.ConfigureAwait(false); } catch { } }
                     if (pumpTask is not null) { try { await pumpTask.ConfigureAwait(false); } catch { } }
@@ -515,6 +516,16 @@ internal static class SessionOrchestratorLab
             }
             await drain.ConfigureAwait(false);
         }
+    }
+
+    // Never log exception messages: a provider may include secrets or peer input.
+    // A Win32 code describes the failed call, not the state of the kernel.
+    internal static string RevokeFailureDiagnostic(Exception error)
+    {
+        if (error is IOException { InnerException: Win32Exception native })
+            return $"error_kind=win32 native_code={native.NativeErrorCode}";
+        return error is IOException ? "error_kind=io native_code=unavailable" :
+            "error_kind=other native_code=unavailable";
     }
 
     // Only the prepared workers call this in the service, after a kernel ACK.
@@ -614,7 +625,7 @@ internal static class SessionOrchestratorLab
             // A timeout is not completion. Keep owning the handle, lease and
             // pumps until the IOCTL returns; the supervisor may fail meanwhile.
             try { await revoke.ConfigureAwait(false); report?.Invoke("early_revoke_acknowledged"); }
-            catch { report?.Invoke("early_revoke_unconfirmed"); }
+            catch (Exception error) { report?.Invoke("early_revoke_unconfirmed"); report?.Invoke("early_revoke_failure " + RevokeFailureDiagnostic(error)); }
             if (first == directionStopped.Task)
             {
                 token.ThrowIfCancellationRequested();
@@ -765,8 +776,17 @@ internal static class SessionOrchestratorLab
                     {
                         if (activated && proposal is not null && control is not null)
                         {
-                            try { await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false); }
-                            catch { quarantine = true; reason = "KVX1_unconfirmed"; throw; }
+                            try
+                            {
+                                await Task.Run(() => control.RevokeLease(proposal)).ConfigureAwait(false);
+                                try { report?.Invoke("final_revoke_acknowledged"); } catch { }
+                            }
+                            catch (Exception error)
+                            {
+                                quarantine = true; reason = "KVX1_unconfirmed";
+                                try { report?.Invoke("final_revoke_unconfirmed " + RevokeFailureDiagnostic(error)); } catch { }
+                                throw;
+                            }
                         }
                     }
                     finally
