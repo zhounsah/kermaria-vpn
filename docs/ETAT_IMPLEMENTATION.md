@@ -597,3 +597,7 @@ Le service SCM est installé mais arrêté dans la VM de qualification. Le contr
 
 Le [paquet de reprise non signé](PHASE10D_PACKAGE_DATA_TRIAL_REPRISE_20261104.md) réutilise le SYS Release `70b1710`, dont les sources pilote et agent sont inchangées jusqu'à `38cc22e`. InfVerif et Inf2Cat réussissent, mais la validation de signature échoue : **NO-GO installation et chargement**. Cela ne prouve pas la compatibilité système ni le datapath. Aucun nouveau build, pilote installé ou chargé, ni signature.
 
+# Reprise QUIC/PKI du 4 novembre 2026
+
+Serveur Rust, hôte CRL et agent compilés localement depuis `38cc22e` dans des dossiers isolés ; aucune pose ni exécution en VM. La [préparation LAB_ONLY](PHASE10D_QUIC_PKI_REPRISE_20261104.md) précise les empreintes, la PKI éphémère, les négatifs et les gates G1/G2. 10D QUIC et 10E restent **NO-GO**, non validés par ces builds.
+
