@@ -99,6 +99,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut store =
         RevisionStore::open(Path::new(&args[6]), &request.organization, &public, &secret)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    // Recovery must not bypass verification of the supplied effective policy.
+    UnparsedPublicKey::new(&ED25519, &public)
+        .verify(&policy, &signature)
+        .map_err(|_| "signature de politique invalide")?;
+    let base: kvp_policy::Policy = serde_json::from_slice(&policy)?;
+    if base.organization_id != request.organization
+        || now < base.issued_at
+        || now >= base.expires_at
+    {
+        return Err("politique de base expirée ou hors organisation".into());
+    }
     let expires_at: u64 = args[8].parse()?;
     if expires_at <= now {
         return Err("expiration déjà atteinte".into());
@@ -124,16 +135,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         sealed.prepared
     } else {
-        // An expired signed policy may be reviewed as historical input by the
-        // offline authority; it is never admitted to the running engine this way.
-        let historical: kvp_policy::Policy = serde_json::from_slice(&policy)?;
-        let verification_time = now.min(historical.expires_at.saturating_sub(1));
         let current = VerifiedPolicy::verify_and_commit(
             &policy,
             &signature,
             &public,
             &request.organization,
-            verification_time,
+            now,
             &mut store,
         )?;
         let acl: Vec<_> = request
@@ -145,14 +152,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             organization: &request.organization,
             hub_id: &request.hub_id,
             port_id: request.port_id,
+            vlan_id: request.vlan_id,
             client_id: &request.client_id,
             mac,
             certificate_der: &cert,
             certificate_thumbprint: &request.certificate_thumbprint,
             acl: &acl,
         };
-        let mut next = propose_enrollment(&current, &proposal, verification_time, expires_at)?;
-        next.issued_at = now;
+        let next = propose_enrollment(&current, &proposal, now, expires_at)?;
         if next
             .bindings
             .last()

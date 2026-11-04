@@ -36,7 +36,6 @@ impl EnrollmentRequest {
             || !super::control::hex_hash(&self.reason_hash)
             || !super::control::hex_hash(&self.certificate_thumbprint)
             || self.certificate_der_base64.len() > 10924
-            || self.acl.is_empty()
             || self.acl.len() > 256
         {
             return Err("invalid");

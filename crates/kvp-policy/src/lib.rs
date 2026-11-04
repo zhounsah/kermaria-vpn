@@ -98,6 +98,7 @@ pub struct EnrollmentProposal<'a> {
     pub organization: &'a str,
     pub hub_id: &'a str,
     pub port_id: u32,
+    pub vlan_id: u16,
     pub client_id: &'a str,
     pub mac: [u8; 6],
     pub certificate_der: &'a [u8],
@@ -105,8 +106,10 @@ pub struct EnrollmentProposal<'a> {
     pub acl: &'a [(u32, u32)],
 }
 
-/// Prepare a new v2 policy from the effective verified policy. The VLAN is inherited
-/// only when all existing bindings on the hub have the same VLAN. This function
+/// Prepare a new v2 policy from the effective verified policy. An empty hub
+/// starts with the requested VLAN and no ACL; existing hubs must match their VLAN.
+/// The caller must independently check that an empty administrative hub exists.
+/// This function
 /// does not sign, publish, persist an identity, or commit a revision.
 pub fn propose_enrollment(
     effective: &VerifiedPolicy,
@@ -124,6 +127,7 @@ pub fn propose_enrollment(
     if !valid_id(input.hub_id)
         || !valid_id(input.client_id)
         || input.port_id == 0
+        || !(1..=4094).contains(&input.vlan_id)
         || input.mac == [0; 6]
         || input.mac[0] & 1 != 0
         || input.certificate_der.is_empty()
@@ -134,7 +138,6 @@ pub fn propose_enrollment(
             .revoked_subjects
             .iter()
             .any(|s| s == input.certificate_thumbprint)
-        || input.acl.is_empty()
         || input.acl.len() > 4096
         || old.bindings.len() >= 256
     {
@@ -150,10 +153,13 @@ pub fn propose_enrollment(
             return Err(Error::Invalid);
         }
     }
-    if vlans.len() != 1 {
+    if vlans.len() > 1
+        || vlans.iter().any(|vlan| *vlan != input.vlan_id)
+        || (vlans.is_empty() != input.acl.is_empty())
+    {
         return Err(Error::Invalid);
     }
-    let vlan = *vlans.iter().next().ok_or(Error::Invalid)?;
+    let vlan = input.vlan_id;
     if old.router.as_ref().is_some_and(|router| {
         router.interfaces.iter().any(|i| {
             i.hub_id == input.hub_id
@@ -249,6 +255,7 @@ mod enrollment_proposal_tests {
             organization: "org-a",
             hub_id: "hub",
             port_id: 2,
+            vlan_id: 10,
             client_id: "client-a",
             mac: [2, 0, 0, 0, 0, 2],
             certificate_der: &cert,
@@ -288,6 +295,45 @@ mod enrollment_proposal_tests {
             Error::Time
         );
         request.port_id = 1;
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Invalid
+        );
+    }
+
+    #[test]
+    fn first_port_proposal_has_explicit_vlan_and_no_acl() {
+        let p = policy();
+        let cert = [3u8, 4, 5];
+        let thumb = fingerprint(&cert);
+        let mut request = EnrollmentProposal {
+            organization: "org-a",
+            hub_id: "new-hub",
+            port_id: 1,
+            vlan_id: 42,
+            client_id: "first",
+            mac: [2, 0, 0, 0, 0, 2],
+            certificate_der: &cert,
+            certificate_thumbprint: &thumb,
+            acl: &[],
+        };
+        let next = propose_enrollment(&p, &request, 20, 90).unwrap();
+        assert_eq!(next.bindings.last().unwrap().vlan_id, 42);
+        assert_eq!(next.bindings.last().unwrap().hub_id, "new-hub");
+        assert!(next.rules.is_empty());
+        request.vlan_id = 0;
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Invalid
+        );
+        request.vlan_id = 42;
+        request.acl = &[(1, 2)];
+        assert_eq!(
+            propose_enrollment(&p, &request, 20, 90).unwrap_err(),
+            Error::Invalid
+        );
+        request.acl = &[];
+        request.hub_id = "hub";
         assert_eq!(
             propose_enrollment(&p, &request, 20, 90).unwrap_err(),
             Error::Invalid
