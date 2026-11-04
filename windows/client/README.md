@@ -1,5 +1,7 @@
 # Client Windows — prototype LAB_ONLY
 
+> **Livraison WPF du 5 novembre 2026 :** la branche `codex/wpf-refonte-20261105` contient une nouvelle interface native à sept pages, raccordée au service pilotable existant. Ce document conserve aussi des états historiques du prototype antérieur. Pour les commandes de lancement et les limites actuelles, lire le [bilan de refonte](../../docs/REFONTE_CLIENT_WPF_20261105.md).
+
 ## État réel
 
 Application WPF .NET 10 compilée sous Windows. Navigation entre vue d’ensemble, profils, inventaire et administration locale ; français/anglais ; état explicite d’agent indisponible ou de VPN non connecté. Les profils utilisateur peuvent être créés, modifiés et supprimés dans `%LOCALAPPDATA%\Kermaria VPN\LAB_ONLY\profiles.json` : nom unique, noms DNS principal et secondaire optionnel, préférence de connexion automatique inactive. Aucun secret ne doit être saisi dans ces champs. Validation bornée, écriture par remplacement après fichier temporaire, et désactivation des modifications si la lecture initiale échoue. Ce stockage ne fournit ni chiffrement, ni politique machine, ni garantie de durabilité après panne, ni protection contre un utilisateur local hostile. Il ne lit ni ne modifie SoftEther.

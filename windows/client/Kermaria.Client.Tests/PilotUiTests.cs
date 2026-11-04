@@ -7,6 +7,8 @@ public static class PilotUiTests
 {
     public static async Task RunAsync()
     {
+        await PilotViewModelTests.RunAsync();
+        await ClientShellIntegrationTests.RunAsync();
         var id = Guid.NewGuid(); var session = Guid.NewGuid();
         string Reply(string state = "Disconnected", object? version = null, string? date = null, string? sessionValue = null, string? profile = null) => JsonSerializer.Serialize(new {
             version = version ?? 1, requestId = id, result = "accepted", state,

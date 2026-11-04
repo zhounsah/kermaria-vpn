@@ -1,110 +1,161 @@
 using System.IO;
 using System.Text.Json;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using Binding = System.Windows.Data.Binding;
 using System.Windows.Threading;
+using Kermaria.Client.Notifications;
+using Kermaria.Client.Preferences;
+using Kermaria.Client.Services;
+using Kermaria.Client.ViewModels;
+using Kermaria.Client.Views;
 
 namespace Kermaria.Client;
 
 public partial class MainWindow : Window
 {
-    bool english, busy, closed;
-    PilotReply? snapshot;
-    PilotProfile[] profiles = [];
+    readonly MainViewModel viewModel = new();
+    readonly ClientPreferences preferences = ClientPreferences.Load();
+    readonly ClientTheme theme = new();
+    readonly Dictionary<string, System.Windows.Controls.UserControl> pages = new();
+    WindowsNotifications? notifications;
+    bool initialized, exitRequested;
+    bool updatingSelection;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly System.Windows.Forms.NotifyIcon tray = new() { Icon = System.Drawing.SystemIcons.Application, Text = "Kermaria VPN — LAB_ONLY", Visible = true };
+    readonly System.Windows.Forms.ContextMenuStrip trayMenu = new();
     readonly System.Windows.Forms.ToolStripMenuItem trayStatus = new();
     readonly System.Windows.Forms.ToolStripMenuItem trayOpen = new();
     readonly System.Windows.Forms.ToolStripMenuItem trayConnect = new();
     readonly System.Windows.Forms.ToolStripMenuItem trayDisconnect = new();
+    readonly System.Windows.Forms.ToolStripMenuItem trayExit = new();
 
     public MainWindow()
     {
         InitializeComponent();
-        var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.AddRange([trayStatus, trayOpen, trayConnect, trayDisconnect]); tray.ContextMenuStrip = menu;
-        trayStatus.Enabled = false;
+        initialized = true;
+        DataContext = viewModel;
+        viewModel.IsEnglish = preferences.Language == "en";
+        preferences.PropertyChanged += PreferencesChanged;
+        language.SetBinding(ContentControl.ContentProperty, new Binding(nameof(viewModel.LanguageText)));
+        refresh.SetBinding(ContentControl.ContentProperty, new Binding(nameof(viewModel.RefreshText)));
+        connect.SetBinding(ContentControl.ContentProperty, new Binding(nameof(viewModel.ConnectText)));
+        disconnect.SetBinding(ContentControl.ContentProperty, new Binding(nameof(viewModel.DisconnectText)));
+        status.SetBinding(TextBlock.TextProperty, new Binding(nameof(viewModel.StatusText)));
+        detail.SetBinding(TextBlock.TextProperty, new Binding(nameof(viewModel.DetailText)));
+        profilesTitle.SetBinding(TextBlock.TextProperty, new Binding(nameof(viewModel.ProfilesTitle)));
+        profileDetail.SetBinding(TextBlock.TextProperty, new Binding(nameof(viewModel.ProfileDetailText)));
+        message.SetBinding(TextBlock.TextProperty, new Binding(nameof(viewModel.Message)));
+        trayMenu.Items.AddRange([trayStatus, trayOpen, trayConnect, trayDisconnect, trayExit]);
+        tray.ContextMenuStrip = trayMenu; trayStatus.Enabled = false;
         trayOpen.Click += (_, _) => OpenWindow(); tray.DoubleClick += (_, _) => OpenWindow();
-        trayConnect.Click += async (_, _) => await ExecuteAsync(true);
-        trayDisconnect.Click += async (_, _) => await ExecuteAsync(false);
-        timer.Tick += async (_, _) => await LoadAsync();
-        Closed += (_, _) => { closed = true; timer.Stop(); tray.Visible = false; tray.Dispose(); menu.Dispose(); };
-        Loaded += async (_, _) => { timer.Start(); await LoadAsync(); };
-        Render();
+        trayConnect.Click += async (_, _) => await viewModel.ConnectCommand.ExecuteAsync();
+        trayDisconnect.Click += async (_, _) => await viewModel.DisconnectCommand.ExecuteAsync();
+        trayExit.Click += (_, _) => { exitRequested = true; Close(); };
+        notifications = new WindowsNotifications(tray, preferences);
+        viewModel.StateObserved += ObserveState;
+        viewModel.PropertyChanged += (_, _) => RenderControls();
+        viewModel.ConnectCommand.CanExecuteChanged += (_, _) => RenderControls();
+        viewModel.DisconnectCommand.CanExecuteChanged += (_, _) => RenderControls();
+        viewModel.RefreshCommand.CanExecuteChanged += (_, _) => RenderControls();
+        timer.Tick += async (_, _) => await viewModel.RefreshCommand.ExecuteAsync();
+        Closing += OnClosing;
+        Closed += (_, _) => { timer.Stop(); preferences.PropertyChanged -= PreferencesChanged; viewModel.StateObserved -= ObserveState; viewModel.Dispose(); theme.Dispose(); foreach (var page in pages.Values.OfType<IDisposable>()) page.Dispose(); tray.Visible = false; tray.ContextMenuStrip = null; tray.Dispose(); trayMenu.Dispose(); };
+        Loaded += async (_, _) => { ShowPage("Overview"); ApplyTheme(); timer.Start(); await viewModel.RefreshCommand.ExecuteAsync(); };
+        RenderControls();
     }
     void OpenWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
-    string T(string fr, string en) => english ? en : fr;
-    static bool IsUnavailable(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidDataException or TimeoutException or OperationCanceledException or JsonException or FormatException or System.ComponentModel.Win32Exception or DecoderFallbackException;
-    string DisplayState(string state) => state switch
+    void RenderControls()
     {
-        "Disconnected" => T("Déconnecté", "Disconnected"), "Connecting" => T("Connexion en cours", "Connecting"),
-        "Connected" => T("Connecté", "Connected"), "Disconnecting" => T("Déconnexion en cours", "Disconnecting"),
-        "Error" => T("Erreur", "Error"), "Quarantine" => T("Quarantaine", "Quarantine"), _ => T("Service indisponible", "Service unavailable")
-    };
-    void Render()
-    {
-        var selected = profileList.SelectedItem as PilotProfile;
-        var active = profiles.FirstOrDefault(p => p.Id == snapshot?.ProfileId);
-        var state = snapshot?.State ?? "Unavailable";
-        language.Content = english ? "Français" : "English"; refresh.Content = T("Actualiser", "Refresh");
-        profilesTitle.Text = T("Profils autorisés par le service", "Profiles authorized by the service");
-        connect.Content = trayConnect.Text = T("Connecter", "Connect"); disconnect.Content = trayDisconnect.Text = T("Déconnecter", "Disconnect");
-        trayOpen.Text = T("Ouvrir", "Open"); status.Text = DisplayState(state); trayStatus.Text = status.Text;
-        detail.Text = snapshot is null ? T("Service inaccessible ou réponse non vérifiable.", "Service unreachable or response cannot be verified.") :
-            T("État observé à ", "State observed at ") + snapshot.ObservedAtUtc.ToLocalTime().ToString("T") + (snapshot.ErrorCode is null ? "" : " — " + snapshot.ErrorCode);
-        profileDetail.Text = selected is null ? T("Sélectionnez un profil autorisé.", "Select an authorized profile.") :
-            $"{selected.Organization} — {selected.Hub} — {selected.ServerName}:{selected.Port} — {selected.Mac} — {selected.Readiness}";
-        if (active is not null && state is "Connecting" or "Connected" or "Disconnecting")
-            profileDetail.Text += "\n" + T("Session réelle : ", "Actual session: ") +
-                $"{active.DisplayName} — {active.ServerName}:{active.Port} — {active.Mac}";
-        var canConnect = !busy && selected?.Readiness == "ready" && state is "Disconnected" or "Error";
-        var canDisconnect = !busy && selected?.Id == snapshot?.ProfileId && snapshot?.SessionId is not null && state is "Connecting" or "Connected";
-        connect.IsEnabled = trayConnect.Enabled = canConnect;
-        disconnect.IsEnabled = trayDisconnect.Enabled = canDisconnect;
-        refresh.IsEnabled = !busy; profileList.IsEnabled = !busy;
-    }
-    async Task LoadAsync()
-    {
-        if (busy || closed) return;
-        busy = true; Render();
+        updatingSelection = true;
         try
         {
-            var list = await PilotControlClient.SendAsync("list");
-            var state = await PilotControlClient.SendAsync("status");
-            if (list.Result != "accepted" || state.Result != "accepted") throw new InvalidDataException("Access denied");
-            var previous = (profileList.SelectedItem as PilotProfile)?.Id;
-            profiles = list.Profiles; profileList.ItemsSource = profiles;
-            profileList.SelectedItem = profiles.FirstOrDefault(p => p.Id == (state.ProfileId ?? previous));
-            snapshot = state;
+            if (!ReferenceEquals(profileList.ItemsSource, viewModel.Profiles)) profileList.ItemsSource = viewModel.Profiles;
+            profileList.SelectedItem = viewModel.SelectedProfile;
         }
-        catch (Exception ex) when (IsUnavailable(ex))
-        { snapshot = null; profiles = []; profileList.ItemsSource = profiles; }
-        finally { busy = false; if (!closed) Render(); }
+        finally { updatingSelection = false; }
+        trayStatus.Text = viewModel.StatusText; trayOpen.Text = viewModel.OpenText;
+        trayConnect.Text = viewModel.ConnectText; trayDisconnect.Text = viewModel.DisconnectText;
+        trayExit.Text = viewModel.IsEnglish ? "Exit" : "Quitter";
+        connect.IsEnabled = trayConnect.Enabled = viewModel.ConnectCommand.CanExecute(null);
+        disconnect.IsEnabled = trayDisconnect.Enabled = viewModel.DisconnectCommand.CanExecute(null);
+        refresh.IsEnabled = viewModel.RefreshCommand.CanExecute(null);
+        profileList.IsEnabled = !viewModel.IsBusy;
     }
-    async Task ExecuteAsync(bool connecting)
+    void SelectProfile(object sender, SelectionChangedEventArgs e)
     {
-        if (busy || profileList.SelectedItem is not PilotProfile selected || snapshot is null) return;
-        if (connecting && (selected.Readiness != "ready" || snapshot.State is not ("Disconnected" or "Error"))) return;
-        if (!connecting && (selected.Id != snapshot.ProfileId || snapshot.SessionId is null || snapshot.State is not ("Connecting" or "Connected"))) return;
-        busy = true; Render(); message.Text = "";
-        try
-        {
-            var reply = await PilotControlClient.SendAsync(connecting ? "connect" : "disconnect", selected.Id, Guid.NewGuid(), connecting ? null : snapshot.SessionId);
-            if (reply.Result != "accepted") message.Text = T("Commande refusée : ", "Command refused: ") + (reply.ErrorCode ?? reply.Result);
-            // Show the server's transitional state while polling for the final state.
-            // An accepted command is not a connection or a confirmed revocation.
-            else snapshot = reply;
-        }
-        catch (Exception ex) when (IsUnavailable(ex)) { snapshot = null; message.Text = T("Commande non confirmée.", "Command not confirmed."); }
-        finally { busy = false; if (!closed) Render(); }
-        await LoadAsync();
+        if (!updatingSelection) viewModel.SelectedProfile = profileList.SelectedItem as PilotProfile;
     }
-    void SelectProfile(object s, SelectionChangedEventArgs e) => Render();
-    async void Connect(object s, RoutedEventArgs e) => await ExecuteAsync(true);
-    async void Disconnect(object s, RoutedEventArgs e) => await ExecuteAsync(false);
-    async void Refresh(object s, RoutedEventArgs e) => await LoadAsync();
-    void ChangeLanguage(object s, RoutedEventArgs e) { english = !english; Render(); }
+    async void Connect(object sender, RoutedEventArgs e) => await viewModel.ConnectCommand.ExecuteAsync();
+    async void Disconnect(object sender, RoutedEventArgs e) => await viewModel.DisconnectCommand.ExecuteAsync();
+    async void Refresh(object sender, RoutedEventArgs e) => await viewModel.RefreshCommand.ExecuteAsync();
+    void ChangeLanguage(object sender, RoutedEventArgs e)
+    {
+        preferences.Language = preferences.Language == "fr" ? "en" : "fr";
+        preferences.Save();
+    }
+
+    void ObserveState(string state) => notifications?.Observe(state);
+    void PreferencesChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClientPreferences.Language)) viewModel.IsEnglish = preferences.Language == "en";
+        if (e.PropertyName == nameof(ClientPreferences.Theme)) ApplyTheme();
+    }
+    void ApplyTheme() { if (initialized) theme.Apply(this, preferences.Theme); }
+    void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (!exitRequested)
+        {
+            var behavior = preferences.CloseBehavior;
+            if (behavior == "ask")
+            {
+                var answer = System.Windows.MessageBox.Show(this,
+                    viewModel.IsEnglish ? "Exit Kermaria VPN? Choose No to keep it in the notification area." : "Quitter Kermaria VPN ? Choisissez Non pour conserver l’application dans la zone de notification.",
+                    "Kermaria VPN", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
+                behavior = answer == MessageBoxResult.No ? "tray" : "exit";
+            }
+            if (behavior == "tray") { e.Cancel = true; Hide(); return; }
+        }
+        preferences.Save();
+    }
+    void NavigatePage(object sender, RoutedEventArgs e)
+    {
+        if (!initialized || sender is not System.Windows.Controls.RadioButton { Tag: string page }) return;
+        ShowPage(page);
+    }
+    void ShowPage(string page)
+    {
+        if (!initialized || dashboardHost is null || secondaryPageHost is null) return;
+        if (page is "Overview" or "Profiles")
+        {
+            dashboardHost.Visibility = Visibility.Visible; secondaryPageHost.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (page is not ("Adapters" or "Security" or "Notifications" or "Settings" or "About")) return;
+        if (!pages.TryGetValue(page, out var view))
+        {
+            view = page switch
+            {
+                "Adapters" => new AdaptersView(preferences), "Security" => new SecurityView(preferences),
+                "Notifications" => new NotificationsView(preferences), "Settings" => new SettingsView(preferences),
+                _ => new AboutView(preferences)
+            };
+            pages.Add(page, view);
+        }
+        // La langue reste accessible quand le tableau de bord est masqué.
+        var wrapper = new DockPanel();
+        var switchLanguage = new System.Windows.Controls.Button { HorizontalAlignment = System.Windows.HorizontalAlignment.Right, Margin = new Thickness(10), Padding = new Thickness(12, 6, 12, 6), DataContext = viewModel };
+        switchLanguage.SetBinding(ContentControl.ContentProperty, new Binding(nameof(viewModel.LanguageText)));
+        switchLanguage.Click += ChangeLanguage;
+        DockPanel.SetDock(switchLanguage, Dock.Top); wrapper.Children.Add(switchLanguage);
+        if (view.Parent is ContentControl previous) previous.Content = null;
+        var scroll = new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        wrapper.Children.Add(scroll); secondaryPageHost.Content = wrapper;
+        dashboardHost.Visibility = Visibility.Collapsed; secondaryPageHost.Visibility = Visibility.Visible;
+        ApplyTheme();
+    }
 
     // Compatibility for the existing read-only inventory API and its tests.
     internal static string TranslateState(string value, bool english) => value switch { "Up" => english ? "Up" : "Actif", "Down" => english ? "Down" : "Inactif", "NotPresent" => english ? "Not present" : "Absent", "Dormant" => english ? "Dormant" : "En veille", "LowerLayerDown" => english ? "Lower layer down" : "Couche inférieure inactive", "Testing" => english ? "Testing" : "En test", _ => english ? "Unknown" : "Inconnu" };
@@ -113,4 +164,3 @@ public partial class MainWindow : Window
     public static string AgentAdminDetail(bool available, bool english) => available ? (english ? "LAB_ONLY service: read-only inventory. No privileged actions are available." : "Service LAB_ONLY : inventaire en lecture seule. Aucune action privilégiée n’est disponible.") : (english ? "LAB_ONLY service unavailable; inventory is inaccessible. No privileged actions are available." : "Service LAB_ONLY indisponible : inventaire inaccessible. Aucune action privilégiée n’est disponible.");
     public static async Task<AgentSnapshot?> ReadAgentOrUnavailableAsync(Func<Task<AgentSnapshot>> read) { try { return await read(); } catch (Exception ex) when (ex is IOException or InvalidDataException or TimeoutException or OperationCanceledException or JsonException) { return null; } }
 }
-
