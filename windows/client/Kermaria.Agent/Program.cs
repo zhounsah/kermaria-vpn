@@ -28,8 +28,8 @@ if (args.SequenceEqual(new[] { "--process-lab" }))
     try { await task; } catch (OperationCanceledException) { }
     return;
 }
-if (!args.SequenceEqual(new[] { "--service-lab" })) throw new ArgumentException("LAB_ONLY mode required");
-Scm.Run();
+if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })) throw new ArgumentException("LAB_ONLY mode required");
+Scm.Run(args[0] == "--service-lab-pilot");
 
 static class Scm
 {
@@ -40,6 +40,7 @@ static class Scm
     static readonly ServiceMain MainDelegate = ServiceMainCallback;
     static readonly Handler HandlerDelegate = Control;
     static IntPtr statusHandle;
+    static bool machinePilot;
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct Entry { public string? name; public ServiceMain? callback; }
     [StructLayout(LayoutKind.Sequential)]
@@ -63,8 +64,9 @@ static class Scm
         var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0, win32Exit = error, waitHint = state is StartPending or StopPending ? 10000u : 0 };
         if (!SetServiceStatus(statusHandle, ref status)) throw new System.ComponentModel.Win32Exception();
     }
-    public static void Run()
+    public static void Run(bool useMachinePilot)
     {
+        machinePilot = useMachinePilot;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
     static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)
@@ -88,12 +90,15 @@ static class Scm
                 if (!LabKernelControlProbe.Run(result => Log("kernel_ipc_probe", result))) error = 1064;
                 return;
             }
-            var pilot = Environment.GetEnvironmentVariable("KVPN_LAB_PILOT");
+            var pilot = machinePilot ? "LAB_ONLY" : Environment.GetEnvironmentVariable("KVPN_LAB_PILOT");
             if (pilot is not null)
             {
                 if (pilot != "LAB_ONLY") throw new InvalidOperationException("Activation du pilotage invalide");
                 // Pilot mode never reads or starts the legacy environment session.
-                var profiles = PilotProfilesLab.Load(Environment.GetEnvironmentVariable("KVPN_LAB_PILOT_PROFILE_FILE") ?? "");
+                var profilePath = machinePilot
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVpnLab", "profiles.json")
+                    : Environment.GetEnvironmentVariable("KVPN_LAB_PILOT_PROFILE_FILE") ?? "";
+                var profiles = PilotProfilesLab.Load(profilePath);
                 var controller = new PilotControllerLab(profiles, WriteEvent);
                 var pilotTask = RunPilotAsync(profiles, controller, Stop.Token);
                 error = Lifecycle.Run(pilotTask, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);

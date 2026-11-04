@@ -5,6 +5,13 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--sprint11-certificate-identity"))
+{
+    LabServiceSessionTests.CertificateIdentityTests();
+    Console.WriteLine("Identités de certificat LAB_ONLY : OK");
+    return;
+}
+
 if (args.Contains("--phase10d-control-probe"))
 {
     LabKernelControlProbeTests.Run();

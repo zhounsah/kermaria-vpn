@@ -1,5 +1,7 @@
 using System.IO;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,7 +10,7 @@ namespace Kermaria.Agent;
 
 // The only input to this loader is administrator-provisioned machine data.
 internal sealed record PilotProfileFile(int Version, PilotProfileEntry[] Profiles);
-internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings);
+internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null);
 internal sealed record PilotProfile(string Id, string DisplayName, HashSet<string> AuthorizedSids, LabServiceSettings Settings);
 
 internal static class PilotProfilesLab
@@ -85,9 +87,28 @@ internal static class PilotProfilesLab
                 _ when key.StartsWith("KVPN_LAB_SESSION_", StringComparison.Ordinal) => entry.Settings.GetValueOrDefault(key[17..]),
                 _ => null
             }) ?? throw new InvalidDataException("Profil inactif");
+            if (entry.CertificateDerBase64 is not null)
+                ValidatePublicCertificate(entry.CertificateDerBase64, settings.ClientSha256);
             result.Add(new PilotProfile(entry.Id, entry.DisplayName, allowed, settings));
         }
         return result;
+    }
+    internal static void ValidatePublicCertificate(string encoded, byte[] expectedSha256)
+    {
+        if (encoded.Length is < 4 or > 16384 || encoded.Any(char.IsWhiteSpace) || expectedSha256.Length != 32)
+            throw new InvalidDataException("Certificat public invalide");
+        try
+        {
+            byte[] der = Convert.FromBase64String(encoded);
+            if (der.Length is < 1 or > 12288 || Convert.ToBase64String(der) != encoded ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(der), expectedSha256))
+                throw new InvalidDataException("Empreinte de certificat public incorrecte");
+            using var certificate = X509CertificateLoader.LoadCertificate(der);
+            if (!certificate.RawData.AsSpan().SequenceEqual(der) || certificate.HasPrivateKey)
+                throw new InvalidDataException("Certificat public invalide");
+        }
+        catch (Exception error) when (error is FormatException or CryptographicException)
+        { throw new InvalidDataException("Certificat public invalide", error); }
     }
     internal static void ValidateUnique(JsonElement value)
     {

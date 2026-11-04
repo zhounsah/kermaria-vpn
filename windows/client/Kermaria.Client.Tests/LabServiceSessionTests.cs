@@ -1,4 +1,6 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Kermaria.Agent;
 
 internal static class LabServiceSessionTests
@@ -26,6 +28,29 @@ internal static class LabServiceSessionTests
     };
     private static LabServiceSettings? Read(Dictionary<string, string> values) =>
         LabServiceSettings.Read(key => values.TryGetValue(key, out var value) ? value : null);
+
+    internal static void CertificateIdentityTests()
+    {
+        using (var rootKey = RSA.Create(2048))
+        using (var clientKey = RSA.Create(2048))
+        {
+            var rootRequest = new CertificateRequest("CN=LAB_ONLY root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+            using var root = rootRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            var request = new CertificateRequest("CN=LAB_ONLY client", clientKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") }, false));
+            using var client = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+            using var publicClient = X509CertificateLoader.LoadCertificate(client.RawData);
+            LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow);
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, publicClient, DateTime.UtcNow));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow.AddDays(2)));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(client, client, DateTime.UtcNow));
+            var wrongRequest = new CertificateRequest("CN=LAB_ONLY server", clientKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            wrongRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
+            using var wrong = wrongRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, wrong, DateTime.UtcNow));
+        }
+    }
 
     internal static async Task RunAsync()
     {

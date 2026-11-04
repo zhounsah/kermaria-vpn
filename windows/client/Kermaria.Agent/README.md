@@ -1,5 +1,13 @@
 # Agent Windows — LAB_ONLY
 
+## Sprint 11.1 — profil machine, étape locale
+
+Pour une nouvelle installation de laboratoire, `service-lab.ps1 -Action Install -Scope LAB_ONLY -ExpectedGuestSmbiosUuid <uuid> -PublishDirectory <repertoire> -PilotProfiles` choisit le mode `--service-lab-pilot`. Au démarrage, le service charge `%ProgramData%\KermariaVpnLab\profiles.json` par le chargeur existant, avec les mêmes vérifications de chemin et d'ACL. Le fichier et son répertoire doivent être préparés par un administrateur autorisé avant le démarrage ; une absence ou une erreur refuse le démarrage. Aucun réglage manuel de l'environnement SCM n'est nécessaire dans ce mode. Un service existant n'est pas modifié par ce choix ; son remplacement demande un processus de maintenance distinct.
+
+Un objet de profil peut contenir `CertificateDerBase64`, certificat public DER en base64 canonique. Si présent, son SHA-256 doit être identique à `Settings.CLIENT_SHA256` ; le magasin `LocalMachine\My` reste la source du certificat et de la clé privée. La préparation de connexion vérifie aussi les dates, le certificat CA, l'usage TLS client et la présence de la clé privée. La correspondance PnP/MAC et l'admission restent contrôlées par le parcours existant. Les anciens profils sans ce champ restent acceptés ; ce champ optionnel ne constitue donc pas encore un enrôlement conforme au contrat 11.1.
+
+Limites : aucun import via IPC ni transfert depuis Web Admin n'est implémenté ici ; le service ne recharge pas les profils en cours d'exécution et ne vérifie pas lui-même une politique signée. La politique reste contrôlée dans le parcours serveur existant. La vérification locale de certificat ne construit pas de chaîne client vers la CA. Ce code ne prouve aucune communication native ou disponibilité d'une politique non expirée.
+
 ## Reprise ciblée ACK/IPC — 3 novembre, 00:18 CET
 
 Le contrat pilote examiné au commit intégré `e612bc065cb28b453210113eb3d02d30ddd296f3` ne définit toujours aucun ACK : KVL1 72 octets exige une sortie vide et refuse l'admission ; KVE1 24 → KVE0 32 reste un instantané. Aucun décodeur de succès ou nouveau format n'est ajouté au client. Les gardes de capacité et de recovery SCM demeurent fermées. Une nouvelle négociation versionnée devra être établie avec le noyau avant de modifier `DriverControlLab` ou `ReadinessContractLab`.

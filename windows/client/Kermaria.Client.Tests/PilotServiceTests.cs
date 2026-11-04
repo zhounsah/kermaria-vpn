@@ -98,6 +98,23 @@ internal static class PilotServiceTests
         string challenge = new('A', 64);
         string valid = "{\"version\":1,\"challenge\":\"" + challenge + "\",\"requestId\":\"" + Guid.NewGuid() + "\",\"operation\":\"list\",\"profileId\":null,\"commandId\":null,\"sessionId\":null}";
         Require(PilotPipeLab.Parse(valid, challenge).operation == "list", "Requête valide refusée");
+        using (var key = System.Security.Cryptography.RSA.Create(2048))
+        {
+            var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=LAB_ONLY", key,
+                System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+            var der = certificate.RawData;
+            var hash = System.Security.Cryptography.SHA256.HashData(der);
+            var encoded = Convert.ToBase64String(der);
+            PilotProfilesLab.ValidatePublicCertificate(encoded, hash);
+            foreach (var invalid in new[] { (encoded, new byte[32]), (encoded + " ", hash), (Convert.ToBase64String(new byte[] { 1, 2, 3 }), System.Security.Cryptography.SHA256.HashData(new byte[] { 1, 2, 3 })) })
+            {
+                bool certificateRefused = false;
+                try { PilotProfilesLab.ValidatePublicCertificate(invalid.Item1, invalid.Item2); }
+                catch (InvalidDataException) { certificateRefused = true; }
+                Require(certificateRefused, "Certificat public invalide accepté");
+            }
+        }
         foreach (var bad in new[] { valid.Replace(challenge, new string('B', 64)), valid.Replace("\"version\":1", "\"version\":2"),
             valid.Replace("\"version\":1", "\"version\":1,\"version\":1"), valid.Replace("\"profileId\":null", "\"profileId\":null,\"endpoint\":\"x\"") })
         {

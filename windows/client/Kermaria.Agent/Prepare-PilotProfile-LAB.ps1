@@ -28,7 +28,9 @@ function Assert-Properties($value, [string[]]$names) {
 Assert-Properties $data @('Version','Profiles')
 if ($data.Version -ne 1 -or @($data.Profiles).Count -lt 1 -or @($data.Profiles).Count -gt 8) { throw 'Liste de profils invalide.' }
 foreach ($profile in $data.Profiles) {
-    Assert-Properties $profile @('Id','DisplayName','AuthorizedSids','Settings')
+    $fields = @('Id','DisplayName','AuthorizedSids','Settings')
+    if ($profile.PSObject.Properties.Name -ccontains 'CertificateDerBase64') { $fields += 'CertificateDerBase64' }
+    Assert-Properties $profile $fields
     Assert-Properties $profile.Settings @('LOCAL_IP','REMOTE_IP','REMOTE_PORT','LUID','INSTANCE_ID','MAC','ORGANIZATION','HUB','PORT','VLAN','SERVER_NAME','ROOT_SHA256','CLIENT_SHA256')
 }
 $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')

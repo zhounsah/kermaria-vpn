@@ -87,8 +87,24 @@ internal sealed class LabServiceCertificates : IDisposable
     internal static LabServiceCertificates Open(LabServiceSettings settings)
     {
         var root = Find(StoreName.Root, settings.RootSha256, requirePrivateKey: false);
-        try { return new(root, Find(StoreName.My, settings.ClientSha256, requirePrivateKey: true)); }
+        try
+        {
+            var client = Find(StoreName.My, settings.ClientSha256, requirePrivateKey: true);
+            try { ValidateIdentities(root, client, DateTime.UtcNow); return new(root, client); }
+            catch { client.Dispose(); throw; }
+        }
         catch { root.Dispose(); throw; }
+    }
+    internal static void ValidateIdentities(X509Certificate2 root, X509Certificate2 client, DateTime now)
+    {
+        if (now < root.NotBefore.ToUniversalTime() || now >= root.NotAfter.ToUniversalTime() ||
+            now < client.NotBefore.ToUniversalTime() || now >= client.NotAfter.ToUniversalTime() ||
+            !root.Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority) ||
+            client.Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority) ||
+            !client.HasPrivateKey ||
+            !client.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(x =>
+                x.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == "1.3.6.1.5.5.7.3.2")))
+            throw new InvalidDataException("Identité de certificat LAB_ONLY invalide");
     }
     public void Dispose() { Client.Dispose(); Root.Dispose(); }
 }

@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][ValidateSet('Install','Uninstall','Start','Stop','Status')][string]$Action,
     [Parameter(Mandatory)][Alias('ExpectedVmUuid')][string]$ExpectedGuestSmbiosUuid,
     [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
-    [string]$PublishDirectory
+    [string]$PublishDirectory,
+    [switch]$PilotProfiles
 )
 $ErrorActionPreference = 'Stop'
 if ($env:COMPUTERNAME -iin @('RDC-07','SRV-01','KERMARIA-SRV-01')) { throw 'Hôte interdit : VM de laboratoire autorisée obligatoire.' }
@@ -24,7 +25,7 @@ function Assert-UnrestrictedServiceSid {
 $dir = Join-Path $env:ProgramFiles 'KermariaVpnLabAgent'
 $exe = Join-Path $dir 'Kermaria.Agent.exe'
 $existing = Get-CimInstance Win32_Service -Filter "Name='$name'"
-if ($existing -and ($existing.PathName -ne ('"' + $exe + '" --service-lab') -or $existing.StartName -ne 'LocalSystem')) { throw 'Service existant inattendu : aucune action.' }
+if ($existing -and ($existing.PathName -notin @(('"' + $exe + '" --service-lab'), ('"' + $exe + '" --service-lab-pilot')) -or $existing.StartName -ne 'LocalSystem')) { throw 'Service existant inattendu : aucune action.' }
 switch ($Action) {
     'Status' { Get-Service -Name $name -ErrorAction Stop; return }
     'Install' {
@@ -42,7 +43,8 @@ switch ($Action) {
             $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')), 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
             Set-Acl -LiteralPath $dir -AclObject $acl
             Copy-Item -Path (Join-Path $PublishDirectory '*') -Destination $dir -Recurse -Force
-            New-Service -Name $name -BinaryPathName ('"' + $exe + '" --service-lab') -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual | Out-Null
+            $serviceArgument = if ($PilotProfiles) { '--service-lab-pilot' } else { '--service-lab' }
+            New-Service -Name $name -BinaryPathName ('"' + $exe + '" ' + $serviceArgument) -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual | Out-Null
             & sc.exe sidtype $name unrestricted | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Service créé, activation du SID échouée ; désinstaller pour revenir en arrière.' }
             Assert-UnrestrictedServiceSid $name
