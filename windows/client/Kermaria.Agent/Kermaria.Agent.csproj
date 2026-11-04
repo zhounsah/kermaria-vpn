@@ -4,4 +4,5 @@
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><Compile Include="../Kermaria.Client/Agent.cs" Link="Agent.cs" /></ItemGroup>
+  <ItemGroup><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
 </Project>

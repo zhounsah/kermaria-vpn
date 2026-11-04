@@ -20,10 +20,13 @@ internal static class NetworkChangeSetTests
     {
         internal readonly List<NrptRule> Rules = [];
         internal readonly List<string> ExternalEffective = [];
+        internal string? EffectiveName, EffectivePolicy;
+        internal string[]? EffectiveServers;
         internal bool FailBeforeDelete, FailAfterDelete;
         internal int Deletes;
         public NrptRule[] ListLocal() => Rules.ToArray();
-        public string[] ListEffectiveNamespaces() => Rules.SelectMany(x => x.Namespaces).Concat(ExternalEffective).ToArray();
+        public NrptEffectiveRule[] ListEffective() => Rules.SelectMany(x => x.Namespaces.Select(n => new NrptEffectiveRule(EffectiveName ?? n, EffectiveServers ?? x.Servers, "snapshot", EffectivePolicy ?? x.Policy)))
+            .Concat(ExternalEffective.Select(n => new NrptEffectiveRule(n, [], "external"))).ToArray();
         public NrptRule Create(string nameSpace, string[] servers, string marker)
         {
             var rule = new NrptRule(Guid.NewGuid().ToString(), [nameSpace], servers, marker, "snapshot");
@@ -171,6 +174,17 @@ internal static class NetworkChangeSetTests
         Check(nrptApi.Rules.Count == 0, "conflit suffixe parent conservé");
         nrptApi.ExternalEffective.Clear(); nrpt.Create(set, dnsOp);
         Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Owned, "règle créée");
+        foreach (var variant in new[] { "name", "servers", "policy" })
+        {
+            var separateApi = new NrptApi(); var separateBackend = new WindowsNrptBackend(separateApi);
+            separateBackend.Create(set, dnsOp);
+            if (variant == "name") separateApi.EffectiveName = ".sub.lab.example";
+            if (variant == "servers") separateApi.EffectiveServers = ["10.20.1.54"];
+            if (variant == "policy") separateApi.EffectivePolicy = "different";
+            Check(separateBackend.Inspect(set, dnsOp) == NetworkObjectState.Ambiguous, "politique effective différente : " + variant);
+            Reject(() => separateBackend.DeleteOwned(set, dnsOp));
+            Check(separateApi.Deletes == 0, "aucune suppression après divergence : " + variant);
+        }
         nrptApi.FailBeforeDelete = true;
         Reject(() => nrpt.DeleteOwned(set, dnsOp));
         Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Owned && nrptApi.Deletes == 0, "propriété conservée avant effet");

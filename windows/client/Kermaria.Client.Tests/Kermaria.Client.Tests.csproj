@@ -13,6 +13,7 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/AcceptedSessionLab.cs" Link="AcceptedSessionLab.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/WindowsIpv4RouteBackend.cs" Link="WindowsIpv4RouteBackend.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/WindowsNrptBackend.cs" Link="WindowsNrptBackend.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/WindowsCimNrptApi.cs" Link="WindowsCimNrptApi.cs" /><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/PilotMiniports.cs" Link="PilotMiniports.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/AdapterProvider.cs" Link="AdapterProvider.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverProtocolLab.cs" Link="DriverProtocolLab.cs" /></ItemGroup>

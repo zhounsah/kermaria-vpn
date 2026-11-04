@@ -5,13 +5,14 @@ namespace Kermaria.Agent;
 // A production implementation must enumerate local AND effective policy, return a
 // complete stable snapshot, and refuse deletion if its compare fails. No native
 // implementation is enabled until those semantics have been verified on Windows.
-internal sealed record NrptRule(string Id, string[] Namespaces, string[] Servers, string Marker, string Snapshot);
+internal sealed record NrptRule(string Id, string[] Namespaces, string[] Servers, string Marker, string Snapshot, string Policy = "");
+internal sealed record NrptEffectiveRule(string Namespace, string[] Servers, string Snapshot, string Policy = "");
 // Only use when the API can prove the OS deletion was never invoked.
 internal sealed class NrptDeleteNotAttemptedException(string message) : IOException(message);
 internal interface INrptApi
 {
     NrptRule[] ListLocal();
-    string[] ListEffectiveNamespaces();
+    NrptEffectiveRule[] ListEffective();
     NrptRule Create(string nameSpace, string[] servers, string marker);
     void DeleteIfUnchanged(NrptRule snapshot);
 }
@@ -19,7 +20,7 @@ internal sealed class UnavailableNrptApi : INrptApi
 {
     private static InvalidOperationException Unavailable() => new("Backend CIM NRPT non qualifié");
     public NrptRule[] ListLocal() => throw Unavailable();
-    public string[] ListEffectiveNamespaces() => throw Unavailable();
+    public NrptEffectiveRule[] ListEffective() => throw Unavailable();
     public NrptRule Create(string nameSpace, string[] servers, string marker) => throw Unavailable();
     public void DeleteIfUnchanged(NrptRule snapshot) => throw Unavailable();
 }
@@ -58,16 +59,19 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
                 x.Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '-'))) ||
             op.Id == Guid.Empty || string.IsNullOrEmpty(op.Value)) throw new InvalidDataException("Règle DNS invalide");
     }
-    private static bool Same(NrptRule a, NrptRule b) => a.Id == b.Id && a.Marker == b.Marker && a.Snapshot == b.Snapshot &&
+    private static bool Same(NrptRule a, NrptRule b) => a.Id == b.Id && a.Marker == b.Marker && a.Snapshot == b.Snapshot && a.Policy == b.Policy &&
         a.Namespaces.SequenceEqual(b.Namespaces) && a.Servers.SequenceEqual(b.Servers);
     public NetworkObjectState Inspect(NetworkChangeSet set, NetworkOperation op)
     {
         Check(op);
         var local = api.ListLocal().Where(r => r.Namespaces.Any(x => Overlap(x, op.Key))).ToArray();
-        var effective = api.ListEffectiveNamespaces().Where(x => Overlap(x, op.Key)).ToArray();
+        var effective = api.ListEffective().Where(x => Overlap(x.Namespace, op.Key)).ToArray();
         if (local.Length == 0 && effective.Length == 0) { claims.Remove(op.Id); uncertain.Remove(op.Id); return NetworkObjectState.Absent; }
         if (!claims.TryGetValue(op.Id, out var claim)) return NetworkObjectState.Conflict;
-        if (uncertain.Contains(op.Id) || local.Length != 1 || effective.Length != 1 || !Overlap(effective[0], op.Key) ||
+        if (uncertain.Contains(op.Id) || local.Length != 1 || effective.Length != 1 ||
+            !string.Equals(effective[0].Namespace, "." + op.Key, StringComparison.OrdinalIgnoreCase) ||
+            !effective[0].Servers.SequenceEqual(local[0].Servers, StringComparer.OrdinalIgnoreCase) ||
+            effective[0].Policy != local[0].Policy ||
             claim.Profile != set.ProfileId || claim.Generation != set.SessionGeneration || claim.Adapter != set.AdapterIdentity ||
             !Same(local[0], claim.Snapshot))
         { uncertain.Add(op.Id); return NetworkObjectState.Ambiguous; }
