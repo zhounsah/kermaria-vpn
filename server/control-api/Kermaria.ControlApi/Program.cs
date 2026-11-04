@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -38,7 +39,7 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
-    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect"]);
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
         ("admin" or "auditor", "observe") => true,
@@ -46,10 +47,14 @@ public static class LabAuthorization
         ("admin", "engine.hub.create") => true,
         ("admin", "engine.hub.delete") => true,
         ("admin", "engine.session.disconnect") => true,
+        ("admin", "engine.enrollment.create") => true,
         _ => false
     };
 }
 public sealed record HubInput(string Id, string Name);
+public sealed record EnrollmentRule(uint FromPort, uint ToPort);
+public sealed record EnrollmentInput(string HubId, uint PortId, ushort VlanId, string ClientId, string Mac, string CertificateThumbprint, string CertificateDerBase64, EnrollmentRule[] Acl);
+public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, ulong Revision);
 public sealed record DisconnectInput(string HubId, uint PortId, string Generation);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
@@ -61,6 +66,7 @@ public sealed class LabState : IDisposable
     private readonly object sync = new();
     private readonly Dictionary<string, Hub> hubs = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, MutationRecord> mutations = new();
+    private readonly Dictionary<Guid, (string Actor, string Organization, string Fingerprint)> enrollmentIntents = new();
     private readonly FileStream journal;
     private bool poisoned;
     public LabState(string auditPath)
@@ -72,6 +78,12 @@ public sealed class LabState : IDisposable
             while (reader.ReadLine() is { } line)
             {
                 var item = JsonSerializer.Deserialize<AuditEvent>(line) ?? throw new InvalidDataException("Journal invalide.");
+                if (item.Action == "engine.enrollment.create" && item.Result == "intent")
+                {
+                    if (item.Key is not { } enrollmentKey || item.Fingerprint is null ||
+                        !enrollmentIntents.TryAdd(enrollmentKey, (item.Actor, item.Organization, item.Fingerprint)))
+                        throw new InvalidDataException("Intention d'enrôlement invalide.");
+                }
                 if (item.Action != "hub.create" || item.Result != "accepted") continue;
                 if (item.Key is not { } key || item.Fingerprint is null || item.Hub is null ||
                     item.Hub.Organization != item.Organization || mutations.Count >= 10000 || hubs.Count >= 1024)
@@ -93,6 +105,22 @@ public sealed class LabState : IDisposable
     public bool Audit(Principal? actor, string action, string target, string result, string correlationId)
     {
         lock (sync) return Append(new(DateTimeOffset.UtcNow, actor?.Name ?? "anonymous", actor?.Organization ?? "", action, target, result, correlationId));
+    }
+
+    public int BeginEnrollment(Principal actor, Guid key, string fingerprint, string target, string correlationId)
+    {
+        lock (sync)
+        {
+            if (enrollmentIntents.TryGetValue(key, out var previous))
+            {
+                if (previous != (actor.Name, actor.Organization, fingerprint)) return 409;
+                return Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.create", target, "retry", correlationId)) ? 200 : 503;
+            }
+            if (enrollmentIntents.Count >= 10000) return 429;
+            if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.create", target, "intent", correlationId, key, fingerprint))) return 503;
+            enrollmentIntents.Add(key, (actor.Name, actor.Organization, fingerprint));
+            return 200;
+        }
     }
 
     private bool Append(AuditEvent entry)
@@ -280,11 +308,47 @@ public static class ControlApi
             state.Audit(p, "engine.session.targets", "", targets is null ? "unavailable" : "ok", correlation);
             return targets is null ? Results.StatusCode(503) : Results.Ok(targets);
         });
+        app.MapPost("/api/v1/enrollments", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine)));
         app.MapPost("/api/v1/engine/sessions/disconnect", (Func<HttpContext, Task<IResult>>)(c => DisconnectEngineSession(c, state, engine)));
         app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, false)));
         app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
         return app;
+    }
+
+    private static async Task<IResult> Enroll(HttpContext c, LabState state, EngineStatusClient engine)
+    {
+        var p = (Principal)c.Items["principal"]!;
+        var correlation = (string)c.Items["correlation"]!;
+        const string action = "engine.enrollment.create";
+        if (!LabAuthorization.Allows(p, action)) { state.Audit(p, action, "", "forbidden", correlation); return Results.StatusCode(403); }
+        if (!c.Request.HasJsonContentType()) return Results.StatusCode(415);
+        EnrollmentInput? input;
+        try { input = await JsonSerializer.DeserializeAsync<EnrollmentInput>(c.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 }, c.RequestAborted); }
+        catch (JsonException) { return Results.BadRequest(); }
+        var reason = c.Request.Headers["X-Action-Reason"].ToString().Trim();
+        if (input is null || !Guid.TryParse(c.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty || reason.Length is < 3 or > 200 ||
+            !LabSettings.ValidId(input.HubId ?? "") || !LabSettings.ValidId(input.ClientId ?? "") || input.PortId == 0 || input.VlanId is < 1 or > 4094 ||
+            input.Mac is null || !System.Text.RegularExpressions.Regex.IsMatch(input.Mac, "^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$") ||
+            (Convert.ToByte(input.Mac[..2], 16) & 1) != 0 || input.Mac == "00:00:00:00:00:00" ||
+            input.CertificateThumbprint is null || !System.Text.RegularExpressions.Regex.IsMatch(input.CertificateThumbprint, "^[0-9a-f]{64}$") ||
+            input.CertificateDerBase64 is null || input.CertificateDerBase64.Length > 6000 ||
+            input.Acl is not { Length: > 0 and <= 128 } || input.Acl.Any(r => r is null || r.FromPort == 0 || r.ToPort == 0 || r.FromPort == r.ToPort || (r.FromPort != input.PortId && r.ToPort != input.PortId)) ||
+            input.Acl.Distinct().Count() != input.Acl.Length) return Results.BadRequest();
+        try
+        {
+            var der = Convert.FromBase64String(input.CertificateDerBase64);
+            using var certificate = X509CertificateLoader.LoadCertificate(der);
+            if (!der.AsSpan().SequenceEqual(certificate.RawData) || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(der), Convert.FromHexString(input.CertificateThumbprint))) return Results.BadRequest();
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException) { return Results.BadRequest(); }
+        var reasonHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
+        var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { p.Organization, input, reasonHash })));
+        var begin = state.BeginEnrollment(p, key, fingerprint, input.ClientId!, correlation);
+        if (begin != 200) return Results.StatusCode(begin);
+        var (status, result) = await engine.Enroll(p.Organization, input, reasonHash, key, c.RequestAborted);
+        if (!state.Audit(p, action, input.ClientId!, status.ToString(), correlation)) return Results.StatusCode(503);
+        return result is null ? Results.StatusCode(status) : Results.Json(result, statusCode: status);
     }
 
     private static async Task<IResult> DisconnectEngineSession(HttpContext c, LabState state, EngineStatusClient engine)
@@ -410,6 +474,28 @@ public sealed class EngineStatusClient : IDisposable
             var result = JsonSerializer.Deserialize<EngineCreateResult>(bytes, JsonOptions);
             if (result is null || result.Mode != "LAB_ONLY" || result.Organization != organization || result.Id != input.Id || (delete ? (status != 200 || result.Result is not ("deleted" or "replayed")) : result.Result != (status == 201 ? "created" : "replayed"))) return (503, null);
             return (status, result);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
+    }
+    public async Task<(int Status, EnrollmentResult? Result)> Enroll(string organization, EnrollmentInput input, string reasonHash, Guid key, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/enrollments");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            request.Content = new StringContent(JsonSerializer.Serialize(new { organization, hubId = input.HubId, portId = input.PortId, vlanId = input.VlanId, clientId = input.ClientId, mac = input.Mac, certificateThumbprint = input.CertificateThumbprint, certificateDerBase64 = input.CertificateDerBase64, acl = input.Acl.Select(r => new { fromPort = r.FromPort, toPort = r.ToPort }), idempotencyKey = key.ToString("D"), reasonHash }), Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            var status = (int)response.StatusCode;
+            if (status is not (200 or 201)) return (status is 400 or 403 or 409 or 429 ? status : 503, null);
+            if (response.Content.Headers.ContentLength is not > 0 or > 4096) return (503, null);
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length > 4096) return (503, null);
+            var value = JsonSerializer.Deserialize<EnrollmentResult>(bytes, JsonOptions);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || value.Revision == 0) return (503, null);
+            return (status, value);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
     }

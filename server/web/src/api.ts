@@ -85,3 +85,12 @@ export async function disconnectSession(token: string, target: SessionTarget, re
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (result.mode !== "LAB_ONLY" || result.id !== target.hubId || !["disconnected", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
+
+export type Enrollment = { hubId: string; portId: number; vlanId: number; clientId: string; mac: string; certificateThumbprint: string; certificateDerBase64: string; acl: {fromPort: number; toPort: number}[] };
+export async function enrollClient(token: string, organization: string, input: Enrollment, reason: string, key: string): Promise<{state: string; revision: number}> {
+  const response = await fetch("/api/v1/enrollments", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
+  if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
+  const result = await response.json() as {mode?: string; organization?: string; clientId?: string; state?: string; revision?: number};
+  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? 0) < 1) throw new Error("unexpected");
+  return { state: result.state!, revision: result.revision! };
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { enrollClient, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
 
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -123,4 +123,17 @@ test("refuse les sessions et ports moteur incohérents avant affichage", async t
   await assert.rejects(loadDashboard("token"), /unexpected/);
   snapshot.hubs[0].ports = null;
   await assert.rejects(loadDashboard("token"), /unexpected/);
+});
+
+test("enrôlement : reprise et réponse liée au client et à son organisation", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const input = {hubId:"hub-a",portId:1,vlanId:1,clientId:"client-a",mac:"02:00:00:00:00:01",certificateThumbprint:"a".repeat(64),certificateDerBase64:"public",acl:[{fromPort:1,toPort:2}]};
+  let sent;
+  globalThis.fetch = async (url, options) => { sent = {url, ...options}; return json({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"applied",revision:3}); };
+  assert.deepEqual(await enrollClient("token", "org-lab", input, "raison", "key"), {state:"applied", revision:3});
+  assert.equal(sent.url, "/api/v1/enrollments"); assert.equal(sent.headers["Idempotency-Key"], "key"); assert.deepEqual(JSON.parse(sent.body), input);
+  globalThis.fetch = async () => json({mode:"LAB_ONLY",organization:"autre",clientId:"client-a",state:"applied",revision:3});
+  await assert.rejects(enrollClient("token", "org-lab", input, "raison", "key"), /unexpected/);
+  globalThis.fetch = async () => new Response("", {status:503});
+  await assert.rejects(enrollClient("token", "org-lab", input, "raison", "key"), /unavailable/);
 });

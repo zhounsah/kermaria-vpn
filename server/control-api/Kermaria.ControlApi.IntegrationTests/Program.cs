@@ -70,6 +70,13 @@ var enginePort = ((IPEndPoint)listener.LocalEndpoint).Port;
 string engineBody = """{"version":2,"mode":"LAB_ONLY","organization":"org-lab","engineState":"available","hubs":[{"id":"hub-a","ports":[{"id":1,"state":"connected"}],"counters":{"received":"2","receivedBytes":"120","forwarded":"1","forwardedBytes":"60","dropped":"1","rateLimited":"0","macFlaps":"0"}}],"sessions":[{"hubId":"hub-a","portId":1,"state":"connected"}]}""";
 
 var engineStatus = "200 OK";
+var enrollmentCalls = 0;
+using var certKey = System.Security.Cryptography.RSA.Create(2048);
+var certRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=LAB_ONLY", certKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+var certDer = cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert);
+var certBase64 = Convert.ToBase64String(certDer);
+var thumb = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(certDer)).ToLowerInvariant();
 
 using var engineStop = new CancellationTokenSource();
 
@@ -108,13 +115,22 @@ var engineTask = Task.Run(async () =>
 
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            var isEnrollment = request == "POST /internal/v1/enrollments HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            if (isEnrollment) {
+                var length = int.Parse(headers.Single(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1].Trim());
+                var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
+                using var json = System.Text.Json.JsonDocument.Parse(new string(incoming));
+                var root = json.RootElement;
+                Check(root.GetProperty("organization").GetString() == "org-lab" && root.GetProperty("vlanId").GetUInt16() == 1 && root.GetProperty("certificateDerBase64").GetString() == certBase64 && root.GetProperty("certificateThumbprint").GetString() == thumb && root.GetProperty("acl")[0].GetProperty("fromPort").GetUInt32() == 1 && root.GetProperty("idempotencyKey").GetString() == "841a568f-bec0-4924-badd-94c5fa0b8caa" && root.GetProperty("reasonHash").GetString()!.Length == 64, "contrat interne d'enrôlement");
+                Interlocked.Increment(ref enrollmentCalls);
+            }
             if (isDisconnect) {
                 var length = int.Parse(headers.Single(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1].Trim());
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : isTargets ? """{"mode":"LAB_ONLY","organization":"org-lab","sessions":[{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""" : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : "";
-            var status = authorized ? engineStatus : isTargets || isDisconnect ? "200 OK" : "401 Unauthorized";
+            var body = authorized ? engineBody : isTargets ? """{"mode":"LAB_ONLY","organization":"org-lab","sessions":[{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""" : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""" : "";
+            var status = authorized ? engineStatus : isTargets || isDisconnect || isEnrollment ? "200 OK" : "401 Unauthorized";
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
@@ -127,6 +143,15 @@ var engineTask = Task.Run(async () =>
     }
 
 });
+
+var intentPath = path + ".intent";
+var intentKey = Guid.NewGuid();
+using (var state = new LabState(intentPath)) Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "intention persistée");
+using (var state = new LabState(intentPath)) {
+    Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "reprise après redémarrage");
+    Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "changed", "client-a", "c") == 409, "conflit après redémarrage");
+}
+File.Delete(intentPath);
 
 using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken)))
 
@@ -144,6 +169,22 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         await linkedApi.StartAsync();
         var address = linkedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var linkedClient = new HttpClient { BaseAddress = new Uri(address) };
+        HttpRequestMessage Enrollment(string who, object body, string key = "841a568f-bec0-4924-badd-94c5fa0b8caa") {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments") { Content = JsonContent.Create(body) };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who);
+            req.Headers.Add("Idempotency-Key", key); req.Headers.Add("X-Action-Reason", "essai laboratoire"); return req;
+        }
+        var enrollmentBody = new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } };
+        Check((await linkedClient.SendAsync(Enrollment(auditor, enrollmentBody))).StatusCode == HttpStatusCode.Forbidden, "enrôlement interdit à l'auditeur");
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = new string('0', 64), certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "empreinte divergente refusée");
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>(), organization = "autre" }))).StatusCode == HttpStatusCode.BadRequest, "organisation injectée refusée");
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>() }))).StatusCode == HttpStatusCode.BadRequest, "ACL absente refusée");
+        var pfx = Convert.ToBase64String(cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = pfx, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "PFX refusé");
+        var enrolled = await linkedClient.SendAsync(Enrollment(admin, enrollmentBody));
+        Check(enrolled.StatusCode == HttpStatusCode.OK && (await enrolled.Content.ReadAsStringAsync()).Contains("applied"), "réponse d'enrôlement moteur");
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-b", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.Conflict && enrollmentCalls == 1, "anti-rejeu avant transfert");
+        Check((await linkedClient.SendAsync(Enrollment(admin, enrollmentBody))).StatusCode == HttpStatusCode.OK && enrollmentCalls == 2, "reprise moteur idempotente");
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var auditorCapabilities = await linkedClient.GetStringAsync("/api/v1/capabilities");
         Check(auditorCapabilities.Contains("\"role\":\"auditor\"") && auditorCapabilities.Contains("\"observe\"") && !auditorCapabilities.Contains("engine.session.disconnect") && auditorCapabilities.Contains("\"engineControlConfigured\":true"), "permissions auditeur et configuration distinctes");
@@ -241,6 +282,11 @@ try
     Check(health.Contains("LAB_ONLY") && health.Contains("unavailable"), "état moteur");
     Check((await client.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "instantané indisponible");
     Check((await client.GetAsync("/api/v1/sessions")).StatusCode == HttpStatusCode.ServiceUnavailable, "sessions indisponibles");
+    var noEngineEnrollment = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }) };
+    noEngineEnrollment.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+    noEngineEnrollment.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString()); noEngineEnrollment.Headers.Add("X-Action-Reason", "essai laboratoire");
+    Check((await client.SendAsync(noEngineEnrollment)).StatusCode == HttpStatusCode.ServiceUnavailable, "enrôlement indisponible sans moteur");
+
 
     static HttpRequestMessage CreateEngine(string token, object body, bool delete = false)
     {

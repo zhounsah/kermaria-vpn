@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { enrollClient, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -94,6 +94,8 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [sessionTarget, setSessionTarget] = useState<SessionTarget | null>(null);
   const [realForm, setRealForm] = useState(false);
+  const [enrollmentNotice, setEnrollmentNotice] = useState("");
+  const enrollmentKey = useRef(crypto.randomUUID());
   const [deleteForm, setDeleteForm] = useState(false);
   const operationKey = useRef("");
 
@@ -178,6 +180,21 @@ export default function App() {
 
   }
 
+  async function submitEnrollment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!data || !canUse(data.capabilities, "engine.enrollment.create", true)) { setError("forbidden"); return; }
+    const form = new FormData(event.currentTarget);
+    const rules = String(form.get("acl")).split(",").map(rule => rule.trim().split(":").map(Number));
+    if (rules.some(rule => rule.length !== 2 || rule.some(n => !Number.isInteger(n) || n < 1 || n > 4294967295))) { setError("unavailable"); return; }
+    setBusy(true); setError(""); setEnrollmentNotice("");
+    try {
+      const result = await enrollClient(token, data.organization, { hubId: String(form.get("hubId")), portId: Number(form.get("portId")), vlanId: Number(form.get("vlanId")), clientId: String(form.get("clientId")), mac: String(form.get("mac")), certificateThumbprint: String(form.get("thumbprint")), certificateDerBase64: String(form.get("certificate")).trim(), acl: rules.map(([fromPort, toPort]) => ({fromPort, toPort})) }, String(form.get("reason")), enrollmentKey.current);
+      setEnrollmentNotice(`État confirmé : ${result.state} · révision ${result.revision}. La connexion est observée séparément.`);
+      enrollmentKey.current = crypto.randomUUID();
+      setData(await loadDashboard(token));
+    } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
+    finally { setBusy(false); }
+  }
   async function chooseSession(hubId: string, portId: number) {
     if (!data || !canUse(data.capabilities, "engine.session.disconnect", true)) return;
     setBusy(true); setError("");
@@ -228,6 +245,23 @@ export default function App() {
 
           </Panel>}
 
+          {page === "clients" && token && <Panel title="Enrôler un client de laboratoire" icon={<KeyRound size={21}/>}>
+            <p>Certificat public DER en Base64 uniquement. ACL directionnelles : port source:port destination, séparées par des virgules. Une politique signée doit être appliquée par le moteur.</p>
+            <p>En cas de délai ou erreur, conservez les mêmes champs pour reprendre la demande ; rechargez la page pour une nouvelle demande.</p>
+            {enrollmentNotice && <p role="status">{enrollmentNotice}</p>}
+            <form className="enrollment-form" onSubmit={e => void submitEnrollment(e)}>
+              <label>Hub <input name="hubId" pattern="[A-Za-z0-9_\-]{1,64}" required /></label>
+              <label>Port <input name="portId" type="number" min="1" max="4294967295" required /></label>
+              <label>VLAN du port <input name="vlanId" type="number" min="1" max="4094" required /></label>
+              <label>Identifiant client <input name="clientId" pattern="[A-Za-z0-9_\-]{1,64}" required /></label>
+              <label>Adresse MAC <input name="mac" pattern="([0-9a-f]{2}:){5}[0-9a-f]{2}" placeholder="02:00:00:00:00:01" required /></label>
+              <label>Empreinte SHA-256 du certificat <input name="thumbprint" pattern="[0-9a-f]{64}" required /></label>
+              <label>Certificat public DER (Base64) <textarea name="certificate" maxLength={6000} required /></label>
+              <label>ACL directionnelles <input name="acl" placeholder="1:2, 2:1" required /></label>
+              <label>Motif <input name="reason" minLength={3} maxLength={200} required /></label>
+              <button className="primary" disabled={busy || !data?.engine || !canUse(data?.capabilities, "engine.enrollment.create", true)}>Demander l’enrôlement</button>
+            </form>
+          </Panel>}
           {page === "clients" && !data?.engine && <Panel title={t.observedSessions} icon={<CloudOff size={21}/>}><div className="empty">{t.engineText}</div></Panel>}
 
           {!["dashboard", "hubs", "audit", "clients"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
