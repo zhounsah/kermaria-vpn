@@ -1,0 +1,145 @@
+{
+  "utc": "2026-11-04T13:55:20.097923+00:00",
+  "result": "PUBLIC_PKI_VERIFIED",
+  "public_sha256": {
+    "ca.der": "6561C42A1F44D409559F71700F4132D88381E21C58C0969A526C3E0982C97E0B",
+    "clientA.der": "004748F7BA2A651D50F6B371141F2A206A2877BACFF4DD5F8CE6B30AD98F0F0D",
+    "clientB.der": "1F853A33624DC53659A114BC024E359C013D3C9DF761C2997E3F51F32D4CA5C3",
+    "server-a.der": "1B0A28A36123725B157CDF91C58D4BF8925072C6D41C5B301BAA6EA9AFB23658",
+    "server-b.der": "5DE21D260DEF461D56EA34CE30B42446348F3BA1C98DF35AB24A2ABB7E584451",
+    "ca.crl": "3DC2C758B1393A2C15B90EA24D75FC746B1CE1A3094FF7DDD3BA5EE9F19D948E",
+    "policy.json": "38A17A9FA35FE4E90E5AC3B4B5D930B662D10273789582F38FC8D1116EE68480",
+    "policy.sig": "B6455EBBBE5A7B07AC975F176BFFAB46DE83BC3FC6E772E1913BC7A819313015",
+    "public.bin": "0C88095183A82413DB8BC80557E26F411B280AAAB2F1591FD5E778C15D2AC5EB",
+    "crl-endpoints.json": "99F9D7CBB053CF4ECC4BFBDBF96A166D8CBDB9DBD29550FF9227E0268D6EF9A2"
+  },
+  "ca": {
+    "subject": "CN=KVP Phase 10 isolated CA",
+    "not_before_utc": "2026-11-04T13:48:25+00:00",
+    "not_after_utc": "2026-11-04T21:53:25+00:00"
+  },
+  "certificates": [
+    {
+      "name": "clientA",
+      "sha256": "004748F7BA2A651D50F6B371141F2A206A2877BACFF4DD5F8CE6B30AD98F0F0D",
+      "subject": "CN=KVP Phase 10 Client A",
+      "issuer": "CN=KVP Phase 10 isolated CA",
+      "not_before_utc": "2026-11-04T13:48:25+00:00",
+      "not_after_utc": "2026-11-04T17:53:25+00:00",
+      "eku_oids": [
+        "1.3.6.1.5.5.7.3.2"
+      ],
+      "san_dns": [],
+      "san_ip": [],
+      "cdp_urls": [
+        "http://198.18.10.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl",
+        "http://198.18.20.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl"
+      ]
+    },
+    {
+      "name": "clientB",
+      "sha256": "1F853A33624DC53659A114BC024E359C013D3C9DF761C2997E3F51F32D4CA5C3",
+      "subject": "CN=KVP Phase 10 Client B",
+      "issuer": "CN=KVP Phase 10 isolated CA",
+      "not_before_utc": "2026-11-04T13:48:25+00:00",
+      "not_after_utc": "2026-11-04T17:53:25+00:00",
+      "eku_oids": [
+        "1.3.6.1.5.5.7.3.2"
+      ],
+      "san_dns": [],
+      "san_ip": [],
+      "cdp_urls": [
+        "http://198.18.10.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl",
+        "http://198.18.20.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl"
+      ]
+    },
+    {
+      "name": "server-a",
+      "sha256": "1B0A28A36123725B157CDF91C58D4BF8925072C6D41C5B301BAA6EA9AFB23658",
+      "subject": "CN=kvp-p10-server.lab.invalid",
+      "issuer": "CN=KVP Phase 10 isolated CA",
+      "not_before_utc": "2026-11-04T13:48:25+00:00",
+      "not_after_utc": "2026-11-04T17:53:25+00:00",
+      "eku_oids": [
+        "1.3.6.1.5.5.7.3.1"
+      ],
+      "san_dns": [
+        "kvp-p10-server.lab.invalid"
+      ],
+      "san_ip": [
+        "198.18.10.1",
+        "198.18.20.1"
+      ],
+      "cdp_urls": [
+        "http://198.18.10.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl"
+      ]
+    },
+    {
+      "name": "server-b",
+      "sha256": "5DE21D260DEF461D56EA34CE30B42446348F3BA1C98DF35AB24A2ABB7E584451",
+      "subject": "CN=kvp-p10-server.lab.invalid",
+      "issuer": "CN=KVP Phase 10 isolated CA",
+      "not_before_utc": "2026-11-04T13:48:25+00:00",
+      "not_after_utc": "2026-11-04T17:53:25+00:00",
+      "eku_oids": [
+        "1.3.6.1.5.5.7.3.1"
+      ],
+      "san_dns": [
+        "kvp-p10-server.lab.invalid"
+      ],
+      "san_ip": [
+        "198.18.10.1",
+        "198.18.20.1"
+      ],
+      "cdp_urls": [
+        "http://198.18.20.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl"
+      ]
+    }
+  ],
+  "crl": {
+    "issuer": "CN=KVP Phase 10 isolated CA",
+    "last_update_utc": "2026-11-04T13:52:25+00:00",
+    "next_update_utc": "2026-11-04T17:53:25+00:00",
+    "revoked_count": 0
+  },
+  "policy": {
+    "signature_valid": true,
+    "revision": 1,
+    "issued_utc": "2026-11-04T13:52:25+00:00",
+    "expires_utc": "2026-11-04T15:53:25+00:00",
+    "organization": "lab-org",
+    "max_sessions": 2,
+    "bindings": [
+      {
+        "client": "clientA",
+        "port": 1,
+        "vlan": 10,
+        "mac": "C6:6D:DD:FE:5A:FB"
+      },
+      {
+        "client": "clientB",
+        "port": 2,
+        "vlan": 10,
+        "mac": "BA:E8:34:21:9C:57"
+      }
+    ],
+    "rules": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        1
+      ]
+    ]
+  },
+  "crl_endpoints": {
+    "mode": "LAB_ONLY",
+    "urls": [
+      "http://198.18.10.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl",
+      "http://198.18.20.1:18080/kvp-p10-6831530181792968fd2403be59e88a98.crl"
+    ]
+  },
+  "private_material_read": false
+}

@@ -1,0 +1,80 @@
+[
+  {
+    "Utc": "2026-11-04T14:34:57.2177851Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "Source": "198.19.10.2",
+    "Target": "198.19.10.1",
+    "PingCode": 0,
+    "PingOutput": [
+      "",
+      "Envoi d'une requête 'Ping'  198.19.10.1 de 198.19.10.2 avec 32 octets de données :",
+      "Réponse de 198.19.10.1 : octets=32 temps=216 ms TTL=128",
+      "Réponse de 198.19.10.1 : octets=32 temps=113 ms TTL=128",
+      "",
+      "Statistiques Ping pour 198.19.10.1:",
+      "    Paquets : envoyés = 2, reçus = 2, perdus = 0 (perte 0%),",
+      "Durée approximative des boucles en millisecondes :",
+      "    Minimum = 113ms, Maximum = 216ms, Moyenne = 164ms"
+    ],
+    "Neighbors": [
+      {
+        "IPAddress": "198.19.10.1",
+        "LinkLayerAddress": "C6-6D-DD-FE-5A-FB",
+        "State": {
+          "value": 2,
+          "Value": "Probe"
+        },
+        "InterfaceIndex": 10
+      }
+    ],
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 10,
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Up"
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "da71e78b-26f8-4e4f-ab9d-9a9d8ede8da5"
+  },
+  {
+    "Utc": "2026-11-04T14:35:03.8770489Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "Source": "198.19.10.1",
+    "Target": "198.19.10.2",
+    "PingCode": 0,
+    "PingOutput": [
+      "",
+      "Envoi d'une requête 'Ping'  198.19.10.2 de 198.19.10.1 avec 32 octets de données :",
+      "Réponse de 198.19.10.2 : octets=32 temps=90 ms TTL=128",
+      "Réponse de 198.19.10.2 : octets=32 temps=112 ms TTL=128",
+      "",
+      "Statistiques Ping pour 198.19.10.2:",
+      "    Paquets : envoyés = 2, reçus = 2, perdus = 0 (perte 0%),",
+      "Durée approximative des boucles en millisecondes :",
+      "    Minimum = 90ms, Maximum = 112ms, Moyenne = 101ms"
+    ],
+    "Neighbors": [
+      {
+        "IPAddress": "198.19.10.2",
+        "LinkLayerAddress": "BA-E8-34-21-9C-57",
+        "State": {
+          "value": 5,
+          "Value": "Reachable"
+        },
+        "InterfaceIndex": 18
+      }
+    ],
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 18,
+      "MacAddress": "C6-6D-DD-FE-5A-FB",
+      "Status": "Up"
+    },
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "eb02f4af-32b1-4ca5-aa33-1e574fb5b555"
+  }
+]

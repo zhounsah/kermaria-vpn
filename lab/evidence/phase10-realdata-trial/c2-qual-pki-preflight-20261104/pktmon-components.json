@@ -1,0 +1,86 @@
+[
+  {
+    "Utc": "2026-11-04T14:37:34.3260795Z",
+    "Role": "QUAL",
+    "Miniport": [
+      {
+        "Name": "Kermaria VPN Ethernet LAB_ONLY",
+        "DriverName": "KermariaVpnLabDataTrial.sys",
+        "Type": "Miniport",
+        "Id": 2,
+        "Properties": [
+          {
+            "Name": "Adresse MAC",
+            "Value": "C6-6D-DD-FE-5A-FB"
+          },
+          {
+            "Name": "NdisMedium",
+            "Value": "Ethernet"
+          },
+          {
+            "Name": "ifGuid",
+            "Value": "{A804CF2C-28B6-4705-BBCC-D71B583D6E57}"
+          },
+          {
+            "Name": "ifIndex",
+            "Value": 18
+          },
+          {
+            "Name": "Objet NDIS",
+            "Value": true
+          }
+        ],
+        "Counters": [
+          {
+            "Name": "Upper"
+          }
+        ]
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "e323c927-2d2a-4d56-99b3-4bff4ecee319"
+  },
+  {
+    "Utc": "2026-11-04T14:37:38.8147204Z",
+    "Role": "C2",
+    "Miniport": [
+      {
+        "Name": "Kermaria VPN Ethernet LAB_ONLY",
+        "DriverName": "KermariaVpnLabDataTrial.sys",
+        "Type": "Miniport",
+        "Id": 1,
+        "Properties": [
+          {
+            "Name": "Adresse MAC",
+            "Value": "BA-E8-34-21-9C-57"
+          },
+          {
+            "Name": "NdisMedium",
+            "Value": "Ethernet"
+          },
+          {
+            "Name": "ifGuid",
+            "Value": "{7E6769FA-829B-4E62-9C5D-C9BE4FF04019}"
+          },
+          {
+            "Name": "ifIndex",
+            "Value": 10
+          },
+          {
+            "Name": "Objet NDIS",
+            "Value": true
+          }
+        ],
+        "Counters": [
+          {
+            "Name": "Upper"
+          }
+        ]
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "e323c927-2d2a-4d56-99b3-4bff4ecee319"
+  }
+]

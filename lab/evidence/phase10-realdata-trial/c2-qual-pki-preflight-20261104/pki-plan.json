@@ -1,0 +1,24 @@
+{
+  "mode": "LAB_ONLY",
+  "result": "PLAN_ONLY_NOT_GENERATED",
+  "run_id": "p10c2-20261104-1351",
+  "qualified_evidence_requires_human_review": true,
+  "generator": "lab/interop/tests/Phase10-PolicySigning-LAB.ps1",
+  "arguments": [
+    "-Action",
+    "Init",
+    "-RunId",
+    "p10c2-20261104-1351",
+    "-MacA",
+    "C6-6D-DD-FE-5A-FB",
+    "-MacB",
+    "BA-E8-34-21-9C-57",
+    "-CrlPort",
+    "18080"
+  ],
+  "output_directory": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\Phase10PolicySigning\\p10c2-20261104-1351",
+  "client_order": [
+    "QUAL",
+    "C2"
+  ]
+}

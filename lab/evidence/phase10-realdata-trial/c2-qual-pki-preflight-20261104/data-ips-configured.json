@@ -1,0 +1,92 @@
+[
+  {
+    "Utc": "2026-11-04T14:20:30.4787031Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "BeforeIPv4": [
+      {
+        "IPAddress": "169.254.129.35",
+        "PrefixLength": 16
+      }
+    ],
+    "AddedIP": {
+      "InterfaceIndex": 18,
+      "IPAddress": "198.19.10.1",
+      "PrefixLength": 24,
+      "AddressState": {
+        "value": 1,
+        "Value": "Tentative"
+      }
+    },
+    "Rule": {
+      "Name": "KVP-C2-ICMP-QUAL-1351",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 18,
+      "MacAddress": "C6-6D-DD-FE-5A-FB",
+      "Status": "Up"
+    },
+    "Routes": [],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "e5310519-f4ad-4fc8-a783-b38c93d34f32"
+  },
+  {
+    "Utc": "2026-11-04T14:20:43.3161880Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "BeforeIPv4": [
+      {
+        "IPAddress": "169.254.123.247",
+        "PrefixLength": 16
+      }
+    ],
+    "AddedIP": {
+      "InterfaceIndex": 10,
+      "IPAddress": "198.19.10.2",
+      "PrefixLength": 24,
+      "AddressState": {
+        "value": 1,
+        "Value": "Tentative"
+      }
+    },
+    "Rule": {
+      "Name": "KVP-C2-ICMP-C2-1351",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    "Miniport": {
+      "Name": "Ethernet 2",
+      "ifIndex": 10,
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Up"
+    },
+    "Routes": [],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "f83d2f70-07ba-40dc-8bc0-b66b9b1030cb"
+  }
+]

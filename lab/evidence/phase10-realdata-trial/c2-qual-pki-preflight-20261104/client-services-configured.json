@@ -1,0 +1,80 @@
+[
+  {
+    "Utc": "2026-11-04T14:15:29.3355713Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "StartName": "LocalSystem",
+      "PathName": "C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe --service-lab"
+    },
+    "SID": [
+      "[SC] QueryServiceConfig2 réussite(s)",
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent",
+      "SERVICE_SID_TYPE:  UNRESTRICTED"
+    ],
+    "Environment": [
+      "KVPN_LAB_SESSION_ENABLED=LAB_ONLY",
+      "KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY",
+      "KVPN_LAB_SESSION_LOCAL_IP=198.18.10.3",
+      "KVPN_LAB_SESSION_REMOTE_IP=198.18.10.1",
+      "KVPN_LAB_SESSION_REMOTE_PORT=4433",
+      "KVPN_LAB_SESSION_LUID=1689399699963904",
+      "KVPN_LAB_SESSION_INSTANCE_ID=5602102EBEBEE0BF45A6B48C481CCEEA",
+      "KVPN_LAB_SESSION_MAC=C66DDDFE5AFB",
+      "KVPN_LAB_SESSION_ORGANIZATION=lab-org",
+      "KVPN_LAB_SESSION_HUB=lab",
+      "KVPN_LAB_SESSION_PORT=1",
+      "KVPN_LAB_SESSION_VLAN=10",
+      "KVPN_LAB_SESSION_SERVER_NAME=kvp-p10-server.lab.invalid",
+      "KVPN_LAB_SESSION_ROOT_SHA256=6561C42A1F44D409559F71700F4132D88381E21C58C0969A526C3E0982C97E0B",
+      "KVPN_LAB_SESSION_CLIENT_SHA256=004748F7BA2A651D50F6B371141F2A206A2877BACFF4DD5F8CE6B30AD98F0F0D"
+    ],
+    "ExeHash": "914E4D93B6BF7B3987BF3296C322CAEC9C86315ADCA5DAAE5A00430256E74175",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "ab9cd7a2-a999-4cb4-8e34-4c363aada255"
+  },
+  {
+    "Utc": "2026-11-04T14:15:37.9464367Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "StartName": "LocalSystem",
+      "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-p10c2-20261104-1351\\package\\Kermaria.Agent.exe\" --service-lab"
+    },
+    "SID": [
+      "[SC] QueryServiceConfig2 réussite(s)",
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent",
+      "SERVICE_SID_TYPE:  UNRESTRICTED"
+    ],
+    "Environment": [
+      "KVPN_LAB_SESSION_ENABLED=LAB_ONLY",
+      "KVPN_LAB_SESSION_ACTIVE_TRIAL=LAB_ONLY",
+      "KVPN_LAB_SESSION_LOCAL_IP=198.18.20.3",
+      "KVPN_LAB_SESSION_REMOTE_IP=198.18.20.1",
+      "KVPN_LAB_SESSION_REMOTE_PORT=4433",
+      "KVPN_LAB_SESSION_LUID=1689399649632256",
+      "KVPN_LAB_SESSION_INSTANCE_ID=5C2C53D45D95464DE1D8BABEDDF432E9",
+      "KVPN_LAB_SESSION_MAC=BAE834219C57",
+      "KVPN_LAB_SESSION_ORGANIZATION=lab-org",
+      "KVPN_LAB_SESSION_HUB=lab",
+      "KVPN_LAB_SESSION_PORT=2",
+      "KVPN_LAB_SESSION_VLAN=10",
+      "KVPN_LAB_SESSION_SERVER_NAME=kvp-p10-server.lab.invalid",
+      "KVPN_LAB_SESSION_ROOT_SHA256=6561C42A1F44D409559F71700F4132D88381E21C58C0969A526C3E0982C97E0B",
+      "KVPN_LAB_SESSION_CLIENT_SHA256=1F853A33624DC53659A114BC024E359C013D3C9DF761C2997E3F51F32D4CA5C3"
+    ],
+    "ExeHash": "914E4D93B6BF7B3987BF3296C322CAEC9C86315ADCA5DAAE5A00430256E74175",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "db273c11-7ee0-44e8-babf-b38b42d6a17c"
+  }
+]

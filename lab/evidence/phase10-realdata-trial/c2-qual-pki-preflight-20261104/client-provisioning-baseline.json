@@ -1,0 +1,70 @@
+[
+  {
+    "Utc": "2026-11-04T14:11:49.8649068Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "Service": {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "StartName": "LocalSystem",
+      "PathName": "\"C:\\Program Files\\KermariaVpnLabAgent\\Kermaria.Agent.exe\" --service-lab",
+      "ProcessId": 0
+    },
+    "ServiceEnvironment": null,
+    "SID": [
+      "[SC] QueryServiceConfig2 réussite(s)",
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent",
+      "SERVICE_SID_TYPE:  UNRESTRICTED"
+    ],
+    "Recovery": [
+      "[SC] QueryServiceConfig2 réussite(s)",
+      "",
+      "SERVICE_NAME: KermariaVpnLabAgent",
+      "        RESET_PERIOD (en secondes)   : 0",
+      "        REBOOT_MESSAGE               : ",
+      "        COMMAND_LINE                 : ",
+      ""
+    ],
+    "RootCA": [],
+    "ClientCerts": [],
+    "ExeHash": "914E4D93B6BF7B3987BF3296C322CAEC9C86315ADCA5DAAE5A00430256E74175",
+    "ExeSignature": "NotSigned",
+    "MsQuicHash": "7B32A336B638570BFF7B2F4782EBDC05B8C70FAC76FDB412F3E8A3C181C32A61",
+    "MsQuicSignature": "Valid",
+    "PackageAclProtected": true,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "dd1a86ef-babf-4287-a80a-31bb0425c28d"
+  },
+  {
+    "Utc": "2026-11-04T14:11:55.4634113Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "Service": {},
+    "ServiceEnvironment": null,
+    "SID": [
+      "[SC] OpenService échec(s) 1060 :",
+      "",
+      "Le service spécifié n'existe pas en tant que service installé.",
+      ""
+    ],
+    "Recovery": [
+      "[SC] OpenService échec(s) 1060 :",
+      "",
+      "Le service spécifié n'existe pas en tant que service installé.",
+      ""
+    ],
+    "RootCA": [],
+    "ClientCerts": [],
+    "ExeHash": "914E4D93B6BF7B3987BF3296C322CAEC9C86315ADCA5DAAE5A00430256E74175",
+    "ExeSignature": "NotSigned",
+    "MsQuicHash": "7B32A336B638570BFF7B2F4782EBDC05B8C70FAC76FDB412F3E8A3C181C32A61",
+    "MsQuicSignature": "Valid",
+    "PackageAclProtected": true,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "dd1a86ef-babf-4287-a80a-31bb0425c28d"
+  }
+]

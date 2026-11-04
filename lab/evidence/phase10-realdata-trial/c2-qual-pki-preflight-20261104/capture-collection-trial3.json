@@ -1,0 +1,96 @@
+{
+  "Utc": "2026-11-04T14:35:36.0528349Z",
+  "Destination": "C:\\Users\\zhounsah\\AppData\\Local\\KermariaVPN\\BuildRuns\\p10-realdata-trial-01\\source\\lab\\evidence\\phase10-realdata-trial\\c2-qual-pki-preflight-20261104\\captures",
+  "Files": [
+    {
+      "Name": "ethernet-C2.etl",
+      "Bytes": 70478,
+      "SHA256": "EB2C0E498461B3B670CFE141A68A85210DC9E77DBFA6341ACD0EE9603FC05936"
+    },
+    {
+      "Name": "ethernet-C2.pcapng",
+      "Bytes": 43092,
+      "SHA256": "8D875193D306BF14ACA8D23B5EC62E4FA12799398D3E8732368401AFB199C854"
+    },
+    {
+      "Name": "ethernet-C2.txt",
+      "Bytes": 244352,
+      "SHA256": "1FA045374297304C0E5DDA96C4FE2C1364D05C328D0838D0E13DD07920C6CCA9"
+    },
+    {
+      "Name": "ethernet-QUAL.etl",
+      "Bytes": 77755,
+      "SHA256": "775F2F0D22980DAB491CF531C8BA0AD9633B045070BDD1D0B60D8DF0A5CED431"
+    },
+    {
+      "Name": "ethernet-QUAL.pcapng",
+      "Bytes": 41000,
+      "SHA256": "6D4478614B608ADC8F95901BB9CEF0D8DB6A6EDFEC7FFC438976F18B0FB578F1"
+    },
+    {
+      "Name": "ethernet-QUAL.txt",
+      "Bytes": 332878,
+      "SHA256": "F0D72A735FA346F1DEEEEB2731E3806C1DDB60C5C89EE883E927D1AAFF2960CD"
+    },
+    {
+      "Name": "ethernet-trial2-C2.etl",
+      "Bytes": 148216,
+      "SHA256": "64FE7DDF01810E6F00A007C1445020BB0EDCE7F292688B8CF61AE3AB46F488BA"
+    },
+    {
+      "Name": "ethernet-trial2-C2.pcapng",
+      "Bytes": 112380,
+      "SHA256": "672A69D98E75126F9AB9E2419C4CAA985D5107A46C841E80EB621C7DB296A8C1"
+    },
+    {
+      "Name": "ethernet-trial2-C2.txt",
+      "Bytes": 980122,
+      "SHA256": "6FEB351AEFB943332024697CC7A21B9251356B65307D61323D1FFEE82922CC24"
+    },
+    {
+      "Name": "ethernet-trial2-QUAL.etl",
+      "Bytes": 116572,
+      "SHA256": "D6F3A19EBCE8931B317E5249F2432CB5AE2F4915FA23FAC0A6BDD79E5C4B9F81"
+    },
+    {
+      "Name": "ethernet-trial2-QUAL.pcapng",
+      "Bytes": 84332,
+      "SHA256": "9447DC54F57DCCD7FB8A306E91D652547033AE1887969D965B34FF40B89E220F"
+    },
+    {
+      "Name": "ethernet-trial2-QUAL.txt",
+      "Bytes": 642976,
+      "SHA256": "E7D14DB64DCE031AE6E0190C839EEC38EC9C4434472F63478612D1881A1162F4"
+    },
+    {
+      "Name": "ethernet-trial3-C2.etl",
+      "Bytes": 125205,
+      "SHA256": "02D3801DD00C54ADDFE8DC7073B1ECABD1BC7AED3E71780492519B7396B86718"
+    },
+    {
+      "Name": "ethernet-trial3-C2.pcapng",
+      "Bytes": 84664,
+      "SHA256": "2AE93C4F8DD7A99F112C13087BD1B40275FF346241D3A604FEC7C73D2C6F4065"
+    },
+    {
+      "Name": "ethernet-trial3-C2.txt",
+      "Bytes": 768316,
+      "SHA256": "E8D704246C4C6EF60A383E8B6B01FA57D7B7A96FB815C792B918EF86C23B58DE"
+    },
+    {
+      "Name": "ethernet-trial3-QUAL.etl",
+      "Bytes": 116685,
+      "SHA256": "619B5AD98791ED52BFAACB613E477E2FDC41A31A8ED05AA6979D23DBCD52AC6B"
+    },
+    {
+      "Name": "ethernet-trial3-QUAL.pcapng",
+      "Bytes": 84912,
+      "SHA256": "EB1D26C03BD7D62948378E403D9E7210FC0342B731E0A648D09451DF92103B39"
+    },
+    {
+      "Name": "ethernet-trial3-QUAL.txt",
+      "Bytes": 647924,
+      "SHA256": "9DD3628155AFCC6C457501B2782E35C8AE962623F03C67399A7B8DB294A0B77A"
+    }
+  ]
+}

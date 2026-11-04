@@ -1,0 +1,250 @@
+{
+  "observed_utc": "2026-11-04T14:40:30.277856+00:00",
+  "run": "p10c2-20261104-1351",
+  "scope": "LAB_ONLY two Windows DATA_TRIAL miniports on distinct Private vSwitches",
+  "qualification_note": "PktMon miniport Rx plus code path supports NDIS indication; no independent call-site ETW probe.",
+  "frames": [
+    {
+      "direction": "C2->QUAL",
+      "icmp_type": "echo_request",
+      "icmp_id": 1,
+      "icmp_seq": 8,
+      "ethernet_sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+      "ethernet_bytes": 74,
+      "src_mac": "BA:E8:34:21:9C:57",
+      "dst_mac": "C6:6D:DD:FE:5A:FB",
+      "src_ip": "198.19.10.2",
+      "dst_ip": "198.19.10.1",
+      "steps": {
+        "Windows_TX": {
+          "line": 1049,
+          "packet": "BA-E8-34-21-9C-57 > C6-6D-DD-FE-5A-FB, IPv4, length 74: 198.19.10.2 > 198.19.10.1: ICMP echo request, id 1, seq 8, length 40",
+          "component": 1,
+          "direction": "Tx",
+          "metadata": "[02]1844.0A28::2026-11-04 15:34:57.026311800 [Microsoft-Windows-PktMon] Dest MAC 0xC66DDDFE5AFB, Src MAC 0xBAE834219C57, EtherType IPv4 , VlanId 0, Dest IP 198.19.10.1, Src IP 198.19.10.2, Protocole ICMP , Dest port 0, Src port 0, TCPFlags 0, PktGroupId 562949953421645, PktCount 1, Apparence 0, Direction Tx , Type Ethernet , Composant 1, Edge 1, Filtre 0"
+        },
+        "TX_PULL": {
+          "record_id": 884,
+          "utc": "2026-11-04T14:34:57.0423752+00:00",
+          "stage": "tx_pull_local",
+          "session": "54795863F5C58950C798FE3E5708C0B3",
+          "generation": "11999382550014567424",
+          "epoch": 1,
+          "admission": 3,
+          "bytes": 74,
+          "sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+          "semantics": "local_stage_completion"
+        },
+        "QUIC_write": {
+          "record_id": 885,
+          "utc": "2026-11-04T14:34:57.0430448+00:00",
+          "stage": "quic_write_local",
+          "session": "54795863F5C58950C798FE3E5708C0B3",
+          "generation": "11999382550014567424",
+          "epoch": 1,
+          "admission": 3,
+          "bytes": 74,
+          "sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+          "semantics": "local_stage_completion"
+        },
+        "relay": [
+          {
+            "bytes": 74,
+            "event": "frame_trace",
+            "hub_id": "lab",
+            "mode": "LAB_ONLY",
+            "organization_id": "lab-org",
+            "port_id": 2,
+            "semantics": "local_stage_completion",
+            "session": "54795863F5C58950C798FE3E5708C0B3",
+            "sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+            "stage": "quic_read_local",
+            "timestamp_unix_ms": 1793802897305
+          },
+          {
+            "bytes": 74,
+            "event": "frame_trace",
+            "hub_id": "lab",
+            "mode": "LAB_ONLY",
+            "organization_id": "lab-org",
+            "port_id": 1,
+            "semantics": "local_stage_completion",
+            "session": "87555E12123323C3297EABB134A8BE69",
+            "sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+            "stage": "delivery_queued_local",
+            "timestamp_unix_ms": 1793802897336
+          }
+        ],
+        "peer_QUIC_read": {
+          "record_id": 1221,
+          "utc": "2026-11-04T14:34:55.8451264+00:00",
+          "stage": "quic_read_local",
+          "session": "87555E12123323C3297EABB134A8BE69",
+          "generation": "15554632081727492963",
+          "epoch": 1,
+          "admission": 6,
+          "bytes": 74,
+          "sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+          "semantics": "local_stage_completion"
+        },
+        "RX_PUSH": {
+          "record_id": 1222,
+          "utc": "2026-11-04T14:34:55.8457714+00:00",
+          "stage": "rx_push_local",
+          "session": "87555E12123323C3297EABB134A8BE69",
+          "generation": "15554632081727492963",
+          "epoch": 1,
+          "admission": 6,
+          "bytes": 74,
+          "sha256": "66ACDAA6D6E68E33AB28704CBE38AD8168CE0B1CC4A78DF9F200E78C212E9347",
+          "semantics": "local_stage_completion"
+        },
+        "NDIS_indication_observed": {
+          "line": 965,
+          "packet": "BA-E8-34-21-9C-57 > C6-6D-DD-FE-5A-FB, IPv4, length 74: 198.19.10.2 > 198.19.10.1: ICMP echo request, id 1, seq 8, length 40",
+          "component": 2,
+          "direction": "Rx",
+          "metadata": "[02]0004.15FC::2026-11-04 15:34:55.845785200 [Microsoft-Windows-PktMon] Dest MAC 0xC66DDDFE5AFB, Src MAC 0xBAE834219C57, EtherType IPv4 , VlanId 0, Dest IP 198.19.10.1, Src IP 198.19.10.2, Protocole ICMP , Dest port 0, Src port 0, TCPFlags 0, PktGroupId 562949953421458, PktCount 1, Apparence 0, Direction Rx , Type Ethernet , Composant 2, Edge 1, Filtre 0"
+        },
+        "Windows_RX": {
+          "basis": "destination Windows generated matching ICMP echo reply and source ping received it",
+          "reply_sha256": "FA1BCD1F70FE0973BA3679C10D72AFE1F23E065DD4E9BFD927EBFAD12DFEE88A",
+          "ping_code": 0,
+          "ping_output": [
+            "",
+            "Envoi d'une requête 'Ping'  198.19.10.1 de 198.19.10.2 avec 32 octets de données :",
+            "Réponse de 198.19.10.1 : octets=32 temps=216 ms TTL=128",
+            "Réponse de 198.19.10.1 : octets=32 temps=113 ms TTL=128",
+            "",
+            "Statistiques Ping pour 198.19.10.1:",
+            "    Paquets : envoyés = 2, reçus = 2, perdus = 0 (perte 0%),",
+            "Durée approximative des boucles en millisecondes :",
+            "    Minimum = 113ms, Maximum = 216ms, Moyenne = 164ms"
+          ]
+        }
+      },
+      "verification": "EIGHT_STAGES_CORRELATED_NATIVE"
+    },
+    {
+      "direction": "QUAL->C2",
+      "icmp_type": "echo_request",
+      "icmp_id": 1,
+      "icmp_seq": 20,
+      "ethernet_sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+      "ethernet_bytes": 74,
+      "src_mac": "C6:6D:DD:FE:5A:FB",
+      "dst_mac": "BA:E8:34:21:9C:57",
+      "src_ip": "198.19.10.1",
+      "dst_ip": "198.19.10.2",
+      "steps": {
+        "Windows_TX": {
+          "line": 1041,
+          "packet": "C6-6D-DD-FE-5A-FB > BA-E8-34-21-9C-57, IPv4, length 74: 198.19.10.1 > 198.19.10.2: ICMP echo request, id 1, seq 20, length 40",
+          "component": 2,
+          "direction": "Tx",
+          "metadata": "[02]161C.113C::2026-11-04 15:35:02.666275100 [Microsoft-Windows-PktMon] Dest MAC 0xBAE834219C57, Src MAC 0xC66DDDFE5AFB, EtherType IPv4 , VlanId 0, Dest IP 198.19.10.2, Src IP 198.19.10.1, Protocole ICMP , Dest port 0, Src port 0, TCPFlags 0, PktGroupId 562949953421466, PktCount 1, Apparence 0, Direction Tx , Type Ethernet , Composant 2, Edge 1, Filtre 0"
+        },
+        "TX_PULL": {
+          "record_id": 1231,
+          "utc": "2026-11-04T14:35:02.6697682+00:00",
+          "stage": "tx_pull_local",
+          "session": "87555E12123323C3297EABB134A8BE69",
+          "generation": "15554632081727492963",
+          "epoch": 1,
+          "admission": 6,
+          "bytes": 74,
+          "sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+          "semantics": "local_stage_completion"
+        },
+        "QUIC_write": {
+          "record_id": 1232,
+          "utc": "2026-11-04T14:35:02.6703339+00:00",
+          "stage": "quic_write_local",
+          "session": "87555E12123323C3297EABB134A8BE69",
+          "generation": "15554632081727492963",
+          "epoch": 1,
+          "admission": 6,
+          "bytes": 74,
+          "sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+          "semantics": "local_stage_completion"
+        },
+        "relay": [
+          {
+            "bytes": 74,
+            "event": "frame_trace",
+            "hub_id": "lab",
+            "mode": "LAB_ONLY",
+            "organization_id": "lab-org",
+            "port_id": 1,
+            "semantics": "local_stage_completion",
+            "session": "87555E12123323C3297EABB134A8BE69",
+            "sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+            "stage": "quic_read_local",
+            "timestamp_unix_ms": 1793802904182
+          },
+          {
+            "bytes": 74,
+            "event": "frame_trace",
+            "hub_id": "lab",
+            "mode": "LAB_ONLY",
+            "organization_id": "lab-org",
+            "port_id": 2,
+            "semantics": "local_stage_completion",
+            "session": "54795863F5C58950C798FE3E5708C0B3",
+            "sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+            "stage": "delivery_queued_local",
+            "timestamp_unix_ms": 1793802904203
+          }
+        ],
+        "peer_QUIC_read": {
+          "record_id": 894,
+          "utc": "2026-11-04T14:35:03.9621722+00:00",
+          "stage": "quic_read_local",
+          "session": "54795863F5C58950C798FE3E5708C0B3",
+          "generation": "11999382550014567424",
+          "epoch": 1,
+          "admission": 3,
+          "bytes": 74,
+          "sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+          "semantics": "local_stage_completion"
+        },
+        "RX_PUSH": {
+          "record_id": 895,
+          "utc": "2026-11-04T14:35:03.9627534+00:00",
+          "stage": "rx_push_local",
+          "session": "54795863F5C58950C798FE3E5708C0B3",
+          "generation": "11999382550014567424",
+          "epoch": 1,
+          "admission": 3,
+          "bytes": 74,
+          "sha256": "332C605C06258145CC45659B8E19F87F5EA5289149B42FC7C9D58958EB975F5C",
+          "semantics": "local_stage_completion"
+        },
+        "NDIS_indication_observed": {
+          "line": 1093,
+          "packet": "C6-6D-DD-FE-5A-FB > BA-E8-34-21-9C-57, IPv4, length 74: 198.19.10.1 > 198.19.10.2: ICMP echo request, id 1, seq 20, length 40",
+          "component": 1,
+          "direction": "Rx",
+          "metadata": "[02]0004.1B50::2026-11-04 15:35:03.962766100 [Microsoft-Windows-PktMon] Dest MAC 0xBAE834219C57, Src MAC 0xC66DDDFE5AFB, EtherType IPv4 , VlanId 0, Dest IP 198.19.10.2, Src IP 198.19.10.1, Protocole ICMP , Dest port 0, Src port 0, TCPFlags 0, PktGroupId 562949953421647, PktCount 1, Apparence 0, Direction Rx , Type Ethernet , Composant 1, Edge 1, Filtre 0"
+        },
+        "Windows_RX": {
+          "basis": "destination Windows generated matching ICMP echo reply and source ping received it",
+          "reply_sha256": "59B93C4DC41DA6E69A5476C8420AC837FD8CC88F2809408F912D138153810642",
+          "ping_code": 0,
+          "ping_output": [
+            "",
+            "Envoi d'une requête 'Ping'  198.19.10.2 de 198.19.10.1 avec 32 octets de données :",
+            "Réponse de 198.19.10.2 : octets=32 temps=90 ms TTL=128",
+            "Réponse de 198.19.10.2 : octets=32 temps=112 ms TTL=128",
+            "",
+            "Statistiques Ping pour 198.19.10.2:",
+            "    Paquets : envoyés = 2, reçus = 2, perdus = 0 (perte 0%),",
+            "Durée approximative des boucles en millisecondes :",
+            "    Minimum = 90ms, Maximum = 112ms, Moyenne = 101ms"
+          ]
+        }
+      },
+      "verification": "EIGHT_STAGES_CORRELATED_NATIVE"
+    }
+  ]
+}
