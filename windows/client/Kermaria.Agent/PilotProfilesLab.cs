@@ -9,8 +9,8 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Agent;
 
 // The only input to this loader is administrator-provisioned machine data.
-internal sealed record PilotProfileFile(int Version, PilotProfileEntry[] Profiles);
-internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null);
+internal sealed record PilotProfileFile(int Version, PilotProfileEntry[] Profiles, long Revision = 0, string? Organization = null);
+internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null);
 internal sealed record PilotProfile(string Id, string DisplayName, HashSet<string> AuthorizedSids, LabServiceSettings Settings);
 
 internal static class PilotProfilesLab
@@ -23,7 +23,7 @@ internal static class PilotProfilesLab
         FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
     private static bool Trusted(SecurityIdentifier? sid) => sid == SystemSid || sid == AdminSid;
     private static bool TrustedAncestor(SecurityIdentifier? sid) => Trusted(sid) || sid == InstallerSid;
-    private static void CheckAcl(FileSystemSecurity acl)
+    internal static void CheckAcl(FileSystemSecurity acl)
     {
         if (!Trusted(acl.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier))
             throw new InvalidDataException("Propriétaire de profil non fiable");
@@ -41,7 +41,17 @@ internal static class PilotProfilesLab
                     FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership)) != 0 && !TrustedAncestor((SecurityIdentifier)rule.IdentityReference))
                 throw new InvalidDataException("ACL d'ancêtre non fiable");
     }
+    internal static void CheckDirectory(DirectoryInfo directory)
+    {
+        for (DirectoryInfo? item = directory; item is not null; item = item.Parent)
+            if (!item.Exists || (item.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Chemin de profil redirigé ou absent");
+        CheckAcl(directory.GetAccessControl());
+        for (var ancestor = directory.Parent; ancestor is not null; ancestor = ancestor.Parent) CheckAncestor(ancestor.GetAccessControl());
+    }
     internal static IReadOnlyList<PilotProfile> Load(string path)
+        => LoadVersioned(path).Profiles;
+    internal static (PilotProfileFile Document, IReadOnlyList<PilotProfile> Profiles) LoadVersioned(string path)
     {
         if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
             path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith(@"\\?\", StringComparison.Ordinal))
@@ -51,18 +61,20 @@ internal static class PilotProfilesLab
             throw new InvalidDataException("Volume de profil non local");
         var file = new FileInfo(path);
         if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Fichier de profil invalide");
-        for (DirectoryInfo? directory = file.Directory; directory is not null; directory = directory.Parent)
-            if ((directory.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Chemin de profil redirigé");
-        CheckAcl(file.Directory!.GetAccessControl());
-        for (var ancestor = file.Directory!.Parent; ancestor is not null; ancestor = ancestor.Parent) CheckAncestor(ancestor.GetAccessControl());
+        CheckDirectory(file.Directory!);
         CheckAcl(file.GetAccessControl());
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (stream.Length is <= 0 or > 65536) throw new InvalidDataException("Taille de profil invalide");
+        return Parse(stream);
+    }
+    internal static (PilotProfileFile Document, IReadOnlyList<PilotProfile> Profiles) Parse(Stream stream)
+    {
         using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 8 });
         ValidateUnique(json.RootElement);
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
         var document = json.Deserialize<PilotProfileFile>(options) ?? throw new InvalidDataException("Profil absent");
-        if (document.Version != 1 || document.Profiles is null || document.Profiles.Length is < 1 or > 8)
+        if (document.Version is not (1 or 2) || document.Profiles is null || document.Profiles.Length is < 1 or > 8 ||
+            (document.Version == 2 && (document.Revision <= 0 || string.IsNullOrWhiteSpace(document.Organization))))
             throw new InvalidDataException("Liste de profils invalide");
         var result = new List<PilotProfile>();
         foreach (var entry in document.Profiles)
@@ -87,11 +99,21 @@ internal static class PilotProfilesLab
                 _ when key.StartsWith("KVPN_LAB_SESSION_", StringComparison.Ordinal) => entry.Settings.GetValueOrDefault(key[17..]),
                 _ => null
             }) ?? throw new InvalidDataException("Profil inactif");
+            if (document.Version == 2 && (settings.Profile.Organization != document.Organization ||
+                entry.CertificateDerBase64 is null || entry.CaDerBase64 is null))
+                throw new InvalidDataException("Organisation ou certificat de manifeste invalide");
             if (entry.CertificateDerBase64 is not null)
                 ValidatePublicCertificate(entry.CertificateDerBase64, settings.ClientSha256);
+            if (entry.CaDerBase64 is not null)
+            {
+                ValidatePublicCertificate(entry.CaDerBase64, settings.RootSha256);
+                using var ca = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(entry.CaDerBase64));
+                if (!ca.Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority))
+                    throw new InvalidDataException("CA publique invalide");
+            }
             result.Add(new PilotProfile(entry.Id, entry.DisplayName, allowed, settings));
         }
-        return result;
+        return (document, result);
     }
     internal static void ValidatePublicCertificate(string encoded, byte[] expectedSha256)
     {

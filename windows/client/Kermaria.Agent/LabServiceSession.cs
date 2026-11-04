@@ -95,7 +95,8 @@ internal sealed class LabServiceCertificates : IDisposable
         }
         catch { root.Dispose(); throw; }
     }
-    internal static void ValidateIdentities(X509Certificate2 root, X509Certificate2 client, DateTime now)
+    internal static void ValidateIdentities(X509Certificate2 root, X509Certificate2 client, DateTime now,
+        X509RevocationMode revocationMode = X509RevocationMode.Online)
     {
         if (now < root.NotBefore.ToUniversalTime() || now >= root.NotAfter.ToUniversalTime() ||
             now < client.NotBefore.ToUniversalTime() || now >= client.NotAfter.ToUniversalTime() ||
@@ -105,6 +106,19 @@ internal sealed class LabServiceCertificates : IDisposable
             !client.Extensions.OfType<X509EnhancedKeyUsageExtension>().Any(x =>
                 x.EnhancedKeyUsages.Cast<Oid>().Any(oid => oid.Value == "1.3.6.1.5.5.7.3.2")))
             throw new InvalidDataException("Identité de certificat LAB_ONLY invalide");
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(root);
+        chain.ChainPolicy.RevocationMode = revocationMode;
+        chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
+        chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+        chain.ChainPolicy.VerificationTime = now;
+        chain.ChainPolicy.DisableCertificateDownloads = true;
+        chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(3);
+        chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.2"));
+        if (!chain.Build(client) || chain.ChainElements.Count < 2 ||
+            !chain.ChainElements[^1].Certificate.RawData.AsSpan().SequenceEqual(root.RawData))
+            throw new InvalidDataException("Chaîne client LAB_ONLY non fiable ou révocation indisponible");
     }
     public void Dispose() { Client.Dispose(); Root.Dispose(); }
 }

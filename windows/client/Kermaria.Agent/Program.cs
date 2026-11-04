@@ -4,6 +4,12 @@ using Kermaria.Client;
 using Kermaria.Agent;
 
 // LAB_ONLY: pilot mode can bind the NDIS miniport and open a QUIC session on explicit IPC connect.
+if (args.Length == 4 && args[0] == "--import-pilot-manifest" && args[2] == "--organization")
+{
+    MachineManifestLab.Import(args[1], args[3]);
+    Console.WriteLine("Manifeste LAB_ONLY installé ; le service applique la révision après libération de la session.");
+    return;
+}
 if (args.Length == 2 && args[0] == "--validate-pilot-profiles")
 {
     var profiles = PilotProfilesLab.Load(args[1]);
@@ -96,11 +102,27 @@ static class Scm
                 if (pilot != "LAB_ONLY") throw new InvalidOperationException("Activation du pilotage invalide");
                 // Pilot mode never reads or starts the legacy environment session.
                 var profilePath = machinePilot
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVpnLab", "profiles.json")
+                    ? MachineManifestLab.ProfilePath
                     : Environment.GetEnvironmentVariable("KVPN_LAB_PILOT_PROFILE_FILE") ?? "";
-                var profiles = PilotProfilesLab.Load(profilePath);
+                var (document, profiles) = PilotProfilesLab.LoadVersioned(profilePath);
+                if (machinePilot && document.Version != 2) throw new InvalidDataException("Manifeste versionné requis");
                 var controller = new PilotControllerLab(profiles, WriteEvent);
-                var pilotTask = RunPilotAsync(profiles, controller, Stop.Token);
+                void Refresh()
+                {
+                    try
+                    {
+                        var (candidate, replacement) = PilotProfilesLab.LoadVersioned(profilePath);
+                        MachineManifestLab.CheckTransition(candidate, document, document.Organization!);
+                        if (controller.ReplaceProfiles(replacement))
+                        {
+                            document = candidate;
+                            Log("manifest_reload", "applied");
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException)
+                    { /* unchanged, invalid or inaccessible: retain the last accepted snapshot */ }
+                }
+                var pilotTask = RunPilotAsync(profiles, controller, Stop.Token, machinePilot ? Refresh : null);
                 error = Lifecycle.Run(pilotTask, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
                 if (error != 0) Log("service_failure", "failed");
                 return;
@@ -121,11 +143,11 @@ static class Scm
         finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Lifecycle.Finish(() => Set(Stopped, error)); } catch { } }
     }
 
-    static async Task RunPilotAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, CancellationToken stop)
+    static async Task RunPilotAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, CancellationToken stop, Action? refresh)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var inventory = Agent.RunAsync(cancel.Token, service: true);
-        var commands = PilotPipeLab.RunAsync(profiles, controller, WriteEvent, cancel.Token);
+        var commands = PilotPipeLab.RunAsync(profiles, controller, WriteEvent, cancel.Token, refresh);
         try
         {
             var stopped = Task.Delay(Timeout.Infinite, stop);

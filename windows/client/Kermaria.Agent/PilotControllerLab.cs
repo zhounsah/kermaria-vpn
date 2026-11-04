@@ -12,7 +12,7 @@ internal sealed record PilotResponse(int version, Guid requestId, string result,
 internal sealed class PilotControllerLab
 {
     private readonly object gate = new();
-    private readonly IReadOnlyList<PilotProfile> profiles;
+    private IReadOnlyList<PilotProfile> profiles;
     private readonly Action<string> audit;
     private readonly Func<LabServiceSettings, Action<string>, CancellationToken, Task> run;
     private readonly Func<PilotProfile, string> readiness;
@@ -29,6 +29,18 @@ internal sealed class PilotControllerLab
     internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
         Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null)
     { this.profiles = profiles; this.audit = audit; this.run = run ?? LabServiceSession.RunOnceAsync; this.readiness = readiness ?? PilotProfilesLab.Readiness; }
+
+    internal IReadOnlyList<PilotProfile> ProfilesSnapshot() { lock (gate) return profiles; }
+    internal bool ReplaceProfiles(IReadOnlyList<PilotProfile> replacement)
+    {
+        lock (gate)
+        {
+            if (stopping || state == "Quarantine" || state is "Connecting" or "Connected" or "Disconnecting" || sessionTask is { IsCompleted: false })
+                return false;
+            profiles = replacement;
+            return true;
+        }
+    }
 
     private void State(string value, string? error = null)
     { state = value; errorCode = error; errorAt = error is null ? null : DateTimeOffset.UtcNow; }

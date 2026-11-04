@@ -39,12 +39,19 @@ internal static class LabServiceSessionTests
             using var root = rootRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
             var request = new CertificateRequest("CN=LAB_ONLY client", clientKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") }, false));
-            using var client = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));
+            using var issued = request.Create(root, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1), new byte[] { 1, 2, 3 });
+            using var client = issued.CopyWithPrivateKey(clientKey);
             using var publicClient = X509CertificateLoader.LoadCertificate(client.RawData);
-            LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow);
-            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, publicClient, DateTime.UtcNow));
-            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow.AddDays(2)));
-            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(client, client, DateTime.UtcNow));
+            LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow, X509RevocationMode.NoCheck);
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, publicClient, DateTime.UtcNow, X509RevocationMode.NoCheck));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow.AddDays(2), X509RevocationMode.NoCheck));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(client, client, DateTime.UtcNow, X509RevocationMode.NoCheck));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(root, client, DateTime.UtcNow)); // no CRL: fail closed
+            using var otherKey = RSA.Create(2048);
+            var otherRequest = new CertificateRequest("CN=Other LAB_ONLY root", otherKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            otherRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+            using var otherRoot = otherRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            Reject<InvalidDataException>(() => LabServiceCertificates.ValidateIdentities(otherRoot, client, DateTime.UtcNow, X509RevocationMode.NoCheck));
             var wrongRequest = new CertificateRequest("CN=LAB_ONLY server", clientKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             wrongRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
             using var wrong = wrongRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1));

@@ -57,6 +57,7 @@ internal static class PilotServiceTests
         var command = Guid.NewGuid(); var connect = Request("connect", "A", command);
         var first = ctl.Handle(alice, connect);
         Require(first.result == "accepted" && first.state == "Connecting" && first.sessionId is not null, "Connexion anticipée");
+        Require(!ctl.ReplaceProfiles([Profile("B", bob)]), "Rechargement pendant session accepté");
         await Until(() => report is not null);
         Require(ctl.Handle(alice, connect).sessionId == first.sessionId && runs == 1, "Rejeu relancé");
         Require(ctl.Handle(alice, Request("disconnect", "A", command, first.sessionId)).result == "conflict", "UUID réutilisé");
@@ -67,6 +68,9 @@ internal static class PilotServiceTests
         var stopping = ctl.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), first.sessionId));
         Require(stopping.result == "accepted" && stopping.state == "Disconnecting", "Déconnexion prématurée");
         await Until(() => ctl.Handle(alice, Request("status")).state == "Disconnected");
+        Require(ctl.ReplaceProfiles([profile, Profile("B", bob)]), "Rechargement après déconnexion refusé");
+        Require(ctl.Handle(bob, Request("list")).profiles!.Single().id == "B", "Nouveau profil non visible");
+        Require(ctl.ReplaceProfiles([profile]), "Restauration du test impossible");
         sendFinal = false; report = null;
         var second = ctl.Handle(alice, Request("connect", "A", Guid.NewGuid()));
         await Until(() => report is not null);
@@ -76,6 +80,12 @@ internal static class PilotServiceTests
         try { await ctl.StopAsync(); throw new Exception("Arrêt non confirmé accepté"); } catch (IOException) { }
         var expired = new PilotControllerLab([profile], _ => { }, Session, _ => "expired");
         Require(expired.Handle(alice, Request("connect", "A", Guid.NewGuid())).errorCode == "profile_not_ready", "Certificat expiré");
+        var refreshed = new PilotControllerLab([profile], _ => { }, Session, _ => "ready");
+        Require(refreshed.ReplaceProfiles([Profile("B", bob)]), "Rechargement du profil B refusé");
+        Require(refreshed.Handle(alice, Request("connect", "B", Guid.NewGuid())).result == "denied", "Connexion SID non autorisé après rechargement");
+        Require(refreshed.Handle(bob, Request("connect", "B", Guid.NewGuid())).result == "accepted", "Connexion du profil rechargé refusée");
+        sendFinal = true;
+        await refreshed.StopAsync();
         var refused = new PilotControllerLab([profile], _ => { }, (_, _, _) => Task.FromException(new IOException("admission refused")), _ => "ready");
         refused.Handle(alice, Request("connect", "A", Guid.NewGuid()));
         await Until(() => refused.Handle(alice, Request("status")).state == "Error");
@@ -102,11 +112,37 @@ internal static class PilotServiceTests
         {
             var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=LAB_ONLY", key,
                 System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
             using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
             var der = certificate.RawData;
             var hash = System.Security.Cryptography.SHA256.HashData(der);
             var encoded = Convert.ToBase64String(der);
             PilotProfilesLab.ValidatePublicCertificate(encoded, hash);
+            var settings = new Dictionary<string, string> {
+                ["LOCAL_IP"] = "198.18.10.2", ["REMOTE_IP"] = "198.18.10.1", ["REMOTE_PORT"] = "4433", ["LUID"] = "1",
+                ["INSTANCE_ID"] = new string('1', 32), ["MAC"] = "020000000001", ["ORGANIZATION"] = "org", ["HUB"] = "hub",
+                ["PORT"] = "1", ["VLAN"] = "10", ["SERVER_NAME"] = "lab.invalid", ["ROOT_SHA256"] = Convert.ToHexString(hash), ["CLIENT_SHA256"] = Convert.ToHexString(hash)
+            };
+            var entry = new PilotProfileEntry("A", "A", [alice], settings, encoded, encoded);
+            var manifest = new PilotProfileFile(2, [entry], 2, "org");
+            byte[] serialized = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(manifest);
+            var parsed = PilotProfilesLab.Parse(new MemoryStream(serialized));
+            MachineManifestLab.CheckTransition(parsed.Document, new PilotProfileFile(2, [entry], 1, "org"), "org");
+            foreach (var pair in new[] { (manifest, new PilotProfileFile(2, [entry], 2, "org"), "org"),
+                (manifest, new PilotProfileFile(2, [entry], 3, "org"), "org"),
+                (manifest, new PilotProfileFile(2, [entry], 1, "other"), "org"),
+                (manifest, (PilotProfileFile?)null, "other") })
+            {
+                bool denied = false;
+                try { MachineManifestLab.CheckTransition(pair.Item1, pair.Item2, pair.Item3); }
+                catch (InvalidDataException) { denied = true; }
+                Require(denied, "Ancienne révision ou organisation étrangère acceptée");
+            }
+            var missing = manifest with { Profiles = [entry with { CaDerBase64 = null }] };
+            bool missingDenied = false;
+            try { PilotProfilesLab.Parse(new MemoryStream(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(missing))); }
+            catch (InvalidDataException) { missingDenied = true; }
+            Require(missingDenied, "CA absente acceptée");
             foreach (var invalid in new[] { (encoded, new byte[32]), (encoded + " ", hash), (Convert.ToBase64String(new byte[] { 1, 2, 3 }), System.Security.Cryptography.SHA256.HashData(new byte[] { 1, 2, 3 })) })
             {
                 bool certificateRefused = false;

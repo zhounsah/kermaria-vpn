@@ -63,12 +63,16 @@ internal static class PilotPipeLab
             })) throw new InvalidDataException("Requête non conforme");
         return r;
     }
-    internal static async Task RunAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, Action<string> audit, CancellationToken stop)
+    internal static async Task RunAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, Action<string> audit, CancellationToken stop, Action? refresh = null)
     {
         while (!stop.IsCancellationRequested)
         {
-            await using var pipe = Create(profiles);
-            await pipe.WaitForConnectionAsync(stop).ConfigureAwait(false);
+            refresh?.Invoke();
+            await using var pipe = Create(refresh is null ? profiles : controller.ProfilesSnapshot());
+            using var poll = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            if (refresh is not null) poll.CancelAfter(TimeSpan.FromSeconds(1));
+            try { await pipe.WaitForConnectionAsync(poll.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!stop.IsCancellationRequested) { continue; }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop); deadline.CancelAfter(TimeSpan.FromSeconds(5));
             string? sid = null;
             try
