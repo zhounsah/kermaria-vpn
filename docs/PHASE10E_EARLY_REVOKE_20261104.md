@@ -1,5 +1,7 @@
 # Phase 10E — révocation anticipée et cycle de vie (LAB_ONLY)
 
+**État intégré :** diagnostic enrichi et reprise finale bornée sur `STATUS_DEVICE_BUSY` compilés et testés localement ; cause des événements natifs 502/634 inconnue, correctif non déployé, cycle de vie Windows NO-GO. Les deux commits de ce chantier ont été intégrés sous `f6370c2` puis `e697722`.
+
 Base `71295a1ba42aee2538aa30b1704cea279cd7f400`. Ce chantier ne modifie aucune VM, aucun pilote installé, ni infrastructure de production. Aucune campagne native n'a été relancée. Les événements historiques sont les preuves brutes [253–505](../lab/evidence/phase10-realdata-trial/reprise-qual-active-20261104/application-events-253-505.json) et [506–637](../lab/evidence/phase10-realdata-trial/reprise-qual-active-20261104/application-events-506-637.json).
 
 ## Constat et causes à départager
