@@ -67,10 +67,19 @@ try {
         $vm = Get-VM -Name 'KVP-P10-SERVER' -ErrorAction Stop
         if ($vm.Id.Guid -ne 'c31f4734-7a60-4851-8925-a4c70175a0e1' -or
             $vm.State.ToString() -ne 'Running') { throw 'Identité serveur hôte inattendue' }
-        New-RestrictedDirectory $path
+        if (Test-Path -LiteralPath $path) {
+            $existing = Get-Item -LiteralPath $path -ErrorAction Stop
+            if (-not $existing.PSIsContainer -or
+                @($existing | Get-ChildItem -Force).Count -ne 0 -or
+                -not (Get-Acl -LiteralPath $path).AreAccessRulesProtected) {
+                throw 'Transit existant non vide ou non protégé'
+            }
+        } else {
+            New-RestrictedDirectory $path
+        }
     } -ErrorAction Stop
     foreach ($name in $sources.Keys) {
-        Copy-Item -LiteralPath $sources[$name] -Destination (Join-Path $stage $name) `
+        Copy-Item -LiteralPath $sources[$name] -Destination ([IO.Path]::Combine($stage,$name)) `
             -ToSession $hostSession -ErrorAction Stop
     }
     $result = Invoke-Command -Session $hostSession -ArgumentList $guestCred,$stage,$guestBase,$expected -ScriptBlock {
