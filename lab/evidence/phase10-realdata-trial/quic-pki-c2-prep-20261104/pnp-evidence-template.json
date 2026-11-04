@@ -1,0 +1,7 @@
+{
+  "mode": "LAB_ONLY",
+  "clients": [
+    {"vm_id":"40900de7-8bf6-434e-8575-e626c52ecd14","pnp_instance_id":"","hardware_id":"","pnp_status":"","driver_status":"","interface_guid":"","net_luid":"","mac":"","proof_path":"","proof_sha256":""},
+    {"vm_id":"69cc8775-23ae-4651-90e7-1804cf8ad68b","pnp_instance_id":"","hardware_id":"","pnp_status":"","driver_status":"","interface_guid":"","net_luid":"","mac":"","proof_path":"","proof_sha256":""}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "observed_utc": "2026-11-04T11:07:11.488904+00:00",
+  "crl_sha256": "1EA283D0E3C88D7EBE9FAA61D39A220D3F9E03F4B58DD7BBAB7F7A7278E7C96B",
+  "crl_next_update_utc": "2026-11-04T10:38:16+00:00",
+  "policy_expires_utc": "2026-11-04T08:38:16+00:00",
+  "policy_revision": 1,
+  "verification_scope": "dates_and_hash_only"
+}

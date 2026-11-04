@@ -1,0 +1,23 @@
+{
+  "utc": "2026-11-04T11:07:02.8280266Z",
+  "expected": 192,
+  "found": 192,
+  "mismatches": [],
+  "files": [
+    {
+      "name": "Kermaria.Agent.exe",
+      "sha256": "914E4D93B6BF7B3987BF3296C322CAEC9C86315ADCA5DAAE5A00430256E74175",
+      "signature": "NotSigned"
+    },
+    {
+      "name": "Kermaria.Agent.dll",
+      "sha256": "E48326CFDD5DB1348564D6E7E429E08D55FBEE81B0C7CF4312088DFB80B3FEA3",
+      "signature": "NotSigned"
+    },
+    {
+      "name": "msquic.dll",
+      "sha256": "7B32A336B638570BFF7B2F4782EBDC05B8C70FAC76FDB412F3E8A3C181C32A61",
+      "signature": "Valid"
+    }
+  ]
+}
