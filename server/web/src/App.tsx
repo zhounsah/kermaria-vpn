@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, listEnrollments, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -95,6 +95,7 @@ export default function App() {
   const [sessionTarget, setSessionTarget] = useState<SessionTarget | null>(null);
   const [realForm, setRealForm] = useState(false);
   const [enrollmentNotice, setEnrollmentNotice] = useState("");
+  const [isolatedFirstPort, setIsolatedFirstPort] = useState(false);
   const [enrollmentList, setEnrollmentList] = useState<EnrollmentList | null>(null);
   const [listError, setListError] = useState(false);
   const enrollmentKey = useRef(crypto.randomUUID());
@@ -107,7 +108,7 @@ export default function App() {
 
   const t = dictionaries[language];
 
-  const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : t.unavailable;
+  const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : key === "invalid_acl" ? "Saisissez des ACL valides ou choisissez le premier port isolé." : t.unavailable;
 
   useEffect(() => { let active = true; void restoreAdminSession().then(csrf => { if (active) void refresh(csrf); }).catch(() => {}); return () => { active = false; }; }, []);
 
@@ -197,11 +198,12 @@ export default function App() {
     event.preventDefault();
     if (!data || !canUse(data.capabilities, "engine.enrollment.create", true)) { setError("forbidden"); return; }
     const form = new FormData(event.currentTarget);
-    const rules = String(form.get("acl")).split(",").map(rule => rule.trim().split(":").map(Number));
-    if (rules.some(rule => rule.length !== 2 || rule.some(n => !Number.isInteger(n) || n < 1 || n > 4294967295))) { setError("unavailable"); return; }
+    let rules: Enrollment["acl"];
+    try { rules = parseEnrollmentAcl(String(form.get("acl") ?? ""), isolatedFirstPort); }
+    catch { setError("invalid_acl"); return; }
     setBusy(true); setError(""); setEnrollmentNotice(""); setConfirmedRevision(null);
     try {
-      const input: Enrollment = { hubId: String(form.get("hubId")), portId: Number(form.get("portId")), vlanId: Number(form.get("vlanId")), clientId: String(form.get("clientId")), mac: String(form.get("mac")), certificateThumbprint: String(form.get("thumbprint")), certificateDerBase64: String(form.get("certificate")).trim(), acl: rules.map(([fromPort, toPort]) => ({fromPort, toPort})) };
+      const input: Enrollment = { hubId: String(form.get("hubId")), portId: Number(form.get("portId")), vlanId: Number(form.get("vlanId")), clientId: String(form.get("clientId")), mac: String(form.get("mac")), certificateThumbprint: String(form.get("thumbprint")), certificateDerBase64: String(form.get("certificate")).trim(), acl: rules };
       const reason = String(form.get("reason"));
       const key = enrollmentKey.current;
       const result = await enrollClient(token, data.organization, input, reason, key);
@@ -318,7 +320,9 @@ export default function App() {
               <label>Adresse MAC <input name="mac" pattern="([0-9a-f]{2}:){5}[0-9a-f]{2}" placeholder="02:00:00:00:00:01" required /></label>
               <label>Empreinte SHA-256 du certificat <input name="thumbprint" pattern="[0-9a-f]{64}" required /></label>
               <label>Certificat public DER (Base64) <textarea name="certificate" maxLength={6000} required /></label>
-              <label>ACL directionnelles <input name="acl" placeholder="1:2, 2:1" required /></label>
+              <label><input type="checkbox" checked={isolatedFirstPort} onChange={e => setIsolatedFirstPort(e.target.checked)} /> Premier port isolé, aucune ACL</label>
+              <p>Pour un hub administratif vide uniquement. Aucune communication n’est autorisée par défaut ; le moteur vérifie le hub et le VLAN.</p>
+              <label>ACL directionnelles <input name="acl" placeholder="1:2, 2:1" disabled={isolatedFirstPort} required={!isolatedFirstPort} /></label>
               <label>Motif <input name="reason" minLength={3} maxLength={200} required /></label>
               <button className="primary" disabled={busy || !data?.engine || !canUse(data?.capabilities, "engine.enrollment.create", true)}>Demander l’enrôlement</button>
             </form>

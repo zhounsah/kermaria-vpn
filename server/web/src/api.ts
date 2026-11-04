@@ -103,6 +103,15 @@ export async function disconnectSession(token: string, target: SessionTarget, re
 }
 
 export type Enrollment = { hubId: string; portId: number; vlanId: number; clientId: string; mac: string; certificateThumbprint: string; certificateDerBase64: string; acl: {fromPort: number; toPort: number}[] };
+export function parseEnrollmentAcl(value: string, isolatedFirstPort: boolean): {fromPort: number; toPort: number}[] {
+  if (isolatedFirstPort) { if (value.trim()) throw new Error("invalid_acl"); return []; }
+  if (!value.trim()) throw new Error("invalid_acl");
+  return value.split(",").map(rule => {
+    const parts = rule.trim().split(":");
+    if (parts.length !== 2 || parts.some(p => !/^[1-9][0-9]*$/.test(p) || Number(p) > 4294967295)) throw new Error("invalid_acl");
+    return {fromPort:Number(parts[0]), toPort:Number(parts[1])};
+  });
+}
 export type EnrollmentList = { engineState: "available" | "unavailable"; enrollments: {clientId: string; hubId: string; portId: number; lastConfirmedState: "requested" | "signed" | "applied"; revision: number; updatedAt: string; portSession: "connected" | "not_observed" | "unavailable"}[] };
 export async function listEnrollments(_token: string, organization: string): Promise<EnrollmentList> {
   const response = await fetch("/api/v1/enrollments", {cache:"no-store"});
@@ -115,7 +124,7 @@ export async function enrollClient(token: string, organization: string, input: E
   const response = await fetch(confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; clientId?: string; state?: string; revision?: number};
-  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied") || (confirm && (response.status !== 200 || result.state !== "applied"))) throw new Error("unexpected");
+  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied") || (!confirm && input.acl.length === 0 && result.state !== "requested") || (confirm && (response.status !== 200 || result.state !== "applied"))) throw new Error("unexpected");
   return { state: result.state!, revision: result.revision! };
 }
 

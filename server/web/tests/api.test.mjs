@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, listEnrollments, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -16,6 +16,19 @@ test("liste isolée, observation du port et moteur indisponible", async t => {
 
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+
+test("ACL vide explicitement réservée à la proposition du premier port", async t => {
+  assert.deepEqual(parseEnrollmentAcl("", true), []);
+  assert.throws(() => parseEnrollmentAcl("", false), /invalid_acl/);
+  assert.throws(() => parseEnrollmentAcl("1:2", true), /invalid_acl/);
+  assert.throws(() => parseEnrollmentAcl("1:", false), /invalid_acl/);
+  assert.deepEqual(parseEnrollmentAcl("1:2, 2:1", false), [{fromPort:1,toPort:2},{fromPort:2,toPort:1}]);
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const input = {hubId:"hub-a",portId:1,vlanId:1,clientId:"client-a",mac:"02:00:00:00:00:01",certificateThumbprint:"a".repeat(64),certificateDerBase64:"fixture",acl:[]};
+  globalThis.fetch = async () => json({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"applied",revision:1});
+  await assert.rejects(enrollClient("csrf","org-lab",input,"raison","key"), /unexpected/);
+  assert.equal((await enrollClient("csrf","org-lab",input,"raison","key",true)).state,"applied");
+});
 
 test("session admin : le secret est limité à l'ouverture et les mutations portent le CSRF", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
