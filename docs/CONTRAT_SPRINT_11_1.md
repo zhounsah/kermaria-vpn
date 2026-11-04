@@ -5,7 +5,7 @@ Version `11.1.0`, base Git `651416f`. Ce contrat lie le moteur Rust, Control API
 ## Identités et états
 
 - `Organization {id}` isole toute lecture, commande, politique et session. Le moteur vérifie l'organisation du principal de contrôle et celle de la politique ; aucun identifiant fourni par le navigateur ne fait autorité.
-- `Hub {organization,id}`, `Port {organization,hubId,id,clientId,mac,acl}`, `ClientEnrollment {organization,clientId,hubId,portId,certificateThumbprint,adapterMac,profileId}`. La MAC PnP et l'empreinte publique sont liées au port ; une valeur absente ou ambiguë est refusée.
+- `Hub {organization,id}`, `Port {organization,hubId,id,clientId,mac,acl}`, `ClientEnrollment {organization,clientId,hubId,portId,certificateDerBase64,certificateThumbprint,adapterMac,profileId}`. Le certificat DER **public** permet de former le `Binding` de la politique v2 ; son SHA-256 doit égaler l'empreinte fournie. La MAC PnP et l'empreinte publique sont liées au port ; une valeur absente ou ambiguë est refusée.
 - `SignedPolicyRevision {organization,revision,expiresAt,signature}` : seul le composant d'autorité signe avec Ed25519. L'API Web soumet une intention et ne détient jamais la clé privée. Le moteur vérifie signature, expiration, révision monotone, appartenance et ACL avant publication atomique.
 - `EffectiveSession {organization,hubId,portId,generation,state}` vient uniquement de l'instantané moteur. `connected` exige une session QUIC et un port réellement connectés. Génération requise pour déconnexion.
 - États du workflow : `requested` (intention durable auditée), `signed` (politique authentifiée), `applied` (révision effective confirmée par le moteur), `connected` (session observée). Une erreur ou un moteur indisponible n'avance jamais l'état.
