@@ -231,15 +231,25 @@ fn prepare_policy_with_control_hubs(
     let (mut fabric, _) = build_fabric(policy).map_err(|_| kvp_policy::Error::Invalid)?;
     router::RouterEngine::new(policy).map_err(|_| kvp_policy::Error::Invalid)?;
     if let Some(control_hubs) = control_hubs {
-        for id in control_hubs {
+        merge_control_hubs(&mut fabric, &policy.organization_id, control_hubs)
+            .map_err(|_| kvp_policy::Error::Invalid)?;
+    }
+    Ok(())
+}
+
+// The journal owns only the existence of an empty administrative hub. A hub
+// with the same identity from verified policy already contains its signed ports;
+// preserve it unchanged. This deterministic merge also works after a crash.
+fn merge_control_hubs(
+    fabric: &mut Fabric,
+    organization: &str,
+    hubs: &BTreeSet<String>,
+) -> Result<(), ServerError> {
+    for id in hubs {
+        if fabric.hub(organization, organization, id).is_err() {
             fabric
-                .create_hub(
-                    &policy.organization_id,
-                    &policy.organization_id,
-                    id,
-                    Limits::default(),
-                )
-                .map_err(|_| kvp_policy::Error::Invalid)?;
+                .create_hub(organization, organization, id, Limits::default())
+                .map_err(|_| ServerError::InvalidPolicy)?;
         }
     }
     Ok(())
@@ -493,17 +503,8 @@ impl Server {
         }
         prepare_policy_with_control_hubs(&state.policy, Some(&store.hubs))
             .map_err(|_| std::io::Error::other("hubs du contrôle incompatibles"))?;
-        for id in &store.hubs {
-            state
-                .fabric
-                .create_hub(
-                    &store.organization,
-                    &store.organization,
-                    id,
-                    Limits::default(),
-                )
-                .map_err(|_| std::io::Error::other("limite hubs"))?;
-        }
+        merge_control_hubs(&mut state.fabric, &store.organization, &store.hubs)
+            .map_err(|_| std::io::Error::other("limite hubs"))?;
         state.control = Some(store);
         Ok(())
     }
@@ -532,19 +533,9 @@ impl Server {
                             match (build_fabric(next.policy()), router::RouterEngine::new(next.policy())) {
                                 (Ok((mut fabric, grants)), Ok(router)) => {
                                     if let Some(control) = &state.control {
-                                        for id in &control.hubs {
-                                            if fabric
-                                                .create_hub(
-                                                    &control.organization,
-                                                    &control.organization,
-                                                    id,
-                                                    Limits::default(),
-                                                )
-                                                .is_err()
-                                            {
-                                                event("control_restore_failed", "", "", 0);
-                                                break 'server;
-                                            }
+                                        if merge_control_hubs(&mut fabric, &control.organization, &control.hubs).is_err() {
+                                            event("control_restore_failed", "", "", 0);
+                                            break 'server;
                                         }
                                     }
                                     state.epoch = state.epoch.wrapping_add(1);

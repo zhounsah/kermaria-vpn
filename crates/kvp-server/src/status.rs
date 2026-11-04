@@ -302,7 +302,9 @@ async fn request_enrollment(
             .iter()
             .filter(|b| b.hub_id == request.hub_id)
             .collect();
-        if bindings.is_empty()
+        if (bindings.is_empty()
+            && (!control.hubs.contains(&request.hub_id) || !request.acl.is_empty()))
+            || (!bindings.is_empty() && request.acl.is_empty())
             || bindings.iter().any(|b| b.vlan_id != request.vlan_id)
             || bindings.iter().any(|b| {
                 b.port_id == request.port_id || b.source_mac == mac || b.certificate_der == cert
@@ -719,7 +721,15 @@ async fn change_hub(
             &request.id,
         );
         if delete {
-            if !existing.is_ok_and(|hub| hub.is_empty()) {
+            // A durable enrollment references this hub identity. Prevent
+            // delete/recreate from turning an old signed intention into a
+            // binding for a different incarnation of the same name.
+            if control
+                .enrollments
+                .values()
+                .any(|entry| entry.request.hub_id == request.id)
+                || !existing.is_ok_and(|hub| hub.is_empty())
+            {
                 return Err(StatusCode::CONFLICT);
             }
         } else {

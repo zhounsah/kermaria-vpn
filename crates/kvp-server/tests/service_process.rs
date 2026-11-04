@@ -728,7 +728,7 @@ fn signed_acl_validation_preserves_revision_for_corrected_document() {
 }
 
 #[test]
-fn control_hub_collision_does_not_commit_policy_revision() {
+fn signed_hub_promotion_preserves_control_journal_on_restart() {
     let fixture = Fixture::new();
     let server = fixture.server_with_control_status();
     assert!(server.line().starts_with("LAB_ONLY READY "));
@@ -739,15 +739,9 @@ fn control_hub_collision_does_not_commit_policy_revision() {
     next.revision = 2;
     next.bindings[2].hub_id = "empty-hub".into();
     fixture.publish(&next);
-    server.event("policy_update_refused");
-    thread::sleep(Duration::from_millis(1100));
-    let observed = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
-    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[]"));
-    next.bindings[2].hub_id = "lab".into();
-    fixture.publish(&next);
     server.event("policy_applied");
     let observed = status_request(address, "status-token-for-lab-only-1234567890", "org-a");
-    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[]"));
+    assert!(observed.contains("\"id\":\"empty-hub\",\"ports\":[{\"id\":3"));
     drop(server);
     let restarted = fixture.server_with_control_status();
     assert!(restarted.line().starts_with("LAB_ONLY READY "));
@@ -755,7 +749,7 @@ fn control_hub_collision_does_not_commit_policy_revision() {
     let address = status.strip_prefix("LAB_ONLY STATUS ").unwrap();
     assert!(
         status_request(address, "status-token-for-lab-only-1234567890", "org-a")
-            .contains("\"id\":\"empty-hub\",\"ports\":[]")
+            .contains("\"id\":\"empty-hub\",\"ports\":[{\"id\":3")
     );
 }
 

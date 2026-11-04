@@ -108,6 +108,23 @@ fn exercise_approval(v1: bool) {
             .output()
             .unwrap()
     };
+    // Even a valid signature cannot authorize an expired base policy.
+    let mut expired = policy.clone();
+    expired.expires_at = now - 1;
+    let expired_doc = serde_json::to_vec(&expired).unwrap();
+    fs::write(dir.path().join("policy"), &expired_doc).unwrap();
+    fs::write(
+        dir.path().join("signature"),
+        key.sign(&expired_doc).as_ref(),
+    )
+    .unwrap();
+    assert!(!invoke().status.success());
+    assert_eq!(fs::metadata(dir.path().join("journal")).unwrap().len(), 0);
+    fs::write(dir.path().join("policy"), &doc).unwrap();
+    fs::write(dir.path().join("signature"), [0u8; 64]).unwrap();
+    assert!(!invoke().status.success());
+    assert_eq!(fs::metadata(dir.path().join("journal")).unwrap().len(), 0);
+    fs::write(dir.path().join("signature"), key.sign(&doc).as_ref()).unwrap();
     if v1 {
         fs::write(dir.path().join("public"), [42u8; 32]).unwrap();
         let rejected = invoke();
@@ -125,6 +142,10 @@ fn exercise_approval(v1: bool) {
     );
     let signed_policy = fs::read(dir.path().join("out")).unwrap();
     let signed_signature = fs::read(dir.path().join("out.sig")).unwrap();
+    // A pending sealed artifact cannot bypass base-signature verification.
+    fs::write(dir.path().join("signature"), [0u8; 64]).unwrap();
+    assert!(!invoke().status.success());
+    fs::write(dir.path().join("signature"), key.sign(&doc).as_ref()).unwrap();
     fs::remove_file(dir.path().join("out.sig")).unwrap();
     let retry = invoke();
     assert!(
