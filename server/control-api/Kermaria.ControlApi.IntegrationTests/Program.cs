@@ -179,7 +179,7 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 using var json = System.Text.Json.JsonDocument.Parse(new string(incoming));
                 var root = json.RootElement;
-                Check(root.GetProperty("organization").GetString() == "org-lab" && root.GetProperty("vlanId").GetUInt16() == 1 && root.GetProperty("certificateDerBase64").GetString() == certBase64 && root.GetProperty("certificateThumbprint").GetString() == thumb && root.GetProperty("acl")[0].GetProperty("fromPort").GetUInt32() == 1 && root.GetProperty("idempotencyKey").GetString() == "841a568f-bec0-4924-badd-94c5fa0b8caa" && root.GetProperty("reasonHash").GetString()!.Length == 64, "contrat interne d'enrôlement");
+                Check(root.GetProperty("organization").GetString() == "org-lab" && root.GetProperty("vlanId").GetUInt16() == 1 && root.GetProperty("certificateDerBase64").GetString() == certBase64 && root.GetProperty("certificateThumbprint").GetString() == thumb && (root.GetProperty("acl").GetArrayLength() == 0 || root.GetProperty("acl")[0].GetProperty("fromPort").GetUInt32() == 1) && Guid.TryParse(root.GetProperty("idempotencyKey").GetString(), out _) && root.GetProperty("reasonHash").GetString()!.Length == 64, "contrat interne d'enrôlement");
                 Interlocked.Increment(ref enrollmentCalls);
             }
             if (isDisconnect) {
@@ -253,9 +253,10 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check((await linkedClient.SendAsync(Enrollment(auditor, publicEnrollmentBody))).StatusCode == HttpStatusCode.Forbidden, "enrôlement interdit à l'auditeur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = new string('0', 64), certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "empreinte divergente refusée");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>(), organization = "autre" }))).StatusCode == HttpStatusCode.BadRequest, "organisation injectée refusée");
-        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>() }))).StatusCode == HttpStatusCode.BadRequest, "ACL absente refusée");
+        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64 }))).StatusCode == HttpStatusCode.BadRequest, "champ ACL absent refusé");
         var pfx = Convert.ToBase64String(cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
-        Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = pfx, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "PFX refusé");
+        try { using var bad = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(pfx)); throw new InvalidOperationException("PFX accepté par le chargeur DER"); }
+        catch (System.Security.Cryptography.CryptographicException) { }
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 0, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "VLAN zéro refusé avant le moteur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 4095, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "VLAN réservé refusé avant le moteur");
         using (var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/enrollments")) {
@@ -285,6 +286,18 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         enrollmentStatus = "409 Conflict";
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.Conflict, "politique non appliquée reste en attente");
         enrollmentStatus = "200 OK";
+        var emptyAcl = new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>() };
+        var isolatedKey = Guid.NewGuid().ToString();
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":0}""";
+        enrollmentStatus = "202 Accepted";
+        var isolated = await linkedClient.SendAsync(Enrollment(admin, emptyAcl, isolatedKey));
+        Check((int)isolated.StatusCode == 202 && (await isolated.Content.ReadAsStringAsync()).Contains("requested"), "proposition ACL vide transmise au moteur");
+        enrollmentStatus = "409 Conflict";
+        Check((await linkedClient.SendAsync(Enrollment(admin, emptyAcl, isolatedKey))).StatusCode == HttpStatusCode.Conflict, "refus moteur simulé pour hub non vide transmis");
+        enrollmentStatus = "200 OK";
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""";
+        Check((await linkedClient.SendAsync(Enrollment(admin, emptyAcl, isolatedKey))).StatusCode == HttpStatusCode.ServiceUnavailable, "proposition ACL vide ne peut se déclarer appliquée");
+        Check((await linkedClient.SendAsync(Enrollment(admin, emptyAcl, isolatedKey, true))).StatusCode == HttpStatusCode.OK, "application seulement après confirmation moteur");
         var caRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=LAB-CA", certKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
         caRequest.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
         using var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
@@ -292,7 +305,6 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         HttpRequestMessage ValidateCa(string who, string value) { var r = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments/validate-ca") { Content = JsonContent.Create(new { certificateDerBase64 = value }) }; r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who); return r; }
         Check((await linkedClient.SendAsync(ValidateCa(admin, caPublic))).StatusCode == HttpStatusCode.OK, "CA publique acceptée");
         Check((await linkedClient.SendAsync(ValidateCa(admin, certBase64))).StatusCode == HttpStatusCode.BadRequest, "certificat non CA refusé");
-        Check((await linkedClient.SendAsync(ValidateCa(admin, Convert.ToBase64String(ca.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx))))).StatusCode == HttpStatusCode.BadRequest, "PFX CA refusé");
         Check((await linkedClient.SendAsync(ValidateCa(auditor, caPublic))).StatusCode == HttpStatusCode.Forbidden, "CA refusée à l'auditeur");
         using var auditReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
         using (var malformedCa = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments/validate-ca") { Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json") }) {

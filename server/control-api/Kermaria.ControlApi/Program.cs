@@ -469,7 +469,7 @@ public static class ControlApi
             (Convert.ToByte(input.Mac[..2], 16) & 1) != 0 || input.Mac == "00:00:00:00:00:00" ||
             input.CertificateThumbprint is null || !System.Text.RegularExpressions.Regex.IsMatch(input.CertificateThumbprint, "^[0-9a-f]{64}$") ||
             input.CertificateDerBase64 is null || input.CertificateDerBase64.Length > 6000 ||
-            input.Acl is not { Length: > 0 and <= 128 } || input.Acl.Any(r => r is null || r.FromPort == 0 || r.ToPort == 0 || r.FromPort == r.ToPort || (r.FromPort != input.PortId && r.ToPort != input.PortId)) ||
+            input.Acl is not { Length: <= 128 } || input.Acl.Any(r => r is null || r.FromPort == 0 || r.ToPort == 0 || r.FromPort == r.ToPort || (r.FromPort != input.PortId && r.ToPort != input.PortId)) ||
             input.Acl.Distinct().Count() != input.Acl.Length) return Results.BadRequest();
         try
         {
@@ -631,7 +631,7 @@ public sealed class EngineStatusClient : IDisposable
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 4096) return (503, null);
             var value = JsonSerializer.Deserialize<EnrollmentResult>(bytes, JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || (value.State != "requested" && value.Revision == 0) || (status == 202 && value.State == "applied") || (confirm && (status != 200 || value.State != "applied"))) return (503, null);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || (value.State != "requested" && value.Revision == 0) || (status == 202 && value.State == "applied") || (!confirm && input.Acl.Length == 0 && value.State != "requested") || (confirm && (status != 200 || value.State != "applied"))) return (503, null);
             return (status, value);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
