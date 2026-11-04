@@ -143,7 +143,9 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
         {
             if (route is null) throw new InvalidDataException("Route absente");
             var prefix = ParsePrefix(route.Prefix);
-            if (!allowed.Any(a => prefix.Length >= a.Length && (prefix.Address & a.Mask) == a.Address) ||
+            // The signed grant lists concrete routes. A narrower prefix is a
+            // different route and must have its own explicit authorization.
+            if (!allowed.Any(a => prefix.Length == a.Length && prefix.Address == a.Address) ||
                 !IPAddress.TryParse(route.NextHop, out var hop) || hop.AddressFamily != AddressFamily.InterNetwork ||
                 hop.ToString() != route.NextHop || !PrivateAddress(hop.GetAddressBytes()))
                 throw new InvalidDataException("Route hors périmètre");
