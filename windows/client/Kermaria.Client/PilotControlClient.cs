@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Kermaria.Client;
 
 public sealed record PilotProfile(string Id, string DisplayName, string Organization, string Hub, int Port, string ServerName, string Mac, string Readiness);
-public sealed record PilotReply(string Result, string State, DateTimeOffset ObservedAtUtc, PilotProfile[] Profiles, Guid? SessionId, string? ErrorCode);
+public sealed record PilotReply(string Result, string State, DateTimeOffset ObservedAtUtc, PilotProfile[] Profiles, Guid? SessionId, string? ErrorCode, string? ProfileId);
 
 // The service owns all connection settings and authorization. This client only sends opaque IDs.
 public static class PilotControlClient
@@ -81,6 +81,14 @@ public static class PilotControlClient
         if (root.TryGetProperty("sessionId", out var sid) && sid.ValueKind != JsonValueKind.Null)
         { if (sid.ValueKind != JsonValueKind.String || !Guid.TryParse(sid.GetString(), out var parsed) || parsed == Guid.Empty) throw new InvalidDataException("Invalid session"); session = parsed; }
         if (state is "Connecting" or "Connected" or "Disconnecting" && session is null) throw new InvalidDataException("Missing session");
+        string? activeProfile = null;
+        if (root.TryGetProperty("profileId", out var profileId) && profileId.ValueKind != JsonValueKind.Null)
+        {
+            activeProfile = Text(root, "profileId", 64);
+            if (!activeProfile.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) throw new InvalidDataException("Invalid active profile");
+        }
+        if (state is "Connecting" or "Connected" or "Disconnecting" && activeProfile is null)
+            throw new InvalidDataException("Missing active profile");
         var profiles = new List<PilotProfile>();
         if (expectProfiles && result == "accepted")
         {
@@ -96,7 +104,7 @@ public static class PilotControlClient
         }
         string? error = null;
         if (root.TryGetProperty("errorCode", out var err) && err.ValueKind != JsonValueKind.Null) error = Text(root, "errorCode");
-        return new(result, state, observed, profiles.ToArray(), session, error);
+        return new(result, state, observed, profiles.ToArray(), session, error, activeProfile);
     }
 
     public static async Task<PilotReply> SendAsync(string operation, string? profileId = null, Guid? commandId = null, Guid? sessionId = null)

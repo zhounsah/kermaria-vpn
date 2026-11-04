@@ -3,7 +3,7 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
-// LAB_ONLY: no adapter, route, DNS, or VPN mutations.
+// LAB_ONLY: pilot mode can bind the NDIS miniport and open a QUIC session on explicit IPC connect.
 if (args.Length == 2 && args[0] == "--validate-pilot-profiles")
 {
     var profiles = PilotProfilesLab.Load(args[1]);

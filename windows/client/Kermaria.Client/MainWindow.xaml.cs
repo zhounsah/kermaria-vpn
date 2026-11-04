@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     void Render()
     {
         var selected = profileList.SelectedItem as PilotProfile;
+        var active = profiles.FirstOrDefault(p => p.Id == snapshot?.ProfileId);
         var state = snapshot?.State ?? "Unavailable";
         language.Content = english ? "Français" : "English"; refresh.Content = T("Actualiser", "Refresh");
         profilesTitle.Text = T("Profils autorisés par le service", "Profiles authorized by the service");
@@ -54,8 +55,11 @@ public partial class MainWindow : Window
             T("État observé à ", "State observed at ") + snapshot.ObservedAtUtc.ToLocalTime().ToString("T") + (snapshot.ErrorCode is null ? "" : " — " + snapshot.ErrorCode);
         profileDetail.Text = selected is null ? T("Sélectionnez un profil autorisé.", "Select an authorized profile.") :
             $"{selected.Organization} — {selected.Hub} — {selected.ServerName}:{selected.Port} — {selected.Mac} — {selected.Readiness}";
+        if (active is not null && state is "Connecting" or "Connected" or "Disconnecting")
+            profileDetail.Text += "\n" + T("Session réelle : ", "Actual session: ") +
+                $"{active.DisplayName} — {active.ServerName}:{active.Port} — {active.Mac}";
         var canConnect = !busy && selected?.Readiness == "ready" && state is "Disconnected" or "Error";
-        var canDisconnect = !busy && selected is not null && snapshot?.SessionId is not null && state is "Connecting" or "Connected";
+        var canDisconnect = !busy && selected?.Id == snapshot?.ProfileId && snapshot?.SessionId is not null && state is "Connecting" or "Connected";
         connect.IsEnabled = trayConnect.Enabled = canConnect;
         disconnect.IsEnabled = trayDisconnect.Enabled = canDisconnect;
         refresh.IsEnabled = !busy; profileList.IsEnabled = !busy;
@@ -71,7 +75,7 @@ public partial class MainWindow : Window
             if (list.Result != "accepted" || state.Result != "accepted") throw new InvalidDataException("Access denied");
             var previous = (profileList.SelectedItem as PilotProfile)?.Id;
             profiles = list.Profiles; profileList.ItemsSource = profiles;
-            profileList.SelectedItem = profiles.FirstOrDefault(p => p.Id == previous);
+            profileList.SelectedItem = profiles.FirstOrDefault(p => p.Id == (state.ProfileId ?? previous));
             snapshot = state;
         }
         catch (Exception ex) when (IsUnavailable(ex))
@@ -82,7 +86,7 @@ public partial class MainWindow : Window
     {
         if (busy || profileList.SelectedItem is not PilotProfile selected || snapshot is null) return;
         if (connecting && (selected.Readiness != "ready" || snapshot.State is not ("Disconnected" or "Error"))) return;
-        if (!connecting && (snapshot.SessionId is null || snapshot.State is not ("Connecting" or "Connected"))) return;
+        if (!connecting && (selected.Id != snapshot.ProfileId || snapshot.SessionId is null || snapshot.State is not ("Connecting" or "Connected"))) return;
         busy = true; Render(); message.Text = "";
         try
         {
