@@ -145,7 +145,7 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
             var prefix = ParsePrefix(route.Prefix);
             if (!allowed.Any(a => prefix.Length >= a.Length && (prefix.Address & a.Mask) == a.Address) ||
                 !IPAddress.TryParse(route.NextHop, out var hop) || hop.AddressFamily != AddressFamily.InterNetwork ||
-                hop.ToString() != route.NextHop || hop.Equals(IPAddress.Any) || hop.Equals(IPAddress.Broadcast))
+                hop.ToString() != route.NextHop || !PrivateAddress(hop.GetAddressBytes()))
                 throw new InvalidDataException("Route hors périmètre");
             if (!keys.Add("route:" + route.Prefix)) throw new InvalidDataException("Route dupliquée");
             operations.Add(new(Guid.NewGuid(), "route", route.Prefix, route.NextHop));
@@ -164,7 +164,10 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
 
     private static bool ValidServer(string value) => IPAddress.TryParse(value, out var ip) &&
         ip.AddressFamily == AddressFamily.InterNetwork && ip.ToString() == value &&
-        !ip.Equals(IPAddress.Any) && !ip.Equals(IPAddress.Broadcast);
+        PrivateAddress(ip.GetAddressBytes());
+
+    private static bool PrivateAddress(byte[] bytes) => bytes[0] == 10 ||
+        (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) || (bytes[0] == 192 && bytes[1] == 168);
 
     private static string ParseSuffix(string value)
     {
@@ -185,7 +188,9 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
         var bytes = address.GetAddressBytes();
         uint number = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
         uint mask = uint.MaxValue << (32 - length);
-        if ((number & mask) != number) throw new InvalidDataException("Préfixe IPv4 non canonique");
+        if ((number & mask) != number || !PrivateAddress(bytes) || !PrivateAddress(new byte[] {
+            (byte)((number | ~mask) >> 24), (byte)((number | ~mask) >> 16), (byte)((number | ~mask) >> 8), (byte)(number | ~mask) }))
+            throw new InvalidDataException("Préfixe IPv4 non canonique ou non privé");
         return (number, mask, length);
     }
 }

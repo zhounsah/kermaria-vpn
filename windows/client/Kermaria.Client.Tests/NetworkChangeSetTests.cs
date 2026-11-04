@@ -16,6 +16,25 @@ internal static class NetworkChangeSetTests
             if (!KeepAfterDelete && !Routes.Remove(route)) throw new IOException("route absente");
         }
     }
+    private sealed class NrptApi : INrptApi
+    {
+        internal readonly List<NrptRule> Rules = [];
+        internal readonly List<string> ExternalEffective = [];
+        internal int Deletes;
+        public NrptRule[] ListLocal() => Rules.ToArray();
+        public string[] ListEffectiveNamespaces() => Rules.SelectMany(x => x.Namespaces).Concat(ExternalEffective).ToArray();
+        public NrptRule Create(string nameSpace, string[] servers, string marker)
+        {
+            var rule = new NrptRule(Guid.NewGuid().ToString(), [nameSpace], servers, marker, "snapshot");
+            Rules.Add(rule); return rule;
+        }
+        public void DeleteIfUnchanged(NrptRule snapshot)
+        {
+            var current = Rules.SingleOrDefault(x => x.Id == snapshot.Id);
+            if (current is null || current.Snapshot != snapshot.Snapshot || current.Marker != snapshot.Marker) throw new IOException("règle modifiée");
+            Rules.Remove(current); Deletes++;
+        }
+    }
     private sealed class Journal : INetworkJournal
     {
         internal NetworkJournal? Entry;
@@ -71,6 +90,8 @@ internal static class NetworkChangeSetTests
             set with { Dns = [new("other.example", ["10.20.1.53"])] },
             set with { Dns = [new("lab.example", ["10.20.1.54"])] },
             set with { Dns = [new("lab.example", ["::1"])] },
+            set with { Dns = [new("lab.example", ["8.8.8.8"])], ApprovedDns = [new("lab.example", ["8.8.8.8"])] },
+            set with { Routes = [new("8.8.8.0/24", "10.20.1.1")], ApprovedPrefixes = ["8.8.8.0/24"] },
             set with { Routes = [set.Routes[0], set.Routes[0]] }
         }) Reject(() => manager.ApplyConnected(bad));
         Check(backend.Objects.Count == 0 && journal.Entry is null, "validation avant mutation");
@@ -139,6 +160,35 @@ internal static class NetworkChangeSetTests
         Check(api.Routes.Count == 1 && routeJournal.Entry is not null, "journal conservé après reprise ambiguë");
         api.Routes.Clear();
         new NetworkChangeManager(new WindowsIpv4RouteBackend(api, (identity, index) => { }), routeJournal).ReconcileAndRollback();
+        var nrptApi = new NrptApi(); var nrpt = new WindowsNrptBackend(nrptApi);
+        var dnsOp = new NetworkOperation(Guid.NewGuid(), "dns", "lab.example", "10.20.1.53");
+        nrptApi.ExternalEffective.Add(".example");
+        Reject(() => nrpt.Create(set, dnsOp));
+        Check(nrptApi.Rules.Count == 0, "conflit suffixe parent conservé");
+        nrptApi.ExternalEffective.Clear(); nrpt.Create(set, dnsOp);
+        Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Owned, "règle créée");
+        nrpt.DeleteOwned(set, dnsOp);
+        Check(nrptApi.Rules.Count == 0 && nrptApi.Deletes == 1, "rollback NRPT");
+        nrpt.Create(set, dnsOp);
+        nrptApi.Rules[0] = nrptApi.Rules[0] with { Snapshot = "changed" };
+        Reject(() => nrpt.DeleteOwned(set, dnsOp));
+        Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 1, "mutation externe conservée");
+        nrptApi.Rules.Clear(); nrpt.Create(set, dnsOp);
+        Reject(() => new WindowsNrptBackend(nrptApi).DeleteOwned(set, dnsOp));
+        Check(nrptApi.Rules.Count == 1, "règle après redémarrage conservée");
+        nrptApi.ExternalEffective.Add(".sub.lab.example");
+        Reject(() => nrpt.DeleteOwned(set, dnsOp));
+        Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 1, "conflit concurrent conservé");
+        Reject(() => new WindowsNrptBackend(new UnavailableNrptApi()).Create(set, dnsOp));
+        var mixedApi = new NrptApi(); mixedApi.ExternalEffective.Add(".example");
+        var mixedRouteApi = new RouteApi(); var mixedJournal = new Journal();
+        var mixedBackend = new NetworkBackendRouter(new WindowsIpv4RouteBackend(mixedRouteApi, (_, _) => { }), new WindowsNrptBackend(mixedApi));
+        var mixedManager = new NetworkChangeManager(mixedBackend, mixedJournal);
+        Reject(() => mixedManager.ApplyConnected(set));
+        Check(mixedRouteApi.Routes.Count == 0 && mixedApi.ExternalEffective.Count == 1 && mixedJournal.Entry is not null,
+            "conflit DNS : rollback de la route, règle externe et journal conservés");
+        mixedApi.ExternalEffective.Clear(); mixedManager.ReconcileAndRollback();
+        Check(mixedJournal.Entry is null, "réconciliation après retrait du conflit externe");
         var first = new PilotMiniport("ROOT\\DEVGEN\\A", Guid.NewGuid(), 41, 101, new string('A', 32), "020000000001");
         var second = new PilotMiniport("ROOT\\DEVGEN\\B", Guid.NewGuid(), 42, 102, new string('B', 32), "020000000002");
         var assignment = new MiniportAssignment("A", first.Luid, first.InstanceHex, first.MacHex);

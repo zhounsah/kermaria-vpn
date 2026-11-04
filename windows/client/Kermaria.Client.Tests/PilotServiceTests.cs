@@ -136,6 +136,17 @@ internal static class PilotServiceTests
         await Until(() => routed.Handle(alice, Request("status")).state == "Quarantine");
         Require(fakeJournal.Entry is not null && fakeBackend.Present, "échec rollback masqué");
         fakeBackend.FailDelete = false; network.ReconcileAndRollback();
+        report = null;
+        var unavailable = new PilotControllerLab([profile], _ => { }, Session, _ => "ready", network,
+            (_, _) => throw new EffectivePolicyUnavailableException());
+        unavailable.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => report is not null);
+        Require(!fakeBackend.Present, "effet réseau avant ACK");
+        report!("readiness stage=acknowledged session=real generation=1 admission=1");
+        await Until(() => unavailable.Handle(alice, Request("status")).state == "Quarantine");
+        Require(unavailable.Handle(alice, Request("status")).errorCode == "effective_policy_unavailable" && !fakeBackend.Present,
+            "politique effective absente masquée ou réseau modifié");
+        try { await unavailable.StopAsync(); } catch (IOException) { }
         var enroll = new MachineEnrollmentRequest(1, "org", "A", 1, new string('1', 32), "020000000001", new string('A', 64));
         MachineEnrollmentLab.ValidateRequest(enroll);
         foreach (var bad in new[] { enroll with { Organization = "other, CN=x" }, enroll with { Luid = 0 },

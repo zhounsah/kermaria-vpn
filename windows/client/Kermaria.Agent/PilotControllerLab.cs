@@ -125,7 +125,7 @@ internal sealed class PilotControllerLab
         {
             if (sessionId != id) return;
             if (networkFailed) State("Quarantine", "network_rollback_unconfirmed");
-            else if (unconfirmed || (token.IsCancellationRequested && !finalAck)) State("Quarantine", "revoke_unconfirmed");
+            else if (unconfirmed || (token.IsCancellationRequested && !finalAck)) State("Quarantine", errorCode ?? "revoke_unconfirmed");
             else if (failed) State("Error", "session_failed");
             else if (finalAck) { State("Disconnected"); current = null; sessionId = null; }
             else State("Error", "session_ended");
@@ -141,6 +141,7 @@ internal sealed class PilotControllerLab
                 try
                 {
                     var changes = current is not null ? networkPolicy?.Invoke(current, id) : null;
+                    if (networkPolicy is not null && changes is null) throw new EffectivePolicyUnavailableException();
                     if (changes is not null)
                     {
                         if (network is null || changes.ProfileId != current!.Id || changes.SessionGeneration != id)
@@ -149,6 +150,7 @@ internal sealed class PilotControllerLab
                     }
                     State("Connected");
                 }
+                catch (EffectivePolicyUnavailableException) { unconfirmed = true; State("Quarantine", "effective_policy_unavailable"); cancellation?.Cancel(); }
                 catch { unconfirmed = true; State("Quarantine", "network_apply_failed"); cancellation?.Cancel(); }
             }
             else if (message == "final_revoke_acknowledged") finalAck = true;

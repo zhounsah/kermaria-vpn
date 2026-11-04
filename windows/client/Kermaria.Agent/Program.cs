@@ -119,14 +119,16 @@ static class Scm
                 if (machinePilot && document.Version != 2) throw new InvalidDataException("Manifeste versionné requis");
                 using var journal = machinePilot ? new ProtectedNetworkJournal(MachineManifestLab.DirectoryPath) : null;
                 NetworkChangeManager? network = journal is null ? null : new NetworkChangeManager(
-                    new WindowsIpv4RouteBackend(new WindowsRouteApi(), (identity, index) => {
+                    new NetworkBackendRouter(new WindowsIpv4RouteBackend(new WindowsRouteApi(), (identity, index) => {
                         var matches = PilotMiniports.Discover().Where(p =>
                             string.Equals(p.PnpId, identity, StringComparison.OrdinalIgnoreCase) && p.InterfaceIndex == index).ToArray();
                         if (matches.Length != 1) throw new InvalidDataException("Identité d'adaptateur réseau non confirmée");
-                    }), journal);
+                    }), new WindowsNrptBackend(new UnavailableNrptApi())), journal);
                 // Any uncertain residual change prevents the service from reporting ready.
                 network?.ReconcileAndRollback();
-                // No source of effectively authorized L3 policy exists yet; no change set is supplied.
+                // No authenticated, session-bound effective policy transport exists yet.
+                // A signed file or a machine manifest is not proof of the server's active revision.
+                NetworkChangeSet UnavailablePolicy(PilotProfile _, Guid __) => throw new EffectivePolicyUnavailableException();
                 string Ready(PilotProfile profile)
                 {
                     try { MachineEnrollmentLab.ValidateProfile(profile); return PilotProfilesLab.Readiness(profile); }
@@ -140,7 +142,8 @@ static class Scm
                     MachineEnrollmentLab.ValidateProfile(matches[0]);
                     await LabServiceSession.RunOnceAsync(settings, report, token).ConfigureAwait(false);
                 }
-                controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network);
+                controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network,
+                    networkPolicy: machinePilot ? UnavailablePolicy : null);
                 void Refresh()
                 {
                     try
