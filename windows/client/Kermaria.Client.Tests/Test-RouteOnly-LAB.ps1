@@ -18,6 +18,8 @@ $project = @"
 [IO.File]::WriteAllText((Join-Path $scratch 'Program.cs'), 'await PilotServiceTests.Run(); Console.WriteLine("PilotServiceTests PASS");')
 Push-Location $repository
 try {
+    & python 'lab/fixtures/sprint11-2-route-only/test_signature.py'
+    if ($LASTEXITCODE -ne 0) { throw 'La signature de la fixture route-only est invalide' }
     & dotnet run --project (Join-Path $scratch 'test.csproj') -c Release
     $result = $LASTEXITCODE
 } finally { Pop-Location }

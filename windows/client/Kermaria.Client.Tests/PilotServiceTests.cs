@@ -91,8 +91,12 @@ internal static class PilotServiceTests
     {
         internal readonly List<NativeIpv4Route> Rows = [];
         internal int Creates, Deletes;
-        internal bool FailCreate, FailDelete;
-        public NativeIpv4Route[] List() => Rows.ToArray();
+        internal bool FailCreate, FailDelete, FailReadAfterCreate;
+        public NativeIpv4Route[] List()
+        {
+            if (FailReadAfterCreate && Creates > 0) throw new IOException("lecture IP Helper incertaine");
+            return Rows.ToArray();
+        }
         public void Create(NativeIpv4Route row)
         {
             Creates++;
@@ -132,6 +136,12 @@ internal static class PilotServiceTests
         byte[] Bytes() => System.Text.Encoding.UTF8.GetBytes(envelope.ToJsonString());
         // Parse consumes the relay's attestation; it does not verify Ed25519 locally.
         NetworkChangeSet Parse(Guid generation) => EffectiveL3ClientLab.Parse(Bytes(), profile, generation, proof, adapter);
+        var signedSet = Parse(Guid.NewGuid());
+        Require(signedSet.Routes.Single().Prefix == "10.20.1.0/24", "préfixe signé non conservé");
+        bool emptyDenied = false;
+        try { EffectiveL3ClientLab.EnsureSupported(signedSet with { Routes = [], Dns = [] }); }
+        catch (InvalidDataException) { emptyDenied = true; }
+        Require(emptyDenied, "profil L3Required accepté sans droit réseau");
         foreach (var field in new[] { "certificateSha256", "generation" })
         {
             var original = envelope[field]!.DeepClone(); envelope[field] = new string('b', field == "generation" ? 32 : 64);
@@ -144,11 +154,15 @@ internal static class PilotServiceTests
         try { Parse(Guid.NewGuid()); } catch (InvalidDataException) { unsignedDenied = true; }
         Require(unsignedDenied, "préfixe non signé accepté"); envelope["routes"]![0]!["prefix"] = "10.20.1.0/24";
 
-        foreach (var scenario in new[] { "success", "default", "wrong-adapter", "wrong-session", "create", "delete", "ambiguous" })
+        foreach (var scenario in new[] { "success", "default", "wrong-adapter", "wrong-session", "interface-conflict", "create", "read-uncertain", "delete", "ambiguous" })
         {
             var api = new RouteOnlyApi();
             var baseline = new NativeIpv4Route { Destination = 123, Mask = 456, InterfaceIndex = 91, Metric1 = 77 };
             api.Rows.Add(baseline);
+            if (scenario == "interface-conflict") api.Rows.Add(new NativeIpv4Route {
+                Destination = BitConverter.ToUInt32(IPAddress.Parse("10.20.1.0").GetAddressBytes()),
+                Mask = BitConverter.ToUInt32(IPAddress.Parse("255.255.255.0").GetAddressBytes()),
+                InterfaceIndex = 91 });
             var journal = new MemoryJournal();
             var backend = new WindowsIpv4RouteBackend(api, (id, index) => {
                 if (scenario == "wrong-adapter" || id != "LAB-PNP" || index != 42) throw new InvalidDataException("miniport incorrect");
@@ -177,12 +191,14 @@ internal static class PilotServiceTests
             Require(controller.Handle(sid, Request("status")).state == "Connecting" && api.Creates == 0,
                 scenario + ": ACK textuel ou effet avant admission");
             api.FailCreate = scenario == "create";
+            api.FailReadAfterCreate = scenario == "read-uncertain";
             controller.ObserveAccepted(settings, proof);
-            if (scenario is "default" or "wrong-adapter" or "wrong-session" or "create")
+            if (scenario is "default" or "wrong-adapter" or "wrong-session" or "interface-conflict" or "create" or "read-uncertain")
             {
                 Require(controller.Handle(sid, Request("status")).state == "Quarantine", scenario + ": refus non mis en quarantaine");
-                if (scenario != "create") Require(api.Creates == 0, scenario + ": création après refus");
-                else Require(api.Rows.Count == 2 && api.Deletes == 0 && journal.Entry is not null, "création incertaine non conservée");
+                if (scenario is "default" or "wrong-adapter" or "wrong-session" or "interface-conflict")
+                    Require(api.Creates == 0, scenario + ": création après refus");
+                else Require(api.Rows.Count == 2 && api.Deletes == 0 && journal.Entry is not null, "effet incertain non conservé");
                 finish.SetResult(); try { await controller.StopAsync(); } catch (IOException) { }
                 continue;
             }
@@ -237,6 +253,17 @@ internal static class PilotServiceTests
         await lateAck.WaitAsync(TimeSpan.FromSeconds(5));
         Require(overlap.Handle(sid, Request("status")).state == "Disconnected" && overlapApi.Creates == 0 && overlapJournal.Entry is null,
             "réponse tardive de politique a créé une route après déconnexion");
+        var restartApi = new RouteOnlyApi();
+        var restartJournal = new MemoryJournal();
+        var beforeRestart = new NetworkChangeManager(new WindowsIpv4RouteBackend(restartApi, (_, _) => { }), restartJournal);
+        var restartSet = Parse(Guid.NewGuid());
+        beforeRestart.ApplyConnected(restartSet);
+        Require(restartApi.Rows.Count == 1 && restartJournal.Entry is not null, "préparation du redémarrage non appliquée");
+        var afterRestart = new NetworkChangeManager(new WindowsIpv4RouteBackend(restartApi, (_, _) => { }), restartJournal);
+        bool restartDenied = false;
+        try { afterRestart.ReconcileAndRollback(); } catch (InvalidOperationException) { restartDenied = true; }
+        Require(restartDenied && restartApi.Deletes == 0 && restartApi.Rows.Count == 1 && restartJournal.Entry is not null,
+            "propriété de route recréée à tort après redémarrage");
         Console.WriteLine("OK: route-only, session et API IPv4 doublées ; aucune preuve native ou serveur");
     }
     internal static async Task Run()
