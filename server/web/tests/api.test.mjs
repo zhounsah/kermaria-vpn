@@ -151,7 +151,7 @@ test("confirmation et manifeste public gardent les données liées à la demande
   const result=await enrollClient("token", "org-lab", input, "raison", "same-key", true);
   assert.equal(route,"/api/v1/enrollments/confirm"); assert.equal(result.revision,3);
   const manifest=publicManifest("org-lab",input,result.revision,options,"B".repeat(64));
-  assert.equal(manifest.Version,2); assert.equal(manifest.Revision,3); assert.equal(manifest.Profiles[0].Settings.VLAN,"10"); assert.equal(manifest.Profiles[0].Settings.MAC,"020000000001"); assert.equal(manifest.Profiles[0].CertificateDerBase64,input.certificateDerBase64);
+  assert.deepEqual(manifest, {Version:2, Revision:3, Organization:"org-lab", Profiles:[{Id:"profile-a", DisplayName:"Client A", AuthorizedSids:["S-1-5-21-1-2-3-1000"], Settings:{LOCAL_IP:"198.18.10.2", REMOTE_IP:"198.18.10.1", REMOTE_PORT:"4433", LUID:"1", INSTANCE_ID:"1".repeat(32), MAC:"020000000001", ORGANIZATION:"org-lab", HUB:"hub-a", PORT:"1", VLAN:"10", SERVER_NAME:"lab.invalid", ROOT_SHA256:"B".repeat(64), CLIENT_SHA256:"A".repeat(64)}, CertificateDerBase64:"certificat-public", CaDerBase64:"ca-publique"}]});
   assert.throws(()=>publicManifest("org-lab",input,3,{...options,remoteIp:"10.0.0.1"},"B".repeat(64)),/invalid_manifest/);
   assert.throws(()=>publicManifest("org-lab",input,0,options,"B".repeat(64)),/invalid_manifest/);
   assert.throws(()=>publicManifest("org-lab",input,3,{...options,sid:"S-1-1-0"},"B".repeat(64)),/invalid_manifest/);

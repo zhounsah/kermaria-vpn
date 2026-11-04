@@ -210,6 +210,26 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check((await linkedClient.SendAsync(ValidateCa(admin, certBase64))).StatusCode == HttpStatusCode.BadRequest, "certificat non CA refusé");
         Check((await linkedClient.SendAsync(ValidateCa(admin, Convert.ToBase64String(ca.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx))))).StatusCode == HttpStatusCode.BadRequest, "PFX CA refusé");
         Check((await linkedClient.SendAsync(ValidateCa(auditor, caPublic))).StatusCode == HttpStatusCode.Forbidden, "CA refusée à l'auditeur");
+        using var auditReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        using (var malformedCa = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments/validate-ca") { Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json") }) {
+            malformedCa.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            Check((await linkedClient.SendAsync(malformedCa)).StatusCode == HttpStatusCode.BadRequest, "JSON CA invalide refusé");
+        }
+        var caAudit = await auditReader.ReadToEndAsync();
+        Check(caAudit.Contains("\"Action\":\"enrollment.ca.validate\"") && caAudit.Contains("\"Result\":\"attempt\"") && caAudit.Contains("\"Result\":\"valid\"") && caAudit.Contains("\"Result\":\"invalid_certificate\"") && caAudit.Contains("\"Result\":\"forbidden\"") && caAudit.Contains("\"Result\":\"invalid_json\""), "audit de validation CA borné");
+        Check(!caAudit.Contains(caPublic) && !caAudit.Contains(certBase64) && !caAudit.Contains(admin) && !caAudit.Contains(auditor), "aucun certificat ou jeton dans audit CA");
+        var poisonPath = path + ".poison";
+        using (var poisonState = new LabState(poisonPath)) {
+            var poisonField = typeof(LabState).GetField("poisoned", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var context = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            context.Items["principal"] = new Principal("lab-admin", "admin", "org-lab"); context.Items["correlation"] = "test";
+            context.Request.ContentType = "application/json";
+            context.Request.Body = new PoisonOnReadStream(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { certificateDerBase64 = caPublic })), () => poisonField.SetValue(poisonState, true));
+            var failed = await ControlApi.ValidateCa(context, poisonState);
+            Check((failed as Microsoft.AspNetCore.Http.IStatusCodeHttpResult)?.StatusCode == 503, "audit résultat indisponible interdit la réponse CA");
+        }
+        File.Delete(poisonPath);
+        auditReader.Dispose();
         enrollmentStatus = "202 Accepted";
         enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":0}""";
         var pending = await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody));
@@ -466,4 +486,13 @@ finally
 
     if (File.Exists(path)) File.Delete(path);
 
+}
+
+sealed class PoisonOnReadStream(byte[] data, Action poison) : MemoryStream(data)
+{
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        poison();
+        return base.ReadAsync(buffer, cancellationToken);
+    }
 }
