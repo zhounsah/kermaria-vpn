@@ -20,6 +20,7 @@ internal static class NetworkChangeSetTests
     {
         internal readonly List<NrptRule> Rules = [];
         internal readonly List<string> ExternalEffective = [];
+        internal bool FailBeforeDelete, FailAfterDelete;
         internal int Deletes;
         public NrptRule[] ListLocal() => Rules.ToArray();
         public string[] ListEffectiveNamespaces() => Rules.SelectMany(x => x.Namespaces).Concat(ExternalEffective).ToArray();
@@ -30,9 +31,11 @@ internal static class NetworkChangeSetTests
         }
         public void DeleteIfUnchanged(NrptRule snapshot)
         {
+            if (FailBeforeDelete) throw new NrptDeleteNotAttemptedException("suppression non invoquée");
             var current = Rules.SingleOrDefault(x => x.Id == snapshot.Id);
             if (current is null || current.Snapshot != snapshot.Snapshot || current.Marker != snapshot.Marker) throw new IOException("règle modifiée");
             Rules.Remove(current); Deletes++;
+            if (FailAfterDelete) throw new IOException("résultat inconnu après suppression");
         }
     }
     private sealed class Journal : INetworkJournal
@@ -167,18 +170,30 @@ internal static class NetworkChangeSetTests
         Check(nrptApi.Rules.Count == 0, "conflit suffixe parent conservé");
         nrptApi.ExternalEffective.Clear(); nrpt.Create(set, dnsOp);
         Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Owned, "règle créée");
+        nrptApi.FailBeforeDelete = true;
+        Reject(() => nrpt.DeleteOwned(set, dnsOp));
+        Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Owned && nrptApi.Deletes == 0, "propriété conservée avant effet");
+        nrptApi.FailBeforeDelete = false;
         nrpt.DeleteOwned(set, dnsOp);
-        Check(nrptApi.Rules.Count == 0 && nrptApi.Deletes == 1, "rollback NRPT");
+        Check(nrptApi.Rules.Count == 0 && nrptApi.Deletes == 1, "nouvel essai sûr et rollback NRPT");
+        nrpt.Create(set, dnsOp);
+        var uncertainRule = nrptApi.Rules[0]; nrptApi.FailAfterDelete = true;
+        Reject(() => nrpt.DeleteOwned(set, dnsOp));
+        nrptApi.Rules.Add(uncertainRule); nrptApi.FailAfterDelete = false;
+        Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Ambiguous, "suppression incertaine puis objet identique");
+        Reject(() => nrpt.DeleteOwned(set, dnsOp));
+        Check(nrptApi.Deletes == 2 && nrptApi.Rules.Count == 1, "nouvelle suppression interdite après effet incertain");
+        nrptApi.Rules.Clear(); Check(nrpt.Inspect(set, dnsOp) == NetworkObjectState.Absent, "absence vérifiée après incertitude");
         nrpt.Create(set, dnsOp);
         nrptApi.Rules[0] = nrptApi.Rules[0] with { Snapshot = "changed" };
         Reject(() => nrpt.DeleteOwned(set, dnsOp));
-        Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 1, "mutation externe conservée");
+        Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 2, "mutation externe conservée");
         nrptApi.Rules.Clear(); nrpt.Create(set, dnsOp);
         Reject(() => new WindowsNrptBackend(nrptApi).DeleteOwned(set, dnsOp));
         Check(nrptApi.Rules.Count == 1, "règle après redémarrage conservée");
         nrptApi.ExternalEffective.Add(".sub.lab.example");
         Reject(() => nrpt.DeleteOwned(set, dnsOp));
-        Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 1, "conflit concurrent conservé");
+        Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 2, "conflit concurrent conservé");
         Reject(() => new WindowsNrptBackend(new UnavailableNrptApi()).Create(set, dnsOp));
         var mixedApi = new NrptApi(); mixedApi.ExternalEffective.Add(".example");
         var mixedRouteApi = new RouteApi(); var mixedJournal = new Journal();

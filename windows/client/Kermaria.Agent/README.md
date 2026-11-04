@@ -211,11 +211,29 @@ passerelle signée. Le service vérifie son identité PnP, MAC, LUID et index, p
 vérifie à nouveau l'inventaire après la requête. Il ne configure pas cette adresse
 et cette vérification ne prouve pas la joignabilité du voisin.
 
-Le backend NRPT natif est indisponible : tout droit contenant du DNS est refusé
-avant création de route. Le modèle de conflit et de journal est testé sur doubles.
+Le backend NRPT natif est indisponible : tout droit contenant du DNS échoue ; le
+gestionnaire tente de révoquer les éventuelles routes déjà créées et conserve le
+journal si cette révocation n'est pas confirmée. Le modèle de conflit et de
+journal est testé sur doubles.
 Une future intégration des méthodes CIM [Add](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/dnsclientpsprov/add-ps-dnsclientnrptrule)
 et [Remove](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/dnsclientpsprov/remove-ps-dnsclientnrptrule)
 doit tenir compte de l'absence de suppression atomique conditionnée par une
 empreinte ; une comparaison avant suppression laisse une course possible. Après
 redémarrage, une propriété indémontrable reste ambiguë et interdit la suppression.
 Les tests synthétiques ne prouvent ni échange mTLS réel ni mutation réseau Windows.
+
+Une revendication de propriété n'est retirée qu'après observation de l'absence de
+la règle. Une erreur explicitement signalée par le fournisseur comme antérieure à
+toute tentative de suppression permet un nouvel essai après relecture ; toute
+autre erreur rend la propriété ambiguë et interdit une nouvelle suppression tant
+que la règle persiste, même si son instantané semble identique.
+
+Le 4 novembre 2026, une vérification locale en lecture seule de la passerelle
+WMI `PS_DnsClientNrptPolicy.Get` avec `Effective=true` a renvoyé un objet nul,
+sans statut ni sortie ; la commande Windows de lecture correspondante trouvait
+zéro règle effective. Cette observation ne démontre pas qu'un objet nul signifie
+toujours une table vide : le traiter comme tel pourrait masquer un échec de
+précontrôle. Le paquet Microsoft `System.Management` 10.0.14 a pu être restauré,
+mais aucun backend WMI n'a été activé ni paquet ajouté au projet. Il reste à
+qualifier les réponses et erreurs du fournisseur en processus, notamment avec une
+politique effective non vide, avant de remplacer le backend indisponible.

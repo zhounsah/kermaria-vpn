@@ -6,6 +6,8 @@ namespace Kermaria.Agent;
 // complete stable snapshot, and refuse deletion if its compare fails. No native
 // implementation is enabled until those semantics have been verified on Windows.
 internal sealed record NrptRule(string Id, string[] Namespaces, string[] Servers, string Marker, string Snapshot);
+// Only use when the API can prove the OS deletion was never invoked.
+internal sealed class NrptDeleteNotAttemptedException(string message) : IOException(message);
 internal interface INrptApi
 {
     NrptRule[] ListLocal();
@@ -36,6 +38,7 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
 {
     private sealed record Claim(string Profile, Guid Generation, string Adapter, NrptRule Snapshot);
     private readonly Dictionary<Guid, Claim> claims = [];
+    private readonly HashSet<Guid> uncertain = [];
     public void VerifyAdapter(string identity, int index) { }
 
     // Conservatively treat ancestor/descendant and wildcard namespaces as conflicts.
@@ -62,12 +65,12 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
         Check(op);
         var local = api.ListLocal().Where(r => r.Namespaces.Any(x => Overlap(x, op.Key))).ToArray();
         var effective = api.ListEffectiveNamespaces().Where(x => Overlap(x, op.Key)).ToArray();
-        if (local.Length == 0 && effective.Length == 0) { claims.Remove(op.Id); return NetworkObjectState.Absent; }
+        if (local.Length == 0 && effective.Length == 0) { claims.Remove(op.Id); uncertain.Remove(op.Id); return NetworkObjectState.Absent; }
         if (!claims.TryGetValue(op.Id, out var claim)) return NetworkObjectState.Conflict;
-        if (local.Length != 1 || effective.Length != 1 || !Overlap(effective[0], op.Key) ||
+        if (uncertain.Contains(op.Id) || local.Length != 1 || effective.Length != 1 || !Overlap(effective[0], op.Key) ||
             claim.Profile != set.ProfileId || claim.Generation != set.SessionGeneration || claim.Adapter != set.AdapterIdentity ||
             !Same(local[0], claim.Snapshot))
-        { claims.Remove(op.Id); return NetworkObjectState.Ambiguous; }
+        { uncertain.Add(op.Id); return NetworkObjectState.Ambiguous; }
         return NetworkObjectState.Owned;
     }
     public void Create(NetworkChangeSet set, NetworkOperation op)
@@ -84,9 +87,14 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
     }
     public void DeleteOwned(NetworkChangeSet set, NetworkOperation op)
     {
-        if (Inspect(set, op) != NetworkObjectState.Owned || !claims.Remove(op.Id, out var claim))
+        if (Inspect(set, op) != NetworkObjectState.Owned || !claims.TryGetValue(op.Id, out var claim))
             throw new InvalidOperationException("Propriété NRPT ambiguë : suppression refusée");
-        api.DeleteIfUnchanged(claim.Snapshot);
+        try { api.DeleteIfUnchanged(claim.Snapshot); }
+        catch (NrptDeleteNotAttemptedException) { throw; }
+        catch { uncertain.Add(op.Id); throw; }
+        // If the subsequent observation fails, a retry is unsafe even if an
+        // identical-looking object later appears. Keep the claim for diagnosis.
+        uncertain.Add(op.Id);
         if (Inspect(set, op) != NetworkObjectState.Absent) throw new InvalidOperationException("Absence NRPT non confirmée");
     }
 }
