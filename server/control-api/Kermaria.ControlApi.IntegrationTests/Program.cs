@@ -71,6 +71,8 @@ string engineBody = """{"version":2,"mode":"LAB_ONLY","organization":"org-lab","
 
 var engineStatus = "200 OK";
 var enrollmentCalls = 0;
+var enrollmentStatus = "200 OK";
+var enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""";
 using var certKey = System.Security.Cryptography.RSA.Create(2048);
 var certRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=LAB_ONLY", certKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
 using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
@@ -129,8 +131,8 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : isTargets ? """{"mode":"LAB_ONLY","organization":"org-lab","sessions":[{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""" : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""" : "";
-            var status = authorized ? engineStatus : isTargets || isDisconnect || isEnrollment ? "200 OK" : "401 Unauthorized";
+            var body = authorized ? engineBody : isTargets ? """{"mode":"LAB_ONLY","organization":"org-lab","sessions":[{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""" : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
+            var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
@@ -174,17 +176,26 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who);
             req.Headers.Add("Idempotency-Key", key); req.Headers.Add("X-Action-Reason", "essai laboratoire"); return req;
         }
-        var enrollmentBody = new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } };
-        Check((await linkedClient.SendAsync(Enrollment(auditor, enrollmentBody))).StatusCode == HttpStatusCode.Forbidden, "enrôlement interdit à l'auditeur");
+        var publicEnrollmentBody = new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } };
+        Check((await linkedClient.SendAsync(Enrollment(auditor, publicEnrollmentBody))).StatusCode == HttpStatusCode.Forbidden, "enrôlement interdit à l'auditeur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = new string('0', 64), certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "empreinte divergente refusée");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>(), organization = "autre" }))).StatusCode == HttpStatusCode.BadRequest, "organisation injectée refusée");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>() }))).StatusCode == HttpStatusCode.BadRequest, "ACL absente refusée");
         var pfx = Convert.ToBase64String(cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = pfx, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "PFX refusé");
-        var enrolled = await linkedClient.SendAsync(Enrollment(admin, enrollmentBody));
+        var enrolled = await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody));
         Check(enrolled.StatusCode == HttpStatusCode.OK && (await enrolled.Content.ReadAsStringAsync()).Contains("applied"), "réponse d'enrôlement moteur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-b", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.Conflict && enrollmentCalls == 1, "anti-rejeu avant transfert");
-        Check((await linkedClient.SendAsync(Enrollment(admin, enrollmentBody))).StatusCode == HttpStatusCode.OK && enrollmentCalls == 2, "reprise moteur idempotente");
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.OK && enrollmentCalls == 2, "reprise moteur idempotente");
+        enrollmentStatus = "202 Accepted";
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":0}""";
+        var pending = await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody));
+        Check((int)pending.StatusCode == 202 && (await pending.Content.ReadAsStringAsync()).Contains("requested"), "202 conserve l'état demandé");
+        enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"applied","revision":3}""";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.ServiceUnavailable, "202 appliqué incohérent refusé");
+        enrollmentStatus = "404 Not Found";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.ServiceUnavailable, "endpoint absent signalé indisponible");
+        enrollmentStatus = "200 OK";
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var auditorCapabilities = await linkedClient.GetStringAsync("/api/v1/capabilities");
         Check(auditorCapabilities.Contains("\"role\":\"auditor\"") && auditorCapabilities.Contains("\"observe\"") && !auditorCapabilities.Contains("engine.session.disconnect") && auditorCapabilities.Contains("\"engineControlConfigured\":true"), "permissions auditeur et configuration distinctes");

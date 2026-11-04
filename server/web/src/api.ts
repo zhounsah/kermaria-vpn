@@ -91,6 +91,6 @@ export async function enrollClient(token: string, organization: string, input: E
   const response = await fetch("/api/v1/enrollments", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; clientId?: string; state?: string; revision?: number};
-  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? 0) < 1) throw new Error("unexpected");
+  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied")) throw new Error("unexpected");
   return { state: result.state!, revision: result.revision! };
 }

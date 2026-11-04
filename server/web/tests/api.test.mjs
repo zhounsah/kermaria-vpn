@@ -132,6 +132,10 @@ test("enrôlement : reprise et réponse liée au client et à son organisation",
   globalThis.fetch = async (url, options) => { sent = {url, ...options}; return json({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"applied",revision:3}); };
   assert.deepEqual(await enrollClient("token", "org-lab", input, "raison", "key"), {state:"applied", revision:3});
   assert.equal(sent.url, "/api/v1/enrollments"); assert.equal(sent.headers["Idempotency-Key"], "key"); assert.deepEqual(JSON.parse(sent.body), input);
+  globalThis.fetch = async () => new Response(JSON.stringify({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"requested",revision:0}), {status:202});
+  assert.deepEqual(await enrollClient("token", "org-lab", input, "raison", "key"), {state:"requested", revision:0});
+  globalThis.fetch = async () => new Response(JSON.stringify({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"applied",revision:3}), {status:202});
+  await assert.rejects(enrollClient("token", "org-lab", input, "raison", "key"), /unexpected/);
   globalThis.fetch = async () => json({mode:"LAB_ONLY",organization:"autre",clientId:"client-a",state:"applied",revision:3});
   await assert.rejects(enrollClient("token", "org-lab", input, "raison", "key"), /unexpected/);
   globalThis.fetch = async () => new Response("", {status:503});

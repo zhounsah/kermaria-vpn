@@ -54,7 +54,7 @@ public static class LabAuthorization
 public sealed record HubInput(string Id, string Name);
 public sealed record EnrollmentRule(uint FromPort, uint ToPort);
 public sealed record EnrollmentInput(string HubId, uint PortId, ushort VlanId, string ClientId, string Mac, string CertificateThumbprint, string CertificateDerBase64, EnrollmentRule[] Acl);
-public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, ulong Revision);
+public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, [property: JsonRequired] ulong Revision);
 public sealed record DisconnectInput(string HubId, uint PortId, string Generation);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
@@ -489,12 +489,12 @@ public sealed class EngineStatusClient : IDisposable
             request.Content = new StringContent(JsonSerializer.Serialize(new { organization, hubId = input.HubId, portId = input.PortId, vlanId = input.VlanId, clientId = input.ClientId, mac = input.Mac, certificateThumbprint = input.CertificateThumbprint, certificateDerBase64 = input.CertificateDerBase64, acl = input.Acl.Select(r => new { fromPort = r.FromPort, toPort = r.ToPort }), idempotencyKey = key.ToString("D"), reasonHash }), Encoding.UTF8, "application/json");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             var status = (int)response.StatusCode;
-            if (status is not (200 or 201)) return (status is 400 or 403 or 409 or 429 ? status : 503, null);
+            if (status is not (200 or 201 or 202)) return (status is 400 or 403 or 409 or 429 ? status : 503, null);
             if (response.Content.Headers.ContentLength is not > 0 or > 4096) return (503, null);
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 4096) return (503, null);
             var value = JsonSerializer.Deserialize<EnrollmentResult>(bytes, JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || value.Revision == 0) return (503, null);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || (value.State != "requested" && value.Revision == 0) || (status == 202 && value.State == "applied")) return (503, null);
             return (status, value);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
