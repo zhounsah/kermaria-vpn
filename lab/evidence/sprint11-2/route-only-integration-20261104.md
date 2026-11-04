@@ -1,6 +1,6 @@
 # Route IPv4 seule — vérifications des 4–5 novembre 2026
 
-Base `b109aa6`, branche `lab/p10-realdata-trial-01`. Le code et les tests de cette reprise n'ont été ni publiés ni exécutés sur QUAL. Aucun changement d'hyperviseur, de pilote, de route ou de DNS n'a été effectué.
+Base `b109aa6`, branche `lab/p10-realdata-trial-01`. Le code et les tests de cette reprise n'ont été ni publiés ni exécutés sur QUAL. Un seul changement d'hyperviseur a été effectué **après accord distinct** : checkpoint Production de QUAL. Aucun pilote, route ou DNS n'a été modifié.
 
 | Contrôle | Résultat | Limite |
 | --- | --- | --- |
@@ -16,6 +16,8 @@ Base `b109aa6`, branche `lab/p10-realdata-trial-01`. Le code et les tests de cet
 | `dotnet publish` Release win-x64 de `Kermaria.Agent` et `Kermaria.ControlApi`, `--self-contained false -warnaserror` | Codes 0 | Paquets locaux, non transférés en VM |
 
 Le [prévol QUAL](route-only-qual-preflight-20261104.json) vers 23 h 52 CET a rendu code 0 et relevé vingt lignes `Get-NetRoute`, zéro route par défaut, zéro forwarding, le miniport Kermaria IfIndex 12 et le SYS DATA_TRIAL au SHA-256 attendu. Les checkpoints observés datent du 3 novembre. Une interrogation privée supplémentaire à 23 h 58 CET a constaté : manifeste machine absent sur QUAL, service `KermariaVpnLabAgent` encore sur le paquet MVP, aucun listener UDP/TCP 4433 ni TCP 18080 sur le relais. Les certificats QUAL listés en lecture seule ne suffisent pas à prouver une identité VPN utilisable ; aucun certificat LAB_ONLY correspondant n'a été relevé sur le relais avec le filtre appliqué.
+
+Le 5 novembre à 00 h 05 CET, le checkpoint ciblé `KVP-S11-2-ROUTE-ONLY-PRE-20261105` a été créé sur la seule VM QUAL après accord explicite. Son ID `be5334bc-f1ad-46c0-b697-582fdb0f57cb`, son type Production, sa chaîne disque enfant/parent et la VM Running sont vérifiés dans le [relevé hôte](route-only-qual-checkpoint-20261105.json). Le contrôle invité après création retrouve zéro route par défaut ou forwarding, le même miniport et le service Running. Aucune restauration n'a été tentée. Le certificat QUAL encore valide observé sert uniquement à la signature de code ; il ne remplace pas l'identité VPN mTLS.
 
 **Verdict : code route-only testé localement ; GO natif IPv4 NON.** Aucune des cinq observations demandées après une connexion VPN signée n'a encore été exécutée. NRPT reste désactivé ; 10E suspendue.
 
