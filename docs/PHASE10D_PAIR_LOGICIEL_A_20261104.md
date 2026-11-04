@@ -1,0 +1,11 @@
+# Phase 10D — pair logiciel KVP3 sur A, LAB_ONLY
+
+Cette campagne complémentaire peut tester la réception QUAL à partir d'un **pair QUIC logiciel**, sans prétendre disposer d'un deuxième pilote DATA_TRIAL. Le pair ne remplace pas la condition d'ouverture 10E : deux clients Windows DATA_TRIAL et la preuve NDIS ↔ QUIC ↔ NDIS.
+
+## Prévol et retour arrière avant mutation
+
+À `07:13Z`, le VMId de `KVP-P10-NDIS-TEST-01` est `d581af1b-7270-4374-a5db-fe4f71283374`, état Running. Son unique carte Hyper-V observée a l'ID `Microsoft:D581AF1B-7270-4374-A5DB-FE4F71283374\D19EFF2D-841F-40CF-BF18-606929AD5362`, MAC `00155D00D446`, attachée à `vSwitch-KVP-P10-NDIS-TEST` Private. Dans l'invité `DESKTOP-L13G3A9`, `Ethernet` IfIndex 4 porte `198.18.10.2/24`, aucun défaut route, et le dossier cible `C:\LAB_ONLY\KVP-P10D-PEER-REPRISE-20261104-0640` n'existe pas. Le relais autorise cette IP, avec CA/CRL de campagne encore valides. Le client de politique B est lié à la MAC virtuelle de l'ancien scaffold A `7E:40:3C:AF:22:8E`, port 2 ; cette identité est **distincte** de la carte de contrôle Hyper-V.
+
+Préparation bornée : créer dans A ce seul dossier neuf avec DACL Administrators/SYSTEM, y livrer `ca.der`, `clientB.der` et `clientB.key.der` par PowerShell Direct depuis le dossier de génération local protégé. Comparer longueur et SHA-256 avant/après. Ne modifier aucune interface, aucun pilote, aucun service, ni la topologie. Le pair CLI à construire sera exécuté ponctuellement par l'administrateur de cette seule VM avec sa clé privée protégée. Le retour ciblé est l'arrêt de ce processus seulement ; le dossier de campagne et ses preuves restent conservés, sans suppression de fichiers. Les certificats et politiques expirent selon les périodes consignées dans `docs/PHASE10D_RELAIS_LIVE_20261104.md` ; ne pas essayer après expiration.
+
+Le trafic éventuel du pair doit rester au port virtuel 2 de `lab-org/lab`, sur `198.18.10.2 → 198.18.10.1:4433`. Le relais n'a aucun routage L3 entre les deux vSwitch privés. Pour un essai RX, garder la session QUAL au port virtuel 1 et produire une trame de destination `C6:6D:DD:FE:5A:FB`, en conservant son hash et celui de `quic_read_local`/`rx_push_local`. En l'absence de ces journaux, la réception ne sera pas déclarée.
