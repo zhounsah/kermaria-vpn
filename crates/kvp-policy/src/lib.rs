@@ -657,6 +657,12 @@ fn validate_client_networks(p: &Policy, router: &RouterConfig) -> Result<(), Err
             .iter()
             .find(|i| i.hub_id == binding.hub_id && i.vlan_id == binding.vlan_id)
             .ok_or(Error::Invalid)?;
+        let (ingress_net, ingress_bits) =
+            private_prefix(&format!("{}/{}", ingress.network, ingress.prefix))
+                .ok_or(Error::Invalid)?;
+        if !contains(ingress_net, ingress_bits, ingress.address) {
+            return Err(Error::Invalid);
+        }
         if !ingress
             .neighbors
             .iter()
