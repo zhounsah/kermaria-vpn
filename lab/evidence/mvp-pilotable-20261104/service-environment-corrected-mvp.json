@@ -1,0 +1,40 @@
+[
+  {
+    "Utc": "2026-11-04T16:36:46.8548578Z",
+    "Role": "QUAL",
+    "Guest": "KVP-P10-NDISQ1",
+    "OldEnvironment": [
+      "KVPN_LAB_PILOT=LAB_ONLY",
+      "KVPN_LAB_PILOT_PROFILE_FILE=",
+      "C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json"
+    ],
+    "NewEnvironment": [
+      "KVPN_LAB_PILOT=LAB_ONLY",
+      "KVPN_LAB_PILOT_PROFILE_FILE=C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json"
+    ],
+    "ServiceState": "Stopped",
+    "DriverHash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "a84ec50b-a36c-403f-9b99-a532c094c790"
+  },
+  {
+    "Utc": "2026-11-04T16:36:54.1922372Z",
+    "Role": "C2",
+    "Guest": "KVP-P10D-C2",
+    "OldEnvironment": [
+      "KVPN_LAB_PILOT=LAB_ONLY",
+      "KVPN_LAB_PILOT_PROFILE_FILE=",
+      "C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json"
+    ],
+    "NewEnvironment": [
+      "KVPN_LAB_PILOT=LAB_ONLY",
+      "KVPN_LAB_PILOT_PROFILE_FILE=C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json"
+    ],
+    "ServiceState": "Stopped",
+    "DriverHash": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "2fde8272-5a00-4711-b8ec-c249e8479187"
+  }
+]

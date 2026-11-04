@@ -1,0 +1,17 @@
+{
+  "Guest": "KVP-P10D-C2",
+  "Utc": "2026-11-04T16:54:33.9958683Z",
+  "Events": [],
+  "Adapter": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Up",
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "ifIndex": 10
+    }
+  ],
+  "Service": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4b502230-0f59-4cdc-9dfa-17ce46525bd2"
+}

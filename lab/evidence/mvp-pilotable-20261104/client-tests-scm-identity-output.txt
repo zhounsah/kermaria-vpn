@@ -1,0 +1,40 @@
+OK: invalid IPC response and availability text
+{"timestamp":"2026-11-04T17:09:22.1748373+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+{"timestamp":"2026-11-04T17:09:22.1823337+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-11-04T17:09:22.1839047+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"denied"}
+{"timestamp":"2026-11-04T17:09:22.1876775+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-11-04T17:09:22.3461067+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+{"timestamp":"2026-11-04T17:09:22.4937218+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"allowed"}
+OK: inventory, replay, unknown operation, malformed message, recovery, cancellation, unavailable agent
+OK: profile persistence, validation, corruption and removal
+{"timestamp":"2026-11-04T17:09:25.5254508+00:00","mode":"LAB_ONLY","event_name":"inventory_read","result":"failed"}
+OK: untrusted service identity rejected
+OK: serialized SCM state transitions and initial failure propagation (no SCM installation)
+OK: oversized request recovery and occupied service pipe fails closed
+OK: bounded inventory and unexpected service termination
+OK: adapter provider refuses unavailable driver and engine, invalid bounds and cancellation
+OK: bounded shutdown and clean cancellation (without SCM)
+OK: actual service pipe DACL verified through server handle (no client rights weakened)
+OK: LAB_ONLY service codec fixed vectors and rejected bounds (no device)
+OK: KVL1 strict, capacité et ACK absents refusés, préparation et drainage des pompes simulés
+OK: perte KPH1 signalée et annulation avant drainage TX bloqué (doublures LAB_ONLY)
+OK: erreurs lecture/écriture, rejet MAC, trames locales incomplètes et cause typée conservés (doubles)
+OK: KVL0 strict, ordre pompes/ACK, KPH1 durant KVR1, TX suspendu jusqu'à KVR0 et révocation terminale (driver/QUIC doublés)
+OK: SCM LAB_ONLY KVA/KVE/KVL refus et révocation sur perte QUIC simulée aux frontières IOCTL
+OK: pompes readiness MAC TX/RX, VLAN access, génération/session, expiration et compteurs des étapes locales (doubles)
+PASS KVX1: bounded busy retry, same request, persistent busy and denied quarantine
+OK: quarantaine KVA/KVX aux frontières IOCTL et garde de réconciliation après redémarrage simulé
+OK: entrée service refuse recovery absente avant contrôle/réseau, readiness disponible sans effet, admission ancienne conservée dans le modèle, réconciliation obligatoire même après changement PnP (doubles ; aucun crash SCM/noyau réel)
+OK: LAB_ONLY bidirectional pump, binding, size, backpressure, disconnect and cancellation (mock endpoints)
+OK: LAB_ONLY QUIC frame codec vectors, partial reads, bounds, truncation and cancellation (mock stream)
+OK: KVP2 admission (mock stream), strict QUIC options and Windows chain unknown-revocation rejection; no handshake
+OK: cycle de vie transport, perte immédiate et arrêt pair, Dispose partagé, drainage actif, KVX1 et rétention, quarantaine sur fermeture ambiguë (doubles, sans SCM/pilote)
+OK: KVP3 request and authenticated-server binding vectors, tamper and expiry refusals (no handshake)
+PASS revoke diagnostics: native code, ambiguous errors, no exception messages
+OK: LAB_ONLY admission, bidirectional frames, renewal and cleanup (mock control and endpoints; no driver)
+OK: KVA1/KVR0/KVR1/KVX1 LAB_ONLY codec, sequencing, concurrent renewal and terminal revocation (no device)
+OK: LAB_ONLY service opt-in, configuration validation and supervisor lifecycle (no SCM or driver)
+OK: LAB_ONLY KVI1/KVI2, BIND and KVA1/KVR1/KVX1 IOCTL vectors and refusals (mock IOCTL)
+OK: simulated LAB_ONLY control probe steps, failures, closure and redaction (no native SCM/NDIS)
+OK: LAB_ONLY KVK1 TX empty/poll, raw frame, RX, invalid length and cancellation (mock IOCTL)
+OK: endpoint TX_PULL/RX_PUSH simultanés, présence révoquée si IOCTL bloqué, refus des doublons, drainage et handle emprunté conservé (doubles)

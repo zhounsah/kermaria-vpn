@@ -1,0 +1,25 @@
+{
+  "Role": "QUAL",
+  "Guest": "KVP-P10-NDISQ1",
+  "Utc": "2026-11-04T16:37:42.0582724Z",
+  "StartError": null,
+  "Service": {
+    "Name": "KermariaVpnLabAgent",
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "ProcessId": 9004,
+    "PathName": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab"
+  },
+  "Process": {
+    "ProcessId": 9004,
+    "ExecutablePath": "C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe",
+    "CommandLine": "\"C:\\LAB_ONLY\\KVP-AGENT-mvp-20261104-1615\\package\\Kermaria.Agent.exe\" --service-lab"
+  },
+  "PipePresent": true,
+  "Events": [],
+  "DriverHash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+  "DefaultRouteCount": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "49622e46-2ef2-4783-b730-3953277b81b3"
+}

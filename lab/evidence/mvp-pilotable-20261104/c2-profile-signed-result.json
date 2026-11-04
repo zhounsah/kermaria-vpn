@@ -1,0 +1,22 @@
+{
+  "Utc": "2026-11-04T16:32:51.1537863Z",
+  "Guest": "KVP-P10D-C2",
+  "ProfilePath": "C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json",
+  "ProfileHash": "9FD0C6F7E431C0BD0194A6AD4043290529AAB55E3F364B3EE95094E8588F0D3E",
+  "PrepareHash": "0C69243317DC9DBEB4F455C0ECE1EF4682A6EC0EE7AF91AE4498F0251A5BE415",
+  "Signature": "Valid",
+  "PrepareOutput": [
+    "Profil créé : C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json",
+    "Le service revalide le contenu, les ACL et tous les ancêtres au démarrage ; aucun service ou pilote modifié."
+  ],
+  "ValidationCode": 0,
+  "ValidationOutput": [
+    "[{\"Id\":\"c2-lab\",\"DisplayName\":\"C2 \\u2014 laboratoire\",\"readiness\":\"ready\"}]"
+  ],
+  "ParentAclProtected": true,
+  "DirectoryAclProtected": true,
+  "DefaultRouteCount": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "9e00dee6-5236-4002-b905-89a3e5191e95"
+}

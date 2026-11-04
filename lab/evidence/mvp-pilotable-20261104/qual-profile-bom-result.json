@@ -1,0 +1,17 @@
+{
+  "Utc": "2026-11-04T16:28:58.0473601Z",
+  "Guest": "KVP-P10-NDISQ1",
+  "PrepareOutput": [
+    "Profil créé : C:\\ProgramData\\KermariaVPN\\MVP-20261104-1615\\profiles.json",
+    "Le service revalide le contenu, les ACL et tous les ancêtres au démarrage ; aucun service ou pilote modifié."
+  ],
+  "ProfileHash": "6D702565921590D45273937DFC39B05BBAF7BB2348534BEBDAC2230166F7A9AE",
+  "ValidationCode": 0,
+  "ValidationOutput": [
+    "[{\"Id\":\"qual-lab\",\"DisplayName\":\"QUAL \\u2014 laboratoire\",\"readiness\":\"ready\"}]"
+  ],
+  "Protected": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "60a6095c-9082-4ad2-aae7-06e9a5bea677"
+}

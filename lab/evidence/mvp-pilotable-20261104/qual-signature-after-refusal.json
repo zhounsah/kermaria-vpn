@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-04T16:26:55.8657373Z",
+  "Status": "Valid",
+  "StatusMessage": "Signature vérifiée.",
+  "Signer": "EF46841B44C23B4A01BE6A94C101141CA9121743",
+  "Hash": "552E0116C82EEE5CB787D23AF175E0D77EA3E2A70B2FD4A2B7D396180EDFFBD9",
+  "Length": 6422,
+  "Zone": null,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4117d137-8dde-47bd-b855-73a1e5479496"
+}

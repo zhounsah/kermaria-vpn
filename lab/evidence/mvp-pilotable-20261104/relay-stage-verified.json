@@ -1,0 +1,98 @@
+{
+  "Utc": "2026-11-04T16:17:07.6481400Z",
+  "Guest": "WIN-A23GHFAEL9P",
+  "Root": "C:\\LAB_ONLY\\KVP-MVP-20261104-1615",
+  "Files": [
+    {
+      "Name": "server-b.key.der",
+      "Bytes": 1792,
+      "SHA256": "0512C22ECF19EBF802F20347EC8D7AE012ED9750A0E8B77C29513E9A3B1A8927",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "policy.sig",
+      "Bytes": 64,
+      "SHA256": "3A165A0D04BD9AE0B65B136F36D121C52EDACA6B34C76DC71155EA0146806A8B",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "kvp-server-lab.exe",
+      "Bytes": 8873104,
+      "SHA256": "57DB08309A9B89C970C4CC0F9DC699CA29B34051EF4AD0D059D1B7F112A0911B",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "server-b.der",
+      "Bytes": 1180,
+      "SHA256": "37AC02F275566585B6859E1E76E3DF67AEE4ABAB7D98BB4C1A8D03F2F615E8DB",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "policy-journal",
+      "Bytes": 0,
+      "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "kvp-crl-host-lab.exe",
+      "Bytes": 4293605,
+      "SHA256": "FCB535F86A23A49B836BE238ED9B383D1AF6A765CB5A2FE7D04AF6864847E4E7",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "server-a.der",
+      "Bytes": 1180,
+      "SHA256": "7AA7EB55797D7E7636D7592052FEA3684A7EF0D15029304C5CF90D8A835738C3",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "server-a.key.der",
+      "Bytes": 1794,
+      "SHA256": "29737C5329EF80841BA2BEFF098D35EB5FE1109F7BB0DE49D1DABD9727C31A37",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "policy.json",
+      "Bytes": 8718,
+      "SHA256": "9B6DD2C5A1BAD65D26561C618271DFCDE481FBC6A54C2A910B9C69A9B19F28F7",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "ca.der",
+      "Bytes": 1022,
+      "SHA256": "3E1E34B175B59A101381618DC008C9EB39404A38F18CE64594DF0A33D9688A70",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "crl-endpoints.json",
+      "Bytes": 172,
+      "SHA256": "563E4426170C79997B4BE26B9F3C5E92D4257EE74329E00BD13331EFAC00F675",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "journal-key.bin",
+      "Bytes": 32,
+      "SHA256": "9A32C2B15415B34911495D6EC81D1B683AB4B6C6470690E7A9574D35CC5D0753",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "ca.crl",
+      "Bytes": 511,
+      "SHA256": "73B7D7AF87EC9B3953462A6E60555AA472A6CA6D260D83BC3941BBF00F43CE3D",
+      "MatchesExpected": true
+    },
+    {
+      "Name": "public.bin",
+      "Bytes": 32,
+      "SHA256": "B96B52B2BBCCD2F44CDFEF09BF830CD73CB1D3321B26EE09C8A08BFE4E7C3D03",
+      "MatchesExpected": true
+    }
+  ],
+  "PublicCrlMatches": true,
+  "PolicyExpiresUtc": "2026-11-04T18:14:01.0000000Z",
+  "UDP4433": [],
+  "TCP18080": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "fbb0d79a-814b-4880-a04f-a07ac579cfa3"
+}

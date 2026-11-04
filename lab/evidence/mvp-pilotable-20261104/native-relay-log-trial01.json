@@ -1,0 +1,32 @@
+{
+  "Guest": "WIN-A23GHFAEL9P",
+  "Utc": "2026-11-04T16:55:00.0584683Z",
+  "ServerStdout": [
+    "LAB_ONLY READY 198.18.10.1:4433",
+    "LAB_ONLY LISTEN 198.18.20.1:4433"
+  ],
+  "ServerStderr": [
+    "{\"event\":\"client_crl_mode\",\"enforced\":true}",
+    "{\"event\":\"session_open\",\"hub_id\":\"lab\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"lab-org\",\"port_id\":2,\"timestamp_unix_ms\":1793811220670}"
+  ],
+  "CrlStdout": [
+    "{\"event\":\"ready\",\"listeners\":[\"198.18.10.1:18080\",\"198.18.20.1:18080\"],\"mode\":\"LAB_ONLY\",\"path\":\"/kvp-p10-cb730551225ccd5fc026aead3bfbd154.crl\",\"sha256\":\"73b7d7af87ec9b3953462a6e60555aa472a6ca6d260d83bc3941bbf00f43ce3d\"}",
+    "{\"event\":\"crl_served\",\"local\":\"198.18.20.1\"}"
+  ],
+  "CrlStderr": [],
+  "UDP": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 4433,
+      "OwningProcess": 2648
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 4433,
+      "OwningProcess": 2648
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b3ca1777-e2ed-4b01-8161-4ac42e375645"
+}

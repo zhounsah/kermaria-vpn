@@ -1,0 +1,97 @@
+{
+  "Utc": "2026-11-04T16:53:26.8098441Z",
+  "Guest": "WIN-A23GHFAEL9P",
+  "PolicyExpiresUtc": "2026-11-04T18:14:01.0000000+00:00",
+  "CrlPid": 1764,
+  "ServerPid": 2648,
+  "CrlSockets": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 18080,
+      "OwningProcess": 1764
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 18080,
+      "OwningProcess": 1764
+    }
+  ],
+  "QuicSockets": [
+    {
+      "LocalAddress": "198.18.20.1",
+      "LocalPort": 4433,
+      "OwningProcess": 2648
+    },
+    {
+      "LocalAddress": "198.18.10.1",
+      "LocalPort": 4433,
+      "OwningProcess": 2648
+    }
+  ],
+  "Rules": [
+    {
+      "Name": "KVP-MVP-CRL-A-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-CRL-B-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-A-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    },
+    {
+      "Name": "KVP-MVP-QUIC-B-1615",
+      "Enabled": {
+        "value": 1,
+        "Value": "True"
+      },
+      "Direction": {
+        "value": 1,
+        "Value": "Inbound"
+      },
+      "Action": {
+        "value": 2,
+        "Value": "Allow"
+      }
+    }
+  ],
+  "DefaultRoutes": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "bf55695c-f7bb-4439-b8a3-17bba8cb43b2"
+}

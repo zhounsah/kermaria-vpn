@@ -1,0 +1,119 @@
+{
+  "Utc": "2026-11-04T16:31:55.4042389Z",
+  "Guest": "KVP-P10D-C2",
+  "PolicyBefore": [
+    {
+      "Scope": {
+        "value": 4,
+        "Value": "MachinePolicy"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 3,
+        "Value": "UserPolicy"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 0,
+        "Value": "Process"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 1,
+        "Value": "CurrentUser"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 2,
+        "Value": "LocalMachine"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    }
+  ],
+  "PolicyAfter": [
+    {
+      "Scope": {
+        "value": 4,
+        "Value": "MachinePolicy"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 3,
+        "Value": "UserPolicy"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 0,
+        "Value": "Process"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 1,
+        "Value": "CurrentUser"
+      },
+      "ExecutionPolicy": {
+        "value": 5,
+        "Value": "Undefined"
+      }
+    },
+    {
+      "Scope": {
+        "value": 2,
+        "Value": "LocalMachine"
+      },
+      "ExecutionPolicy": {
+        "value": 2,
+        "Value": "AllSigned"
+      }
+    }
+  ],
+  "EffectivePolicy": "AllSigned",
+  "SignerThumbprint": "EF46841B44C23B4A01BE6A94C101141CA9121743",
+  "PublicOnly": true,
+  "RootImportCount": 1,
+  "PublisherImportCount": 1,
+  "ScriptHash": "0C69243317DC9DBEB4F455C0ECE1EF4682A6EC0EE7AF91AE4498F0251A5BE415",
+  "ScriptSignature": "Valid",
+  "ProfileTargetExists": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "397ca8de-dd79-48e6-a3b4-5029e20581d5"
+}

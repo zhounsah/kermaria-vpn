@@ -1,0 +1,42 @@
+{
+  "Utc": "2026-11-04T16:51:01.9605162Z",
+  "Role": "QUAL",
+  "Guest": "KVP-P10-NDISQ1",
+  "ExitCode": 0,
+  "Witness": {
+    "utc": "2026-11-04T16:51:01.7689614+00:00",
+    "computer": "KVP-P10-NDISQ1",
+    "user": "KVP-P10-NDISQ1\\admin",
+    "sid": "S-1-5-21-970465483-1468859008-545827334-1001",
+    "interactive": true,
+    "operation": "status",
+    "reply": {
+      "Result": "accepted",
+      "State": "Disconnected",
+      "ObservedAtUtc": "2026-11-04T16:51:01.6993763+00:00",
+      "Profiles": [],
+      "SessionId": null,
+      "ErrorCode": null,
+      "ProfileId": null
+    }
+  },
+  "DriverHash": "178BFB042BEDAF3BC8A8947DDFAC767A264BE54FAB8B73A68FB0E4CC683C5D7E",
+  "Service": {
+    "Name": "KermariaVpnLabAgent",
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "ProcessId": 9004
+  },
+  "Miniport": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Disconnected",
+      "MacAddress": "C6-6D-DD-FE-5A-FB",
+      "ifIndex": 18
+    }
+  ],
+  "DefaultRoutes": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8d5cc0ba-6e61-4813-8373-7884bc871589"
+}

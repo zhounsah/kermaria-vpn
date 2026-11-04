@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-11-04T16:25:26.0624512Z",
+  "Computer": "KVP-P10-NDISQ1",
+  "Status": "Valid",
+  "VerifiedStatus": "Valid",
+  "Signer": "EF46841B44C23B4A01BE6A94C101141CA9121743",
+  "SignedHash": "552E0116C82EEE5CB787D23AF175E0D77EA3E2A70B2FD4A2B7D396180EDFFBD9",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "360358bc-3192-435c-b3a1-e0f3c021cfae"
+}

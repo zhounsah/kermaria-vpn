@@ -1,0 +1,42 @@
+{
+  "Utc": "2026-11-04T16:53:53.5384722Z",
+  "Role": "C2",
+  "Guest": "KVP-P10D-C2",
+  "ExitCode": 0,
+  "Witness": {
+    "utc": "2026-11-04T16:53:53.3719452+00:00",
+    "computer": "KVP-P10D-C2",
+    "user": "KVP-P10D-C2\\KvpC2Admin",
+    "sid": "S-1-5-21-67227021-2980848525-1770505443-1000",
+    "interactive": true,
+    "operation": "status",
+    "reply": {
+      "Result": "accepted",
+      "State": "Connected",
+      "ObservedAtUtc": "2026-11-04T16:53:53.328802+00:00",
+      "Profiles": [],
+      "SessionId": "489250e0-36f3-41d8-a89c-5ce748e24770",
+      "ErrorCode": null,
+      "ProfileId": "c2-lab"
+    }
+  },
+  "DriverHash": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+  "Service": {
+    "Name": "KermariaVpnLabAgent",
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "ProcessId": 2664
+  },
+  "Miniport": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Up",
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "ifIndex": 10
+    }
+  ],
+  "DefaultRoutes": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "573c21fb-ab0d-47a1-bd86-df56dce7984f"
+}

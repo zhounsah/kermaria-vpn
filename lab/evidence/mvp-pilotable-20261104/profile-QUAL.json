@@ -1,0 +1,25 @@
+{
+  "Version": 1,
+  "Profiles": [
+    {
+      "Id": "qual-lab",
+      "DisplayName": "QUAL — laboratoire",
+      "AuthorizedSids": ["S-1-5-21-970465483-1468859008-545827334-500", "S-1-5-21-970465483-1468859008-545827334-1001"],
+      "Settings": {
+        "LOCAL_IP": "198.18.10.3",
+        "REMOTE_IP": "198.18.10.1",
+        "REMOTE_PORT": "4433",
+        "LUID": "1689399699963904",
+        "INSTANCE_ID": "5602102EBEBEE0BF45A6B48C481CCEEA",
+        "MAC": "C66DDDFE5AFB",
+        "ORGANIZATION": "lab-org",
+        "HUB": "lab",
+        "PORT": "1",
+        "VLAN": "10",
+        "SERVER_NAME": "kvp-p10-server.lab.invalid",
+        "ROOT_SHA256": "3E1E34B175B59A101381618DC008C9EB39404A38F18CE64594DF0A33D9688A70",
+        "CLIENT_SHA256": "183C26E5607B83E71C76D1A11075B3D3C3565E93F60784A55D441F909593C00E"
+      }
+    }
+  ]
+}

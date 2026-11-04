@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-04T17:11:27.6063080Z",
+  "Guest": "KVP-P10D-C2",
+  "Package": "C:\\LAB_ONLY\\KVP-PILOTCLI-mvp-20261104-1709\\package",
+  "NewExeHash": "6A4592E05E244B2F80981FBFAB1516730EA8D5EFEAE8E28ABD6CD6BE18D03716",
+  "VerifiedBaseFiles": 192,
+  "VerifiedChangedFiles": 3,
+  "Service": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "75048bc0-7c9a-4486-9d7d-8b3e421fb472"
+}
