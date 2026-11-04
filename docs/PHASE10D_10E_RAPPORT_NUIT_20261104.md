@@ -1,6 +1,6 @@
 # Kermaria VPN — rapport de la mission nocturne 10D/10E
 
-**Point de situation : 4 novembre 2026, 0 h 27, heure de Paris. Échéance finale : 7 h.** Branche de laboratoire `lab/p10-realdata-trial-01` ; aucune validation de production.
+**Rapport final établi le 4 novembre 2026 à 5 h 52, heure de Paris, avant l'échéance de 7 h.** Branche de laboratoire `lab/p10-realdata-trial-01` ; aucune validation de production.
 
 ## Décision
 
@@ -12,6 +12,12 @@
 | 10E — stabilité, déchargement, réinstallation | **NO-GO — NON OUVERT** | Checkpoints et procédure de retour arrière inventoriés, pas de restauration testée ni de réseau fonctionnel prouvé. Pause/Restart/Halt, CLEANUP, perte QUIC, cycles SCM, déchargement et réinstallation sous Windows réel restent fermés. |
 
 Les trois `NO-GO` restants sont des décisions de gate, pas des échecs de trafic Windows observés : ce trafic n'a pas été essayé. Aucun état `Connected` ni tunnel A/B n'est revendiqué.
+
+### Revalidation finale avant 7 h
+
+Le [contrôle hôte/invités de 5 h 47–49](../lab/evidence/phase10-realdata-trial/final-20261104-readonly.md) a réidentifié les quatre VM par VMId, leurs switches `Private`, attaches, checkpoints, disques, états des services et pilotes, cartes, adresses, empreintes installées et ports connus. Aucun changement de topologie ou de binaire installé depuis les relevés de 00:19–31 n'a été constaté dans ce périmètre. A et QUAL ont leur service `Stopped`, pilote `Running`, PnP `OK` et lien Kermaria `Disconnected` ; B n'a toujours pas de service/pilote/périphérique Kermaria observé. QUAL est seule sur son switch, le relais sur TEST et B ; sur le serveur, les ports de l'ancienne campagne UDP 4433 et TCP 18080 ne renvoient aucun listener. Les quatre lectures System sont accessibles et leur filtre `Level=1,2` depuis 00:32 donne `NoMatchingEventsFound` ; ce filtre n'exclut pas tout incident. Dans QUAL, l'événement Application 249 conserve le `kernel_ipc_probe: PASS` de 00:02 ; aucune nouvelle sonde n'a été lancée.
+
+Les deux archives locales d'agent ont encore les SHA-256 de leurs manifestes et restent `LOCAL_PACKAGE_READY_NOT_DEPLOYED`. Le WDK DATA_TRIAL Debug et Release de `70b1710` conserve deux codes MSBuild natifs `0`, un code global batch inconnu, et des SYS `NotSigned`. Le diff Git des sources sous `windows/driver` et `windows/client/Kermaria.Agent` entre `70b1710` et le HEAD de prévol `58db610` est vide. Le commit documentaire `58db610` du 4 novembre à 02:56 a reconcilié [le rapport 10D historique](PHASE10D_RESULTATS.md) avec la preuve IPC native ; il n'a modifié ni agent ni pilote. Les trois NO-GO ne sont pas levés.
 
 ## Sources et commits
 
@@ -29,6 +35,8 @@ Départ : `58ffeaf4e3124116ad6347cbc70cef4d80ddbcf2`, arbre propre. `main` étai
 
 L'orchestrateur a archivé la preuve IPC et corrigé les statuts historiques dans `70b1710`, puis le relevé invité A/B et les nouveaux résultats WDK dans `0f2ac63`. Le rapport et les preuves de ces commits sont sur la branche de laboratoire ; aucun cherry-pick n'a été fait vers `main`.
 
+Les commits de preuves complémentaires sont `d46790e` (hashes installés A/QUAL), `1c816a8` (ports connus du serveur), `9b0ce70` (attaches et routes QUAL), `ad1f327` (limite de corroboration SCM) et `d2ac55a` (points de retour). `58db610`, ajouté à 02:56, met à jour le rapport 10D historique sans changement de code. La collecte finale de 5 h 47–49 est liée ci-dessus et commitée avec ce rapport.
+
 Cherry-picks sans conflit. `git diff --check 58ffeaf HEAD` avait rendu 0 après la première vague ; les journaux bruts WDK intégrés ensuite ont des espaces terminaux conservés et ne passent pas ce contrôle textuel. La garde agent efface la capacité KVL0 après erreur de renégociation et l'exige avant identité/bind/QUIC/bail. Elle ne prouve aucune pompe active.
 
 ## Exécutions et journaux
@@ -38,9 +46,9 @@ Cherry-picks sans conflit. `git diff --check 58ffeaf HEAD` avait rendu 0 après 
 | `dotnet run --project windows/client/preuves/overnight-quic-58ffeaf/CapabilityTests.csproj -c Release` | 0 | `PASS` pour KVL0 absent, invalide ou en erreur ; IOCTL doublés, sans SCM. |
 | `dotnet build windows/client/Kermaria.Agent/Kermaria.Agent.csproj -c Release --no-restore` | 0 | Zéro avertissement, zéro erreur ; compilation locale. |
 | `sh windows/driver/tests/adversarial_rx_workitem_test.sh` sous WSL | 0 | ASan/UBSan, indication RX bloquée en doublure ; aucun callback NDIS Windows réel. |
-| `git diff --check 58ffeaf HEAD` | 0 | Forme du diff. |
+| `git diff --check 58ffeaf HEAD` après la première vague | 0 alors | Forme du diff à cette date ; les journaux bruts WDK intégrés ensuite ont des espaces terminaux. |
 
-Les journaux du lot NDIS donnent aussi codes 0 pour `trial_pause_link_test.py` et `trial_pause_late_send_review.py`, sous ordonnanceurs fictifs. Le lot agent rapporte sa suite cliente Release code 0. Ces résultats ne remplacent aucune preuve native. Une tentative WDK sur `a8b78f7` a réussi les variantes standard/candidat et InfVerif, mais **DATA_TRIAL Debug a échoué avec code -1 et Release n'a pas de code retour archivé** : aucun build DATA_TRIAL exact nouveau n'est validé. Aucun pilote nouveau n'a été signé, chargé ou installé. Le build historique du SYS chargé est celui de `572a00b`, dont les sources pilote exécutables sont inchangées selon le diff Git, sans preuve d'identité binaire reconstruite. La DLL Release locale du lot agent, SHA-256 `1BD83282ED86B6189723484F1ABF642E8C53209E329D676E7838F564EFF2EBB8`, n'est pas celle installée historiquement.
+Les journaux du lot NDIS donnent aussi codes 0 pour `trial_pause_link_test.py` et `trial_pause_late_send_review.py`, sous ordonnanceurs fictifs. Le lot agent rapporte sa suite cliente Release code 0. Ces résultats ne remplacent aucune preuve native. Une première tentative WDK sur `a8b78f7` a réussi les variantes standard/candidat et InfVerif, mais **DATA_TRIAL Debug a échoué avec code -1 et Release n'a pas de code retour archivé** : cette tentative ne valide aucun build DATA_TRIAL exact. La reprise réussie sur `70b1710` est documentée plus bas. Aucun pilote nouveau n'a été signé, chargé ou installé. Le build historique du SYS chargé est celui de `572a00b`, dont les sources pilote exécutables sont inchangées selon le diff Git, sans preuve d'identité binaire reconstruite. La DLL Release locale du lot agent, SHA-256 `1BD83282ED86B6189723484F1ABF642E8C53209E329D676E7838F564EFF2EBB8`, n'est pas celle installée historiquement.
 
 L'archive Windows `58ffeaf` a été relue localement : SHA-256 `75232F149D5A9D820150660A3A04B062E1472AB7974EA1876A3B427FA727C1DD`, conforme à l'objectif et au manifeste. Elle ne contient pas `1cd0483` et n'a pas été déployée. Les derniers détails invités historiques sont dans le [jalon SCM](../lab/evidence/phase10-realdata-trial/phase10d-scm-installed-20261103.md).
 
@@ -69,7 +77,7 @@ La [reprise WDK sur la source exacte `70b1710`](../lab/evidence/phase10-realdata
 ## Gates de reprise
 
 1. IPC limité KVC1/KVO2/KVB1 désormais prouvé sur la VM QUAL et le binaire historique. Conserver les événements, hashes et l'exception de `Start-Service`. Le prochain jalon est la preuve native KVB2/KBR0, bail, présences, KVL0 et données, avec un agent exact et une topologie de transport appropriée ; ne pas déduire ces propriétés de la sonde KVB1.
-2. Vérifier versions et hashes exacts, reconstruire et qualifier la source DATA_TRIAL finale avec WDK ; établir la durée de vie NDIS réelle Pause/RX/Halt. Les doublures ne suffisent pas.
+2. Les sources DATA_TRIAL de `70b1710` ont deux compilations MSBuild validées, mais aucun INF/CAT ni signature de ces SYS. Vérifier la provenance et la préparation du paquet final avant tout déploiement ; établir ensuite la durée de vie NDIS réelle Pause/RX/Halt. Les doublures ne suffisent pas.
 3. Démontrer KVB2/KBR0, bail, présences, KVL0, `Connected` fondé et les [huit étapes de données](PHASE10E_PREPARATION_20261103.md) dans les deux sens, corrélées et corroborées indépendamment.
 4. Avant tout essai destructif, prouver le réseau, l'isolement des invités et tester un retour arrière sur copie ou VM jetable équivalente. Les checkpoints existants ne prouvent pas la restauration de l'état actuel.
 

@@ -1,0 +1,65 @@
+[
+  {
+    "Time": "2026-11-04T05:50:59.8004540+01:00",
+    "Name": "vSwitch-KVP-P10-NDIS-TEST",
+    "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+    "Type": "Private",
+    "AttachedVMs": [
+      {
+        "VMName": "KVP-P10-NDIS-TEST-01",
+        "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+        "Name": "Carte réseau",
+        "MacAddress": "00155D00D446"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "Carte réseau",
+        "MacAddress": "00155D00D44A"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c196e0ce-7db2-4917-acce-bc0f63659d31",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T05:51:13.5253662+01:00",
+    "Name": "vSwitch-KVP-P10-B",
+    "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+    "Type": "Private",
+    "AttachedVMs": [
+      {
+        "VMName": "KVP-P10-CLIENT-B",
+        "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+        "Name": "Carte réseau",
+        "MacAddress": "00155D00D449"
+      },
+      {
+        "VMName": "KVP-P10-SERVER",
+        "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+        "Name": "KVP-Control-B",
+        "MacAddress": "00155D00D44B"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c196e0ce-7db2-4917-acce-bc0f63659d31",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T05:51:23.1917538+01:00",
+    "Name": "vSwitch-KVP-P10-NDIS-QUAL-01",
+    "Id": "34a71977-6075-4bac-a93c-4946d1e8905c",
+    "Type": "Private",
+    "AttachedVMs": [
+      {
+        "VMName": "KVP-P10-NDIS-QUAL-01",
+        "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+        "Name": "Network Adapter",
+        "MacAddress": "00155D00D44C"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c196e0ce-7db2-4917-acce-bc0f63659d31",
+    "PSShowComputerName": true
+  }
+]

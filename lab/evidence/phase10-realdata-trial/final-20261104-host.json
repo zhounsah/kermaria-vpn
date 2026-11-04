@@ -1,0 +1,173 @@
+[
+  {
+    "Time": "2026-11-04T05:47:23.6412010+01:00",
+    "VM": "KVP-P10-NDIS-TEST-01",
+    "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+    "State": "Running",
+    "SecureBoot": "Off",
+    "Adapters": [
+      {
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "MacAddress": "00155D00D446",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ]
+      }
+    ],
+    "Snapshots": [
+      {
+        "Name": "BASELINE-WIN11-TESTSIGNING-NO-DRIVER",
+        "Id": "337069f8-cbff-4877-a4c7-d77050be7217",
+        "CreationTime": "2026-11-01T09:24:27.191135+01:00"
+      },
+      {
+        "Name": "PRE-PNP-A0462A2-AUTHENTICATED",
+        "Id": "f1ac3eb5-0ea3-419e-97a6-da244a6ea565",
+        "CreationTime": "2026-11-01T10:42:51.341648+01:00"
+      },
+      {
+        "Name": "PRE-SCM-KERMARIA-IPC-01",
+        "Id": "c4b2afb4-999d-47a7-87e0-a51dd63bf0d9",
+        "CreationTime": "2026-11-01T11:41:53.497901+01:00"
+      },
+      {
+        "Name": "PRE-PNP-KVP-CANDIDATE-801DC78",
+        "Id": "70ce3e23-541a-41cf-bb02-15e7a4e0b5e4",
+        "CreationTime": "2026-11-01T12:25:28.613457+01:00"
+      }
+    ],
+    "Disks": [
+      {
+        "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "5d392e41-f199-4513-949e-2924c58f5c0b",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T05:47:24.9618856+01:00",
+    "VM": "KVP-P10-CLIENT-B",
+    "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+    "State": "Running",
+    "SecureBoot": "On",
+    "Adapters": [
+      {
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "MacAddress": "00155D00D449",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ]
+      }
+    ],
+    "Snapshots": [
+      {
+        "Name": "PRE-IP-KVP-P10-20261101",
+        "Id": "a0c9d331-ffbf-44bc-a8c4-59a6e954ae91",
+        "CreationTime": "2026-11-01T19:27:57.742881+01:00"
+      }
+    ],
+    "Disks": [
+      {
+        "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "5d392e41-f199-4513-949e-2924c58f5c0b",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T05:47:26.1421016+01:00",
+    "VM": "KVP-P10-NDIS-QUAL-01",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "State": "Running",
+    "SecureBoot": "Off",
+    "Adapters": [
+      {
+        "Name": "Network Adapter",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-QUAL-01",
+        "MacAddress": "00155D00D44C",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ]
+      }
+    ],
+    "Snapshots": [
+      {
+        "Name": "P10-BASE-W11ENT-25H2-OOBE-PENDING",
+        "Id": "1bcf5bff-ea95-4f17-abc1-43a8a4f21bfd",
+        "CreationTime": "2026-11-03T14:47:59.524371+01:00"
+      },
+      {
+        "Name": "P10-DIAG-STAGED-OOBE-PENDING-20261103",
+        "Id": "98d4b46b-fb5d-4948-bdda-61e771fd8de9",
+        "CreationTime": "2026-11-03T15:22:53.677983+01:00"
+      }
+    ],
+    "Disks": [
+      {
+        "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "5d392e41-f199-4513-949e-2924c58f5c0b",
+    "PSShowComputerName": true
+  },
+  {
+    "Time": "2026-11-04T05:47:27.2121410+01:00",
+    "VM": "KVP-P10-SERVER",
+    "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "State": "Running",
+    "SecureBoot": "On",
+    "Adapters": [
+      {
+        "Name": "Carte réseau",
+        "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+        "MacAddress": "00155D00D44A",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ]
+      },
+      {
+        "Name": "KVP-Control-B",
+        "SwitchName": "vSwitch-KVP-P10-B",
+        "MacAddress": "00155D00D44B",
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ]
+      }
+    ],
+    "Snapshots": [
+      {
+        "Name": "PRE-IP-KVP-P10-20261101",
+        "Id": "857fa01c-42d3-4a79-80bd-de1fe42c691f",
+        "CreationTime": "2026-11-01T19:28:30.013293+01:00"
+      }
+    ],
+    "Disks": [
+      {
+        "Path": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER_42FDF6D5-5A0C-441B-9555-9A56A265507D.avhdx"
+      }
+    ],
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "5d392e41-f199-4513-949e-2924c58f5c0b",
+    "PSShowComputerName": true
+  }
+]

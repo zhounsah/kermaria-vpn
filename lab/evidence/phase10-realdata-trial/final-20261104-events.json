@@ -1,0 +1,96 @@
+[
+  {
+    "Role": "A",
+    "VMId": "d581af1b-7270-4374-a5db-fe4f71283374",
+    "Guest": {
+      "Time": "2026-11-04T05:49:37.1432545+01:00",
+      "Host": "DESKTOP-L13G3A9",
+      "LastSystemEvent": {
+        "TimeCreated": "2026-11-04T05:35:33.2333716+01:00",
+        "Id": 1,
+        "ProviderName": "Microsoft-Windows-Kernel-General"
+      },
+      "SystemErrorQuery": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand",
+      "SystemErrors": [],
+      "HistoricProbe": null,
+      "PSComputerName": "KVP-P10-NDIS-TEST-01",
+      "RunspaceId": "940b6ee1-8924-4486-8427-0203006d543c",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "1f93d922-82c4-40f4-8874-3c001640f333",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "B",
+    "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+    "Guest": {
+      "Time": "2026-11-04T05:49:38.5985854+01:00",
+      "Host": "DESKTOP-8KVUBB1",
+      "LastSystemEvent": {
+        "TimeCreated": "2026-11-04T03:32:45.1562111+01:00",
+        "Id": 10016,
+        "ProviderName": "Microsoft-Windows-DistributedCOM"
+      },
+      "SystemErrorQuery": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand",
+      "SystemErrors": [],
+      "HistoricProbe": null,
+      "PSComputerName": "KVP-P10-CLIENT-B",
+      "RunspaceId": "c947b6fe-eaf1-4a38-838b-6145d5e3470b",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "1f93d922-82c4-40f4-8874-3c001640f333",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "QUAL",
+    "VMId": "40900de7-8bf6-434e-8575-e626c52ecd14",
+    "Guest": {
+      "Time": "2026-11-04T05:49:41.5621657+01:00",
+      "Host": "KVP-P10-NDISQ1",
+      "LastSystemEvent": {
+        "TimeCreated": "2026-11-03T22:31:57.2035935+01:00",
+        "Id": 7045,
+        "ProviderName": "Service Control Manager"
+      },
+      "SystemErrorQuery": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand",
+      "SystemErrors": [],
+      "HistoricProbe": {
+        "TimeCreated": "2026-11-04T00:02:17.0499954+01:00",
+        "RecordId": 249,
+        "Id": 0,
+        "ProviderName": "Application",
+        "Value": "{\"timestamp\":\"2026-11-03T23:02:17.0485429+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"kernel_ipc_probe\",\"result\":\"PASS luid=1689399699963904 generation=15554632081727492963 mac=C66DDDFE5AFB exclusive=True data=Denied\"}"
+      },
+      "PSComputerName": "KVP-P10-NDIS-QUAL-01",
+      "RunspaceId": "f1e4a18d-0cc9-4b96-b91a-3fc582f52a55",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "1f93d922-82c4-40f4-8874-3c001640f333",
+    "PSShowComputerName": true
+  },
+  {
+    "Role": "SERVER",
+    "VMId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "Guest": {
+      "Time": "2026-11-04T05:49:48.4889101+01:00",
+      "Host": "WIN-A23GHFAEL9P",
+      "LastSystemEvent": {
+        "TimeCreated": "2026-11-04T05:49:32.634724+01:00",
+        "Id": 7036,
+        "ProviderName": "Service Control Manager"
+      },
+      "SystemErrorQuery": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand",
+      "SystemErrors": [],
+      "HistoricProbe": null,
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "1037b693-3319-4dd7-b78a-2a6070c7d349",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "1f93d922-82c4-40f4-8874-3c001640f333",
+    "PSShowComputerName": true
+  }
+]
