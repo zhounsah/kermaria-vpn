@@ -87,10 +87,33 @@ export async function disconnectSession(token: string, target: SessionTarget, re
 }
 
 export type Enrollment = { hubId: string; portId: number; vlanId: number; clientId: string; mac: string; certificateThumbprint: string; certificateDerBase64: string; acl: {fromPort: number; toPort: number}[] };
-export async function enrollClient(token: string, organization: string, input: Enrollment, reason: string, key: string): Promise<{state: string; revision: number}> {
-  const response = await fetch("/api/v1/enrollments", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
+export async function enrollClient(token: string, organization: string, input: Enrollment, reason: string, key: string, confirm = false): Promise<{state: string; revision: number}> {
+  const response = await fetch(confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; clientId?: string; state?: string; revision?: number};
-  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied")) throw new Error("unexpected");
+  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied") || (confirm && (response.status !== 200 || result.state !== "applied"))) throw new Error("unexpected");
   return { state: result.state!, revision: result.revision! };
+}
+
+export async function validatePublicCa(token: string, certificateDerBase64: string): Promise<string> {
+  const response = await fetch("/api/v1/enrollments/validate-ca", {method:"POST", headers:{Authorization:"Bearer " + token, "Content-Type":"application/json"}, body:JSON.stringify({certificateDerBase64})});
+  if (!response.ok) throw new Error("invalid_manifest");
+  const value = await response.json() as {mode?:string; sha256?:string};
+  if (value.mode !== "LAB_ONLY" || !/^[0-9A-F]{64}$/.test(value.sha256 ?? "")) throw new Error("invalid_manifest");
+  return value.sha256!;
+}
+export type ManifestOptions = {profileId:string; displayName:string; sid:string; localIp:string; remoteIp:string; remotePort:string; luid:string; instanceId:string; serverName:string; ca:string};
+export function publicManifest(organization:string, input:Enrollment, revision:number, o:ManifestOptions, rootHash:string) {
+  const invalid = () => { throw new Error("invalid_manifest"); };
+  const address = (v:string) => { const a=v.split("."); return a.length === 4 && a.every(x => /^(0|[1-9][0-9]{0,2})$/.test(x) && Number(x)<=255) ? a.map(Number) : null; };
+  const local=address(o.localIp), remote=address(o.remoteIp);
+  const bench=(a:number[]) => a[0]===198 && (a[1]===18 || a[1]===19);
+  if (!local || !remote || !((local[0]===127 && remote[0]===127) || (bench(local) && bench(remote)))) invalid();
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(o.profileId) || !o.displayName.trim() || o.displayName.length>80 ||
+      !/^S-1-5-21-(?:[0-9]{1,10}-){3}[0-9]{1,10}$/.test(o.sid) || o.sid.split("-").slice(4).some(n => Number(n) > 4294967295) ||
+      !/^[1-9][0-9]{0,4}$/.test(o.remotePort) || Number(o.remotePort)>65535 ||
+      !/^[1-9][0-9]{0,19}$/.test(o.luid) || BigInt(o.luid)>18446744073709551615n ||
+      !/^[0-9a-fA-F]{32}$/.test(o.instanceId) || !/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(o.serverName) ||
+      !Number.isSafeInteger(revision) || revision<1 || !/^[0-9A-F]{64}$/.test(rootHash)) invalid();
+  return {Version:2, Revision:revision, Organization:organization, Profiles:[{Id:o.profileId, DisplayName:o.displayName.trim(), AuthorizedSids:[o.sid], Settings:{LOCAL_IP:o.localIp, REMOTE_IP:o.remoteIp, REMOTE_PORT:o.remotePort, LUID:o.luid, INSTANCE_ID:o.instanceId.toUpperCase(), MAC:input.mac.replaceAll(":", "").toUpperCase(), ORGANIZATION:organization, HUB:input.hubId, PORT:String(input.portId), VLAN:String(input.vlanId), SERVER_NAME:o.serverName, ROOT_SHA256:rootHash, CLIENT_SHA256:input.certificateThumbprint.toUpperCase()}, CertificateDerBase64:input.certificateDerBase64, CaDerBase64:o.ca}]};
 }

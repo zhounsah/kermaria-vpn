@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { enrollClient, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { enrollClient, validatePublicCa, publicManifest, type Enrollment, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
 
 
 
@@ -96,6 +96,8 @@ export default function App() {
   const [realForm, setRealForm] = useState(false);
   const [enrollmentNotice, setEnrollmentNotice] = useState("");
   const enrollmentKey = useRef(crypto.randomUUID());
+  const [pendingEnrollment, setPendingEnrollment] = useState<{ input: Enrollment; reason: string; key: string; organization: string } | null>(null);
+  const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
   const [deleteForm, setDeleteForm] = useState(false);
   const operationKey = useRef("");
 
@@ -103,7 +105,7 @@ export default function App() {
 
   const t = dictionaries[language];
 
-  const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : t.unavailable;
+  const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : t.unavailable;
 
 
 
@@ -186,12 +188,42 @@ export default function App() {
     const form = new FormData(event.currentTarget);
     const rules = String(form.get("acl")).split(",").map(rule => rule.trim().split(":").map(Number));
     if (rules.some(rule => rule.length !== 2 || rule.some(n => !Number.isInteger(n) || n < 1 || n > 4294967295))) { setError("unavailable"); return; }
-    setBusy(true); setError(""); setEnrollmentNotice("");
+    setBusy(true); setError(""); setEnrollmentNotice(""); setConfirmedRevision(null);
     try {
-      const result = await enrollClient(token, data.organization, { hubId: String(form.get("hubId")), portId: Number(form.get("portId")), vlanId: Number(form.get("vlanId")), clientId: String(form.get("clientId")), mac: String(form.get("mac")), certificateThumbprint: String(form.get("thumbprint")), certificateDerBase64: String(form.get("certificate")).trim(), acl: rules.map(([fromPort, toPort]) => ({fromPort, toPort})) }, String(form.get("reason")), enrollmentKey.current);
+      const input: Enrollment = { hubId: String(form.get("hubId")), portId: Number(form.get("portId")), vlanId: Number(form.get("vlanId")), clientId: String(form.get("clientId")), mac: String(form.get("mac")), certificateThumbprint: String(form.get("thumbprint")), certificateDerBase64: String(form.get("certificate")).trim(), acl: rules.map(([fromPort, toPort]) => ({fromPort, toPort})) };
+      const reason = String(form.get("reason"));
+      const key = enrollmentKey.current;
+      const result = await enrollClient(token, data.organization, input, reason, key);
+      setPendingEnrollment({ input, reason, key, organization: data.organization });
+      setConfirmedRevision(null);
       setEnrollmentNotice(`État confirmé : ${result.state} · révision ${result.revision}. La connexion est observée séparément.`);
       enrollmentKey.current = crypto.randomUUID();
       setData(await loadDashboard(token));
+    } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
+    finally { setBusy(false); }
+  }
+  async function confirmEnrollment() {
+    if (!pendingEnrollment || !data || data.organization !== pendingEnrollment.organization) return;
+    setBusy(true); setError(""); setConfirmedRevision(null);
+    try {
+      const result = await enrollClient(token, pendingEnrollment.organization, pendingEnrollment.input, pendingEnrollment.reason, pendingEnrollment.key, true);
+      setConfirmedRevision(result.revision); setEnrollmentNotice(`Politique appliquée confirmée : révision ${result.revision}. La connexion est observée séparément.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
+    finally { setBusy(false); }
+  }
+  async function exportManifest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pendingEnrollment || !confirmedRevision || !data || data.organization !== pendingEnrollment.organization) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError("");
+    try {
+      const ca = String(form.get("ca")).trim();
+      const root = await validatePublicCa(token, ca);
+      const confirmation = await enrollClient(token, pendingEnrollment.organization, pendingEnrollment.input, pendingEnrollment.reason, pendingEnrollment.key, true);
+      if (confirmation.revision !== confirmedRevision) { setConfirmedRevision(null); throw new Error("conflict"); }
+      const manifest = publicManifest(pendingEnrollment.organization, pendingEnrollment.input, confirmation.revision, {profileId:String(form.get("profileId")), displayName:String(form.get("displayName")), sid:String(form.get("sid")), localIp:String(form.get("localIp")), remoteIp:String(form.get("remoteIp")), remotePort:String(form.get("remotePort")), luid:String(form.get("luid")), instanceId:String(form.get("instanceId")), serverName:String(form.get("serverName")), ca}, root);
+      const url = URL.createObjectURL(new Blob([JSON.stringify(manifest, null, 2)], {type:"application/json"}));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = "kermaria-profil-public.json"; anchor.click(); URL.revokeObjectURL(url);
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
@@ -205,7 +237,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
-  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setShowForm(false); setSessionTarget(null); }
+  function disconnect() { setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); }
 
   const heading = page === "dashboard" ? t.title : t[page];
 
@@ -249,8 +281,18 @@ export default function App() {
             <p>Certificat public DER en Base64 uniquement. ACL directionnelles : port source:port destination, séparées par des virgules. Une politique signée doit être appliquée par le moteur.</p>
             <p>En cas de délai ou erreur, conservez les mêmes champs pour reprendre la demande ; rechargez la page pour une nouvelle demande.</p>
             {enrollmentNotice && <p role="status">{enrollmentNotice}</p>}
-            <p>La liste des enrôlements appliqués et l’export de profil sont indisponibles : le moteur ne fournit pas encore la lecture vérifiée des paramètres effectifs.</p>
-            <button type="button" className="secondary" disabled>Exporter le profil machine</button>
+            <p>La liste des enrôlements reste indisponible ; la demande ci-dessous peut être revérifiée après signature tant que cet onglet reste ouvert.</p>
+            <button type="button" className="secondary" disabled={busy || !pendingEnrollment} onClick={() => void confirmEnrollment()}>Vérifier la politique appliquée</button>
+            {confirmedRevision !== null && <form className="enrollment-form" onSubmit={e => void exportManifest(e)}>
+              <p>Profil public : vérifiez les coordonnées et la CA du serveur auprès de l’administrateur du laboratoire. La clé privée du client reste sur sa machine.</p>
+              <label>Identifiant du profil <input name="profileId" required /></label><label>Nom affiché <input name="displayName" required maxLength={80}/></label>
+              <label>SID utilisateur autorisé <input name="sid" required placeholder="S-1-5-21-…" /></label>
+              <label>IP locale LAB_ONLY <input name="localIp" required /></label><label>IP du serveur LAB_ONLY <input name="remoteIp" required /></label>
+              <label>Port UDP du serveur <input name="remotePort" required /></label><label>LUID de l’adaptateur <input name="luid" required /></label>
+              <label>Identifiant miniport (32 chiffres hexadécimaux) <input name="instanceId" required /></label><label>Nom TLS du serveur <input name="serverName" required /></label>
+              <label>Certificat CA public DER (Base64) <textarea name="ca" required maxLength={6000}/></label>
+              <button className="primary" disabled={busy}>Vérifier et exporter le profil public</button>
+            </form>}
             <form className="enrollment-form" onSubmit={e => void submitEnrollment(e)}>
               <label>Hub <input name="hubId" pattern="[A-Za-z0-9_\-]{1,64}" required /></label>
               <label>Port <input name="portId" type="number" min="1" max="4294967295" required /></label>

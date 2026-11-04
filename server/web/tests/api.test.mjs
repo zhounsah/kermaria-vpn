@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enrollClient, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { enrollClient, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
 
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -140,4 +140,25 @@ test("enrôlement : reprise et réponse liée au client et à son organisation",
   await assert.rejects(enrollClient("token", "org-lab", input, "raison", "key"), /unexpected/);
   globalThis.fetch = async () => new Response("", {status:503});
   await assert.rejects(enrollClient("token", "org-lab", input, "raison", "key"), /unavailable/);
+});
+
+test("confirmation et manifeste public gardent les données liées à la demande", async t => {
+  const old = globalThis.fetch; t.after(() => {globalThis.fetch=old;});
+  const input={hubId:"hub-a",portId:1,vlanId:10,clientId:"client-a",mac:"02:00:00:00:00:01",certificateThumbprint:"a".repeat(64),certificateDerBase64:"certificat-public",acl:[{fromPort:1,toPort:2}]};
+  const options={profileId:"profile-a",displayName:"Client A",sid:"S-1-5-21-1-2-3-1000",localIp:"198.18.10.2",remoteIp:"198.18.10.1",remotePort:"4433",luid:"1",instanceId:"1".repeat(32),serverName:"lab.invalid",ca:"ca-publique"};
+  let route;
+  globalThis.fetch=async url=>{ route=url; return json({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"applied",revision:3}); };
+  const result=await enrollClient("token", "org-lab", input, "raison", "same-key", true);
+  assert.equal(route,"/api/v1/enrollments/confirm"); assert.equal(result.revision,3);
+  const manifest=publicManifest("org-lab",input,result.revision,options,"B".repeat(64));
+  assert.equal(manifest.Version,2); assert.equal(manifest.Revision,3); assert.equal(manifest.Profiles[0].Settings.VLAN,"10"); assert.equal(manifest.Profiles[0].Settings.MAC,"020000000001"); assert.equal(manifest.Profiles[0].CertificateDerBase64,input.certificateDerBase64);
+  assert.throws(()=>publicManifest("org-lab",input,3,{...options,remoteIp:"10.0.0.1"},"B".repeat(64)),/invalid_manifest/);
+  assert.throws(()=>publicManifest("org-lab",input,0,options,"B".repeat(64)),/invalid_manifest/);
+  assert.throws(()=>publicManifest("org-lab",input,3,{...options,sid:"S-1-1-0"},"B".repeat(64)),/invalid_manifest/);
+  globalThis.fetch=async ()=>json({mode:"LAB_ONLY",organization:"org-lab",clientId:"client-a",state:"requested",revision:0});
+  await assert.rejects(enrollClient("token","org-lab",input,"raison","same-key",true),/unexpected/);
+  globalThis.fetch=async ()=>new Response("",{status:409});
+  await assert.rejects(enrollClient("token","org-lab",input,"raison","same-key",true),/conflict/);
+  globalThis.fetch=async ()=>json({mode:"LAB_ONLY",sha256:"B".repeat(64)});
+  assert.equal(await validatePublicCa("token","public"),"B".repeat(64));
 });

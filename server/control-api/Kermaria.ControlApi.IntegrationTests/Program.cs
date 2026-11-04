@@ -117,7 +117,7 @@ var engineTask = Task.Run(async () =>
 
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
-            var isEnrollment = request == "POST /internal/v1/enrollments HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            var isEnrollment = (request == "POST /internal/v1/enrollments HTTP/1.1" || request == "POST /internal/v1/enrollments/apply HTTP/1.1") && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             if (isEnrollment) {
                 var length = int.Parse(headers.Single(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1].Trim());
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
@@ -152,6 +152,8 @@ using (var state = new LabState(intentPath)) Check(state.BeginEnrollment(new Pri
 using (var state = new LabState(intentPath)) {
     Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "reprise après redémarrage");
     Check(state.BeginEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "changed", "client-a", "c") == 409, "conflit après redémarrage");
+    Check(state.CheckEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "fingerprint", "client-a", "c") == 200, "confirmation après redémarrage");
+    Check(state.CheckEnrollment(new Principal("a", "admin", "org-lab"), intentKey, "changed", "client-a", "c") == 409, "confirmation modifiée après redémarrage refusée");
 }
 File.Delete(intentPath);
 
@@ -171,8 +173,8 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         await linkedApi.StartAsync();
         var address = linkedApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         using var linkedClient = new HttpClient { BaseAddress = new Uri(address) };
-        HttpRequestMessage Enrollment(string who, object body, string key = "841a568f-bec0-4924-badd-94c5fa0b8caa") {
-            var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments") { Content = JsonContent.Create(body) };
+        HttpRequestMessage Enrollment(string who, object body, string key = "841a568f-bec0-4924-badd-94c5fa0b8caa", bool confirm = false) {
+            var req = new HttpRequestMessage(HttpMethod.Post, confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments") { Content = JsonContent.Create(body) };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who);
             req.Headers.Add("Idempotency-Key", key); req.Headers.Add("X-Action-Reason", "essai laboratoire"); return req;
         }
@@ -193,6 +195,21 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check(enrolled.StatusCode == HttpStatusCode.OK && (await enrolled.Content.ReadAsStringAsync()).Contains("applied"), "réponse d'enrôlement moteur");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-b", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.Conflict && enrollmentCalls == 1, "anti-rejeu avant transfert");
         Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody))).StatusCode == HttpStatusCode.OK && enrollmentCalls == 2, "reprise moteur idempotente");
+        Check((await linkedClient.SendAsync(Enrollment(auditor, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.Forbidden, "confirmation refusée à l'auditeur");
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, Guid.NewGuid().ToString(), true))).StatusCode == HttpStatusCode.Conflict, "confirmation sans intention initiale refusée");
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.OK, "confirmation moteur appliquée");
+        enrollmentStatus = "409 Conflict";
+        Check((await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody, confirm:true))).StatusCode == HttpStatusCode.Conflict, "politique non appliquée reste en attente");
+        enrollmentStatus = "200 OK";
+        var caRequest = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=LAB-CA", certKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        caRequest.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
+        using var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+        var caPublic = Convert.ToBase64String(ca.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert));
+        HttpRequestMessage ValidateCa(string who, string value) { var r = new HttpRequestMessage(HttpMethod.Post, "/api/v1/enrollments/validate-ca") { Content = JsonContent.Create(new { certificateDerBase64 = value }) }; r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", who); return r; }
+        Check((await linkedClient.SendAsync(ValidateCa(admin, caPublic))).StatusCode == HttpStatusCode.OK, "CA publique acceptée");
+        Check((await linkedClient.SendAsync(ValidateCa(admin, certBase64))).StatusCode == HttpStatusCode.BadRequest, "certificat non CA refusé");
+        Check((await linkedClient.SendAsync(ValidateCa(admin, Convert.ToBase64String(ca.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx))))).StatusCode == HttpStatusCode.BadRequest, "PFX CA refusé");
+        Check((await linkedClient.SendAsync(ValidateCa(auditor, caPublic))).StatusCode == HttpStatusCode.Forbidden, "CA refusée à l'auditeur");
         enrollmentStatus = "202 Accepted";
         enrollmentBody = """{"mode":"LAB_ONLY","organization":"org-lab","clientId":"client-a","state":"requested","revision":0}""";
         var pending = await linkedClient.SendAsync(Enrollment(admin, publicEnrollmentBody));

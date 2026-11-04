@@ -52,6 +52,7 @@ public static class LabAuthorization
     };
 }
 public sealed record HubInput(string Id, string Name);
+public sealed record PublicCaInput(string CertificateDerBase64);
 public sealed record EnrollmentRule(uint FromPort, uint ToPort);
 public sealed record EnrollmentInput(string HubId, uint PortId, ushort VlanId, string ClientId, string Mac, string CertificateThumbprint, string CertificateDerBase64, EnrollmentRule[] Acl);
 public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, [property: JsonRequired] ulong Revision);
@@ -120,6 +121,15 @@ public sealed class LabState : IDisposable
             if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.create", target, "intent", correlationId, key, fingerprint))) return 503;
             enrollmentIntents.Add(key, (actor.Name, actor.Organization, fingerprint));
             return 200;
+        }
+    }
+
+    public int CheckEnrollment(Principal actor, Guid key, string fingerprint, string target, string correlationId)
+    {
+        lock (sync)
+        {
+            if (!enrollmentIntents.TryGetValue(key, out var previous) || previous != (actor.Name, actor.Organization, fingerprint)) return 409;
+            return Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.enrollment.confirm", target, "intent", correlationId)) ? 200 : 503;
         }
     }
 
@@ -311,7 +321,25 @@ public static class ControlApi
             state.Audit(p, "engine.session.targets", "", targets is null ? "unavailable" : "ok", correlation);
             return targets is null ? Results.StatusCode(503) : Results.Ok(targets);
         });
-        app.MapPost("/api/v1/enrollments", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine)));
+        app.MapPost("/api/v1/enrollments/validate-ca", async (HttpContext c) => {
+            var p = (Principal)c.Items["principal"]!;
+            if (!LabAuthorization.Allows(p, "engine.enrollment.create")) return Results.StatusCode(403);
+            if (!c.Request.HasJsonContentType()) return Results.StatusCode(415);
+            PublicCaInput? input;
+            try { input = await JsonSerializer.DeserializeAsync<PublicCaInput>(c.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }, c.RequestAborted); }
+            catch (JsonException) { return Results.BadRequest(); }
+            try {
+                if (input?.CertificateDerBase64 is not { Length: > 0 and <= 6000 } encoded || encoded.Any(char.IsWhiteSpace)) return Results.BadRequest();
+                var der = Convert.FromBase64String(encoded);
+                using var ca = X509CertificateLoader.LoadCertificate(der);
+                if (Convert.ToBase64String(der) != encoded || !ca.RawData.AsSpan().SequenceEqual(der) || ca.HasPrivateKey ||
+                    !ca.Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority) ||
+                    DateTime.UtcNow < ca.NotBefore.ToUniversalTime() || DateTime.UtcNow >= ca.NotAfter.ToUniversalTime()) return Results.BadRequest();
+                return Results.Ok(new { mode = "LAB_ONLY", sha256 = Convert.ToHexString(SHA256.HashData(der)) });
+            } catch (Exception e) when (e is FormatException or CryptographicException) { return Results.BadRequest(); }
+        });
+        app.MapPost("/api/v1/enrollments", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine, false)));
+        app.MapPost("/api/v1/enrollments/confirm", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine, true)));
         app.MapPost("/api/v1/engine/sessions/disconnect", (Func<HttpContext, Task<IResult>>)(c => DisconnectEngineSession(c, state, engine)));
         app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, false)));
         app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
@@ -319,7 +347,7 @@ public static class ControlApi
         return app;
     }
 
-    private static async Task<IResult> Enroll(HttpContext c, LabState state, EngineStatusClient engine)
+    private static async Task<IResult> Enroll(HttpContext c, LabState state, EngineStatusClient engine, bool confirm)
     {
         var p = (Principal)c.Items["principal"]!;
         var correlation = (string)c.Items["correlation"]!;
@@ -347,9 +375,9 @@ public static class ControlApi
         catch (Exception ex) when (ex is FormatException or CryptographicException) { return Results.BadRequest(); }
         var reasonHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { p.Organization, input, reasonHash })));
-        var begin = state.BeginEnrollment(p, key, fingerprint, input.ClientId!, correlation);
+        var begin = confirm ? state.CheckEnrollment(p, key, fingerprint, input.ClientId!, correlation) : state.BeginEnrollment(p, key, fingerprint, input.ClientId!, correlation);
         if (begin != 200) return Results.StatusCode(begin);
-        var (status, result) = await engine.Enroll(p.Organization, input, reasonHash, key, c.RequestAborted);
+        var (status, result) = await engine.Enroll(p.Organization, input, reasonHash, key, confirm, c.RequestAborted);
         if (!state.Audit(p, action, input.ClientId!, status.ToString(), correlation)) return Results.StatusCode(503);
         return result is null ? Results.StatusCode(status) : Results.Json(result, statusCode: status);
     }
@@ -480,14 +508,14 @@ public sealed class EngineStatusClient : IDisposable
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
     }
-    public async Task<(int Status, EnrollmentResult? Result)> Enroll(string organization, EnrollmentInput input, string reasonHash, Guid key, CancellationToken cancellation)
+    public async Task<(int Status, EnrollmentResult? Result)> Enroll(string organization, EnrollmentInput input, string reasonHash, Guid key, bool confirm, CancellationToken cancellation)
     {
         if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(TimeSpan.FromSeconds(2));
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/enrollments");
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/enrollments{(confirm ? "/apply" : "")}");
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
             request.Content = new StringContent(JsonSerializer.Serialize(new { organization, hubId = input.HubId, portId = input.PortId, vlanId = input.VlanId, clientId = input.ClientId, mac = input.Mac, certificateThumbprint = input.CertificateThumbprint, certificateDerBase64 = input.CertificateDerBase64, acl = input.Acl.Select(r => new { fromPort = r.FromPort, toPort = r.ToPort }), idempotencyKey = key.ToString("D"), reasonHash }), Encoding.UTF8, "application/json");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
@@ -497,7 +525,7 @@ public sealed class EngineStatusClient : IDisposable
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 4096) return (503, null);
             var value = JsonSerializer.Deserialize<EnrollmentResult>(bytes, JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || (value.State != "requested" && value.Revision == 0) || (status == 202 && value.State == "applied")) return (503, null);
+            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.ClientId != input.ClientId || value.State is not ("requested" or "signed" or "applied") || (value.State != "requested" && value.Revision == 0) || (status == 202 && value.State == "applied") || (confirm && (status != 200 || value.State != "applied"))) return (503, null);
             return (status, value);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
