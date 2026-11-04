@@ -1,0 +1,19 @@
+{
+  "Utc": "2026-11-04T09:45:35.6521033Z",
+  "Computer": "KVP-P10D-C2",
+  "Target": "198.18.20.1",
+  "IcmpSuccess": false,
+  "Neighbor": {
+    "IPAddress": "198.18.20.1",
+    "LinkLayerAddress": "00-15-5D-00-D4-4B",
+    "State": {
+      "value": 5,
+      "Value": "Reachable"
+    },
+    "InterfaceIndex": 4
+  },
+  "DefaultRouteCount": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "93833a9e-fbae-481d-97d8-363dd55a6b98"
+}
