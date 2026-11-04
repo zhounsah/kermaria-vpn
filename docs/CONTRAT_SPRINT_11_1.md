@@ -10,6 +10,8 @@ Version `11.1.0`, base Git `651416f`. Ce contrat lie le moteur Rust, Control API
 - `EffectiveSession {organization,hubId,portId,generation,state}` vient uniquement de l'instantané moteur. `connected` exige une session QUIC et un port réellement connectés. Génération requise pour déconnexion.
 - États du workflow : `requested` (intention durable auditée), `signed` (politique authentifiée), `applied` (révision effective confirmée par le moteur), `connected` (session observée). Une erreur ou un moteur indisponible n'avance jamais l'état.
 
+La commande interne de laboratoire est `POST /internal/v1/enrollments` avec `organization`, `hubId`, `portId`, `vlanId`, `clientId`, `mac` (hexadécimal minuscule séparé par `:`), `certificateThumbprint` (SHA-256 hexadécimal minuscule), `certificateDerBase64`, `acl` (tableau directionnel `{fromPort,toPort}`), `idempotencyKey` (UUID) et `reasonHash` (SHA-256). Le moteur compare `vlanId` au VLAN du hub déterminé par la politique signée et refuse tout cas ambigu. La réponse porte `mode`, `organization`, `clientId`, `state`, `revision` ; `revision=0` n'est permis que pour `requested`. L'API ne transforme jamais `requested` en `applied`.
+
 ## Frontières et opérations
 
 1. `POST /api/v1/enrollments` et mutations hub/port/ACL : Bearer admin, tenant du principal, `Idempotency-Key` UUID, raison, validation stricte, audit durable avant effet. Auditeur : 403. Rejeu identique : même résultat ; clé réutilisée avec charge différente : 409.
