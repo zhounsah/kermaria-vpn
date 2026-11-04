@@ -1,0 +1,44 @@
+{
+  "Utc": "2026-11-04T08:21:18.6891706Z",
+  "VMId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+  "Firmware": {
+    "SecureBoot": {
+      "value": 0,
+      "Value": "On"
+    },
+    "SecureBootTemplate": "MicrosoftWindows"
+  },
+  "Security": {
+    "TpmEnabled": true,
+    "EncryptStateAndVmMigrationTraffic": false
+  },
+  "Guest": {
+    "Computer": "DESKTOP-8KVUBB1",
+    "Product": "Windows 10 Pro",
+    "DisplayVersion": "25H2",
+    "Build": "26200",
+    "UBR": 8875,
+    "SecureBoot": true,
+    "TPM": {
+      "TpmPresent": true,
+      "TpmReady": true
+    },
+    "Bitlocker": {
+      "VolumeStatus": {
+        "value": 0,
+        "Value": "FullyDecrypted"
+      },
+      "ProtectionStatus": {
+        "value": 0,
+        "Value": "Off"
+      }
+    },
+    "WinServices": {},
+    "PSComputerName": "KVP-P10-CLIENT-B",
+    "RunspaceId": "7a937c66-bfa8-493a-8861-020eb71345d6",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "2253231c-6d40-4766-bf0d-82fe63c6a311",
+  "PSShowComputerName": true
+}

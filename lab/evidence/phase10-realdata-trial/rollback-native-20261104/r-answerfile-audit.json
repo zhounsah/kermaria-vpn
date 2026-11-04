@@ -1,0 +1,18 @@
+[
+  {
+    "Path": "C:\\Windows\\Panther\\unattend.xml",
+    "Exists": true,
+    "ContainsLabPassword": false,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "31931ee5-883f-487c-a383-47e0c35fef3b"
+  },
+  {
+    "Path": "C:\\Windows\\Panther\\Unattend\\unattend.xml",
+    "Exists": false,
+    "ContainsLabPassword": false,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "31931ee5-883f-487c-a383-47e0c35fef3b"
+  }
+]

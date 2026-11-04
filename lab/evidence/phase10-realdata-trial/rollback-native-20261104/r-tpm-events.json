@@ -1,0 +1,18 @@
+{
+  "Utc": "2026-11-04T08:41:46.1910380Z",
+  "Events": [
+    {
+      "TimeCreated": "2026-11-04T09:40:03.7120698+01:00",
+      "Id": 1040,
+      "Message": "Les vérifications d’intégrité de pré-attestation confirment qu’un composant critique a échoué et que l’appareil n’est pas censé réussir l’attestation.\r\n Consultez C:\\Windows\\Logs\\MeasuredBoot\\0000000003-0000000000.json pour plus d’informations sur les vérifications effectuées."
+    },
+    {
+      "TimeCreated": "2026-11-04T09:37:30.4815086+01:00",
+      "Id": 1040,
+      "Message": "Les vérifications d’intégrité de pré-attestation confirment qu’un composant critique a échoué et que l’appareil n’est pas censé réussir l’attestation.\r\n Consultez C:\\Windows\\Logs\\MeasuredBoot\\0000000002-0000000000.json pour plus d’informations sur les vérifications effectuées."
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a4d91ee4-45c4-4501-8043-5470d82cc52c"
+}

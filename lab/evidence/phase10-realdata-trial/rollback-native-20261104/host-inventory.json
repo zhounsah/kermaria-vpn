@@ -1,0 +1,586 @@
+{
+  "Utc": "2026-11-04T08:19:44.3746439Z",
+  "Computer": "KERMARIA-SRV-01",
+  "Volume": {
+    "DriveLetter": "F",
+    "FileSystem": "NTFS",
+    "HealthStatus": "Healthy",
+    "Size": 5399157665792,
+    "SizeRemaining": 4631767154688
+  },
+  "OS": {
+    "Caption": "Microsoft Windows Server 2025 Datacenter",
+    "Version": "10.0.26100",
+    "FreePhysicalMemory": 80391192,
+    "TotalVisibleMemorySize": 268044924
+  },
+  "CPU": [
+    {
+      "Name": "Intel(R) Xeon(R) Gold 6240R CPU @ 2.40GHz",
+      "NumberOfLogicalProcessors": 48,
+      "LoadPercentage": 4
+    },
+    {
+      "Name": "Intel(R) Xeon(R) Gold 6240R CPU @ 2.40GHz",
+      "NumberOfLogicalProcessors": 48,
+      "LoadPercentage": null
+    }
+  ],
+  "VM": [
+    {
+      "Name": "CV-DESKTOP-01.culturevap.home.bzh",
+      "Id": "133aa4f0-2cbb-4374-8458-97cf5eb82f8d",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 8589934592,
+      "Path": "D:\\VMs\\CV-DESKTOP-01\\CV-DESKTOP-01.culturevap.home.bzh"
+    },
+    {
+      "Name": "KERMARIA-SRV-04.home.bzh",
+      "Id": "8815dffa-dce8-4ce8-96e6-828216a4a009",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 6442450944,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-06.home.bzh",
+      "Id": "dc0c138a-cf44-44d8-b03f-f47ed96e1c43",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 3535798272,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-09.home.bzh",
+      "Id": "5c9b9d8c-d8d5-4058-9ce4-329e255bd343",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 8589934592,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-10.home.bzh",
+      "Id": "4c63df64-b572-4a58-8cd7-fc17061aaf95",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 4466933760,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-11.home.bzh",
+      "Id": "1c5ee545-9e7a-453b-8d6e-0384f19ec1ad",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-12.home.bzh",
+      "Id": "3e3ef3f7-2ca5-4b5e-b02f-411305dd2449",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-13.home.bzh",
+      "Id": "fa04f4c2-7fc4-42d1-a8b3-6628f331d979",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-14.home.bzh",
+      "Id": "ef23bcaa-0993-4a9d-84c6-385a5ddbd695",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-15.home.bzh",
+      "Id": "15c25207-4b8b-40c8-9bbf-885e2bb51f95",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 8589934592,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-16.home.bzh",
+      "Id": "82ba2327-976f-4dd3-8a6f-9a5ebe596722",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 14235467776,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-17.home.bzh",
+      "Id": "742fe441-5c32-4c1f-ad06-b89f32994b12",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2667577344,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-20.culturevap.home.bzh",
+      "Id": "417bad28-da14-480a-a534-f83584b9bb74",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-21.clients.home.bzh",
+      "Id": "76f985b9-a67e-4ca0-9959-953412c4d400",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 3288334336,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-22.home.bzh",
+      "Id": "d05bd8e5-598b-4016-8130-3e58bb021219",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2585788416,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-23.home.bzh",
+      "Id": "a7bb515a-e0ed-4d31-84b6-28915e264169",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 3556769792,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-24.home.bzh",
+      "Id": "237da32d-1183-43a3-a6f6-3d7c4e6a5131",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-26.home.bzh",
+      "Id": "fb1370b7-2c1c-47c2-89f8-c94943f4ab8a",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2193620992,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-27.home.bzh",
+      "Id": "c8497c62-3efd-4360-aa85-f2eb2f241b5a",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2531262464,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-28.home.bzh",
+      "Id": "803fe128-0f8f-4a0a-8872-4c12bab4c628",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2233466880,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-29.culturevap.home.bzh",
+      "Id": "7dabec92-c4a1-45a7-afc7-e09778f94c71",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 15271460864,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-30.clients.home.bzh",
+      "Id": "7e15e5c7-d410-4af9-9d92-eca437914cc2",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 10580131840,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-31.home.bzh",
+      "Id": "2adddbd5-feec-413e-b576-a3834ac99e17",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 11916017664,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-34.home.bzh",
+      "Id": "61eeaf2c-2241-42e6-b1ad-7d59f2ed79a2",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 3049259008,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-36.home.bzh",
+      "Id": "a03513b2-5a84-4a30-9c3e-3b548069b864",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2663383040,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-39.home.bzh",
+      "Id": "862598c2-f01e-4802-b9b9-ab78bc6991b5",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2948595712,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-40.home.bzh",
+      "Id": "d426fc5d-947c-46ee-82d9-79540d0c37d5",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 8589934592,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KERMARIA-SRV-43.home.bzh",
+      "Id": "55dac224-37f9-4036-9cec-c7a3369dc15d",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "KVP-P10-CLIENT-B",
+      "Id": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 6442450944,
+      "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B"
+    },
+    {
+      "Name": "KVP-P10-NDIS-QUAL-01",
+      "Id": "40900de7-8bf6-434e-8575-e626c52ecd14",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 8589934592,
+      "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01"
+    },
+    {
+      "Name": "KVP-P10-NDIS-TEST-01",
+      "Id": "d581af1b-7270-4374-a5db-fe4f71283374",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 4294967296,
+      "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01"
+    },
+    {
+      "Name": "KVP-P10-SERVER",
+      "Id": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER"
+    },
+    {
+      "Name": "KVP-WDK-BUILD-LAB",
+      "Id": "e44d8b9f-0649-47e4-be63-065f9a761631",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2675965952,
+      "Path": "D:\\VMs\\KVP-WDK-BUILD-LAB\\KVP-WDK-BUILD-LAB"
+    },
+    {
+      "Name": "LAB-ESNA-AD",
+      "Id": "7a4e3b7a-6459-4c04-919f-f0392a556d5c",
+      "State": {
+        "value": 3,
+        "Value": "Off"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 0,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V\\LAB-ESNA-AD"
+    },
+    {
+      "Name": "RDC-07.home.bzh",
+      "Id": "ef1fef50-df49-4f3f-9bc4-8a7caa039b43",
+      "State": {
+        "value": 3,
+        "Value": "Off"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 0,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    },
+    {
+      "Name": "WS-TEST-01",
+      "Id": "ebde8a0d-c830-466c-9c80-66af8d15a1f9",
+      "State": {
+        "value": 2,
+        "Value": "Running"
+      },
+      "Generation": 2,
+      "MemoryAssigned": 2147483648,
+      "Path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V"
+    }
+  ],
+  "ISO": [
+    {
+      "FullName": "C:\\ISO\\26100.33650.261012-2322.LT_RELEASE_SVC_PROD1_SERVERSTANDARD_OEMRET_X64FRE_FR-FR.ISO",
+      "Length": 7042519040,
+      "LastWriteTimeUtc": "2026-11-01T19:32:49.844505Z"
+    },
+    {
+      "FullName": "C:\\ISO\\26300.9725.261024-1929.26H2_GE_RELEASE_SVC_IM_CLIENTMULTI_X64FRE_FR-FR.ISO",
+      "Length": 11096901632,
+      "LastWriteTimeUtc": "2026-10-26T23:12:00.1675164Z"
+    },
+    {
+      "FullName": "C:\\ISO\\debian-13.5.0-amd64-netinst.iso",
+      "Length": 791674880,
+      "LastWriteTimeUtc": "2026-06-27T10:20:00.3259863Z"
+    },
+    {
+      "FullName": "C:\\ISO\\debian-13.6.0-amd64-netinst.iso",
+      "Length": 791674880,
+      "LastWriteTimeUtc": "2026-07-31T12:44:43.7128413Z"
+    },
+    {
+      "FullName": "C:\\ISO\\EWDK_ge_release_svc_prod1_26100_250904-1728.iso",
+      "Length": 20002537472,
+      "LastWriteTimeUtc": "2026-10-31T21:08:46.2418559Z"
+    },
+    {
+      "FullName": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+      "Length": 8730361856,
+      "LastWriteTimeUtc": "2026-08-12T12:27:59.6061959Z"
+    },
+    {
+      "FullName": "C:\\ISO\\fr-fr_windows_server_2025_updated_sep_2026_x64_dvd_f69d8ae5.iso",
+      "Length": 8615477248,
+      "LastWriteTimeUtc": "2026-10-18T12:23:47.2939197Z"
+    },
+    {
+      "FullName": "C:\\ISO\\SW_DVD9_Win_Srv_STD_CORE_2025_24H2.21_64Bit_French_DC_STD_MLF_X24-33612.ISO",
+      "Length": 8440670208,
+      "LastWriteTimeUtc": "2026-06-18T13:57:23Z"
+    },
+    {
+      "FullName": "C:\\ISO\\TrueNAS-SCALE-25.10.5.iso",
+      "Length": 2294433792,
+      "LastWriteTimeUtc": "2026-07-25T18:43:38.6407184Z"
+    },
+    {
+      "FullName": "C:\\ISO\\ubuntu-26.04-live-server-amd64.iso",
+      "Length": 2918598656,
+      "LastWriteTimeUtc": "2026-07-25T18:38:28.2099916Z"
+    }
+  ],
+  "Images": [
+    {
+      "FullName": "C:\\ISO\\26100.33650.261012-2322.LT_RELEASE_SVC_PROD1_SERVERSTANDARD_OEMRET_X64FRE_FR-FR.ISO",
+      "Length": 7042519040,
+      "LastWriteTimeUtc": "2026-11-01T19:32:49.844505Z"
+    },
+    {
+      "FullName": "C:\\ISO\\26300.9725.261024-1929.26H2_GE_RELEASE_SVC_IM_CLIENTMULTI_X64FRE_FR-FR.ISO",
+      "Length": 11096901632,
+      "LastWriteTimeUtc": "2026-10-26T23:12:00.1675164Z"
+    },
+    {
+      "FullName": "C:\\ISO\\debian-13.5.0-amd64-netinst.iso",
+      "Length": 791674880,
+      "LastWriteTimeUtc": "2026-06-27T10:20:00.3259863Z"
+    },
+    {
+      "FullName": "C:\\ISO\\debian-13.6.0-amd64-netinst.iso",
+      "Length": 791674880,
+      "LastWriteTimeUtc": "2026-07-31T12:44:43.7128413Z"
+    },
+    {
+      "FullName": "C:\\ISO\\EWDK_ge_release_svc_prod1_26100_250904-1728.iso",
+      "Length": 20002537472,
+      "LastWriteTimeUtc": "2026-10-31T21:08:46.2418559Z"
+    },
+    {
+      "FullName": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+      "Length": 8730361856,
+      "LastWriteTimeUtc": "2026-08-12T12:27:59.6061959Z"
+    },
+    {
+      "FullName": "C:\\ISO\\fr-fr_windows_server_2025_updated_sep_2026_x64_dvd_f69d8ae5.iso",
+      "Length": 8615477248,
+      "LastWriteTimeUtc": "2026-10-18T12:23:47.2939197Z"
+    },
+    {
+      "FullName": "C:\\ISO\\SW_DVD9_Win_Srv_STD_CORE_2025_24H2.21_64Bit_French_DC_STD_MLF_X24-33612.ISO",
+      "Length": 8440670208,
+      "LastWriteTimeUtc": "2026-06-18T13:57:23Z"
+    },
+    {
+      "FullName": "C:\\ISO\\TrueNAS-SCALE-25.10.5.iso",
+      "Length": 2294433792,
+      "LastWriteTimeUtc": "2026-07-25T18:43:38.6407184Z"
+    },
+    {
+      "FullName": "C:\\ISO\\ubuntu-26.04-live-server-amd64.iso",
+      "Length": 2918598656,
+      "LastWriteTimeUtc": "2026-07-25T18:38:28.2099916Z"
+    }
+  ],
+  "LabDisks": [
+    {
+      "VMName": "KVP-P10-CLIENT-B",
+      "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx",
+      "ControllerType": {
+        "value": 1,
+        "Value": "SCSI"
+      },
+      "ControllerNumber": 0,
+      "ControllerLocation": 0
+    },
+    {
+      "VMName": "KVP-P10-NDIS-QUAL-01",
+      "Path": "D:\\VMs\\KVP-P10-NDIS-QUAL-01\\KVP-P10-NDIS-QUAL-01_4EE59F3E-76F3-453B-A722-C1527A98F3CD.avhdx",
+      "ControllerType": {
+        "value": 1,
+        "Value": "SCSI"
+      },
+      "ControllerNumber": 0,
+      "ControllerLocation": 0
+    },
+    {
+      "VMName": "KVP-P10-NDIS-TEST-01",
+      "Path": "D:\\VMs\\KVP-P10-NDIS-TEST-01\\KVP-P10-NDIS-TEST-01_FD71D6ED-4B65-44FB-9C44-C42C12AD98F7.avhdx",
+      "ControllerType": {
+        "value": 1,
+        "Value": "SCSI"
+      },
+      "ControllerNumber": 0,
+      "ControllerLocation": 0
+    },
+    {
+      "VMName": "KVP-P10-SERVER",
+      "Path": "D:\\VMs\\KVP-P10-SERVER\\KVP-P10-SERVER_42FDF6D5-5A0C-441B-9555-9A56A265507D.avhdx",
+      "ControllerType": {
+        "value": 1,
+        "Value": "SCSI"
+      },
+      "ControllerNumber": 0,
+      "ControllerLocation": 0
+    },
+    {
+      "VMName": "KVP-WDK-BUILD-LAB",
+      "Path": "D:\\VMs\\KVP-WDK-BUILD-LAB\\KVP-WDK-BUILD-LAB.vhdx",
+      "ControllerType": {
+        "value": 1,
+        "Value": "SCSI"
+      },
+      "ControllerNumber": 0,
+      "ControllerLocation": 0
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "eece70a6-b6d3-41b1-8632-635ab4a5e095",
+  "PSShowComputerName": true
+}

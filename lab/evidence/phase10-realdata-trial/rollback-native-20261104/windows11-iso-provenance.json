@@ -1,0 +1,21 @@
+{
+  "Utc": "2026-11-04T08:24:51.4183266Z",
+  "Image": {
+    "ImageName": "Windows 11 Professionnel",
+    "Architecture": 9,
+    "Version": "10.0.26200.8875",
+    "EditionId": "Professional",
+    "InstallationType": "Client",
+    "ImageSize": 26012555416
+  },
+  "Setup": {
+    "Path": "J:\\setup.exe",
+    "Status": "Valid",
+    "SignerSubject": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+    "Sha256": "72A0BCAC2D4DE630AD094BFC312BD4431AA5C286C683DE7E0650C1675E5FC7C5"
+  },
+  "ISOAttached": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8c2d1fa5-b0cf-45c0-8e99-46443d2f9426",
+  "PSShowComputerName": true
+}

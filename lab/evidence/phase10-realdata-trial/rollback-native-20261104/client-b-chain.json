@@ -1,0 +1,34 @@
+{
+  "Utc": "2026-11-04T08:21:34.1047059Z",
+  "VmId": "6ccfd791-95fb-407e-8836-0f16d4f20d7e",
+  "State": "Running",
+  "Snapshot": {
+    "Name": "PRE-IP-KVP-P10-20261101",
+    "Id": "a0c9d331-ffbf-44bc-a8c4-59a6e954ae91",
+    "CreationTime": "2026-11-01T19:27:57.742881+01:00",
+    "SnapshotType": {
+      "value": 0,
+      "Value": "Standard"
+    },
+    "ParentSnapshotId": null
+  },
+  "Chain": [
+    {
+      "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B_9D5D8A42-ED29-40DD-8476-E5A9DFE59E44.avhdx",
+      "VhdType": "Differencing",
+      "ParentPath": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B.vhdx",
+      "Size": 68719476736,
+      "FileSize": 1581252608
+    },
+    {
+      "Path": "D:\\VMs\\KVP-P10-CLIENT-B\\KVP-P10-CLIENT-B.vhdx",
+      "VhdType": "Dynamic",
+      "ParentPath": "",
+      "Size": 68719476736,
+      "FileSize": 18190696448
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a7c83b6f-37bc-49df-9644-3918ca531b98",
+  "PSShowComputerName": true
+}

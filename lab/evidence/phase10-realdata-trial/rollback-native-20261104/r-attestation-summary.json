@@ -1,0 +1,70 @@
+{
+  "Utc": "2026-11-04T08:42:21.9088245Z",
+  "BootReports": [
+    {
+      "BootIndex": 2,
+      "HealthStatus": "Cannot be attested",
+      "Required": [
+        {
+          "Field": "TpmPresent",
+          "Value": true,
+          "DesiredValue": true
+        },
+        {
+          "Field": "TpmMeetsMinimumVersion",
+          "Value": true,
+          "DesiredValue": true
+        },
+        {
+          "Field": "TpmIsResponsive",
+          "Value": true,
+          "DesiredValue": true
+        },
+        {
+          "Field": "EkCertIsAvailable",
+          "Value": false,
+          "DesiredValue": true
+        },
+        {
+          "Field": "TcgLogFound",
+          "Value": true,
+          "DesiredValue": true
+        }
+      ]
+    },
+    {
+      "BootIndex": 3,
+      "HealthStatus": "Cannot be attested",
+      "Required": [
+        {
+          "Field": "TpmPresent",
+          "Value": true,
+          "DesiredValue": true
+        },
+        {
+          "Field": "TpmMeetsMinimumVersion",
+          "Value": true,
+          "DesiredValue": true
+        },
+        {
+          "Field": "TpmIsResponsive",
+          "Value": true,
+          "DesiredValue": true
+        },
+        {
+          "Field": "EkCertIsAvailable",
+          "Value": false,
+          "DesiredValue": true
+        },
+        {
+          "Field": "TcgLogFound",
+          "Value": true,
+          "DesiredValue": true
+        }
+      ]
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "78576251-35ac-4c0a-8806-6a41f6f2a1d7"
+}
