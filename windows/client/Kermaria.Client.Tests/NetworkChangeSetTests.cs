@@ -6,8 +6,15 @@ internal static class NetworkChangeSetTests
     private sealed class RouteApi : IWindowsRouteApi
     {
         internal readonly List<NativeIpv4Route> Routes = [];
+        internal bool KeepAfterDelete;
+        internal int Deletes;
         public NativeIpv4Route[] List() => Routes.ToArray();
         public void Create(NativeIpv4Route route) => Routes.Add(route);
+        public void Delete(NativeIpv4Route route)
+        {
+            Deletes++;
+            if (!KeepAfterDelete && !Routes.Remove(route)) throw new IOException("route absente");
+        }
     }
     private sealed class Journal : INetworkJournal
     {
@@ -102,11 +109,36 @@ internal static class NetworkChangeSetTests
         Reject(() => windows.Create(set, route with { Key = "0.0.0.0/0" }));
         windows.Create(set, route);
         Check(windows.Inspect(set, route) == NetworkObjectState.Owned && api.Routes.Count == 1, "création IPv4");
+        windows.DeleteOwned(set, route);
+        Check(api.Deletes == 1 && windows.Inspect(set, route) == NetworkObjectState.Absent, "suppression et relecture");
+        windows.Create(set, route);
+        var changed = api.Routes[0]; changed.Metric1++;
+        api.Routes[0] = changed;
+        Check(windows.Inspect(set, route) == NetworkObjectState.Ambiguous, "modification de la ligne détectée");
         Reject(() => windows.DeleteOwned(set, route));
+        Check(api.Deletes == 1 && api.Routes.Count == 1, "route modifiée préservée");
+        api.Routes.Clear();
+        windows.Create(set, route);
         var restarted = new WindowsIpv4RouteBackend(api, (identity, index) => { });
         Check(restarted.Inspect(set, route) == NetworkObjectState.Ambiguous, "propriété après redémarrage ambiguë");
+        Reject(() => restarted.DeleteOwned(set, route));
         Reject(() => restarted.Create(set, route));
-        Check(api.Routes.Count == 1, "route conservée");
+        Check(api.Routes.Count == 1 && api.Deletes == 1, "route conservée après redémarrage");
+        api.KeepAfterDelete = true;
+        Reject(() => windows.DeleteOwned(set, route));
+        Check(windows.Inspect(set, route) == NetworkObjectState.Ambiguous, "absence non confirmée interdit une nouvelle suppression");
+        api.Routes.Clear(); api.KeepAfterDelete = false;
+        var routeJournal = new Journal();
+        var routeManager = new NetworkChangeManager(windows, routeJournal);
+        var routeSet = set with { Dns = [], ApprovedDns = [] };
+        routeManager.ApplyConnected(routeSet);
+        routeManager.ReconcileAndRollback();
+        Check(api.Routes.Count == 0 && routeJournal.Entry is null, "cycle du gestionnaire et journal");
+        routeManager.ApplyConnected(routeSet);
+        Reject(new NetworkChangeManager(new WindowsIpv4RouteBackend(api, (identity, index) => { }), routeJournal).ReconcileAndRollback);
+        Check(api.Routes.Count == 1 && routeJournal.Entry is not null, "journal conservé après reprise ambiguë");
+        api.Routes.Clear();
+        new NetworkChangeManager(new WindowsIpv4RouteBackend(api, (identity, index) => { }), routeJournal).ReconcileAndRollback();
         var first = new PilotMiniport("ROOT\\DEVGEN\\A", Guid.NewGuid(), 41, 101, new string('A', 32), "020000000001");
         var second = new PilotMiniport("ROOT\\DEVGEN\\B", Guid.NewGuid(), 42, 102, new string('B', 32), "020000000002");
         var assignment = new MiniportAssignment("A", first.Luid, first.InstanceHex, first.MacHex);
