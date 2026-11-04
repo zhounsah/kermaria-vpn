@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Mise à jour du 5 novembre 2026 :** banc route-only enrichi et vérification de signature de fixture exécutés localement ; vues Web Ports et Diagnostics câblées à l'instantané moteur, compilées et tests API réussis. La refonte WPF est dans un worktree distinct non commité, sans validation intégrable à ce stade. Prochain ordre : intégrer cette refonte après revue/tests, puis obtenir une PKI VPN valide et un rollback QUAL démontré avant toute recette native IPv4 explicitement autorisée. **NO-GO natif 11.2 ; 10E suspendue.**
+
 > **Nouvelle priorité du 4 novembre 2026 :** [sprints fonctionnels post-MVP](../docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le VPN L2/QUIC et WPF ont une preuve native LAB_ONLY ; **10E suspendue**. Les statuts historiques des lots ci-dessous sont conservés pour traçabilité.
 
 > **Sprints 11.1 et 11.2, NO-GO produit :** 11.1 a livré demandes d'enrôlement, politique signée, API/Web, clé machine/CSR et tests loopback ; son parcours natif Web → WPF → QUAL/C2 reste à prouver. Le [Sprint 11.2](../docs/SPRINT_11_2_ETAT.md) ajoute droits L3 signés, lecture de session effective, transport machine mTLS et application Windows. Le sous-lot route-only passe les tests locaux, avec `dns=[]` et NRPT désactivé. **Priorité : GO natif IPv4 sur QUAL après point de retour vérifié**, politique valide et service/relai actualisés ; capturer route sur miniport, suppression exacte et baseline. Ensuite seulement trafic vers deuxième subnet et DNS autonome. 10E reste suspendue.
