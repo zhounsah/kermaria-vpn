@@ -1,0 +1,110 @@
+{
+  "Utc": "2026-11-04T10:28:53.7559696Z",
+  "Computer": "KVP-P10D-C2",
+  "CiToolExitCode": 0,
+  "Policies": [
+    {
+      "PolicyID": "0283ac0f-fff1-49ae-ada1-8a933130cad6",
+      "FriendlyName": "VerifiedAndReputableDesktop",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "1283ac0f-fff1-49ae-ada1-8a933130cad6",
+      "FriendlyName": "VerifiedAndReputableDesktopEvaluation",
+      "IsEnforced": true,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "784c4414-79f4-4c32-a6a5-f0fb42a51d0d",
+      "FriendlyName": "Microsoft Windows Cross Certificates for Code Integrity Exceptions Audit Policy",
+      "IsEnforced": true,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "82443e1e-8a39-4b4a-96a8-f40ddc00b9f3",
+      "FriendlyName": "WindowsE_Lockdown_Policy",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "cdd5cb55-db68-4d71-aa38-3df2b6473a52",
+      "FriendlyName": "WindowsE_Lockdown_Test_Policy_Supplemental",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "5951a96a-e0b5-4d3d-8fb8-3e5b61030784",
+      "FriendlyName": "Windows10S_Lockdown_Policy_Supplementable",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "1678656c-05ef-481f-bc5b-ebd8c991502d",
+      "FriendlyName": "VerifiedAndReputableDesktopFlightSupplemental",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "2678656c-05ef-481f-bc5b-ebd8c991502d",
+      "FriendlyName": "VerifiedAndReputableDesktopEvaluationFlightSupplemental",
+      "IsEnforced": true,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "5dac656c-21ad-4a02-ab49-649917162e70",
+      "FriendlyName": "WindowsE_Lockdown_Flight_Policy_Supplemental",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "d2bda982-ccf6-4344-ac5b-0b44427b6816",
+      "FriendlyName": "Microsoft Windows Driver Policy",
+      "IsEnforced": true,
+      "IsOnDisk": false,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "0939ed82-bfd5-4d32-b58e-d31d3c49715a",
+      "FriendlyName": "VerifiedAndReputableDesktopTestSupplemental",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "1939ed82-bfd5-4d32-b58e-d31d3c49715a",
+      "FriendlyName": "VerifiedAndReputableDesktopEvaluationTestSupplemental",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "a072029f-588b-4b5e-b7f9-05aad67df687",
+      "FriendlyName": "Microsoft Windows Virtualization Based Security Policy",
+      "IsEnforced": false,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    },
+    {
+      "PolicyID": "60fd87f8-4593-44a0-91b0-2e0da022f248",
+      "FriendlyName": "Microsoft Windows Endpoint Security Policy",
+      "IsEnforced": true,
+      "IsOnDisk": true,
+      "IsSystemPolicy": true
+    }
+  ],
+  "EffectiveExecutionPolicy": "Restricted",
+  "CiToolParseSucceeded": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d522913d-8041-4ef4-a7a3-33e1a5ee0dff"
+}

@@ -1,0 +1,39 @@
+{
+  "Utc": "2026-11-04T10:29:44.8742338Z",
+  "Computer": "DESKTOP-SU5F9BA",
+  "Certs": [
+    {
+      "Thumbprint": "F4C0F6BCC1AE24F496E4A53C6333A6FE3B3EC779",
+      "Subject": "CN=\"WDKTestCert KVPBuild,134379604084695321\"",
+      "Issuer": "CN=\"WDKTestCert KVPBuild,134379604084695321\"",
+      "NotBefore": "2026-10-31T23:46:49.0000000+01:00",
+      "NotAfter": "2036-10-31T01:00:00.0000000+01:00",
+      "SelfIssued": true,
+      "HasPrivateKey": true,
+      "EKUs": [
+        {
+          "FriendlyName": "Signature du code",
+          "ObjectId": "1.3.6.1.5.5.7.3.3"
+        }
+      ]
+    },
+    {
+      "Thumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+      "Subject": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+      "Issuer": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+      "NotBefore": "2026-11-01T09:51:32.0000000+01:00",
+      "NotAfter": "2026-12-01T09:56:32.0000000+01:00",
+      "SelfIssued": true,
+      "HasPrivateKey": true,
+      "EKUs": [
+        {
+          "FriendlyName": "Signature du code",
+          "ObjectId": "1.3.6.1.5.5.7.3.3"
+        }
+      ]
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a1a2711d-00d3-4b44-9ed5-edb0aaa9cf47"
+}

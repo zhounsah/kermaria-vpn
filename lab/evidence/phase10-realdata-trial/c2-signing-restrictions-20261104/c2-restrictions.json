@@ -1,0 +1,160 @@
+{
+  "Utc": "2026-11-04T10:28:03.0448970Z",
+  "Host": "KERMARIA-SRV-01",
+  "VMId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "CheckpointId": "c64ff38c-d29f-41be-8496-582400930922",
+  "VMState": "Running",
+  "SecureBootHost": "On",
+  "TpmHost": true,
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "NICMac": "00155D00D44E",
+  "Guest": {
+    "Utc": "2026-11-04T10:28:01.9449615Z",
+    "Computer": "KVP-P10D-C2",
+    "OSVersion": "10.0.26200",
+    "Caption": "Microsoft Windows 11 Professionnel",
+    "SecureBoot": true,
+    "BitLocker": {
+      "MountPoint": "C:",
+      "VolumeStatus": {
+        "value": 0,
+        "Value": "FullyDecrypted"
+      },
+      "ProtectionStatus": {
+        "value": 0,
+        "Value": "Off"
+      },
+      "EncryptionPercentage": 0.0
+    },
+    "DeviceGuard": {
+      "VirtualizationBasedSecurityStatus": 0,
+      "SecurityServicesConfigured": [
+        0
+      ],
+      "SecurityServicesRunning": [
+        0
+      ],
+      "CodeIntegrityPolicyEnforcementStatus": 2,
+      "UsermodeCodeIntegrityPolicyEnforcementStatus": 1
+    },
+    "HVCIRegistry": null,
+    "ActiveCiPolicies": [
+      {
+        "Name": "{0283AC0F-FFF1-49AE-ADA1-8A933130CAD6}.cip",
+        "Length": 7079
+      },
+      {
+        "Name": "{0939ED82-BFD5-4D32-B58E-D31D3C49715A}.cip",
+        "Length": 4893
+      },
+      {
+        "Name": "{1283AC0F-FFF1-49AE-ADA1-8A933130CAD6}.cip",
+        "Length": 79907
+      },
+      {
+        "Name": "{1678656C-05EF-481F-BC5B-EBD8C991502D}.cip",
+        "Length": 4655
+      },
+      {
+        "Name": "{1939ED82-BFD5-4D32-B58E-D31D3C49715A}.cip",
+        "Length": 4913
+      },
+      {
+        "Name": "{2678656C-05EF-481F-BC5B-EBD8C991502D}.cip",
+        "Length": 4660
+      },
+      {
+        "Name": "{60FD87F8-4593-44A0-91B0-2E0DA022F248}.cip",
+        "Length": 10571
+      },
+      {
+        "Name": "{784C4414-79F4-4C32-A6A5-F0FB42A51D0D}.cip",
+        "Length": 196506
+      }
+    ],
+    "PowerShellLanguageMode": "FullLanguage",
+    "ExecutionPolicies": [
+      {
+        "Scope": {
+          "value": 4,
+          "Value": "MachinePolicy"
+        },
+        "ExecutionPolicy": {
+          "value": 5,
+          "Value": "Undefined"
+        }
+      },
+      {
+        "Scope": {
+          "value": 3,
+          "Value": "UserPolicy"
+        },
+        "ExecutionPolicy": {
+          "value": 5,
+          "Value": "Undefined"
+        }
+      },
+      {
+        "Scope": {
+          "value": 0,
+          "Value": "Process"
+        },
+        "ExecutionPolicy": {
+          "value": 5,
+          "Value": "Undefined"
+        }
+      },
+      {
+        "Scope": {
+          "value": 1,
+          "Value": "CurrentUser"
+        },
+        "ExecutionPolicy": {
+          "value": 5,
+          "Value": "Undefined"
+        }
+      },
+      {
+        "Scope": {
+          "value": 2,
+          "Value": "LocalMachine"
+        },
+        "ExecutionPolicy": {
+          "value": 5,
+          "Value": "Undefined"
+        }
+      }
+    ],
+    "BcdCurrentExitCode": 0,
+    "BcdCurrent": "\r\nChargeur de démarrage Windows\r\n-----------------------------\r\nidentificateur          {current}\r\ndevice                  partition=C:\r\npath                    \\Windows\\system32\\winload.efi\r\ndescription             Windows 11\r\nlocale                  fr-FR\r\ninherit                 {bootloadersettings}\r\nrecoverysequence        {078fd20b-d831-11f1-8675-f40270e4ce15}\r\ndisplaymessageoverride  Recovery\r\nrecoveryenabled         Yes\r\nisolatedcontext         Yes\r\nallowedinmemorysettings 0x15000075\r\nosdevice                partition=C:\r\nsystemroot              \\Windows\r\nresumeobject            {078fd209-d831-11f1-8675-f40270e4ce15}\r\nnx                      OptIn\r\nbootmenupolicy          Standard\r\n",
+    "TestSigningEntryPresent": false,
+    "NoIntegrityChecksEntryPresent": false,
+    "KermariaPnp": [],
+    "Package": [
+      {
+        "Name": "KermariaVpnLabDataTrial.inf",
+        "Length": 1414,
+        "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+        "Authenticode": "UnknownError"
+      },
+      {
+        "Name": "KermariaVpnLabDataTrial.sys",
+        "Length": 73216,
+        "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+        "Authenticode": "NotSigned"
+      },
+      {
+        "Name": "kermariavpnlabdatatrial.cat",
+        "Length": 1243,
+        "SHA256": "3A4183F203621952D90570D750C7A60082360ADB76933923A535835B701199A5",
+        "Authenticode": "NotSigned"
+      }
+    ],
+    "PSComputerName": "KVP-P10D-C2-DISPOSABLE-20261104",
+    "RunspaceId": "8ad28261-7424-4a72-aefc-93d46c3a535a",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "3a824cb3-d6c6-4253-8298-eb5fc4e3beec",
+  "PSShowComputerName": true
+}
