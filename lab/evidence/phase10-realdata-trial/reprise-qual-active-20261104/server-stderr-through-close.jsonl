@@ -1,0 +1,7 @@
+{"event":"client_crl_mode","enforced":true}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1,"timestamp_unix_ms":1793775700601}
+{"entries":0,"event":"port_fdb_purged","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1,"timestamp_unix_ms":1793775700707}
+{"event":"session_closed","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1,"timestamp_unix_ms":1793775700755}
+{"event":"session_open","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1,"timestamp_unix_ms":1793775944739}
+{"entries":1,"event":"port_fdb_purged","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1,"timestamp_unix_ms":1793776291162}
+{"event":"session_closed","hub_id":"lab","mode":"LAB_ONLY","organization_id":"lab-org","port_id":1,"timestamp_unix_ms":1793776291181}
