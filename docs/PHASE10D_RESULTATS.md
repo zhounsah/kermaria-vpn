@@ -4,7 +4,7 @@
 
 ## Décision
 
-**10D non terminée.** Depuis les campagnes de sous-agents, le service Windows `KermariaVpnLabAgent` a été **installé dans la VM isolée** (état `Stopped`, démarrage manuel, `LocalSystem`, SID `unrestricted`), avec DLL et EXE vérifiés par SHA-256. Le pilote `KermariaVpnLab` reste `Running`, PnP code 0, et `Ethernet 2` demeure `Disconnected`. L'autotest IPC sous le jeton SCM n'a **pas** été exécuté : sa tentative de lancement automatisé a été refusée par le contrôle de sécurité de l'outil. Aucun TX Windows → TX_PULL → QUIC → RX_PUSH → indication NDIS → réception Windows n'est prouvé ; aucun état `Connected` observé. Les essais synthétiques ne permettent pas de clôturer 10D. Voir le [jalon SCM du 3 novembre](../lab/evidence/phase10-realdata-trial/phase10d-scm-installed-20261103.md).
+**10D non clôturée ; IPC natif : GO limité.** Le 4 novembre à 00:02:17 (heure de Paris), les événements Application 248–250 archivés montrent kernel_ipc_probe: PASS dans la VM QUAL sous le service SCM installé. La sonde historique vérifie KVC1, KVI2/KVO2, KVB1 exclusif et refus TX/RX avant admission ; la corroboration indépendante de chaque IRP et du jeton éphémère reste absente. KermariaVpnLabAgent est revenu à Stopped (manuel, LocalSystem, SID type 1), le pilote est Running, PnP code 0, et Ethernet 2 est Disconnected. L'ancien refus automatique concerne les campagnes précédentes ; cette preuve positive a été obtenue lors d'une exécution ultérieure explicitement autorisée et documentée, non par contournement. Le transport KVB2/KBR0 → bail → KPR1/KPH1 → KVL0 et les huit étapes Windows/NDIS/QUIC n'ont pas de preuve native ; **NO-GO pour la clôture 10D et l'ouverture 10E**. Voir la [preuve IPC](../lab/evidence/phase10-realdata-trial/overnight-ipc-scm-20261104/README.md) et le [rapport nocturne](PHASE10D_10E_RAPPORT_NUIT_20261104.md).
 
 ## Suite orchestrée depuis `a8c37e5` — 3 novembre, après 22:06 UTC
 
@@ -122,7 +122,7 @@ La source pilote effectivement chargée reste `572a00b`. Sa [campagne EWDK exact
 
 | Critère 10D | Résultat |
 | --- | --- |
-| IPC pilote/service positif et négatif | **Partiel** : refus réel de l'administrateur ; service désormais installé mais arrêté, autotest positif SCM refusé par le contrôle d'exécution et non exécuté |
+| IPC pilote/service positif et négatif | **GO limité observé à 00:02:17 le 4 novembre** : événement Application kernel_ipc_probe: PASS sous service SCM installé, KVC1/KVO2/KVB1 exclusif et refus TX/RX avant admission selon le binaire historique. Aucun tracing indépendant des IRP/jeton ; KVB2 et données non couverts. |
 | TX_PULL depuis une émission Ethernet Windows | **Non testé** : lien `Disconnected`, aucune admission prouvée |
 | RX_PUSH avec indication NDIS et réception Windows | **Non testé** : aucun pair admis, aucune trace NDIS RX réelle |
 | Raccordement au QUIC mTLS et isolation organisation/hub | **Non testé avec NDIS** : seule la source et la recette synthétique antérieure existent |
@@ -132,9 +132,9 @@ La source pilote effectivement chargée reste `572a00b`. Sa [campagne EWDK exact
 
 ## Anomalies et conditions pour reprendre 10D, puis ouvrir 10E
 
-1. Le service corrigé a été installé dans cette seule VM par l'opérateur ; son autotest IPC natif sous SID SCM reste bloqué par un **refus du contrôle automatique d'exécution**. Ce lancement n'a pas été retenté. La reprise de la preuve positive exige une procédure d'administration autorisée et des journaux Application/SCM horodatés, sans détourner le refus. Vérifier alors l'identité du jeton, les codes IOCTL et l'arrêt/retour arrière ciblé. L'ancien refus de transfert appartient à l'historique antérieur à l'installation.
+1. **IPC KVB1 déjà prouvé avec limites** dans la VM QUAL : préserver les événements Application 248–250, les empreintes SYS/EXE/DLL et l'exception Start-Service associée à l'arrêt rapide de la sonde ; aucun nouvel autotest n'est nécessaire pour reproduire cette preuve. Pour le chemin actif, vérifier les binaires exacts, la signature et les identités du service puis obtenir une procédure expressément autorisée couvrant KVB2/KBR0, bail, présences, KVL0 et les traces natives. La topologie QUAL actuellement isolée du relais reste une condition bloquante séparée.
 2. Fournir une campagne mTLS/Ed25519 LAB_ONLY non expirée, les profils exacts organisation/hub/port/VLAN/MAC et un serveur de recette isolé. Vérifier KVB2, bail, deux présences, KVL0 et le retrait de `Connected` à la révocation, sans assertion locale non authentifiée.
 3. Capturer une trame réellement émise par la pile Windows, puis corréler TX_PULL, écriture QUIC locale, relais serveur, lecture du pair, RX_PUSH, indication NDIS et réception Windows. Le succès de `RX_PUSH` seul n'atteste pas l'indication différée du worker.
 4. Relever les compteurs OID, les journaux horodatés service/serveur et les rejets, puis qualifier les durées de vie NBL, Pause/Halt, CLEANUP concurrent et pertes de présence sous la VM chargée. Vérifier en particulier l'ordre de complétion de Pause sous NDIS réel, ainsi que les bornes d'expiration et la révocation TLS pendant une session si ces propriétés sont revendiquées. Les essais Ethernet bidirectionnels approfondis et les cycles de réinstallation restent pour 10E.
 
-Tant que les étapes 1 à 4 ne disposent pas de preuves runtime corrélées, **10D reste ouverte** et 10E ne peut pas être déclarée prête sur la base de mocks.
+Tant que l'admission QUIC/NDIS native, le transfert corrélé Windows et les conditions de stabilité/retour arrière ne sont pas prouvés, **10D reste ouverte** et 10E ne peut pas être déclarée prête sur la base de mocks.
