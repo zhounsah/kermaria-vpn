@@ -86,8 +86,127 @@ internal static class PilotServiceTests
         for (int n = 0; n < 100; n++) { if (condition()) return; await Task.Delay(10); }
         throw new Exception("Transition expirée");
     }
+    // The route API, adapter check, relay response and session are doubles. No native calls.
+    private sealed class RouteOnlyApi : IWindowsRouteApi
+    {
+        internal readonly List<NativeIpv4Route> Rows = [];
+        internal int Creates, Deletes;
+        internal bool FailCreate, FailDelete;
+        public NativeIpv4Route[] List() => Rows.ToArray();
+        public void Create(NativeIpv4Route row)
+        {
+            Creates++;
+            if (FailCreate) { Rows.Add(row); throw new IOException("création incertaine"); }
+            Rows.Add(row);
+        }
+        public void Delete(NativeIpv4Route row)
+        {
+            Deletes++;
+            if (FailDelete) throw new IOException("suppression refusée");
+            if (!Rows.Remove(row)) throw new IOException("route absente");
+        }
+    }
+
+    private static async Task TestRouteOnlyIntegration()
+    {
+        const string sid = "S-1-5-21-1-2-3-1001";
+        var fixture = Path.GetFullPath("lab/fixtures/sprint11-2-route-only");
+        var document = File.ReadAllBytes(Path.Combine(fixture, "policy.json"));
+        var signature = File.ReadAllBytes(Path.Combine(fixture, "policy.sig"));
+        var certBytes = System.Text.Encoding.UTF8.GetBytes("LAB_ONLY synthetic certificate bytes - not DER or mTLS");
+        var baseProfile = Profile("route-only", sid);
+        var settings = baseProfile.Settings with { ClientSha256 = System.Security.Cryptography.SHA256.HashData(certBytes) };
+        var profile = baseProfile with { Settings = settings, L3Required = true };
+        var proof = new AcceptedSessionLab(new FrameBridgeBinding(Convert.ToHexString(settings.Profile.InstanceId),
+            "org", "hub", new string('A', 32), 1), 7, (ulong)DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds());
+        var adapter = new PilotMiniport("LAB-PNP", Guid.NewGuid(), 42, settings.Profile.Luid,
+            Convert.ToHexString(settings.Profile.InstanceId), Convert.ToHexString(settings.Profile.Mac));
+        var cert = Convert.ToHexString(settings.ClientSha256).ToLowerInvariant();
+        var routes = new[] { new { prefix = "10.20.1.0/24", next_hop = "10.1.0.1" } };
+        var envelope = System.Text.Json.JsonSerializer.SerializeToNode(new {
+            mode = "LAB_ONLY", organization = "org", hubId = "hub", portId = 1, certificateSha256 = cert,
+            revision = "7", generation = new string('a', 32),
+            policySha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(document)).ToLowerInvariant(),
+            policyDocumentBase64 = Convert.ToBase64String(document), policySignatureBase64 = Convert.ToBase64String(signature), routes,
+            dns = Array.Empty<object>() })!;
+        byte[] Bytes() => System.Text.Encoding.UTF8.GetBytes(envelope.ToJsonString());
+        // Parse consumes the relay's attestation; it does not verify Ed25519 locally.
+        NetworkChangeSet Parse(Guid generation) => EffectiveL3ClientLab.Parse(Bytes(), profile, generation, proof, adapter);
+        foreach (var field in new[] { "certificateSha256", "generation" })
+        {
+            var original = envelope[field]!.DeepClone(); envelope[field] = new string('b', field == "generation" ? 32 : 64);
+            bool rejected = false;
+            try { Parse(Guid.NewGuid()); } catch (InvalidDataException) { rejected = true; }
+            Require(rejected, "enveloppe route-only acceptée avec " + field + " incorrect"); envelope[field] = original;
+        }
+        envelope["routes"]![0]!["prefix"] = "10.20.2.0/24";
+        bool unsignedDenied = false;
+        try { Parse(Guid.NewGuid()); } catch (InvalidDataException) { unsignedDenied = true; }
+        Require(unsignedDenied, "préfixe non signé accepté"); envelope["routes"]![0]!["prefix"] = "10.20.1.0/24";
+
+        foreach (var scenario in new[] { "success", "default", "wrong-adapter", "wrong-session", "create", "delete", "ambiguous" })
+        {
+            var api = new RouteOnlyApi();
+            var baseline = new NativeIpv4Route { Destination = 123, Mask = 456, InterfaceIndex = 91, Metric1 = 77 };
+            api.Rows.Add(baseline);
+            var journal = new MemoryJournal();
+            var backend = new WindowsIpv4RouteBackend(api, (id, index) => {
+                if (scenario == "wrong-adapter" || id != "LAB-PNP" || index != 42) throw new InvalidDataException("miniport incorrect");
+            });
+            var network = new NetworkChangeManager(new NetworkBackendRouter(backend, new WindowsNrptBackend(new UnavailableNrptApi())), journal);
+            Action<string>? report = null;
+            var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task Session(LabServiceSettings _, Action<string> observer, CancellationToken stop)
+            {
+                report = observer;
+                try { await Task.Delay(Timeout.Infinite, stop); } catch (OperationCanceledException) { }
+                await finish.Task;
+                observer("final_revoke_acknowledged");
+            }
+            var controller = new PilotControllerLab([profile], _ => { }, Session, _ => "ready", network,
+                effectiveNetworkPolicy: (_, id, _) => {
+                    var set = Parse(id); EffectiveL3ClientLab.EnsureSupported(set);
+                    if (scenario == "default") set = set with { Routes = [new("0.0.0.0/0", "10.1.0.1")], ApprovedPrefixes = ["0.0.0.0/0"] };
+                    if (scenario == "wrong-session") set = set with { SessionGeneration = Guid.NewGuid() };
+                    return set;
+                });
+            var start = controller.Handle(sid, Request("connect", profile.Id, Guid.NewGuid()));
+            Require(start.state == "Connecting", scenario + ": connexion anticipée");
+            await Until(() => report is not null);
+            report!("readiness stage=acknowledged session=forged generation=1 admission=1");
+            Require(controller.Handle(sid, Request("status")).state == "Connecting" && api.Creates == 0,
+                scenario + ": ACK textuel ou effet avant admission");
+            api.FailCreate = scenario == "create";
+            controller.ObserveAccepted(settings, proof);
+            if (scenario is "default" or "wrong-adapter" or "wrong-session" or "create")
+            {
+                Require(controller.Handle(sid, Request("status")).state == "Quarantine", scenario + ": refus non mis en quarantaine");
+                if (scenario != "create") Require(api.Creates == 0, scenario + ": création après refus");
+                else Require(api.Rows.Count == 2 && api.Deletes == 0 && journal.Entry is not null, "création incertaine non conservée");
+                finish.SetResult(); try { await controller.StopAsync(); } catch (IOException) { }
+                continue;
+            }
+            Require(controller.Handle(sid, Request("status")).state == "Connected" && api.Rows.Count == 2 &&
+                api.Rows[1].InterfaceIndex == 42 && journal.Entry is not null, scenario + ": route attendue absente");
+            if (scenario == "delete") api.FailDelete = true;
+            if (scenario == "ambiguous") { var changed = api.Rows[1]; changed.Metric1++; api.Rows[1] = changed; }
+            var response = controller.Handle(sid, Request("disconnect", profile.Id, Guid.NewGuid(), start.sessionId));
+            Require(response.state == "Disconnecting" && api.Rows.Count == 2, scenario + ": déconnexion anticipée");
+            finish.SetResult();
+            await Until(() => controller.Handle(sid, Request("status")).state is "Disconnected" or "Quarantine");
+            if (scenario == "success")
+                Require(controller.Handle(sid, Request("status")).state == "Disconnected" && journal.Entry is null &&
+                    api.Rows.Count == 1 && api.Rows[0].Equals(baseline) && api.Deletes == 1, "rollback exact sur double");
+            else
+                Require(controller.Handle(sid, Request("status")).state == "Quarantine" && journal.Entry is not null &&
+                    api.Rows.Count == 2 && api.Rows[0].Equals(baseline) && (scenario != "ambiguous" || api.Deletes == 0),
+                    scenario + ": propriété incertaine ou échec de suppression masqué");
+        }
+        Console.WriteLine("OK: route-only, session et API IPv4 doublées ; aucune preuve native ou serveur");
+    }
     internal static async Task Run()
     {
+        await TestRouteOnlyIntegration();
         const string alice = "S-1-5-21-1-2-3-1001", bob = "S-1-5-21-1-2-3-1002";
         var profile = Profile("A", alice); Action<string>? report = null; int runs = 0; bool sendFinal = true;
         async Task Session(LabServiceSettings _, Action<string> observer, CancellationToken stop)
@@ -171,7 +290,7 @@ internal static class PilotServiceTests
         var fakeJournal = new MemoryJournal(); var fakeBackend = new NetworkBackend();
         var network = new NetworkChangeManager(fakeBackend, fakeJournal);
         var routed = new PilotControllerLab([profile], _ => { }, Session, _ => "ready", network, (p, generation) =>
-            new NetworkChangeSet(p.Id, generation, "pnp", 42, ["10.20.0.0/16"], [], [new("10.20.1.0/24", "10.20.1.1")], []));
+            new NetworkChangeSet(p.Id, generation, "pnp", 42, ["10.20.1.0/24"], [], [new("10.20.1.0/24", "10.20.1.1")], []));
         var routedStart = routed.Handle(alice, Request("connect", "A", Guid.NewGuid()));
         await Until(() => report is not null);
         Require(!fakeBackend.Present, "route appliquée avant ACK");
