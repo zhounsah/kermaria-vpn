@@ -7,7 +7,7 @@ namespace Kermaria.Agent;
 
 // A backend must distinguish an object created for this operation from an identical
 // object created by another actor, including after process termination.
-internal enum NetworkObjectState { Absent, Owned, Conflict }
+internal enum NetworkObjectState { Absent, Owned, Conflict, Ambiguous }
 internal sealed record SplitRoute(string Prefix, string NextHop);
 internal sealed record SplitDns(string Suffix, string[] Servers);
 internal sealed record NetworkChangeSet(string ProfileId, Guid SessionGeneration, string AdapterIdentity,
@@ -106,7 +106,7 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
             try
             {
                 var state = backend.Inspect(entry.ChangeSet, operation);
-                if (state == NetworkObjectState.Conflict) { failed = true; continue; }
+                if (state is NetworkObjectState.Conflict or NetworkObjectState.Ambiguous) { failed = true; continue; }
                 if (state == NetworkObjectState.Owned)
                 {
                     backend.DeleteOwned(entry.ChangeSet, operation);

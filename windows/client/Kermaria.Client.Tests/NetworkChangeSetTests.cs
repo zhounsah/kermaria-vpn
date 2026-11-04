@@ -3,6 +3,12 @@ using Kermaria.Agent;
 
 internal static class NetworkChangeSetTests
 {
+    private sealed class RouteApi : IWindowsRouteApi
+    {
+        internal readonly List<NativeIpv4Route> Routes = [];
+        public NativeIpv4Route[] List() => Routes.ToArray();
+        public void Create(NativeIpv4Route route) => Routes.Add(route);
+    }
     private sealed class Journal : INetworkJournal
     {
         internal NetworkJournal? Entry;
@@ -89,6 +95,18 @@ internal static class NetworkChangeSetTests
         Reject(() => manager.ApplyConnected(set));
         Check(backend.Objects.Count == 1 && journal.Entry is not null, "route externe préservée");
         backend.Objects.Clear(); manager.ReconcileAndRollback();
+        var api = new RouteApi();
+        var windows = new WindowsIpv4RouteBackend(api, (identity, index) => { });
+        var route = new NetworkOperation(Guid.NewGuid(), "route", "10.20.1.0/24", "10.20.1.1");
+        Check(windows.Inspect(set, route) == NetworkObjectState.Absent, "table vide");
+        Reject(() => windows.Create(set, route with { Key = "0.0.0.0/0" }));
+        windows.Create(set, route);
+        Check(windows.Inspect(set, route) == NetworkObjectState.Owned && api.Routes.Count == 1, "création IPv4");
+        Reject(() => windows.DeleteOwned(set, route));
+        var restarted = new WindowsIpv4RouteBackend(api, (identity, index) => { });
+        Check(restarted.Inspect(set, route) == NetworkObjectState.Ambiguous, "propriété après redémarrage ambiguë");
+        Reject(() => restarted.Create(set, route));
+        Check(api.Routes.Count == 1, "route conservée");
         Console.WriteLine("OK: NetworkChangeSet, journal et rollback sur doubles uniquement");
     }
 }
