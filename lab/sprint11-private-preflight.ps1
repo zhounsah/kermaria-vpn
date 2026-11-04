@@ -28,8 +28,9 @@ $result = Invoke-Command -ComputerName 'KERMARIA-SRV-01.home.bzh' -ArgumentList 
         $guest = $null
         if ($readGuests) {
             $guest = Invoke-Command -VMId $vm.Id -Credential $entry.CredentialObject -ErrorAction Stop -ScriptBlock {
-                $defaultRoutes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
-                $forwarding = @(Get-NetIPInterface -AddressFamily IPv4 | Where-Object Forwarding -eq 'Enabled')
+                $defaultRoutes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue) +
+                    @(Get-NetRoute -DestinationPrefix '::/0' -ErrorAction SilentlyContinue)
+                $forwarding = @(Get-NetIPInterface | Where-Object Forwarding -eq 'Enabled')
                 if ($defaultRoutes.Count -ne 0 -or $forwarding.Count -ne 0) { throw 'Guest isolation mismatch' }
                 [pscustomobject]@{
                     Computer = $env:COMPUTERNAME
