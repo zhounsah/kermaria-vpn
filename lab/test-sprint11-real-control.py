@@ -36,7 +36,7 @@ def port():
 
 def request(url, token, method="GET", value=None, headers=None):
     data = None if value is None else json.dumps(value, separators=(",", ":")).encode()
-    fields = {"Authorization": "Bearer " + token}
+    fields = {} if token is None else {"Authorization": "Bearer " + token}
     if data is not None:
         fields["Content-Type"] = "application/json"
     fields.update(headers or {})
@@ -124,6 +124,7 @@ def main(first_port=False):
                        KVPN_LAB_ORGANIZATION="lab-org", KVPN_LAB_AUDIT_PATH=str(base / "audit.jsonl"),
                        KVPN_LAB_PORT=str(api_port), KVPN_LAB_ENGINE_TOKEN=engine_token,
                        KVPN_LAB_ENGINE_PORT=str(engine_port), KVPN_LAB_CONTROL_TOKEN=control,
+                       KVPN_LAB_WEB_ORIGIN=f"http://127.0.0.1:{api_port}",
                        Logging__LogLevel__Default="Warning")
         with (base / "api.log").open("ab") as log:
             api = subprocess.Popen(["dotnet", str(API)], env=api_env, cwd=ROOT, stdout=log, stderr=log)
@@ -131,10 +132,30 @@ def main(first_port=False):
         health = wait_http(api_root + "/health", admin, api)
         if health.get("engineState") != "available":
             raise AssertionError("Engine unavailable")
+        origin = f"http://127.0.0.1:{api_port}"
+        login_request = urllib.request.Request(api_root + "/admin-session/login", data=b"",
+            headers={"Authorization": "Bearer " + admin, "Origin": origin, "X-KVPN-Login": "1"}, method="POST")
+        with urllib.request.urlopen(login_request, timeout=5) as login_response:
+            if login_response.status != 200:
+                raise AssertionError("Admin session login failed")
+            session = json.load(login_response)
+            cookie = login_response.headers.get("Set-Cookie", "")
+        if session.get("mode") != "LAB_ONLY" or len(session.get("csrf", "")) != 43 or \
+                "httponly" not in cookie.lower() or "samesite=strict" not in cookie.lower():
+            raise AssertionError("Admin session protection missing")
+        session_headers = {"Cookie": cookie.split(";", 1)[0], "Origin": origin,
+                           "X-KVPN-CSRF": session["csrf"]}
+        without_csrf, _ = request(api_root + "/engine/hubs", None, "POST",
+                                  {"id": "forbidden-hub", "name": "Refused"},
+                                  {"Cookie": session_headers["Cookie"], "Origin": origin,
+                                   "Idempotency-Key": str(uuid.uuid4()), "X-Action-Reason": "test CSRF labo"})
+        if without_csrf != 403:
+            raise AssertionError("Mutation without CSRF accepted")
         if first_port:
-            created, hub = request(api_root + "/engine/hubs", admin, "POST",
+            created, hub = request(api_root + "/engine/hubs", None, "POST",
                                    {"id": "new-hub", "name": "Premier hub isolé"},
-                                   {"Idempotency-Key": str(uuid.uuid4()), "X-Action-Reason": "test premier port labo"})
+                                   {**session_headers, "Idempotency-Key": str(uuid.uuid4()),
+                                    "X-Action-Reason": "test premier port labo"})
             if created != 201 or hub.get("id") != "new-hub":
                 raise AssertionError(f"Administrative hub not created: {created}")
         cert = (base / "clientB.der").read_bytes()
@@ -147,14 +168,14 @@ def main(first_port=False):
         denied, _ = request(api_root + "/enrollments", auditor, "POST", body, headers)
         if denied != 403:
             raise AssertionError("Auditor write was not denied")
-        status, requested = request(api_root + "/enrollments", admin, "POST", body, headers)
+        status, requested = request(api_root + "/enrollments", None, "POST", body, {**headers, **session_headers})
         if status != 201 or requested.get("state") != "requested":
             raise AssertionError(f"Request not journaled: {status}")
-        replay, _ = request(api_root + "/enrollments", admin, "POST", body, headers)
+        replay, _ = request(api_root + "/enrollments", None, "POST", body, {**headers, **session_headers})
         if replay != 200:
             raise AssertionError("Idempotent replay failed")
         changed = dict(body, clientId="different")
-        conflict, _ = request(api_root + "/enrollments", admin, "POST", changed, headers)
+        conflict, _ = request(api_root + "/enrollments", None, "POST", changed, {**headers, **session_headers})
         if conflict != 409:
             raise AssertionError("Modified replay accepted")
         pending_status, pending = request(
@@ -182,10 +203,10 @@ def main(first_port=False):
         os.replace(base / "next-policy.json", policy_path)
         os.replace(base / "next-policy.sig", base / "policy.sig")
         server = start_server()
-        confirmed_status, confirmed = request(api_root + "/enrollments/confirm", admin, "POST", body, headers)
+        confirmed_status, confirmed = request(api_root + "/enrollments/confirm", None, "POST", body, {**headers, **session_headers})
         if confirmed_status != 200 or confirmed.get("state") != "applied" or confirmed.get("revision") != 2:
             raise AssertionError(f"Signed policy not confirmed: {confirmed_status}")
-        snapshot_status, snapshot = request(api_root + "/engine/status", admin)
+        snapshot_status, snapshot = request(api_root + "/engine/status", None, headers=session_headers)
         hubs = {hub["id"]: hub for hub in snapshot.get("hubs", [])}
         expected_hub = "new-hub" if first_port else "lab"
         expected_ports = [1] if first_port else [1, 2]
@@ -194,6 +215,7 @@ def main(first_port=False):
         print(json.dumps({"utc": datetime.now(timezone.utc).isoformat(), "mode": "LAB_ONLY", "result": "PASS", "runtime": "Windows loopback",
             "path": "Web API -> Rust request -> separate Ed25519 signer -> Rust restart/apply -> Web API confirm",
             "firstIsolatedPort": first_port,
+            "adminCookieCsrf": True,
             "auditor403": True, "crossOrg403": True, "replay200": True, "changed409": True, "revision": confirmed["revision"],
             "ports": expected_ports, "nativeWpfOrNdis": False}, separators=(",", ":")))
     finally:
