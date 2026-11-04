@@ -1,6 +1,9 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Init','Revoke')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Init','Revoke','MachineCaInit','MachineCsrIssue')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$RunId,
+    [ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$AuthorityRunId,
+    [string]$CsrA,
+    [string]$CsrB,
     [ValidateSet('A','B')][string]$Client = 'A',
     [ValidatePattern('^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$')][string]$MacA,
     [ValidatePattern('^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$')][string]$MacB,
@@ -13,6 +16,11 @@ $hasMacB = $PSBoundParameters.ContainsKey('MacB')
 if ($hasMacA -ne $hasMacB) { throw 'Les deux MAC doivent être fournies ensemble.' }
 if ($Action -eq 'Revoke' -and $hasMacA) { throw 'Les MAC sont figées à Init.' }
 if ($Action -eq 'Revoke' -and $PSBoundParameters.ContainsKey('CrlPort')) { throw 'Le port CRL est figé à Init.' }
+if ($Action -eq 'MachineCsrIssue' -and (-not $AuthorityRunId -or -not $CsrA -or -not $CsrB -or -not $hasMacA)) {
+    throw 'MachineCsrIssue exige AuthorityRunId, CsrA, CsrB, MacA et MacB.'
+}
+if ($Action -ne 'MachineCsrIssue' -and ($AuthorityRunId -or $CsrA -or $CsrB)) { throw 'Paramètres CSR réservés à MachineCsrIssue.' }
+if ($Action -eq 'MachineCaInit' -and $hasMacA) { throw 'Les MAC sont fixées lors de MachineCsrIssue.' }
 $root = Join-Path $env:LOCALAPPDATA 'KermariaVPN\Phase10PolicySigning'
 $base = Join-Path $root $RunId
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
@@ -44,7 +52,7 @@ function Assert-RestrictedAcl([string]$Path, [bool]$Directory) {
         }
     }
 }
-if ($Action -eq 'Init') {
+if ($Action -in @('Init','MachineCaInit','MachineCsrIssue')) {
     if (Test-Path -LiteralPath $base) { throw 'Dossier de campagne déjà présent.' }
     [IO.Directory]::CreateDirectory($root) | Out-Null
     Assert-NoReparse $root
@@ -66,6 +74,18 @@ if ($Action -eq 'Init') {
     $fixtureArgs = @($base, '--retain-signer', '--crl-port', $CrlPort.ToString())
     if ($hasMacA) { $fixtureArgs += @('--mac-a', $MacA, '--mac-b', $MacB) }
     & python (Join-Path $PSScriptRoot 'phase10_guest_fixture.py') @fixtureArgs
+} elseif ($Action -eq 'MachineCaInit') {
+    & python (Join-Path $PSScriptRoot 'phase10_guest_fixture.py') $base --prepare-machine-ca
+} elseif ($Action -eq 'MachineCsrIssue') {
+    $authority = Join-Path $root $AuthorityRunId
+    Assert-RestrictedAcl $authority $true
+    $authorityFiles = @(Get-ChildItem -LiteralPath $authority -Force)
+    if ($authorityFiles.Count -ne 2 -or @($authorityFiles.Name | Sort-Object) -join ',' -ne 'ca-key.der,ca.der') {
+        throw 'Autorité machine incomplète ou ambiguë.'
+    }
+    foreach ($item in $authorityFiles) { Assert-RestrictedAcl $item.FullName $false }
+    & python (Join-Path $PSScriptRoot 'phase10_guest_fixture.py') $base --retain-signer --crl-port $CrlPort.ToString() `
+        --mac-a $MacA --mac-b $MacB --csr-a $CsrA --csr-b $CsrB --machine-ca-source $authority
 } else {
     foreach ($item in Get-ChildItem -LiteralPath $base -Force) {
         if ($item.PSIsContainer) { throw 'Sous-dossier interdit.' }

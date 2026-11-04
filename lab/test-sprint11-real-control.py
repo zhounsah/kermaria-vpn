@@ -25,6 +25,7 @@ PRIVATE_ROOT = Path(os.environ["LOCALAPPDATA"]) / "KermariaVPN/Phase10PolicySign
 TARGET = Path(os.environ.get("TEMP", ".")) / "kvp-sprint11-native-target/release"
 SERVER = Path(os.environ.get("KVPN_SPRINT11_SERVER_BIN", TARGET / "kvp-server-lab.exe"))
 APPROVER = Path(os.environ.get("KVPN_SPRINT11_APPROVER_BIN", TARGET / "kvp-enrollment-approve-lab.exe"))
+PROBE = Path(os.environ.get("KVPN_SPRINT11_PROBE_BIN", TARGET / "kvp-probe-lab.exe"))
 API = Path(os.environ.get("KVPN_SPRINT11_API_DLL", ROOT / "server/control-api/Kermaria.ControlApi/bin/Release/net10.0/Kermaria.ControlApi.dll"))
 
 
@@ -74,7 +75,7 @@ def stop(process):
 
 
 def main(first_port=False):
-    for binary in (SERVER, APPROVER, API):
+    for binary in (SERVER, APPROVER, PROBE, API):
         if not binary.is_file():
             raise FileNotFoundError(binary)
     PRIVATE_ROOT.mkdir(parents=True, exist_ok=True)
@@ -82,7 +83,7 @@ def main(first_port=False):
     base.mkdir()
     if base.resolve().parent != PRIVATE_ROOT.resolve() or base.is_symlink():
         raise RuntimeError("Unsafe fixture directory")
-    server = api = None
+    server = api = probe = None
     try:
         subprocess.run([sys.executable, str(FIXTURE), str(base), "--retain-signer"], check=True, stdout=subprocess.DEVNULL)
         policy_path = base / "policy.json"
@@ -97,7 +98,10 @@ def main(first_port=False):
         (base / "policy.sig").write_bytes(signer.sign(policy_bytes))
         (base / "signer-journal").write_bytes(b"")
         (base / "signer-secret").write_bytes(secrets.token_bytes(32))
-        engine_port, api_port = port(), port()
+        reserved_ports = set()
+        while len(reserved_ports) < 3:
+            reserved_ports.add(port())
+        engine_port, api_port, quic_port = sorted(reserved_ports)
         admin, auditor = (base64.b64encode(secrets.token_bytes(32)).decode("ascii") for _ in range(2))
         engine_token, control = (secrets.token_urlsafe(32) for _ in range(2))
         server_env = os.environ.copy()
@@ -112,11 +116,15 @@ def main(first_port=False):
                           KVPN_LAB_CONTROL_JOURNAL=str(base / "control-journal"))
         def start_server():
             with (base / "server.log").open("ab") as log:
-                child = subprocess.Popen([str(SERVER), "127.0.0.1:0", str(base / "server.der"),
+                child = subprocess.Popen([str(SERVER), f"127.0.0.1:{quic_port}", str(base / "server.der"),
                     str(base / "server.key.der"), str(base / "ca.der"), str(policy_path),
                     str(base / "policy.sig"), str(base / "public.bin")], env=server_env, cwd=ROOT,
                     stdout=log, stderr=log)
-            wait_http(f"http://127.0.0.1:{engine_port}/internal/v1/status?organization=lab-org", engine_token, child)
+            try:
+                wait_http(f"http://127.0.0.1:{engine_port}/internal/v1/status?organization=lab-org", engine_token, child)
+            except Exception as error:
+                tail = (base / "server.log").read_text(encoding="utf-8", errors="replace")[-500:]
+                raise RuntimeError("Server readiness failed: " + tail) from error
             return child
         server = start_server()
         api_env = os.environ.copy()
@@ -212,13 +220,56 @@ def main(first_port=False):
         expected_ports = [1] if first_port else [1, 2]
         if snapshot_status != 200 or expected_hub not in hubs or [p["id"] for p in hubs[expected_hub]["ports"]] != expected_ports:
             raise AssertionError("Real engine port not visible")
+        probe = subprocess.Popen([str(PROBE), f"127.0.0.1:{quic_port}", "kvp-p10-server.lab.invalid",
+                                  str(base / "ca.der"), str(base / "clientB.der"),
+                                  str(base / "clientB.key.der"), "lab-org", expected_hub],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 cwd=ROOT)
+        effective = None
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            if probe.poll() is not None:
+                raise RuntimeError("QUIC probe exited: " + probe.stderr.read().decode(errors="replace")[:300])
+            effective_status, effective = request(
+                f"http://127.0.0.1:{engine_port}/internal/v1/effective-sessions?organization=lab-org", control)
+            if effective_status != 200 or not isinstance(effective, dict):
+                raise AssertionError(f"Effective session endpoint unavailable: {effective_status}")
+            matches = [s for s in effective.get("sessions", []) if s.get("hubId") == expected_hub and
+                       s.get("portId") == body["portId"] and s.get("certificateThumbprint") == body["certificateThumbprint"]]
+            if effective_status == 200 and len(matches) == 1:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("Authenticated client certificate not observed in effective session")
+        listing_status, listing = request(api_root + "/enrollments", None, headers=session_headers)
+        observed = [entry for entry in (listing or {}).get("enrollments", []) if entry.get("clientId") == "client-b"]
+        if listing_status != 200 or len(observed) != 1 or observed[0].get("lastConfirmedState") != "applied" or \
+                observed[0].get("portSession") != "connected" or observed[0].get("clientSession") != "connected":
+            raise AssertionError("Admin did not attribute authenticated client session")
+        probe.stdin.write(b"CLOSE\n")
+        probe.stdin.flush()
+        if probe.wait(timeout=5) != 0:
+            raise AssertionError("QUIC probe did not close cleanly")
+        probe = None
+        until = time.monotonic() + 5
+        while time.monotonic() < until:
+            listing_status, listing = request(api_root + "/enrollments", None, headers=session_headers)
+            observed = [entry for entry in (listing or {}).get("enrollments", []) if entry.get("clientId") == "client-b"]
+            if listing_status == 200 and len(observed) == 1 and observed[0].get("clientSession") == "not_observed":
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("Admin kept stale connected client after QUIC close")
         print(json.dumps({"utc": datetime.now(timezone.utc).isoformat(), "mode": "LAB_ONLY", "result": "PASS", "runtime": "Windows loopback",
             "path": "Web API -> Rust request -> separate Ed25519 signer -> Rust restart/apply -> Web API confirm",
             "firstIsolatedPort": first_port,
             "adminCookieCsrf": True,
             "auditor403": True, "crossOrg403": True, "replay200": True, "changed409": True, "revision": confirmed["revision"],
-            "ports": expected_ports, "nativeWpfOrNdis": False}, separators=(",", ":")))
+            "ports": expected_ports, "authenticatedQuicIdentity": True,
+            "adminObservedClient": True, "adminClearedAfterClose": True,
+            "nativeWpfOrNdis": False}, separators=(",", ":")))
     finally:
+        stop(probe)
         stop(api)
         stop(server)
         if base.resolve().parent != PRIVATE_ROOT.resolve() or base.is_symlink() or not base.name.startswith("sprint11-"):

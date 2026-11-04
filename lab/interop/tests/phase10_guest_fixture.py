@@ -10,7 +10,7 @@ import secrets
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa, ed25519
+from cryptography.hazmat.primitives.asymmetric import rsa, ed25519, padding
 from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 
 def emit(base, filename, payload):
@@ -29,9 +29,81 @@ def parse_mac(value):
     return list(mac)
 
 
+def load_machine_csr(path):
+    source = Path(path)
+    if source.is_symlink() or not source.is_file() or source.stat().st_size > 16384:
+        raise ValueError("CSR machine LAB_ONLY absente ou invalide")
+    csr = x509.load_pem_x509_csr(source.read_bytes())
+    if not csr.is_signature_valid:
+        raise ValueError("Signature de CSR machine invalide")
+    names = csr.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+    organizations = csr.subject.get_attributes_for_oid(NameOID.ORGANIZATION_NAME)
+    if len(csr.subject) != 2 or len(names) != 1 or len(organizations) != 1 or organizations[0].value != "lab-org" or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", names[0].value):
+        raise ValueError("Identité CSR machine hors laboratoire")
+    key = csr.public_key()
+    if not isinstance(key, rsa.RSAPublicKey) or key.key_size != 3072 or key.public_numbers().e != 65537:
+        raise ValueError("Clé CSR machine incompatible")
+    if (len(csr.extensions) != 1 or
+            not isinstance(csr.extensions[0].value, x509.ExtendedKeyUsage) or
+            list(csr.extensions[0].value) != [ExtendedKeyUsageOID.CLIENT_AUTH]):
+        raise ValueError("Usage CSR machine incompatible")
+    return csr
+
+
+def machine_authority_directory(path):
+    base = Path(path)
+    dedicated = Path(os.environ.get("LOCALAPPDATA", "")) / "KermariaVPN" / "Phase10PolicySigning"
+    if os.name != "nt" or base.is_symlink() or base.resolve().parent != dedicated.resolve():
+        raise ValueError("Autorité machine réservée au répertoire LAB_ONLY protégé")
+    return base
+
+
+def create_machine_authority(path):
+    base = machine_authority_directory(path)
+    if not base.is_dir() or any(base.iterdir()):
+        raise ValueError("Répertoire d'autorité LAB_ONLY préprotégé et vide requis")
+    now = dt.datetime.now(dt.timezone.utc)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    name = subject("KVP Phase 10 isolated CA")
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+        .public_key(key.public_key()).serial_number(x509.random_serial_number())
+        .not_valid_before(now - dt.timedelta(minutes=5))
+        .not_valid_after(now + dt.timedelta(hours=8))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
+            key_encipherment=False, data_encipherment=False, key_agreement=False,
+            key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+        .sign(key, hashes.SHA256()))
+    emit(base, "ca.der", cert.public_bytes(serialization.Encoding.DER))
+    emit(base, "ca-key.der", key.private_bytes(serialization.Encoding.DER,
+         serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    print("LAB_ONLY_MACHINE_CA_CREATED", cert.fingerprint(hashes.SHA256()).hex().upper())
+
+
+def read_machine_authority(path, now):
+    base = machine_authority_directory(path)
+    if not base.is_dir() or {p.name for p in base.iterdir()} != {"ca.der", "ca-key.der"} or any(p.is_symlink() for p in base.iterdir()):
+        raise ValueError("Répertoire d'autorité machine invalide")
+    cert = x509.load_der_x509_certificate((base / "ca.der").read_bytes())
+    key = serialization.load_der_private_key((base / "ca-key.der").read_bytes(), password=None)
+    if (not isinstance(key, rsa.RSAPrivateKey) or key.key_size != 3072 or
+            cert.public_key().public_numbers() != key.public_key().public_numbers() or
+            cert.subject != cert.issuer or not cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca or
+            not cert.extensions.get_extension_for_class(x509.KeyUsage).value.key_cert_sign or
+            cert.not_valid_before_utc > now or cert.not_valid_after_utc < now + dt.timedelta(hours=4)):
+        raise ValueError("Autorité machine expirée ou incohérente")
+    try:
+        cert.public_key().verify(cert.signature, cert.tbs_certificate_bytes,
+                                 padding.PKCS1v15(), cert.signature_hash_algorithm)
+    except Exception as error:
+        raise ValueError("Signature de racine machine invalide") from error
+    return key, cert
+
+
 def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=18080, *,
          _loopback_test=False, _revoke_server_test=False, _loopback_first_reachable=False,
-         _revoke_client_a_test=False, _expired_crl_test=False):
+         _revoke_client_a_test=False, _expired_crl_test=False, csr_a=None, csr_b=None,
+         machine_ca_source=None):
     base = Path(destination)
     if not base.is_dir() or base.is_symlink() or any(base.iterdir()):
         raise ValueError("Empty preprotected directory required")
@@ -44,10 +116,13 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
             [[2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2]])
     if macs[0] == macs[1]:
         raise ValueError("MAC LAB_ONLY A et B identiques")
+    machine_csrs = [load_machine_csr(path) if path is not None else None for path in (csr_a, csr_b)]
+    if any(machine_csrs) and machine_ca_source is None:
+        raise ValueError("Une CA précréée est requise avant les CSR machine")
     if not isinstance(crl_port, int) or isinstance(crl_port, bool) or not 1 <= crl_port <= 65535:
         raise ValueError("Port CRL LAB_ONLY invalide")
     now = dt.datetime.now(dt.timezone.utc)
-    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072) if machine_ca_source is None else None
     ca_name = subject("KVP Phase 10 isolated CA")
     ca_cert = (x509.CertificateBuilder()
         .subject_name(ca_name).issuer_name(ca_name)
@@ -58,7 +133,10 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
         .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False,
             key_encipherment=False, data_encipherment=False, key_agreement=False,
             key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
-        .sign(ca_key, hashes.SHA256()))
+        .sign(ca_key, hashes.SHA256())) if machine_ca_source is None else None
+    if machine_ca_source is not None:
+        ca_key, ca_cert = read_machine_authority(machine_ca_source, now)
+        ca_name = ca_cert.subject
     emit(base, "ca.der", ca_cert.public_bytes(serialization.Encoding.DER))
     # A distinct path per CA avoids confusing cached CRLs from prior fixtures.
     path = "/kvp-p10-" + secrets.token_hex(16) + ".crl"
@@ -105,11 +183,28 @@ def main(destination, retain_signer=False, mac_a=None, mac_b=None, crl_port=1808
             serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     client_certs = []
     client_objects = []
-    for letter in ("A", "B"):
-        key, cert = issue("KVP Phase 10 Client " + letter, ExtendedKeyUsageOID.CLIENT_AUTH)
+    for index, letter in enumerate(("A", "B")):
+        machine_csr = machine_csrs[index]
+        if machine_csr is None:
+            key, cert = issue("KVP Phase 10 Client " + letter, ExtendedKeyUsageOID.CLIENT_AUTH)
+        else:
+            key = None
+            cert = (x509.CertificateBuilder().subject_name(machine_csr.subject)
+                .issuer_name(ca_name).public_key(machine_csr.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(now - dt.timedelta(minutes=5))
+                .not_valid_after(now + dt.timedelta(hours=4))
+                .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+                .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False,
+                    key_encipherment=True, data_encipherment=False, key_agreement=False,
+                    key_cert_sign=False, crl_sign=False, encipher_only=False, decipher_only=False), critical=True)
+                .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+                .add_extension(x509.CRLDistributionPoints(points), critical=False)
+                .sign(ca_key, hashes.SHA256()))
         emit(base, "client" + letter + ".der", cert.public_bytes(serialization.Encoding.DER))
-        emit(base, "client" + letter + ".key.der", key.private_bytes(
-            serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        if key is not None:
+            emit(base, "client" + letter + ".key.der", key.private_bytes(
+                serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
         client_certs.append(cert.public_bytes(serialization.Encoding.DER))
         client_objects.append(cert)
 
@@ -169,5 +264,15 @@ if __name__ == "__main__":
     parser.add_argument("--mac-a")
     parser.add_argument("--mac-b")
     parser.add_argument("--crl-port", type=int, default=18080)
+    parser.add_argument("--csr-a", help="CSR publique machine A ; aucune clé client A n'est émise")
+    parser.add_argument("--csr-b", help="CSR publique machine B ; aucune clé client B n'est émise")
+    parser.add_argument("--prepare-machine-ca", action="store_true", help="Prépare la CA dans le répertoire privé préprotégé indiqué par destination")
+    parser.add_argument("--machine-ca-source", help="Répertoire privé de la CA précréée, requis avec les CSR")
     args = parser.parse_args()
-    main(args.destination, args.retain_signer, args.mac_a, args.mac_b, args.crl_port)
+    if args.prepare_machine_ca:
+        if args.csr_a or args.csr_b or args.machine_ca_source or args.retain_signer:
+            parser.error("--prepare-machine-ca ne se combine pas avec les autres modes")
+        create_machine_authority(args.destination)
+    else:
+        main(args.destination, args.retain_signer, args.mac_a, args.mac_b, args.crl_port,
+             csr_a=args.csr_a, csr_b=args.csr_b, machine_ca_source=args.machine_ca_source)
