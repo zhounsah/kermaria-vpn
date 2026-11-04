@@ -14,6 +14,8 @@ La commande interne de laboratoire est `POST /internal/v1/enrollments` avec `org
 
 **Amendement 11.1.1 :** pour le premier port d'un hub administratif vide déjà journalisé, `vlanId` est explicite et `acl: []` est la seule proposition admise ; le port reste isolé par défaut. Pour un hub possédant déjà un binding signé, `acl` doit être non vide et le VLAN doit correspondre à celui du hub. L'absence du champ `acl` est toujours refusée. Une confirmation `applied` exige une politique signée effective ; la signature reste faite hors API Web.
 
+**Amendement 11.1.2 :** l'état `connected` d'un client précis exige que l'instantané moteur expose l'empreinte SHA-256 du certificat public effectivement authentifié par mTLS pour la génération de session observée. L'API joint cet identifiant au binding enrôlé uniquement dans la même organisation et le même hub/port ; si l'identité est absente ou incohérente, l'interface affiche une session de port sans attribuer de client. La clé privée machine naît et reste dans le magasin machine Windows ; le réseau ne transporte qu'une demande de certificat publique et le certificat public émis. Une autorité distincte approuve et signe le certificat ; le Web n'accède jamais à la clé CA. L'agent refuse toute association certificat/clé/MAC/PnP non prouvée.
+
 ## Frontières et opérations
 
 1. `POST /api/v1/enrollments` et mutations hub/port/ACL : Bearer admin, tenant du principal, `Idempotency-Key` UUID, raison, validation stricte, audit durable avant effet. Auditeur : 403. Rejeu identique : même résultat ; clé réutilisée avec charge différente : 409.
