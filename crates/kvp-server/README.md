@@ -56,7 +56,8 @@ Le contrôle loopback authentifié accepte `POST /internal/v1/enrollments` avec
 minuscule séparé par `:`), `certificateThumbprint` (SHA-256 DER en hexadécimal
 minuscule), `certificateDerBase64`, `acl` (tableau de `{fromPort,toPort}`),
 `idempotencyKey` et `reasonHash`. Les ACL sont directionnelles. Le VLAN doit
-être celui, unique, des ports signés du hub. La réponse 201 ou 200 au rejeu
+être celui, unique, des ports signés du hub ; pour le premier port d'un hub
+administratif vide, il est explicite et l'ACL doit être vide. La réponse 201 ou 200 au rejeu
 contient `mode`, `organization`, `clientId`, `state: requested` et `revision`
 numérique : cette révision est celle de la politique effective lors de la
 demande et ne prouve pas l'application de la demande. Une clé réutilisée avec
@@ -90,31 +91,36 @@ ACL sont ceux demandés. Il retourne `applied` seulement dans ce cas ; sinon
 Le statut `applied` ne démontre ni connexion QUIC ni connectivité du client.
 Ce chemin ne remplace pas la démonstration Web → WPF sur le laboratoire privé.
 
-### Limite ouverte : promotion d'un hub administratif et premier port
+### Promotion d'un hub administratif vide
 
-Un hub vide créé par Web Admin est un objet du journal de contrôle. Il ne peut
-pas encore recevoir son premier port par l'enrôlement : le moteur retourne 409
-si aucun binding signé n'existe dans le hub, et la préparation de politique
-exige un VLAN unique issu des bindings existants. Le contrat actuel exige aussi
-au moins une ACL vers un autre port existant. Par ailleurs, une politique
-signée introduisant un hub de même nom qu'un hub administratif existant est
-refusée lors de la préparation du fabric. La création du hub vide ne crée donc
-aucun port ni droit d'admission QUIC ; ne pas contourner ces refus pour une démo.
+La demande d'un premier port exige un hub vide présent dans le journal de
+contrôle, un VLAN de 1 à 4094 et une liste d'ACL vide. La demande est durable
+et rejouable ; elle ne crée aucun port. L'opérateur vérifie l'intention et le
+choix du VLAN avant signature : aucune liste centrale de VLAN approuvés n'est
+encore mise en œuvre. Le signataire hors ligne est une autorité distincte et
+ne lit pas le journal du serveur : il faut lui transmettre une intention
+authentique issue du contrôle et vérifier l'existence du hub. Il refuse la
+politique de base expirée ou de signature incorrecte, y compris en reprise.
 
-La promotion reste à implémenter comme opération auditée et idempotente, avec
-tenant et identité du hub vérifiés, VLAN explicitement autorisé, premier binding
-et état d'ACL par défaut deny dans une politique signée à révision supérieure.
-La transition entre journal du contrôle et politique effective doit rester
-cohérente après interruption et redémarrage, sans collision de hub ni port
-admis avant vérification et application de la signature. Prévoir des tests de
-rejeu, collision, signature invalide, expiration, refus inter-organisation et
-crash aux étapes de promotion. L'application doit être confirmée par l'état
-du moteur et les premières communications ne sont permises que par des ACL
-signées explicites vers des ports autorisés.
+Après chargement d'une révision signée valide, le fabric associe le hub du
+journal et le hub de même identité de la politique ; seuls les bindings et ACL
+signés créent des ports et des droits. Le premier port est isolé par défaut.
+Le redémarrage reconstruit le même état depuis les deux journaux et la politique
+signée. Une suppression administrative du hub avec port est refusée. Une
+politique ultérieure qui retire tous les bindings laisse le hub administratif
+vide. La suppression est aussi refusée si une intention durable référence le
+hub, pour empêcher sa recréation sous le même nom. L'annulation d'intention
+n'existe pas encore : cette réserve subsiste même après retrait du binding et
+la suppression du hub reste indisponible. La confirmation `applied` reste
+distincte de la connexion. Le test `first_port_promotion` utilise un vrai
+serveur Rust, le signataire et QUIC sur loopback, avec interruptions de tâches
+et reprise ; il ne démontre ni panne électrique, ni l'interface Web ou WPF.
+L'API .NET existante exige encore une ACL non vide ; le premier port ne peut
+donc pas encore être demandé depuis Web Admin sans adaptation de cette API.
 
 L'utilisateur rapporte un test Windows sur loopback réussi du chemin API Web →
 requête moteur → signataire séparé → redémarrage → confirmation `applied`, avec
 révision 2 et ports 1/2, ainsi que des refus auditeur, inter-organisation et de
 rejeu. Cette observation communiquée n'a pas été revérifiée dans ce worktree.
-Elle ne prouve pas la promotion d'un nouveau hub, l'enrôlement Web de ces ports
-préexistants, ni la connectivité native WPF/SCM/NDIS entre QUAL et C2.
+Elle ne prouve pas l'enrôlement Web de ces ports préexistants, ni la
+connectivité native WPF/SCM/NDIS entre QUAL et C2.
