@@ -1,0 +1,94 @@
+using System.IO;
+using Kermaria.Agent;
+
+internal static class NetworkChangeSetTests
+{
+    private sealed class Journal : INetworkJournal
+    {
+        internal NetworkJournal? Entry;
+        public NetworkJournal? Read() => Entry;
+        public void Save(NetworkJournal entry) => Entry = entry;
+        public void Clear() => Entry = null;
+    }
+    private sealed class Backend : INetworkChangeBackend
+    {
+        internal readonly Dictionary<string, Guid> Objects = new();
+        internal bool AdapterValid = true, ThrowAfterCreate, FailDelete;
+        internal int Creates;
+        private static string Key(NetworkOperation op) => op.Kind + ":" + op.Key;
+        public void VerifyAdapter(string identity, int index)
+        { if (!AdapterValid || identity != "pnp-lab" || index != 42) throw new InvalidOperationException("adaptateur"); }
+        public NetworkObjectState Inspect(NetworkChangeSet c, NetworkOperation op) =>
+            !Objects.TryGetValue(Key(op), out var owner) ? NetworkObjectState.Absent :
+            owner == op.Id ? NetworkObjectState.Owned : NetworkObjectState.Conflict;
+        public void Create(NetworkChangeSet c, NetworkOperation op)
+        {
+            Objects.Add(Key(op), op.Id); Creates++;
+            if (ThrowAfterCreate) throw new IOException("panne après création");
+        }
+        public void DeleteOwned(NetworkChangeSet c, NetworkOperation op)
+        {
+            if (FailDelete) throw new IOException("échec suppression");
+            if (Inspect(c, op) != NetworkObjectState.Owned) throw new InvalidOperationException();
+            Objects.Remove(Key(op));
+        }
+    }
+    private static void Check(bool value, string reason) { if (!value) throw new Exception(reason); }
+    private static void Reject(Action action)
+    {
+        try { action(); } catch (InvalidDataException) { return; } catch (InvalidOperationException) { return; } catch (IOException) { return; }
+        throw new Exception("opération dangereuse acceptée");
+    }
+    internal static void Run()
+    {
+        var set = new NetworkChangeSet("profile-a", Guid.NewGuid(), "pnp-lab", 42,
+            ["10.20.0.0/16"], [new("lab.example", ["10.20.1.53"])], [new("10.20.1.0/24", "10.20.1.1")], [new("lab.example", ["10.20.1.53"])]);
+        var backend = new Backend(); var journal = new Journal(); var manager = new NetworkChangeManager(backend, journal);
+        manager.ApplyConnected(set);
+        manager.ApplyConnected(set);
+        Check(backend.Creates == 2 && journal.Entry is not null, "application répétée");
+        Reject(() => manager.ApplyConnected(set with { SessionGeneration = Guid.NewGuid() }));
+        manager.ReconcileAndRollback();
+        Check(backend.Objects.Count == 0 && journal.Entry is null, "rollback complet");
+        manager.ReconcileAndRollback();
+        foreach (var bad in new[] {
+            set with { Routes = [new("0.0.0.0/0", "10.20.1.1")] },
+            set with { Routes = [new("10.21.0.0/16", "10.20.1.1")] },
+            set with { Routes = [new("10.20.1.1/24", "10.20.1.1")] },
+            set with { Dns = [new("other.example", ["10.20.1.53"])] },
+            set with { Dns = [new("lab.example", ["10.20.1.54"])] },
+            set with { Dns = [new("lab.example", ["::1"])] },
+            set with { Routes = [set.Routes[0], set.Routes[0]] }
+        }) Reject(() => manager.ApplyConnected(bad));
+        Check(backend.Objects.Count == 0 && journal.Entry is null, "validation avant mutation");
+        backend.AdapterValid = false; Reject(() => manager.ApplyConnected(set)); backend.AdapterValid = true;
+        backend.ThrowAfterCreate = true; Reject(() => manager.ApplyConnected(set)); backend.ThrowAfterCreate = false;
+        Check(backend.Objects.Count == 0 && journal.Entry is null, "panne après mutation");
+        manager.ApplyConnected(set);
+        var dns = journal.Entry!.Operations.Single(x => x.Kind == "dns");
+        backend.Objects["dns:" + dns.Key] = Guid.NewGuid();
+        Reject(manager.ReconcileAndRollback);
+        Check(journal.Entry is not null && backend.Objects.Count == 1, "conflit préservé et route supprimée");
+        backend.Objects.Remove("dns:" + dns.Key);
+        new NetworkChangeManager(backend, journal).ReconcileAndRollback();
+        Check(journal.Entry is null, "reprise après interruption");
+        manager.ApplyConnected(set); backend.FailDelete = true;
+        Reject(manager.ReconcileAndRollback);
+        Check(journal.Entry is not null, "journal conservé sur échec");
+        backend.FailDelete = false; manager.ReconcileAndRollback();
+        manager.ApplyConnected(set);
+        var saved = journal.Entry!;
+        journal.Entry = saved with { Operations = [saved.Operations[0] with { Value = "10.99.99.99" }, saved.Operations[1]] };
+        Reject(manager.ReconcileAndRollback);
+        Check(backend.Objects.Count == 2, "journal altéré ne doit rien supprimer");
+        journal.Entry = saved;
+        backend.AdapterValid = false; Reject(manager.ReconcileAndRollback);
+        Check(backend.Objects.Count == 2, "adaptateur modifié ne doit rien supprimer");
+        backend.AdapterValid = true; manager.ReconcileAndRollback();
+        backend.Objects["route:10.20.1.0/24"] = Guid.NewGuid();
+        Reject(() => manager.ApplyConnected(set));
+        Check(backend.Objects.Count == 1 && journal.Entry is not null, "route externe préservée");
+        backend.Objects.Clear(); manager.ReconcileAndRollback();
+        Console.WriteLine("OK: NetworkChangeSet, journal et rollback sur doubles uniquement");
+    }
+}

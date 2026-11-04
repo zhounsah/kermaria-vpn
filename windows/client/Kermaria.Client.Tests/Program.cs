@@ -5,6 +5,12 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--sprint11-2-network"))
+{
+    NetworkChangeSetTests.Run();
+    return;
+}
+
 if (args.Contains("--sprint11-certificate-identity"))
 {
     LabServiceSessionTests.CertificateIdentityTests();
@@ -99,6 +105,7 @@ if (args.Contains("--probe"))
     if (value.Mode != "LAB_ONLY" || value.VpnState != "disconnected") throw new Exception("invalid process snapshot");
     return;
 }
+NetworkChangeSetTests.Run();
 static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
 Assert(MainWindow.TranslateState("Down", false) == "Inactif", "French adapter state");
 Assert(MainWindow.TranslateState("NotPresent", true) == "Not present", "English adapter state");
