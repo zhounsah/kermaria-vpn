@@ -1,0 +1,121 @@
+{
+  "Utc": "2026-11-04T13:47:49.2909136Z",
+  "Computer": "KVP-P10D-C2",
+  "Device": {
+    "Status": "OK",
+    "Class": "Net",
+    "FriendlyName": "Kermaria VPN Ethernet LAB_ONLY",
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}"
+  },
+  "Properties": [
+    {
+      "Key": "DEVPKEY_Device_HardwareIds",
+      "Data": [
+        "ROOT\\KERMARIAVPNLAB"
+      ],
+      "Error": null
+    },
+    {
+      "Key": "DEVPKEY_Device_DriverInfPath",
+      "Data": "oem1.inf",
+      "Error": null
+    },
+    {
+      "Key": "DEVPKEY_Device_ProblemCode",
+      "Data": 0,
+      "Error": null
+    },
+    {
+      "Key": "DEVPKEY_Device_Service",
+      "Data": "KermariaVpnLab",
+      "Error": null
+    },
+    {
+      "Key": "DEVPKEY_Device_DriverVersion",
+      "Data": "0.0.1.4",
+      "Error": null
+    }
+  ],
+  "PnPSignedDriver": [
+    {
+      "DeviceID": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+      "DeviceName": "Kermaria VPN Ethernet LAB_ONLY",
+      "DriverVersion": "0.0.1.4",
+      "DriverDate": "2026-02-11T01:00:00+01:00",
+      "InfName": "oem1.inf",
+      "IsSigned": false,
+      "Signer": null,
+      "Manufacturer": "Kermaria VPN"
+    }
+  ],
+  "SystemDriver": [
+    {
+      "Name": "KermariaVpnLab",
+      "State": "Running",
+      "StartMode": "Manual",
+      "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+    }
+  ],
+  "InstalledSysPath": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+  "InstalledSysSHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+  "InstalledSysSignature": "NotSigned",
+  "Adapter": [
+    {
+      "Name": "Ethernet 2",
+      "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Disconnected",
+      "InterfaceGuid": "{7E6769FA-829B-4E62-9C5D-C9BE4FF04019}",
+      "ifIndex": 10,
+      "NetLuid": 1689399649632256,
+      "DriverFileName": "KermariaVpnLabDataTrial.sys",
+      "DriverVersion": "0.0.1.4",
+      "DriverName": "\\SystemRoot\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+    }
+  ],
+  "PnPUtilCode": 0,
+  "PnPUtilOutput": "Utilitaire Plug-and-Play Microsoft\r\n\r\nID d'instanceá:                 ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}\r\nDescription de l'appareilá:          Kermaria VPN Ethernet LAB_ONLY\r\nNom de la classeá:                 Net\r\nGUID de la classeá:                 {4d36e972-e325-11ce-bfc1-08002be10318}\r\nNom du fabricantá:           Kermaria VPN\r\nStatut :                     DÚbut\r\nNom du pilote :                 oem1.inf\r\nPilotes correspondantsá:\r\n    Nom du pilote:            oem1.inf\r\n    Nom original:          kermariavpnlabdatatrial.inf\r\n    Nom du fournisseur:          Kermaria VPN\r\n    Nom de la classe:             Net\r\n    GUID de classe:             {4d36e972-e325-11ce-bfc1-08002be10318}\r\n    Version du pilote:         11/02/2026 0.0.1.4\r\n    Nom du signataire:            Kermaria VPN NDIS LAB ONLY 20261101\r\n    ID de l'appareil correspondant:     ROOT\\KERMARIAVPNLAB\r\n    Classement du pilote:            00FF0000\r\n    Statut du pilote:          Meilleur classement / InstallÚ\r\n\r\n",
+  "SetupApiMatches": [
+    "96:      flq:                Copying 'C:\\LAB_ONLY\\C2-25H2-SIGNED-20261104\\KermariaVpnLabDataTrial.sys' to 'C:\\Users\\KVPC2A~1\\AppData\\Local\\Temp\\{4e01372d-c7d1-2c4b-9224-fe0f45b49ec1}\\KermariaVpnLabDataTrial.sys'.",
+    "102:      sto:      {Stage Driver Package: C:\\Users\\KVPC2A~1\\AppData\\Local\\Temp\\{4e01372d-c7d1-2c4b-9224-fe0f45b49ec1}\\KermariaVpnLabDataTrial.inf} 14:47:36.179",
+    "106:      inf:           Catalog File   = KermariaVpnLabDataTrial.cat",
+    "108:      inf:           {Query Configurability: C:\\Users\\KVPC2A~1\\AppData\\Local\\Temp\\{4e01372d-c7d1-2c4b-9224-fe0f45b49ec1}\\KermariaVpnLabDataTrial.inf} 14:47:36.179",
+    "110:      inf:                Driver package 'KermariaVpnLabDataTrial.inf' is configurable.",
+    "113:      flq:                Copying 'C:\\Users\\KVPC2A~1\\AppData\\Local\\Temp\\{4e01372d-c7d1-2c4b-9224-fe0f45b49ec1}\\KermariaVpnLabDataTrial.cat' to 'C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.cat'.",
+    "114:      flq:                Copying 'C:\\Users\\KVPC2A~1\\AppData\\Local\\Temp\\{4e01372d-c7d1-2c4b-9224-fe0f45b49ec1}\\KermariaVpnLabDataTrial.inf' to 'C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.inf'.",
+    "115:      flq:                Copying 'C:\\Users\\KVPC2A~1\\AppData\\Local\\Temp\\{4e01372d-c7d1-2c4b-9224-fe0f45b49ec1}\\KermariaVpnLabDataTrial.sys' to 'C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.sys'.",
+    "120:      sig:                     Key      = KermariaVpnLabDataTrial.inf",
+    "121:      sig:                     FilePath = C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.inf",
+    "122:      sig:                     Catalog  = C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.cat",
+    "126:      sig:                     Key      = KermariaVpnLabDataTrial.inf",
+    "127:      sig:                     FilePath = C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.inf",
+    "128:      sig:                     Catalog  = C:\\Windows\\System32\\DriverStore\\Temp\\{ff87de0b-a2d2-794d-a804-6c435fad1ad8}\\KermariaVpnLabDataTrial.cat",
+    "134:      sto:           {Core Driver Package Import: kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe} 14:47:36.275",
+    "138:      cpy:                     Target Path = C:\\Windows\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe",
+    "140:      idb:                {Register Driver Package: C:\\Windows\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.inf} 14:47:36.310",
+    "141:      idb:                     Created driver package object 'kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe' in DRIVERS database node.",
+    "143:      idb:                     Registered driver package 'kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe' with 'oem1.inf'.",
+    "145:      idb:                {Publish Driver Package: C:\\Windows\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.inf} 14:47:36.319",
+    "146:      idb:                     Activating driver package 'kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe'.",
+    "147:      cpy:                     Published 'kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\kermariavpnlabdatatrial.inf' to 'oem1.inf'.",
+    "148:      idb:                     Indexed 2 device IDs for 'kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe'.",
+    "154:      sig:                     Installed catalog 'KermariaVpnLabDataTrial.cat' as 'oem1.cat'.",
+    "160:      dvs:           Driver INF     - kermariavpnlabdatatrial.inf (oem1.inf)",
+    "164:      dvs: {Driver Setup Update Device: ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}} 14:47:36.504",
+    "165:      utl:      {Select Drivers - ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}} 14:47:36.504",
+    "168:      utl:                Driver INF     - oem1.inf (C:\\Windows\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\kermariavpnlabdatatrial.inf)",
+    "176:      dvs:      Installing best driver (oem1.inf) on device 'ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}'.",
+    "177:      ump:      {Plug and Play Service: Device Install for ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}}",
+    "180:      dvi:                {Configure Device - ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}} 14:47:36.526",
+    "183:      sto:                     {Configure Driver Package: C:\\Windows\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\kermariavpnlabdatatrial.inf} 14:47:36.526",
+    "195:      inf:                                    Image Path    = \\SystemRoot\\System32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys",
+    "213:      dvi:                     Install Device: Starting device 'ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}'. 14:47:36.566",
+    "222:      dvs:      {Install Related Drivers - ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}} 14:47:36.724"
+  ],
+  "CodeIntegrityEvents": {},
+  "SecureBoot": false,
+  "CheckpointPresent": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "fab3dc0c-5f0d-4ad6-ad37-ec88497356b5"
+}

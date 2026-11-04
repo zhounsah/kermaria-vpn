@@ -1,0 +1,59 @@
+{
+  "Utc": "2026-11-04T13:47:38.2836337Z",
+  "Computer": "KVP-P10D-C2",
+  "DeviceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}",
+  "Command": "pnputil.exe /add-driver C:\\LAB_ONLY\\C2-25H2-SIGNED-20261104\\KermariaVpnLabDataTrial.inf /install",
+  "ExitCode": 0,
+  "Output": "Utilitaire Plug-and-Play Microsoft\r\n\r\nAjout en cours du package de pilotesá:  KermariaVpnLabDataTrial.inf\r\nPackage de pilotes correctement ajoutÚ.\r\nNom publiÚá:         oem1.inf\r\nPackage de pilotes installÚ sur lÆappareilá: ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}\r\n\r\nNombre total de packages de pilotesá:  1\r\nPackages de pilotes ajoutÚsá:  1\r\n",
+  "CatalogSigner": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "PackageSHA256": {
+    "KermariaVpnLabDataTrial.sys": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+    "KermariaVpnLabDataTrial.inf": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+    "kermariavpnlabdatatrial.cat": "E7A83173537EB74CCB2C71E39176A763E6E0F63A9512F4C58B5ECDE15577EF3B"
+  },
+  "DeviceBefore": {
+    "Status": "OK",
+    "Class": null,
+    "FriendlyName": null,
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}"
+  },
+  "DeviceAfter": {
+    "Status": "OK",
+    "Class": "Net",
+    "FriendlyName": "Kermaria VPN Ethernet LAB_ONLY",
+    "InstanceId": "ROOT\\DEVGEN\\{7BE5C70E-7AA8-C14A-B9DF-FED88F087314}"
+  },
+  "DriverStoreBeforeKermariaMention": false,
+  "DriverStoreAfterCode": 0,
+  "DriverStoreAfterKermariaMention": true,
+  "SystemDrivers": [
+    {
+      "Name": "KermariaVpnLab",
+      "State": "Running",
+      "PathName": "C:\\Windows\\system32\\DriverStore\\FileRepository\\kermariavpnlabdatatrial.inf_amd64_5498691a9cf4fefe\\KermariaVpnLabDataTrial.sys"
+    }
+  ],
+  "NetAdapters": [
+    {
+      "Name": "Ethernet",
+      "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+      "MacAddress": "00-15-5D-00-D4-4E",
+      "Status": "Up",
+      "InterfaceGuid": "{89807C6A-CC38-4B1D-B570-80AD42532C96}",
+      "ifIndex": 4
+    },
+    {
+      "Name": "Ethernet 2",
+      "InterfaceDescription": "Kermaria VPN Ethernet LAB_ONLY",
+      "MacAddress": "BA-E8-34-21-9C-57",
+      "Status": "Disconnected",
+      "InterfaceGuid": "{7E6769FA-829B-4E62-9C5D-C9BE4FF04019}",
+      "ifIndex": 10
+    }
+  ],
+  "SetupApiLength": 19340,
+  "SetupApiSHA256": "94246BB01BCD17F89824A52441E119034F48D5F4B7094618C75755369D64F76F",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8970b226-6b7d-49e0-8300-f826ee6a456e"
+}
