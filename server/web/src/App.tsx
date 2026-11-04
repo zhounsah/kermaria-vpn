@@ -12,7 +12,8 @@ const dictionaries = {
     closeClient: "Déconnecter", closeClientTitle: "Déconnecter cette session", closeClientHint: "Cette action ferme la session observée. En cas d'erreur, réessayez avec le même motif ; une nouvelle connexion ne sera pas fermée.", clientClosed: "Déconnexion confirmée ou demande déjà traitée.",
     realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent être supprimés. Après une erreur, réessayez avec les mêmes champs.", deleted: "Suppression confirmée ou demande reprise par le moteur.", delete: "Supprimer",
 
-    dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
+    dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
+    observedPorts: "Ports observés", noPorts: "Aucun port observé dans cet instantané.", diagnosticsHint: "État de l’API et du moteur à la dernière actualisation. Aucune mesure de connectivité ou de route Windows.", configured: "Configuré", notConfigured: "Non configuré", engineRead: "Lecture moteur", engineControl: "Contrôle moteur", hubCount: "Hubs observés", portCount: "Ports observés", sessionCount: "Sessions observées", noEngineSnapshot: "Instantané moteur indisponible ; les nombres de ports et sessions ne sont pas connus.",
 
     title: "Console d’administration", subtitle: "Supervision et configuration de Kermaria VPN en laboratoire.", lab: "LAB uniquement", simulated: "Données simulées",
 
@@ -31,7 +32,8 @@ const dictionaries = {
   en: {
 
     closeClient: "Disconnect", closeClientTitle: "Disconnect this session", closeClientHint: "This closes the observed session. If an error occurs, retry with the same reason; a new connection will not be closed.", clientClosed: "Disconnection confirmed or request already processed.",
-    dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
+    dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
+    observedPorts: "Observed ports", noPorts: "No ports observed in this snapshot.", diagnosticsHint: "API and engine state at the last refresh. This is not a Windows route or connectivity measurement.", configured: "Configured", notConfigured: "Not configured", engineRead: "Engine read", engineControl: "Engine control", hubCount: "Observed hubs", portCount: "Observed ports", sessionCount: "Observed sessions", noEngineSnapshot: "Engine snapshot unavailable; port and session counts are unknown.",
 
     title: "Administration console", subtitle: "Monitor and configure Kermaria VPN in a laboratory.", lab: "LAB only", simulated: "Simulated data",
 
@@ -51,15 +53,15 @@ const dictionaries = {
 
 type Lang = keyof typeof dictionaries;
 
-type Page = "dashboard" | "servers" | "hubs" | "clients" | "identities" | "policies" | "audit" | "settings";
+type Page = "dashboard" | "servers" | "hubs" | "portsPage" | "diagnostics" | "clients" | "identities" | "policies" | "audit" | "settings";
 
 type Data = { organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; capabilities: Capabilities };
 
 const nav: { id: Page; icon: typeof Server }[] = [
 
-  { id: "dashboard", icon: LayoutDashboard }, { id: "servers", icon: Server }, { id: "hubs", icon: Boxes }, { id: "clients", icon: Monitor },
+  { id: "dashboard", icon: LayoutDashboard }, { id: "servers", icon: Server }, { id: "hubs", icon: Boxes }, { id: "portsPage", icon: Activity }, { id: "clients", icon: Monitor },
 
-  { id: "identities", icon: KeyRound }, { id: "policies", icon: ShieldCheck }, { id: "audit", icon: ClipboardList }, { id: "settings", icon: Settings }
+  { id: "identities", icon: KeyRound }, { id: "policies", icon: ShieldCheck }, { id: "diagnostics", icon: CircleAlert }, { id: "audit", icon: ClipboardList }, { id: "settings", icon: Settings }
 
 ];
 
@@ -255,6 +257,7 @@ export default function App() {
   async function login() { const secret = tokenInput; setTokenInput(""); setBusy(true); setError(""); try { const csrf = await loginAdmin(secret); await refresh(csrf); } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); setBusy(false); } }
 
   const heading = page === "dashboard" ? t.title : t[page];
+  const observedPorts = data?.engine?.hubs.flatMap(hub => hub.ports.map(port => ({ hubId: hub.id, ...port }))) ?? [];
 
 
 
@@ -279,6 +282,23 @@ export default function App() {
           {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<div className="actions"><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.hub.delete", true)} onClick={() => { setSessionTarget(null); setDeleteForm(true); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}>{t.realDelete}</button><button className="primary" disabled={busy || !canUse(data?.capabilities, "engine.hub.create", true)} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button></div>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th><th>{t.trafficCounters}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td><td>{hub.counters.received} ({hub.counters.receivedBytes}) / {hub.counters.forwarded} ({hub.counters.forwardedBytes}) / {hub.counters.dropped}</td></tr>)}</tbody></table></div></Panel>}
 
           {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>{t.action}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.session.disconnect", true)} onClick={() => void chooseSession(session.hubId, session.portId)}>{t.closeClient}</button></td></tr>) : <tr><td colSpan={4}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
+
+          {page === "portsPage" && <Panel title={t.observedPorts} icon={<Activity size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
+            {!token ? <div className="empty">{t.unauth}</div> : !data?.engine ? <div className="empty">{t.noEngineSnapshot}</div> : <div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th></tr></thead><tbody>{observedPorts.length ? observedPorts.map(port => <tr key={`${port.hubId}/${port.id}`}><td>{port.hubId}</td><td>{port.id}</td><td>{port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}</td></tr>) : <tr><td colSpan={3}>{t.noPorts}</td></tr>}</tbody></table></div>}
+          </Panel>}
+
+          {page === "diagnostics" && <Panel title={t.diagnostics} icon={<CircleAlert size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
+            {!token ? <div className="empty">{t.unauth}</div> : !data ? <div className="empty">{t.pending}</div> : <><p className="panel-note">{t.diagnosticsHint}</p><div className="table-wrap"><table><tbody>
+              <tr><th scope="row">{t.organization}</th><td>{data.organization}</td></tr>
+              <tr><th scope="row">{t.role}</th><td>{data.capabilities.role}</td></tr>
+              <tr><th scope="row">{t.engineRead}</th><td>{data.capabilities.engineReadConfigured ? t.configured : t.notConfigured}</td></tr>
+              <tr><th scope="row">{t.engineControl}</th><td>{data.capabilities.engineControlConfigured ? t.configured : t.notConfigured}</td></tr>
+              <tr><th scope="row">{t.status}</th><td>{data.engine ? t.engineAvailable : t.engine}</td></tr>
+              <tr><th scope="row">{t.hubCount}</th><td>{data.engine ? data.engine.hubs.length : "—"}</td></tr>
+              <tr><th scope="row">{t.portCount}</th><td>{data.engine ? observedPorts.length : "—"}</td></tr>
+              <tr><th scope="row">{t.sessionCount}</th><td>{data.engine ? data.engine.sessions.length : "—"}</td></tr>
+            </tbody></table></div>{!data.engine && <p className="panel-note">{t.noEngineSnapshot}</p>}</>}
+          </Panel>}
 
           {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={busy || !canUse(data?.capabilities, "simulate.hub.create")} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
 
@@ -331,7 +351,7 @@ export default function App() {
           </Panel>}
           {page === "clients" && !data?.engine && <Panel title={t.observedSessions} icon={<CloudOff size={21}/>}><div className="empty">{t.engineText}</div></Panel>}
 
-          {!["dashboard", "hubs", "audit", "clients"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
+          {!["dashboard", "hubs", "portsPage", "diagnostics", "audit", "clients"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
 
         </main></div></div>
 
