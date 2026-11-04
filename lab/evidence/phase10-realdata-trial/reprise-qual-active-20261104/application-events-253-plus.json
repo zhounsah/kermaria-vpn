@@ -1,0 +1,1502 @@
+[
+  {
+    "RecordId": 253,
+    "Utc": "2026-11-04T07:01:36.1384324Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.0728026+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_start\",\"result\":\"starting\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 254,
+    "Utc": "2026-11-04T07:01:36.1733614Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.1729376+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_start\",\"result\":\"running\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 255,
+    "Utc": "2026-11-04T07:01:36.4432464Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.4417286+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=candidate session=E4FE017D7ACA9A1B29D665B0E0ED9C04 generation=15554632081727492963 epoch=1\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 256,
+    "Utc": "2026-11-04T07:01:36.4521532Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.4507548+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=pumps_reserved session=E4FE017D7ACA9A1B29D665B0E0ED9C04 generation=15554632081727492963 epoch=1\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 257,
+    "Utc": "2026-11-04T07:01:36.4611095Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.4600228+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"session_path_failed error_type=NotSupportedException session=E4FE017D7ACA9A1B29D665B0E0ED9C04 generation=15554632081727492963\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 258,
+    "Utc": "2026-11-04T07:01:36.4700061Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.4697643+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=pumps_cancelled\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 259,
+    "Utc": "2026-11-04T07:01:36.5106133Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.510279+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"early_revoke_acknowledged\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 260,
+    "Utc": "2026-11-04T07:01:36.5122075Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.5118971+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frames session=E4FE017D7ACA9A1B29D665B0E0ED9C04 generation=15554632081727492963 tx_pull=0 quic_write=0 quic_read=0 rx_push=0 tx_errors=0 rx_errors=0 tx_rejected=0 rx_rejected=0 tx_incomplete_local=0 rx_incomplete_local=0 path_errors=1 loss_remote=not_measured delivery_remote=not_measured rx_delivery_windows=not_measured semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 261,
+    "Utc": "2026-11-04T07:01:36.5246996Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.5244016+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"failed\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 262,
+    "Utc": "2026-11-04T07:01:36.5269138Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.5267098+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_failure\",\"result\":\"failed\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 263,
+    "Utc": "2026-11-04T07:01:36.5272469Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:01:36.5271107+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_stop\",\"result\":\"failed\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 264,
+    "Utc": "2026-11-04T07:05:40.3379616Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.2752476+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_start\",\"result\":\"starting\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 265,
+    "Utc": "2026-11-04T07:05:40.3732179Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.3727502+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"service_start\",\"result\":\"running\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 266,
+    "Utc": "2026-11-04T07:05:40.5611326Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.5596739+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=candidate session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 267,
+    "Utc": "2026-11-04T07:05:40.5684073Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.5681428+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=pumps_reserved session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 268,
+    "Utc": "2026-11-04T07:05:40.5723805Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.5721757+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"readiness stage=acknowledged session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 admission=2\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 269,
+    "Utc": "2026-11-04T07:05:40.6156525Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.6154124+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=A59294BFB354D45AFCC8115CBC1389FB3CF4CBF235639AAB5181634992978E79 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 270,
+    "Utc": "2026-11-04T07:05:40.6203057Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.6200107+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=A59294BFB354D45AFCC8115CBC1389FB3CF4CBF235639AAB5181634992978E79 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 271,
+    "Utc": "2026-11-04T07:05:40.6209606Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.6207802+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=88C9A8537BA5C0E9FB920E621C33FD1B39A6940C68FE25B7E0920B48D54A40EC semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 272,
+    "Utc": "2026-11-04T07:05:40.6214973Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.6213305+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=88C9A8537BA5C0E9FB920E621C33FD1B39A6940C68FE25B7E0920B48D54A40EC semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 273,
+    "Utc": "2026-11-04T07:05:40.8987569Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.8983755+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=001E8093F33CB61152DB9971699357CBB90D03F0A42DD416303265B9431E6DE9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 274,
+    "Utc": "2026-11-04T07:05:40.8994008Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.8991722+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=001E8093F33CB61152DB9971699357CBB90D03F0A42DD416303265B9431E6DE9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 275,
+    "Utc": "2026-11-04T07:05:40.8998998Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.8997382+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=78 sha256=68574C54540D1BDD1EC21CDF2111593551245ABDCC432EEB7100C6C825D32123 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 276,
+    "Utc": "2026-11-04T07:05:40.9003799Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.9002184+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=78 sha256=68574C54540D1BDD1EC21CDF2111593551245ABDCC432EEB7100C6C825D32123 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 277,
+    "Utc": "2026-11-04T07:05:40.9008150Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.9006587+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=62 sha256=0F79C79F9F6EEDD58B37490CE0C47B695B51529DA884E9B70BB042B9EAE8F769 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 278,
+    "Utc": "2026-11-04T07:05:40.9012247Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.901067+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=62 sha256=0F79C79F9F6EEDD58B37490CE0C47B695B51529DA884E9B70BB042B9EAE8F769 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 279,
+    "Utc": "2026-11-04T07:05:40.9016086Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.9014719+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=F9891BDCE0467F53605256154849B57AE179B83CC4C0F4FB13A227A9F0C8B608 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 280,
+    "Utc": "2026-11-04T07:05:40.9020993Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:40.9018954+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=F9891BDCE0467F53605256154849B57AE179B83CC4C0F4FB13A227A9F0C8B608 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 281,
+    "Utc": "2026-11-04T07:05:41.4067846Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.4063836+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=F9891BDCE0467F53605256154849B57AE179B83CC4C0F4FB13A227A9F0C8B608 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 282,
+    "Utc": "2026-11-04T07:05:41.4075350Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.4072907+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=F9891BDCE0467F53605256154849B57AE179B83CC4C0F4FB13A227A9F0C8B608 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 283,
+    "Utc": "2026-11-04T07:05:41.6134325Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.6131366+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=8CEE6AA559C4733894AC50FD5469DB627051C2C0D98BA220D468881CDA604C0C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 284,
+    "Utc": "2026-11-04T07:05:41.6140691Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.613844+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=8CEE6AA559C4733894AC50FD5469DB627051C2C0D98BA220D468881CDA604C0C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 285,
+    "Utc": "2026-11-04T07:05:41.9021440Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9016826+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=001E8093F33CB61152DB9971699357CBB90D03F0A42DD416303265B9431E6DE9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 286,
+    "Utc": "2026-11-04T07:05:41.9029693Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9027355+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=001E8093F33CB61152DB9971699357CBB90D03F0A42DD416303265B9431E6DE9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 287,
+    "Utc": "2026-11-04T07:05:41.9036080Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9033932+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=86 sha256=2EBB25C0E21A3E7709ED590054201A0289F73A1537A5D22B01FC5C020CE63B23 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 288,
+    "Utc": "2026-11-04T07:05:41.9044518Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9042565+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=86 sha256=2EBB25C0E21A3E7709ED590054201A0289F73A1537A5D22B01FC5C020CE63B23 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 289,
+    "Utc": "2026-11-04T07:05:41.9313218Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.931007+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=BDAA4B83FBF43D9CDA5B1FF5C9A367CF2C5108C34DB4E32CC7C8AEF35BA7B7D2 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 290,
+    "Utc": "2026-11-04T07:05:41.9319075Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9317058+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=BDAA4B83FBF43D9CDA5B1FF5C9A367CF2C5108C34DB4E32CC7C8AEF35BA7B7D2 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 291,
+    "Utc": "2026-11-04T07:05:41.9323415Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9322025+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=36214C97906C85BCB2D07F17C8D727DD44E17969159725EB32788FF8FA5B3C4C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 292,
+    "Utc": "2026-11-04T07:05:41.9331123Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9329545+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=36214C97906C85BCB2D07F17C8D727DD44E17969159725EB32788FF8FA5B3C4C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 293,
+    "Utc": "2026-11-04T07:05:41.9335695Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9334342+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=FD3E21583292FCBBDA537BD2D58210D49B67D1449E2EF454E108C9205EC6F59D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 294,
+    "Utc": "2026-11-04T07:05:41.9340834Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9339205+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=FD3E21583292FCBBDA537BD2D58210D49B67D1449E2EF454E108C9205EC6F59D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 295,
+    "Utc": "2026-11-04T07:05:41.9344451Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9343134+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=EE510C6DAF32372E847F509BF7E56A8012D27D73DCE6C5FE83C7F5FC3AD15E74 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 296,
+    "Utc": "2026-11-04T07:05:41.9348205Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9346757+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=EE510C6DAF32372E847F509BF7E56A8012D27D73DCE6C5FE83C7F5FC3AD15E74 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 297,
+    "Utc": "2026-11-04T07:05:41.9352557Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9351+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=450C892976C973DAD6F8E240926EADFA3BBB84414A3398D1E3398E7107270EC6 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 298,
+    "Utc": "2026-11-04T07:05:41.9356255Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9354721+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=450C892976C973DAD6F8E240926EADFA3BBB84414A3398D1E3398E7107270EC6 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 299,
+    "Utc": "2026-11-04T07:05:41.9359825Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.935853+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=74 sha256=D30990F4CADD500382D6FFFD27E433B8B68BEE23056940451AFA667E4208F0A1 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 300,
+    "Utc": "2026-11-04T07:05:41.9363892Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9362022+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=74 sha256=D30990F4CADD500382D6FFFD27E433B8B68BEE23056940451AFA667E4208F0A1 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 301,
+    "Utc": "2026-11-04T07:05:41.9368614Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9367071+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=A56B36BBA5C6CBA1E810A3A990CF596884685A8E4C262321BBD905DF8879E34B semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 302,
+    "Utc": "2026-11-04T07:05:41.9373137Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9371192+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=A56B36BBA5C6CBA1E810A3A990CF596884685A8E4C262321BBD905DF8879E34B semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 303,
+    "Utc": "2026-11-04T07:05:41.9376994Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9375515+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=B2BD0FBDF5D68DA85B48ABF50F06B1F036417072560A1E3D62AA76C31F035EBF semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 304,
+    "Utc": "2026-11-04T07:05:41.9381027Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:41.9379207+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=B2BD0FBDF5D68DA85B48ABF50F06B1F036417072560A1E3D62AA76C31F035EBF semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 305,
+    "Utc": "2026-11-04T07:05:42.1536623Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.1533189+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=D3A8BA8B079CC9E41952FC37DD0FDADB18FFBD512461FC4E2B45FEEEE2281E96 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 306,
+    "Utc": "2026-11-04T07:05:42.1542588Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.1540525+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=D3A8BA8B079CC9E41952FC37DD0FDADB18FFBD512461FC4E2B45FEEEE2281E96 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 307,
+    "Utc": "2026-11-04T07:05:42.1852728Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.1849337+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=C781425A770A76D86ABCC5D8F40E3C17158254F0C77BBD73F099D1BB8F231D1D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 308,
+    "Utc": "2026-11-04T07:05:42.1857903Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.1856258+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=C781425A770A76D86ABCC5D8F40E3C17158254F0C77BBD73F099D1BB8F231D1D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 309,
+    "Utc": "2026-11-04T07:05:42.3438655Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.3435429+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=E191436BE722DFE76A390BCB68785CEE90C2B3853AA99FD64558DB496050863C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 310,
+    "Utc": "2026-11-04T07:05:42.3445331Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.3442502+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=E191436BE722DFE76A390BCB68785CEE90C2B3853AA99FD64558DB496050863C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 311,
+    "Utc": "2026-11-04T07:05:42.3451087Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.3449213+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=74 sha256=5861CA185AEF462667A781E83EC9809723004AB828CFD4A4EC0BA2FED3139BC8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 312,
+    "Utc": "2026-11-04T07:05:42.3455939Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.3454086+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=74 sha256=5861CA185AEF462667A781E83EC9809723004AB828CFD4A4EC0BA2FED3139BC8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 313,
+    "Utc": "2026-11-04T07:05:42.4075434Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.407249+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=70 sha256=A8EA09E881821394A3D4B7FDDFE0F6D216054FA96F9874A09473E168EB677DF9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 314,
+    "Utc": "2026-11-04T07:05:42.4084460Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.4082438+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=70 sha256=A8EA09E881821394A3D4B7FDDFE0F6D216054FA96F9874A09473E168EB677DF9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 315,
+    "Utc": "2026-11-04T07:05:42.4089348Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.4087442+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=130 sha256=0981170DEA038ADE09B4758D5BC2EFE38A638430CBFCF54C1327B7E852909790 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 316,
+    "Utc": "2026-11-04T07:05:42.4094902Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.4092771+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=130 sha256=0981170DEA038ADE09B4758D5BC2EFE38A638430CBFCF54C1327B7E852909790 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 317,
+    "Utc": "2026-11-04T07:05:42.8980933Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.8976631+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=001E8093F33CB61152DB9971699357CBB90D03F0A42DD416303265B9431E6DE9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 318,
+    "Utc": "2026-11-04T07:05:42.8987058Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:42.898521+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=001E8093F33CB61152DB9971699357CBB90D03F0A42DD416303265B9431E6DE9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 319,
+    "Utc": "2026-11-04T07:05:43.6299155Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.6295571+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=042B469AC477DF62CA8CA2A0DC43C7442D12A8830E73BEDD8282C46034134346 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 320,
+    "Utc": "2026-11-04T07:05:43.6305597Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.6303967+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=042B469AC477DF62CA8CA2A0DC43C7442D12A8830E73BEDD8282C46034134346 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 321,
+    "Utc": "2026-11-04T07:05:43.8998786Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.8995296+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=16E51541479E447C5ABE0CF79FF6237D1FF86767C2410188E16221BD226658E9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 322,
+    "Utc": "2026-11-04T07:05:43.9006114Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9003478+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=16E51541479E447C5ABE0CF79FF6237D1FF86767C2410188E16221BD226658E9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 323,
+    "Utc": "2026-11-04T07:05:43.9160093Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9154982+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=3B4ABEBD44B6D8F4204CD48D09E40324E81416B02B690CCF80484DC0CEB4B488 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 324,
+    "Utc": "2026-11-04T07:05:43.9169022Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9166348+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=3B4ABEBD44B6D8F4204CD48D09E40324E81416B02B690CCF80484DC0CEB4B488 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 325,
+    "Utc": "2026-11-04T07:05:43.9175056Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9173143+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=B8599EABDEFFAFA0B4BE955457309045E2A53FF52F7019E65A39D01E97F4618D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 326,
+    "Utc": "2026-11-04T07:05:43.9182115Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9179495+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=B8599EABDEFFAFA0B4BE955457309045E2A53FF52F7019E65A39D01E97F4618D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 327,
+    "Utc": "2026-11-04T07:05:43.9203652Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.919168+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=A3112AA6EB8707D0F4BE55973FA1A32971B7C18FF2B93E8BEAEA522D3F3BD858 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 328,
+    "Utc": "2026-11-04T07:05:43.9209978Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.920762+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=A3112AA6EB8707D0F4BE55973FA1A32971B7C18FF2B93E8BEAEA522D3F3BD858 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 329,
+    "Utc": "2026-11-04T07:05:43.9216154Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9214269+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=DC8F39380FA5697ADE81B729DD35B27AC70CF915C986185C4CE2DC844F54A91A semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 330,
+    "Utc": "2026-11-04T07:05:43.9221843Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9219919+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=DC8F39380FA5697ADE81B729DD35B27AC70CF915C986185C4CE2DC844F54A91A semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 331,
+    "Utc": "2026-11-04T07:05:43.9228929Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9225349+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=36214C97906C85BCB2D07F17C8D727DD44E17969159725EB32788FF8FA5B3C4C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 332,
+    "Utc": "2026-11-04T07:05:43.9234689Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9232887+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=36214C97906C85BCB2D07F17C8D727DD44E17969159725EB32788FF8FA5B3C4C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 333,
+    "Utc": "2026-11-04T07:05:43.9239626Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.923784+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=BDAA4B83FBF43D9CDA5B1FF5C9A367CF2C5108C34DB4E32CC7C8AEF35BA7B7D2 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 334,
+    "Utc": "2026-11-04T07:05:43.9244819Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9243019+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=90 sha256=BDAA4B83FBF43D9CDA5B1FF5C9A367CF2C5108C34DB4E32CC7C8AEF35BA7B7D2 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 335,
+    "Utc": "2026-11-04T07:05:43.9250154Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9248472+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=62 sha256=A58E3A6BC55FD0259F30B3EEFD63D7481E90AE973B08BF2A1DF002FE61A448E1 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 336,
+    "Utc": "2026-11-04T07:05:43.9255514Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9253991+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=62 sha256=A58E3A6BC55FD0259F30B3EEFD63D7481E90AE973B08BF2A1DF002FE61A448E1 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 337,
+    "Utc": "2026-11-04T07:05:43.9259634Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9258352+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=E252F1C2ECE972D0ACCEA5098F9906975D11BF8A1E36674F6B280310B6E2F5CE semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 338,
+    "Utc": "2026-11-04T07:05:43.9263417Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9261949+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=E252F1C2ECE972D0ACCEA5098F9906975D11BF8A1E36674F6B280310B6E2F5CE semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 339,
+    "Utc": "2026-11-04T07:05:43.9942426Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9939709+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=4FA2B9C59E6337CDC7853B08F1A1A6FADBF816EEF44D78699AEDAC2013E7B935 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 340,
+    "Utc": "2026-11-04T07:05:43.9949500Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9946833+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=4FA2B9C59E6337CDC7853B08F1A1A6FADBF816EEF44D78699AEDAC2013E7B935 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 341,
+    "Utc": "2026-11-04T07:05:43.9954183Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9952776+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=1181279D5E43E6773E4170A123C7D6BAD8CD46A149DA12EE0986997B1EAB26D6 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 342,
+    "Utc": "2026-11-04T07:05:43.9958162Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9956682+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=1181279D5E43E6773E4170A123C7D6BAD8CD46A149DA12EE0986997B1EAB26D6 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 343,
+    "Utc": "2026-11-04T07:05:43.9961919Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9960672+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=A5D5BDF668D9B2C2049CEAE9F1EBF37197541CF21A632FFBFC2C917C9D8930D1 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 344,
+    "Utc": "2026-11-04T07:05:43.9965654Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:43.9964308+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=A5D5BDF668D9B2C2049CEAE9F1EBF37197541CF21A632FFBFC2C917C9D8930D1 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 345,
+    "Utc": "2026-11-04T07:05:44.3441702Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.3438239+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=E252F1C2ECE972D0ACCEA5098F9906975D11BF8A1E36674F6B280310B6E2F5CE semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 346,
+    "Utc": "2026-11-04T07:05:44.3448723Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.3445638+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=94 sha256=E252F1C2ECE972D0ACCEA5098F9906975D11BF8A1E36674F6B280310B6E2F5CE semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 347,
+    "Utc": "2026-11-04T07:05:44.3454378Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.3452461+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=74 sha256=BFF86663EEF1A48A252E1DE075C20DDE2CA007133CB42884693FE7EDCBD78C19 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 348,
+    "Utc": "2026-11-04T07:05:44.3459641Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.345804+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=74 sha256=BFF86663EEF1A48A252E1DE075C20DDE2CA007133CB42884693FE7EDCBD78C19 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 349,
+    "Utc": "2026-11-04T07:05:44.4077799Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.4074921+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=62 sha256=DD4E434AD04E01A40190B4B97DD87054EC374C0B7F8E083F94AAEE5D739976BC semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 350,
+    "Utc": "2026-11-04T07:05:44.4083284Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.4081412+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=62 sha256=DD4E434AD04E01A40190B4B97DD87054EC374C0B7F8E083F94AAEE5D739976BC semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 351,
+    "Utc": "2026-11-04T07:05:44.4087224Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.4085805+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=C583BD466F7A756C4A80D5E0EBDC13A6991EC547C6A3A3455DBB2D650653CD08 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 352,
+    "Utc": "2026-11-04T07:05:44.4091336Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.4089906+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=C583BD466F7A756C4A80D5E0EBDC13A6991EC547C6A3A3455DBB2D650653CD08 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 353,
+    "Utc": "2026-11-04T07:05:44.4713122Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.4710271+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=1173F417101C8A11E11E0062051FEBB9E19175780919EC7D06F49A4230C6D3F8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 354,
+    "Utc": "2026-11-04T07:05:44.4719197Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.4716571+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=1173F417101C8A11E11E0062051FEBB9E19175780919EC7D06F49A4230C6D3F8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 355,
+    "Utc": "2026-11-04T07:05:44.7572326Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.7568719+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=FBE75E87453B7DEFEA0C787E1442EB5F8F31F7A231C6518349D485BBD9B89143 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 356,
+    "Utc": "2026-11-04T07:05:44.7578791Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.7576708+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=FBE75E87453B7DEFEA0C787E1442EB5F8F31F7A231C6518349D485BBD9B89143 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 357,
+    "Utc": "2026-11-04T07:05:44.7583847Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.7582146+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=AB39017DC270390F7A73E6F2C26E36F2A91677333E3BE354319366286D1D5320 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 358,
+    "Utc": "2026-11-04T07:05:44.7588593Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.7586859+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=AB39017DC270390F7A73E6F2C26E36F2A91677333E3BE354319366286D1D5320 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 359,
+    "Utc": "2026-11-04T07:05:44.7595358Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.7593231+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=79BBA56AD2C23FFD279DAA307B3BD889B9E88E128360D865AAB4A91CA5E93A42 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 360,
+    "Utc": "2026-11-04T07:05:44.7599830Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.759787+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=79BBA56AD2C23FFD279DAA307B3BD889B9E88E128360D865AAB4A91CA5E93A42 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 361,
+    "Utc": "2026-11-04T07:05:44.9007270Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.9002666+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=70 sha256=E5450CD60A415ACC1991183FCC1138523D3C9F1AC68C2DE0283AE06816A937D8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 362,
+    "Utc": "2026-11-04T07:05:44.9013387Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:44.9011537+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=70 sha256=E5450CD60A415ACC1991183FCC1138523D3C9F1AC68C2DE0283AE06816A937D8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 363,
+    "Utc": "2026-11-04T07:05:45.1860936Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.18579+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=DC28FB7134A005DD2FBE06F58257CBD17F3CE5994C42BBEEFF799BCC0BC78101 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 364,
+    "Utc": "2026-11-04T07:05:45.1866714Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.1864642+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=DC28FB7134A005DD2FBE06F58257CBD17F3CE5994C42BBEEFF799BCC0BC78101 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 365,
+    "Utc": "2026-11-04T07:05:45.2178717Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.2175693+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=BF7FA2BAECE8A367D981E29FC0E96FE506D3935AF0948ECCEAF5396125CA1B01 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 366,
+    "Utc": "2026-11-04T07:05:45.2184322Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.2182133+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=179 sha256=BF7FA2BAECE8A367D981E29FC0E96FE506D3935AF0948ECCEAF5396125CA1B01 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 367,
+    "Utc": "2026-11-04T07:05:45.5038525Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.5035713+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=734224F42F7680D9362A896AC2E5FD6CCE9F035556FE1992DCE4D868E90823EC semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 368,
+    "Utc": "2026-11-04T07:05:45.5044191Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.5042289+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=734224F42F7680D9362A896AC2E5FD6CCE9F035556FE1992DCE4D868E90823EC semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 369,
+    "Utc": "2026-11-04T07:05:45.5048418Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.5046614+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=38251A053A7702ED141F7AF8BE5F74C73A8868C45DAA81EE2982DA3F0088CB05 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 370,
+    "Utc": "2026-11-04T07:05:45.5052852Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.5051433+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=38251A053A7702ED141F7AF8BE5F74C73A8868C45DAA81EE2982DA3F0088CB05 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 371,
+    "Utc": "2026-11-04T07:05:45.5056181Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.5054977+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=024C71DC9BBB9EBB8FBA2F5EBE92ACA96E3DCD8867BA07E04FBE059FD473DFF8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 372,
+    "Utc": "2026-11-04T07:05:45.5061784Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.5059895+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=024C71DC9BBB9EBB8FBA2F5EBE92ACA96E3DCD8867BA07E04FBE059FD473DFF8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 373,
+    "Utc": "2026-11-04T07:05:45.9000413Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.89975+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=16E51541479E447C5ABE0CF79FF6237D1FF86767C2410188E16221BD226658E9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 374,
+    "Utc": "2026-11-04T07:05:45.9006662Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:45.9004456+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=60 sha256=16E51541479E447C5ABE0CF79FF6237D1FF86767C2410188E16221BD226658E9 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 375,
+    "Utc": "2026-11-04T07:05:46.2818570Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:46.2815555+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=9E6A20FDAABC99F46A389E167EC665A9DB2DF740F991FC4E02852129956951E8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 376,
+    "Utc": "2026-11-04T07:05:46.2823482Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:46.2822088+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=9E6A20FDAABC99F46A389E167EC665A9DB2DF740F991FC4E02852129956951E8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 377,
+    "Utc": "2026-11-04T07:05:46.2827218Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:46.282601+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=160D05A8A9A8B6FED7D50D9559F0D0E48DA177331F005E2DC46190D15B07360A semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 378,
+    "Utc": "2026-11-04T07:05:46.2830985Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:46.2829702+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=160D05A8A9A8B6FED7D50D9559F0D0E48DA177331F005E2DC46190D15B07360A semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 379,
+    "Utc": "2026-11-04T07:05:46.2834659Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:46.2833131+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=C8CDF88F0D5628551EA5AEB3A6A4B02FF32766BFE9BCE366D12ED5BEE18A035D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 380,
+    "Utc": "2026-11-04T07:05:46.2837962Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:46.2836699+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=110 sha256=C8CDF88F0D5628551EA5AEB3A6A4B02FF32766BFE9BCE366D12ED5BEE18A035D semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 381,
+    "Utc": "2026-11-04T07:05:47.6163018Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:47.616018+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=090794C45DE573C6F4D371F49AB2AAB2B9100C4D2614AF9AD9ECA3B7CDE27C3A semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 382,
+    "Utc": "2026-11-04T07:05:47.6170160Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:47.6167466+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=090794C45DE573C6F4D371F49AB2AAB2B9100C4D2614AF9AD9ECA3B7CDE27C3A semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 383,
+    "Utc": "2026-11-04T07:05:48.9011199Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:48.9007834+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=70 sha256=E5450CD60A415ACC1991183FCC1138523D3C9F1AC68C2DE0283AE06816A937D8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 384,
+    "Utc": "2026-11-04T07:05:48.9017160Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:48.9015333+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=70 sha256=E5450CD60A415ACC1991183FCC1138523D3C9F1AC68C2DE0283AE06816A937D8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 385,
+    "Utc": "2026-11-04T07:05:53.4723251Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:53.4719091+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=486B2848301B5DA2E600C95ECAD339F3AF998555D09CFC52C8E9001FBF940150 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 386,
+    "Utc": "2026-11-04T07:05:53.4729515Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:53.472763+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=486B2848301B5DA2E600C95ECAD339F3AF998555D09CFC52C8E9001FBF940150 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 387,
+    "Utc": "2026-11-04T07:05:55.6287394Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:55.628401+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=7A84B873EB1A14C0E6DCF7F7C617665A9B65AB9E9118A7DB7EE2556156A10002 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 388,
+    "Utc": "2026-11-04T07:05:55.6295615Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:05:55.6293758+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=7A84B873EB1A14C0E6DCF7F7C617665A9B65AB9E9118A7DB7EE2556156A10002 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 389,
+    "Utc": "2026-11-04T07:06:09.2847180Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:09.284372+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=DE10CCFD6996B9921157EA4C908B32771704B295B52EB8FB48F6533BF24B402C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 390,
+    "Utc": "2026-11-04T07:06:09.2853589Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:09.2851268+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=DE10CCFD6996B9921157EA4C908B32771704B295B52EB8FB48F6533BF24B402C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 391,
+    "Utc": "2026-11-04T07:06:11.6302272Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:11.6298737+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=91A238F04303B43EF78A4470B28842D972389BA91B7E85E1CB94806D797607F8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 392,
+    "Utc": "2026-11-04T07:06:11.6309672Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:11.6307215+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=91A238F04303B43EF78A4470B28842D972389BA91B7E85E1CB94806D797607F8 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 393,
+    "Utc": "2026-11-04T07:06:40.3463456Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:40.3458618+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=97176EAE538F39BCF1934572143C05C3FE98A637548A2E945BC66CC7B05F7CFF semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 394,
+    "Utc": "2026-11-04T07:06:40.3473053Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:40.3470471+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=97176EAE538F39BCF1934572143C05C3FE98A637548A2E945BC66CC7B05F7CFF semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 395,
+    "Utc": "2026-11-04T07:06:43.6363018Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:43.6358802+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=CD2A96278433B5C4D4E0D4F28828F3EBD058B0292C7EFDBF9B938607AFDBD977 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 396,
+    "Utc": "2026-11-04T07:06:43.6369018Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:43.6367224+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=120 sha256=CD2A96278433B5C4D4E0D4F28828F3EBD058B0292C7EFDBF9B938607AFDBD977 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 397,
+    "Utc": "2026-11-04T07:06:45.1681535Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:45.1678091+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=C77AD90D1AD641589B99586C6848DB05F6204568BD283F105674561F3470A7A4 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 398,
+    "Utc": "2026-11-04T07:06:45.1687176Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:45.1685427+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=C77AD90D1AD641589B99586C6848DB05F6204568BD283F105674561F3470A7A4 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 399,
+    "Utc": "2026-11-04T07:06:52.6388704Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:52.6385418+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=B477DB686A31674F480F42E363746DB1BF005C65568DDA1A2B0122CD8C85253C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 400,
+    "Utc": "2026-11-04T07:06:52.6461940Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:06:52.6459274+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=B477DB686A31674F480F42E363746DB1BF005C65568DDA1A2B0122CD8C85253C semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 401,
+    "Utc": "2026-11-04T07:07:08.5748245Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:07:08.5744904+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=tx_pull_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=5110F1B17E82298F131A5E4F876DC79E94FFB0892FEFF97D456841656A956310 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  },
+  {
+    "RecordId": 402,
+    "Utc": "2026-11-04T07:07:08.5754998Z",
+    "Provider": "Application",
+    "Level": "Information",
+    "Value": "{\"timestamp\":\"2026-11-04T07:07:08.5752574+00:00\",\"mode\":\"LAB_ONLY\",\"event_name\":\"lab_session\",\"result\":\"frame stage=quic_write_local session=7A36E89F3DF2F09D164B790C9DAE41F0 generation=15554632081727492963 epoch=1 admission=2 bytes=342 sha256=5110F1B17E82298F131A5E4F876DC79E94FFB0892FEFF97D456841656A956310 semantics=local_stage_completion\"}",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3454616f-b36a-46d1-b6c4-02b927005009"
+  }
+]
