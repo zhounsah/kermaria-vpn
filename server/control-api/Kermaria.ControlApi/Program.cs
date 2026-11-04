@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 var settings = LabSettings.FromEnvironment();
 await ControlApi.Build(args, settings).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "")
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "")
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -18,17 +18,31 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
         int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_PORT"), out var port) ? port : 5088,
         int.TryParse(Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_PORT"), out var enginePort) ? enginePort : null,
         Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_TOKEN") ?? "",
-        Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_TOKEN") ?? "");
+        Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_TOKEN") ?? "",
+        Environment.GetEnvironmentVariable("KVPN_LAB_WEB_ORIGIN") ?? "");
 
     public void Validate()
     {
-        if (AdminToken.Length < 32 || AuditorToken.Length < 32 || AdminToken == AuditorToken ||
+        if (!ValidIdentityToken(AdminToken) || !ValidIdentityToken(AuditorToken) || AdminToken == AuditorToken ||
             !ValidId(Organization) || string.IsNullOrWhiteSpace(AuditPath) || Port is < 0 or > 65535 ||
             (EnginePort is not null && (EnginePort is < 1 or > 65535 || EngineToken.Length < 32 || EngineToken == AdminToken || EngineToken == AuditorToken)) ||
             (EnginePort is null && EngineToken.Length != 0) ||
-            (ControlToken.Length != 0 && (EnginePort is null || ControlToken.Length < 32 || ControlToken == EngineToken || ControlToken == AdminToken || ControlToken == AuditorToken)))
+            (ControlToken.Length != 0 && (EnginePort is null || ControlToken.Length < 32 || ControlToken == EngineToken || ControlToken == AdminToken || ControlToken == AuditorToken)) ||
+            (WebOrigin.Length != 0 && !ValidWebOrigin(WebOrigin)))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
     }
+
+    private static bool ValidIdentityToken(string token)
+    {
+        try {
+            var bytes = Convert.FromBase64String(token);
+            return bytes.Length == 32 && Convert.ToBase64String(bytes) == token && bytes.Distinct().Count() >= 16;
+        } catch (FormatException) { return false; }
+    }
+
+    public static bool ValidWebOrigin(string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == "http" || uri.Scheme == "https") && uri.Host == "127.0.0.1" && uri.UserInfo.Length == 0 &&
+        uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0 && origin == uri.GetLeftPart(UriPartial.Authority);
 
     public static bool ValidId(string value) => value.Length is > 0 and <= 64 &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
@@ -253,7 +267,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null)
     {
         settings.Validate();
         var builder = WebApplication.CreateBuilder(args);
@@ -267,17 +281,38 @@ public static class ControlApi
         var engine = new EngineStatusClient(settings);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
         var state = new LabState(settings.AuditPath);
+        var sessions = new AdminSessions(clock ?? TimeProvider.System);
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.XContentTypeOptions = "nosniff";
-            var auth = context.Request.Headers.Authorization.ToString();
-            var candidate = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth[7..] : "";
-            Principal? principal = SameToken(candidate, settings.AdminToken) ? new("lab-admin", "admin", settings.Organization) :
-                SameToken(candidate, settings.AuditorToken) ? new("lab-auditor", "auditor", settings.Organization) : null;
             var correlation = Guid.NewGuid().ToString("N");
             context.Items["correlation"] = correlation;
+            var auth = context.Request.Headers.Authorization.ToString();
+            var candidate = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth[7..] : "";
+            Principal? bearer = SameToken(candidate, settings.AdminToken) ? new("lab-admin", "admin", settings.Organization) :
+                SameToken(candidate, settings.AuditorToken) ? new("lab-auditor", "auditor", settings.Organization) : null;
+            bool originOk = settings.WebOrigin.Length != 0 && context.Request.Headers.Origin.Count == 1 &&
+                context.Request.Headers.Origin.ToString() == settings.WebOrigin &&
+                (settings.WebOrigin.StartsWith("https://", StringComparison.Ordinal) == context.Request.IsHttps);
+            const string cookieName = "kvpn_admin_session";
+            var cookie = context.Request.Cookies[cookieName];
+            if (context.Request.Path == "/api/v1/admin-session/login") {
+                if (!HttpMethods.IsPost(context.Request.Method) || !originOk || context.Request.Headers["X-KVPN-Login"] != "1") {
+                    state.Audit(null, "admin.session.login", "", "forbidden", correlation); context.Response.StatusCode = 403; return;
+                }
+                if (bearer is null) { state.Audit(null, "admin.session.login", "", "unauthorized", correlation); context.Response.StatusCode = 401; return; }
+                if (!state.Audit(bearer, "admin.session.login", "", "accepted", correlation)) { context.Response.StatusCode = 503; return; }
+                var created = sessions.Create(bearer);
+                if (created is null) { context.Response.StatusCode = 503; return; }
+                sessions.Revoke(cookie);
+                context.Response.Cookies.Append(cookieName, created.Value.Cookie, new CookieOptions { HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/", Expires = created.Value.Value.Expires, IsEssential = true });
+                await context.Response.WriteAsJsonAsync(new { mode = "LAB_ONLY", csrf = created.Value.Value.Csrf, expiresAt = created.Value.Value.Expires }); return;
+            }
+            var session = sessions.Find(cookie);
+            // L'accès Bearer historique reste réservé aux clients non navigateur, sans Origin ni cookie.
+            Principal? principal = session?.Principal ?? (cookie is null && !context.Request.Headers.ContainsKey("Origin") ? bearer : null);
             if (principal is null)
             {
                 state.Audit(null, "access", context.Request.Path, "unauthorized", correlation);
@@ -285,6 +320,10 @@ public static class ControlApi
                 return;
             }
             context.Items["principal"] = principal;
+            if (session is not null && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) &&
+                (!originOk || !AdminSessions.Same(context.Request.Headers["X-KVPN-CSRF"].ToString(), session.Csrf))) {
+                state.Audit(principal, "admin.session.csrf", context.Request.Path, "forbidden", correlation); context.Response.StatusCode = 403; return;
+            }
             if (HttpMethods.IsGet(context.Request.Method) && !LabAuthorization.Allows(principal, "observe"))
             {
                 state.Audit(principal, "access", context.Request.Path, "forbidden", correlation);
@@ -295,6 +334,17 @@ public static class ControlApi
             {
                 context.Response.StatusCode = 503;
                 return;
+            }
+            if (context.Request.Path == "/api/v1/admin-session" && HttpMethods.IsGet(context.Request.Method)) {
+                if (session is null) { context.Response.StatusCode = 401; return; }
+                await context.Response.WriteAsJsonAsync(new { mode = "LAB_ONLY", csrf = session.Csrf, expiresAt = session.Expires }); return;
+            }
+            if (context.Request.Path == "/api/v1/admin-session/logout" && HttpMethods.IsPost(context.Request.Method)) {
+                if (session is null) { context.Response.StatusCode = 401; return; }
+                if (!state.Audit(principal, "admin.session.logout", "", "revoked", correlation)) { context.Response.StatusCode = 503; return; }
+                sessions.Revoke(cookie);
+                context.Response.Cookies.Delete(cookieName, new CookieOptions { HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/" });
+                context.Response.StatusCode = 204; return;
             }
             await next(context);
             state.Audit(principal, "api.request", context.Request.Path, context.Response.StatusCode.ToString(), correlation);

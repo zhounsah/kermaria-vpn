@@ -44,6 +44,62 @@ var auditor = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGe
 
 var path = Path.Combine(Path.GetTempPath(), "kvp-audit-" + Guid.NewGuid().ToString("N") + ".jsonl");
 
+var sessionPath = path + ".sessions";
+var otherSessionPath = path + ".other-sessions";
+var testClock = new MutableClock();
+const string webOrigin = "http://127.0.0.1:5173";
+var sessionApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", sessionPath, 0, WebOrigin: webOrigin), testClock);
+var otherSessionApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-other", otherSessionPath, 0, WebOrigin: webOrigin), testClock);
+try {
+    await sessionApi.StartAsync(); await otherSessionApi.StartAsync();
+    using var browser = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(sessionApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+    using var otherBrowser = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = new Uri(otherSessionApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+    async Task<(string Cookie, string Csrf)> Login(string token) {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin-session/login");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token); request.Headers.Add("Origin", webOrigin); request.Headers.Add("X-KVPN-Login", "1");
+        using var response = await browser.SendAsync(request);
+        Check(response.StatusCode == HttpStatusCode.OK, "ouverture de session");
+        var setCookie = response.Headers.GetValues("Set-Cookie").Single();
+        Check(setCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase), "cookie protégé");
+        using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return (setCookie.Split(';')[0], json.RootElement.GetProperty("csrf").GetString()!);
+    }
+    HttpRequestMessage CookieRequest(HttpMethod method, string url, string cookie, string? csrf = null, string? origin = webOrigin) {
+        var req = new HttpRequestMessage(method, url); req.Headers.Add("Cookie", cookie);
+        if (origin is not null) req.Headers.Add("Origin", origin);
+        if (csrf is not null) req.Headers.Add("X-KVPN-CSRF", csrf);
+        return req;
+    }
+    using (var invalidLogin = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin-session/login")) {
+        invalidLogin.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin); invalidLogin.Headers.Add("Origin", "http://attacker.invalid"); invalidLogin.Headers.Add("X-KVPN-Login", "1");
+        Check((await browser.SendAsync(invalidLogin)).StatusCode == HttpStatusCode.Forbidden, "origine de connexion refusée");
+    }
+    var a = await Login(admin);
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Get, "/api/v1/capabilities", a.Cookie))).StatusCode == HttpStatusCode.OK, "session authentifiée");
+    Check((await otherBrowser.SendAsync(CookieRequest(HttpMethod.Get, "/api/v1/capabilities", a.Cookie))).StatusCode == HttpStatusCode.Unauthorized, "cookie isolé entre organisations");
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie))).StatusCode == HttpStatusCode.Forbidden, "CSRF absent refusé");
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie, a.Csrf, "http://attacker.invalid"))).StatusCode == HttpStatusCode.Forbidden, "origine CSRF refusée");
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie, "incorrect"))).StatusCode == HttpStatusCode.Forbidden, "CSRF incorrect refusé");
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie, a.Csrf))).StatusCode == HttpStatusCode.NoContent, "logout");
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Get, "/api/v1/capabilities", a.Cookie))).StatusCode == HttpStatusCode.Unauthorized, "cookie révoqué");
+    var b = await Login(auditor);
+    using (var denied = CookieRequest(HttpMethod.Post, "/api/v1/hubs", b.Cookie, b.Csrf)) {
+        denied.Content = JsonContent.Create(new { id = "h", name = "h" });
+        Check((await browser.SendAsync(denied)).StatusCode == HttpStatusCode.Forbidden, "RBAC auditeur conservé");
+    }
+    testClock.Now = testClock.Now.AddMinutes(16);
+    Check((await browser.SendAsync(CookieRequest(HttpMethod.Get, "/api/v1/capabilities", b.Cookie))).StatusCode == HttpStatusCode.Unauthorized, "expiration ferme");
+    using var sessionLog = new StreamReader(new FileStream(sessionPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+    var log = await sessionLog.ReadToEndAsync();
+    Check(!log.Contains(a.Cookie) && !log.Contains(a.Csrf) && !log.Contains(admin), "audit sans secret de session");
+} finally {
+    await sessionApi.StopAsync(); await sessionApi.DisposeAsync(); await otherSessionApi.StopAsync(); await otherSessionApi.DisposeAsync();
+    File.Delete(sessionPath); File.Delete(otherSessionPath);
+}
+Check(!LabSettings.ValidWebOrigin("http://example.com") && !LabSettings.ValidWebOrigin("http://127.0.0.1:5173/path"), "origine non sûre refusée");
+try { new LabSettings(Convert.ToBase64String(new byte[32]), auditor, "org-lab", path, 0).Validate(); throw new Exception("identité faible acceptée"); }
+catch (InvalidOperationException) { }
+
 try
 
 {
@@ -534,4 +590,10 @@ sealed class PoisonOnReadStream(byte[] data, Action poison) : MemoryStream(data)
         poison();
         return base.ReadAsync(buffer, cancellationToken);
     }
+}
+
+sealed class MutableClock : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+    public override DateTimeOffset GetUtcNow() => Now;
 }
