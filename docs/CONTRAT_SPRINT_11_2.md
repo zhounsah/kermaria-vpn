@@ -1,5 +1,13 @@
 # Contrat commun Sprint 11.2 — L3, routes/DNS et adaptateurs LAB_ONLY
 
+## Incrément 11.2.3 — GO natif limité aux routes IPv4
+
+- L'autorité reste la révision Ed25519 **effectivement appliquée** dans Rust et la session QUIC mTLS active. Un profil `L3Required` et un droit `client_networks` dont `dns=[]` constituent un cas valide ; ils n'autorisent que les préfixes IPv4 exacts signés. Une route vide ou un préfixe non signé ne satisfait pas cet essai.
+- Après l'ACK de session, Windows recoupe génération QUIC, organisation, hub, port, certificat, MAC, miniport PnP, préfixe et passerelle avant toute mutation IP Helper. `Connected` exige la présence observée de la route sur l'interface ciblée. À la déconnexion, `Disconnected` exige la suppression confirmée des routes appartenant à cette session ; un effet ou une propriété incertains imposent `Quarantine`.
+- Le fournisseur NRPT reste `UnavailableNrptApi` dans le service. Si le droit signé contient du DNS, la connexion L3 est refusée ; aucun DNS global, règle NRPT, GPO ou registre ne sert de substitut.
+- Le GO limité routes demande une VM jetable privée **distincte de C2**, une autorisation native explicite, un checkpoint existant ou retour arrière hôte vérifié, et des instantanés de la table IPv4 entière avant connexion, après `Connected` et après `Disconnected`. Les différences doivent montrer uniquement la route attendue sur le bon IfIndex/GUID puis la baseline exacte. Ce GO ne prouve ni trafic vers un deuxième sous-réseau ni DNS.
+- Le refus d'accès ou l'absence d'une condition de prévol arrête l'essai avec verdict NO-GO ; aucune reprise de l'action refusée sur une autre interface.
+
 ## Incrément 11.2.1 — contrat gelé sur `6d4c598`
 
 - Source d'autorité : seuls les octets `policy.json` v2 vérifiés avec `policy.sig` Ed25519 et la clé publique de confiance, puis **effectivement chargés** par Rust, peuvent produire une autorisation L3. Un état `requested`, une configuration Web ou le manifeste machine ne peuvent pas créer de droits réseau.
