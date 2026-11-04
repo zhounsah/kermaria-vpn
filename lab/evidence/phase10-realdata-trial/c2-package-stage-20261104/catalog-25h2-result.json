@@ -1,0 +1,35 @@
+{
+  "Utc": "2026-11-04T09:42:32.8827678Z",
+  "Computer": "DESKTOP-SU5F9BA",
+  "Source": "C:\\LAB_ONLY\\reprise-package-20261104",
+  "Target": "C:\\LAB_ONLY\\C2-25H2-package-20261104",
+  "Inf2Cat": "D:\\Program Files\\Windows Kits\\10\\bin\\10.0.26100.0\\x86\\Inf2Cat.exe",
+  "TargetOS": "10_25H2_X64",
+  "Inf2CatExitCode": 0,
+  "Inf2CatOutput": ".........................\r\nSignability test complete.\r\n\r\nErrors:\r\nNone\r\n\r\nWarnings:\r\nNone\r\n\r\nCatalog generation complete.\r\nC:\\LAB_ONLY\\C2-25H2-package-20261104\\kermariavpnlabdatatrial.cat\r\n",
+  "Files": [
+    {
+      "Name": "kermariavpnlabdatatrial.cat",
+      "Length": 1243,
+      "SHA256": "3A4183F203621952D90570D750C7A60082360ADB76933923A535835B701199A5",
+      "Authenticode": "NotSigned"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.inf",
+      "Length": 1414,
+      "SHA256": "1A9D9C37F60D5677C9468BF9AC6E0117EEF9E7FD25528BEA2FE23D05279EADE1",
+      "Authenticode": "UnknownError"
+    },
+    {
+      "Name": "KermariaVpnLabDataTrial.sys",
+      "Length": 73216,
+      "SHA256": "99BA3F191D22E902A649D56FBB47F3EB6626CA6337A6B91FEC60513BCC97E267",
+      "Authenticode": "NotSigned"
+    }
+  ],
+  "InstallGate": "NO_GO_UNSIGNED",
+  "DriverInstallAttempted": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "2f6dab2c-3c42-4ed6-833e-13e4b1a26013"
+}
