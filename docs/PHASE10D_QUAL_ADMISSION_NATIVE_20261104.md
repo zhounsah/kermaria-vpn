@@ -1,0 +1,27 @@
+# Phase 10D — tentative d'admission native sur QUAL, LAB_ONLY
+
+**But borné :** remplacer temporairement le *chemin du service Windows arrêté* par un agent publié dans un nouveau dossier, provisionner une identité client fraîche et tenter `PRESENCE_PROBE=LAB_ONLY` sous SCM. Le SYS DATA_TRIAL chargé n'est ni remplacé, ni déchargé, ni réinstallé. L'absence de résultat mTLS ou KVB2 reste un échec observé ; la sonde IPC précédemment refusée n'est pas relancée. Cette tentative ne prouve pas un second client DATA_TRIAL ni le transport NDIS.
+
+## État initial et retour ciblé documenté avant changement
+
+À `06:54:09Z`, lecture PowerShell Direct de `KVP-P10-NDIS-QUAL-01`, VMId `40900de7-8bf6-434e-8575-e626c52ecd14`, invité `KVP-P10-NDISQ1`, jeton administrateur :
+
+| Élément | Valeur avant essai |
+| --- | --- |
+| Service | `KermariaVpnLabAgent`, **Stopped**, Manual, LocalSystem, Own Process. Chemin exact `"C:\Program Files\KermariaVpnLabAgent\Kermaria.Agent.exe" --service-lab`, hash EXE `F56F4E17D66D7CCFE6A60DDAEC993B56869DA5DF56020749D0DB86B6022EAFE9`. `Environment` du seul service absent ; `sc qfailure` ne montre aucune action de reprise. L'ancien fichier n'est pas modifié. |
+| Miniport | `Kermaria VPN Ethernet LAB_ONLY`, `Ethernet 2`, IfIndex 18, GUID `{A804CF2C-28B6-4705-BBCC-D71B583D6E57}`, MAC `C6-6D-DD-FE-5A-FB`, `Disconnected`, PnP `OK`, version 0.0.1.4. `NetLuid=1689399699963904`. Identité persistante `KermariaInstanceIdV1` lue sous `ROOT\DEVGEN\{E1990899-7114-4F41-849B-3DEDF0E56199}\Device Parameters` : `5602102EBEBEE0BF45A6B48C481CCEEA` (16 octets). |
+| Certificats | Aucun certificat de sujet `CN=KVP Phase 10 isolated CA` dans `LocalMachine\Root` ni `CN=KVP Phase 10 Client A` dans `LocalMachine\My` au relevé. Comparer aussi les hashes DER exacts avant import et, après import, les thumbprints Windows. |
+| Réseau | Nouvelle carte synthétique de contrôle QUAL MAC `00-15-5D-00-D4-4D`, IP `198.18.10.3/24` ; relais QUIC `198.18.10.1:4433`, CRL accessible depuis QUAL avec hash attendu. Pas de route par défaut. |
+
+Le paquet agent autonome local contient 192 fichiers, 80 779 963 octets. Une archive de transit **nouvelle** `agent-publish-REPRISE_20261104_0640.zip` a été créée localement, 37 049 108 octets, SHA-256 `EF0A4CBDB61F73F0A08F3060F234D9CBEBBC685883232DC52FE87C7262628269`. L'EXE publié doit avoir SHA-256 `CD1CB3570E82FC4936A207A9EBA1D3A8EA6148170E6FC0F0E06F50C652D16ADE`, la DLL agent `32D3D2E146077C101D0945685D8974D23D3EE5EE404686A548914ECAD8868AF9` et `msquic.dll` Microsoft `7B32A336B638570BFF7B2F4782EBDC05B8C70FAC76FDB412F3E8A3C181C32A61` avec signature `Valid` observée localement.
+
+Le PFX client A a été généré sous DACL protégée hors Git à `06:55:15Z`, 4 734 octets, SHA-256 `65C8CF191A8B0FF6E0428330626951F26997D0990AA7FBA888DA637D5C7B9FC4`. Son mot de passe aléatoire est conservé uniquement en SecureString DPAPI locale ; ne pas l'afficher. Certificat CA DER SHA-256 `7DEB4F2D9A0ED2F640B73F779F445B64E5444D8581B98796D3C8B9E857EA1AE4`, certificat client A DER SHA-256 `42F896600956D88AFCF96C0FB47E95E510108D2F7D3ED78A18434519352EA101`.
+
+## Séquence et arrêt
+
+1. Contrôler à nouveau VMId, état, service arrêté, chemin/hash d'origine, absence de `Environment` et de CA/client de cette campagne. Livrer zip, PFX et CA dans `C:\LAB_ONLY\KVP-P10D-AGENT-REPRISE-20261104-0640`, dossier neuf à DACL protégée, via transit temporaire F: protégé ; comparer les hashes avant/après et vérifier l'EXE/DLL/msquic après extraction. Ne livrer le PFX d'aucun autre client.
+2. Importer CA et PFX dans les seuls magasins `LocalMachine\Root` et `LocalMachine\My` de QUAL, avec le mot de passe DPAPI transmis en mémoire. Vérifier empreintes DER, périodes, clé privée et accès par LocalSystem lors de l'essai. Noter les thumbprints exacts ; si une identité correspondante existait avant, ne pas la remplacer.
+3. Configurer uniquement `KermariaVpnLabAgent` pour l'EXE neuf, garder Manual/LocalSystem/SID. `Environment` de ce service : `ENABLED=LAB_ONLY`, `PRESENCE_PROBE=LAB_ONLY`, `LOCAL_IP=198.18.10.3`, `REMOTE_IP=198.18.10.1`, `REMOTE_PORT=4433`, `SERVER_NAME=kvp-p10-server.lab.invalid`, LUID/instance/MAC ci-dessus, `ORGANIZATION=lab-org`, `HUB=lab`, `PORT=1`, `VLAN=10`, SHA-256 DER CA/client. Aucun secret en variable et **aucun `ACTIVE_TRIAL`**. Vérifier les valeurs après écriture, puis lancer une seule tentative sous SCM et relever service, journaux Application et serveur, sockets et admission KVP3. Un refus doit rester un refus ; ne pas revendiquer KVL0 ou TX/RX.
+4. Après observation, arrêter le service par son nom exact si encore actif ; conserver les journaux hors VM. Restaurer le chemin original `"C:\Program Files\KermariaVpnLabAgent\Kermaria.Agent.exe" --service-lab` et l'absence de valeur `Environment`, puis vérifier Manual, LocalSystem, SID et hash EXE historique. Retirer des magasins **uniquement** les certificats importés, identifiés par hash DER et thumbprint consignés, si l'essai est terminé et qu'aucun autre usage ne les référence. Conserver les dossiers et preuves ; le transit F: et l'archive locale sont les seuls fichiers temporaires supprimables après contrôle. Aucune restauration de checkpoint ni action sur le pilote.
+
+L'acceptation 10D QUIC exige au minimum un vrai handshake sous l'identité SCM, KVB2/KBR0 et une admission KVP3 liée à la MAC PnP. Même ce résultat ne suffirait pas à ouvrir 10E sans deux clients DATA_TRIAL, `Connected` et données NDIS réelles dans les deux sens.
