@@ -7,6 +7,7 @@ $project = @"
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><DefineConstants>PILOT_SERVICE_TESTS</DefineConstants></PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.Management" Version="10.0.14" />
     <Compile Include="$escaped\Kermaria.Agent\*.cs" Exclude="$escaped\Kermaria.Agent\Program.cs" />
     <Compile Include="$escaped\Kermaria.Client\Agent.cs" />
     <Compile Include="$escaped\Kermaria.Client.Tests\PilotServiceTests.cs" />

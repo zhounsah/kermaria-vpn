@@ -49,7 +49,11 @@ internal sealed class PilotControllerLab
     }
 
     private void State(string value, string? error = null)
-    { state = value; errorCode = error; errorAt = error is null ? null : DateTimeOffset.UtcNow; }
+    {
+        state = value; errorCode = error; errorAt = error is null ? null : DateTimeOffset.UtcNow;
+        try { audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "pilot_state", state = value, code = error })); }
+        catch { /* Audit failure must not interrupt cleanup. */ }
+    }
 
     private PilotResponse Reply(PilotRequest request, string result, string? code = null, PilotPublicProfile[]? list = null)
         => new(1, request.requestId, result, state, DateTimeOffset.UtcNow, list, sessionId, code ?? errorCode, code is null ? errorAt : DateTimeOffset.UtcNow, current?.Id);
@@ -165,27 +169,47 @@ internal sealed class PilotControllerLab
     }
     internal void ObserveAccepted(LabServiceSettings settings, AcceptedSessionLab accepted)
     {
+        PilotProfile profile;
+        Guid id;
         lock (gate)
         {
             if (state != "Connecting" || current is null || !ReferenceEquals(current.Settings, settings) || !current.L3Required || sessionId is null) return;
-            try
+            profile = current;
+            id = sessionId.Value;
+        }
+        try
+        {
+            var b = accepted.Binding;
+            if (!b.Valid || b.Organization != settings.Profile.Organization || b.Hub != settings.Profile.Hub ||
+                b.Instance != Convert.ToHexString(settings.Profile.InstanceId) || b.Generation == 0 ||
+                b.Session.Length != 32 || b.Session.Any(c => !char.IsAsciiHexDigit(c)) ||
+                b.Session.All(c => c == '0') || accepted.PolicyRevision == 0 ||
+                accepted.ExpiresAtUnixSeconds <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                throw new EffectivePolicyUnavailableException();
+            // The mTLS request may block: allow disconnect and service stop to
+            // cancel the session while it is in flight, then recheck ownership.
+            var changes = effectiveNetworkPolicy?.Invoke(profile, id, accepted)
+                ?? throw new EffectivePolicyUnavailableException();
+            lock (gate)
             {
-                var b = accepted.Binding;
-                if (!b.Valid || b.Organization != settings.Profile.Organization || b.Hub != settings.Profile.Hub ||
-                    b.Instance != Convert.ToHexString(settings.Profile.InstanceId) || b.Generation == 0 ||
-                    b.Session.Length != 32 || b.Session.Any(c => !char.IsAsciiHexDigit(c)) ||
-                    b.Session.All(c => c == '0') || accepted.PolicyRevision == 0 ||
-                    accepted.ExpiresAtUnixSeconds <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                if (state != "Connecting" || stopping || sessionId != id || !ReferenceEquals(current, profile) || cancellation?.IsCancellationRequested != false) return;
+                if (accepted.ExpiresAtUnixSeconds <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                     throw new EffectivePolicyUnavailableException();
-                var changes = effectiveNetworkPolicy?.Invoke(current, sessionId.Value, accepted)
-                    ?? throw new EffectivePolicyUnavailableException();
-                if (network is null || changes.ProfileId != current.Id || changes.SessionGeneration != sessionId.Value)
+                if (network is null || changes.ProfileId != profile.Id || changes.SessionGeneration != id)
                     throw new InvalidDataException("Politique réseau incompatible avec la session");
                 network.ApplyConnected(changes);
                 State("Connected");
             }
-            catch (EffectivePolicyUnavailableException) { unconfirmed = true; State("Quarantine", "effective_policy_unavailable"); cancellation?.Cancel(); }
-            catch { unconfirmed = true; State("Quarantine", "network_apply_failed"); cancellation?.Cancel(); }
+        }
+        catch (Exception ex)
+        {
+            lock (gate)
+            {
+                if (sessionId != id || state != "Connecting") return;
+                unconfirmed = true;
+                State("Quarantine", ex is EffectivePolicyUnavailableException ? "effective_policy_unavailable" : "network_apply_failed");
+                cancellation?.Cancel();
+            }
         }
     }
     private async Task WatchDrain(Guid id)

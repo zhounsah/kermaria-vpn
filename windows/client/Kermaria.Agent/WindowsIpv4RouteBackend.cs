@@ -103,7 +103,7 @@ internal sealed class WindowsIpv4RouteBackend(IWindowsRouteApi api, Action<strin
             throw new InvalidDataException("Préfixe IPv4 non canonique ou non privé");
         return new NativeIpv4Route { Destination = BitConverter.ToUInt32(bytes), Mask = BitConverter.ToUInt32(maskBytes),
             NextHop = BitConverter.ToUInt32(hop.GetAddressBytes()), InterfaceIndex = checked((uint)set.InterfaceIndex),
-            Protocol = 3, Metric1 = 256, Metric2 = uint.MaxValue, Metric3 = uint.MaxValue, Metric4 = uint.MaxValue, Metric5 = uint.MaxValue };
+            Type = 4, Protocol = 3, Metric1 = 256, Metric2 = uint.MaxValue, Metric3 = uint.MaxValue, Metric4 = uint.MaxValue, Metric5 = uint.MaxValue };
     }
 
     private static bool Bound(CreatedRoute claim, NetworkChangeSet set, NetworkOperation op) =>

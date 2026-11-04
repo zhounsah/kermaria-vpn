@@ -126,8 +126,7 @@ static class Scm
                     }), new WindowsNrptBackend(new UnavailableNrptApi())), journal);
                 // Any uncertain residual change prevents the service from reporting ready.
                 network?.ReconcileAndRollback();
-                // No authenticated, session-bound effective policy transport exists yet.
-                // A signed file or a machine manifest is not proof of the server's active revision.
+                // Only the authenticated effective-policy transport may authorize L3 changes.
                 string Ready(PilotProfile profile)
                 {
                     try { MachineEnrollmentLab.ValidateProfile(profile); return PilotProfilesLab.Readiness(profile); }

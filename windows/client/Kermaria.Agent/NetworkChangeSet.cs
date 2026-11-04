@@ -60,9 +60,11 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
             {
                 foreach (var operation in desired)
                 {
+                    backend.VerifyAdapter(changeSet.AdapterIdentity, changeSet.InterfaceIndex);
                     if (backend.Inspect(changeSet, operation) != NetworkObjectState.Absent)
                         throw new InvalidOperationException("Conflit réseau préexistant");
                     backend.Create(changeSet, operation);
+                    backend.VerifyAdapter(changeSet.AdapterIdentity, changeSet.InterfaceIndex);
                     if (backend.Inspect(changeSet, operation) != NetworkObjectState.Owned)
                         throw new InvalidOperationException("Propriété réseau non confirmée");
                 }
@@ -105,6 +107,7 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
         {
             try
             {
+                backend.VerifyAdapter(entry.ChangeSet.AdapterIdentity, entry.ChangeSet.InterfaceIndex);
                 var state = backend.Inspect(entry.ChangeSet, operation);
                 if (state is NetworkObjectState.Conflict or NetworkObjectState.Ambiguous) { failed = true; continue; }
                 if (state == NetworkObjectState.Owned)
