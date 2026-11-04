@@ -9,6 +9,22 @@ using Kermaria.Agent;
 // Linked by a standalone test runner; no Windows service or driver is started.
 internal static class PilotServiceTests
 {
+    private sealed class MemoryJournal : INetworkJournal
+    {
+        internal NetworkJournal? Entry;
+        public NetworkJournal? Read() => Entry;
+        public void Save(NetworkJournal entry) => Entry = entry;
+        public void Clear() => Entry = null;
+    }
+    private sealed class NetworkBackend : INetworkChangeBackend
+    {
+        internal bool Present, FailDelete;
+        public void VerifyAdapter(string identity, int index) { }
+        public NetworkObjectState Inspect(NetworkChangeSet set, NetworkOperation op) => Present ? NetworkObjectState.Owned : NetworkObjectState.Absent;
+        public void Create(NetworkChangeSet set, NetworkOperation op) => Present = true;
+        public void DeleteOwned(NetworkChangeSet set, NetworkOperation op)
+        { if (FailDelete) throw new IOException("rollback refusé"); Present = false; }
+    }
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     private static PilotRequest Request(string op, string? profile = null, Guid? command = null, Guid? session = null) =>
         new(1, new string('A', 64), Guid.NewGuid(), op, profile, command, session);
@@ -105,6 +121,21 @@ internal static class PilotServiceTests
         bool remoteRejected = false;
         try { PilotProfilesLab.Load(@"\\other-host\share\profiles.json"); } catch (InvalidDataException) { remoteRejected = true; }
         Require(remoteRejected, "Chemin réseau accepté");
+        report = null; sendFinal = true;
+        var fakeJournal = new MemoryJournal(); var fakeBackend = new NetworkBackend();
+        var network = new NetworkChangeManager(fakeBackend, fakeJournal);
+        var routed = new PilotControllerLab([profile], _ => { }, Session, _ => "ready", network, (p, generation) =>
+            new NetworkChangeSet(p.Id, generation, "pnp", 42, ["10.20.0.0/16"], [], [new("10.20.1.0/24", "10.20.1.1")], []));
+        var routedStart = routed.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => report is not null);
+        Require(!fakeBackend.Present, "route appliquée avant ACK");
+        report!("readiness stage=acknowledged session=real generation=1 admission=1");
+        Require(fakeBackend.Present && routed.Handle(alice, Request("status")).state == "Connected", "route absente après ACK");
+        fakeBackend.FailDelete = true;
+        _ = routed.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), routedStart.sessionId));
+        await Until(() => routed.Handle(alice, Request("status")).state == "Quarantine");
+        Require(fakeJournal.Entry is not null && fakeBackend.Present, "échec rollback masqué");
+        fakeBackend.FailDelete = false; network.ReconcileAndRollback();
         string challenge = new('A', 64);
         string valid = "{\"version\":1,\"challenge\":\"" + challenge + "\",\"requestId\":\"" + Guid.NewGuid() + "\",\"operation\":\"list\",\"profileId\":null,\"commandId\":null,\"sessionId\":null}";
         Require(PilotPipeLab.Parse(valid, challenge).operation == "list", "Requête valide refusée");

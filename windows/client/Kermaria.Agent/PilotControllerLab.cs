@@ -16,6 +16,8 @@ internal sealed class PilotControllerLab
     private readonly Action<string> audit;
     private readonly Func<LabServiceSettings, Action<string>, CancellationToken, Task> run;
     private readonly Func<PilotProfile, string> readiness;
+    private readonly NetworkChangeManager? network;
+    private readonly Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy;
     private readonly Dictionary<(string, Guid), (string fingerprint, string result, string? error)> commands = new();
     private string state = "Disconnected";
     private string? errorCode;
@@ -27,8 +29,10 @@ internal sealed class PilotControllerLab
     private bool finalAck, unconfirmed, stopping;
 
     internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
-        Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null)
-    { this.profiles = profiles; this.audit = audit; this.run = run ?? LabServiceSession.RunOnceAsync; this.readiness = readiness ?? PilotProfilesLab.Readiness; }
+        Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null,
+        NetworkChangeManager? network = null, Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy = null)
+    { this.profiles = profiles; this.audit = audit; this.run = run ?? LabServiceSession.RunOnceAsync; this.readiness = readiness ?? PilotProfilesLab.Readiness;
+      this.network = network; this.networkPolicy = networkPolicy; }
 
     internal IReadOnlyList<PilotProfile> ProfilesSnapshot() { lock (gate) return profiles; }
     internal bool ReplaceProfiles(IReadOnlyList<PilotProfile> replacement)
@@ -114,10 +118,14 @@ internal sealed class PilotControllerLab
         try { await run(p.Settings, message => Observe(id, message), token).ConfigureAwait(false); failed = !token.IsCancellationRequested; }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch { failed = true; }
+        bool networkFailed = false;
+        try { network?.ReconcileAndRollback(); }
+        catch { networkFailed = true; }
         lock (gate)
         {
             if (sessionId != id) return;
-            if (unconfirmed || (token.IsCancellationRequested && !finalAck)) State("Quarantine", "revoke_unconfirmed");
+            if (networkFailed) State("Quarantine", "network_rollback_unconfirmed");
+            else if (unconfirmed || (token.IsCancellationRequested && !finalAck)) State("Quarantine", "revoke_unconfirmed");
             else if (failed) State("Error", "session_failed");
             else if (finalAck) { State("Disconnected"); current = null; sessionId = null; }
             else State("Error", "session_ended");
@@ -128,7 +136,21 @@ internal sealed class PilotControllerLab
         lock (gate)
         {
             if (sessionId != id) return;
-            if (message.StartsWith("readiness stage=acknowledged ", StringComparison.Ordinal) && state == "Connecting") State("Connected");
+            if (message.StartsWith("readiness stage=acknowledged ", StringComparison.Ordinal) && state == "Connecting")
+            {
+                try
+                {
+                    var changes = current is not null ? networkPolicy?.Invoke(current, id) : null;
+                    if (changes is not null)
+                    {
+                        if (network is null || changes.ProfileId != current!.Id || changes.SessionGeneration != id)
+                            throw new InvalidDataException("Politique réseau incompatible avec la session");
+                        network.ApplyConnected(changes);
+                    }
+                    State("Connected");
+                }
+                catch { unconfirmed = true; State("Quarantine", "network_apply_failed"); cancellation?.Cancel(); }
+            }
             else if (message == "final_revoke_acknowledged") finalAck = true;
             else if (message.StartsWith("final_revoke_unconfirmed", StringComparison.Ordinal) || message == "early_revoke_pending_timeout" ||
                 message.StartsWith("drain_unconfirmed", StringComparison.Ordinal) || message.StartsWith("session_quarantined", StringComparison.Ordinal) ||

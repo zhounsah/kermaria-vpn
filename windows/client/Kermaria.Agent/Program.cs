@@ -106,7 +106,17 @@ static class Scm
                     : Environment.GetEnvironmentVariable("KVPN_LAB_PILOT_PROFILE_FILE") ?? "";
                 var (document, profiles) = PilotProfilesLab.LoadVersioned(profilePath);
                 if (machinePilot && document.Version != 2) throw new InvalidDataException("Manifeste versionné requis");
-                var controller = new PilotControllerLab(profiles, WriteEvent);
+                using var journal = machinePilot ? new ProtectedNetworkJournal(MachineManifestLab.DirectoryPath) : null;
+                NetworkChangeManager? network = journal is null ? null : new NetworkChangeManager(
+                    new WindowsIpv4RouteBackend(new WindowsRouteApi(), (identity, index) => {
+                        var matches = PilotMiniports.Discover().Where(p =>
+                            string.Equals(p.PnpId, identity, StringComparison.OrdinalIgnoreCase) && p.InterfaceIndex == index).ToArray();
+                        if (matches.Length != 1) throw new InvalidDataException("Identité d'adaptateur réseau non confirmée");
+                    }), journal);
+                // Any uncertain residual change prevents the service from reporting ready.
+                network?.ReconcileAndRollback();
+                // No source of effectively authorized L3 policy exists yet; no change set is supplied.
+                var controller = new PilotControllerLab(profiles, WriteEvent, network: network);
                 void Refresh()
                 {
                     try
