@@ -142,6 +142,20 @@ internal sealed class PilotControllerLab
         lock (gate)
         {
             if (sessionId != id) return;
+            // Persist the bounded, internal revoke result before a state change
+            // collapses distinct KVX1 failures into revoke_unconfirmed.
+            if (message.StartsWith("early_revoke_failure error_kind=", StringComparison.Ordinal) ||
+                message.StartsWith("final_revoke_unconfirmed error_kind=", StringComparison.Ordinal) ||
+                message.StartsWith("session_quarantined reason=", StringComparison.Ordinal))
+            {
+                var detail = message.AsSpan();
+                if (detail.Length <= 120 && detail.IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_ =".AsSpan()) < 0)
+                {
+                    try { audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY",
+                        event_name = "pilot_revoke_diagnostic", sessionId = id, detail = message })); }
+                    catch { /* Diagnostic logging must not interrupt revocation. */ }
+                }
+            }
             if (message.StartsWith("readiness stage=acknowledged ", StringComparison.Ordinal) && state == "Connecting")
             {
                 if (current?.L3Required == true) return; // diagnostic text is not an authenticated session identity

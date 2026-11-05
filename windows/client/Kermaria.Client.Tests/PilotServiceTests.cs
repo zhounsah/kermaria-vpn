@@ -332,10 +332,17 @@ internal static class PilotServiceTests
         var refused = new PilotControllerLab([profile], _ => { }, (_, _, _) => Task.FromException(new IOException("admission refused")), _ => "ready");
         refused.Handle(alice, Request("connect", "A", Guid.NewGuid()));
         await Until(() => refused.Handle(alice, Request("status")).state == "Error");
-        var ambiguous = new PilotControllerLab([profile], _ => { }, (_, observer, _) => {
-            observer("session_quarantined reason=KVA1_ambiguous"); return Task.FromException(new IOException()); }, _ => "ready");
+        var diagnosticEvents = new List<string>();
+        var ambiguous = new PilotControllerLab([profile], diagnosticEvents.Add, (_, observer, _) => {
+            observer("final_revoke_unconfirmed error_kind=win32 native_code=170");
+            observer("session_quarantined reason=KVX1_unconfirmed");
+            return Task.FromException(new IOException()); }, _ => "ready");
         ambiguous.Handle(alice, Request("connect", "A", Guid.NewGuid()));
         await Until(() => ambiguous.Handle(alice, Request("status")).state == "Quarantine");
+        Require(diagnosticEvents.Any(x => x.Contains("\"event_name\":\"pilot_revoke_diagnostic\"") &&
+            x.Contains("final_revoke_unconfirmed error_kind=win32 native_code=170")) &&
+            diagnosticEvents.Any(x => x.Contains("session_quarantined reason=KVX1_unconfirmed")),
+            "Diagnostic typé de révocation absent de l'audit");
         sendFinal = true; report = null; runs = 0;
         var raced = new PilotControllerLab([profile, Profile("B", bob)], _ => { }, Session, _ => "ready");
         var clicks = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => raced.Handle(alice, Request("connect", "A", Guid.NewGuid())))));
