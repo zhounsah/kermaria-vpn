@@ -4,11 +4,7 @@
 //! against other administrators or a tunnel service restoring configuration.
 use crate::{valid_id, Peer};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use std::{
-    collections::BTreeSet,
-    path::PathBuf,
-    process::{Command, Stdio},
-};
+use std::{collections::BTreeSet, path::PathBuf, process::Command};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BackendError {
@@ -147,16 +143,8 @@ impl WgCli {
         Ok(Self { executable })
     }
     fn run(&self, args: &[&str]) -> Result<Vec<u8>, BackendError> {
-        let out = Command::new(&self.executable)
-            .args(args)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map_err(|_| BackendError::Unavailable)?;
-        if !out.status.success() || out.stdout.len() > 65536 {
-            return Err(BackendError::Unavailable);
-        }
-        Ok(out.stdout)
+        crate::process::run(Command::new(&self.executable).args(args))
+            .map_err(|_| BackendError::Unavailable)
     }
 }
 fn parse_peers(data: &[u8]) -> Result<BTreeSet<[u8; 32]>, BackendError> {
