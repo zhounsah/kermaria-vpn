@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-05T11:06:45.7407265Z",
+  "ServiceName": "KermariaVpnLabAgent",
+  "ServiceState": "Running",
+  "StartMode": "Manual",
+  "PathName": "\"C:\\LAB_ONLY\\KVP-Agent-8e3fa15-20261105\\package\\Kermaria.Agent.exe\" --service-lab",
+  "PipeReadonly": true,
+  "PipePilot": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "23619994-7c4b-4115-a27d-8ce754a7ec1f"
+}

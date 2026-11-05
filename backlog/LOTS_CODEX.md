@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Reprise native du 5 novembre 2026 :** compte de la VM DEV WPF renouvelé ; checkpoint post rotation restauré et vérifié, ancien retiré. La suppression du secret résiduel reste soumise au contrôle d'exécution. Nouvelle PKI/politique, signature miniport sous Secure Boot et manifeste v2 sont les prérequis non satisfaits pour `--service-lab-pilot`. Aucun cycle WPF/QUIC/Web Admin n'a été produit. [Rapport](../docs/REPRISE_QUATRE_BLOCAGES_20261105.md). 10E suspendue.
+
 > **Reprise après `8e3fa15` :** WPF intégré publié et lancé sur C2 avec manifestes et empreintes vérifiés ; l'ancien agent reste en quarantaine et le miniport est déconnecté. Le paquet agent corrigé est contrôlé mais non installé faute de preuve de libération du bail historique et de retour arrière actuel. PKI/politique expirées, QUIC/CRL arrêtés ; la procédure CA refusée n'a pas été reprise. [Rapport](../docs/REPRISE_C2_APRES_8E3FA15_20261105.md). **Cycle natif WPF/Web Admin NO-GO ; 10E suspendue.**
 
 > **Reprise WPF native après `b12916a` :** C2 reste en quarantaine, le dernier essai n'a pas d'admission observée au relais. Le correctif de diagnostic `2a61770` et le retour `Disconnected` après nettoyage confirmé avant bail `7d54456` passent les tests locaux sur doubles. PKI/politique expirées, listeners QUIC/CRL absents et retour checkpoint non démontré ; aucune relance CA refusée. [Preuves et limites](../docs/REPRISE_NATIVE_WPF_WEB_20261105.md). **Cycle WPF/Web Admin non validé ; 10E suspendue.**

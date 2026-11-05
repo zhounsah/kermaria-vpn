@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-11-05T10:57:15.5712219Z",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "RestoredCheckpoint": "68d7ed83-87e3-4aa1-b8e5-bc314889f922",
+  "State": "Running",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "SwitchType": "Private",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "12a44054-b192-47f3-99ea-35454e96506a",
+  "PSShowComputerName": true
+}

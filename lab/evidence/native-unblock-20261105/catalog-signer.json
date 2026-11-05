@@ -1,0 +1,14 @@
+{
+  "Utc": "2026-11-05T11:08:17.4070874Z",
+  "Status": "UnknownError",
+  "StatusMessage": "Une chaîne de certificats a été traitée mais s’est terminée par un certificat racine qui n’est pas approuvé par le fournisseur d’approbation",
+  "SignerSubject": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+  "SignerIssuer": "CN=Kermaria VPN NDIS LAB ONLY 20261101",
+  "SignerThumbprint": "2703A88BAE3B08D14161EF48D818B35186D0630B",
+  "SignerNotAfter": "2026-12-01T08:56:32.0000000Z",
+  "SignerIsSelfSigned": true,
+  "SecureBoot": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "53432c66-ea65-47df-949b-59bdebd494df"
+}

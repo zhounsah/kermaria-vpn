@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-11-05T10:55:01.8114607Z",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "State": "Off",
+  "CheckpointId": "68d7ed83-87e3-4aa1-b8e5-bc314889f922",
+  "CheckpointName": "KVP-WPF-NATIVE-ROTATED-20261105",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "SwitchType": "Private",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a34f1508-a618-4a97-ba52-7d40405e0129",
+  "PSShowComputerName": true
+}

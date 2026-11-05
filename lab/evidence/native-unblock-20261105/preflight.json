@@ -1,0 +1,37 @@
+{
+  "Utc": "2026-11-05T10:47:37.9951295Z",
+  "VM": "KVP-P10-WPF-NATIVE-20261105",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "VmState": "Running",
+  "SecureBoot": "On",
+  "Tpm": true,
+  "Switch": "vSwitch-KVP-P10-B",
+  "SwitchType": "Private",
+  "Nics": 1,
+  "Checkpoints": [
+    {
+      "Name": "KVP-WPF-NATIVE-BASELINE-20261105",
+      "Id": "0dbee468-ef77-4e2b-9210-efe0ba65513b",
+      "CreationTime": "2026-11-05T10:58:23.054159+01:00"
+    }
+  ],
+  "Guest": {
+    "Guest": "KVP-P10-WPF-05",
+    "AccountEnabled": true,
+    "PasswordLastSet": "2026-11-05T10:52:00.1013044+01:00",
+    "UnattendPaths": [
+      "C:\\Windows\\Panther\\unattend.xml"
+    ],
+    "AgentState": "Running",
+    "Pipes": [
+      "KermariaVpnLabServiceReadOnlyV1"
+    ],
+    "DefaultRoutes": 0,
+    "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+    "RunspaceId": "d7dde47e-0c81-4b83-9b4f-176753e845d0",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a6774854-27ac-47bf-a2d2-55884e9a798c",
+  "PSShowComputerName": true
+}

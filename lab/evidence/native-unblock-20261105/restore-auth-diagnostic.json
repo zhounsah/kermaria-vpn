@@ -1,0 +1,26 @@
+[
+  {
+    "Label": "rotated",
+    "Accepted": true,
+    "Guest": {
+      "ComputerName": "KVP-P10-WPF-05",
+      "WitnessPresent": false,
+      "UnattendPresent": true,
+      "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+      "RunspaceId": "92d4df82-ba2c-42d7-848f-923ace032bfc",
+      "PSShowComputerName": true
+    },
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "932a7ae2-b38f-4436-9096-40d3b8aad0cf",
+    "PSShowComputerName": true
+  },
+  {
+    "Label": "original",
+    "Accepted": false,
+    "ErrorType": "PSDirectException",
+    "ErrorCode": "PSSessionStateBroken",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "932a7ae2-b38f-4436-9096-40d3b8aad0cf",
+    "PSShowComputerName": true
+  }
+]
