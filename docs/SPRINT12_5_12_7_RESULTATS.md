@@ -4,7 +4,7 @@
 
 ## Périmètre et provenance
 
-La mission nocturne a débuté sur la branche pilote `lab/p10-realdata-trial-01` à `4dca818`. Ce bilan documentaire part du **HEAD pilote exact `21703a941e0a7874398f0a31707dd63f9ea92e3f`**, vérifié aussi comme HEAD du worktree pilote au démarrage de ce travail. Il est rédigé dans le worktree distinct `codex/s12-7-results-overnight` : les commits ci-dessous sont présents dans l'ascendance de ce HEAD. Le commit documentaire postérieur ne modifie pas le code et doit être intégré séparément.
+Le point de départ demandé pour le chantier RRAS et le contrat OpenVPN était `749ac13`. La mission nocturne mentionne aussi le point de départ historique `4dca818` sur la branche pilote `lab/p10-realdata-trial-01`. Le worktree documentaire distinct `codex/s12-7-results-overnight` a été créé depuis `21703a941e0a7874398f0a31707dd63f9ea92e3f`. Le **HEAD pilote final examiné est `a03ef01e01bf9626b5be5b4c14a91d8cae1fd2d3`**, arbre propre au contrôle ; il inclut ensuite `0227972` et `a03ef01`. Ces deux commits ont été examinés dans le dépôt mais ne sont pas parents de la branche documentaire, qui ne contient que les modifications documentaires à intégrer séparément sur le pilote.
 
 Ce bilan s'appuie sur le code et les rapports présents à ce HEAD ainsi que sur les résultats RRAS rapportés dans la conversation de développement. Il ne suppose pas que des branches extérieures ont été intégrées et ne déduit pas une exécution de la présence d'un test. Les anciens rapports 12.1–12.4 décrivent leur propre date et leur propre commit ; leurs mentions d'absence de journal Always On ou de verrou HA sont historiques, complétées ci-dessous.
 
@@ -43,7 +43,11 @@ Restent une source fiable de protocole et d'identité RRAS, des certificats et u
 
 `21703a9` expose `/internal/v1/providers` côté moteur, relayé par `/api/v1/engine/providers` puis affiché dans les diagnostics Web. Le moteur exige le jeton interne et borne la portée à l'organisation ; l'API contrôle notamment version, mode `LAB_ONLY`, organisation, provenance, taille et cohérence des valeurs, et répond 503 si l'inventaire n'est pas acceptable. Les tests intégrés dans le code couvrent notamment authentification, organisation et données incohérentes ; leur présence seule n'atteste pas une exécution sur ce HEAD.
 
-L'inventaire est une liste conservatrice codée par le moteur : QUIC `unavailable`, quatre autres providers `unsupported`, `fallback=false`. Seul le nombre de sessions QUIC provient de l'instantané moteur. Ce chemin n'installe, ne découvre et ne sélectionne aucun backend SSTP/IKEv2/OpenVPN/WireGuard. La représentation WPF, les états et métriques effectivement observés par chaque provider, la sélection et le repli supervisés, l'unicité routes/DNS, la persistance et la réconciliation après crash, ainsi que la traversée complète jusqu'aux providers et au datapath restent ouverts. Aucun sprint 12.7 terminé n'est revendiqué.
+L'inventaire est une liste conservatrice codée par le moteur : QUIC `unavailable`, quatre autres providers `unsupported`, `fallback=false`. Seul le nombre de sessions QUIC provient de l'instantané moteur. Ce chemin n'installe, ne découvre et ne sélectionne aucun backend SSTP/IKEv2/OpenVPN/WireGuard.
+
+`0227972` ajoute dans `kvp-core` un planificateur de **candidat** : choix explicite d'un seul provider et protocole, contrôle de portée organisation et couche, exigence d'un état `Ready` déclaré, refus sans repli et détection de chevauchements de routes ou suffixes DNS dans l'instantané fourni. `a03ef01` restreint les préfixes IPv4 à des réseaux canoniques entièrement RFC1918 ; routes publiques, route par défaut et IPv6 sont refusées. Ces contrôles couvrent aussi les ressources existantes déclarées.
+
+Le planificateur n'est branché ni à l'API ni au moteur d'exécution : il n'authentifie pas ses entrées, ne vérifie pas des **grants signés** sur chaque route ou suffixe DNS, et ne réserve aucune ressource de façon atomique. Son instantané peut être incomplet ou devenir périmé ; le propriétaire devra vérifier la politique effective et revalider/réserver avant tout effet. Un candidat ne lance pas de provider et ne prouve pas de connexion. La représentation WPF, les états et métriques réellement observés, la sélection et le repli supervisés, la réservation effective des routes/DNS, la persistance et la réconciliation après crash, ainsi que la traversée complète jusqu'aux providers et au datapath restent ouverts. Aucun sprint 12.7 terminé n'est revendiqué.
 
 ## Frontières de confiance
 
@@ -69,22 +73,27 @@ Les flèches pointillées sont des frontières encore à établir ou des entrée
 
 ## Tests et preuves disponibles
 
-Ces résultats sont ceux déjà rapportés pour les révisions indiquées ; **aucune suite n'a été relancée pour ce commit documentaire**, et ils ne sont pas extrapolés aux commits ultérieurs.
+Ces résultats sont ceux déjà rapportés pour les révisions indiquées. Les résultats intégrés sur `21703a9` ci-dessous proviennent de la relance communiquée dans la conversation ; aucune suite n'a été relancée dans le worktree documentaire. Ils ne sont pas extrapolés aux commits ultérieurs.
 
 | Périmètre | Résultat rapporté | Nature et limite |
 | --- | --- | --- |
 | Contrat `749ac13` | `cargo +1.88.0 test --offline -p kvp-protocol -p kvp-core` : code 0, 9 tests ; formatage et Clippy ciblés : code 0. | Tests locaux de contrat, sans VPN réel. |
 | Parseur OpenVPN intégré `5730130` / rapport `f0f6548` | Tests offline parseur/protocole/core : code 0, 13 tests ; formatage et Clippy ciblés : code 0. | Fixtures ; pas de daemon OpenVPN ni trafic. |
-| Travail RRAS d'origine `0c2c8b6`, intégré sous `822763b` | `dotnet run ...Kermaria.Rras.Tests.csproj -c Release` : code 0, 52 vérifications sur doubles ; lecture SCM locale : `Stopped`. L'utilisateur a confirmé les 52 vérifications. | Lecture SCM réelle uniquement ; pas de session RRAS ou trafic démontré. |
+| Travail RRAS d'origine `0c2c8b6`, intégré sous `822763b` | `dotnet run ...Kermaria.Rras.Tests.csproj -c Release` : code 0, 52 vérifications sur doubles ; lecture SCM locale : `Stopped`. | Lecture SCM réelle uniquement ; pas de session RRAS ou trafic démontré. |
 | Travail RRAS d'origine `b468f07`, intégré sous `973e135` | Même suite : 52 vérifications et 4 groupes additionnels sur doubles, code 0, rapportés dans la conversation. | Aucun serveur RRAS actif interrogé pour qualifier la nouvelle énumération ; aucun certificat corrélé. |
 | 12.1–12.4 antérieurs | Tests ciblés, builds et limites détaillés dans [résultats 12.1–12.4](SPRINT12_1_12_4_RESULTATS.md) et [12.4](SPRINT12_4_IKEV2_LECTURE_SEULE.md). | Les échecs Windows GNU liés à `dlltool.exe` et les limites de cache WSL y restent consignés ; deux tests IKEv2 WSL sont rapportés dans un autre worktree. |
-| Nouveaux modules management OpenVPN, politique OpenVPN, WireGuard, journal Always On, verrou HA et inventaire 12.7 | Code et tests présents au HEAD ; leurs sorties de test sur `21703a9` ne sont pas établies par les rapports vérifiés pour ce bilan. | À relancer et archiver avec environnement, commande, code de sortie et portée avant d'en revendiquer la réussite sur le HEAD intégré. |
+| Relance intégrée Windows sur `21703a9` : protocole, core et HA | `cargo +1.88.0 test --offline -p kvp-protocol -p kvp-core -p kvp-ha-lab` : code 0, **22 tests** (6 + 3 + 13). | Contrats et banc HA ; pas de consensus ni fencing réel. |
+| Relance intégrée Windows sur `21703a9` : OpenVPN et WireGuard | OpenVPN autonome : **4 tests management**, code 0. La chaîne combinée s'arrête ensuite sur WireGuard/dépendances : code **101**, `dlltool.exe` absent. | Tests management ; **aucun test WireGuard Windows intégré réussi** dans cette chaîne. Pas d'OpenVPN natif déduit. |
+| Relance intégrée sur `21703a9` : .NET RRAS et Always On | RRAS : code 0, **52 vérifications et 4 groupes** ; Always On ciblé : code 0. | Doubles pour RRAS et tests ciblés Always On ; aucune session native démontrée. |
+| Relance intégrée sur `21703a9` : API et Web | Tests d'intégration API : code 0, parcours Web → API → moteur **double** ; `npm test` : **16/16**, code 0 ; `npm run build` : code 0. | Le parcours avec moteur double ne prouve ni un provider réel ni du trafic VPN. |
+| Planificateur au HEAD `a03ef01` : rapport de l'agent code | `cargo +1.88.0 test --offline -p kvp-core -p kvp-protocol` : **15 tests**, code 0 ; Clippy et formatage : code 0. | Résultats rapportés par l'agent, non relancés dans le worktree documentaire ; tests de planification sur données fournies, sans intégration API/moteur ni grants signés. |
+| Politique OpenVPN et autres suites non détaillées ci-dessus | Du code et des tests sont présents au HEAD ; aucune sortie de test correspondante n'a été communiquée pour cette relance. | À vérifier séparément avant de revendiquer leur réussite sur le HEAD intégré. |
 
 Le résultat SCM local historique ne vaut pas observation de session. Les tests sur doubles, fixtures ou processus fictifs ne constituent pas une preuve de certificat, tunnel, route, révocation ou trafic natifs. Les essais historiques QUIC/NDIS LAB_ONLY ne valident pas ces nouveaux chemins.
 
 ## Conditions de reprise
 
-1. Vérifier le HEAD pilote courant et intégrer ce bilan seulement après revue ; conserver les worktrees d'origine et les preuves par révision.
+1. Vérifier à nouveau le HEAD pilote courant avant d'intégrer ce bilan après revue ; conserver les worktrees d'origine et les preuves par révision. Les résultats intégrés à `21703a9` doivent être relancés après les deux commits suivants avant de les attribuer à `a03ef01`.
 2. Exécuter les suites ciblées manquantes sur le HEAD intégré, sans présenter un test de modèle comme une recette native ; traiter explicitement les échecs ou dépendances absentes.
 3. Établir des sources authentifiées d'identité et de révocation, une politique courante anti-rejeu, des liaisons indépendantes organisation/session/protocole et l'imposition effective route/ACL ; concevoir la propriété et le nettoyage sûrs des ressources.
 4. Pour une recette native, identifier des VM DEV isolées, des outils et une voie PKI autorisés, un plan de retour arrière et des critères de trafic et de refus. Ne pas modifier HOME.BZH production ni contourner les refus ; aucun GO n'est acquis par ce document.
