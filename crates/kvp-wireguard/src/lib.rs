@@ -1,8 +1,9 @@
-//! LAB_ONLY: structural WireGuard peer proposal; no admission or backend.
+//! LAB_ONLY: structural WireGuard peer proposal and restricted backend boundary.
 //!
 //! The current signed policy does not bind WireGuard keys. A validated proposal
 //! is therefore never an authorization and must not be sent to a real backend.
-//! No private keys are accepted. No network or driver operations are performed.
+//! No private keys are accepted. Backend revocation requires external ownership.
+pub mod backend;
 use std::{collections::BTreeSet, net::Ipv4Addr};
 
 const MAX_PREFIXES: usize = 32;
@@ -100,27 +101,6 @@ impl Peer {
     }
 }
 
-/// State of a removal attempt; local state is never proof of backend removal.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RevocationState {
-    Pending,
-    ConfirmedRemoved,
-    Quarantine,
-}
-
-impl RevocationState {
-    /// Only an independently authenticated, current, ownership-safe backend
-    /// observation can justify `confirmed_absent`. Failure or uncertainty is
-    /// quarantine; this function itself does not remove or block any traffic.
-    pub fn after_removal(confirmed_absent: bool) -> Self {
-        if confirmed_absent {
-            Self::ConfirmedRemoved
-        } else {
-            Self::Quarantine
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,16 +155,5 @@ mod tests {
         }
         assert!(Prefix::new("172.16.0.0".parse().unwrap(), 12).is_some());
         assert!(Prefix::new("192.168.1.2".parse().unwrap(), 32).is_some());
-    }
-    #[test]
-    fn uncertain_removal_is_quarantine() {
-        assert_eq!(
-            RevocationState::after_removal(false),
-            RevocationState::Quarantine
-        );
-        assert_eq!(
-            RevocationState::after_removal(true),
-            RevocationState::ConfirmedRemoved
-        );
     }
 }

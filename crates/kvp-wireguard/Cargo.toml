@@ -7,3 +7,6 @@ license = "UNLICENSED"
 
 # Isolated prototype: not part of the product workspace.
 [workspace]
+
+[dependencies]
+base64 = "0.22.1"
