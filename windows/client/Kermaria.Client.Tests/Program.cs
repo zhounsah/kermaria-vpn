@@ -5,6 +5,12 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--sprint12-2-supervisor"))
+{
+    await AlwaysOnSprint122Tests.RunAsync();
+    return;
+}
+
 if (args.Contains("--sprint12-2-backoff"))
 {
     ReconnectBackoffSprint122Tests.Run();

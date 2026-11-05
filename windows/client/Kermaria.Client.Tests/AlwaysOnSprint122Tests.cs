@@ -1,0 +1,108 @@
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Kermaria.Agent;
+
+internal static class AlwaysOnSprint122Tests
+{
+    private sealed class Platform : IAlwaysOnPlatform
+    {
+        internal SignedAlwaysOnPolicy? Policy;
+        internal AlwaysOnIdentity? Identity = new("machine", "machine-1");
+        internal AlwaysOnSession Session = AlwaysOnSession.Disconnected;
+        internal int Connects, Cleanups;
+        internal bool CleanupFails;
+        public Task<SignedAlwaysOnPolicy?> ReadPolicyAsync(CancellationToken stop) => Task.FromResult(Policy);
+        public Task<AlwaysOnIdentity?> ReadIdentityAsync(CancellationToken stop) => Task.FromResult(Identity);
+        public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => Task.FromResult(Session);
+        public Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop) { Connects++; return Task.CompletedTask; }
+        public Task DisconnectAndReconcileAsync(CancellationToken stop) { Cleanups++; if (CleanupFails) throw new IOException(); return Task.CompletedTask; }
+    }
+    private sealed class Challenge : IAlwaysOnChallenge
+    {
+        internal bool Result = true, Offline;
+        public Task<bool> VerifyAsync(AlwaysOnPolicy policy, byte[] trustedSpki, CancellationToken stop)
+        { if (Offline) throw new HttpRequestException(); return Task.FromResult(Result); }
+    }
+    private sealed class ChallengeHandler(ECDsa key, string endpoint, bool bad = false) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken stop)
+        {
+            var nonce = await request.Content!.ReadAsStringAsync(stop);
+            Check(nonce.Length == 64 && request.RequestUri == new Uri(new Uri(endpoint), "always-on/v1/challenge"));
+            var signedNonce = bad ? new string('0', 64) : nonce;
+            var signature = key.SignData(HttpsAlwaysOnChallenge.Transcript(endpoint, signedNonce), HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(signature) };
+        }
+    }
+    private static void Check(bool value) { if (!value) throw new Exception("Test superviseur 12.2 échoué"); }
+    internal static async Task RunAsync()
+    {
+        using var signing = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var now = DateTimeOffset.UtcNow;
+        var policy = new AlwaysOnPolicy(1, 2, "machine", "machine-1", "profile-1", "https://vpn.example:8443/", now.AddMinutes(-1), now.AddMinutes(5));
+        SignedAlwaysOnPolicy Sign(AlwaysOnPolicy p, long floor = 1)
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(p);
+            return new(bytes, signing.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation), signing.ExportSubjectPublicKeyInfo(), floor);
+        }
+        void Reject(SignedAlwaysOnPolicy p)
+        { try { AlwaysOnPolicyVerifier.Verify(p, now); } catch (Exception e) when (e is InvalidDataException or CryptographicException or JsonException) { return; } throw new Exception("Politique invalide acceptée"); }
+        var good = Sign(policy);
+        Check(AlwaysOnPolicyVerifier.Verify(good, now) == policy);
+        var corrupt = good.Document.ToArray(); corrupt[^2] ^= 1;
+        Reject(good with { Document = corrupt });
+        Reject(good with { Signature = new byte[64] });
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Reject(good with { TrustedSpki = other.ExportSubjectPublicKeyInfo() });
+        Reject(Sign(policy with { Expires = now.AddSeconds(-1) }));
+        Reject(Sign(policy with { NotBefore = now.AddSeconds(5) }));
+        Reject(Sign(policy, 3));
+        Reject(Sign(policy with { Endpoint = "http://vpn.example:8443/" }));
+        Reject(Sign(policy with { Endpoint = "https://user@vpn.example:8443/" }));
+        Reject(Sign(policy with { Mode = "other" }));
+        var duplicate = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(good.Document).Replace("\"Version\":1", "\"Version\":1,\"Version\":1"));
+        Reject(good with { Document = duplicate, Signature = signing.SignData(duplicate, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation) });
+        var challengeHttp = new HttpsAlwaysOnChallenge(() => new ChallengeHandler(signing, policy.Endpoint));
+        Check(await challengeHttp.VerifyAsync(policy, good.TrustedSpki, default));
+        var wrongNonce = new HttpsAlwaysOnChallenge(() => new ChallengeHandler(signing, policy.Endpoint, true));
+        Check(!await wrongNonce.VerifyAsync(policy, good.TrustedSpki, default));
+        Check(!await challengeHttp.VerifyAsync(policy, other.ExportSubjectPublicKeyInfo(), default));
+        var p = new Platform { Policy = good }; var c = new Challenge(); var svc = new AlwaysOnSupervisor(p, c, _ => { });
+        Check(await svc.StepAsync(default) != null && p.Connects == 1);
+        p.Session = AlwaysOnSession.Connecting;
+        Check(await svc.StepAsync(default) != null && p.Connects == 1); // accepted is not Connected
+        c.Result = false;
+        Check(await svc.StepAsync(default) is null && p.Cleanups == 1);
+        c.Result = true;
+        Check(await svc.StepAsync(default) is null && p.Connects == 1); // failure latches
+        p = new Platform { Policy = Sign(policy with { Mode = "user", Identity = "S-1-5-21-123" }), Identity = new("user", "S-1-5-21-123") };
+        c = new Challenge(); svc = new AlwaysOnSupervisor(p, c, _ => { });
+        Check(await svc.StepAsync(default) != null && p.Connects == 1);
+        p.Identity = new("user", "S-1-5-21-456");
+        Check(await svc.StepAsync(default) is null && p.Cleanups == 1);
+        p = new Platform { Policy = good }; c = new Challenge(); svc = new AlwaysOnSupervisor(p, c, _ => { });
+        await svc.StepAsync(default); c.Offline = true;
+        Check(await svc.StepAsync(default) != null && p.Cleanups == 1);
+        p = new Platform { Policy = good, CleanupFails = true }; c = new Challenge(); svc = new AlwaysOnSupervisor(p, c, _ => { });
+        await svc.StepAsync(default); c.Offline = true;
+        Check(await svc.StepAsync(default) is null && await svc.StepAsync(default) is null);
+        p = new Platform { Policy = good }; c = new Challenge(); svc = new AlwaysOnSupervisor(p, c, _ => { });
+        await svc.StepAsync(default); p.Policy = Sign(policy with { ProfileId = "changed" });
+        Check(await svc.StepAsync(default) is null && p.Cleanups == 1);
+        p = new Platform { Policy = good }; svc = new AlwaysOnSupervisor(p, new Challenge(), _ => { });
+        await svc.StepAsync(default); p.Policy = null;
+        Check(await svc.StepAsync(default) is null && p.Cleanups == 1);
+        p = new Platform { Policy = good }; svc = new AlwaysOnSupervisor(p, new Challenge(), _ => { });
+        await svc.StepAsync(default); p.Policy = Sign(policy with { Revision = 1 });
+        Check(await svc.StepAsync(default) is null && p.Cleanups == 1);
+        p = new Platform { Policy = good, Session = AlwaysOnSession.Quarantine }; svc = new AlwaysOnSupervisor(p, new Challenge(), _ => { });
+        Check(await svc.StepAsync(default) is null && p.Connects == 0);
+        using var cancel = new CancellationTokenSource(); cancel.Cancel();
+        try { await new AlwaysOnSupervisor(new UnavailableAlwaysOnPlatform(), new Challenge(), _ => { }).RunAsync(cancel.Token); }
+        catch (OperationCanceledException) { }
+        Console.WriteLine("Sprint 12.2 : signature, identités et superviseur sur doubles OK");
+    }
+}

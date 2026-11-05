@@ -157,7 +157,7 @@ static class Scm
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException)
                     { /* unchanged, invalid or inaccessible: retain the last accepted snapshot */ }
                 }
-                var pilotTask = RunPilotAsync(profiles, controller, Stop.Token, machinePilot ? Refresh : null);
+                var pilotTask = RunPilotAsync(profiles, controller, Stop.Token, machinePilot ? Refresh : null, machinePilot);
                 error = Lifecycle.Run(pilotTask, () => { Set(Running); Log("service_start", "running"); }, Stop.Token);
                 if (error != 0) Log("service_failure", "failed");
                 return;
@@ -179,22 +179,28 @@ static class Scm
         finally { Log("service_stop", error == 0 ? "stopped" : "failed"); try { Lifecycle.Finish(() => Set(Stopped, error)); } catch { } }
     }
 
-    static async Task RunPilotAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, CancellationToken stop, Action? refresh)
+    static async Task RunPilotAsync(IReadOnlyList<PilotProfile> profiles, PilotControllerLab controller, CancellationToken stop, Action? refresh, bool machinePilot)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop);
         var inventory = Agent.RunAsync(cancel.Token, service: true);
         var commands = PilotPipeLab.RunAsync(profiles, controller, WriteEvent, cancel.Token, refresh);
+        // Until 12.1 supplies protected policy and identity adapters, this worker
+        // is alive but cannot issue connection or network commands.
+        var alwaysOn = machinePilot
+            ? new AlwaysOnSupervisor(new UnavailableAlwaysOnPlatform(), new HttpsAlwaysOnChallenge(), reason => Log("always_on", reason)).RunAsync(cancel.Token)
+            : Task.Delay(Timeout.Infinite, cancel.Token);
+        if (machinePilot) Log("always_on", "policy_provider_unavailable");
         try
         {
             var stopped = Task.Delay(Timeout.Infinite, stop);
-            var first = await Task.WhenAny(inventory, commands, stopped).ConfigureAwait(false);
-            if (first != stopped) { await first.ConfigureAwait(false); throw new IOException("Pipe arrêté"); }
+            var first = await Task.WhenAny(inventory, commands, alwaysOn, stopped).ConfigureAwait(false);
+            if (first != stopped && !stop.IsCancellationRequested) { await first.ConfigureAwait(false); throw new IOException("Composant du service arrêté"); }
         }
         finally
         {
             cancel.Cancel();
             await controller.StopAsync().ConfigureAwait(false);
-            try { await Task.WhenAll(inventory, commands).ConfigureAwait(false); }
+            try { await Task.WhenAll(inventory, commands, alwaysOn).ConfigureAwait(false); }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         }
     }
