@@ -1,0 +1,17 @@
+[package]
+name = "kvp-ikev2-readonly"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "UNLICENSED"
+
+# Standalone to keep this experimental module out of the product workspace.
+[workspace]
+
+[dependencies]
+kvp-policy = { path = "../kvp-policy" }
+
+[dev-dependencies]
+ring = "0.17"
+serde_json = "1"
+tempfile = "3"
