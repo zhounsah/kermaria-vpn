@@ -67,6 +67,28 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "access": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gateway_id", "protocol", "binding", "policy_id"],
+          "properties": {
+            "gateway_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
+            "protocol": {"enum": ["QUIC", "IKEV2"]},
+            "binding": {
+              "type": "object", "additionalProperties": false,
+              "required": ["kind", "id"],
+              "properties": {
+                "kind": {"enum": ["PORT", "ROUTE"]},
+                "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"}
+              }
+            },
+            "policy_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"}
+          },
+          "allOf": [
+            {"if": {"properties": {"protocol": {"const": "IKEV2"}}},
+             "then": {"properties": {"binding": {"properties": {"kind": {"const": "ROUTE"}}}}}}
+          ]
         }
       }
     }

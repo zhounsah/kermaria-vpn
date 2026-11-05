@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kermaria.invalid/contracts/v2/access-observation.schema.json",
+  "title": "Kermaria VPN access observation v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "data"],
+  "properties": {
+    "version": {"const": 2},
+    "data": {
+      "type": "object", "additionalProperties": false,
+      "required": ["session_id", "organization_id", "protocol", "state", "observed_at_unix_ms"],
+      "properties": {
+        "session_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
+        "organization_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
+        "protocol": {"enum": ["QUIC", "IKEV2"]},
+        "state": {"enum": ["UNAVAILABLE", "AUTHENTICATED", "TRAFFIC_VERIFIED", "CLOSED"]},
+        "observed_at_unix_ms": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

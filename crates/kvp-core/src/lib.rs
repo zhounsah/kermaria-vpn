@@ -56,6 +56,88 @@ pub fn check_port_hub_binding(
     Ok(())
 }
 
+/// Contrôle structurel préalable. Un succès ne signe pas la politique, n'authentifie
+/// pas le pair et n'autorise pas l'activation du datapath.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessScopeError {
+    InvalidContract,
+    OrganizationMismatch,
+    GatewayMismatch,
+    PolicyMismatch,
+    NodeMismatch,
+    GatewayDisabled,
+    MissingAccess,
+    PortMismatch,
+    RouteRequired,
+}
+
+pub fn check_access_contract(
+    authenticated_organization: &str,
+    session: &kvp_protocol::v2::Session,
+    gateway: &kvp_protocol::v2::Gateway,
+    policy: &kvp_protocol::v2::Policy,
+    port: Option<&kvp_protocol::v2::Port>,
+) -> Result<(), AccessScopeError> {
+    use kvp_protocol::v2::{AccessBinding, AccessProtocol};
+    use kvp_protocol::Validate;
+    kvp_protocol::validate_identifier(authenticated_organization, "organization_id")
+        .map_err(|_| AccessScopeError::InvalidContract)?;
+    session
+        .validate()
+        .map_err(|_| AccessScopeError::InvalidContract)?;
+    gateway
+        .validate()
+        .map_err(|_| AccessScopeError::InvalidContract)?;
+    policy
+        .validate()
+        .map_err(|_| AccessScopeError::InvalidContract)?;
+    if session.organization_id != authenticated_organization
+        || gateway.organization_id != authenticated_organization
+        || policy.organization_id != authenticated_organization
+    {
+        return Err(AccessScopeError::OrganizationMismatch);
+    }
+    let access = session
+        .access
+        .as_ref()
+        .ok_or(AccessScopeError::MissingAccess)?;
+    if !gateway.enabled {
+        return Err(AccessScopeError::GatewayDisabled);
+    }
+    if gateway.id != access.gateway_id || gateway.protocol != access.protocol {
+        return Err(AccessScopeError::GatewayMismatch);
+    }
+    if session.node_id != gateway.node_id {
+        return Err(AccessScopeError::NodeMismatch);
+    }
+    if access.policy_id != policy.id || policy.decision != kvp_protocol::Decision::Allow {
+        return Err(AccessScopeError::PolicyMismatch);
+    }
+    match &access.binding {
+        AccessBinding::Port(id) => {
+            if access.protocol == AccessProtocol::Ikev2 {
+                return Err(AccessScopeError::RouteRequired);
+            }
+            let port = port.ok_or(AccessScopeError::PortMismatch)?;
+            port.validate()
+                .map_err(|_| AccessScopeError::InvalidContract)?;
+            if !port.enabled
+                || port.organization_id != authenticated_organization
+                || port.id != *id
+                || port.hub_id != session.hub_id
+            {
+                return Err(AccessScopeError::PortMismatch);
+            }
+        }
+        AccessBinding::Route(_) => {
+            if port.is_some() {
+                return Err(AccessScopeError::PortMismatch);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Événement structuré borné à des métadonnées ; aucun contenu de trame ou secret.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuditEvent<'a> {
@@ -118,6 +200,71 @@ mod tests {
         assert_eq!(
             DenyAll.authorize("principal", "connect", "shared-id"),
             AuthorizationDecision::Deny
+        );
+    }
+
+    #[test]
+    fn gateway_contract_rejects_cross_org_l2_ikev2_and_unavailable_gateway() {
+        use kvp_protocol::v2::{
+            AccessBinding, AccessProtocol, Gateway, Policy, Session, SessionAccess,
+        };
+        use kvp_protocol::{Decision, SessionState};
+        let gateway = Gateway {
+            id: "gw".into(),
+            organization_id: "org-a".into(),
+            node_id: "node".into(),
+            protocol: AccessProtocol::Ikev2,
+            enabled: true,
+        };
+        let policy = Policy {
+            id: "policy".into(),
+            organization_id: "org-a".into(),
+            policy_version: 3,
+            role: "client".into(),
+            scope: "route".into(),
+            action: "connect".into(),
+            decision: Decision::Allow,
+        };
+        let session = Session {
+            id: "session".into(),
+            organization_id: "org-a".into(),
+            principal_id: "user".into(),
+            device_id: "device".into(),
+            hub_id: "hub".into(),
+            node_id: "node".into(),
+            state: SessionState::Pending,
+            access: Some(SessionAccess {
+                gateway_id: "gw".into(),
+                protocol: AccessProtocol::Ikev2,
+                binding: AccessBinding::Route("route".into()),
+                policy_id: "policy".into(),
+            }),
+        };
+        assert_eq!(
+            check_access_contract("org-a", &session, &gateway, &policy, None),
+            Ok(())
+        );
+        assert_eq!(
+            check_access_contract("org-b", &session, &gateway, &policy, None),
+            Err(AccessScopeError::OrganizationMismatch)
+        );
+        let mut bad = session.clone();
+        bad.access.as_mut().unwrap().binding = AccessBinding::Port("port".into());
+        assert_eq!(
+            check_access_contract("org-a", &bad, &gateway, &policy, None),
+            Err(AccessScopeError::InvalidContract)
+        );
+        let mut disabled = gateway.clone();
+        disabled.enabled = false;
+        assert_eq!(
+            check_access_contract("org-a", &session, &disabled, &policy, None),
+            Err(AccessScopeError::GatewayDisabled)
+        );
+        let mut denied = policy.clone();
+        denied.decision = Decision::Deny;
+        assert_eq!(
+            check_access_contract("org-a", &session, &gateway, &denied, None),
+            Err(AccessScopeError::PolicyMismatch)
         );
     }
 }
