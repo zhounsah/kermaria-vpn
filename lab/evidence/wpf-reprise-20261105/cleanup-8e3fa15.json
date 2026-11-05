@@ -1,0 +1,16 @@
+{
+  "Utc": "2026-11-05T09:08:09.3843377Z",
+  "TaskAbsent": true,
+  "WpfPid": 2856,
+  "WpfPath": "C:\\LAB_ONLY\\KVP-WPF-8e3fa15-20261105\\package\\Kermaria.Client.exe",
+  "Service": "Running",
+  "Miniport": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Disconnected"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d14d9319-4379-4bb8-b4ad-8ba961e28bf8"
+}
