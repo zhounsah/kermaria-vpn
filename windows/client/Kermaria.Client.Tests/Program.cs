@@ -5,6 +5,12 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--sprint12-2-backoff"))
+{
+    ReconnectBackoffSprint122Tests.Run();
+    return;
+}
+
 if (args.Contains("--sprint11-2-readonly-routes"))
 {
     var routes = new WindowsRouteApi().List();

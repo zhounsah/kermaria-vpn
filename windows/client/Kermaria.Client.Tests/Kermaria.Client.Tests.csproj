@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup><Compile Include="../Kermaria.Agent/ReconnectBackoff.cs" Link="ReconnectBackoff.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/ServiceLifecycle.cs" Link="ServiceLifecycle.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/NetworkChangeSet.cs" Link="NetworkChangeSet.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/AcceptedSessionLab.cs" Link="AcceptedSessionLab.cs" /></ItemGroup>
@@ -31,5 +32,3 @@
   <ItemGroup><Compile Include="../Kermaria.Agent/DriverFrameEndpointLab.cs" Link="DriverFrameEndpointLab.cs" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Kermaria.Client/Kermaria.Client.csproj" /></ItemGroup>
 </Project>
-
-
