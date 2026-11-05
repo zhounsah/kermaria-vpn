@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot } from "./api";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
 
 
 
 const dictionaries = {
 
   fr: {
+    providers: "Protocoles du moteur", providerHint: "Capacités implémentées, sans preuve de configuration ni de connexion. Disponibilité QUIC non vérifiée ; aucun repli automatique.", providerUnavailable: "Inventaire des protocoles indisponible.", unsupported: "Non pris en charge", readinessUnknown: "Disponibilité non vérifiée", quicObserved: "Sessions QUIC admises observées", yes: "Oui", no: "Non",
     closeClient: "Déconnecter", closeClientTitle: "Déconnecter cette session", closeClientHint: "Cette action ferme la session observée. En cas d'erreur, réessayez avec le même motif ; une nouvelle connexion ne sera pas fermée.", clientClosed: "Déconnexion confirmée ou demande déjà traitée.",
     realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent être supprimés. Après une erreur, réessayez avec les mêmes champs.", deleted: "Suppression confirmée ou demande reprise par le moteur.", delete: "Supprimer",
 
@@ -31,6 +32,7 @@ const dictionaries = {
   },
 
   en: {
+    providers: "Engine protocols", providerHint: "Implemented capabilities do not prove configuration or connectivity. QUIC readiness is unverified; no automatic fallback.", providerUnavailable: "Protocol inventory unavailable.", unsupported: "Unsupported", readinessUnknown: "Availability unverified", quicObserved: "Observed admitted QUIC sessions", yes: "Yes", no: "No",
 
     closeClient: "Disconnect", closeClientTitle: "Disconnect this session", closeClientHint: "This closes the observed session. If an error occurs, retry with the same reason; a new connection will not be closed.", clientClosed: "Disconnection confirmed or request already processed.",
     dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
@@ -57,7 +59,7 @@ type Lang = keyof typeof dictionaries;
 
 type Page = "dashboard" | "servers" | "hubs" | "portsPage" | "diagnostics" | "clients" | "identities" | "policies" | "audit" | "settings";
 
-type Data = { organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; capabilities: Capabilities };
+type Data = { organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; providers: ProviderInventory | null; capabilities: Capabilities };
 
 const nav: { id: Page; icon: typeof Server }[] = [
 
@@ -340,6 +342,10 @@ export default function App() {
               <tr><th scope="row">{t.portCount}</th><td>{data.engine ? observedPorts.length : "—"}</td></tr>
               <tr><th scope="row">{t.sessionCount}</th><td>{data.engine ? data.engine.sessions.length : "—"}</td></tr>
             </tbody></table></div>{!data.engine && <p className="panel-note">{t.noEngineSnapshot}</p>}</>}
+          </Panel>}
+
+          {page === "diagnostics" && token && <Panel title={t.providers} icon={<Server size={21}/>}>
+            {!data?.providers ? <div className="empty">{t.providerUnavailable}</div> : <><p className="panel-note">{t.providerHint}</p><p>{t.quicObserved} : {data.providers.quicObservedSessions}</p><div className="table-wrap"><table><thead><tr><th>Protocole</th><th>{t.status}</th><th>L2</th><th>L3</th></tr></thead><tbody>{data.providers.providers.map(provider => <tr key={provider.id}><td>{provider.id.toUpperCase()}</td><td>{provider.state === "unsupported" ? t.unsupported : t.readinessUnknown}</td><td>{provider.l2 ? t.yes : t.no}</td><td>{provider.l3 ? t.yes : t.no}</td></tr>)}</tbody></table></div></>}
           </Panel>}
 
           {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={busy || !canUse(data?.capabilities, "simulate.hub.create")} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>

@@ -3,6 +3,7 @@ export type Audit = { At: string; Actor: string; Action: string; Target: string;
 type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
 export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
+export type ProviderInventory = { version: 1; mode: "LAB_ONLY"; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
 export type Capabilities = { mode: "LAB_ONLY"; organization: string; role: "admin" | "auditor"; permissions: string[]; engineReadConfigured: boolean; engineControlConfigured: boolean };
 async function sessionResponse(response: Response): Promise<string> {
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
@@ -23,7 +24,7 @@ export async function logoutAdmin(csrf: string): Promise<void> {
 export function canUse(capabilities: Capabilities | undefined, permission: string, engineControl = false): boolean {
   return !!capabilities && capabilities.permissions.includes(permission) && (!engineControl || capabilities.engineControlConfigured);
 }
-export async function loadDashboard(_token: string): Promise<{ organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; capabilities: Capabilities }> {
+export async function loadDashboard(_token: string): Promise<{ organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; providers: ProviderInventory | null; capabilities: Capabilities }> {
   const headers = {};
   const responses = await Promise.all(["/api/v1/health", "/api/v1/hubs", "/api/v1/audit", "/api/v1/capabilities"].map(url => fetch(url, { headers, cache: "no-store" })));
   if (responses.some(r => !r.ok)) throw new Error(responses.some(r => r.status === 401) ? "unauthorized" : "unavailable");
@@ -31,8 +32,17 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
   if (!capabilities || capabilities.mode !== "LAB_ONLY" || capabilities.organization !== hubs.organization || !["admin", "auditor"].includes(capabilities.role) || !Array.isArray(capabilities.permissions) || !capabilities.permissions.every(p => typeof p === "string") || typeof capabilities.engineReadConfigured !== "boolean" || typeof capabilities.engineControlConfigured !== "boolean") throw new Error("unexpected");
   if (health.mode !== "LAB_ONLY" || !["available", "unavailable"].includes(health.engineState)) throw new Error("unexpected");
   let engine: EngineSnapshot | null = null;
+  let providers: ProviderInventory | null = null;
   if (health.engineState === "available") {
-    const response = await fetch("/api/v1/engine/status", { headers, cache: "no-store" });
+    const [response, inventoryResponse] = await Promise.all(["/api/v1/engine/status", "/api/v1/engine/providers"].map(url => fetch(url, { headers, cache: "no-store" })));
+    if (inventoryResponse.ok) {
+      const inventory = await inventoryResponse.json() as ProviderInventory;
+      if (!inventory || inventory.version !== 1 || inventory.mode !== "LAB_ONLY" || inventory.organization !== hubs.organization || inventory.source !== "engine" || inventory.fallback !== false || !Number.isInteger(inventory.quicObservedSessions) || inventory.quicObservedSessions < 0 || inventory.quicObservedSessions > 256 || !Array.isArray(inventory.providers) || inventory.providers.length !== 5) throw new Error("unexpected");
+      const byId = new Map(inventory.providers.map(p => [p?.id, p]));
+      const quic = byId.get("quic");
+      if (byId.size !== 5 || !quic || quic.state !== "unavailable" || quic.l2 !== true || quic.l3 !== true || ["ikev2", "openvpn", "sstp", "wireguard"].some(id => { const p = byId.get(id); return !p || p.state !== "unsupported" || p.l2 !== false || p.l3 !== false; })) throw new Error("unexpected");
+      providers = inventory;
+    } else if (inventoryResponse.status !== 503) throw new Error(inventoryResponse.status === 401 ? "unauthorized" : "unavailable");
     if (response.ok) {
       const value = await response.json() as EngineSnapshot;
       if (value.version !== 2 || value.mode !== "LAB_ONLY" || value.engineState !== "available" || value.organization !== hubs.organization || !Array.isArray(value.hubs) || !Array.isArray(value.sessions)) throw new Error("unexpected");
@@ -66,7 +76,7 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
       engine = value;
     } else if (response.status !== 503) throw new Error("unavailable");
   }
-  return { organization: hubs.organization, hubs: hubs.hubs, audit: audit.entries.map(entry => JSON.parse(entry) as Audit).reverse(), engine, capabilities };
+  return { organization: hubs.organization, hubs: hubs.hubs, audit: audit.entries.map(entry => JSON.parse(entry) as Audit).reverse(), engine, providers, capabilities };
 }
 export async function createHub(token: string, id: string, name: string, reason: string): Promise<void> {
   const response = await fetch("/api/v1/hubs", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });

@@ -124,6 +124,7 @@ listener.Start();
 var enginePort = ((IPEndPoint)listener.LocalEndpoint).Port;
 
 string engineBody = """{"version":2,"mode":"LAB_ONLY","organization":"org-lab","engineState":"available","hubs":[{"id":"hub-a","ports":[{"id":1,"state":"connected"}],"counters":{"received":"2","receivedBytes":"120","forwarded":"1","forwardedBytes":"60","dropped":"1","rateLimited":"0","macFlaps":"0"}}],"sessions":[{"hubId":"hub-a","portId":1,"state":"connected"}]}""";
+string providerBody = """{"version":1,"mode":"LAB_ONLY","organization":"org-lab","source":"engine","fallback":false,"quicObservedSessions":1,"providers":[{"id":"quic","state":"unavailable","l2":true,"l3":true},{"id":"ikev2","state":"unsupported","l2":false,"l3":false},{"id":"openvpn","state":"unsupported","l2":false,"l3":false},{"id":"sstp","state":"unsupported","l2":false,"l3":false},{"id":"wireguard","state":"unsupported","l2":false,"l3":false}]}""";
 
 var engineStatus = "200 OK";
 var enrollmentCalls = 0;
@@ -190,6 +191,7 @@ var engineTask = Task.Run(async () =>
             while (!string.IsNullOrEmpty(line = await reader.ReadLineAsync())) headers.Add(line);
 
             var authorized = request == "GET /internal/v1/status?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
+            var providerAuthorized = request == "GET /internal/v1/providers?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
 
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffective = request == "GET /internal/v1/effective-sessions?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
@@ -209,8 +211,8 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = effectiveRevision, sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
-            var status = authorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
+            var body = authorized ? engineBody : providerAuthorized ? providerBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = effectiveRevision, sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
+            var status = authorized || providerAuthorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             if (isEffective && duplicateEffective)
                 body = System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", revision = "3", sessions = Enumerable.Repeat(new { hubId = "hub-a", portId = 1, generation = targetGeneration, state = "connected", certificateThumbprint = thumb }, 2).ToArray() });
@@ -268,7 +270,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         !LabAuthorization.Allows(new Principal("x", "unknown", "org-lab"), "observe") &&
         !LabAuthorization.Allows(new Principal("a", "admin", "org-lab"), "unknown"), "permissions fermées par défaut");
     var engineAudit = path + ".engine";
-    var linkedApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken, controlToken));
+    var linkedApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", engineAudit, 0, enginePort, engineToken, controlToken, WebOrigin: webOrigin));
     try
     {
         await linkedApi.StartAsync();
@@ -458,6 +460,38 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var observed = await linkedClient.GetStringAsync("/api/v1/engine/status");
         Check(observed.Contains("hub-a") && observed.Contains("connected") && observed.Contains("\"received\":\"2\""), "restitution de l'observation via API");
+        var inventory = await linkedClient.GetStringAsync("/api/v1/engine/providers");
+        Check(inventory.Contains("\"quicObservedSessions\":1") && inventory.Contains("\"fallback\":false") && inventory.Contains("\"unsupported\"") && !inventory.Contains("connected"), "inventaire authentifié sans état connecté");
+        var node = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        node.ArgumentList.Add(Path.GetFullPath("server/web/tests/inventory-integration.mjs"));
+        node.Environment["KVP_TEST_API"] = linkedClient.BaseAddress!.ToString();
+        node.Environment["KVP_TEST_TOKEN"] = auditor;
+        node.Environment["KVP_TEST_ORIGIN"] = webOrigin;
+        using (var web = System.Diagnostics.Process.Start(node) ?? throw new Exception("Node indisponible")) {
+            var output = web.StandardOutput.ReadToEndAsync(); var error = web.StandardError.ReadToEndAsync();
+            using var webDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try { await web.WaitForExitAsync(webDeadline.Token); }
+            catch (OperationCanceledException) { web.Kill(entireProcessTree: true); throw; }
+            Check(web.ExitCode == 0, "Web → API → moteur double : " + await error);
+            Console.WriteLine(await output);
+        }
+        linkedClient.DefaultRequestHeaders.Authorization = null;
+        Check((await linkedClient.GetAsync("/api/v1/engine/providers")).StatusCode == HttpStatusCode.Unauthorized, "inventaire sans authentification refusé");
+        linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+        var originalProviders = providerBody;
+        foreach (var invalidProviders in new[] {
+            originalProviders.Replace("org-lab", "org-other"),
+            originalProviders.Replace("\"fallback\":false", "\"fallback\":true"),
+            originalProviders.Replace("\"state\":\"unavailable\"", "\"state\":\"connected\""),
+            originalProviders.Replace("\"id\":\"sstp\"", "\"id\":\"ikev2\""),
+            originalProviders.Replace("\"id\":\"sstp\",\"state\":\"unsupported\",\"l2\":false", "\"id\":\"sstp\",\"state\":\"unsupported\",\"l2\":true"),
+            originalProviders.Replace("\"fallback\":false", "\"fallback\":false,\"fallback\":false"),
+            originalProviders.Replace("\"fallback\":false", "\"fallback\":false,\"Fallback\":true"),
+            originalProviders.Replace("\"quicObservedSessions\":1", "\"quicObservedSessions\":999") }) {
+            providerBody = invalidProviders;
+            Check((await linkedClient.GetAsync("/api/v1/engine/providers")).StatusCode == HttpStatusCode.ServiceUnavailable, "inventaire moteur incohérent refusé");
+        }
+        providerBody = originalProviders;
         Check((await linkedClient.GetStringAsync("/api/v1/sessions")).Contains("hub-a"), "sessions observées via API");
         var hubsObserved = await linkedClient.GetStringAsync("/api/v1/engine/hubs");
         var portsObserved = await linkedClient.GetStringAsync("/api/v1/engine/ports");

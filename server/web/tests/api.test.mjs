@@ -19,7 +19,23 @@ test("liste isolée, observation du port et moteur indisponible", async t => {
 });
 
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
+const inventory = {version:1,mode:"LAB_ONLY",organization:"org-lab",source:"engine",fallback:false,quicObservedSessions:1,providers:[{id:"quic",state:"unavailable",l2:true,l3:true}, ...["ikev2","openvpn","sstp","wireguard"].map(id => ({id,state:"unsupported",l2:false,l3:false}))]};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+
+test("inventaire moteur lié à l'organisation, sans repli ni état connecté", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  let current = structuredClone(inventory);
+  const snapshot = {version:2,mode:"LAB_ONLY",organization:"org-lab",engineState:"available",hubs:[],sessions:[]};
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : url.endsWith("/providers") ? (current === null ? new Response(null,{status:503}) : json(current)) : json(snapshot);
+  assert.deepEqual((await loadDashboard("token")).providers, current);
+  for (const mutate of [
+    x => x.organization = "org-other", x => x.fallback = true,
+    x => x.providers[0].state = "connected", x => x.providers[1].l2 = true,
+    x => x.providers[1].id = "quic", x => x.quicObservedSessions = -1
+  ]) { current = structuredClone(inventory); mutate(current); await assert.rejects(loadDashboard("token"), /unexpected/); }
+  current = null;
+  assert.equal((await loadDashboard("token")).providers, null);
+});
 
 test("ACL vide explicitement réservée à la proposition du premier port", async t => {
   assert.deepEqual(parseEnrollmentAcl("", true), []);
@@ -61,7 +77,7 @@ test("lit uniquement un état moteur indisponible et des hubs simulés", async t
     if (url.endsWith("/hubs")) return json({ organization: "org-lab", hubs: [] });
     return json({ entries: [] });
   };
-  assert.deepEqual(await loadDashboard("test-token"), { organization: "org-lab", hubs: [], audit: [], engine: null, capabilities });
+  assert.deepEqual(await loadDashboard("test-token"), { organization: "org-lab", hubs: [], audit: [], engine: null, providers: null, capabilities });
   globalThis.fetch = async () => json({ mode: "LAB_ONLY", engineState: "connected" });
   await assert.rejects(loadDashboard("test-token"), /unexpected/);
 });
@@ -90,7 +106,7 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
  test("affiche seulement les observations du moteur de la même organisation", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
   const snapshot = {version:2, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[{id:"lab",ports:[],counters:{received:"18446744073709551615",receivedBytes:"120",forwarded:"1",forwardedBytes:"60",dropped:"0",rateLimited:"0",macFlaps:"0"}}], sessions:[]};
-  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : json(snapshot);
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : url.endsWith("/providers") ? json(inventory) : json(snapshot);
   assert.deepEqual((await loadDashboard("token")).engine, snapshot);
   snapshot.hubs[0].counters.received = "18446744073709551616";
   await assert.rejects(loadDashboard("token"), /unexpected/);
@@ -160,7 +176,7 @@ test("refuse les sessions et ports moteur incohérents avant affichage", async t
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
   const counters = {received:"1",receivedBytes:"60",forwarded:"1",forwardedBytes:"60",dropped:"0",rateLimited:"0",macFlaps:"0"};
   const snapshot = {version:2, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", hubs:[{id:"hub-a",ports:[{id:1,state:"connected"}],counters}], sessions:[{hubId:"hub-a",portId:1,state:"connected"}]};
-  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : json(snapshot);
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : url.endsWith("/providers") ? json(inventory) : json(snapshot);
   assert.deepEqual((await loadDashboard("token")).engine, snapshot);
   snapshot.sessions[0].state = "disconnected";
   await assert.rejects(loadDashboard("token"), /unexpected/);

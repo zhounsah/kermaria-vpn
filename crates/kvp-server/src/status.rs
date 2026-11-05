@@ -72,6 +72,15 @@ struct Snapshot {
     sessions: Vec<SessionStatus>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderStatus {
+    id: &'static str,
+    state: &'static str,
+    l2: bool,
+    l3: bool,
+}
+
 #[derive(Deserialize)]
 struct StatusQuery {
     organization: String,
@@ -135,6 +144,7 @@ impl StatusService {
         }
         let app = Router::new()
             .route("/internal/v1/status", get(status))
+            .route("/internal/v1/providers", get(providers))
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/enrollments", post(request_enrollment))
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
@@ -148,6 +158,52 @@ impl StatusService {
             .with_state(self.state);
         axum::serve(listener, app).await
     }
+}
+
+// The status endpoint authenticates, checks the organization and current policy,
+// and counts admitted sessions. It does not measure listener readiness.
+async fn providers(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let Json(snapshot) = status(AxumState(source), Query(query), headers).await?;
+    let providers = [
+        ProviderStatus {
+            id: "quic",
+            state: "unavailable",
+            l2: true,
+            l3: true,
+        },
+        ProviderStatus {
+            id: "ikev2",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+        ProviderStatus {
+            id: "openvpn",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+        ProviderStatus {
+            id: "sstp",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+        ProviderStatus {
+            id: "wireguard",
+            state: "unsupported",
+            l2: false,
+            l3: false,
+        },
+    ];
+    Ok(Json(
+        serde_json::json!({"version":1, "mode":"LAB_ONLY", "organization":snapshot.organization,
+        "source":"engine", "fallback":false, "quicObservedSessions":snapshot.sessions.len(), "providers":providers}),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1015,6 +1071,25 @@ mod tests {
         assert_eq!(snapshot["hubs"][0]["counters"]["forwarded"], "0");
         assert!(!response.contains("org-b"));
         assert!(!response.contains("private"));
+        let inventory_path = "/internal/v1/providers?organization=org-a";
+        assert!(get_request(address, "wrong", inventory_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"a".repeat(32),
+            "/internal/v1/providers?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        let inventory = get_request(address, &"a".repeat(32), inventory_path).await;
+        let inventory: serde_json::Value =
+            serde_json::from_str(inventory.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(inventory["organization"], "org-a");
+        assert_eq!(inventory["quicObservedSessions"], 1);
+        assert_eq!(inventory["fallback"], false);
+        assert_eq!(inventory["providers"][0]["state"], "unavailable");
+        assert_eq!(inventory["providers"][1]["state"], "unsupported");
         let effective_path = "/internal/v1/effective-sessions?organization=org-a";
         assert!(get_request(address, &"a".repeat(32), effective_path)
             .await
@@ -1072,6 +1147,10 @@ mod tests {
         let pending: serde_json::Value =
             serde_json::from_str(pending.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert!(pending["sessions"].as_array().unwrap().is_empty());
+        let inventory = get_request(address, &"a".repeat(32), inventory_path).await;
+        let inventory: serde_json::Value =
+            serde_json::from_str(inventory.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(inventory["quicObservedSessions"], 0);
         engine
             .lock()
             .unwrap()

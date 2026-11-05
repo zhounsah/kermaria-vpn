@@ -380,6 +380,7 @@ public static class ControlApi
                 engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });
         });
         app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
+        app.MapGet("/api/v1/engine/providers", async (HttpContext c) => { var inventory = await engine.ReadProviders(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return inventory is null ? Results.StatusCode(503) : Results.Ok(inventory); });
         app.MapGet("/api/v1/engine/effective-l3", async (HttpContext c) =>
         {
             var principal = (Principal)c.Items["principal"]!;
@@ -660,6 +661,8 @@ public sealed record EffectiveL3Grant(string Mode, string Organization, string H
     string CertificateSha256, string Revision, string Generation, string PolicySha256,
     string PolicyDocumentBase64, string PolicySignatureBase64, JsonElement[] Routes, JsonElement[] Dns);
 public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
+public sealed record EngineProvider(string Id, string State, bool? L2, bool? L3);
+public sealed record ProviderInventory(int Version, string Mode, string Organization, string Source, bool? Fallback, int? QuicObservedSessions, EngineProvider[] Providers);
 
 public sealed class EngineStatusClient : IDisposable
 {
@@ -668,6 +671,42 @@ public sealed class EngineStatusClient : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
     public EngineStatusClient(LabSettings settings) => this.settings = settings;
     public void Dispose() => client.Dispose();
+    public async Task<ProviderInventory?> ReadProviders(string organization, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null) return null;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/providers?organization={Uri.EscapeDataString(organization)}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.EngineToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 16384) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[1024]; int count;
+            while ((count = await stream.ReadAsync(chunk, deadline.Token)) != 0) {
+                if (buffer.Length + count > 16384) return null;
+                buffer.Write(chunk, 0, count);
+            }
+            using var json = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 8 });
+            static bool Unique(JsonElement value) => value.ValueKind switch {
+                JsonValueKind.Object => value.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == value.EnumerateObject().Count() && value.EnumerateObject().All(p => Unique(p.Value)),
+                JsonValueKind.Array => value.EnumerateArray().All(Unique),
+                _ => true
+            };
+            if (!Unique(json.RootElement)) return null;
+            var inventory = json.Deserialize<ProviderInventory>(JsonOptions);
+            if (inventory is null || inventory.Version != 1 || inventory.Mode != "LAB_ONLY" || inventory.Organization != organization ||
+                inventory.Source != "engine" || inventory.Fallback != false || inventory.QuicObservedSessions is null or < 0 or > 256 ||
+                inventory.Providers is null || inventory.Providers.Length != 5 || inventory.Providers.Any(p => p is null)) return null;
+            var providers = inventory.Providers.ToDictionary(p => p.Id ?? "", StringComparer.Ordinal);
+            if (providers.Count != 5 || !providers.TryGetValue("quic", out var quic) || quic.State != "unavailable" || quic.L2 != true || quic.L3 != true ||
+                new[] { "ikev2", "openvpn", "sstp", "wireguard" }.Any(id => !providers.TryGetValue(id, out var p) || p.State != "unsupported" || p.L2 != false || p.L3 != false)) return null;
+            return inventory;
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException or ArgumentException) { return null; }
+    }
     public async Task<(int Status, object? Result)> ChangeHub(string organization, HubInput input, string reasonHash, Guid key, bool delete, CancellationToken cancellation)
     {
         if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
