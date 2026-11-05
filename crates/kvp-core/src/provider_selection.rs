@@ -2,8 +2,11 @@
 //!
 //! Le fournisseur de ces données doit authentifier l'identité et la provenance,
 //! vérifier la politique et la fraîcheur de l'inventaire. Une réussite n'établit
-//! aucune de ces garanties. Les ressources doivent être revalidées et réservées
-//! atomiquement par leur propriétaire avant tout effet ; ce contrôle est local
+//! aucune de ces garanties. Les capacités L2/L3 de SelectionPolicy ne prouvent
+//! aucun droit sur une route ou un suffixe DNS : l'appelant doit vérifier chaque
+//! ressource exacte auprès du validateur de politique signée effective. Les
+//! ressources doivent être revalidées et réservées atomiquement par leur
+//! propriétaire avant tout effet ; ce contrôle est local
 //! à l'instantané fourni et ne protège pas contre les changements concurrents.
 
 use kvp_protocol::{v2::AccessProtocol, validate_identifier};
@@ -40,7 +43,8 @@ pub struct Provider {
     pub state: ProviderState,
 }
 
-/// Déclaration d'une politique déjà contrôlée par l'appelant, pas une preuve de signature.
+/// Déclaration descriptive : l2/l3 n'accordent aucun droit sur les routes ou DNS.
+/// L'appelant doit obtenir et vérifier les droits exacts de la politique signée effective.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionPolicy {
     pub organization_id: String,
@@ -96,7 +100,8 @@ fn identifier(value: &str) -> Result<(), SelectionError> {
     validate_identifier(value, "id").map_err(|_| SelectionError::InvalidInput)
 }
 
-// Canonical IPv4 networks only. No default route and no host bits. IPv6 fails
+// Canonical RFC1918 IPv4 networks only, entirely within one private block.
+// No default route and no host bits. IPv6 fails
 // closed until overlap and ownership rules exist for it.
 fn route(value: &str) -> Result<(u32, u8), SelectionError> {
     let (address, size) = value.split_once('/').ok_or(SelectionError::InvalidInput)?;
@@ -108,6 +113,17 @@ fn route(value: &str) -> Result<(u32, u8), SelectionError> {
     let network = u32::from(ip);
     let mask = u32::MAX << (32 - prefix);
     if network & mask != network {
+        return Err(SelectionError::InvalidInput);
+    }
+    let private = [
+        (u32::from(Ipv4Addr::new(10, 0, 0, 0)), 8),
+        (u32::from(Ipv4Addr::new(172, 16, 0, 0)), 12),
+        (u32::from(Ipv4Addr::new(192, 168, 0, 0)), 16),
+    ];
+    if !private
+        .iter()
+        .any(|(base, bits)| prefix >= *bits && network >> (32 - bits) == base >> (32 - bits))
+    {
         return Err(SelectionError::InvalidInput);
     }
     Ok((network, prefix))
@@ -150,6 +166,8 @@ fn dns_overlap(a: &str, b: &str) -> bool {
 /// Choisit exactement le provider demandé, sans fallback ni classement implicite.
 /// `existing` doit contenir les ressources de tous les providers et organisations
 /// partageant la machine. Toute divergence ou information invalide est refusée.
+/// Un plan n'accorde aucun droit de route ou DNS : l'appelant doit vérifier chaque
+/// ressource exacte contre la politique signée effective avant tout effet.
 pub fn plan(
     authenticated_organization: &str,
     policy: &SelectionPolicy,
@@ -498,6 +516,57 @@ mod tests {
         request.routes = vec!["10.0.0.0/8".into(); MAX_ITEMS + 1];
         assert_eq!(
             plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn only_whole_rfc1918_prefixes_are_accepted() {
+        let (policy, mut request, providers) = fixture();
+        for private in [
+            "10.0.0.0/8",
+            "10.255.255.255/32",
+            "172.16.0.0/12",
+            "172.31.255.255/32",
+            "192.168.0.0/16",
+            "192.168.255.255/32",
+        ] {
+            request.routes = vec![private.into()];
+            assert!(
+                plan("org-a", &policy, &request, &providers, &[]).is_ok(),
+                "{private}"
+            );
+        }
+        for public in [
+            "8.8.8.0/24",
+            "9.255.255.255/32",
+            "11.0.0.0/8",
+            "172.15.255.255/32",
+            "172.32.0.0/16",
+            "192.167.255.255/32",
+            "192.169.0.0/16",
+            "100.64.0.0/10",
+            "169.254.0.0/16",
+            "127.0.0.0/8",
+            "10.0.0.0/7",
+            "172.0.0.0/11",
+            "192.168.0.0/15",
+        ] {
+            request.routes = vec![public.into()];
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::InvalidInput),
+                "{public}"
+            );
+        }
+        request.routes.clear();
+        let existing = [ResourceClaims {
+            organization_id: "org-b".into(),
+            routes: vec!["8.8.8.0/24".into()],
+            dns_suffixes: vec![],
+        }];
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &existing),
             Err(SelectionError::InvalidInput)
         );
     }
