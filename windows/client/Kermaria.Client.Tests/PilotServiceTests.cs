@@ -343,6 +343,18 @@ internal static class PilotServiceTests
             x.Contains("final_revoke_unconfirmed error_kind=win32 native_code=170")) &&
             diagnosticEvents.Any(x => x.Contains("session_quarantined reason=KVX1_unconfirmed")),
             "Diagnostic typé de révocation absent de l'audit");
+        var beforeLease = new PilotControllerLab([profile], _ => { }, async (_, observer, stop) => {
+            try { await Task.Delay(Timeout.Infinite, stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            observer("session_cleanup_no_lease");
+            throw new OperationCanceledException(stop);
+        }, _ => "ready");
+        var early = beforeLease.Handle(alice, Request("connect", "A", Guid.NewGuid()));
+        await Until(() => beforeLease.Handle(alice, Request("status")).state == "Connecting");
+        beforeLease.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), early.sessionId));
+        await Until(() => beforeLease.Handle(alice, Request("status")).state == "Disconnected");
+        Require(beforeLease.Handle(alice, Request("status")).errorCode is null,
+            "nettoyage avant bail présenté en quarantaine");
         sendFinal = true; report = null; runs = 0;
         var raced = new PilotControllerLab([profile, Profile("B", bob)], _ => { }, Session, _ => "ready");
         var clicks = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => raced.Handle(alice, Request("connect", "A", Guid.NewGuid())))));

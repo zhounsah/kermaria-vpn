@@ -818,6 +818,10 @@ internal static class SessionOrchestratorLab
                         try { control?.Dispose(); }
                         finally { if (transport is not null) await transport.DisposeAsync().ConfigureAwait(false); }
                     }
+                    if (!activationAttempted && !quarantine)
+                    {
+                        try { report?.Invoke("session_cleanup_no_lease"); } catch { }
+                    }
                 }
                 catch
                 {

@@ -27,7 +27,7 @@ internal sealed class PilotControllerLab
     private Guid? sessionId;
     private CancellationTokenSource? cancellation;
     private Task? sessionTask;
-    private bool finalAck, unconfirmed, stopping;
+    private bool finalAck, cleanNoLease, unconfirmed, stopping;
 
     internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
         Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null,
@@ -97,7 +97,7 @@ internal sealed class PilotControllerLab
                         else if (readiness(selected) != "ready") { result = "denied"; code = "profile_not_ready"; }
                         else
                         {
-                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; unconfirmed = false;
+                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; cleanNoLease = false; unconfirmed = false;
                             cancellation = new CancellationTokenSource(); State("Connecting");
                             var id = sessionId.Value; var token = cancellation.Token;
                             sessionTask = Task.Run(() => RunSession(selected, id, token));
@@ -131,9 +131,9 @@ internal sealed class PilotControllerLab
         {
             if (sessionId != id) return;
             if (networkFailed) State("Quarantine", "network_rollback_unconfirmed");
-            else if (unconfirmed || (token.IsCancellationRequested && !finalAck)) State("Quarantine", errorCode ?? "revoke_unconfirmed");
+            else if (unconfirmed || (token.IsCancellationRequested && !finalAck && !cleanNoLease)) State("Quarantine", errorCode ?? "revoke_unconfirmed");
             else if (failed) State("Error", "session_failed");
-            else if (finalAck) { State("Disconnected"); current = null; sessionId = null; }
+            else if (finalAck || cleanNoLease) { State("Disconnected"); current = null; sessionId = null; }
             else State("Error", "session_ended");
         }
     }
@@ -175,6 +175,7 @@ internal sealed class PilotControllerLab
                 catch { unconfirmed = true; State("Quarantine", "network_apply_failed"); cancellation?.Cancel(); }
             }
             else if (message == "final_revoke_acknowledged") finalAck = true;
+            else if (message == "session_cleanup_no_lease") cleanNoLease = true;
             else if (message.StartsWith("final_revoke_unconfirmed", StringComparison.Ordinal) || message == "early_revoke_pending_timeout" ||
                 message.StartsWith("drain_unconfirmed", StringComparison.Ordinal) || message.StartsWith("session_quarantined", StringComparison.Ordinal) ||
                 message == "session_cleanup_unconfirmed_resources_retained") { unconfirmed = true; State("Quarantine", "revoke_unconfirmed"); }

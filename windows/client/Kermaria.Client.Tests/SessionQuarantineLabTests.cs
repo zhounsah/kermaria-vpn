@@ -59,6 +59,17 @@ internal static class SessionQuarantineLabTests
         var profile = new AuthorizedSessionProfileLab(42,id,[2,0,0,0,0,1],"org-a","hub-a");
         var options = new QuicTransportOptionsLab(new(IPAddress.Loopback,0),new(IPAddress.Loopback,443),
             "localhost",null!,null!,new("pending","org-a","hub-a","pending",1));
+        {
+            var device = new Device(); var reports = new List<string>();
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+            await Reject<OperationCanceledException>(SessionOrchestratorLab.RunCoreAsync(profile, options,
+                () => new SessionControlLab(new DriverControlLab(device)),
+                async (_, token) => { await Task.Delay(Timeout.Infinite, token); return new Transport(); },
+                cancel.Token, ownership: new SessionOwnershipGuardLab(), report: reports.Add));
+            Check(device.Disposed && device.Activations == 0 && device.Revokes == 0 &&
+                reports.Contains("session_cleanup_no_lease") && !reports.Any(x => x.StartsWith("session_quarantined")),
+                "annulation avant admission classée comme révocation incertaine");
+        }
         foreach (bool activationAmbiguous in new[] { true, false })
         {
             var device = new Device { ActivationReplyLost = activationAmbiguous, RevokeReplyLost = !activationAmbiguous };
