@@ -1,0 +1,23 @@
+{
+  "Utc": "2026-11-05T00:10:28.4439087Z",
+  "Task": "KVP-WPF-UX-20261105-0100",
+  "TaskAbsent": true,
+  "WpfStillRunning": true,
+  "WpfPid": 2568,
+  "WpfSession": 1,
+  "Service": {
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "ProcessId": 4320
+  },
+  "Miniport": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Disconnected"
+    }
+  ],
+  "PackagePresent": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "9bfc922e-04f5-45fd-9e15-7a407b42d48e"
+}

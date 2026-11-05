@@ -1,0 +1,32 @@
+{
+  "Utc": "2026-11-05T00:15:58.2546707Z",
+  "VmId": "69cc8775-23ae-4651-90e7-1804cf8ad68b",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "Guest": "KVP-P10D-C2",
+  "Service": {
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "ProcessId": 4320
+  },
+  "Miniport": {
+    "Name": "Ethernet 2",
+    "Status": "Disconnected",
+    "ifIndex": 4
+  },
+  "Console": [
+    " UTILISATEUR           SESSION            ID  ÉTAT    TEMPS INACT TEMPS SESSION",
+    " kvpc2admin            console             1  Actif       aucun   04/11/2026 19:27"
+  ],
+  "Processes": {
+    "ProcessId": 2568,
+    "SessionId": 1,
+    "ExecutablePath": "C:\\LAB_ONLY\\KVP-WPF-UX-20261105-0100\\package\\Kermaria.Client.exe"
+  },
+  "KnownOwner": "KvpC2Admin",
+  "Allowed": true,
+  "FinalFolderExists": false,
+  "FinalTaskExists": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "732d1c1f-a493-48b2-9f35-99597a8a51d8"
+}

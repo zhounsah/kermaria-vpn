@@ -1,0 +1,19 @@
+{
+  "Utc": "2026-11-05T00:17:44.9165232Z",
+  "WpfCount": 0,
+  "OldPidPresent": false,
+  "Service": {
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "ProcessId": 4320
+  },
+  "Miniport": [
+    {
+      "Name": "Ethernet 2",
+      "Status": "Disconnected"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "fcd8f7de-48a0-4ff3-bd2a-1c49bee29f1e"
+}
