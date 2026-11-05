@@ -69,6 +69,7 @@ pub enum AccessScopeError {
     MissingAccess,
     PortMismatch,
     RouteRequired,
+    ObservationMismatch,
 }
 
 pub fn check_access_contract(
@@ -134,6 +135,38 @@ pub fn check_access_contract(
                 return Err(AccessScopeError::PortMismatch);
             }
         }
+    }
+    Ok(())
+}
+
+/// Corrèle une observation à la session décrite ; ne vérifie pas la provenance
+/// de la télémétrie et ne déduit aucun état Connected.
+pub fn check_access_observation(
+    session: &kvp_protocol::v2::Session,
+    observation: &kvp_protocol::v2::AccessObservation,
+) -> Result<(), AccessScopeError> {
+    use kvp_protocol::Validate;
+    session
+        .validate()
+        .map_err(|_| AccessScopeError::InvalidContract)?;
+    observation
+        .validate()
+        .map_err(|_| AccessScopeError::InvalidContract)?;
+    let access = session
+        .access
+        .as_ref()
+        .ok_or(AccessScopeError::MissingAccess)?;
+    if observation.session_id != session.id
+        || observation.organization_id != session.organization_id
+        || observation.protocol != access.protocol
+        || (session.state == kvp_protocol::SessionState::Closed
+            && matches!(
+                observation.state,
+                kvp_protocol::v2::ObservedAccessState::Authenticated
+                    | kvp_protocol::v2::ObservedAccessState::TrafficVerified
+            ))
+    {
+        return Err(AccessScopeError::ObservationMismatch);
     }
     Ok(())
 }
@@ -206,7 +239,8 @@ mod tests {
     #[test]
     fn gateway_contract_rejects_cross_org_l2_ikev2_and_unavailable_gateway() {
         use kvp_protocol::v2::{
-            AccessBinding, AccessProtocol, Gateway, Policy, Session, SessionAccess,
+            AccessBinding, AccessObservation, AccessProtocol, Gateway, ObservedAccessState, Policy,
+            Session, SessionAccess,
         };
         use kvp_protocol::{Decision, SessionState};
         let gateway = Gateway {
@@ -243,6 +277,25 @@ mod tests {
         assert_eq!(
             check_access_contract("org-a", &session, &gateway, &policy, None),
             Ok(())
+        );
+        let mut observation = AccessObservation {
+            session_id: "session".into(),
+            organization_id: "org-a".into(),
+            protocol: AccessProtocol::Ikev2,
+            state: ObservedAccessState::Unavailable,
+            observed_at_unix_ms: 1,
+        };
+        assert_eq!(check_access_observation(&session, &observation), Ok(()));
+        observation.organization_id = "org-b".into();
+        assert_eq!(
+            check_access_observation(&session, &observation),
+            Err(AccessScopeError::ObservationMismatch)
+        );
+        observation.organization_id = "org-a".into();
+        observation.protocol = AccessProtocol::Quic;
+        assert_eq!(
+            check_access_observation(&session, &observation),
+            Err(AccessScopeError::ObservationMismatch)
         );
         assert_eq!(
             check_access_contract("org-b", &session, &gateway, &policy, None),
