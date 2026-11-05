@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Sprint 12.5, complément du 6 novembre 2026 :** le composant kvp-openvpn-readonly parse des instantanés OpenVPN status-version 3 avec limites strictes et 4 tests unitaires. Aucun identifiant client OpenVPN n'est traité comme une preuve d'identité ni une permission de route. Authentification de management, source d'identité, certificat, politique courante, 12.6 SSTP/WireGuard et 12.7 API/Web/WPF restent ouverts. [Résultats](../docs/SPRINT12_5_12_7_RESULTATS.md).
+
 > **Reprise native du 5 novembre 2026 :** compte de la VM DEV WPF renouvelé ; checkpoint post rotation restauré et vérifié, ancien retiré. La suppression du secret résiduel reste soumise au contrôle d'exécution. Nouvelle PKI/politique, signature miniport sous Secure Boot et manifeste v2 sont les prérequis non satisfaits pour `--service-lab-pilot`. Aucun cycle WPF/QUIC/Web Admin n'a été produit. [Rapport](../docs/REPRISE_QUATRE_BLOCAGES_20261105.md). 10E suspendue.
 
 > **Reprise après `8e3fa15` :** WPF intégré publié et lancé sur C2 avec manifestes et empreintes vérifiés ; l'ancien agent reste en quarantaine et le miniport est déconnecté. Le paquet agent corrigé est contrôlé mais non installé faute de preuve de libération du bail historique et de retour arrière actuel. PKI/politique expirées, QUIC/CRL arrêtés ; la procédure CA refusée n'a pas été reprise. [Rapport](../docs/REPRISE_C2_APRES_8E3FA15_20261105.md). **Cycle natif WPF/Web Admin NO-GO ; 10E suspendue.**

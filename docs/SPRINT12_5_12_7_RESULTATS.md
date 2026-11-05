@@ -26,3 +26,19 @@ Ouverture : 6 novembre 2026. Aucun GO VPN natif n'est revendiqué.
 
 ## Périmètre
 Aucune VM, aucun réseau ni production HOME.BZH modifié ; aucune clé privée ni certificat ajouté. Résultat limité aux contrats et aux tests locaux.
+## Complément 12.5 — parseur OpenVPN status-version 3 (commit 433c6fb)
+
+Un nouveau crate autonome kvp-openvpn-readonly est ajouté au workspace. Il ne dépend d'aucun binaire ni code source OpenVPN : il analyse un instantané tabulé status-version 3 complet, trouve par nom les colonnes Client ID, Bytes Received et Bytes Sent, et ne renvoie que ces données de diagnostic. Il refuse : entêtes manquants/dupliqués, sortie tronquée sans END, entrée après END, identifiants de clients répétés, entiers invalides ou débordés, tailles excessives, données NUL, lignes client mal formées. Les champs Common Name, Real Address et Username sont ignorés.
+
+**Important :** un identifiant client OpenVPN peut être réutilisé ; cette observation ne prouve pas une identité, ne remplace ni une chaîne de confiance ni une politique signée, n'autorise aucune route et ne produit jamais Connected. Une future connexion à l'interface management devra être locale, authentifiée et restreinte par droits système, puisque l'interface management peut contrôler le serveur.
+
+### Vérification du complément
+
+- cargo +1.88.0 fmt --all : code 0.
+- cargo +1.88.0 test --offline -p kvp-openvpn-readonly -p kvp-protocol -p kvp-core : code 0 ; 4 tests parseur, 6 protocole, 3 core = **13 réussis**.
+- cargo +1.88.0 clippy --offline -p kvp-openvpn-readonly -p kvp-protocol -p kvp-core --all-targets -- -D warnings : code 0.
+- Aucun test réseau, daemon OpenVPN, certification TLS, permission de route ni datapath réel ; ce complément reste **GO pour le parseur sur fixtures, NO-GO pour provider VPN utilisable**.
+
+### Frontières restantes vers 12.7
+
+12.5 : canal management sûr + identifiant/certificat vérifiés indépendamment, politique signée effective et application ACL/route. 12.6 : SSTP et WireGuard non livrés. 12.7 : exposition API/Web/WPF, états observés et contrôle des bascules non livrés. Always On 12.2, HA 12.3 et IKEv2 12.4 restent non qualifiés en natif. 10E suspendue. Aucune VM ni production modifiée.
