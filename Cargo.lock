@@ -328,6 +328,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kvp-openvpn-readonly"
+version = "0.1.0"
+
+[[package]]
 name = "kvp-policy"
 version = "0.1.0"
 dependencies = [

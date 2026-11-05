@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/kvp-protocol",
+    "crates/kvp-openvpn-readonly",
     "crates/kvp-core",
     "crates/kvp-ha-lab",
     "crates/kvp-switch",
