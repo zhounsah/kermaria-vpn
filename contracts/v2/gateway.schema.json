@@ -15,7 +15,7 @@
         "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
         "organization_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
         "node_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
-        "protocol": {"enum": ["QUIC", "IKEV2", "OPENVPN"]},
+        "protocol": {"enum": ["QUIC", "IKEV2", "OPENVPN", "SSTP", "WIREGUARD"]},
         "enabled": {"type": "boolean"}
       }
     }

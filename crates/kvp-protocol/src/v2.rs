@@ -158,6 +158,8 @@ pub enum AccessProtocol {
     Ikev2,
     #[serde(rename = "OPENVPN")]
     OpenVpn,
+    Sstp,
+    Wireguard,
 }
 impl AccessProtocol {
     /// Only QUIC may bind directly to a Kermaria Ethernet hub port.
@@ -166,7 +168,7 @@ impl AccessProtocol {
     }
 }
 
-/// IKEv2 ne transporte que de l'IP routé. QUIC peut être lié à un port ou une route.
+/// Seul QUIC peut être lié à un port Ethernet ; les autres protocoles sont L3.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "id", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AccessBinding {
@@ -193,6 +195,8 @@ impl Validate for SessionAccess {
                     AccessProtocol::Quic => None,
                     AccessProtocol::Ikev2 => Some("ikev2_requires_route"),
                     AccessProtocol::OpenVpn => Some("openvpn_requires_route"),
+                    AccessProtocol::Sstp => Some("sstp_requires_route"),
+                    AccessProtocol::Wireguard => Some("wireguard_requires_route"),
                 };
                 if let Some(reason) = route_required {
                     return Err(ContractError::OutOfRange(reason));
@@ -368,5 +372,57 @@ mod tests {
         let mut routed = access;
         routed.binding = AccessBinding::Route("route".into());
         assert_eq!(routed.validate(), Ok(()));
+    }
+
+    #[test]
+    fn sstp_and_wireguard_are_strict_l3_contracts() {
+        for (protocol, wire, reason) in [
+            (AccessProtocol::Sstp, "SSTP", "sstp_requires_route"),
+            (
+                AccessProtocol::Wireguard,
+                "WIREGUARD",
+                "wireguard_requires_route",
+            ),
+        ] {
+            assert_eq!(
+                serde_json::to_string(&protocol).unwrap(),
+                format!("\"{wire}\"")
+            );
+            assert_eq!(
+                serde_json::from_str::<AccessProtocol>(&format!("\"{wire}\"")).unwrap(),
+                protocol
+            );
+            assert!(!protocol.supports_ethernet_port());
+            let mut access = SessionAccess {
+                gateway_id: "gw".into(),
+                protocol,
+                binding: AccessBinding::Port("port".into()),
+                policy_id: "policy".into(),
+            };
+            assert_eq!(access.validate(), Err(ContractError::OutOfRange(reason)));
+            access.binding = AccessBinding::Route("route".into());
+            assert_eq!(access.validate(), Ok(()));
+        }
+        for name in ["WIRE_GUARD", "WireGuard", "sstp", "PPTP"] {
+            assert!(serde_json::from_str::<AccessProtocol>(&format!("\"{name}\"")).is_err());
+        }
+    }
+
+    #[test]
+    fn legacy_v2_sessions_and_protocols_still_decode() {
+        let old = r#"{"version":2,"data":{"id":"session","organization_id":"org-a","principal_id":"user","device_id":"device","hub_id":"hub","node_id":"node","state":"PENDING"}}"#;
+        let session: Envelope<Session> = serde_json::from_str(old).unwrap();
+        assert_eq!(session.validate(), Ok(()));
+        assert!(session.data.access.is_none());
+        for (name, protocol) in [
+            ("QUIC", AccessProtocol::Quic),
+            ("IKEV2", AccessProtocol::Ikev2),
+            ("OPENVPN", AccessProtocol::OpenVpn),
+        ] {
+            assert_eq!(
+                serde_json::from_str::<AccessProtocol>(&format!("\"{name}\"")).unwrap(),
+                protocol
+            );
+        }
     }
 }

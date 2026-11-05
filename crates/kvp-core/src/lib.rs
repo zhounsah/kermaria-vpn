@@ -376,5 +376,145 @@ mod tests {
             check_access_observation(&openvpn_session, &openvpn_observation),
             Ok(())
         );
+
+        for protocol in [AccessProtocol::Sstp, AccessProtocol::Wireguard] {
+            let mut candidate_gateway = gateway.clone();
+            candidate_gateway.protocol = protocol;
+            let mut candidate_session = session.clone();
+            candidate_session.access.as_mut().unwrap().protocol = protocol;
+            assert_eq!(
+                check_access_contract(
+                    "org-a",
+                    &candidate_session,
+                    &candidate_gateway,
+                    &policy,
+                    None
+                ),
+                Ok(())
+            );
+            assert_eq!(
+                check_access_contract(
+                    "org-b",
+                    &candidate_session,
+                    &candidate_gateway,
+                    &policy,
+                    None
+                ),
+                Err(AccessScopeError::OrganizationMismatch)
+            );
+            let mut other_gateway = candidate_gateway.clone();
+            other_gateway.organization_id = "org-b".into();
+            assert_eq!(
+                check_access_contract("org-a", &candidate_session, &other_gateway, &policy, None),
+                Err(AccessScopeError::OrganizationMismatch)
+            );
+            let mut other_policy = policy.clone();
+            other_policy.organization_id = "org-b".into();
+            assert_eq!(
+                check_access_contract(
+                    "org-a",
+                    &candidate_session,
+                    &candidate_gateway,
+                    &other_policy,
+                    None
+                ),
+                Err(AccessScopeError::OrganizationMismatch)
+            );
+            let mut candidate_observation = openvpn_observation.clone();
+            candidate_observation.protocol = protocol;
+            assert_eq!(
+                check_access_observation(&candidate_session, &candidate_observation),
+                Ok(())
+            );
+            candidate_observation.organization_id = "org-b".into();
+            assert_eq!(
+                check_access_observation(&candidate_session, &candidate_observation),
+                Err(AccessScopeError::ObservationMismatch)
+            );
+            candidate_observation.organization_id = "org-a".into();
+            candidate_observation.protocol = AccessProtocol::Quic;
+            assert_eq!(
+                check_access_observation(&candidate_session, &candidate_observation),
+                Err(AccessScopeError::ObservationMismatch)
+            );
+            other_gateway = candidate_gateway.clone();
+            other_gateway.protocol = AccessProtocol::Quic;
+            assert_eq!(
+                check_access_contract("org-a", &candidate_session, &other_gateway, &policy, None),
+                Err(AccessScopeError::GatewayMismatch)
+            );
+            candidate_session.access.as_mut().unwrap().binding = AccessBinding::Port("port".into());
+            assert_eq!(
+                check_access_contract(
+                    "org-a",
+                    &candidate_session,
+                    &candidate_gateway,
+                    &policy,
+                    None
+                ),
+                Err(AccessScopeError::InvalidContract)
+            );
+        }
+    }
+
+    #[test]
+    fn sstp_wireguard_selection_has_no_fallback_or_ethernet_binding() {
+        use crate::provider_selection::{
+            plan, Layer, Provider, ProviderState, SelectionError, SelectionPolicy, SelectionRequest,
+        };
+        use kvp_protocol::v2::AccessProtocol;
+        for protocol in [AccessProtocol::Sstp, AccessProtocol::Wireguard] {
+            let policy = SelectionPolicy {
+                organization_id: "org-a".into(),
+                provider_id: "explicit".into(),
+                protocol,
+                l2: true,
+                l3: true,
+            };
+            let mut request = SelectionRequest {
+                organization_id: "org-a".into(),
+                provider_id: "explicit".into(),
+                protocol,
+                layer: Layer::L3,
+                routes: vec![],
+                dns_suffixes: vec![],
+            };
+            let mut providers = vec![
+                Provider {
+                    organization_id: "org-a".into(),
+                    id: "explicit".into(),
+                    protocol,
+                    l2: true,
+                    l3: true,
+                    state: ProviderState::Unavailable,
+                },
+                Provider {
+                    organization_id: "org-a".into(),
+                    id: "fallback".into(),
+                    protocol: AccessProtocol::Quic,
+                    l2: true,
+                    l3: true,
+                    state: ProviderState::Ready,
+                },
+            ];
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::ProviderNotReady)
+            );
+            providers[0].state = ProviderState::Ready;
+            assert!(plan("org-a", &policy, &request, &providers, &[]).is_ok());
+            request.layer = Layer::L2;
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::LayerUnsupported)
+            );
+            request.layer = Layer::L3;
+            request.provider_id = "fallback".into();
+            request.protocol = AccessProtocol::Quic;
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::PolicyMismatch)
+            );
+        }
     }
 }
