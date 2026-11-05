@@ -26,6 +26,147 @@ fn load_vote(file: &mut File) -> io::Result<(u64, String)> {
     Ok(vote)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct AccessState {
+    sequence: u64,
+    epoch: u64,
+    owner: String,
+    isolated: [bool; 2],
+}
+
+impl AccessState {
+    fn genesis() -> Self {
+        Self {
+            sequence: 0,
+            epoch: 0,
+            owner: "-".to_owned(),
+            isolated: [false; 2],
+        }
+    }
+
+    fn line(&self) -> String {
+        format!(
+            "{} {} {} {} {}\n",
+            self.sequence,
+            self.epoch,
+            self.owner,
+            u8::from(self.isolated[0]),
+            u8::from(self.isolated[1])
+        )
+    }
+
+    fn parse_line(line: &str) -> io::Result<Self> {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        if fields.len() != 5 || !matches!(fields[2], "-" | "A" | "B") {
+            return Err(io::Error::other("invalid access record"));
+        }
+        let number = |field: &str| {
+            field
+                .parse::<u64>()
+                .map_err(|_| io::Error::other("invalid access number"))
+        };
+        let bit = |field: &str| match field {
+            "0" => Ok(false),
+            "1" => Ok(true),
+            _ => Err(io::Error::other("invalid access bit")),
+        };
+        let state = Self {
+            sequence: number(fields[0])?,
+            epoch: number(fields[1])?,
+            owner: fields[2].to_owned(),
+            isolated: [bit(fields[3])?, bit(fields[4])?],
+        };
+        if state.line().trim_end() != line {
+            return Err(io::Error::other("noncanonical access record"));
+        }
+        Ok(state)
+    }
+
+    fn valid_successor(&self, next: &Self) -> bool {
+        if self.sequence.checked_add(1) != Some(next.sequence) {
+            return false;
+        }
+        let fence = next.epoch == self.epoch
+            && next.owner == self.owner
+            && (0..2).any(|i| {
+                !self.isolated[i]
+                    && next.isolated[i]
+                    && next.isolated[1 - i] == self.isolated[1 - i]
+            });
+        let enable = next.epoch > self.epoch
+            && matches!(next.owner.as_str(), "A" | "B")
+            && (self.owner == "-" || self.isolated[usize::from(self.owner == "B")])
+            && {
+                let i = usize::from(next.owner == "B");
+                !next.isolated[i] && next.isolated[1 - i] == self.isolated[1 - i]
+            };
+        fence || enable
+    }
+}
+
+struct AccessJournal {
+    state: AccessState,
+    primary: File,
+    guard: File,
+}
+
+impl AccessJournal {
+    fn open(primary_path: &str, guard_path: &str) -> io::Result<Self> {
+        if std::fs::canonicalize(primary_path)? == std::fs::canonicalize(guard_path)? {
+            return Err(io::Error::other("access journals must be separate"));
+        }
+        let mut primary = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(primary_path)?;
+        let mut guard = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .open(guard_path)?;
+        let mut primary_text = String::new();
+        let mut guard_text = String::new();
+        primary.read_to_string(&mut primary_text)?;
+        guard.read_to_string(&mut guard_text)?;
+        if primary_text != guard_text || !primary_text.ends_with('\n') {
+            return Err(io::Error::other(
+                "missing, incomplete or divergent access state",
+            ));
+        }
+        let mut lines = primary_text.lines();
+        if lines.next() != Some(AccessState::genesis().line().trim_end()) {
+            return Err(io::Error::other("missing access genesis"));
+        }
+        let mut state = AccessState::genesis();
+        for line in lines {
+            let next = AccessState::parse_line(line)?;
+            if !state.valid_successor(&next) {
+                return Err(io::Error::other("invalid access transition"));
+            }
+            state = next;
+        }
+        Ok(Self {
+            state,
+            primary,
+            guard,
+        })
+    }
+
+    fn record(&mut self, next: AccessState) {
+        let line = next.line();
+        // Any failure terminates the process before acknowledgement. On restart,
+        // mismatched journals keep the simulated access point closed.
+        self.primary
+            .write_all(line.as_bytes())
+            .expect("write access journal");
+        self.primary.sync_all().expect("sync access journal");
+        self.guard
+            .write_all(line.as_bytes())
+            .expect("write access guard");
+        self.guard.sync_all().expect("sync access guard");
+        self.state = next;
+    }
+}
+
 fn main() {
     let role = std::env::args().nth(1).expect("LAB_ONLY role");
     let mut journal = if role == "WITNESS_DURABLE" {
@@ -44,9 +185,21 @@ fn main() {
         Some(file) => load_vote(file).expect("valid witness journal"),
         None => (0, "-".to_owned()),
     };
-    let mut owner = "-".to_owned();
-    let mut epoch = 0_u64;
-    let mut isolated = [false; 2];
+    let mut access_journal = if role == "ACCESS_DURABLE" {
+        let primary = std::env::args().nth(2).expect("access journal path");
+        let guard = std::env::args().nth(3).expect("access guard path");
+        Some(AccessJournal::open(&primary, &guard).expect("valid access state"))
+    } else {
+        None
+    };
+    let initial_access = access_journal
+        .as_ref()
+        .map_or_else(AccessState::genesis, |j| j.state.clone());
+    let mut owner = initial_access.owner;
+    let mut epoch = initial_access.epoch;
+    let mut isolated = initial_access.isolated;
+    // A recovered process never forwards until a fresh, higher epoch is enabled.
+    let mut access_live = false;
     let mut running = true;
     let stdin = io::stdin();
     let mut stdout = io::stdout().lock();
@@ -89,38 +242,76 @@ fn main() {
                     _ => "DENY VOTE".to_owned(),
                 }
             }
-            ("ACCESS", ["FENCE", node]) => {
+            ("ACCESS" | "ACCESS_DURABLE", ["FENCE", node]) if matches!(*node, "A" | "B") => {
+                let index = usize::from(*node == "B");
+                if !isolated[index] {
+                    let mut next = AccessState {
+                        sequence: access_journal.as_ref().map_or(0, |j| j.state.sequence),
+                        epoch,
+                        owner: owner.clone(),
+                        isolated,
+                    };
+                    next.sequence = next
+                        .sequence
+                        .checked_add(1)
+                        .expect("access sequence exhausted");
+                    next.isolated[index] = true;
+                    if let Some(journal) = access_journal.as_mut() {
+                        journal.record(next);
+                    }
+                }
+                if owner == *node {
+                    access_live = false;
+                }
                 match *node {
                     "A" => isolated[0] = true,
                     "B" => isolated[1] = true,
-                    _ => panic!("node"),
+                    _ => unreachable!(),
                 }
                 format!("FENCED {node}")
             }
-            ("ACCESS", ["ENABLE", node, term])
+            ("ACCESS" | "ACCESS_DURABLE", ["ENABLE", node, term])
                 if matches!(*node, "A" | "B")
                     && term.parse::<u64>().is_ok_and(|t| t > epoch)
                     && (owner == "-"
                         || (owner == "A" && isolated[0])
                         || (owner == "B" && isolated[1])) =>
             {
+                let new_epoch = term.parse::<u64>().expect("validated epoch");
+                let mut next = AccessState {
+                    sequence: access_journal.as_ref().map_or(0, |j| j.state.sequence),
+                    epoch: new_epoch,
+                    owner: (*node).to_owned(),
+                    isolated,
+                };
+                next.sequence = next
+                    .sequence
+                    .checked_add(1)
+                    .expect("access sequence exhausted");
+                next.isolated[usize::from(*node == "B")] = false;
+                if let Some(journal) = access_journal.as_mut() {
+                    journal.record(next);
+                }
                 owner = (*node).to_owned();
-                epoch = term.parse().expect("term");
+                epoch = new_epoch;
                 match *node {
                     "A" => isolated[0] = false,
                     "B" => isolated[1] = false,
                     _ => panic!("node"),
                 }
+                access_live = true;
                 format!("ENABLED {node} {epoch}")
             }
-            ("ACCESS", ["CHECK", node, term]) => {
+            ("ACCESS" | "ACCESS_DURABLE", ["CHECK", node, term]) if matches!(*node, "A" | "B") => {
                 let index = match *node {
                     "A" => 0,
                     "B" => 1,
                     _ => panic!("node"),
                 };
-                let allowed =
-                    !isolated[index] && owner == *node && epoch == term.parse().expect("term");
+                let allowed = access_live
+                    && !isolated[index]
+                    && owner == *node
+                    && term.parse::<u64>() == Ok(epoch);
                 format!("{} {node} {term}", if allowed { "ALLOW" } else { "DENY" })
             }
             (_, ["STOP"]) => {

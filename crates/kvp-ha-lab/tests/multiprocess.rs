@@ -14,9 +14,12 @@ impl Process {
         Self::start_with_journal(role, None)
     }
     fn start_with_journal(role: &'static str, journal: Option<&Path>) -> Self {
+        Self::start_with_paths(role, journal.into_iter().collect())
+    }
+    fn start_with_paths(role: &'static str, paths: Vec<&Path>) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"));
         command.arg(role);
-        if let Some(path) = journal {
+        for path in paths {
             command.arg(path);
         }
         let mut child = command
@@ -51,6 +54,99 @@ impl Process {
         assert_eq!(self.call("STOP"), format!("STOPPED {}", self.role));
         assert!(self.child.wait().unwrap().success());
     }
+}
+
+fn access_fixture(name: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("kvp-ha-access-{name}-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let primary = dir.join("access.log");
+    let guard = dir.join("guard.log");
+    for path in [&primary, &guard] {
+        let mut file = std::fs::File::create_new(path).unwrap();
+        file.write_all(b"0 0 - 0 0\n").unwrap();
+        file.sync_all().unwrap();
+    }
+    (dir, primary, guard)
+}
+
+fn durable_access(primary: &Path, guard: &Path) -> Process {
+    Process::start_with_paths("ACCESS_DURABLE", vec![primary, guard])
+}
+
+fn access_start_fails(primary: &Path, guard: &Path) -> bool {
+    !Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
+        .arg("ACCESS_DURABLE")
+        .arg(primary)
+        .arg(guard)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[test]
+fn access_restart_stays_closed_and_rejects_old_epoch_and_unfenced_owner() {
+    let (dir, primary, guard) = access_fixture("restart");
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("ENABLE A 1"), "ENABLED A 1");
+    assert_eq!(access.call("CHECK A 1"), "ALLOW A 1");
+    access.crash();
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(access.call("ENABLE A 1"), "ERROR");
+    assert_eq!(access.call("ENABLE B 2"), "ERROR");
+    assert_eq!(access.call("FENCE A"), "FENCED A");
+    access.crash();
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(access.call("ENABLE B 2"), "ENABLED B 2");
+    assert_eq!(access.call("CHECK B 2"), "ALLOW B 2");
+    access.crash();
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("CHECK B 2"), "DENY B 2");
+    assert_eq!(access.call("ENABLE A 1"), "ERROR");
+    assert_eq!(access.call("ENABLE A 3"), "ERROR");
+    access.stop();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn access_rejects_single_file_snapshot_rollback_and_incomplete_state() {
+    let (dir, primary, guard) = access_fixture("rollback");
+    let snapshot = dir.join("old-access.log");
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("ENABLE A 1"), "ENABLED A 1");
+    std::fs::copy(&primary, &snapshot).unwrap();
+    assert_eq!(access.call("FENCE A"), "FENCED A");
+    assert_eq!(access.call("ENABLE B 2"), "ENABLED B 2");
+    access.crash();
+    std::fs::copy(&snapshot, &primary).unwrap();
+    assert!(access_start_fails(&primary, &guard));
+    std::fs::copy(&guard, &primary).unwrap();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&primary)
+        .unwrap()
+        .write_all(b"3 3 A 0")
+        .unwrap();
+    assert!(access_start_fails(&primary, &guard));
+    std::fs::remove_file(&guard).unwrap();
+    assert!(access_start_fails(&primary, &guard));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn access_rejects_missing_empty_and_invalid_journals() {
+    let (dir, primary, guard) = access_fixture("invalid");
+    assert!(access_start_fails(&primary, &primary));
+    std::fs::write(&primary, b"").unwrap();
+    assert!(access_start_fails(&primary, &guard));
+    std::fs::write(&primary, b"0 0 - 0 0\n1 1 A 0 0\n2 0 B 0 0\n").unwrap();
+    std::fs::copy(&primary, &guard).unwrap();
+    assert!(access_start_fails(&primary, &guard));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 impl Drop for Process {
     fn drop(&mut self) {
