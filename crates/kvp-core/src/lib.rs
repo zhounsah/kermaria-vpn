@@ -111,11 +111,17 @@ pub fn check_access_contract(
     if session.node_id != gateway.node_id {
         return Err(AccessScopeError::NodeMismatch);
     }
-    if access.policy_id != policy.id || policy.decision != kvp_protocol::Decision::Allow {
+    if access.policy_id != policy.id
+        || policy.decision != kvp_protocol::Decision::Allow
+        || policy.action != "connect"
+    {
         return Err(AccessScopeError::PolicyMismatch);
     }
     match &access.binding {
         AccessBinding::Port(id) => {
+            if policy.scope != *id {
+                return Err(AccessScopeError::PolicyMismatch);
+            }
             if access.protocol == AccessProtocol::Ikev2 {
                 return Err(AccessScopeError::RouteRequired);
             }
@@ -130,7 +136,10 @@ pub fn check_access_contract(
                 return Err(AccessScopeError::PortMismatch);
             }
         }
-        AccessBinding::Route(_) => {
+        AccessBinding::Route(id) => {
+            if policy.scope != *id {
+                return Err(AccessScopeError::PolicyMismatch);
+            }
             if port.is_some() {
                 return Err(AccessScopeError::PortMismatch);
             }
@@ -159,6 +168,8 @@ pub fn check_access_observation(
     if observation.session_id != session.id
         || observation.organization_id != session.organization_id
         || observation.protocol != access.protocol
+        || (observation.state == kvp_protocol::v2::ObservedAccessState::TrafficVerified
+            && session.state != kvp_protocol::SessionState::Active)
         || (session.state == kvp_protocol::SessionState::Closed
             && matches!(
                 observation.state,
@@ -297,6 +308,12 @@ mod tests {
             check_access_observation(&session, &observation),
             Err(AccessScopeError::ObservationMismatch)
         );
+        observation.protocol = AccessProtocol::Ikev2;
+        observation.state = ObservedAccessState::TrafficVerified;
+        assert_eq!(
+            check_access_observation(&session, &observation),
+            Err(AccessScopeError::ObservationMismatch)
+        );
         assert_eq!(
             check_access_contract("org-b", &session, &gateway, &policy, None),
             Err(AccessScopeError::OrganizationMismatch)
@@ -315,6 +332,12 @@ mod tests {
         );
         let mut denied = policy.clone();
         denied.decision = Decision::Deny;
+        assert_eq!(
+            check_access_contract("org-a", &session, &gateway, &denied, None),
+            Err(AccessScopeError::PolicyMismatch)
+        );
+        denied.decision = Decision::Allow;
+        denied.scope = "other-route".into();
         assert_eq!(
             check_access_contract("org-a", &session, &gateway, &denied, None),
             Err(AccessScopeError::PolicyMismatch)
