@@ -187,7 +187,21 @@ static class Scm
         // Until 12.1 supplies protected policy and identity adapters, this worker
         // is alive but cannot issue connection or network commands.
         var alwaysOn = machinePilot
-            ? new AlwaysOnSupervisor(new UnavailableAlwaysOnPlatform(), new HttpsAlwaysOnChallenge(), reason => Log("always_on", reason)).RunAsync(cancel.Token)
+            ? new AlwaysOnSupervisor(new UnavailableAlwaysOnPlatform(), new HttpsAlwaysOnChallenge(), reason => Log("always_on", reason),
+                new AlwaysOnRevisionJournal(MachineManifestLab.DirectoryPath, directory =>
+                {
+                    if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(directory) || directory.StartsWith(@"\\", StringComparison.Ordinal) ||
+                        new DriveInfo(Path.GetPathRoot(directory)!).DriveType != DriveType.Fixed)
+                        throw new InvalidDataException("Répertoire Always On non local");
+                    PilotProfilesLab.CheckDirectory(new DirectoryInfo(directory));
+                    foreach (var name in AlwaysOnRevisionJournal.FileNames)
+                    {
+                        var file = new FileInfo(Path.Combine(directory, name));
+                        if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0)
+                            throw new InvalidDataException("Journal Always On absent ou redirigé");
+                        PilotProfilesLab.CheckAcl(file.GetAccessControl());
+                    }
+                })).RunAsync(cancel.Token)
             : Task.Delay(Timeout.Infinite, cancel.Token);
         if (machinePilot) Log("always_on", "policy_provider_unavailable");
         try

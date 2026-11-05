@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup><Compile Include="../Kermaria.Agent/AlwaysOnSupervisor.cs" Link="AlwaysOnSupervisor.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Kermaria.Agent/AlwaysOnRevisionJournal.cs" Link="AlwaysOnRevisionJournal.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/ReconnectBackoff.cs" Link="ReconnectBackoff.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/ServiceLifecycle.cs" Link="ServiceLifecycle.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/NetworkChangeSet.cs" Link="NetworkChangeSet.cs" /></ItemGroup>

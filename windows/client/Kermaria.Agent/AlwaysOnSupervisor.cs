@@ -93,7 +93,7 @@ internal sealed class HttpsAlwaysOnChallenge(Func<HttpMessageHandler>? createHan
     }
 }
 
-internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit)
+internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit, IAlwaysOnRevisionJournal journal)
 {
     private readonly ReconnectBackoff backoff = new();
     private bool blocked;
@@ -113,6 +113,7 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
             var hash = SHA256.HashData(envelope.Document);
             if (policy.Revision < highestRevision || (policy.Revision == highestRevision && lastPolicyHash is not null &&
                 !CryptographicOperations.FixedTimeEquals(hash, lastPolicyHash))) throw new InvalidDataException("Révision incohérente");
+            journal.Accept(policy.Revision, hash, SHA256.HashData(envelope.TrustedSpki));
             highestRevision = policy.Revision;
             lastPolicyHash = hash;
             var identity = await platform.ReadIdentityAsync(stop).ConfigureAwait(false);
