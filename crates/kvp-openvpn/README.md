@@ -25,7 +25,37 @@ administrateur ni un processus hostile de même UID ayant accès au répertoire 
 les chemins parents doivent eux aussi être fiables. Un délai d'inactivité ferme
 le superviseur même si le serveur est sain. Un changement d'UID du backend est
 refusé. L'arrêt vérifié concerne le processus enfant uniquement, sans supervision
-d'un service externe ni de descendants. Pas de disponibilité Windows ici.
+d'un service externe ni de descendants. Ce superviseur n'est pas disponible sous Windows.
+
+## Sonde Windows LAB_ONLY
+
+`windows_probe::probe` lance un exécutable de confiance avec le seul argument
+`--version`, sans configuration, port ni secret. Il attend une sortie normale ou
+impose un délai, puis demande la terminaison et attend la fin du processus. Les
+événements indiquent le démarrage, le délai et la sortie observée ; le contenu
+de sortie est ignoré. Le garde de portée tente aussi `kill` et `wait` lors d'une
+erreur ou d'une panique récupérable. Les tests Windows lancent uniquement un
+exécutable fictif. Le chemin du binaire est fourni par l'appelant ; sa signature,
+son identité, sa version, et son comportement effectif ne sont pas vérifiés.
+
+Ce n'est pas un superviseur opérationnel OpenVPN : `supervise_backend()` renvoie
+`Unsupported` sans lancer de processus ni créer de socket. Le management OpenVPN
+documenté utilise TCP ou les sockets Unix disponibles selon la plateforme ; TCP
+est en clair. Sous Windows, un accès restreint à loopback ne suffit pas à lui seul
+à authentifier le pair. Il reste à concevoir et qualifier un canal management
+local authentifié, la protection des éventuels secrets hors ligne de commande,
+l'authenticité du binaire et de la configuration, ainsi que la résistance aux
+courses de lancement et aux autres processus locaux. Aucun named pipe management
+OpenVPN n'est supposé disponible. Il faut aussi vérifier le mode TUN, la PKI/CRL,
+le binding d'identité/politique et les ACL avant tout lancement effectif.
+
+La sonde n'utilise pas de Job Object : une terminaison brutale du superviseur ne
+garantit pas l'arrêt de l'enfant, et les descendants ne sont pas supervisés. Les
+garanties de nettoyage ne couvrent que le processus enfant et les chemins où le
+garde s'exécute. Elle ne valide aucun service Windows, pilote ou tunnel.
+
+Sources : https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt
+et https://github.com/OpenVPN/openvpn/blob/master/doc/interactive-service-notes.rst
 
 La configuration, le mode TUN, la PKI/CRL, les ACL, la version du binaire et
 le respect effectif des options ne sont pas vérifiés. Le superviseur ne lance

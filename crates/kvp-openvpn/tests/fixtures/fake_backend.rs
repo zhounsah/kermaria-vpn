@@ -37,5 +37,20 @@ fn main() {
     assert_eq!(reply, "client-deny 7 8 \"policy unavailable\"\n");
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn main() {
+    use std::time::Duration;
+    let args: Vec<_> = std::env::args_os().collect();
+    assert_eq!(args.len(), 2);
+    assert_eq!(args[1], "--version");
+    let exe = std::env::current_exe().unwrap();
+    match exe.file_stem().unwrap().to_str().unwrap() {
+        "idle" => std::thread::sleep(Duration::from_secs(5)),
+        "error" => std::process::exit(7),
+        "ok" => (),
+        _ => std::process::exit(9),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
 fn main() {}

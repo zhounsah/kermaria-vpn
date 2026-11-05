@@ -5,6 +5,9 @@ use std::io::{self, BufRead, Read, Write};
 #[cfg(target_os = "linux")]
 pub mod supervisor;
 
+#[cfg(windows)]
+pub mod windows_probe;
+
 const MAX_LINE: usize = 4096;
 const MAX_ENV_LINES: usize = 128;
 
