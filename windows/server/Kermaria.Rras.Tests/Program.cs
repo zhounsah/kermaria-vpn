@@ -50,6 +50,24 @@ foreach (var protocol in new[] { RrasProtocol.Ikev2, RrasProtocol.Sstp })
     checks++;
 }
 Console.WriteLine($"RRAS doubles: {checks} checks passed; no native session or provisioning tested.");
+var fakeSession = new ReportedRrasSession("utilisateur-test", "domaine-test", ObservedTunnel.Unknown, 0x10);
+var sessionReader = new FakeSessions { Result = new(SessionReadStatus.Available, new[] { fakeSession }, null) };
+var source = new RrasSessionSource(sessionReader);
+var snapshot = source.Read();
+if (snapshot.Status != SessionReadStatus.Available || snapshot.Sessions.Count != 1 ||
+    source.TryCreateObservation(snapshot.Sessions[0], RrasProtocol.Ikev2) is not null ||
+    source.TryCreateObservation(snapshot.Sessions[0], RrasProtocol.Sstp) is not null ||
+    source.TryCreateObservation(null, (RrasProtocol)42) is not null)
+    throw new Exception("Ambiguous flags or missing identity must never create an observation");
+sessionReader.Result = new(SessionReadStatus.Unavailable, new[] { fakeSession }, 5);
+snapshot = source.Read();
+if (snapshot.Status != SessionReadStatus.Unavailable || snapshot.Sessions.Count != 0 || snapshot.ErrorCode != 5)
+    throw new Exception("Partial/error results must be discarded");
+sessionReader.Result = new(SessionReadStatus.Available, new[] { fakeSession with { Tunnel = (ObservedTunnel)2 } }, null);
+if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("Unknown tunnel enum must fail closed");
+sessionReader.Throw = true;
+if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("Reader failure must fail closed");
+Console.WriteLine("RRAS session doubles: 4 grouped checks passed; ambiguous protocol and certificate refused.");
 if (args.Contains("--local-scm"))
 {
     var actual = new WindowsRrasInventory().Read();
@@ -60,4 +78,11 @@ sealed class FakeInventory : IRrasInventory
 {
     public ServiceObservation Status { get; set; }
     public RrasInventory Read() => new(Status, null);
+}
+
+sealed class FakeSessions : IRrasSessionReader
+{
+    public required SessionSnapshot Result { get; set; }
+    public bool Throw { get; set; }
+    public SessionSnapshot Read() => Throw ? throw new InvalidOperationException() : Result;
 }
