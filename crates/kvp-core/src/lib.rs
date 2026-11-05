@@ -79,7 +79,7 @@ pub fn check_access_contract(
     policy: &kvp_protocol::v2::Policy,
     port: Option<&kvp_protocol::v2::Port>,
 ) -> Result<(), AccessScopeError> {
-    use kvp_protocol::v2::{AccessBinding, AccessProtocol};
+    use kvp_protocol::v2::AccessBinding;
     use kvp_protocol::Validate;
     kvp_protocol::validate_identifier(authenticated_organization, "organization_id")
         .map_err(|_| AccessScopeError::InvalidContract)?;
@@ -122,7 +122,7 @@ pub fn check_access_contract(
             if policy.scope != *id {
                 return Err(AccessScopeError::PolicyMismatch);
             }
-            if access.protocol == AccessProtocol::Ikev2 {
+            if !access.protocol.supports_ethernet_port() {
                 return Err(AccessScopeError::RouteRequired);
             }
             let port = port.ok_or(AccessScopeError::PortMismatch)?;
@@ -341,6 +341,38 @@ mod tests {
         assert_eq!(
             check_access_contract("org-a", &session, &gateway, &denied, None),
             Err(AccessScopeError::PolicyMismatch)
+        );
+
+        // OpenVPN TUN may only reference an exact route, never an Ethernet hub port.
+        // A validated contract is still not proof of server authentication or admission.
+        let mut openvpn_gateway = gateway.clone();
+        openvpn_gateway.protocol = AccessProtocol::OpenVpn;
+        let mut openvpn_session = session.clone();
+        openvpn_session.access.as_mut().unwrap().protocol = AccessProtocol::OpenVpn;
+        assert_eq!(
+            check_access_contract("org-a", &openvpn_session, &openvpn_gateway, &policy, None),
+            Ok(())
+        );
+        let mut bad_openvpn = openvpn_session.clone();
+        bad_openvpn.access.as_mut().unwrap().binding = AccessBinding::Port("port".into());
+        assert_eq!(
+            check_access_contract("org-a", &bad_openvpn, &openvpn_gateway, &policy, None),
+            Err(AccessScopeError::InvalidContract)
+        );
+        assert_eq!(
+            check_access_contract("org-b", &openvpn_session, &openvpn_gateway, &policy, None),
+            Err(AccessScopeError::OrganizationMismatch)
+        );
+        let openvpn_observation = AccessObservation {
+            session_id: "session".into(),
+            organization_id: "org-a".into(),
+            protocol: AccessProtocol::OpenVpn,
+            state: ObservedAccessState::Unavailable,
+            observed_at_unix_ms: 10,
+        };
+        assert_eq!(
+            check_access_observation(&openvpn_session, &openvpn_observation),
+            Ok(())
         );
     }
 }

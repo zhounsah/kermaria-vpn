@@ -13,7 +13,7 @@
       "properties": {
         "session_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
         "organization_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
-        "protocol": {"enum": ["QUIC", "IKEV2"]},
+        "protocol": {"enum": ["QUIC", "IKEV2", "OPENVPN"]},
         "state": {"enum": ["UNAVAILABLE", "AUTHENTICATED", "TRAFFIC_VERIFIED", "CLOSED"]},
         "observed_at_unix_ms": {"type": "integer", "minimum": 0}
       }

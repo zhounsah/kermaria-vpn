@@ -156,6 +156,14 @@ impl Validate for Gateway {
 pub enum AccessProtocol {
     Quic,
     Ikev2,
+    #[serde(rename = "OPENVPN")]
+    OpenVpn,
+}
+impl AccessProtocol {
+    /// Only QUIC may bind directly to a Kermaria Ethernet hub port.
+    pub fn supports_ethernet_port(self) -> bool {
+        matches!(self, Self::Quic)
+    }
 }
 
 /// IKEv2 ne transporte que de l'IP routé. QUIC peut être lié à un port ou une route.
@@ -181,8 +189,13 @@ impl Validate for SessionAccess {
         match &self.binding {
             AccessBinding::Port(id) => {
                 validate_identifier(id, "port_id")?;
-                if self.protocol == AccessProtocol::Ikev2 {
-                    return Err(ContractError::OutOfRange("ikev2_requires_route"));
+                let route_required = match self.protocol {
+                    AccessProtocol::Quic => None,
+                    AccessProtocol::Ikev2 => Some("ikev2_requires_route"),
+                    AccessProtocol::OpenVpn => Some("openvpn_requires_route"),
+                };
+                if let Some(reason) = route_required {
+                    return Err(ContractError::OutOfRange(reason));
                 }
             }
             AccessBinding::Route(id) => validate_identifier(id, "route_id")?,
@@ -312,8 +325,34 @@ mod tests {
         assert!(invalid.validate().is_err());
     }
     #[test]
+    fn openvpn_tun_has_only_route_binding() {
+        assert_eq!(
+            serde_json::to_string(&AccessProtocol::OpenVpn).unwrap(),
+            "\"OPENVPN\""
+        );
+        assert_eq!(
+            serde_json::from_str::<AccessProtocol>("\"OPENVPN\"").unwrap(),
+            AccessProtocol::OpenVpn
+        );
+        assert!(!AccessProtocol::OpenVpn.supports_ethernet_port());
+        assert!(AccessProtocol::Quic.supports_ethernet_port());
+        let mut access = SessionAccess {
+            gateway_id: "gw-openvpn".into(),
+            protocol: AccessProtocol::OpenVpn,
+            binding: AccessBinding::Port("hub-port".into()),
+            policy_id: "signed-policy".into(),
+        };
+        assert_eq!(
+            access.validate(),
+            Err(ContractError::OutOfRange("openvpn_requires_route"))
+        );
+        access.binding = AccessBinding::Route("route-1".into());
+        assert_eq!(access.validate(), Ok(()));
+        assert!(serde_json::from_str::<AccessProtocol>("\"OPEN_VPN\"").is_err());
+    }
+    #[test]
     fn access_protocol_is_closed_and_ikev2_requires_route() {
-        assert!(serde_json::from_str::<AccessProtocol>("\"OPENVPN\"").is_err());
+        assert!(serde_json::from_str::<AccessProtocol>("\"PPTP\"").is_err());
         let access = SessionAccess {
             gateway_id: "gw".into(),
             protocol: AccessProtocol::Ikev2,

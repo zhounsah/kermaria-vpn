@@ -74,7 +74,7 @@
           "required": ["gateway_id", "protocol", "binding", "policy_id"],
           "properties": {
             "gateway_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"},
-            "protocol": {"enum": ["QUIC", "IKEV2"]},
+            "protocol": {"enum": ["QUIC", "IKEV2", "OPENVPN"]},
             "binding": {
               "type": "object", "additionalProperties": false,
               "required": ["kind", "id"],
@@ -86,7 +86,7 @@
             "policy_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"}
           },
           "allOf": [
-            {"if": {"properties": {"protocol": {"const": "IKEV2"}}},
+            {"if": {"properties": {"protocol": {"enum": ["IKEV2", "OPENVPN"]}}},
              "then": {"properties": {"binding": {"properties": {"kind": {"const": "ROUTE"}}}}}}
           ]
         }
