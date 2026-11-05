@@ -2,6 +2,9 @@
 //! Le canal et le cycle de vie du processus restent sous responsabilité de l'appelant.
 use std::io::{self, BufRead, Read, Write};
 
+#[cfg(target_os = "linux")]
+pub mod supervisor;
+
 const MAX_LINE: usize = 4096;
 const MAX_ENV_LINES: usize = 128;
 

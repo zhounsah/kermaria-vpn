@@ -7,3 +7,12 @@ license = "UNLICENSED"
 
 # Module isolé : aucune activation implicite dans le produit.
 [workspace]
+
+[features]
+test-backend = []
+
+[[bin]]
+name = "kvp-openvpn-fake-backend"
+path = "tests/fixtures/fake_backend.rs"
+required-features = ["test-backend"]
+test = false
