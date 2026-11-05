@@ -2,7 +2,34 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, Read, Write};
 
-// LAB_ONLY: exclusive ownership of this file by one witness is assumed.
+// Keep the handle for the process lifetime. Refuse a second cooperating owner;
+// this is not a defense against replacement or privileged filesystem access.
+fn open_exclusive(path: &str) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).append(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+        options.open(path)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let file = options.open(path)?;
+        // SAFETY: flock only reads the valid descriptor and does not retain a pointer.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(file)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (path, options);
+        Err(io::Error::other("exclusive journal ownership unsupported"))
+    }
+}
+
 fn load_vote(file: &mut File) -> io::Result<(u64, String)> {
     let mut text = String::new();
     file.read_to_string(&mut text)?;
@@ -115,14 +142,8 @@ impl AccessJournal {
         if std::fs::canonicalize(primary_path)? == std::fs::canonicalize(guard_path)? {
             return Err(io::Error::other("access journals must be separate"));
         }
-        let mut primary = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .open(primary_path)?;
-        let mut guard = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .open(guard_path)?;
+        let mut primary = open_exclusive(primary_path)?;
+        let mut guard = open_exclusive(guard_path)?;
         let mut primary_text = String::new();
         let mut guard_text = String::new();
         primary.read_to_string(&mut primary_text)?;
@@ -171,13 +192,7 @@ fn main() {
     let role = std::env::args().nth(1).expect("LAB_ONLY role");
     let mut journal = if role == "WITNESS_DURABLE" {
         let path = std::env::args().nth(2).expect("journal path");
-        Some(
-            OpenOptions::new()
-                .read(true)
-                .append(true)
-                .open(path)
-                .expect("existing witness journal"),
-        )
+        Some(open_exclusive(&path).expect("exclusive existing witness journal"))
     } else {
         None
     };

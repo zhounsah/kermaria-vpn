@@ -118,7 +118,9 @@ fn access_rejects_single_file_snapshot_rollback_and_incomplete_state() {
     let snapshot = dir.join("old-access.log");
     let mut access = durable_access(&primary, &guard);
     assert_eq!(access.call("ENABLE A 1"), "ENABLED A 1");
+    access.crash();
     std::fs::copy(&primary, &snapshot).unwrap();
+    let mut access = durable_access(&primary, &guard);
     assert_eq!(access.call("FENCE A"), "FENCED A");
     assert_eq!(access.call("ENABLE B 2"), "ENABLED B 2");
     access.crash();
@@ -134,6 +136,45 @@ fn access_rejects_single_file_snapshot_rollback_and_incomplete_state() {
     assert!(access_start_fails(&primary, &guard));
     std::fs::remove_file(&guard).unwrap();
     assert!(access_start_fails(&primary, &guard));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn durable_journals_reject_concurrent_owners_and_release_after_exit() {
+    let (dir, primary, guard) = access_fixture("exclusive");
+    let other = dir.join("other.log");
+    std::fs::write(&other, b"0 0 - 0 0\n").unwrap();
+    let alias = dir.join("alias.log");
+    std::fs::hard_link(&primary, &alias).unwrap();
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("ENABLE A 1"), "ENABLED A 1");
+    assert!(access_start_fails(&primary, &guard));
+    assert!(access_start_fails(&guard, &primary));
+    assert!(access_start_fails(&alias, &other));
+    assert!(access_start_fails(&other, &guard));
+    assert_eq!(access.call("CHECK A 1"), "ALLOW A 1");
+    access.crash();
+    let mut restarted = durable_access(&primary, &guard);
+    assert_eq!(restarted.call("CHECK A 1"), "DENY A 1");
+    restarted.stop();
+
+    let witness_path = dir.join("witness.log");
+    std::fs::write(&witness_path, b"").unwrap();
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&witness_path));
+    assert_eq!(witness.call("VOTE A 1"), "VOTE WITNESS A 1");
+    let status = Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
+        .arg("WITNESS_DURABLE")
+        .arg(&witness_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!status.success());
+    witness.crash();
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&witness_path));
+    assert_eq!(witness.call("VOTE B 1"), "DENY VOTE");
+    witness.stop();
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -319,6 +319,9 @@ dependencies = [
 [[package]]
 name = "kvp-ha-lab"
 version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "kvp-lab"
