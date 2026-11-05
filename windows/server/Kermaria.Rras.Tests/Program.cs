@@ -1,4 +1,8 @@
 using Kermaria.Rras;
+using System.Buffers.Binary;
+using System.Text;
+using System.Reflection;
+using System.Runtime.InteropServices;
 
 var now = DateTimeOffset.Parse("2026-11-06T12:00:00Z");
 var inventory = new FakeInventory { Status = ServiceObservation.Running };
@@ -68,6 +72,50 @@ if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("
 sessionReader.Throw = true;
 if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("Reader failure must fail closed");
 Console.WriteLine("RRAS session doubles: 4 grouped checks passed; ambiguous protocol and certificate refused.");
+foreach (int pointerSize in new[] { 4, 8 })
+{
+    int start = pointerSize * 2 + 12;
+    int rawSize = start + 2 * (257 + 257 + 16 + 17);
+    int size = (rawSize + pointerSize - 1) / pointerSize * pointerSize;
+    if (pointerSize == IntPtr.Size)
+    {
+        var native = typeof(WindowsRrasSessionReader).GetNestedType("Native", BindingFlags.NonPublic)!;
+        var layout = native.GetNestedType("Connection0", BindingFlags.NonPublic)!;
+        if (Marshal.SizeOf(layout) != size || Marshal.OffsetOf(layout, "UserName").ToInt32() != start + 257 * 2 ||
+            Marshal.OffsetOf(layout, "LogonDomain").ToInt32() != start + 514 * 2)
+            throw new Exception("Level-0 managed layout disagrees with decoder");
+    }
+    byte[] frame = new byte[size];
+    frame[0] = 1; // synthetic nonzero handle, never dereferenced
+    BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(pointerSize * 2 + 8), 0x10);
+    Encoding.Unicode.GetBytes("utilisateur-test").CopyTo(frame, start + 257 * 2);
+    Encoding.Unicode.GetBytes("domaine-test").CopyTo(frame, start + 514 * 2);
+    if (!Connection0Decoder.TryDecode(frame, pointerSize, out var decoded) || decoded != fakeSession)
+        throw new Exception("Valid level-0 fixture was not decoded as unknown");
+    if (Connection0Decoder.TryDecode(frame.AsSpan(0, size - 1), pointerSize, out _)) throw new Exception("Truncated structure accepted");
+    frame[0] = 0;
+    if (Connection0Decoder.TryDecode(frame, pointerSize, out _)) throw new Exception("Null handle accepted");
+    frame[0] = 1;
+    Array.Fill(frame, (byte)0x41, start, 257 * 2);
+    if (Connection0Decoder.TryDecode(frame, pointerSize, out _)) throw new Exception("Unterminated interface accepted");
+    Array.Clear(frame, start, 257 * 2);
+    Array.Fill(frame, (byte)0x41, start + 257 * 2, 257 * 2);
+    if (Connection0Decoder.TryDecode(frame, pointerSize, out _)) throw new Exception("Unterminated user accepted");
+    Array.Clear(frame, start + 257 * 2, 257 * 2);
+    frame[start + 257 * 2] = 10;
+    if (Connection0Decoder.TryDecode(frame, pointerSize, out _)) throw new Exception("Control character accepted");
+    frame[start + 257 * 2] = 0;
+    frame[start + 257 * 2 + 1] = 0xD8;
+    if (Connection0Decoder.TryDecode(frame, pointerSize, out _)) throw new Exception("Unpaired UTF-16 surrogate accepted");
+}
+sessionReader.Throw = false;
+sessionReader.Result = new(SessionReadStatus.Available, Enumerable.Repeat(fakeSession, 4097).ToArray(), null);
+if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("Excessive session count accepted");
+sessionReader.Result = new(SessionReadStatus.Available, new[] { fakeSession with { UserName = new string('a', 257) } }, null);
+if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("Excessive principal accepted");
+sessionReader.Result = new(SessionReadStatus.Available, new[] { fakeSession }, 5);
+if (source.Read().Status != SessionReadStatus.Unavailable) throw new Exception("Success with error code accepted");
+Console.WriteLine("RRAS native structure fixtures: x86/x64 and malformed snapshots passed; no live RRAS read.");
 if (args.Contains("--local-scm"))
 {
     var actual = new WindowsRrasInventory().Read();

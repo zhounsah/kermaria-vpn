@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Buffers.Binary;
+using System.Text;
 
 namespace Kermaria.Rras;
 
@@ -17,8 +19,8 @@ public sealed class RrasSessionSource(IRrasSessionReader reader)
         try
         {
             var result = reader.Read();
-            if (result is null || result.Status != SessionReadStatus.Available || result.Sessions is null ||
-                result.Sessions.Any(x => x is null || x.Tunnel != ObservedTunnel.Unknown || x.UserName is null || x.LogonDomain is null))
+            if (result is null || result.Status != SessionReadStatus.Available || result.ErrorCode is not null || result.Sessions is null ||
+                result.Sessions.Count > 4096 || result.Sessions.Any(x => !Connection0Decoder.ValidSession(x)))
                 return new(SessionReadStatus.Unavailable, Array.Empty<ReportedRrasSession>(), result?.ErrorCode);
             return new(SessionReadStatus.Available, Array.AsReadOnly(result.Sessions.ToArray()), null);
         }
@@ -58,9 +60,14 @@ public sealed class WindowsRrasSessionReader : IRrasSessionReader
             var sessions = new List<ReportedRrasSession>((int)count);
             for (int i = 0; i < count; i++)
             {
-                var item = Marshal.PtrToStructure<Native.Connection0>(IntPtr.Add(buffer, checked(i * size)));
-                if (item.Connection == IntPtr.Zero || item.UserName is null || item.LogonDomain is null) return Unavailable();
-                sessions.Add(new(item.UserName, item.LogonDomain, ObservedTunnel.Unknown, item.Flags));
+                var bytes = new byte[size];
+                try
+                {
+                    Marshal.Copy(IntPtr.Add(buffer, checked(i * size)), bytes, 0, size);
+                    if (!Connection0Decoder.TryDecode(bytes, IntPtr.Size, out var session)) return Unavailable();
+                    sessions.Add(session!);
+                }
+                finally { Array.Clear(bytes); }
             }
             return new(SessionReadStatus.Available, sessions.AsReadOnly(), null);
         }
@@ -98,5 +105,53 @@ public sealed class WindowsRrasSessionReader : IRrasSessionReader
         internal static extern uint MprAdminBufferFree(IntPtr buffer);
         [DllImport("mprapi.dll", ExactSpelling = true)]
         internal static extern void MprAdminServerDisconnect(IntPtr server);
+    }
+}
+
+// RAS_CONNECTION_0 has no size member. Its fixed UTF-16 fields must be
+// terminated within the documented arrays; no name or flag authenticates a cert.
+internal static class Connection0Decoder
+{
+    private static readonly Encoding Utf16 = new UnicodeEncoding(false, false, true);
+
+    internal static bool ValidSession(ReportedRrasSession? session) => session is not null &&
+        session.Tunnel == ObservedTunnel.Unknown && ValidText(session.UserName, 256) && ValidText(session.LogonDomain, 15);
+
+    private static bool ValidText(string? value, int maximum) => value is not null && value.Length <= maximum &&
+        !value.Any(c => char.IsControl(c) || char.IsSurrogate(c));
+
+    internal static bool TryDecode(ReadOnlySpan<byte> bytes, int pointerSize, out ReportedRrasSession? session)
+    {
+        session = null;
+        if (pointerSize is not (4 or 8)) return false;
+        int start = 2 * pointerSize + 12;
+        int rawSize = start + 2 * (257 + 257 + 16 + 17);
+        int expected = (rawSize + pointerSize - 1) / pointerSize * pointerSize;
+        if (bytes.Length != expected || bytes[..pointerSize].IndexOfAnyExcept((byte)0) < 0) return false;
+        uint flags = BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(2 * pointerSize + 8, 4));
+        try
+        {
+            if (!ReadField(bytes, ref start, 257, out _) || !ReadField(bytes, ref start, 257, out string user) ||
+                !ReadField(bytes, ref start, 16, out string domain) || !ReadField(bytes, ref start, 17, out _)) return false;
+            var candidate = new ReportedRrasSession(user, domain, ObservedTunnel.Unknown, flags);
+            if (!ValidSession(candidate)) return false;
+            session = candidate;
+            return true;
+        }
+        catch (DecoderFallbackException) { return false; }
+    }
+
+    private static bool ReadField(ReadOnlySpan<byte> bytes, ref int offset, int chars, out string value)
+    {
+        var field = bytes.Slice(offset, checked(chars * 2));
+        offset += chars * 2;
+        for (int i = 0; i < field.Length; i += 2)
+        {
+            if (field[i] != 0 || field[i + 1] != 0) continue;
+            value = Utf16.GetString(field[..i]);
+            return true;
+        }
+        value = string.Empty;
+        return false;
     }
 }
