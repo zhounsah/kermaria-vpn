@@ -61,3 +61,19 @@ fn bounds_and_backend_errors_abort() {
         assert_ne!(error, std::io::ErrorKind::UnexpectedEof);
     }
 }
+
+#[test]
+fn certificate_fingerprint_alone_never_authorizes() {
+    let digest = std::iter::repeat_n("ab", 32).collect::<Vec<_>>().join(":");
+    let input =
+        format!(">CLIENT:CONNECT,7,8\n>CLIENT:ENV,tls_digest_sha256_0={digest}\n>CLIENT:ENV,END\n");
+    let (commands, events, _) = simulate(&input);
+    assert_eq!(commands, "client-deny 7 8 \"policy unavailable\"\n");
+    assert_eq!(
+        events,
+        vec![Event::AdmissionDenied {
+            client_id: 7,
+            key_id: 8
+        }]
+    );
+}
