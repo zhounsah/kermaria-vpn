@@ -1,0 +1,13 @@
+{
+  "Utc": "2026-11-05T10:00:27.5981114Z",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "VmName": "KVP-P10-WPF-NATIVE-20261105",
+  "NicName": "KVP-Native-Transport",
+  "Switch": "vSwitch-KVP-P10-B",
+  "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+  "SwitchType": "Private",
+  "Mac": "00155D00D44F",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e2021fe1-3e5b-4f6a-a82a-ea07ed48e641",
+  "PSShowComputerName": true
+}

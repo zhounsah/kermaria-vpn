@@ -1,0 +1,21 @@
+{
+  "Utc": "2026-11-05T10:32:52.9261383Z",
+  "Guest": "KVP-P10-WPF-05",
+  "ServiceState": "Running",
+  "ServicePid": 1520,
+  "ServicePath": "\"C:\\LAB_ONLY\\KVP-Agent-8e3fa15-20261105\\package\\Kermaria.Agent.exe\" --service-lab",
+  "Wpf": [
+    {
+      "Pid": 3796,
+      "Session": 1,
+      "Path": "C:\\LAB_ONLY\\KVP-Wpf-8e3fa15-20261105\\package\\Kermaria.Client.exe"
+    }
+  ],
+  "Pipes": [
+    "KermariaVpnLabServiceReadOnlyV1"
+  ],
+  "ServiceEvents": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "6e7eeac4-d17f-4cf2-b6dd-740efc4ae37d"
+}

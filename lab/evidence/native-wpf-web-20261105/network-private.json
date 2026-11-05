@@ -1,0 +1,14 @@
+{
+  "Utc": "2026-11-05T10:04:35.7814946Z",
+  "Guest": "KVP-P10-WPF-05",
+  "Nic": "Ethernet",
+  "Mac": "00-15-5D-00-D4-4F",
+  "Ip": "198.18.20.4",
+  "Prefix": 24,
+  "DefaultRoutes": 0,
+  "Dns": [],
+  "Forwarding": "Disabled",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "da6da6e7-12e7-4f51-b432-5dfb2c6c70a3"
+}

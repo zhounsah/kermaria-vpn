@@ -1,0 +1,16 @@
+{
+  "Utc": "2026-11-05T09:48:07.3881430Z",
+  "Name": "KVP-P10-WPF-NATIVE-20261105",
+  "Id": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "Disk": "F:\\KVP-P10-WPF-NATIVE-20261105\\Native-system.vhdx",
+  "DiskSha256BeforeFirstBoot": "3A9FFFB7FCD24C29D7933C99703762F28F1A66B2CC8AD60CE9FAF8CECC36C7BD",
+  "NICs": 0,
+  "SecureBoot": "On",
+  "TPM": true,
+  "Memory": 2147483648,
+  "ISO": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+  "ImageVersion": "10.0.26200.8875",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a27ab20b-06b0-403d-969d-3d85c8787e3b",
+  "PSShowComputerName": true
+}
