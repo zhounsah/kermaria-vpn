@@ -1,0 +1,504 @@
+//! Planification uniquement : aucun backend, aucune admission ni réservation OS.
+//!
+//! Le fournisseur de ces données doit authentifier l'identité et la provenance,
+//! vérifier la politique et la fraîcheur de l'inventaire. Une réussite n'établit
+//! aucune de ces garanties. Les ressources doivent être revalidées et réservées
+//! atomiquement par leur propriétaire avant tout effet ; ce contrôle est local
+//! à l'instantané fourni et ne protège pas contre les changements concurrents.
+
+use kvp_protocol::{v2::AccessProtocol, validate_identifier};
+use std::{collections::HashSet, net::Ipv4Addr};
+
+const MAX_ITEMS: usize = 256;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layer {
+    L2,
+    L3,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProviderState {
+    Unsupported,
+    Unconfigured,
+    Unavailable,
+    Ready,
+    Connecting,
+    Connected,
+    Disconnecting,
+    Error,
+}
+
+/// Tous les champs sont des observations externes : aucun état n'est inventé ici.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provider {
+    pub organization_id: String,
+    pub id: String,
+    pub protocol: AccessProtocol,
+    pub l2: bool,
+    pub l3: bool,
+    pub state: ProviderState,
+}
+
+/// Déclaration d'une politique déjà contrôlée par l'appelant, pas une preuve de signature.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionPolicy {
+    pub organization_id: String,
+    pub provider_id: String,
+    pub protocol: AccessProtocol,
+    pub l2: bool,
+    pub l3: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionRequest {
+    pub organization_id: String,
+    pub provider_id: String,
+    pub protocol: AccessProtocol,
+    pub layer: Layer,
+    pub routes: Vec<String>,
+    pub dns_suffixes: Vec<String>,
+}
+
+/// Instantané des ressources déjà revendiquées sur la même machine, toutes
+/// organisations comprises. Une liste partielle ne peut établir l'unicité.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceClaims {
+    pub organization_id: String,
+    pub routes: Vec<String>,
+    pub dns_suffixes: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidatePlan {
+    pub organization_id: String,
+    pub provider_id: String,
+    pub protocol: AccessProtocol,
+    pub layer: Layer,
+    pub routes: Vec<String>,
+    pub dns_suffixes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionError {
+    InvalidInput,
+    OrganizationMismatch,
+    PolicyMismatch,
+    ProviderMissing,
+    DuplicateProvider,
+    ProtocolMismatch,
+    LayerUnsupported,
+    ProviderNotReady,
+    ResourceConflict,
+}
+
+fn identifier(value: &str) -> Result<(), SelectionError> {
+    validate_identifier(value, "id").map_err(|_| SelectionError::InvalidInput)
+}
+
+// Canonical IPv4 networks only. No default route and no host bits. IPv6 fails
+// closed until overlap and ownership rules exist for it.
+fn route(value: &str) -> Result<(u32, u8), SelectionError> {
+    let (address, size) = value.split_once('/').ok_or(SelectionError::InvalidInput)?;
+    let ip: Ipv4Addr = address.parse().map_err(|_| SelectionError::InvalidInput)?;
+    let prefix: u8 = size.parse().map_err(|_| SelectionError::InvalidInput)?;
+    if prefix == 0 || prefix > 32 || ip.to_string() != address || prefix.to_string() != size {
+        return Err(SelectionError::InvalidInput);
+    }
+    let network = u32::from(ip);
+    let mask = u32::MAX << (32 - prefix);
+    if network & mask != network {
+        return Err(SelectionError::InvalidInput);
+    }
+    Ok((network, prefix))
+}
+
+fn dns(value: &str) -> Result<String, SelectionError> {
+    let name = value.strip_suffix('.').unwrap_or(value);
+    if name.is_empty() || name.len() > 253 || !name.is_ascii() {
+        return Err(SelectionError::InvalidInput);
+    }
+    let canonical = name.to_ascii_lowercase();
+    for label in canonical.split('.') {
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        {
+            return Err(SelectionError::InvalidInput);
+        }
+    }
+    Ok(canonical)
+}
+
+fn routes_overlap(a: (u32, u8), b: (u32, u8)) -> bool {
+    let mask = u32::MAX << (32 - a.1.min(b.1));
+    a.0 & mask == b.0 & mask
+}
+
+fn dns_overlap(a: &str, b: &str) -> bool {
+    a == b
+        || a.strip_suffix(b)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+        || b.strip_suffix(a)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+/// Choisit exactement le provider demandé, sans fallback ni classement implicite.
+/// `existing` doit contenir les ressources de tous les providers et organisations
+/// partageant la machine. Toute divergence ou information invalide est refusée.
+pub fn plan(
+    authenticated_organization: &str,
+    policy: &SelectionPolicy,
+    request: &SelectionRequest,
+    providers: &[Provider],
+    existing: &[ResourceClaims],
+) -> Result<CandidatePlan, SelectionError> {
+    identifier(authenticated_organization)?;
+    identifier(&policy.organization_id)?;
+    identifier(&request.organization_id)?;
+    identifier(&policy.provider_id)?;
+    identifier(&request.provider_id)?;
+    if policy.organization_id != authenticated_organization
+        || request.organization_id != authenticated_organization
+    {
+        return Err(SelectionError::OrganizationMismatch);
+    }
+    if request.provider_id != policy.provider_id || request.protocol != policy.protocol {
+        return Err(SelectionError::PolicyMismatch);
+    }
+    if providers.len() > MAX_ITEMS
+        || existing.len() > MAX_ITEMS
+        || request.routes.len() > MAX_ITEMS
+        || request.dns_suffixes.len() > MAX_ITEMS
+    {
+        return Err(SelectionError::InvalidInput);
+    }
+    let mut ids = HashSet::new();
+    for provider in providers {
+        identifier(&provider.organization_id)?;
+        identifier(&provider.id)?;
+        if provider.organization_id != authenticated_organization {
+            return Err(SelectionError::OrganizationMismatch);
+        }
+        if !ids.insert(&provider.id) {
+            return Err(SelectionError::DuplicateProvider);
+        }
+    }
+    let selected = providers
+        .iter()
+        .find(|p| p.id == request.provider_id)
+        .ok_or(SelectionError::ProviderMissing)?;
+    if selected.protocol != request.protocol {
+        return Err(SelectionError::ProtocolMismatch);
+    }
+    let allowed = match request.layer {
+        Layer::L2 => policy.l2 && selected.l2 && request.protocol.supports_ethernet_port(),
+        Layer::L3 => policy.l3 && selected.l3,
+    };
+    if !allowed {
+        return Err(SelectionError::LayerUnsupported);
+    }
+    if selected.state != ProviderState::Ready {
+        return Err(SelectionError::ProviderNotReady);
+    }
+
+    let mut routes = Vec::new();
+    let mut names = Vec::new();
+    let mut add_claims =
+        |route_values: &[String], dns_values: &[String]| -> Result<(), SelectionError> {
+            if route_values.len() > MAX_ITEMS
+                || dns_values.len() > MAX_ITEMS
+                || routes.len() + route_values.len() > MAX_ITEMS
+                || names.len() + dns_values.len() > MAX_ITEMS
+            {
+                return Err(SelectionError::InvalidInput);
+            }
+            for value in route_values {
+                let candidate = route(value)?;
+                if routes
+                    .iter()
+                    .any(|previous| routes_overlap(*previous, candidate))
+                {
+                    return Err(SelectionError::ResourceConflict);
+                }
+                routes.push(candidate);
+            }
+            for value in dns_values {
+                let candidate = dns(value)?;
+                if names
+                    .iter()
+                    .any(|previous: &String| dns_overlap(previous, &candidate))
+                {
+                    return Err(SelectionError::ResourceConflict);
+                }
+                names.push(candidate);
+            }
+            Ok(())
+        };
+    for claim in existing {
+        identifier(&claim.organization_id)?;
+        add_claims(&claim.routes, &claim.dns_suffixes)?;
+    }
+    add_claims(&request.routes, &request.dns_suffixes)?;
+    Ok(CandidatePlan {
+        organization_id: authenticated_organization.to_owned(),
+        provider_id: selected.id.clone(),
+        protocol: selected.protocol,
+        layer: request.layer,
+        routes: request.routes.clone(),
+        dns_suffixes: request
+            .dns_suffixes
+            .iter()
+            .map(|name| dns(name).expect("validated suffix"))
+            .collect(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> (SelectionPolicy, SelectionRequest, Vec<Provider>) {
+        let policy = SelectionPolicy {
+            organization_id: "org-a".into(),
+            provider_id: "gw-a".into(),
+            protocol: AccessProtocol::Quic,
+            l2: true,
+            l3: true,
+        };
+        let request = SelectionRequest {
+            organization_id: "org-a".into(),
+            provider_id: "gw-a".into(),
+            protocol: AccessProtocol::Quic,
+            layer: Layer::L3,
+            routes: vec!["10.2.0.0/24".into()],
+            dns_suffixes: vec!["Example.Test.".into()],
+        };
+        let providers = vec![Provider {
+            organization_id: "org-a".into(),
+            id: "gw-a".into(),
+            protocol: AccessProtocol::Quic,
+            l2: true,
+            l3: true,
+            state: ProviderState::Ready,
+        }];
+        (policy, request, providers)
+    }
+
+    #[test]
+    fn exact_selection_returns_only_a_candidate() {
+        let (policy, request, providers) = fixture();
+        let result = plan("org-a", &policy, &request, &providers, &[]).unwrap();
+        assert_eq!(result.organization_id, "org-a");
+        assert_eq!(result.provider_id, "gw-a");
+        assert_eq!(result.protocol, AccessProtocol::Quic);
+        assert_eq!(result.dns_suffixes, ["example.test"]);
+        assert_eq!(result.routes, ["10.2.0.0/24"]);
+    }
+
+    #[test]
+    fn no_cross_org_or_implicit_fallback() {
+        let (mut policy, mut request, mut providers) = fixture();
+        assert_eq!(
+            plan("org-b", &policy, &request, &providers, &[]),
+            Err(SelectionError::OrganizationMismatch)
+        );
+        request.organization_id = "org-b".into();
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::OrganizationMismatch)
+        );
+        request.organization_id = "org-a".into();
+        policy.provider_id = "gw-b".into();
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::PolicyMismatch)
+        );
+        policy.provider_id = "gw-a".into();
+        request.protocol = AccessProtocol::Ikev2;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::PolicyMismatch)
+        );
+        request.protocol = AccessProtocol::Quic;
+        providers[0].protocol = AccessProtocol::OpenVpn;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::ProtocolMismatch)
+        );
+        providers[0].protocol = AccessProtocol::Quic;
+        providers[0].organization_id = "org-b".into();
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::OrganizationMismatch)
+        );
+        providers[0].organization_id = "org-a".into();
+        providers.push(providers[0].clone());
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::DuplicateProvider)
+        );
+        providers.clear();
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::ProviderMissing)
+        );
+        providers.push(Provider {
+            organization_id: "org-a".into(),
+            id: "gw-b".into(),
+            protocol: AccessProtocol::Quic,
+            l2: true,
+            l3: true,
+            state: ProviderState::Ready,
+        });
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::ProviderMissing)
+        );
+    }
+
+    #[test]
+    fn only_ready_and_authorized_layer_is_selectable() {
+        let (mut policy, mut request, mut providers) = fixture();
+        for state in [
+            ProviderState::Unsupported,
+            ProviderState::Unconfigured,
+            ProviderState::Unavailable,
+            ProviderState::Connecting,
+            ProviderState::Connected,
+            ProviderState::Disconnecting,
+            ProviderState::Error,
+        ] {
+            providers[0].state = state;
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::ProviderNotReady)
+            );
+        }
+        providers[0].state = ProviderState::Ready;
+        policy.l3 = false;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::LayerUnsupported)
+        );
+        policy.l3 = true;
+        providers[0].l3 = false;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::LayerUnsupported)
+        );
+        request.layer = Layer::L2;
+        assert!(plan("org-a", &policy, &request, &providers, &[]).is_ok());
+        policy.l2 = false;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::LayerUnsupported)
+        );
+        policy.l2 = true;
+        policy.protocol = AccessProtocol::Ikev2;
+        request.protocol = AccessProtocol::Ikev2;
+        providers[0].protocol = AccessProtocol::Ikev2;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::LayerUnsupported)
+        );
+        policy.protocol = AccessProtocol::OpenVpn;
+        request.protocol = AccessProtocol::OpenVpn;
+        providers[0].protocol = AccessProtocol::OpenVpn;
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::LayerUnsupported)
+        );
+    }
+
+    #[test]
+    fn overlapping_routes_and_dns_are_refused_across_all_owners() {
+        let (policy, mut request, providers) = fixture();
+        let mut claims = vec![ResourceClaims {
+            organization_id: "org-b".into(),
+            routes: vec!["10.2.0.0/16".into()],
+            dns_suffixes: vec![],
+        }];
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &claims),
+            Err(SelectionError::ResourceConflict)
+        );
+        claims[0].routes = vec!["10.2.0.128/25".into()];
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &claims),
+            Err(SelectionError::ResourceConflict)
+        );
+        claims[0].routes = vec!["10.3.0.0/16".into()];
+        claims[0].dns_suffixes = vec!["SUB.EXAMPLE.TEST.".into()];
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &claims),
+            Err(SelectionError::ResourceConflict)
+        );
+        claims[0].dns_suffixes = vec!["notexample.test".into()];
+        assert!(plan("org-a", &policy, &request, &providers, &claims).is_ok());
+        request.routes.push("10.2.0.128/25".into());
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::ResourceConflict)
+        );
+        request.routes.pop();
+        request.dns_suffixes.push("EXAMPLE.TEST".into());
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::ResourceConflict)
+        );
+    }
+
+    #[test]
+    fn invalid_or_unbounded_resource_views_fail_closed() {
+        let (policy, mut request, providers) = fixture();
+        for bad in [
+            "0.0.0.0/0",
+            "10.2.0.1/24",
+            "10.2.0.0/024",
+            "::/0",
+            "10.2.0.0/33",
+        ] {
+            request.routes = vec![bad.into()];
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::InvalidInput)
+            );
+        }
+        request.routes.clear();
+        for bad in [
+            "",
+            ".",
+            "*.example.test",
+            "a..test",
+            "-a.test",
+            "a.test..",
+            "é.test",
+        ] {
+            request.dns_suffixes = vec![bad.into()];
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &[]),
+                Err(SelectionError::InvalidInput)
+            );
+        }
+        request.dns_suffixes.clear();
+        let claims = [ResourceClaims {
+            organization_id: "../bad".into(),
+            routes: vec![],
+            dns_suffixes: vec![],
+        }];
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &claims),
+            Err(SelectionError::InvalidInput)
+        );
+        request.routes = vec!["10.0.0.0/8".into(); MAX_ITEMS + 1];
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &[]),
+            Err(SelectionError::InvalidInput)
+        );
+    }
+}

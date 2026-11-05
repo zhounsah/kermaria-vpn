@@ -1,6 +1,8 @@
 //! Interfaces de contrôle. Aucune décision positive sans moteur d'autorisation vérifié.
 use serde::Serialize;
 
+pub mod provider_selection;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthorizationDecision {
     Deny,
