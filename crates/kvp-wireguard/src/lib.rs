@@ -5,6 +5,7 @@
 //! No private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
 mod process;
+pub mod proof;
 use std::{collections::BTreeSet, net::Ipv4Addr};
 
 const MAX_PREFIXES: usize = 32;
