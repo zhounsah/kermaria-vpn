@@ -46,3 +46,18 @@ Les scripts de recette `lab/sprint11-2-route-only/RouteSnapshot.csproj`, `Compar
 1. Qualifier le nouveau binaire WPF avec un service SCM et un profil autorisé dans une session Windows de laboratoire légitime ; comparer l'interface `Connected` à l'état authentifié du service. Cette qualification n'est pas couverte par les captures en état indisponible.
 2. Compléter les contrats de supervision Web avec des données moteur supplémentaires seulement lorsque l'API les observe et les valide réellement ; conserver l'indisponibilité explicite.
 3. Pour le GO natif route-only, réunir séparément une PKI VPN et une politique signée valides, la preuve de restauration du checkpoint, l'isolation et l'autorisation explicite avant tout essai sur QUAL. Capturer la table IPv4 avant, pendant et après, sur le bon IfIndex/GUID. Aucun essai 10E.
+
+## Reprise après `f7860b1` — supervision L3 effective
+
+Le dépôt pilote `lab/p10-realdata-trial-01` était propre à `f7860b1` avant cette reprise. Les commits suivants ont été ajoutés :
+
+| Commit | Livraison | Validation |
+| --- | --- | --- |
+| `dfff84a` | API administrateur `GET /api/v1/engine/effective-sessions` et page Politiques Web : sessions authentifiées, routes IPv4 et suffixes DNS accordés par la révision moteur, refus explicite des droits absents, audit et `no-store`. | Build Web, tests API/Web sur réponses simulées. |
+| `77b2151` | Le moteur Rust retire de la liste effective les sessions sans certificat authentifié ou révoquées ; l'API et le Web refusent les entrées sans empreinte et la révision nulle. | Tests .NET/Web locaux ; test Rust ajouté mais exécution bloquée par le toolchain. |
+
+**Vérifications exécutées pendant cette reprise :** `npm run build` réussi ; `npm test` réussi (15/15) ; `dotnet build server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj --configuration Release -warnaserror` réussi (zéro avertissement) ; `dotnet run --project server/control-api/Kermaria.ControlApi.IntegrationTests/Kermaria.ControlApi.IntegrationTests.csproj --configuration Release` réussi. Ce dernier test utilise un moteur HTTP simulé, pas une session Rust/QUIC native. `cargo fmt --all -- --check` et `git diff --check` ont réussi. `cargo test -p kvp-server --lib status::tests` s'est arrêté pendant la compilation de dépendances : `dlltool.exe` absent du toolchain `x86_64-pc-windows-gnu`. Il n'y a donc **pas de résultat de test Rust** pour `77b2151` sur ce poste.
+
+Le prévol `lab/sprint11-2-route-only-preflight.ps1 -Candidate QUAL` a été exécuté **en lecture seule** : VM `KVP-P10-NDIS-QUAL-01`, VMId `40900de7-8bf6-434e-8575-e626c52ecd14`, deux switches Private, zéro route par défaut/forwarding et service Running. Ce relevé ne prouve ni déploiement du nouveau moteur ni route ajoutée ou retirée. Le service encore présent est le paquet MVP ; une identité VPN et une politique signée valides ne sont pas prouvées, et la restauration du checkpoint QUAL reste non testée. L'ancienne opération CA refusée et le comparateur refusé n'ont pas été retentés par un autre canal. Aucune VM ou configuration HOME.BZH n'a été modifiée pendant cette reprise. **GO natif route-only non acquis ; NRPT désactivé ; 10E suspendue.**
+
+L'outil de sous-agents de ce chat proposait Sol/Pro mais ni GPT-6.1 Terra ni GPT-5.6 Terra ; conformément au choix Terra uniquement, aucun sous-agent n'a été lancé pour cette reprise.

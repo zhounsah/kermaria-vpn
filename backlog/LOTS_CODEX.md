@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Reprise après `f7860b1` :** supervision Web des sessions et droits L3 effectifs livrée sous `dfff84a`, puis filtrage des certificats absents/révoqués et refus des réponses incohérentes sous `77b2151`. API et Web compilés, tests Web et HTTP API sur moteur simulé réussis. Les tests Rust de ce correctif attendent un environnement de build avec `dlltool.exe`. Aucun essai natif de route ou DNS ; PKI VPN valide et restauration QUAL démontrée manquent encore. **NO-GO natif 11.2 ; 10E suspendue.**
+
 > **Mise à jour du 5 novembre 2026 :** banc route-only enrichi et vérification de signature de fixture exécutés localement ; vues Web Ports et Diagnostics câblées à l'instantané moteur, compilées et tests API réussis. La refonte WPF du worktree dédié est intégrée sous `b66ec63` et durcie sous `3d0d02b` ; build et tests client locaux réussis, vérification visuelle sur poste sans service actif. Prochain ordre : qualifier le nouveau WPF avec SCM et profil autorisé en laboratoire, puis obtenir une PKI VPN valide et un rollback QUAL démontré avant toute recette native IPv4 explicitement autorisée. **NO-GO natif 11.2 ; 10E suspendue.**
 
 > **Nouvelle priorité du 4 novembre 2026 :** [sprints fonctionnels post-MVP](../docs/ROADMAP_FONCTIONNELLE_APRES_MVP_20261104.md). Le VPN L2/QUIC et WPF ont une preuve native LAB_ONLY ; **10E suspendue**. Les statuts historiques des lots ci-dessous sont conservés pour traçabilité.
