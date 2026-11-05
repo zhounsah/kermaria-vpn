@@ -1,5 +1,6 @@
 //! LAB_ONLY deterministic orchestrator; no consensus, networking, or physical fencing.
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 struct Process {
@@ -10,8 +11,15 @@ struct Process {
 }
 impl Process {
     fn start(role: &'static str) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
-            .arg(role)
+        Self::start_with_journal(role, None)
+    }
+    fn start_with_journal(role: &'static str, journal: Option<&Path>) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"));
+        command.arg(role);
+        if let Some(path) = journal {
+            command.arg(path);
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -85,4 +93,78 @@ fn independent_processes_fence_stale_epoch_after_failure_partition_and_restart()
     b.stop();
     witness.stop();
     access.stop();
+}
+
+#[test]
+fn durable_witness_and_external_access_reject_conflicts_after_restart() {
+    let dir = std::env::temp_dir().join(format!(
+        "kvp-ha-lab-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let journal = dir.join("witness.log");
+    std::fs::File::create_new(&journal)
+        .unwrap()
+        .sync_all()
+        .unwrap();
+    let mut a = Process::start("A");
+    let mut b = Process::start("B");
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&journal));
+    let mut access = Process::start("ACCESS");
+    assert_eq!(witness.call("VOTE A 1"), "VOTE WITNESS A 1");
+    assert_eq!(a.call("GRANT 1"), "GRANTED A 1");
+    assert_eq!(access.call("ENABLE A 1"), "ENABLED A 1");
+    // A simulated conflicting election or a lost fence cannot activate B.
+    assert_eq!(witness.call("VOTE B 1"), "DENY VOTE");
+    assert_eq!(access.call("ENABLE B 2"), "ERROR");
+    assert_eq!(access.call("CHECK A 1"), "ALLOW A 1");
+    assert_eq!(access.call("CHECK B 2"), "DENY B 2");
+    witness.crash();
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&journal));
+    assert_eq!(witness.call("VOTE B 1"), "DENY VOTE");
+    assert_eq!(witness.call("VOTE A 1"), "VOTE WITNESS A 1");
+    assert_eq!(witness.call("VOTE B 2"), "VOTE WITNESS B 2");
+    assert_eq!(access.call("FENCE A"), "FENCED A");
+    // An independent process checks the actual access point before activation.
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(b.call("GRANT 2"), "GRANTED B 2");
+    assert_eq!(access.call("ENABLE B 2"), "ENABLED B 2");
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(access.call("CHECK B 2"), "ALLOW B 2");
+    assert_eq!(access.call("ENABLE A 1"), "ERROR");
+    a.stop();
+    b.stop();
+    witness.stop();
+    access.stop();
+    std::fs::remove_file(journal).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn witness_fails_closed_on_missing_or_incomplete_journal() {
+    let dir = std::env::temp_dir().join(format!(
+        "kvp-ha-corrupt-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let journal = dir.join("witness.log");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
+            .arg("WITNESS_DURABLE")
+            .arg(&journal)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+    };
+    assert!(!run().success());
+    std::fs::write(&journal, b"1 A\n2 B").unwrap();
+    assert!(!run().success());
+    std::fs::write(&journal, b"2 A\n1 B\n").unwrap();
+    assert!(!run().success());
+    std::fs::remove_file(journal).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
