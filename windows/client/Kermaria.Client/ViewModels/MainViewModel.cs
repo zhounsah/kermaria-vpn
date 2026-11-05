@@ -17,6 +17,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     bool busy, english, disposed;
     string? messageCode;
     bool commandUnconfirmed;
+    bool statusUnconfirmed;
 
     public MainViewModel(IPilotControlService? service = null)
     {
@@ -87,6 +88,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             "invalid" => T("Invalide", "Invalid"),
             _ => UnavailableText
         };
+    public string SelectedProfileName => SelectedProfile?.DisplayName ?? UnavailableText;
+    public string SelectedProfileOrganization => SelectedProfile?.Organization ?? UnavailableText;
+    public string SelectedProfileHub => SelectedProfile?.Hub ?? UnavailableText;
+    public string SelectedProfileServer => SelectedProfile is { } p ? $"{p.ServerName}:{p.Port}" : UnavailableText;
+    public string SelectedProfileMac => SelectedProfile?.Mac ?? UnavailableText;
     public string DetailText => snapshot is null ? T("Service inaccessible ou réponse non vérifiable.", "Service unreachable or response cannot be verified.") :
         T("État observé à ", "State observed at ") + snapshot.ObservedAtUtc.ToLocalTime().ToString("T") + (snapshot.ErrorCode is null ? "" : " — " + snapshot.ErrorCode);
     public string ProfileDetailText
@@ -102,8 +108,19 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             return detail;
         }
     }
-    public string Message => commandUnconfirmed ? T("Commande non confirmée.", "Command not confirmed.") :
-        messageCode is null ? "" : T("Commande refusée : ", "Command refused: ") + messageCode;
+    public string Message => commandUnconfirmed ? T("Résultat de la commande inconnu. Actualisez l’état avant toute nouvelle action.", "Command outcome unknown. Refresh the state before another action.") :
+        statusUnconfirmed ? T("Commande acceptée, mais état actuel indisponible. Actualisez pour le vérifier.", "Command accepted, but the current state is unavailable. Refresh to check it.") :
+        messageCode is null ? "" : ErrorText(messageCode) + " (" + messageCode + ")";
+    string ErrorText(string code) => code switch
+    {
+        "denied" => T("Commande refusée par le service.", "Command denied by the service."),
+        "profile_not_ready" => T("Le profil n’est pas prêt localement.", "The profile is not locally ready."),
+        "session_active" => T("Une session est déjà active.", "A session is already active."),
+        "session_mismatch" => T("La session a changé. Actualisez l’état.", "The session has changed. Refresh the state."),
+        "command_reused" => T("Identifiant de commande déjà utilisé.", "Command identifier already used."),
+        "quarantine" => T("Session en quarantaine : reconnexion indisponible.", "Session quarantined: reconnection unavailable."),
+        _ => T("Commande refusée ou en erreur.", "Command denied or failed.")
+    };
     bool CanConnect() => !busy && !disposed && SelectedProfile?.Readiness == "ready" && State is "Disconnected" or "Error";
     bool CanDisconnect() => !busy && !disposed && SelectedProfile is not null && SelectedProfile.Id == snapshot?.ProfileId && snapshot.SessionId is not null && State is "Connecting" or "Connected";
     static bool IsUnavailable(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or OperationCanceledException or JsonException or FormatException or System.ComponentModel.Win32Exception or DecoderFallbackException;
@@ -120,35 +137,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         try { await RefreshCoreAsync(); }
         finally { busy = false; if (!disposed) NotifyAll(); }
     }
-    async Task RefreshCoreAsync()
+    async Task<bool> RefreshCoreAsync()
     {
         try
         {
             var list = await service.SendAsync("list");
             var state = await service.SendAsync("status");
             if (list.Result != "accepted" || state.Result != "accepted") throw new InvalidDataException("Access denied");
-            if (disposed) return;
+            if (disposed) return false;
             var previous = selectedProfile?.Id;
             profiles = list.Profiles.ToArray();
-            selectedProfile = profiles.FirstOrDefault(p => p.Id == (state.ProfileId ?? previous));
+            selectedProfile = profiles.FirstOrDefault(p => p.Id == previous)
+                ?? (previous is null ? profiles.FirstOrDefault(p => p.Id == state.ProfileId) : null);
             snapshot = state;
+            statusUnconfirmed = false;
+            commandUnconfirmed = false;
             StateObserved?.Invoke(State);
+            return true;
         }
-        catch (Exception ex) when (IsUnavailable(ex)) { if (!disposed) { Unavailable(); StateObserved?.Invoke(State); } }
+        catch (Exception ex) when (IsUnavailable(ex)) { if (!disposed) { Unavailable(); StateObserved?.Invoke(State); } return false; }
     }
     async Task ExecuteAsync(bool connect)
     {
         if (connect ? !CanConnect() : !CanDisconnect()) return;
         var selected = selectedProfile!;
         var session = snapshot?.SessionId;
-        busy = true; messageCode = null; commandUnconfirmed = false; NotifyAll();
+        busy = true; messageCode = null; commandUnconfirmed = false; statusUnconfirmed = false; NotifyAll();
         try
         {
             var reply = await service.SendAsync(connect ? "connect" : "disconnect", selected.Id, Guid.NewGuid(), connect ? null : session);
             if (disposed) return;
             if (reply.Result != "accepted") messageCode = reply.ErrorCode ?? reply.Result;
             // La réponse à la commande ne fait jamais foi d'un état final ; seul status le publie.
-            await RefreshCoreAsync();
+            var refreshed = await RefreshCoreAsync();
+            if (!disposed && !refreshed && reply.Result == "accepted") statusUnconfirmed = true;
         }
         catch (Exception ex) when (IsUnavailable(ex)) { if (!disposed) { Unavailable(); commandUnconfirmed = true; StateObserved?.Invoke(State); } }
         finally { busy = false; if (!disposed) NotifyAll(); }

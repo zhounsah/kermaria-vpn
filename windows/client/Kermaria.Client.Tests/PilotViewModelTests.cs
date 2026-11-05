@@ -11,6 +11,7 @@ public static class PilotViewModelTests
         public string State = "Disconnected";
         public bool Fail;
         public bool DenyList;
+        public bool FailStatus;
         public int Connects;
         public Guid? DisconnectSession;
         public bool DenyDisconnect;
@@ -21,6 +22,7 @@ public static class PilotViewModelTests
         public Task<PilotReply> SendAsync(string operation, string? profileId = null, Guid? commandId = null, Guid? sessionId = null)
         {
             if (Fail) throw new IOException();
+            if (operation == "status" && FailStatus) throw new IOException();
             if (operation == "connect") { Connects++; return Pending!.Task; }
             if (operation == "disconnect")
             {
@@ -67,12 +69,26 @@ public static class PilotViewModelTests
         await vm.RefreshAsync();
         vm.SelectedProfile = vm.Profiles[1];
         Check(vm.ActiveProfileName == "Lab" && vm.SelectedProfileStateText == "Prêt localement" && !vm.ConnectCommand.CanExecute(null) && !vm.DisconnectCommand.CanExecute(null), "Selected profile must not be confused with active session");
+        await vm.RefreshAsync();
+        Check(vm.SelectedProfile?.Id == "other" && vm.SelectedProfileServer == "host:443" && vm.ActiveProfileName == "Lab", "Refresh must preserve the user's selected profile independently of the active session");
         vm.SelectedProfile = vm.Profiles[0];
         service.ActiveProfileId = "not-listed";
         await vm.RefreshAsync();
         Check(vm.ActiveProfile is null && vm.ActiveProfileName == "Non disponible" && !vm.DisconnectCommand.CanExecute(null), "Unlisted active profile must not be inferred or selected");
         service.ActiveProfileId = "lab";
         await vm.RefreshAsync();
+        service.Pending = new();
+        service.State = "Disconnected";
+        await vm.RefreshAsync();
+        var accepted = vm.ConnectCommand.ExecuteAsync();
+        service.FailStatus = true;
+        service.Pending.SetResult(service.Reply("Connected"));
+        await accepted;
+        Check(vm.State == "Unavailable" && vm.Message.Contains("acceptée") && !vm.ConnectCommand.CanExecute(null), "Accepted command followed by unavailable status must not imply connection");
+        service.FailStatus = false;
+        service.State = "Connected";
+        await vm.RefreshAsync();
+        Check(vm.State == "Connected" && vm.Message == "", "Successful refresh resolves unavailable status message");
         service.DenyDisconnect = true;
         await vm.DisconnectCommand.ExecuteAsync();
         Check(service.DisconnectSession == service.Session && vm.State == "Connected" && vm.Message.Contains("denied"), "Disconnect session or denial");
