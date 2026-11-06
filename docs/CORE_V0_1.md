@@ -2,6 +2,8 @@
 
 État au 6 novembre 2026 : **jalon ouvert, version non livrable**. Le protocole cible est Kermaria QUIC/TLS 1.3 avec Ethernet L2. `LAB_ONLY` désigne uniquement le laboratoire isolé ; ce marqueur ne constitue ni une preuve de trafic ni une qualification de production.
 
+Dernière [intégration du 6 novembre](CORE_V0_1_INTEGRATION_20261106.md) : tests serveur Windows 16/16, PKI locale 19/19, agent sur doubles PASS et artefacts serveur/client du pilote vérifiés par empreintes. Aucune CA de campagne émise, aucun déploiement VM ni nouvelle connexion native.
+
 ## Parcours minimal
 
 1. Installer un serveur Windows et un client Windows depuis deux paquets identifiables par commit, version et empreintes, avec procédure de désinstallation et retour arrière.
