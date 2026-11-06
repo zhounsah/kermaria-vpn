@@ -86,6 +86,140 @@ fn access_start_fails(primary: &Path, guard: &Path) -> bool {
         .success()
 }
 
+fn witness_start_fails(journal: &Path) -> bool {
+    !Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
+        .arg("WITNESS_DURABLE")
+        .arg(journal)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[test]
+fn witness_exclusive_owner_preserves_votes_through_stop_and_crash() {
+    let (dir, _, _) = access_fixture("witness-owners");
+    let journal = dir.join("witness.log");
+    std::fs::write(&journal, b"1 A\n").unwrap();
+    let alias = dir.join("witness-alias.log");
+    std::fs::hard_link(&journal, &alias).unwrap();
+    let mut first = Process::start_with_journal("WITNESS_DURABLE", Some(&journal));
+    assert_eq!(first.call("VOTE A 1"), "VOTE WITNESS A 1");
+    assert!(witness_start_fails(&journal));
+    assert!(witness_start_fails(&alias));
+    assert_eq!(first.call("VOTE B 1"), "DENY VOTE");
+    first.stop();
+    assert_eq!(std::fs::read(&journal).unwrap(), b"1 A\n");
+
+    let mut second = Process::start_with_journal("WITNESS_DURABLE", Some(&alias));
+    assert_eq!(second.call("VOTE B 1"), "DENY VOTE");
+    assert_eq!(second.call("VOTE B 2"), "VOTE WITNESS B 2");
+    assert!(witness_start_fails(&journal));
+    second.crash();
+    assert_eq!(std::fs::read(&journal).unwrap(), b"1 A\n2 B\n");
+    let mut recovered = Process::start_with_journal("WITNESS_DURABLE", Some(&journal));
+    assert_eq!(recovered.call("VOTE A 2"), "DENY VOTE");
+    assert_eq!(recovered.call("VOTE B 2"), "VOTE WITNESS B 2");
+    assert_eq!(recovered.call("VOTE A 3"), "VOTE WITNESS A 3");
+    recovered.stop();
+    assert_eq!(std::fs::read(&journal).unwrap(), b"1 A\n2 B\n3 A\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn witness_rejects_ambiguous_and_oversized_journals_without_rewriting_them() {
+    let (dir, _, _) = access_fixture("witness-invalid");
+    let journal = dir.join("witness.log");
+    assert!(witness_start_fails(&journal));
+    for contents in [
+        b"01 A\n".as_slice(),
+        b"1  A\n",
+        b"1 A\r\n",
+        b"1 A\n\n",
+        b"1 A\n2 B",
+    ] {
+        std::fs::write(&journal, contents).unwrap();
+        assert!(witness_start_fails(&journal));
+        assert_eq!(std::fs::read(&journal).unwrap(), contents);
+    }
+    let too_large = vec![b'X'; 1024 * 1024 + 1];
+    std::fs::write(&journal, &too_large).unwrap();
+    assert!(witness_start_fails(&journal));
+    assert_eq!(std::fs::read(&journal).unwrap(), too_large);
+    assert!(witness_start_fails(&dir));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn witness_does_not_acknowledge_vote_that_would_overflow_journal() {
+    let (dir, _, _) = access_fixture("witness-full");
+    let journal = dir.join("witness.log");
+    let mut bytes = Vec::with_capacity(1024 * 1024);
+    let mut term = 1u64;
+    loop {
+        let next = format!("{term} A\n");
+        if bytes.len() + next.len() > 1024 * 1024 {
+            break;
+        }
+        bytes.extend_from_slice(next.as_bytes());
+        term += 1;
+    }
+    std::fs::write(&journal, &bytes).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
+        .arg("WITNESS_DURABLE")
+        .arg(&journal)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "VOTE A {term}").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(std::fs::read(&journal).unwrap(), bytes);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn witness_refuses_final_symlink_and_nonregular_file() {
+    use std::os::unix::{ffi::OsStrExt, fs::symlink};
+    let (dir, _, _) = access_fixture("witness-nonregular");
+    let target = dir.join("witness.log");
+    std::fs::write(&target, b"1 A\n").unwrap();
+    let link = dir.join("link.log");
+    symlink(&target, &link).unwrap();
+    assert!(witness_start_fails(&link));
+    assert_eq!(std::fs::read(&target).unwrap(), b"1 A\n");
+    let fifo = dir.join("fifo");
+    let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+    // SAFETY: name is a valid nul-terminated local path in this temporary fixture.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    assert!(witness_start_fails(&fifo));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+// An opt-in local fixture validates fail-closed behavior on an observed
+// unsupported filesystem (e.g. WSL 9p). Never targets a real deployment path.
+#[cfg(target_os = "linux")]
+#[test]
+fn witness_rejects_unqualified_filesystem_when_fixture_is_supplied() {
+    let Some(root) = std::env::var_os("KVP_HA_UNSUPPORTED_FIXTURE_ROOT") else {
+        return;
+    };
+    let dir =
+        std::path::PathBuf::from(root).join(format!("kvp-ha-unsupported-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let journal = dir.join("witness.log");
+    std::fs::write(&journal, b"1 A\n").unwrap();
+    assert!(witness_start_fails(&journal));
+    assert_eq!(std::fs::read(&journal).unwrap(), b"1 A\n");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn access_restart_stays_closed_and_rejects_old_epoch_and_unfenced_owner() {
     let (dir, primary, guard) = access_fixture("restart");

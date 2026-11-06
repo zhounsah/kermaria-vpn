@@ -7,23 +7,52 @@ use std::io::{self, BufRead, Read, Write};
 fn open_exclusive(path: &str) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).append(true);
+    // Linux: do not follow a final symlink or block indefinitely opening a FIFO.
+    // Parent-directory replacement and non-cooperating writers remain out of scope.
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(0);
-        options.open(path)
+        let file = options.open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other("journal must be a regular file"));
+        }
+        Ok(file)
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         use std::os::fd::AsRawFd;
         let file = options.open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other("journal must be a regular file"));
+        }
+        let mut fs = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: fstatfs writes to an allocated statfs and does not retain it.
+        if unsafe { libc::fstatfs(file.as_raw_fd(), fs.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the successful fstatfs initialized the value.
+        let fs = unsafe { fs.assume_init() };
+        // WSL 9p/DrvFs and network filesystems do not give this bank a proven
+        // same-inode exclusion guarantee. Restrict this experiment to local
+        // ext2/3/4 (same magic) and tmpfs; other Linux filesystems fail closed.
+        if fs.f_type != 0xEF53 && fs.f_type != 0x0102_1994 {
+            return Err(io::Error::other(
+                "unsupported filesystem for exclusive journal",
+            ));
+        }
         // SAFETY: flock only reads the valid descriptor and does not retain a pointer.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
             return Err(io::Error::last_os_error());
         }
         Ok(file)
     }
-    #[cfg(not(any(windows, unix)))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (path, options);
         Err(io::Error::other("exclusive journal ownership unsupported"))
@@ -31,16 +60,22 @@ fn open_exclusive(path: &str) -> io::Result<File> {
 }
 
 fn load_vote(file: &mut File) -> io::Result<(u64, String)> {
+    const MAX_WITNESS_BYTES: u64 = 1024 * 1024;
     let mut text = String::new();
-    file.read_to_string(&mut text)?;
+    (&mut *file)
+        .take(MAX_WITNESS_BYTES + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_WITNESS_BYTES {
+        return Err(io::Error::other("witness journal too large"));
+    }
     let mut vote = (0, "-".to_owned());
-    for line in text.lines() {
+    for line in text.split_terminator('\n') {
         let parts: Vec<_> = line.split_whitespace().collect();
         match parts.as_slice() {
             [term, candidate] if matches!(*candidate, "A" | "B") => {
                 let term: u64 = term.parse().map_err(|_| io::Error::other("invalid term"))?;
-                if term <= vote.0 {
-                    return Err(io::Error::other("non-monotonic journal"));
+                if term <= vote.0 || format!("{term} {candidate}") != line {
+                    return Err(io::Error::other("noncanonical or non-monotonic journal"));
                 }
                 vote = (term, (*candidate).to_owned());
             }
@@ -249,7 +284,17 @@ fn main() {
                     Ok(t) if t > vote.0 => {
                         let file = journal.as_mut().unwrap();
                         // A failed write or sync terminates the process without acknowledging a vote.
-                        writeln!(file, "{t} {candidate}").expect("write vote");
+                        let record = format!("{t} {candidate}\n");
+                        if file
+                            .metadata()
+                            .expect("witness metadata")
+                            .len()
+                            .saturating_add(record.len() as u64)
+                            > 1024 * 1024
+                        {
+                            panic!("witness journal full");
+                        }
+                        file.write_all(record.as_bytes()).expect("write vote");
                         file.sync_all().expect("sync vote");
                         vote = (t, (*candidate).to_owned());
                         format!("VOTE WITNESS {candidate} {t}")
