@@ -163,4 +163,12 @@ internal static class PilotProfilesLab
         }
         catch { return "unavailable"; }
     }
+
+    // The diagnostic CLI and SCM use the same machine-enrollment precondition.
+    // A certificate in LocalMachine\My alone cannot make a profile ready.
+    internal static string MachineReadiness(PilotProfile profile)
+    {
+        try { MachineEnrollmentLab.ValidateProfile(profile); return Readiness(profile); }
+        catch { return "unavailable"; }
+    }
 }

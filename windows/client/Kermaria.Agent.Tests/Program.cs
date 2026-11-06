@@ -21,6 +21,9 @@ var settings = new LabServiceSettings(identity,
     new IPEndPoint(IPAddress.Parse("198.18.10.1"), 443),
     "server", new byte[32], new byte[32], ActiveTrialEnabled: true);
 var profile = new PilotProfile("A", "A", new HashSet<string> { sid }, settings);
+var missingEnrollment = profile with { Id = "missing-" + Guid.NewGuid().ToString("N") };
+if (PilotProfilesLab.MachineReadiness(missingEnrollment) != "unavailable")
+    throw new Exception("Profil sans clé CNG ni état d'enrôlement annoncé prêt");
 PilotRequest Request(string operation, Guid? command = null, Guid? session = null) =>
     new(1, new string('A', 64), Guid.NewGuid(), operation, "A", command, session);
 AcceptedSessionLab Proof(ulong expires) => new(new FrameBridgeBinding(

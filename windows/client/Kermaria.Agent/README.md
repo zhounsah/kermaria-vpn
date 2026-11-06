@@ -175,8 +175,8 @@ fiables. La validation ne corrige jamais ces ACL automatiquement. Conserver la
 source uniquement dans un emplacement de travail fiable.
 
 La commande `Kermaria.Agent.exe --validate-pilot-profiles <chemin>` effectue la
-même validation du fichier et affiche seulement les ID, libellés et précontrôles
-de certificats ; elle ne démarre ni service ni tunnel. `ready` est un précontrôle
+validation du fichier et affiche seulement les ID, libellés et précontrôles
+de la clé machine enrôlée, du miniport et des certificats ; elle ne démarre ni service ni tunnel. `ready` est un précontrôle
 local, pas une admission QUIC. L'accès aux clés peut différer entre le compte de
 validation et LocalSystem. La politique signée, la CRL, l'identité réelle du
 miniport et l'admission restent contrôlées pendant la connexion.

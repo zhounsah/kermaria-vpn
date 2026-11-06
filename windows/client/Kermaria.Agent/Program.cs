@@ -24,7 +24,7 @@ if (args.Length == 4 && args[0] == "--import-pilot-manifest" && args[2] == "--or
 if (args.Length == 2 && args[0] == "--validate-pilot-profiles")
 {
     var profiles = PilotProfilesLab.Load(args[1]);
-    Console.WriteLine(JsonSerializer.Serialize(profiles.Select(p => new { p.Id, p.DisplayName, readiness = PilotProfilesLab.Readiness(p) })));
+    Console.WriteLine(JsonSerializer.Serialize(profiles.Select(p => new { p.Id, p.DisplayName, readiness = PilotProfilesLab.MachineReadiness(p) })));
     return;
 }
 if (args.SequenceEqual(new[] { "--process-lab" }))
@@ -127,11 +127,6 @@ static class Scm
                 // Any uncertain residual change prevents the service from reporting ready.
                 network?.ReconcileAndRollback();
                 // Only the authenticated effective-policy transport may authorize L3 changes.
-                string Ready(PilotProfile profile)
-                {
-                    try { MachineEnrollmentLab.ValidateProfile(profile); return PilotProfilesLab.Readiness(profile); }
-                    catch { return "unavailable"; }
-                }
                 PilotControllerLab? controller = null;
                 async Task RunChecked(LabServiceSettings settings, Action<string> report, CancellationToken token)
                 {
@@ -140,7 +135,7 @@ static class Scm
                     MachineEnrollmentLab.ValidateProfile(matches[0]);
                     await LabServiceSession.RunOnceAsync(settings, report, token, accepted => controller.ObserveAccepted(settings, accepted)).ConfigureAwait(false);
                 }
-                controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network,
+                controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: PilotProfilesLab.MachineReadiness, network: network,
                     effectiveNetworkPolicy: machinePilot ? EffectiveL3ClientLab.Fetch : null,
                     requireAcceptedProof: true);
                 void Refresh()
