@@ -134,9 +134,13 @@ pas l'annulation ou le teardown d'un futur dialer.
    annulation dans chaque phase, perte réseau, arrêt et preuve de trafic privé.
    Aucun de ces scénarios de dial n'est couvert par les tests présents.
 
-Le contrôle des routes futures devra employer une source OS documentée, par
-exemple `GetIpForwardTable2` et sa libération `FreeMibTable`, avec corrélation de
-l'interface, sans supprimer des routes externes. Ce lecteur n'est pas développé.
+Le lecteur consultatif de routes IPv4 est désormais développé :
+`WindowsRouteSnapshotObserver` utilise `GetIpForwardTable2` / `FreeMibTable`, avec
+corrélation exacte LUID/index, destinations privées canoniques et refus des
+ambiguïtés. Voir le [contrat de l'observateur](ROUTE_SNAPSHOT.md) et les
+[preuves distinctes de cette tranche](VALIDATION_ROUTES.md). Il ne vérifie aucune
+session SSTP et ne fournit aucune politique d'autorisation ; son raccordement à
+une future qualification de session n'est pas développé.
 Les inventaires RRAS serveur restent consultatifs et ne remplacent pas les
 observations côté client. Aucun `Connected` ne découle d'un retour `RasDial` réussi.
 
@@ -151,7 +155,8 @@ dotnet run --project windows/client/Kermaria.Sstp.Tests/Kermaria.Sstp.Tests.cspr
 dotnet run --project windows/client/Kermaria.Sstp.Tests/Kermaria.Sstp.Tests.csproj -c Release --no-build -- --native
 ```
 
-Le binaire de tests n'accepte que `--fixtures` ou `--native`, sans argument
+Le binaire de tests accepte `--fixtures`, `--native`, `--route-fixtures` ou
+`--route-native`, sans argument
 d'identité, PBK utilisateur ou endpoint. Les valeurs `.invalid` et GUID de tests
 sont des fixtures `LAB_ONLY`, jamais des valeurs actives de bibliothèque.
 

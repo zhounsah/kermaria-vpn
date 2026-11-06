@@ -7,18 +7,24 @@ using Kermaria.Sstp;
 using Windows.Win32;
 using Windows.Win32.NetworkManagement.Rras;
 
-internal static class Program
+internal static partial class Program
 {
     private static int passed;
     private static readonly Guid FixtureId = new("36b745ae-22a9-43b2-a51e-266765833cd4");
 
     private static int Main(string[] args)
     {
-        if (args.Length != 1 || args[0] is not ("--fixtures" or "--native"))
-        { Console.Error.WriteLine("Usage : --fixtures | --native (aucun paramètre secret)"); return 2; }
+        if (args.Length != 1 || args[0] is not ("--fixtures" or "--native" or "--route-fixtures" or "--route-native"))
+        { Console.Error.WriteLine("Usage : --fixtures | --native | --route-fixtures | --route-native (aucun paramètre secret)"); return 2; }
         try
         {
-            if (args[0] == "--fixtures") Fixtures(); else Native();
+            switch (args[0])
+            {
+                case "--fixtures": Fixtures(); break;
+                case "--native": Native(); break;
+                case "--route-fixtures": RouteFixtures(); break;
+                case "--route-native": RouteNative(); break;
+            }
             Console.WriteLine($"PASS {args[0]} : {passed} tests ; aucune connexion VPN lancée.");
             return 0;
         }

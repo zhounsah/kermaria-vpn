@@ -23,3 +23,7 @@ RASEO_RequireMsEncryptedPw
 RASEO2_ReconnectIfDropped
 RASEO2_UsePreSharedKey
 RASEO2_IPv6RemoteDefaultGateway
+GetIpForwardTable2
+FreeMibTable
+ConvertInterfaceLuidToIndex
+ADDRESS_FAMILY
