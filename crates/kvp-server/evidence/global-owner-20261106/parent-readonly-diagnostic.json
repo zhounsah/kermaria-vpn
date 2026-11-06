@@ -1,0 +1,24 @@
+{
+  "mode": "LAB_ONLY",
+  "operation": "read_only_parent_drift_diagnostic",
+  "beforeSha256": "cecd7dbbf8268c06db6c194114273c4b69ae5448ea3de85221d3eb83e3439161",
+  "afterSha256": "cecd7dbbf8268c06db6c194114273c4b69ae5448ea3de85221d3eb83e3439161",
+  "equal": true,
+  "differences": [],
+  "links": [
+    {
+      "ifname": "lo",
+      "kind": null
+    },
+    {
+      "ifname": "eth0",
+      "kind": null
+    },
+    {
+      "ifname": "dummy0",
+      "kind": "dummy"
+    }
+  ],
+  "unknownHistoricalDummyUntouched": true,
+  "earlierDifferenceCause": "undetermined_without_field_snapshots"
+}

@@ -1,0 +1,8 @@
+{
+  "mode": "LAB_ONLY",
+  "passed": false,
+  "exitCode": 1,
+  "reason": "Artefact construit depuis le worktree mais écrit dans le target ignoré du cwd initial. Copie du binaire dans le target du worktree avant recette, sans suppression.",
+  "nativeScenariosStarted": 0,
+  "stage": "binary_path_before_namespace"
+}
