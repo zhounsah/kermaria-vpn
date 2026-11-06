@@ -2,11 +2,18 @@ use kvp_policy::{
     fingerprint, ClientDns, ClientRoute, Error, ProviderLayer, ProviderProtocol, ProviderRequest,
     RevisionStore, VerifiedPolicy,
 };
-use ring::signature::{Ed25519KeyPair, KeyPair};
+use ring::{
+    rand::SystemRandom,
+    signature::{Ed25519KeyPair, KeyPair},
+};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+fn ephemeral_signer() -> Ed25519KeyPair {
+    let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap()
+}
 struct Fixture {
     signer: Ed25519KeyPair,
     store: RevisionStore,
@@ -20,7 +27,7 @@ impl Drop for Cleanup {
 }
 impl Fixture {
     fn new() -> Self {
-        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let signer = ephemeral_signer();
         let path = std::env::temp_dir().join(format!(
             "kvp-provider-{}-{}",
             std::process::id(),
@@ -227,7 +234,7 @@ fn signature_legacy_quic_and_replay_equivocation() {
     let mut f = Fixture::new();
     let mut doc = policy();
     let bytes = serde_json::to_vec(&doc).unwrap();
-    let other = Ed25519KeyPair::from_seed_unchecked(&[43; 32]).unwrap();
+    let other = ephemeral_signer();
     assert!(matches!(
         VerifiedPolicy::verify_and_commit(
             &bytes,
