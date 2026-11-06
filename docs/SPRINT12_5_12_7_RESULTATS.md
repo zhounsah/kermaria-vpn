@@ -1,6 +1,6 @@
 # Sprints 12.5 à 12.7 — bilan intermédiaire du 6 novembre 2026
 
-**Dernière intégration contrôlée : `849015a` (WireGuard), après `c92ac24` (RRAS/IKEv2) et `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
+**Dernière intégration contrôlée : `f4cf683` (OpenVPN natif LAB_ONLY), après `849015a` (WireGuard), `c92ac24` (RRAS/IKEv2) et `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
 
 **Décision : progrès de code et d'inventaire, mais 12.5, 12.6 et 12.7 ne sont pas terminés. NO-GO pour une admission ou une interopérabilité native de ces nouveaux providers.** Le résultat `Candidate`, une présence de pair, un service actif ou un compteur ne démontrent pas une connexion VPN utilisable. La phase 10E reste suspendue.
 
@@ -315,6 +315,14 @@ Le nouveau parcours `LAB_ONLY` prépare trois namespaces neufs et génère deux 
 **Relance pilote :** `cargo test --locked --offline --manifest-path crates/kvp-wireguard/Cargo.toml` sous WSL termine code 0 avec **54 tests unitaires + 7 intégration**, cinq opt-in ignorés. L'essai natif ciblé `linux_policy_lab::tests::native_` termine code 0 avec **2 tests** : le cas positif observe deux handshakes, ICMP bidirectionnel et teardown vérifié ; neuf cas dégradés rendent chacun un rollback vérifié. Le binaire `wg` externe a été revérifié par SHA-256 avant l'essai. `cargo fmt --check` et Clippy `--lib -D warnings` terminent code 0.
 
 **Portée :** le noyau WireGuard et le trafic Linux sont réels dans des namespaces isolés. L'émetteur de politique, les certificats et l'ancre indépendante sont des fixtures, y compris dans l'essai natif. Aucune session mTLS Kermaria, possession du certificat, ancre globale, surveillance continue, qualification Windows ou admission produit n'est démontrée. Le refus WireGuard de `kvp-policy::authorize_provider` demeure ; aucun `Connected`. HOME.BZH non modifié ; phase 10E suspendue.
+
+## Addendum — OpenVPN TUN/L3 natif en laboratoire au pilote `f4cf683`
+
+Un banc opt-in lance deux **OpenVPN Community 2.7.8 externes** dans trois namespaces Linux neufs, avec transport veth privé, TLS 1.3, TUN/L3 et routes de données `/32` exactes. Il vérifie le binaire épinglé, le pair de la socket management, les processus et handles TUN, les sockets UDP privées, les routes, les compteurs et le retour aux baselines. Deux feuilles auto-signées temporaires sont produites sur tmpfs, sans CA, enrôlement ni procédure PKI des VM Kermaria. Le code de lancement positif est un **contrôleur Python de test** ; le superviseur Rust existant n'a pas été ouvert. [Topologie, commandes et limites](../crates/kvp-openvpn/NATIVE_TUN_LAB.md).
+
+**Relance pilote :** le test Cargo `--all-features` termine code 0 avec **26 tests réussis**, cinq opt-in ignorés. Les deux nouveaux tests natifs opt-in terminent code 0 : le scénario positif observe TLS 1.3 des deux côtés, deux TUN, **ICMP 2/2 dans chaque sens** et teardown vérifié ; le scénario dégradé couvre sept refus avec rollback vérifié, dont mauvaise empreinte, mort du backend et perte management. Format et Clippy `--all-targets --all-features -D warnings` passent. Après essai, zéro processus OpenVPN et zéro dossier temporaire du banc ont été observés. L'empreinte SHA-256 du binaire externe a été revérifiée avant exécution.
+
+**Portée :** trafic OpenVPN natif réel dans un laboratoire Linux isolé. Les identités sont des fixtures éphémères ; aucune session mTLS Kermaria, politique signée liée au client, révocation opérationnelle, ACL produit, qualification Windows ou état `Connected` Kermaria n'est démontré. Le banc ne règle pas la récupération après crash brutal du superviseur. Aucune VM ou ressource HOME.BZH modifiée ; phase 10E suspendue. **Sprint 12.5 produit et sprints 12.6–12.7 toujours inachevés.**
 
 ## Conditions de reprise
 
