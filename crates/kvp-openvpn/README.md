@@ -1,5 +1,10 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Banc natif Linux TUN/L3 indépendant :** deux vrais OpenVPN Community externes
+> échangent sous TLS 1.3 dans des namespaces neufs, avec routes privées `/32`,
+> ICMP bidirectionnel et baselines restaurées. Les deux essais opt-in restent
+> distincts de l'admission Kermaria ; voir [contrat, commandes et limites](NATIVE_TUN_LAB.md).
+
 > **Sprint 12.5, attachement à la création du 6 novembre 2026 :** le faux
 > backend épinglé exerce `PROC_THREAD_ATTRIBUTE_JOB_LIST` avec
 > `STARTUPINFOEXW` / `CreateProcessW`, en réutilisant `KillJob`.
