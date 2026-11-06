@@ -1,5 +1,15 @@
 # Admission Windows par la politique Kermaria — tranche native LAB_ONLY
 
+> **Actualisation — reprise `codex/s12-policy-v2-positive`, source `71fc372` :**
+> le positif Windows policy-v2 a désormais un **PASS natif** : TLS 1.3/AES-GCM,
+> TUN/L3 et ICMP 3/3 dans chaque sens à 20 et 45 s, exclusion concurrente,
+> arrêt demandé, refus de rejeu et baselines restaurées. Le défaut démontré de
+> comparaison entre l'epoch backend et l'UTC Rust est remplacé par une barrière
+> causale unique sur le canal authentifié ; aucun seuil ±1 s ajouté.
+> [Rapport, essais conservés et limites](POLICY_V2_POSITIVE_20261106.md).
+> **Connected produit reste faux ; autorité mTLS moteur et propriété OS globale
+> non raccordées.** Les sections suivantes conservent le jalon historique 01–04.
+
 Base : `b977b3ef0042045e9159803106b246eedfe101a8`. Worktree distinct
 `codex/s12-openvpn-product-authority`. Écritures limitées à `kvp-openvpn` et
 `kvp-policy` ; les documents centraux et le pilote d'intégration restent inchangés.

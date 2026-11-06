@@ -1,0 +1,8 @@
+{
+    "Kind":  "SYNTHETIC publication parameter test",
+    "PowerShellVersion":  "5.1.26100.9711",
+    "NullArgumentFailure":  "System.ArgumentException",
+    "ContentAfterNullAttempt":  "old",
+    "NullStringReplacement":  "PASS",
+    "NativeTunnelProven":  false
+}

@@ -60,7 +60,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                 $script:before=Snapshot
                 $script:oldDhcp=@{};foreach($family in 'IPv4','IPv6'){$script:oldDhcp[$family]=[string](Get-NetIPInterface -InterfaceIndex $tap.ifIndex -AddressFamily $family).Dhcp}
                 $bl=try{@(Get-CimInstance -Namespace root/cimv2/security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | Select-Object DriveLetter,ProtectionStatus,ConversionStatus)}catch{[pscustomobject]@{Unavailable=$true;ErrorId=$_.FullyQualifiedErrorId}}
-                [pscustomobject]@{Computer=$env:COMPUTERNAME;SecureBoot=Confirm-SecureBootUEFI;BitLocker=$bl;BitLockerCommands=@(Get-Command Get-BitLockerVolume,manage-bde.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name);TapGuid=[string]$tap.InterfaceGuid;TapIndex=$tap.ifIndex;Utc=[datetime]::UtcNow.ToString('o');BaselineSha256=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($before)))).Replace('-','')}
+                [pscustomobject]@{Computer=$env:COMPUTERNAME;PowerShellVersion=$PSVersionTable.PSVersion.ToString();SecureBoot=Confirm-SecureBootUEFI;BitLocker=$bl;BitLockerCommands=@(Get-Command Get-BitLockerVolume,manage-bde.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name);TapGuid=[string]$tap.InterfaceGuid;TapIndex=$tap.ifIndex;Utc=[datetime]::UtcNow.ToString('o');BaselineSha256=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($before)))).Replace('-','')}
             }
             $delta=([datetime]::UtcNow-[datetime]::Parse($guest.Utc).ToUniversalTime()).TotalSeconds
             if([Math]::Abs($delta) -gt 5){throw 'Guest clock offset outside bounded LAB issuance window'}
@@ -204,7 +204,9 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                     $temporary=Join-Path $root 'next-policy.json';$current=Join-Path $root 'current-policy.json'
                     [IO.File]::WriteAllText($temporary,$envelope,[Text.UTF8Encoding]::new($false))
                     $published=$false
-                    for($i=0;$i -lt 100;$i++){try{[IO.File]::Replace($temporary,$current,$null);$published=$true;break}catch [IO.IOException]{Start-Sleep -Milliseconds 20}}
+                    # Windows PowerShell 5.1 convertit $null en chaîne vide pour
+                    # ce paramètre .NET string ; NullString transmet un vrai null.
+                    for($i=0;$i -lt 100;$i++){try{[IO.File]::Replace($temporary,$current,[System.Management.Automation.Language.NullString]::Value);$published=$true;break}catch [IO.IOException]{Start-Sleep -Milliseconds 20}}
                     if(-not $published){throw 'Atomic policy publication unavailable'}
                     if(-not $controller.WaitForExit(12000)){throw 'Policy change did not stop controller'}
                     [pscustomobject]@{Side=$side;PublishedUtc=$start.ToString('o');ExitUtc=$controller.ExitTime.ToUniversalTime().ToString('o');ExitCode=$controller.ExitCode;ElapsedMilliseconds=[Math]::Round(($controller.ExitTime.ToUniversalTime()-$start).TotalMilliseconds);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;TunnelAddresses=@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Where-Object IPAddress -like '10.253.125.*' | Select-Object IPAddress,PrefixLength)}

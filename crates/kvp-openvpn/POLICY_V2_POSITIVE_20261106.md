@@ -83,10 +83,53 @@ session. L'heure Rust conserve ses propres contrôles de recul, les échéances
 absolues, la révocation et le bail signé. Il n'y a aucune fenêtre arbitraire
 de tolérance entre les deux horloges.
 
+Ce correctif est figé au commit `71fc372ac90cdf67579e32d6ca5e891b7f74b865`
+avant les essais natifs suivants. Contrôleur Release : SHA-256
+`51021D8D3535A22D61C010634A8A7FFC97A6C6C7F8AF8CEEB6A4AA5303E43031` ;
+émetteur Release :
+`576B816A47BD4188365D3856B2BF7C579FA307271EAC2733CDCE5BEC6AB33A2B`.
+
 Le [contrôle indépendant après 06](evidence/windows-policy-v2-after-diagnostic-06.json)
 retrouve TAP déconnectés, zéro processus, témoin actif, filtre de campagne,
 adresse/route de tunnel, route par défaut ou interface en forwarding. Journaux
 et secrets de journaux restent présents sans export de leur contenu.
+
+## Résultats natifs du correctif
+
+Tous les essais de cette section exécutent les deux binaires Release ci-dessus,
+issus des sources Rust de `71fc372`. Chaque relevé contient les prévols renouvelés,
+les empreintes vérifiées après copie, la politique et sa signature, les captures
+OS et les snapshots de retour. `SourceRevision` désigne le commit du banc utilisé.
+Les seuls changements non committés pendant les essais sont les documents et
+relevés de la campagne. Le code Rust reste figé ; la correction PowerShell entre
+08 et l'essai suivant est explicitée ci-dessous et committée avant déploiement.
+
+| Essai | Résultat observé |
+|---|---|
+| [Positif 07](evidence/windows-policy-v2-positive-07.json) | **PASS natif et vérificateur**. TLS 1.3, AES-256-GCM et état backend corrélés sur chaque VM ; TUN/L3 `10.253.125.0/30`, routes exactes ; ICMP 3/3 serveur→WPF et 3/3 WPF→serveur à 20 et 45 s. Même contrôleur/backend aux deux captures. Refus concurrent `AlreadyExists` pendant que le propriétaire reste actif. Arrêt demandé, sortie 0 des deux contrôleurs, rejeu signé refusé, baselines identiques, aucun backend/témoin actif/route TUN et aucune réponse ICMP après arrêt. |
+| [Révocation 08](evidence/windows-policy-v2-revoke-08.json) | **FAIL de publication, révocation non acquise**. Tunnel et ICMP 3/3 dans chaque sens à 20 s, puis `ArgumentException` du banc avant le relevé de publication. Arrêt demandé en finally, sorties 0 et baselines restaurées ; aucun résidu actif. |
+
+Le [test local synthétique Windows PowerShell 5.1](evidence/windows-policy-v2-atomic-publication-synthetic-test.json)
+reproduit exactement `ArgumentException` avec `File.Replace(next, current,
+$null)`, laissant le contenu initial intact. PowerShell transforme ici ce
+paramètre string nul en chaîne vide. Le remplacement avec
+`[System.Management.Automation.Language.NullString]::Value` réussit réellement
+sur les fichiers synthétiques. Ce seul argument du banc est corrigé ; la
+publication reste atomique et les refus/échéances du contrôleur sont inchangés.
+Ce test de fichiers ne prouve pas une révocation native : l'essai 08 reste rejeté.
+
+Le positif reproduit précisément la difficulté historique : côté WPF, la
+barrière et le log TLS ont l'epoch backend `1793968061`, tandis que l'UTC Rust
+au release vaut `1793968062`. Le log TLS suit bien la barrière et son ACK sur
+le canal continu. L'ancien contrôle `TLS_epoch >= release_UTC` aurait refusé
+ce même cas ; la nouvelle corrélation ne dépend pas d'une coïncidence de secondes.
+
+Le management ne fournit pas ici un identifiant cryptographique indépendant
+de session TLS. La preuve porte sur la première session du processus neuf
+détenu/épinglé, avec canal authentifié continu et absence de renégociation,
+corroborée par l'état OS et le trafic natif. La révocation testée par ce banc
+consiste à publier localement une nouvelle enveloppe signée ; elle ne mesure
+pas une distribution distante de politique ni une session du moteur produit.
 
 ## Validation locale initiale
 
@@ -97,6 +140,16 @@ ignorés ; 25 tests policy réussis. Clippy strict tous targets et format des de
 crates réussis. Ces essais locaux utilisent notamment des fixtures et ne
 constituent pas une preuve de tunnel. Les deux scripts PowerShell modifiés
 passent l'analyse syntaxique ; les preuves historiques gardent leur verdict.
+
+Correctif final : **98 tests OpenVPN réussis**, deux opt-in ignorés ; Clippy
+strict tous targets/toutes features et format réussis. Les nouveaux cas couvrent
+barrière/ACK absents, répétés ou anticipés, décalages d'époque backend,
+négociations répétées, chronologies séparées, instantanés incohérents, recul de
+l'heure d'autorité et délais absolus. Le
+[banc synthétique du vérificateur](evidence/windows-policy-v2-verifier-synthetic-tests.json)
+accepte un relevé artificiel conforme et rejette 16 mutations invalides.
+**Ces 17 fixtures ne sont pas des preuves natives.** Le nouveau collecteur final
+PowerShell est en lecture seule et son exécution après 06 est archivée.
 
 **Connected produit reste faux** : ni session mTLS du moteur Kermaria ni
 autorité OS globale n'est raccordée. L'émetteur et les certificats du banc sont
