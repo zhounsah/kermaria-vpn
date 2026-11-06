@@ -286,6 +286,18 @@ impl ControlStore {
     pub(crate) fn inject_write_failure(&mut self) {
         self.fail_next_write = true;
     }
+    #[cfg(test)]
+    pub(crate) fn test_journal_bytes(&mut self) -> std::io::Result<Vec<u8>> {
+        // Read through the owned handle: Windows keeps the journal exclusive.
+        // Always restore the append position, including on a failed read.
+        self.file.seek(SeekFrom::Start(0))?;
+        let mut bytes = Vec::new();
+        let result = self.file.read_to_end(&mut bytes);
+        let restore = self.file.seek(SeekFrom::End(0));
+        result?;
+        restore?;
+        Ok(bytes)
+    }
     pub fn healthy(&self) -> bool {
         !self.poisoned
     }

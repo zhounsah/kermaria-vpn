@@ -79,6 +79,17 @@ fn reopen_control(engine: &Arc<Mutex<State>>, path: &std::path::Path) {
     );
 }
 
+fn control_journal(engine: &Arc<Mutex<State>>) -> Vec<u8> {
+    engine
+        .lock()
+        .unwrap()
+        .control
+        .as_mut()
+        .unwrap()
+        .test_journal_bytes()
+        .unwrap()
+}
+
 #[tokio::test]
 async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     let dir = tempfile::tempdir().unwrap();
@@ -123,6 +134,9 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     let sig_path = dir.path().join("sig");
     std::fs::write(&policy_path, &bytes).unwrap();
     std::fs::write(&sig_path, signer.sign(&bytes).as_ref()).unwrap();
+    // Windows requires both journals to be provisioned before their exclusive open.
+    std::fs::write(dir.path().join("revision"), []).unwrap();
+    std::fs::write(dir.path().join("control"), []).unwrap();
     let (source, verified) = crate::PolicySource::open(
         policy_path.clone(),
         sig_path.clone(),
@@ -297,7 +311,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         }
         assert!(monitor(wrong).is_err(), "WG target mutation {mutation}");
     }
-    let before_binding = std::fs::read(dir.path().join("control")).unwrap();
+    let before_binding = control_journal(&engine);
     let mut wg_monitor = monitor(wg_target.clone()).unwrap();
     let binding = wg_monitor.observe().unwrap();
     assert_eq!(
@@ -314,10 +328,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         generation
     );
     assert!(binding.checked_at() < binding.expires_at());
-    assert_eq!(
-        std::fs::read(dir.path().join("control")).unwrap(),
-        before_binding
-    );
+    assert_eq!(control_journal(&engine), before_binding);
     // Explicit state faults: the transport fixture above remains real, these
     // mutations do not pretend to be network events or certificate issuance.
     for change_generation in [false, true] {
@@ -446,14 +457,14 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     // the server has no global key registry or possession proof. A rejected
     // plan must not append a candidate audit or configure any peer.
     let journal_path = dir.path().join("control");
-    let before_wg = std::fs::read(&journal_path).unwrap();
+    let before_wg = control_journal(&engine);
     let mut wg_request = request.clone();
     wg_request["providerId"] = "wg-lab".into();
     wg_request["protocol"] = "wireguard".into();
     wg_request["idempotencyKey"] = "11111111-2222-4333-8444-555555555558".into();
     let wg_response = http(addr, "POST", path, &"b".repeat(32), &wg_request.to_string()).await;
     assert!(wg_response.starts_with("HTTP/1.1 403"), "{wg_response}");
-    assert_eq!(std::fs::read(&journal_path).unwrap(), before_wg);
+    assert_eq!(control_journal(&engine), before_wg);
     let response = http(addr, "POST", path, &"b".repeat(32), &request.to_string()).await;
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     let candidate = body(&response);
@@ -464,7 +475,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     assert_eq!(candidate["routes"], request["routes"]);
     // The journal is the durable audit of the candidate; neither the signed
     // routes/DNS nor the control token or the reason hash are stored in clear.
-    let journal = std::fs::read_to_string(&journal_path).unwrap();
+    let journal = String::from_utf8(control_journal(&engine)).unwrap();
     assert!(journal.contains("\"action\":\"provider.plan\""));
     assert!(journal.contains("\"result\":\"candidate_prepared\""));
     assert!(!journal.contains("10.2.0.0/24") && !journal.contains("internal.example"));
@@ -642,7 +653,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     authority.snapshot.lock().unwrap().expires_at = snapshot_expiration;
     // A real candidate reaches the journal write, which is fault-injected at
     // the same write/sync boundary. No 200 is possible and the store poisons.
-    let before_failure = std::fs::read(&journal_path).unwrap();
+    let before_failure = control_journal(&engine);
     let mut failed = request.clone();
     failed["idempotencyKey"] = "11111111-2222-4333-8444-555555555556".into();
     engine
@@ -662,7 +673,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             .await
             .starts_with("HTTP/1.1 503")
     );
-    assert_eq!(std::fs::read(&journal_path).unwrap(), before_failure);
+    assert_eq!(control_journal(&engine), before_failure);
     reopen_control(&engine, &journal_path);
     assert!(
         http(addr, "POST", path, &"b".repeat(32), &failed.to_string())
