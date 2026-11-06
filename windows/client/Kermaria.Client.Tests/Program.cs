@@ -5,6 +5,12 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--sprint12-7-inventory-contract"))
+{
+    await ProviderInventoryContractTests.RunAsync();
+    return;
+}
+
 if (args.Contains("--sprint12-7-provider-catalog"))
 {
     await ProviderCatalogTests.RunAsync();

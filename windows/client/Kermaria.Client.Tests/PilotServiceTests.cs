@@ -523,7 +523,9 @@ internal static class PilotServiceTests
             }
         }
         foreach (var bad in new[] { valid.Replace(challenge, new string('B', 64)), valid.Replace("\"version\":1", "\"version\":2"),
-            valid.Replace("\"version\":1", "\"version\":1,\"version\":1"), valid.Replace("\"profileId\":null", "\"profileId\":null,\"endpoint\":\"x\"") })
+            valid.Replace("\"version\":1", "\"version\":1,\"version\":1"), valid.Replace("\"profileId\":null", "\"profileId\":null,\"endpoint\":\"x\""),
+            valid.Replace("\"operation\":\"list\"", "\"operation\":\"providers\""),
+            valid.Replace("\"operation\":\"list\"", "\"operation\":\"provider-switch\"") })
         {
             bool rejected = false; try { PilotPipeLab.Parse(bad, challenge); } catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException) { rejected = true; }
             Require(rejected, "Requête invalide acceptée");
