@@ -391,6 +391,14 @@ Le commit `cfa13b7` a été relu et intégré comme `a407f3c`. Le module [`admis
 
 Sur le pilote, la suite `kvp-wireguard` lancée sous WSL avec le cache Cargo local et `--locked --offline` termine code 0 : **74 tests réussis**, cinq essais opt-in ignorés, dont les 12 nouveaux tests d'admission et un doctest de durée de vie. Le premier essai hors ligne avec le cache WSL par défaut a échoué avant compilation (`libc` absent) ; il ne constitue pas un échec du code. Il s'agit de tests de politique et d'autorité simulée, sans nouvelle preuve de tunnel natif. Sprint 12.6 produit toujours NO-GO.
 
+## Addendum — Community Windows HOLD supervisé par Rust, pilote `91e7ea6`
+
+Le commit agent `a005454` a été relu et intégré comme `91e7ea6`. Le chemin [`lab-probe`](../crates/kvp-openvpn/WINDOWS_RUST_COMMUNITY_HELD_20261106.md) lance OpenVPN Community 2.7.8-I002 réel sur la seule VM DEV serveur, sous Job Windows atomique et prévol d'image/dépendances épinglées. Il authentifie le canal management par secret éphémère, observe HOLD et le PID détenu, puis termine et récolte le processus. Aucun `hold release`, remote, certificat VPN, interface TUN ou état produit `Connected` n'est introduit. L'entrée produit reste fermée.
+
+Les [cinq relevés LAB_ONLY](../crates/kvp-openvpn/evidence/windows-community-held-20261106/README.md) rapportent un cycle positif HOLD, un mauvais mot de passe refusé, une échéance, la mort du backend et celle du superviseur. Ils partagent le même SHA-256 de binaire Release, et chacun constate baseline restaurée, zéro OpenVPN et zéro nouveau répertoire de secret, Secure Boot actif. L'agent a exécuté ces essais sur `KVP-P10-SERVER` privée ; l'orchestrateur a vérifié la cohérence des JSON intégrés, sans rejouer l'essai natif. BitLocker et sauvegardes externes n'ont pas été prouvés ; aucun changement de démarrage, pilote ou réseau n'a eu lieu. Les secrets, refus PowerShell antérieurs et production n'ont pas été touchés.
+
+Sur le HEAD pilote, `cargo test --locked --offline --all-features` passe **68 tests**, deux opt-in ignorés, et Clippy strict passe. Ces tests incluent des doubles et sont distincts des cinq observations VM. **GO LAB pour le démarrage HOLD et son arrêt seulement ; Sprint 12.5 produit et tunnel contrôlé Kermaria NO-GO.**
+
 ## Conditions de reprise
 
 1. Vérifier à nouveau le HEAD pilote courant à chaque reprise ; conserver les worktrees d'origine et les preuves par révision. Les résultats sont rattachés aux révisions indiquées.
