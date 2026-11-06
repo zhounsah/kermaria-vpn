@@ -460,9 +460,39 @@ mod tests {
     #[test]
     fn sstp_wireguard_selection_has_no_fallback_or_ethernet_binding() {
         use crate::provider_selection::{
-            plan, Layer, Provider, ProviderState, SelectionError, SelectionPolicy, SelectionRequest,
+            plan, Layer, Provider, ProviderState, ResourceClaims, ResourceSnapshot,
+            ResourceSnapshotContext, SelectionError, SelectionPolicy, SelectionRequest,
         };
         use kvp_protocol::v2::AccessProtocol;
+        let snapshot = ResourceSnapshot {
+            provenance: "test-owner".into(),
+            epoch_before: 1,
+            epoch_after: 1,
+            captured_at: 1,
+            expires_at: 3,
+            all_providers_and_organizations: true,
+            routes_complete: true,
+            dns_complete: true,
+            claims: vec![
+                ResourceClaims {
+                    organization_id: "org-a".into(),
+                    provider_id: "explicit".into(),
+                    routes: vec![],
+                    dns_suffixes: vec![],
+                },
+                ResourceClaims {
+                    organization_id: "org-a".into(),
+                    provider_id: "fallback".into(),
+                    routes: vec![],
+                    dns_suffixes: vec![],
+                },
+            ],
+        };
+        let current = ResourceSnapshotContext {
+            provenance: "test-owner".into(),
+            current_epoch: 1,
+            now: 2,
+        };
         for protocol in [AccessProtocol::Sstp, AccessProtocol::Wireguard] {
             let policy = SelectionPolicy {
                 organization_id: "org-a".into(),
@@ -498,21 +528,21 @@ mod tests {
                 },
             ];
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan("org-a", &policy, &request, &providers, &snapshot, &current),
                 Err(SelectionError::ProviderNotReady)
             );
             providers[0].state = ProviderState::Ready;
-            assert!(plan("org-a", &policy, &request, &providers, &[]).is_ok());
+            assert!(plan("org-a", &policy, &request, &providers, &snapshot, &current).is_ok());
             request.layer = Layer::L2;
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan("org-a", &policy, &request, &providers, &snapshot, &current),
                 Err(SelectionError::LayerUnsupported)
             );
             request.layer = Layer::L3;
             request.provider_id = "fallback".into();
             request.protocol = AccessProtocol::Quic;
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan("org-a", &policy, &request, &providers, &snapshot, &current),
                 Err(SelectionError::PolicyMismatch)
             );
         }

@@ -69,12 +69,43 @@ pub struct SelectionRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResourceClaims {
     pub organization_id: String,
+    pub provider_id: String,
     pub routes: Vec<String>,
     pub dns_suffixes: Vec<String>,
 }
 
+/// Attestation de collecte fournie par le propriétaire des ressources. Les deux
+/// epochs doivent encadrer une lecture cohérente de tous les providers et de
+/// toutes les organisations, routes et DNS compris. Une liste vide ne suffit
+/// jamais ; chaque provider recensé figure même lorsqu'il ne détient rien.
+/// Ce type ne prouve pas lui-même l'authenticité ni l'exhaustivité de la source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceSnapshot {
+    pub provenance: String,
+    pub epoch_before: u64,
+    pub epoch_after: u64,
+    pub captured_at: u64,
+    pub expires_at: u64,
+    pub all_providers_and_organizations: bool,
+    pub routes_complete: bool,
+    pub dns_complete: bool,
+    pub claims: Vec<ResourceClaims>,
+}
+
+/// Valeurs actuelles obtenues indépendamment de l'instantané auprès du même
+/// propriétaire authentifié et d'une horloge fiable (secondes Unix).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceSnapshotContext {
+    pub provenance: String,
+    pub current_epoch: u64,
+    pub now: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CandidatePlan {
+    pub resource_provenance: String,
+    pub resource_epoch: u64,
+    pub resource_expires_at: u64,
     pub organization_id: String,
     pub provider_id: String,
     pub protocol: AccessProtocol,
@@ -94,6 +125,7 @@ pub enum SelectionError {
     LayerUnsupported,
     ProviderNotReady,
     ResourceConflict,
+    SnapshotUnavailable,
 }
 
 fn identifier(value: &str) -> Result<(), SelectionError> {
@@ -164,8 +196,10 @@ fn dns_overlap(a: &str, b: &str) -> bool {
 }
 
 /// Choisit exactement le provider demandé, sans fallback ni classement implicite.
-/// `existing` doit contenir les ressources de tous les providers et organisations
-/// partageant la machine. Toute divergence ou information invalide est refusée.
+/// L'instantané doit être exhaustif pour tous les providers et organisations
+/// partageant la machine. Sa provenance, son epoch actuel et l'horloge doivent
+/// être obtenus indépendamment auprès de sources fiables par l'appelant.
+/// Il faut revérifier l'epoch et réserver atomiquement avant tout effet.
 /// Un plan n'accorde aucun droit de route ou DNS : l'appelant doit vérifier chaque
 /// ressource exacte contre la politique signée effective avant tout effet.
 pub fn plan(
@@ -173,8 +207,25 @@ pub fn plan(
     policy: &SelectionPolicy,
     request: &SelectionRequest,
     providers: &[Provider],
-    existing: &[ResourceClaims],
+    snapshot: &ResourceSnapshot,
+    current: &ResourceSnapshotContext,
 ) -> Result<CandidatePlan, SelectionError> {
+    identifier(&snapshot.provenance).map_err(|_| SelectionError::SnapshotUnavailable)?;
+    identifier(&current.provenance).map_err(|_| SelectionError::SnapshotUnavailable)?;
+    if snapshot.provenance != current.provenance
+        || snapshot.epoch_before == 0
+        || snapshot.epoch_before != snapshot.epoch_after
+        || snapshot.epoch_after != current.current_epoch
+        || snapshot.captured_at == 0
+        || snapshot.captured_at > current.now
+        || current.now >= snapshot.expires_at
+        || !snapshot.all_providers_and_organizations
+        || !snapshot.routes_complete
+        || !snapshot.dns_complete
+        || snapshot.claims.is_empty()
+    {
+        return Err(SelectionError::SnapshotUnavailable);
+    }
     identifier(authenticated_organization)?;
     identifier(&policy.organization_id)?;
     identifier(&request.organization_id)?;
@@ -189,7 +240,7 @@ pub fn plan(
         return Err(SelectionError::PolicyMismatch);
     }
     if providers.len() > MAX_ITEMS
-        || existing.len() > MAX_ITEMS
+        || snapshot.claims.len() > MAX_ITEMS
         || request.routes.len() > MAX_ITEMS
         || request.dns_suffixes.len() > MAX_ITEMS
     {
@@ -224,6 +275,20 @@ pub fn plan(
         return Err(SelectionError::ProviderNotReady);
     }
 
+    let mut owners = HashSet::new();
+    for claim in &snapshot.claims {
+        identifier(&claim.organization_id)?;
+        identifier(&claim.provider_id)?;
+        if !owners.insert((&claim.organization_id, &claim.provider_id)) {
+            return Err(SelectionError::SnapshotUnavailable);
+        }
+    }
+    if providers
+        .iter()
+        .any(|provider| !owners.contains(&(&provider.organization_id, &provider.id)))
+    {
+        return Err(SelectionError::SnapshotUnavailable);
+    }
     let mut routes = Vec::new();
     let mut names = Vec::new();
     let mut add_claims =
@@ -257,12 +322,15 @@ pub fn plan(
             }
             Ok(())
         };
-    for claim in existing {
+    for claim in &snapshot.claims {
         identifier(&claim.organization_id)?;
         add_claims(&claim.routes, &claim.dns_suffixes)?;
     }
     add_claims(&request.routes, &request.dns_suffixes)?;
     Ok(CandidatePlan {
+        resource_provenance: snapshot.provenance.clone(),
+        resource_epoch: snapshot.epoch_after,
+        resource_expires_at: snapshot.expires_at,
         organization_id: authenticated_organization.to_owned(),
         provider_id: selected.id.clone(),
         protocol: selected.protocol,
@@ -307,10 +375,47 @@ mod tests {
         (policy, request, providers)
     }
 
+    fn snapshot(claims: &[ResourceClaims]) -> ResourceSnapshot {
+        let mut owners = vec![ResourceClaims {
+            organization_id: "org-a".into(),
+            provider_id: "gw-a".into(),
+            routes: vec![],
+            dns_suffixes: vec![],
+        }];
+        owners.extend_from_slice(claims);
+        ResourceSnapshot {
+            provenance: "test-owner".into(),
+            epoch_before: 7,
+            epoch_after: 7,
+            captured_at: 100,
+            expires_at: 200,
+            all_providers_and_organizations: true,
+            routes_complete: true,
+            dns_complete: true,
+            claims: owners,
+        }
+    }
+
+    fn context() -> ResourceSnapshotContext {
+        ResourceSnapshotContext {
+            provenance: "test-owner".into(),
+            current_epoch: 7,
+            now: 150,
+        }
+    }
+
     #[test]
     fn exact_selection_returns_only_a_candidate() {
         let (policy, request, providers) = fixture();
-        let result = plan("org-a", &policy, &request, &providers, &[]).unwrap();
+        let result = plan(
+            "org-a",
+            &policy,
+            &request,
+            &providers,
+            &snapshot(&[]),
+            &context(),
+        )
+        .unwrap();
         assert_eq!(result.organization_id, "org-a");
         assert_eq!(result.provider_id, "gw-a");
         assert_eq!(result.protocol, AccessProtocol::Quic);
@@ -319,50 +424,183 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_snapshot_and_epoch_changes_fail_closed() {
+        let (policy, request, providers) = fixture();
+        let mut bad = snapshot(&[]);
+        bad.claims.clear(); // même une déclaration complète vide ne suffit pas
+        assert_eq!(
+            plan("org-a", &policy, &request, &providers, &bad, &context()),
+            Err(SelectionError::SnapshotUnavailable)
+        );
+        for invalidate in [
+            |s: &mut ResourceSnapshot| s.all_providers_and_organizations = false,
+            |s: &mut ResourceSnapshot| s.routes_complete = false,
+            |s: &mut ResourceSnapshot| s.dns_complete = false,
+            |s: &mut ResourceSnapshot| s.epoch_after += 1,
+            |s: &mut ResourceSnapshot| s.epoch_before = 0,
+            |s: &mut ResourceSnapshot| s.captured_at = 151,
+            |s: &mut ResourceSnapshot| s.captured_at = 0,
+            |s: &mut ResourceSnapshot| s.expires_at = 150,
+            |s: &mut ResourceSnapshot| s.provenance = "other-owner".into(),
+            |s: &mut ResourceSnapshot| s.claims[0].provider_id = "other".into(),
+            |s: &mut ResourceSnapshot| s.claims.push(s.claims[0].clone()),
+        ] {
+            let mut bad = snapshot(&[]);
+            invalidate(&mut bad);
+            assert_eq!(
+                plan("org-a", &policy, &request, &providers, &bad, &context()),
+                Err(SelectionError::SnapshotUnavailable)
+            );
+        }
+        let mut stale = context();
+        stale.current_epoch += 1;
+        assert_eq!(
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &stale
+            ),
+            Err(SelectionError::SnapshotUnavailable)
+        );
+        let mut second = providers.clone();
+        second.push(Provider {
+            id: "other".into(),
+            ..providers[0].clone()
+        });
+        assert_eq!(
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &second,
+                &snapshot(&[]),
+                &context()
+            ),
+            Err(SelectionError::SnapshotUnavailable)
+        );
+        let candidate = plan(
+            "org-a",
+            &policy,
+            &request,
+            &providers,
+            &snapshot(&[]),
+            &context(),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                candidate.resource_provenance.as_str(),
+                candidate.resource_epoch,
+                candidate.resource_expires_at
+            ),
+            ("test-owner", 7, 200)
+        );
+    }
+
+    #[test]
     fn no_cross_org_or_implicit_fallback() {
         let (mut policy, mut request, mut providers) = fixture();
         assert_eq!(
-            plan("org-b", &policy, &request, &providers, &[]),
+            plan(
+                "org-b",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::OrganizationMismatch)
         );
         request.organization_id = "org-b".into();
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::OrganizationMismatch)
         );
         request.organization_id = "org-a".into();
         policy.provider_id = "gw-b".into();
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::PolicyMismatch)
         );
         policy.provider_id = "gw-a".into();
         request.protocol = AccessProtocol::Ikev2;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::PolicyMismatch)
         );
         request.protocol = AccessProtocol::Quic;
         providers[0].protocol = AccessProtocol::OpenVpn;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::ProtocolMismatch)
         );
         providers[0].protocol = AccessProtocol::Quic;
         providers[0].organization_id = "org-b".into();
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::OrganizationMismatch)
         );
         providers[0].organization_id = "org-a".into();
         providers.push(providers[0].clone());
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::DuplicateProvider)
         );
         providers.clear();
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::ProviderMissing)
         );
         providers.push(Provider {
@@ -374,7 +612,14 @@ mod tests {
             state: ProviderState::Ready,
         });
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::ProviderMissing)
         );
     }
@@ -393,27 +638,63 @@ mod tests {
         ] {
             providers[0].state = state;
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan(
+                    "org-a",
+                    &policy,
+                    &request,
+                    &providers,
+                    &snapshot(&[]),
+                    &context()
+                ),
                 Err(SelectionError::ProviderNotReady)
             );
         }
         providers[0].state = ProviderState::Ready;
         policy.l3 = false;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::LayerUnsupported)
         );
         policy.l3 = true;
         providers[0].l3 = false;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::LayerUnsupported)
         );
         request.layer = Layer::L2;
-        assert!(plan("org-a", &policy, &request, &providers, &[]).is_ok());
+        assert!(plan(
+            "org-a",
+            &policy,
+            &request,
+            &providers,
+            &snapshot(&[]),
+            &context()
+        )
+        .is_ok());
         policy.l2 = false;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::LayerUnsupported)
         );
         policy.l2 = true;
@@ -421,14 +702,28 @@ mod tests {
         request.protocol = AccessProtocol::Ikev2;
         providers[0].protocol = AccessProtocol::Ikev2;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::LayerUnsupported)
         );
         policy.protocol = AccessProtocol::OpenVpn;
         request.protocol = AccessProtocol::OpenVpn;
         providers[0].protocol = AccessProtocol::OpenVpn;
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::LayerUnsupported)
         );
     }
@@ -438,35 +733,125 @@ mod tests {
         let (policy, mut request, providers) = fixture();
         let mut claims = vec![ResourceClaims {
             organization_id: "org-b".into(),
+            provider_id: "other".into(),
             routes: vec!["10.2.0.0/16".into()],
             dns_suffixes: vec![],
         }];
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &claims),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&claims),
+                &context()
+            ),
             Err(SelectionError::ResourceConflict)
         );
         claims[0].routes = vec!["10.2.0.128/25".into()];
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &claims),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&claims),
+                &context()
+            ),
             Err(SelectionError::ResourceConflict)
         );
         claims[0].routes = vec!["10.3.0.0/16".into()];
         claims[0].dns_suffixes = vec!["SUB.EXAMPLE.TEST.".into()];
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &claims),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&claims),
+                &context()
+            ),
             Err(SelectionError::ResourceConflict)
         );
         claims[0].dns_suffixes = vec!["notexample.test".into()];
-        assert!(plan("org-a", &policy, &request, &providers, &claims).is_ok());
+        assert!(plan(
+            "org-a",
+            &policy,
+            &request,
+            &providers,
+            &snapshot(&claims),
+            &context()
+        )
+        .is_ok());
         request.routes.push("10.2.0.128/25".into());
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::ResourceConflict)
         );
         request.routes.pop();
         request.dns_suffixes.push("EXAMPLE.TEST".into());
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
+            Err(SelectionError::ResourceConflict)
+        );
+    }
+
+    #[test]
+    fn conflicts_between_cross_org_owners_are_rejected_without_requested_resources() {
+        let (policy, mut request, providers) = fixture();
+        request.routes.clear();
+        request.dns_suffixes.clear();
+        let mut claims = vec![
+            ResourceClaims {
+                organization_id: "org-b".into(),
+                provider_id: "shared".into(),
+                routes: vec!["10.40.0.0/16".into()],
+                dns_suffixes: vec![],
+            },
+            ResourceClaims {
+                organization_id: "org-c".into(),
+                provider_id: "shared".into(),
+                routes: vec!["10.40.1.0/24".into()],
+                dns_suffixes: vec![],
+            },
+        ];
+        assert_eq!(
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&claims),
+                &context()
+            ),
+            Err(SelectionError::ResourceConflict)
+        );
+        claims[1].routes = vec!["10.41.0.0/16".into()];
+        claims[0].dns_suffixes = vec!["Example.Test.".into()];
+        claims[1].dns_suffixes = vec!["sub.example.test".into()];
+        assert_eq!(
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&claims),
+                &context()
+            ),
             Err(SelectionError::ResourceConflict)
         );
     }
@@ -483,7 +868,14 @@ mod tests {
         ] {
             request.routes = vec![bad.into()];
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan(
+                    "org-a",
+                    &policy,
+                    &request,
+                    &providers,
+                    &snapshot(&[]),
+                    &context()
+                ),
                 Err(SelectionError::InvalidInput)
             );
         }
@@ -499,23 +891,45 @@ mod tests {
         ] {
             request.dns_suffixes = vec![bad.into()];
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan(
+                    "org-a",
+                    &policy,
+                    &request,
+                    &providers,
+                    &snapshot(&[]),
+                    &context()
+                ),
                 Err(SelectionError::InvalidInput)
             );
         }
         request.dns_suffixes.clear();
         let claims = [ResourceClaims {
             organization_id: "../bad".into(),
+            provider_id: "other".into(),
             routes: vec![],
             dns_suffixes: vec![],
         }];
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &claims),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&claims),
+                &context()
+            ),
             Err(SelectionError::InvalidInput)
         );
         request.routes = vec!["10.0.0.0/8".into(); MAX_ITEMS + 1];
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &[]),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&[]),
+                &context()
+            ),
             Err(SelectionError::InvalidInput)
         );
     }
@@ -533,7 +947,15 @@ mod tests {
         ] {
             request.routes = vec![private.into()];
             assert!(
-                plan("org-a", &policy, &request, &providers, &[]).is_ok(),
+                plan(
+                    "org-a",
+                    &policy,
+                    &request,
+                    &providers,
+                    &snapshot(&[]),
+                    &context()
+                )
+                .is_ok(),
                 "{private}"
             );
         }
@@ -554,7 +976,14 @@ mod tests {
         ] {
             request.routes = vec![public.into()];
             assert_eq!(
-                plan("org-a", &policy, &request, &providers, &[]),
+                plan(
+                    "org-a",
+                    &policy,
+                    &request,
+                    &providers,
+                    &snapshot(&[]),
+                    &context()
+                ),
                 Err(SelectionError::InvalidInput),
                 "{public}"
             );
@@ -562,11 +991,19 @@ mod tests {
         request.routes.clear();
         let existing = [ResourceClaims {
             organization_id: "org-b".into(),
+            provider_id: "other".into(),
             routes: vec!["8.8.8.0/24".into()],
             dns_suffixes: vec![],
         }];
         assert_eq!(
-            plan("org-a", &policy, &request, &providers, &existing),
+            plan(
+                "org-a",
+                &policy,
+                &request,
+                &providers,
+                &snapshot(&existing),
+                &context()
+            ),
             Err(SelectionError::InvalidInput)
         );
     }
