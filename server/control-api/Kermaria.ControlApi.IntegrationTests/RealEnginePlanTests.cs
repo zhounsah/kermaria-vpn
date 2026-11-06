@@ -50,7 +50,9 @@ internal static class RealEnginePlanTests
                 Check(response.StatusCode == HttpStatusCode.OK, "endpoint runtime réel indisponible");
                 var runtime = await response.Content.ReadFromJsonAsync<ProviderRuntimeEvidence>();
                 Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true &&
+                    ProviderPlanContract.ValidCorrelationId(response.Headers.GetValues("X-Correlation-ID").Single()) &&
                     runtime?.Runs.Length == 0 && runtime.Activation == "unavailable", "aucun runtime inventé dans moteur frais");
+                Console.WriteLine("LAB_ONLY supervision API .NET → Rust réelle : capture vide, corrélation et no-store ; aucun cycle HOLD inventé");
             }
             using (var authorityRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/engine/provider-authority")) {
                 authorityRequest.Headers.Add("Cookie", a.Cookie);

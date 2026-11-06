@@ -67,6 +67,11 @@ try {
   await page.getByRole("button", {name:"Diagnostics", exact:true}).click();
   const panel = page.locator("section").filter({has:page.getByRole("heading",{name:"Planification consultative"})});
   const providerPanel = page.locator("section").filter({has:page.getByRole("heading",{name:"Protocoles du moteur"})});
+  const runtimePanel = page.getByRole("region", {name:"Supervision du cycle provider",exact:true});
+  await runtimePanel.getByText("Aucune tentative de cycle observée dans cette capture.", {exact:true}).waitFor();
+  await runtimePanel.getByRole("button", {name:"Relire le cycle"}).click();
+  await runtimePanel.getByText("Aucune tentative de cycle observée dans cette capture.", {exact:true}).waitFor();
+  assert.doesNotMatch(await runtimePanel.innerText(), /connecté|connected/i);
   await providerPanel.getByText("Disponibilité non vérifiée").first().waitFor();
   assert.doesNotMatch(await providerPanel.innerText(), /connecté|connected/i);
   const selector = panel.getByLabel("Session authentifiée");
@@ -125,6 +130,8 @@ try {
   await auditorPage.getByLabel("Jeton d’accès").fill(auditor);
   await auditorPage.getByRole("button",{name:"Ouvrir la session"}).click();
   await auditorPage.getByRole("button",{name:"Diagnostics",exact:true}).click();
+  await auditorPage.getByText("Lecture non autorisée pour ce rôle.", {exact:true}).waitFor();
+  assert.equal(await auditorPage.evaluate(async () => (await fetch("/api/v1/engine/provider-runtime")).status),403);
   assert.equal(await auditorPage.getByRole("heading",{name:"Planification consultative"}).count(),0);
   const denied = await auditorPage.evaluate(async payload => {
     const session = await (await fetch("/api/v1/admin-session")).json();
@@ -158,6 +165,9 @@ assert.deepEqual(outcomes.map(e=>e.CorrelationId).sort(), [...responseCorrelatio
 const attempts = entries.filter(e=>e.Result === "intent" || e.Result === "retry");
 assert.deepEqual(attempts.map(e=>e.CorrelationId).sort(), [...responseCorrelations].sort(), "intentions/reprises et réponses HTTP corrélées exactement");
 const text = JSON.stringify(audit);
+const runtimeAudit = audit.filter(e=>e.Action === "engine.provider.runtime.read");
+assert.ok(runtimeAudit.filter(e=>e.Result === "observed").length >= 2 && runtimeAudit.some(e=>e.Result === "forbidden"));
 assert.ok(!text.includes(admin) && !text.includes(auditor) && !text.includes(readToken) && !text.includes(controlToken));
 console.log("LAB_ONLY Playwright sans interception : cible, routes/DNS, deux 503, RBAC/CSRF/origine/rejeu et audit vérifiés");
+console.log("LAB_ONLY supervision Web → API .NET → Rust sans interception : capture vide réelle, relecture et refus auditeur 403 audités ; HOLD/Quarantine non exécutés dans ce banc");
 console.log("LAB_ONLY nettoyage confirmé : navigateur, Vite et processus API terminés");

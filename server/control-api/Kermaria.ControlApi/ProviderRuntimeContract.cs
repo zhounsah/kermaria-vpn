@@ -32,7 +32,7 @@ public static class ProviderRuntimeContract
                 value.Runs.Select(r => r.ProviderId).Distinct(StringComparer.Ordinal).Count() != value.Runs.Length ||
                 value.Runs.Any(r => !LabSettings.ValidId(r.ProviderId ?? "") || !LabSettings.ValidId(r.HubId ?? "") || r.PortId == 0 ||
                     !EngineStatusClient.ValidGeneration(r.Generation) || r.Generation == new string('0', 32) || r.PolicyRevision == 0 || !EngineStatusClient.ValidThumbprint(r.PolicySha256) ||
-                    !ProviderPlanContract.ValidCorrelationId(r.CorrelationId) || r.Activation != "unavailable" || r.ObservedAt > value.CapturedAt ||
+                    !ProviderPlanContract.ValidCorrelationId(r.CorrelationId) || r.Activation != "unavailable" || r.ObservedAt == 0 || r.ObservedAt > value.CapturedAt ||
                     r.Phase is not ("preparing" or "held" or "stopping" or "stopped" or "quarantine") || r.BackendPid == 0 ||
                     (r.StopReason is not null && r.StopReason is not ("requested" or "lease_expired" or "authority_lost" or "backend_failed" or "cleanup_unconfirmed" or "interrupted")) ||
                     (r.Phase == "held" && (r.BackendPid is null || r.StopReason is not null)) ||

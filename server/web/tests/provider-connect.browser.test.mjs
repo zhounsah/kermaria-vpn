@@ -7,8 +7,9 @@ import { createServer } from "vite";
 test("interface de connexion : inventaire, droits, refus 503 et reprise", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 30000 }, async t => {
   const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
   const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "silent" });
-  await server.listen(); t.after(() => server.close());
-  const browser = await chromium.launch({ headless: true, ...(process.env.KVP_BROWSER_EXE ? {executablePath:process.env.KVP_BROWSER_EXE} : {}) }); t.after(() => browser.close());
+  await server.listen();
+  let browser; t.after(async () => { try { await browser?.close(); } finally { await server.close(); } });
+  browser = await chromium.launch({ headless: true, ...(process.env.KVP_BROWSER_EXE ? {executablePath:process.env.KVP_BROWSER_EXE} : {}) });
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   const calls = [];

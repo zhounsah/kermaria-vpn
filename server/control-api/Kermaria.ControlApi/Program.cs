@@ -55,7 +55,7 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
-    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect"]);
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
         ("admin" or "auditor", "observe") => true,
@@ -65,6 +65,7 @@ public static class LabAuthorization
         ("admin", "engine.session.disconnect") => true,
         ("admin", "engine.enrollment.create") => true,
         ("admin", "engine.provider.plan" or "engine.provider.connect") => true,
+        ("admin", "engine.provider.runtime.read") => true,
         _ => false
     };
 }
@@ -430,15 +431,18 @@ public static class ControlApi
             var principal = (Principal)c.Items["principal"]!;
             var correlation = (string)c.Items["correlation"]!;
             const string action = "engine.provider.runtime.read";
-            if (!LabAuthorization.Allows(principal, "engine.provider.plan"))
+            c.Response.Headers["X-Correlation-ID"] = correlation;
+            if (!LabAuthorization.Allows(principal, action))
                 return state.Audit(principal, action, "", "forbidden", correlation) ? Results.StatusCode(403) : Results.StatusCode(503);
-            if (c.Request.Query.Count != 0) return Results.BadRequest();
+            if (c.Request.Query.Count != 0)
+                return state.Audit(principal, action, "", "invalid_request", correlation) ? Results.BadRequest() : Results.StatusCode(503);
             if (!state.Audit(principal, action, "", "intent", correlation)) return Results.StatusCode(503);
             var evidence = await engine.ReadProviderRuntime(principal.Organization, c.RequestAborted);
             var current = evidence is not null && evidence.IsCurrent((clock ?? TimeProvider.System).GetUtcNow());
             if (!state.Audit(principal, action, "", current ? "observed" : "unavailable", correlation)) return Results.StatusCode(503);
             c.Response.Headers.CacheControl = "no-store";
-            return current ? Results.Ok(evidence) : Results.StatusCode(503);
+            return current ? Results.Ok(evidence) : Results.Json(new { mode = "LAB_ONLY", organization = principal.Organization,
+                result = "unavailable", reason = "provider_runtime_unavailable", fallback = false }, statusCode: 503);
         });
         app.MapGet("/api/v1/engine/provider-planning-evidence", async (HttpContext c) =>
         {

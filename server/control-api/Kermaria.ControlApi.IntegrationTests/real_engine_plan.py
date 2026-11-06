@@ -115,7 +115,7 @@ def main():
     browser_mode = "--browser" in sys.argv[1:]
     # Keep artifacts and compiler temporaries in this checkout; /tmp can be a
     # small shared tmpfs, and another agent must not share these build outputs.
-    target = linux(ROOT / "crates/kvp-server/target/authority-wsl")
+    target = linux(ROOT / "server/control-api/.artifacts/authority-wsl")
     now = dt.datetime.now(dt.timezone.utc)
     subject = lambda text: x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])
     ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -160,9 +160,18 @@ def main():
             build_env = os.environ.copy()
             build_env.update({"KVP_FIXTURE_ROOT":linux(ROOT), "KVP_FIXTURE_CARGO_HOME":linux(Path.home()/".cargo"), "KVP_FIXTURE_TARGET":target})
             build_env["WSLENV"] = "KVP_FIXTURE_ROOT/u:KVP_FIXTURE_CARGO_HOME/u:KVP_FIXTURE_TARGET/u"
-            build = subprocess.run(WSL + ["/bin/sh", linux(build_script)],env=build_env,capture_output=True,text=True,timeout=180)
-            if build.returncode:
-                raise RuntimeError("build moteur Rust verrouillé impossible : " + build.stderr[-4000:])
+            if "--prebuilt" not in sys.argv[1:]:
+                build = subprocess.run(WSL + ["/bin/sh", linux(build_script)],env=build_env,capture_output=True,text=True,timeout=180)
+                if build.returncode:
+                    raise RuntimeError("build moteur Rust verrouillé impossible : " + build.stderr[-4000:])
+            else:
+                # Explicit operator choice, never an automatic fallback after failure.
+                # Hashes identify the exact binaries used, not their source provenance.
+                for name in ("kvp-server-lab", "kvp-probe-lab"):
+                    image = ROOT / "server/control-api/.artifacts/authority-wsl/debug" / name
+                    if not image.is_file():
+                        raise RuntimeError("binaire précompilé du worktree absent : " + name)
+                    print("LAB_ONLY binaire précompilé explicite " + name + " sha256=" + hashlib.sha256(image.read_bytes()).hexdigest())
             paths = {name: write(folder/name, content) for name, content in {
                 "server.der":server_cert,"server-key.der":server_key,"ca.der":ca.public_bytes(serialization.Encoding.DER),
                 "client.der":client_cert,"client-key.der":client_key,"policy.json":document,"signature.bin":signer.sign(document),

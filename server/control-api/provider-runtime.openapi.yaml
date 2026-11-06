@@ -1,0 +1,100 @@
+openapi: 3.1.0
+info:
+  title: Kermaria VPN — supervision historique LAB_ONLY
+  version: 1.0.0
+  description: >-
+    Lecture authentifiée sans effet réseau. Organisation issue du principal,
+    permission engine.provider.runtime.read réservée à admin. Capture de moins
+    de cinq secondes ; les observations individuelles peuvent être anciennes.
+    Une lecture répétée est sans effet, sans Idempotency-Key. Aucun arrêt ou
+    démarrage de provider n'est exposé par ce contrat.
+paths:
+  /api/v1/engine/provider-runtime:
+    get:
+      operationId: readProviderRuntime
+      security:
+        - adminSession: []
+        - localBearer: []
+      description: >-
+        Aucun paramètre de requête accepté. Session Web HttpOnly SameSite Strict
+        obtenue par le login existant ; Bearer local conservé selon le middleware
+        existant. Pour le navigateur, origine de même site ; aucun secret moteur
+        transmis au client. Audit intention puis observed/unavailable avant réponse.
+        Quarantine reste quarantine ; la phase held ne signifie jamais Connected.
+      responses:
+        '200':
+          description: Capture validée, activation indisponible et fallback false.
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+            X-Correlation-ID:
+              description: ID de cette lecture, distinct de la corrélation historique du cycle.
+              schema: {type: string, pattern: '^[0-9a-f]{32}$'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Runtime'}
+        '400': {description: Paramètres de requête interdits.}
+        '401': {description: Identité absente ou session expirée.}
+        '403': {description: Permission de lecture refusée.}
+        '503':
+          description: >-
+            Configuration, moteur, fraîcheur, schéma ou audit indisponible.
+            Le refus d'une lecture moteur produit le corps ci-dessous ; une
+            défaillance d'audit peut produire un corps vide. Aucun ancien succès
+            n'est servi à la place. Toutes les réponses sont no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [mode, organization, result, reason, fallback]
+                properties:
+                  mode: {const: LAB_ONLY}
+                  organization: {type: string}
+                  result: {const: unavailable}
+                  reason: {const: provider_runtime_unavailable}
+                  fallback: {const: false}
+components:
+  securitySchemes:
+    adminSession: {type: apiKey, in: cookie, name: kvpn_admin_session}
+    localBearer: {type: http, scheme: bearer}
+  schemas:
+    Runtime:
+      type: object
+      additionalProperties: false
+      required: [version, mode, organization, source, scope, activation, fallback, capturedAt, runs]
+      properties:
+        version: {const: 1}
+        mode: {const: LAB_ONLY}
+        organization: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+        source: {const: engine}
+        scope: {const: provider_held_lifecycle}
+        activation: {const: unavailable}
+        fallback: {const: false}
+        capturedAt: {type: integer, minimum: 1}
+        runs:
+          type: array
+          maxItems: 256
+          description: providerId uniques ; historique, aucun bail courant démontré.
+          items: {$ref: '#/components/schemas/Run'}
+    Run:
+      type: object
+      additionalProperties: false
+      required: [providerId, hubId, portId, generation, policyRevision, policySha256, correlationId, phase, observedAt, stopReason, backendPid, activation]
+      description: >-
+        held exige PID non nul et motif nul ; stopped/quarantine exigent PID nul
+        et motif non nul. observedAt positif et au plus capturedAt. Les entiers
+        u64 restent exacts côté .NET ; le Web refuse une valeur hors entier sûr JS.
+      properties:
+        providerId: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+        hubId: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+        portId: {type: integer, minimum: 1, maximum: 4294967295}
+        generation: {type: string, pattern: '^[0-9a-f]{32}$', description: La valeur entièrement nulle est refusée.}
+        policyRevision: {type: integer, minimum: 1, maximum: 18446744073709551615}
+        policySha256: {type: string, pattern: '^[0-9a-f]{64}$'}
+        correlationId: {type: string, pattern: '^[0-9a-f]{32}$'}
+        phase: {enum: [preparing, held, stopping, stopped, quarantine]}
+        observedAt: {type: integer, minimum: 1}
+        stopReason: {enum: [null, requested, lease_expired, authority_lost, backend_failed, cleanup_unconfirmed, interrupted]}
+        backendPid: {type: [integer, 'null'], minimum: 1, maximum: 4294967295}
+        activation: {const: unavailable}

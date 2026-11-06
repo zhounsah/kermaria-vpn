@@ -66,6 +66,9 @@ internal static class ProviderAuthorityTests
             o => o["organization"] = "org-other", o => o["activation"] = "connected", o => o["fallback"] = true,
             o => o["scope"] = "machine", o => o.Remove("capturedAt"), o => o["runs"]![0]!["phase"] = "connected",
             o => o["runs"]![0]!["generation"] = new string('0', 32), o => o["runs"]![0]!["observedAt"] = 2001,
+            o => o["runs"]![0]!["observedAt"] = 0, o => o["runs"]![0]!["policyRevision"] = 0,
+            o => o["runs"]![0]!["backendPid"] = 0, o => o["runs"]![0]!["extra"] = true,
+            o => o["runs"]![0] = null,
             o => o["runs"]![0]!["backendPid"] = null, o => o["runs"]![0]!["stopReason"] = "requested",
             o => o["runs"]![0]!["phase"] = "stopped", o => o["runs"]![0]!["correlationId"] = "invalid",
             o => ((JsonObject)o["runs"]![0]!).Remove("stopReason"),
@@ -78,6 +81,14 @@ internal static class ProviderAuthorityTests
         var stopped = JsonNode.Parse(body)!.AsObject();
         stopped["runs"]![0]!["phase"] = "stopped"; stopped["runs"]![0]!["backendPid"] = null; stopped["runs"]![0]!["stopReason"] = "authority_lost";
         if (Parse(stopped.ToJsonString()) is null) throw new InvalidOperationException("arrêt historique après perte autorité refusé");
+        stopped["runs"]![0]!["phase"] = "quarantine";
+        stopped["runs"]![0]!["stopReason"] = "cleanup_unconfirmed";
+        stopped["runs"]![0]!["observedAt"] = 1;
+        if (Parse(stopped.ToJsonString())?.Runs[0] is not { Phase: "quarantine", StopReason: "cleanup_unconfirmed", ObservedAt: 1 })
+            throw new InvalidOperationException("Quarantine historique doit rester exacte, même dans une capture fraîche");
+        foreach (var invalid in new[] { "null", "", body.Replace("\"phase\":\"held\"", "\"phase\":\"held\",\"phase\":\"held\""),
+            body.Replace("\"backendPid\":123", "\"BackendPid\":123,\"backendPid\":123"), new string('x', 131073) })
+            if (Parse(invalid) is not null) throw new InvalidOperationException("runtime malformé ou ambigu accepté");
         Console.WriteLine("PASS contrat runtime : phases HOLD/arrêt, corrélation, fraîcheur et refus Connected");
     }
 }

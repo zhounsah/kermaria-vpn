@@ -401,10 +401,57 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check(await L3(admin, runtimePath + "?organization=org-other") == HttpStatusCode.BadRequest, "runtime organisation cliente refusée");
         runtimeBody = ProviderAuthorityTests.RuntimeBody(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         Check(await L3(admin, runtimePath) == HttpStatusCode.OK, "runtime HOLD doublé observé via API");
+        Check(LabAuthorization.Allows(new("a", "admin", "org-lab"), "engine.provider.runtime.read") &&
+            !LabAuthorization.Allows(new("a", "auditor", "org-lab"), "engine.provider.runtime.read") &&
+            !LabAuthorization.Allows(new("a", "unknown", "org-lab"), "engine.provider.runtime.read"), "permission runtime dédiée, refus par défaut");
+        var postsBeforeRuntime = enginePosts;
+        var runtimeCorrelations = new HashSet<string>();
+        for (var i = 0; i < 2; i++) {
+            using var req = new HttpRequestMessage(HttpMethod.Get, runtimePath);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            using var res = await linkedClient.SendAsync(req);
+            var evidence = await res.Content.ReadFromJsonAsync<ProviderRuntimeEvidence>();
+            var correlation = res.Headers.GetValues("X-Correlation-ID").Single();
+            Check(res.StatusCode == HttpStatusCode.OK && res.Headers.CacheControl?.NoStore == true &&
+                evidence?.Runs[0].Phase == "held" && ProviderPlanContract.ValidCorrelationId(correlation) && runtimeCorrelations.Add(correlation),
+                "GET répété sans effet, capture HOLD exacte et corrélation propre à chaque lecture");
+        }
+        Check(enginePosts == postsBeforeRuntime, "supervision strictement en lecture seule");
+        runtimeBody = runtimeBody.Replace("\"held\"", "\"quarantine\"").Replace("\"backendPid\":123", "\"backendPid\":null")
+            .Replace("\"stopReason\":null", "\"stopReason\":\"cleanup_unconfirmed\"");
+        using (var req = new HttpRequestMessage(HttpMethod.Get, runtimePath)) {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            using var res = await linkedClient.SendAsync(req);
+            var evidence = await res.Content.ReadFromJsonAsync<ProviderRuntimeEvidence>();
+            Check(res.StatusCode == HttpStatusCode.OK && evidence?.Runs[0] is { Phase: "quarantine", StopReason: "cleanup_unconfirmed", Activation: "unavailable" },
+                "Quarantine relayée sans normalisation en stopped");
+        }
+        authorityNoStore = false;
+        Check(await L3(admin, runtimePath) == HttpStatusCode.ServiceUnavailable, "runtime moteur sans no-store refusé");
+        authorityNoStore = true;
+        runtimeBody = ProviderAuthorityTests.RuntimeBody(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         runtimeBody = runtimeBody.Replace("\"held\"", "\"connected\"");
         Check(await L3(admin, runtimePath) == HttpStatusCode.ServiceUnavailable, "runtime faux Connected refusé via API");
+        using (var req = new HttpRequestMessage(HttpMethod.Get, runtimePath)) {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            using var res = await linkedClient.SendAsync(req);
+            using var json = System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            Check(res.StatusCode == HttpStatusCode.ServiceUnavailable && res.Headers.CacheControl?.NoStore == true &&
+                ProviderPlanContract.ValidCorrelationId(res.Headers.GetValues("X-Correlation-ID").Single()) &&
+                json.RootElement.GetProperty("reason").GetString() == "provider_runtime_unavailable" &&
+                json.RootElement.GetProperty("result").GetString() == "unavailable" && !json.RootElement.GetProperty("fallback").GetBoolean(),
+                "503 structuré sans fallback ni Connected");
+        }
         runtimeBody = ProviderAuthorityTests.RuntimeBody(1);
         Check(await L3(admin, runtimePath) == HttpStatusCode.ServiceUnavailable, "status runtime périmé refusé via API");
+        using (var runtimeAuditReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) {
+            var runtimeAudit = (await runtimeAuditReader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => System.Text.Json.JsonSerializer.Deserialize<AuditEvent>(line)!).Where(e => e.Action == "engine.provider.runtime.read").ToArray();
+            Check(runtimeCorrelations.All(correlation => runtimeAudit.Any(e => e.CorrelationId == correlation && e.Result == "intent") &&
+                runtimeAudit.Any(e => e.CorrelationId == correlation && e.Result == "observed")) &&
+                runtimeAudit.Any(e => e.Result == "unavailable") && runtimeAudit.Any(e => e.Result == "forbidden") && runtimeAudit.Any(e => e.Result == "invalid_request"),
+                "audit runtime corrélé : intentions, observations, indisponibilité et refus");
+        }
         Check(await L3(null, authorityPath) == HttpStatusCode.Unauthorized, "autorité moteur sans identité refusée");
         Check(await L3(auditor, authorityPath) == HttpStatusCode.Forbidden, "autorité moteur réservée à l'administrateur");
         Check(await L3(admin, authorityPath + "?organization=org-other") == HttpStatusCode.BadRequest, "autorité : organisation issue du principal seulement");

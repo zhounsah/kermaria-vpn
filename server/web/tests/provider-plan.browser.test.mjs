@@ -8,8 +8,9 @@ import { createServer } from "vite";
 test("Diagnostics : session explicite, droits L3 et plan indisponible", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 45000 }, async t => {
   const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
   const server = await createServer({ server:{host:"127.0.0.1",port:0},logLevel:"silent" });
-  await server.listen(); t.after(() => server.close());
-  const browser = await chromium.launch({headless:true,...(process.env.KVP_BROWSER_EXE ? {executablePath:process.env.KVP_BROWSER_EXE} : {})}); t.after(() => browser.close());
+  await server.listen();
+  let browser; t.after(async () => { try { await browser?.close(); } finally { await server.close(); } });
+  browser = await chromium.launch({headless:true,...(process.env.KVP_BROWSER_EXE ? {executablePath:process.env.KVP_BROWSER_EXE} : {})});
   const page = await browser.newPage({viewport:{width:1440,height:900}}); page.setDefaultTimeout(5000);
   const errors=[]; page.on("pageerror", e => errors.push(e.message));
   const posts=[]; let mode="empty"; let generation="a".repeat(32); let role="admin";
