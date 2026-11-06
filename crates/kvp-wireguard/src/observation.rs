@@ -63,7 +63,7 @@ pub fn observe_consistent(
     }
     Ok(second)
 }
-fn valid_interface(interface: &str) -> bool {
+pub(crate) fn valid_interface(interface: &str) -> bool {
     valid_id(interface)
         && !interface.starts_with('-')
         && interface.len() <= 32

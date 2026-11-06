@@ -2,7 +2,7 @@
 //! Ownership and serialization must be provided by a trusted external authority;
 //! wg has no compare-and-delete operation. No process-local lock is sufficient
 //! against other administrators or a tunnel service restoring configuration.
-use crate::{valid_id, Peer};
+use crate::{observation::valid_interface, Peer};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{collections::BTreeSet, path::PathBuf, process::Command};
 
@@ -56,7 +56,7 @@ pub struct Adapter<B, O> {
 impl<B: Backend, O: Ownership> Adapter<B, O> {
     pub fn new(backend: B, ownership: O, interface: &str) -> Result<Self, BackendError> {
         // A deliberately narrow subset of legal WireGuard interface names.
-        if !valid_id(interface) || interface.len() > 32 {
+        if !valid_interface(interface) {
             return Err(BackendError::InvalidResponse);
         }
         Ok(Self {
@@ -128,6 +128,8 @@ impl<B: Backend, O: Ownership> Adapter<B, O> {
 /// this module cannot verify its publisher, ACLs, interface ownership, or lease.
 /// `show ... peers` exposes only public keys; private-key and dump queries are
 /// deliberately absent. No command output or process error text is logged.
+/// Missing peers are unknown: this backend cannot confirm successful removal,
+/// so its revoke path remains in quarantine after an absent readback.
 pub struct WgCli {
     executable: PathBuf,
 }
@@ -148,6 +150,9 @@ impl WgCli {
     }
 }
 fn parse_peers(data: &[u8]) -> Result<BTreeSet<[u8; 32]>, BackendError> {
+    if !data.is_empty() && !data.ends_with(b"\n") {
+        return Err(BackendError::InvalidResponse);
+    }
     let text = std::str::from_utf8(data).map_err(|_| BackendError::InvalidResponse)?;
     let mut result = BTreeSet::new();
     for line in text.lines() {
@@ -166,18 +171,26 @@ fn parse_peers(data: &[u8]) -> Result<BTreeSet<[u8; 32]>, BackendError> {
     }
     Ok(result)
 }
+// `wg show` has no authenticated completeness marker. Even a syntactically
+// valid prefix ending on a newline can omit a peer. Absence is therefore
+// unknown, never evidence of successful removal. Presence remains observable.
+fn presence_from_peers(data: &[u8], key: &[u8; 32]) -> Result<Observation, BackendError> {
+    if parse_peers(data)?.contains(key) {
+        Ok(Observation { present: true })
+    } else {
+        Err(BackendError::InvalidResponse)
+    }
+}
 impl Backend for WgCli {
     fn contains(&mut self, interface: &str, key: &[u8; 32]) -> Result<Observation, BackendError> {
-        if !valid_id(interface) || interface.len() > 32 {
+        if !valid_interface(interface) {
             return Err(BackendError::InvalidResponse);
         }
-        let peers = parse_peers(&self.run(&["show", interface, "peers"])?)?;
-        Ok(Observation {
-            present: peers.contains(key),
-        })
+        let output = self.run(&["show", interface, "peers"])?;
+        presence_from_peers(&output, key)
     }
     fn remove(&mut self, interface: &str, key: &[u8; 32]) -> Result<(), BackendError> {
-        if !valid_id(interface) || interface.len() > 32 || *key == [0; 32] {
+        if !valid_interface(interface) || *key == [0; 32] {
             return Err(BackendError::InvalidResponse);
         }
         let encoded = STANDARD.encode(key);
@@ -326,6 +339,83 @@ mod tests {
         }
     }
     #[test]
+    fn incomplete_peer_line_must_not_be_accepted() {
+        let complete_key = STANDARD.encode([2; 32]);
+        assert_eq!(
+            parse_peers(complete_key.as_bytes()),
+            Err(BackendError::InvalidResponse)
+        );
+        assert!(parse_peers(format!("{complete_key}\n").as_bytes()).is_ok());
+    }
+    #[test]
+    fn absence_or_line_aligned_truncation_is_never_removal_proof() {
+        let other = format!("{}\n", STANDARD.encode([2; 32]));
+        assert_eq!(
+            presence_from_peers(other.as_bytes(), &[1; 32]),
+            Err(BackendError::InvalidResponse)
+        );
+        assert_eq!(
+            presence_from_peers(b"", &[1; 32]),
+            Err(BackendError::InvalidResponse)
+        );
+        let target = format!("{}\n", STANDARD.encode([1; 32]));
+        assert_eq!(
+            presence_from_peers(target.as_bytes(), &[1; 32]),
+            Ok(Observation { present: true })
+        );
+    }
+    #[test]
+    fn revoke_stays_quarantined_when_removal_readback_omits_peer() {
+        struct Readback {
+            calls: usize,
+            removed: bool,
+        }
+        impl Backend for Readback {
+            fn contains(&mut self, _: &str, key: &[u8; 32]) -> Result<Observation, BackendError> {
+                self.calls += 1;
+                let data = if self.calls == 1 {
+                    format!("{}\n", STANDARD.encode(key))
+                } else {
+                    String::new()
+                };
+                presence_from_peers(data.as_bytes(), key)
+            }
+            fn remove(&mut self, _: &str, _: &[u8; 32]) -> Result<(), BackendError> {
+                self.removed = true;
+                Ok(())
+            }
+        }
+        let backend = Readback {
+            calls: 0,
+            removed: false,
+        };
+        let ownership = MockOwnership {
+            checks: 0,
+            fail_at: None,
+            organization: "org-a",
+            key: [1; 32],
+        };
+        let mut adapter = Adapter::new(backend, ownership, "lab-wg").unwrap();
+        assert_eq!(adapter.revoke(&peer("org-a", [1; 32])), State::Quarantine);
+        assert!(adapter.backend.removed);
+    }
+    #[test]
+    fn reserved_interface_must_be_rejected_before_backend_calls() {
+        for name in ["all", "ALL", "interfaces", "--help"] {
+            assert!(Adapter::new(
+                MockBackend(Rc::new(RefCell::new(MockData::default()))),
+                MockOwnership {
+                    checks: 0,
+                    fail_at: None,
+                    organization: "org-a",
+                    key: [1; 32]
+                },
+                name
+            )
+            .is_err());
+        }
+    }
+    #[test]
     fn parser_rejects_partial_or_ambiguous_output() {
         let encoded = STANDARD.encode([1; 32]);
         assert!(parse_peers(b"").unwrap().is_empty());
@@ -341,6 +431,21 @@ mod tests {
 #[cfg(test)]
 mod boundary_tests {
     use super::*;
+    #[test]
+    fn cli_rejects_reserved_names_without_spawning() {
+        let executable = std::env::current_dir().unwrap().join("wg.exe");
+        let mut backend = WgCli::new(executable).unwrap();
+        for name in ["all", "ALL", "interfaces", "--help"] {
+            assert_eq!(
+                backend.contains(name, &[1; 32]),
+                Err(BackendError::InvalidResponse)
+            );
+            assert_eq!(
+                backend.remove(name, &[1; 32]),
+                Err(BackendError::InvalidResponse)
+            );
+        }
+    }
     #[test]
     fn cli_rejects_relative_and_wrong_executable() {
         assert!(WgCli::new(PathBuf::from("wg.exe")).is_err());
