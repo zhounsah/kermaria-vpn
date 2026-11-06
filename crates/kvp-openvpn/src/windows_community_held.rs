@@ -1,9 +1,12 @@
 //! Supervision native Community HOLD, exclusivement banc DEV LAB_ONLY.
-//! Aucun profil libre, commande d'admission, `hold release` ou tunnel.
+//! L'entrée HOLD reste passive ; l'extension `tunnel` exige un grant LAB séparé.
 #[path = "windows_community_process.rs"]
 mod native;
 #[path = "windows_community_password.rs"]
 mod password;
+
+#[path = "windows_community_tunnel.rs"]
+pub mod tunnel;
 
 use crate::windows_image::{cached_authenticode, check_deadline, read_bounded, PinnedFile};
 use crate::windows_preflight::{prepare_community_held, sha256, CommunityPreflightConfig};

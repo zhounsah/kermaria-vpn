@@ -1,0 +1,14 @@
+{
+  "Rust": "1.99.1 x86_64-pc-windows-gnu",
+  "WindowsTestsPassed": 76,
+  "OptInIgnored": 2,
+  "CargoTest": "--locked --offline --all-features",
+  "CargoFmtCheck": true,
+  "Clippy": "--all-targets --all-features --locked --offline -- -D warnings",
+  "NativeTunnelEvidence": "VM snapshots/logs/ICMP; distinct from host tests and doubles",
+  "FinalBinaryHashes": {
+    "kvp-openvpn-tunnel-grant-lab.exe": "051055F8CC1CC9A47A1FE33567E0F35A6759851A24C688A8F8C40C71C2B11B4A",
+    "kvp-openvpn-windows-tunnel-lab.exe": "EBF0D707929208B6B3334D950ED71EB09F03F0168CA1ED84E4F94EE629476D3A"
+  },
+  "ProductConnected": false
+}

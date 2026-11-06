@@ -1,0 +1,229 @@
+# LAB_ONLY : deux VM DEV privées fixes. Aucun module WPF ni configuration globale.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
+    [Parameter(Mandatory)][pscredential]$WpfCredential,
+    [Parameter(Mandatory)][pscredential]$ServerCredential,
+    [Parameter(Mandatory)][string]$BinaryDirectory,
+    [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{1,24}$')][string]$RunId,
+    [ValidateSet('Positive','BadSignature','Replay','LeaseExpiry')][string]$Scenario='Positive'
+)
+$ErrorActionPreference='Stop'
+$payload=@{}
+foreach($name in 'kvp-openvpn-windows-tunnel-lab.exe','kvp-openvpn-tunnel-grant-lab.exe'){
+    $path=Join-Path $BinaryDirectory $name
+    $payload[$name]=@{Bytes=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $path)));Hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
+}
+Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredential,$ServerCredential,$payload,$RunId,$Scenario -ScriptBlock {
+    param($wc,$sc,$payload,$runId,$scenario)
+    $ErrorActionPreference='Stop'
+    $sessions=@{};$prepared=@{};$result=[ordered]@{RunId=$runId;Scenario=$scenario;ObservedUtc=[datetime]::UtcNow.ToString('o');ProductConnected=$false;ExternalBackups='NotVerified';Preflight=@();Native=@();Teardown=@();Failure=$null}
+    try {
+        foreach($side in 'server','wpf'){
+            $vm=Get-VM -Name $(if($side -eq 'server'){'KVP-P10-SERVER'}else{'KVP-P10-WPF-NATIVE-20261105'})
+            $id=if($side -eq 'server'){'c31f4734-7a60-4851-8925-a4c70175a0e1'}else{'f3449f28-bf6d-44e1-9041-d376dcfae087'}
+            if([string]$vm.Id -ne $id -or $vm.State -ne 'Running' -or (Get-VMFirmware -VM $vm).SecureBoot -ne 'On'){throw 'VM identity/security mismatch'}
+            $nics=@(Get-VMNetworkAdapter -VM $vm)
+            if($nics.Count -ne $(if($side -eq 'server'){2}else{1})){throw 'VM topology mismatch'}
+            foreach($nic in $nics){if((Get-VMSwitch -Id $nic.SwitchId).SwitchType -ne 'Private'){throw 'Private switch required'}}
+            if('f0e42b40-096d-4807-aa63-e3dc077f5a96' -notin @($nics | ForEach-Object {[string]$_.SwitchId})){throw 'Private wire mismatch'}
+            $checkpoint=Get-VMSnapshot -VM $vm -Name KVP-OPENVPN-PRETUNNEL-20261106
+            if(-not $checkpoint){throw 'Rollback checkpoint absent'}
+            $credential=if($side -eq 'server'){$sc}else{$wc}
+            $sessions[$side]=New-PSSession -VMId $vm.Id -Credential $credential
+            $guest=Invoke-Command -Session $sessions[$side] -ArgumentList $side -ScriptBlock {
+                param($side)
+                $ErrorActionPreference='Stop'
+                $script:side=$side;$script:role=if($side -eq 'server'){1}else{2}
+                $script:guid=if($side -eq 'server'){'{A0BBD388-0265-45B2-A8DA-2B2713CB8E20}'}else{'{83DA4E99-0737-40EE-82A6-44F0DCBE4F7F}'}
+                $script:wire=if($side -eq 'server'){'198.18.20.1'}else{'198.18.20.4'};$script:peer=if($side -eq 'server'){'198.18.20.4'}else{'198.18.20.1'}
+                $script:ip="10.253.125.$role";$script:otherIp="10.253.125.$(3-$role)"
+                $script:tap=Get-NetAdapter | Where-Object InterfaceGuid -eq $guid
+                if($env:COMPUTERNAME -ne $(if($role -eq 1){'WIN-A23GHFAEL9P'}else{'KVP-P10-WPF-05'}) -or -not (Confirm-SecureBootUEFI) -or @($tap).Count -ne 1 -or $tap.Status -ne 'Disconnected'){throw 'Guest/TAP mismatch'}
+                if(@(Get-Process openvpn -ErrorAction SilentlyContinue).Count -or @(Get-NetUDPEndpoint | Where-Object LocalPort -eq 31285).Count){throw 'Backend/port occupied'}
+                if(@(Get-NetRoute | Where-Object {$_.DestinationPrefix -in @('0.0.0.0/0','::/0') -or $_.DestinationPrefix -like '10.253.125.*'}).Count){throw 'Route conflict'}
+                if(@(Get-NetFirewallProfile | Where-Object Enabled -ne 'True').Count -or @(Get-NetFirewallRule | Where-Object Name -like 'KvpRustTunnel-*').Count){throw 'Firewall state conflict'}
+                if(@(Get-NetIPAddress -IPAddress $wire -ErrorAction SilentlyContinue).Count -ne 1){throw 'Wire address missing'}
+                if(@(Get-NetIPInterface | Where-Object Forwarding -eq 'Enabled').Count){throw 'Forwarding forbidden in this bench'}
+                function Snapshot {
+                    [ordered]@{
+                        Adapters=@(Get-NetAdapter | Sort-Object InterfaceGuid | ForEach-Object {"$($_.InterfaceGuid)|$($_.ifIndex)|$($_.Status)"})
+                        Addresses=@(Get-NetIPAddress | Where-Object PrefixOrigin -ne 'WellKnown' | Sort-Object InterfaceIndex,IPAddress | ForEach-Object {"$($_.InterfaceIndex)|$($_.IPAddress)|$($_.PrefixLength)|$($_.PrefixOrigin)"})
+                        Routes=@(Get-NetRoute | Sort-Object InterfaceIndex,DestinationPrefix,NextHop | ForEach-Object {"$($_.InterfaceIndex)|$($_.DestinationPrefix)|$($_.NextHop)|$($_.RouteMetric)"})
+                        IpInterfaces=@(Get-NetIPInterface | Sort-Object InterfaceIndex,AddressFamily | ForEach-Object {"$($_.InterfaceIndex)|$($_.AddressFamily)|$($_.Dhcp)|$($_.Forwarding)|$($_.InterfaceMetric)"})
+                        Firewall=@(Get-NetFirewallRule | Sort-Object Name | ForEach-Object {"$($_.Name)|$($_.Enabled)|$($_.Action)|$($_.Direction)"})
+                        Services=@(Get-Service | Where-Object Name -match 'OpenVPN|Kermaria|Kvp' | Sort-Object Name | ForEach-Object {"$($_.Name)|$($_.Status)|$($_.StartType)"})
+                    } | ConvertTo-Json -Depth 5 -Compress
+                }
+                $script:before=Snapshot
+                $script:oldDhcp=@{};foreach($family in 'IPv4','IPv6'){$script:oldDhcp[$family]=[string](Get-NetIPInterface -InterfaceIndex $tap.ifIndex -AddressFamily $family).Dhcp}
+                $bl=try{@(Get-CimInstance -Namespace root/cimv2/security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | Select-Object DriveLetter,ProtectionStatus,ConversionStatus)}catch{[pscustomobject]@{Unavailable=$true;ErrorId=$_.FullyQualifiedErrorId}}
+                [pscustomobject]@{Computer=$env:COMPUTERNAME;SecureBoot=Confirm-SecureBootUEFI;BitLocker=$bl;TapGuid=[string]$tap.InterfaceGuid;TapIndex=$tap.ifIndex;Utc=[datetime]::UtcNow.ToString('o');BaselineSha256=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($before)))).Replace('-','')}
+            }
+            $delta=([datetime]::UtcNow-[datetime]::Parse($guest.Utc).ToUniversalTime()).TotalSeconds
+            if([Math]::Abs($delta) -gt 5){throw 'Guest clock offset outside bounded LAB issuance window'}
+            $result.Preflight+= [pscustomobject]@{Side=$side;VmId=$id;PrivateSwitches=@($nics | ForEach-Object {[string]$_.SwitchId});CheckpointId=[string]$checkpoint.Id;ClockOffsetSeconds=$delta;Guest=$guest}
+        }
+        # Both complete read-only preflights precede any new guest file or firewall rule.
+        foreach($side in 'server','wpf'){
+            $prepared[$side]=Invoke-Command -Session $sessions[$side] -ArgumentList $runId,$payload -ScriptBlock {
+                param($runId,$payload)
+                $ErrorActionPreference='Stop'
+                function Check-PrivateDirectory($directory){
+                    if((Get-Item -LiteralPath $directory).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Reparse directory refused'}
+                    $allowed=@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+                    foreach($ace in (Get-Acl -LiteralPath $directory).Access){if($ace.AccessControlType -eq 'Allow' -and $ace.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $allowed){throw 'Private directory ACL too broad'}}
+                }
+                Check-PrivateDirectory $env:LOCALAPPDATA
+                $script:root=Join-Path $env:LOCALAPPDATA "KvpRustTunnel-$runId"
+                if(Test-Path -LiteralPath $root){throw 'Run directory already exists'}
+                [void](New-Item -ItemType Directory -Path $root);Check-PrivateDirectory $root
+                $replay=Join-Path $env:LOCALAPPDATA 'KvpOpenVpnRustTunnelUsed'
+                if(-not(Test-Path -LiteralPath $replay)){[void](New-Item -ItemType Directory -Path $replay)}
+                Check-PrivateDirectory $replay
+                foreach($name in $payload.Keys){$path=Join-Path $root $name;[IO.File]::WriteAllBytes($path,[Convert]::FromBase64String($payload[$name].Bytes));if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $payload[$name].Hash){throw 'Binary transfer mismatch'}}
+                $rsa=[Security.Cryptography.RSACng]::new(3072);$cert=$null
+                try {
+                    $req=[Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=OpenVPN-LAB_ONLY-Rust-$side-$runId",$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+                    $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false,$false,0,$true))
+                    $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature -bor [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyEncipherment,$true))
+                    $oids=[Security.Cryptography.OidCollection]::new();[void]$oids.Add([Security.Cryptography.Oid]::new($(if($role -eq 1){'1.3.6.1.5.5.7.3.1'}else{'1.3.6.1.5.5.7.3.2'})))
+                    $req.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($oids,$true))
+                    $cert=$req.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-1),[DateTimeOffset]::UtcNow.AddHours(2))
+                    $der=$cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert)
+                    $script:ownHash=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($der))).Replace('-','').ToLowerInvariant()
+                    [IO.File]::WriteAllText((Join-Path $root 'leaf.pem'),"-----BEGIN CERTIFICATE-----`n"+[Convert]::ToBase64String($der,[Base64FormattingOptions]::InsertLineBreaks)+"`n-----END CERTIFICATE-----`n",[Text.Encoding]::ASCII)
+                    $bytes=$rsa.Key.Export([Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
+                    try{[IO.File]::WriteAllText((Join-Path $root 'leaf.key'),"-----BEGIN PRIVATE KEY-----`n"+[Convert]::ToBase64String($bytes,[Base64FormattingOptions]::InsertLineBreaks)+"`n-----END PRIVATE KEY-----`n",[Text.Encoding]::ASCII)}finally{[Array]::Clear($bytes,0,$bytes.Length)}
+                }finally{if($cert){$cert.Dispose()};$rsa.Dispose()}
+                [pscustomobject]@{Side=$side;OwnHash=$ownHash;Role=$role;Root=$root}
+            }
+        }
+        foreach($side in 'server','wpf'){
+            $other=if($side -eq 'server'){'wpf'}else{'server'}
+            $prepared[$side]=Invoke-Command -Session $sessions[$side] -ArgumentList $prepared[$other].OwnHash -ScriptBlock {
+                param($peerHash)
+                & (Join-Path $root 'kvp-openvpn-tunnel-grant-lab.exe') LAB_ONLY config $role $root $peerHash
+                if($LASTEXITCODE -ne 0){throw 'Fixed configuration failed'}
+                [pscustomobject]@{Side=$side;Role=$role;OwnHash=$ownHash;PeerHash=$peerHash;ConfigHash=(Get-FileHash -LiteralPath (Join-Path $root 'lab.ovpn') -Algorithm SHA256).Hash.ToLowerInvariant()}
+            }
+        }
+        $signed=Invoke-Command -Session $sessions.server -ArgumentList $prepared.server,$prepared.wpf,$scenario -ScriptBlock {
+            param($server,$wpf,$scenario)
+            & (Join-Path $root 'kvp-openvpn-tunnel-grant-lab.exe') LAB_ONLY create $root
+            if($LASTEXITCODE -ne 0){throw 'Fixture issuer failed'}
+            $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            $records=@{}
+            foreach($p in $server,$wpf){
+                $nonce=[byte[]]::new(32);$rng=[Security.Cryptography.RandomNumberGenerator]::Create();try{$rng.GetBytes($nonce)}finally{$rng.Dispose()}
+                $grant=[ordered]@{scope='KVP_OPENVPN_WINDOWS_TUNNEL_LAB_V1';organization='LAB_ONLY';permission='fixed-private-p2p-no-forwarding';role=$p.Role;vm_id=$(if($p.Role -eq 1){'c31f4734-7a60-4851-8925-a4c70175a0e1'}else{'f3449f28-bf6d-44e1-9041-d376dcfae087'});guest=$(if($p.Role -eq 1){'WIN-A23GHFAEL9P'}else{'KVP-P10-WPF-05'});tap_guid=$(if($p.Role -eq 1){'a0bbd388-0265-45b2-a8da-2b2713cb8e20'}else{'83da4e99-0737-40ee-82a6-44f0dcbe4f7f'});image_sha256='02d1f147e58de4e12735d9d4614a40d69a87a4874928b962aa235264fa364ea1';config_sha256=$p.ConfigHash;own_cert_sha256=$p.OwnHash;peer_cert_sha256=$p.PeerHash;issued=($now-5);expires=($now+$(if($scenario -eq 'LeaseExpiry'){10}else{80}));nonce=([BitConverter]::ToString($nonce)).Replace('-','').ToLowerInvariant();dns=@()}
+                $text=$grant | ConvertTo-Json -Compress -Depth 4;$file=Join-Path $root "$($p.Side)-grant.json"
+                [IO.File]::WriteAllText($file,$text,[Text.UTF8Encoding]::new($false))
+                & (Join-Path $root 'kvp-openvpn-tunnel-grant-lab.exe') LAB_ONLY sign $root $file
+                if($LASTEXITCODE -ne 0){throw 'Fixture signature failed'}
+                $sig=[IO.File]::ReadAllBytes([IO.Path]::ChangeExtension($file,'sig'))
+                if($scenario -eq 'BadSignature'){$sig[0]=$sig[0] -bxor 1}
+                $records[$p.Side]=@{Document=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($text));Signature=[Convert]::ToBase64String($sig);Nonce=$grant.nonce;Expires=$grant.expires}
+            }
+            [pscustomobject]@{Records=$records;Anchor=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'anchor.pub')))}
+        }
+        $result.Admission=$signed
+        foreach($side in 'server','wpf'){
+            Invoke-Command -Session $sessions[$side] -ArgumentList $signed.Records[$side],$signed.Anchor,$scenario,$runId -ScriptBlock {
+                param($record,$anchor,$scenario,$runId)
+                [IO.File]::WriteAllBytes((Join-Path $root 'grant.json'),[Convert]::FromBase64String($record.Document))
+                [IO.File]::WriteAllBytes((Join-Path $root 'grant.sig'),[Convert]::FromBase64String($record.Signature))
+                $anchorPath=Join-Path $root 'trusted-anchor.pub';[IO.File]::WriteAllBytes($anchorPath,[Convert]::FromBase64String($anchor))
+                if($scenario -eq 'Replay'){[IO.File]::WriteAllText((Join-Path (Join-Path $env:LOCALAPPDATA 'KvpOpenVpnRustTunnelUsed') $record.Nonce),'1')}
+                $script:rulePrefix="KvpRustTunnel-$runId-$side"
+                $exe='C:\Program Files\OpenVPN\bin\openvpn.exe'
+                if($scenario -notin @('BadSignature','Replay')){
+                    New-NetFirewallRule -Name "$rulePrefix-udp" -DisplayName "LAB_ONLY Rust tunnel $runId $side" -Direction Inbound -Action Allow -Profile Any -Protocol UDP -LocalAddress $wire -RemoteAddress $peer -LocalPort 31285 -RemotePort 31285 -Program $exe -InterfaceAlias (Get-NetIPAddress -IPAddress $wire).InterfaceAlias | Out-Null
+                    New-NetFirewallRule -Name "$rulePrefix-icmp" -DisplayName "LAB_ONLY Rust ICMP $runId $side" -Direction Inbound -Action Allow -Profile Any -Protocol ICMPv4 -IcmpType 8 -LocalAddress $ip -RemoteAddress $otherIp -InterfaceAlias $tap.Name | Out-Null
+                }
+                $si=[Diagnostics.ProcessStartInfo]::new();$si.FileName=Join-Path $root 'kvp-openvpn-windows-tunnel-lab.exe';$si.Arguments="LAB_ONLY `"$root`" `"$anchorPath`"";$si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardInput=$true;$si.RedirectStandardOutput=$true;$si.RedirectStandardError=$true
+                $script:startupInfo=$si;$script:grantExpires=[long]$record.Expires
+                $script:controller=[Diagnostics.Process]::Start($si)
+                $script:out=$controller.StandardOutput.ReadToEndAsync();$script:err=$controller.StandardError.ReadToEndAsync()
+                [pscustomobject]@{Side=$side;ControllerPid=$controller.Id;Expires=$record.Expires}
+            } | Out-Null
+        }
+        if($scenario -in @('BadSignature','Replay')){Start-Sleep -Seconds 3}else{Start-Sleep -Seconds 25}
+        $result.Native=@(foreach($side in 'server','wpf'){
+            Invoke-Command -Session $sessions[$side] -ArgumentList $scenario -ScriptBlock {
+                param($scenario)
+                $ErrorActionPreference='Stop'
+                $si=[Diagnostics.ProcessStartInfo]::new();$si.FileName="$env:SystemRoot\System32\PING.EXE";$si.Arguments="-4 -n 3 -w 1000 -S $ip $otherIp";$si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardOutput=$true;$si.RedirectStandardError=$true
+                $p=[Diagnostics.Process]::Start($si);try{if(-not $p.WaitForExit(10000)){$p.Kill();throw 'Ping timeout'};$ping=$p.StandardOutput.ReadToEnd();$code=$p.ExitCode}finally{$p.Dispose()}
+                [pscustomobject]@{Side=$side;Utc=[datetime]::UtcNow.ToString('o');ControllerExited=$controller.HasExited;PingSource=$ip;PingTarget=$otherIp;PingExit=$code;PingReplies=[regex]::Matches($ping,'TTL=').Count;Tap=@(Get-NetAdapter -InterfaceIndex $tap.ifIndex | Select-Object InterfaceGuid,ifIndex,Status);Addresses=@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Select-Object IPAddress,PrefixLength);Routes=@(Get-NetRoute | Where-Object DestinationPrefix -like '10.253.125.*' | Select-Object InterfaceIndex,DestinationPrefix,NextHop);OpenVpn=@(Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | Select-Object ProcessId,ParentProcessId)}
+            }
+        })
+        # Le bail court a déjà expiré avant cette collecte ; aucun délai supplémentaire.
+    }catch{$result.Failure=[pscustomobject]@{Category=[string]$_.CategoryInfo.Category;ErrorId=$_.FullyQualifiedErrorId;Line=$_.InvocationInfo.ScriptLineNumber;Type=$_.Exception.GetType().FullName}}
+    finally {
+        $result.Teardown=@(foreach($side in 'wpf','server'){
+            if(-not $sessions.ContainsKey($side)){continue}
+            try{
+                Invoke-Command -Session $sessions[$side] -ScriptBlock {
+                    $ErrorActionPreference='Stop'
+                    $markers=@();$exit=$null;$replayExit=$null;$replayMarkers=@()
+                    if($controller){
+                        if(-not $controller.HasExited){$controller.StandardInput.WriteLine('stop');$controller.StandardInput.Flush()}
+                        if(-not $controller.WaitForExit(12000)){throw 'Rust stop failed; no cleanup with live owner'}
+                        $exit=$controller.ExitCode
+                        $markers=@(($out.GetAwaiter().GetResult()+"`n"+$err.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z_]+=[a-zA-Z0-9_= .]+$'})
+                        $controller.Dispose()
+                    }
+                    if(@(Get-Process openvpn -ErrorAction SilentlyContinue).Count){throw 'Backend remains; cleanup refused'}
+                    # Réutilisation réelle des mêmes octets signés après consommation,
+                    # si le bail est encore valide. Aucun nouveau nonce ni nouvelle clé.
+                    if($markers -match '^LAB_ONLY held_released_by_rust=true ' -and [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt $grantExpires){
+                        $again=[Diagnostics.Process]::Start($startupInfo)
+                        $again.StandardInput.Close()
+                        $ao=$again.StandardOutput.ReadToEndAsync();$ae=$again.StandardError.ReadToEndAsync()
+                        if(-not $again.WaitForExit(5000)){throw 'Replay process deadline exceeded'}
+                        $replayExit=$again.ExitCode
+                        $replayMarkers=@(($ao.GetAwaiter().GetResult()+"`n"+$ae.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z_]+=[a-zA-Z0-9_= .]+$'})
+                        $again.Dispose()
+                        if($replayExit -ne 1 -or $replayMarkers -notcontains 'LAB_ONLY rust_tunnel=failed error=AlreadyExists' -or @(Get-Process openvpn -ErrorAction SilentlyContinue).Count){throw 'Consumed grant replay was not refused'}
+                    }
+                    foreach($suffix in 'udp','icmp'){
+                        if(-not $rulePrefix){continue}
+                        $r=Get-NetFirewallRule -Name "$rulePrefix-$suffix" -ErrorAction SilentlyContinue
+                        if($r){
+                            $a=$r | Get-NetFirewallAddressFilter;$p=$r | Get-NetFirewallPortFilter;$f=$r | Get-NetFirewallInterfaceFilter;$app=$r | Get-NetFirewallApplicationFilter
+                            $local=if($suffix -eq 'udp'){$wire}else{$ip};$remote=if($suffix -eq 'udp'){$peer}else{$otherIp}
+                            if($r.Action -ne 'Allow' -or $r.Direction -ne 'Inbound' -or @($a.LocalAddress).Count -ne 1 -or $a.LocalAddress -ne $local -or @($a.RemoteAddress).Count -ne 1 -or $a.RemoteAddress -ne $remote){throw 'Firewall ownership lost'}
+                            if($suffix -eq 'udp'){if($p.Protocol -ne 'UDP' -or $p.LocalPort -ne '31285' -or $p.RemotePort -ne '31285' -or $app.Program -ne 'C:\Program Files\OpenVPN\bin\openvpn.exe' -or $f.InterfaceAlias -ne (Get-NetIPAddress -IPAddress $wire).InterfaceAlias){throw 'UDP ownership lost'}}
+                            elseif($p.Protocol -ne 'ICMPv4' -or $p.IcmpType -notin @('8','8:*') -or $f.InterfaceAlias -ne $tap.Name){throw 'ICMP ownership lost'}
+                            $r | Remove-NetFirewallRule
+                        }
+                    }
+                    $current=Get-NetAdapter -InterfaceIndex $tap.ifIndex
+                    if($current.InterfaceGuid -ne $guid -or $current.Status -ne 'Disconnected'){throw 'TAP ownership/state lost'}
+                    if(@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Where-Object IPAddress -like '10.253.125.*').Count){throw 'Tunnel address remains; no inferred cleanup'}
+                    foreach($family in 'IPv4','IPv6'){
+                        $interface=Get-NetIPInterface -InterfaceIndex $tap.ifIndex -AddressFamily $family
+                        if([string]$interface.Dhcp -ne $oldDhcp[$family]){Set-NetIPInterface -InterfaceIndex $tap.ifIndex -AddressFamily $family -Dhcp $oldDhcp[$family]}
+                    }
+                    if($root -and (Test-Path -LiteralPath $root)){
+                        if((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Run directory replaced'}
+                        foreach($name in 'leaf.key','leaf.pem','lab.ovpn','issuer.pk8','grant.json','grant.sig','server-grant.json','server-grant.sig','wpf-grant.json','wpf-grant.sig'){$file=Join-Path $root $name;if(Test-Path -LiteralPath $file){Remove-Item -LiteralPath $file -Force}}
+                    }
+                    $diagnostics=@()
+                    if($root -and (Test-Path -LiteralPath (Join-Path $root 'runtime.log'))){
+                        $log=Get-Item -LiteralPath (Join-Path $root 'runtime.log');if($log.Length -gt 1048576){throw 'Runtime log bound exceeded'}
+                        $text=[IO.File]::ReadAllText($log.FullName)
+                        $patterns=@{Tls13='Control Channel: TLSv1\.3';Aes256Gcm='Data Channel:.*AES-256-GCM';Initialization='Initialization Sequence Completed';TapMissing="Adapter .*not found|TAP-Windows adapter .*not found";Fatal='Exiting due to fatal error';TlsError='TLS Error';TapOpened='TAP-Windows6 device .* opened';Subnet='TUN subnet mode';KeyMismatch='key values mismatch';OptionsError='Options error:'}
+                        foreach($name in $patterns.Keys){if($text -match $patterns[$name]){$diagnostics+=$name}}
+                    }
+                    $after=Snapshot
+                    [pscustomobject]@{Side=$side;ExitCode=$exit;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
+                }
+            }catch{[pscustomobject]@{Side=$side;CleanupFailed=$true;ErrorId=$_.FullyQualifiedErrorId;Line=$_.InvocationInfo.ScriptLineNumber}}
+        })
+        foreach($session in $sessions.Values){Remove-PSSession -Session $session}
+    }
+    $result.BinaryHashes=@{};foreach($name in $payload.Keys){$result.BinaryHashes[$name]=$payload[$name].Hash}
+    [pscustomobject]$result
+} | Select-Object * -ExcludeProperty PSComputerName,RunspaceId,PSShowComputerName

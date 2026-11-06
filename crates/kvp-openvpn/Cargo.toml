@@ -43,6 +43,18 @@ required-features = ["lab-probe"]
 test = false
 
 [[bin]]
+name = "kvp-openvpn-windows-tunnel-lab"
+path = "src/bin/windows_tunnel_lab.rs"
+required-features = ["lab-probe"]
+test = false
+
+[[bin]]
+name = "kvp-openvpn-tunnel-grant-lab"
+path = "src/bin/tunnel_grant_lab.rs"
+required-features = ["lab-probe"]
+test = false
+
+[[bin]]
 name = "kvp-openvpn-fake-backend"
 path = "tests/fixtures/fake_backend.rs"
 required-features = ["test-backend"]

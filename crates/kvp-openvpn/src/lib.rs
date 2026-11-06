@@ -1,5 +1,5 @@
 //! Contrôleur management OpenVPN expérimental : admission produit refusée.
-//! Un contrôleur positif de banc Linux distinct exige lab-probe et un opt-in.
+//! Des contrôleurs positifs de banc Linux/Windows exigent lab-probe et un opt-in.
 //! Le canal et le cycle de vie du processus restent sous responsabilité de l'appelant.
 use std::io::{self, BufRead, Read, Write};
 
@@ -7,6 +7,9 @@ pub mod client_auth;
 pub mod provenance;
 pub mod state_probe;
 pub mod version_probe;
+
+#[cfg(feature = "lab-probe")]
+pub mod windows_tunnel_grant;
 
 #[cfg(target_os = "linux")]
 pub mod supervisor;
