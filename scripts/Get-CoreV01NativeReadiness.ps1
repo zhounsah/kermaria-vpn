@@ -41,6 +41,9 @@ try {
             $resolvedDriverPath = if ($driverPath -match '^\\SystemRoot\\') { $driverPath -replace '^\\SystemRoot', $env:windir } else { $driverPath }
             $agentPath = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\KermariaVpnLabAgent' -ErrorAction SilentlyContinue).ImagePath
             $manifestPath = Join-Path $env:ProgramData 'KermariaVpnLab\profiles.json'
+            $deviceGuard = Get-CimInstance Win32_DeviceGuard -Namespace root\Microsoft\Windows\DeviceGuard -ErrorAction SilentlyContinue
+            $verifierLines = @(verifier.exe /querysettings 2>&1 | Select-Object -First 24 | ForEach-Object { [string]$_ })
+            $verifierCode = $LASTEXITCODE
             [pscustomobject]@{
                 Computer = $env:COMPUTERNAME
                 Os = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Caption
@@ -57,6 +60,11 @@ try {
                 MachineManifestSha256 = if (Test-Path -LiteralPath $manifestPath) {
                     (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
                 } else { $null }
+                VbsStatus = $deviceGuard.VirtualizationBasedSecurityStatus
+                SecurityServicesRunning = @($deviceGuard.SecurityServicesRunning)
+                VerifierExitCode = $verifierCode
+                VerifierSummary = @($verifierLines)
+                TestSigning = @(bcdedit /enum | Select-String 'testsigning' | ForEach-Object Line)
             }
         }
     }
@@ -71,5 +79,5 @@ try {
     SecureBoot = [string]$firmware.SecureBoot
     Switches = @($adapters | Select-Object Name,SwitchName)
     Checkpoints = $snapshots
-    Guest = $guest | Select-Object Computer,Os,Pnp,Miniports,DriverSha256,AgentService,AgentImagePath,MachineManifestPresent,MachineManifestSha256
+    Guest = $guest | Select-Object Computer,Os,Pnp,Miniports,DriverSha256,AgentService,AgentImagePath,MachineManifestPresent,MachineManifestSha256,VbsStatus,SecurityServicesRunning,VerifierExitCode,VerifierSummary,TestSigning
 } | ConvertTo-Json -Depth 8
