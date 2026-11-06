@@ -399,6 +399,12 @@ Les [cinq relevés LAB_ONLY](../crates/kvp-openvpn/evidence/windows-community-he
 
 Sur le HEAD pilote, `cargo test --locked --offline --all-features` passe **68 tests**, deux opt-in ignorés, et Clippy strict passe. Ces tests incluent des doubles et sont distincts des cinq observations VM. **GO LAB pour le démarrage HOLD et son arrêt seulement ; Sprint 12.5 produit et tunnel contrôlé Kermaria NO-GO.**
 
+## Addendum — inventaire réel du moteur, pilote `f43c8b4`
+
+Le commit agent `9199574` a été relu et intégré comme `f43c8b4`. [`EngineAuthority`](../crates/kvp-server/PROVIDER_AUTHORITY.md) observe les ports de fabric et de routeur, les canaux et générations de session réellement détenus par ce moteur, en les rapprochant de la politique signée et du journal courant. Le nouvel endpoint interne authentifié expose cette portée et ses limites. Une demande de plan valide atteint l'inventaire, puis reçoit toujours **503** avec `machine_ownership_unavailable` : aucune réservation atomique ni propriété OS des routes/DNS n'est livrée, et aucun `Connected` n'est produit.
+
+L'agent rapporte 33 tests Rust, un banc API .NET → moteur Rust réel et les contrôles HTTP/corrélation réussis sur son worktree. Sur le pilote intégré, les **13 tests de bibliothèque** `kvp-server` passent avec fichiers temporaires sur C:. La suite complète pilote a quitté avec code 1 sans diagnostic imprimé ; `/tmp` WSL était plein (2,0 Go sur 2,0 Go), donc elle n'est **pas validée** ici. Le Clippy strict `--all-targets` de l'agent échoue sur un avertissement préexistant dans `kvp-crl-host-lab.rs`. Ces résultats ne prouvent ni ressources machine ni tunnel VPN. Sprint 12.7 produit NO-GO.
+
 ## Conditions de reprise
 
 1. Vérifier à nouveau le HEAD pilote courant à chaque reprise ; conserver les worktrees d'origine et les preuves par révision. Les résultats sont rattachés aux révisions indiquées.

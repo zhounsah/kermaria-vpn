@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Sprint 12.7, pilote `f43c8b4` :** inventaire réel des ports/sessions du moteur et endpoint interne authentifié, lié à la politique signée et au journal. Plan toujours 503 (`machine_ownership_unavailable`) faute de réservation et propriété OS. Sur pilote 13 tests bibliothèque PASS ; suite complète non validée, `/tmp` WSL plein. [Autorité et limites](../crates/kvp-server/PROVIDER_AUTHORITY.md), [bilan](../docs/SPRINT12_5_12_7_RESULTATS.md). **NO-GO produit.**
+
 > **Sprint 12.5, pilote `91e7ea6` :** Community Windows réel lancé par Rust dans un Job, canal management authentifié, HOLD et arrêt vérifié sur VM DEV privée. Cinq scénarios natifs rapportés, cohérence des preuves vérifiée ; sur le pilote 68 tests Windows et Clippy strict passent. Aucun `hold release`, tunnel, trafic, autorité Kermaria ou `Connected`. [Rapport](../crates/kvp-openvpn/WINDOWS_RUST_COMMUNITY_HELD_20261106.md), [bilan](../docs/SPRINT12_5_12_7_RESULTATS.md). **GO LAB HOLD seulement ; produit NO-GO, 10E suspendue.**
 
 > **Sprint 12.6, pilote `a407f3c` :** bail d'admission WireGuard borné et revalidé sous autorité externe obligatoire. Suite pilote WSL : 74 tests réussis, cinq opt-in ignorés ; tests d'autorité sur doubles, aucune admission ni connexion produit. L'autorité indépendante, la possession native et la réservation globale manquent ; `authorize_provider` refuse toujours WireGuard. [Contrat](../crates/kvp-wireguard/ADMISSION.md), [bilan](../docs/SPRINT12_5_12_7_RESULTATS.md). **NO-GO produit ; 10E suspendue.**
