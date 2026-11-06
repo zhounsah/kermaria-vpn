@@ -337,7 +337,13 @@ fn run_selected(
     let expired = Instant::now() >= deadline
         || authority::now()
             .is_ok_and(|now| lease_elapsed(grant.expires, now, deadline, Instant::now()));
-    let result = report_expiration(result, expired);
+    let result = report_expiration(result, expired).inspect_err(|error| {
+        eprintln!(
+            "LAB_ONLY tunnel_failed=true kind={:?} reason={}",
+            error.kind(),
+            observation::failure_reason(error)
+        );
+    });
     // Une erreur de collecte ou de bail demande aussi la fermeture native TAP.
     // Au plus trois secondes coopératives, puis destruction du Job sans repli.
     if let Some(mut stream) = authenticated_stop {

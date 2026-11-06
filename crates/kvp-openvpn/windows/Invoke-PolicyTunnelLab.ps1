@@ -1,4 +1,4 @@
-# LAB_ONLY politique Kermaria v2 : deux VM DEV privÃ©es fixes. Aucun module WPF ni configuration globale.
+# LAB_ONLY politique Kermaria v2 : deux VM DEV privÃƒÂ©es fixes. Aucun module WPF ni configuration globale.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
@@ -194,6 +194,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                 [pscustomobject]@{Side=$side;Concurrent=$concurrent;SampleAfterSeconds=$sampleAt;Utc=[datetime]::UtcNow.ToString('o');ControllerPid=$controller.Id;ControllerStartUtc=$controller.StartTime.ToUniversalTime().ToString('o');ControllerRuntimeMilliseconds=[Math]::Round(([datetime]::UtcNow-$controller.StartTime.ToUniversalTime()).TotalMilliseconds);ControllerExited=$controller.HasExited;PingSource=$ip;PingTarget=$otherIp;PingExit=$code;PingReplies=[regex]::Matches($ping,'TTL=').Count;Tap=@(Get-NetAdapter -InterfaceIndex $tap.ifIndex | Select-Object InterfaceGuid,ifIndex,Status);Addresses=@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Select-Object IPAddress,PrefixLength);Routes=@(Get-NetRoute | Where-Object DestinationPrefix -like '10.253.125.*' | Select-Object InterfaceIndex,DestinationPrefix,NextHop);OpenVpn=@(Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | Select-Object ProcessId,ParentProcessId)}
             }
           })
+            if($scenario -notin @('BadSignature','Replay') -and @($result.Native | Where-Object ControllerExited -eq $true).Count){throw 'Controller exited before requested sample'}
         }
         if($scenario -in @('Revoke','InvalidRefresh')){
             $result.Revocation=@(foreach($side in 'server','wpf'){
@@ -211,7 +212,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
             })
         }
         if($scenario -eq 'LeaseExpiry'){
-            # Aucune commande stop : attendre le contrÃ´leur lui-mÃªme et observer le retrait.
+            # Aucune commande stop : attendre le contrÃƒÂ´leur lui-mÃƒÂªme et observer le retrait.
             $result.Expiry=@(foreach($side in 'server','wpf'){
                 Invoke-Command -Session $sessions[$side] -ScriptBlock {
                     $remaining=[Math]::Max(1,($grantExpires-[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+6)*1000)
@@ -240,8 +241,8 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                         $controller.Dispose()
                     }
                     if(@(Get-Process openvpn -ErrorAction SilentlyContinue).Count){throw 'Backend remains; cleanup refused'}
-                    # RÃ©utilisation rÃ©elle des mÃªmes octets signÃ©s aprÃ¨s consommation,
-                    # si le bail est encore valide. Aucun nouveau nonce ni nouvelle clÃ©.
+                    # RÃƒÂ©utilisation rÃƒÂ©elle des mÃƒÂªmes octets signÃƒÂ©s aprÃƒÂ¨s consommation,
+                    # si le bail est encore valide. Aucun nouveau nonce ni nouvelle clÃƒÂ©.
                     if($scenario -eq 'Positive' -and $markers -match '^LAB_ONLY held_released_by_rust=true ' -and [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt $grantExpires){
                         $again=[Diagnostics.Process]::Start($startupInfo)
                         $again.StandardInput.Close()
