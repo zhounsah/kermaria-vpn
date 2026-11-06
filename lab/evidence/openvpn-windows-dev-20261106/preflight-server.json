@@ -1,0 +1,216 @@
+{
+  "ObservedAtUtc": "2026-11-06T08:55:05.2005084Z",
+  "VmName": "KVP-P10-SERVER",
+  "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+  "Generation": 2,
+  "State": "Running",
+  "SecureBoot": "On",
+  "Checkpoints": [
+    {
+      "Name": "PRE-IP-KVP-P10-20261101",
+      "Id": "857fa01c-42d3-4a79-80bd-de1fe42c691f",
+      "CreationTime": "2026-11-01T19:28:30.013293+01:00"
+    }
+  ],
+  "Topology": [
+    {
+      "SwitchName": "vSwitch-KVP-P10-NDIS-TEST",
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+      "Type": "Private",
+      "MacAddress": "00155D00D44A"
+    },
+    {
+      "SwitchName": "vSwitch-KVP-P10-B",
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+      "Type": "Private",
+      "MacAddress": "00155D00D44B"
+    }
+  ],
+  "Storage": [
+    {
+      "Capacity": 68719476736,
+      "FileSize": 1621098496,
+      "Type": "Differencing",
+      "HostFreeBytes": 408497917952,
+      "Health": "Healthy"
+    }
+  ],
+  "Guest": {
+    "Computer": "WIN-A23GHFAEL9P",
+    "OS": "Microsoft Windows Server 2025 Standard",
+    "Build": "26100",
+    "Architecture": "64 bits",
+    "FreeBytes": 50996740096,
+    "SecureBoot": true,
+    "DefaultRoutes": [],
+    "Routes": [
+      {
+        "DestinationPrefix": "::1/128",
+        "InterfaceIndex": 1,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 1,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.1/32",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::/64",
+        "InterfaceIndex": 3,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::50bd:5fb3:d32f:2ffd/128",
+        "InterfaceIndex": 3,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 3,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.0/24",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.1/32",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.255/32",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::/64",
+        "InterfaceIndex": 5,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::3196:e2e7:e98:85a/128",
+        "InterfaceIndex": 5,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 5,
+        "NextHop": "::",
+        "RouteMetric": 256
+      }
+    ],
+    "Adapters": [
+      {
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-4A",
+        "ifIndex": 3
+      },
+      {
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-4B",
+        "ifIndex": 5
+      }
+    ],
+    "Services": [
+      {
+        "Name": "IKEEXT",
+        "Status": "Stopped",
+        "StartType": "Manual"
+      },
+      {
+        "Name": "RemoteAccess",
+        "Status": "Stopped",
+        "StartType": "Disabled"
+      }
+    ],
+    "CommunityPresent": false,
+    "ConnectPresent": false,
+    "PendingReboot": false
+  }
+}

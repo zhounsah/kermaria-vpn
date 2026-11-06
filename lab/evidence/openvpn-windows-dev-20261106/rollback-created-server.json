@@ -1,0 +1,14 @@
+{
+  "ObservedAtUtc": "2026-11-06T08:56:19.1848005Z",
+  "VmName": "KVP-P10-SERVER",
+  "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+  "CheckpointName": "KVP-OPENVPN-PREINSTALL-20261106",
+  "CheckpointId": "cf44943a-7782-4431-bf2e-49a087df5039",
+  "SnapshotType": "Standard",
+  "WitnessCreated": {
+    "value": true,
+    "PSComputerName": "KVP-P10-SERVER",
+    "RunspaceId": "b015a50e-6bc9-477d-96db-8f6cdaf64a09",
+    "PSShowComputerName": true
+  }
+}

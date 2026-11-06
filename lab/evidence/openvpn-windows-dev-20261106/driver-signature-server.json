@@ -1,0 +1,24 @@
+{
+  "Computer": "WIN-A23GHFAEL9P",
+  "ObservedAtUtc": "2026-11-06T09:08:17.0474725Z",
+  "EffectiveExecutionPolicy": "RemoteSigned",
+  "DriverSha256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+  "SignatureStatus": "Valid",
+  "Signer": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+  "Thumbprint": "6C582870828074ABF44AA0D61070E04036D9115B",
+  "DriverService": [
+    {
+      "Name": "tap0901",
+      "State": "Running",
+      "StartMode": "Manual"
+    }
+  ],
+  "DcoDriverService": [],
+  "TapPnp": [
+    {
+      "Status": "OK",
+      "FriendlyName": "TAP-Windows Adapter V9"
+    }
+  ],
+  "OpenVpnProcessCount": 0
+}

@@ -1,0 +1,8 @@
+{
+  "ObservedAtUtc": "2026-11-06T08:57:27.6957219Z",
+  "VM": "KVP-P10-WPF-NATIVE-20261105",
+  "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+  "CheckpointId": "93168de6-02ad-4eb9-99fe-df7ca1ff79fe",
+  "RestoreCommandCompleted": true,
+  "State": "Running"
+}

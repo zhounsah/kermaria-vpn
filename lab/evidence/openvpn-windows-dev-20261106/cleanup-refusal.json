@@ -1,0 +1,11 @@
+{
+  "RecordedAtUtc": "2026-11-06T09:12:04.5853071Z",
+  "Action": "Grouped cleanup of task MSI staging on host and local credential-route metadata, followed by validation/staging",
+  "Result": "Rejected before execution",
+  "Control": "Automatic execution approval review",
+  "Reason": "blocked by policy",
+  "SpecificSuboperationNotIdentified": true,
+  "CleanupRetried": false,
+  "FilesPreservedOutsideGit": true,
+  "CredentialContentsOrPathsDisclosed": false
+}

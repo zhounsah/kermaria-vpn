@@ -1,0 +1,29 @@
+{
+  "VM": "KVP-P10-SERVER",
+  "RouteDelta": [
+    {
+      "InputObject": "14|224.0.0.0/4|0.0.0.0|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "14|255.255.255.255/32|0.0.0.0|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "14|fe80::/64|::|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "14|fe80::e960:72c9:d162:23d5/128|::|256",
+      "SideIndicator": "=>"
+    },
+    {
+      "InputObject": "14|ff00::/8|::|256",
+      "SideIndicator": "=>"
+    }
+  ],
+  "BaselineServicesUnchanged": true,
+  "PrivateNICCount": 2,
+  "Checkpoints": 2,
+  "SecureBoot": true
+}

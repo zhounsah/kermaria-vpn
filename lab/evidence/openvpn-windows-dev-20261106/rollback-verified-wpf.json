@@ -1,0 +1,26 @@
+{
+  "Computer": "KVP-P10-WPF-05",
+  "ObservedAtUtc": "2026-11-06T08:58:26.8726740Z",
+  "RestoredCredentialAccepted": true,
+  "WitnessAbsent": true,
+  "CommunityAbsent": true,
+  "SecureBoot": true,
+  "DefaultRouteCount": 0,
+  "Services": [
+    {
+      "Name": "IKEEXT",
+      "State": "Stopped",
+      "StartType": "Manual"
+    },
+    {
+      "Name": "KermariaVpnLabAgent",
+      "State": "Running",
+      "StartType": "Manual"
+    },
+    {
+      "Name": "RemoteAccess",
+      "State": "Stopped",
+      "StartType": "Disabled"
+    }
+  ]
+}
