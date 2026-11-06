@@ -65,6 +65,15 @@ fn observes_hold_passively_then_stops_and_closes() {
 }
 
 #[test]
+fn delayed_hold_inside_budget_is_not_premature_timeout() {
+    let listener = ExclusiveLabListener::bind().unwrap();
+    let child = spawn("--lab-delayed-hold", Some(listener.port().unwrap()));
+    let watch = ProcessWatch::new(&child);
+    observe_hold_and_stop(listener, child, Duration::from_secs(3)).unwrap();
+    watch.assert_stopped();
+}
+
+#[test]
 fn rejects_unexpected_or_malformed_management_and_stops_child() {
     for mode in ["--lab-client", "--lab-bad-hold", "--lab-big"] {
         let listener = ExclusiveLabListener::bind().unwrap();
@@ -204,4 +213,20 @@ fn exclusive_listener_rejects_reuseaddr_bind() {
         matches!(error, 10013 | 10048),
         "unexpected Winsock error: {error}"
     );
+}
+
+#[test]
+fn unrelated_child_cannot_keep_listener_alive_by_inheritance() {
+    let listener = ExclusiveLabListener::bind().unwrap();
+    let port = listener.port().unwrap();
+    // std::process::Command peut hériter des handles Win32 héritables.
+    let mut child = spawn("--lab-idle", None);
+    drop(listener);
+    let result = TcpStream::connect_timeout(
+        &std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        Duration::from_millis(150),
+    );
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(result.is_err(), "unrelated child retained the listener");
 }

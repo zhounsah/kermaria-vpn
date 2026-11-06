@@ -1,5 +1,12 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Sprint 12.5, prévol Windows du 6 novembre 2026 :** ajout d'un gate
+> `windows_preflight` sans exécution et d'un Job Object natif qualifié sur
+> faux backend. Les deux entrées de supervision restent `Unsupported`.
+> Voir [garanties, blocages et tests exacts](WINDOWS_PREFLIGHT.md).
+> Le listener exclusif est désormais non héritable dès sa création ; les
+> sockets acceptées repassent en mode bloquant avant lecture bornée de HOLD.
+
 Ce module autonome implémente une passerelle management de refus par défaut.
 Il ne permet **aucune admission**. Il traite les
 notifications `CLIENT`, refuse CONNECT et REAUTH et demande la fermeture

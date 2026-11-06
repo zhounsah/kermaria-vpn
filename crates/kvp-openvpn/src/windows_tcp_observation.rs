@@ -90,13 +90,17 @@ fn check_table(
             "invalid TCP row count",
         ));
     }
-    let mut owners = table[1..1 + count * 6].chunks_exact(6).filter_map(|row| {
-        let address = |value: u32| Ipv4Addr::from(value.to_ne_bytes());
-        let port = |value: u32| u16::from_be(value as u16);
-        let local = SocketAddrV4::new(address(row[1]), port(row[2]));
-        let remote = SocketAddrV4::new(address(row[3]), port(row[4]));
-        (row[0] == MIB_TCP_STATE_ESTAB && local == peer && remote == server).then_some(row[5])
-    });
+    let mut owners = table[1..1 + count * 6]
+        .as_chunks::<6>()
+        .0
+        .iter()
+        .filter_map(|row| {
+            let address = |value: u32| Ipv4Addr::from(value.to_ne_bytes());
+            let port = |value: u32| u16::from_be(value as u16);
+            let local = SocketAddrV4::new(address(row[1]), port(row[2]));
+            let remote = SocketAddrV4::new(address(row[3]), port(row[4]));
+            (row[0] == MIB_TCP_STATE_ESTAB && local == peer && remote == server).then_some(row[5])
+        });
     let owner = owners
         .next()
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "TCP peer row missing"))?;

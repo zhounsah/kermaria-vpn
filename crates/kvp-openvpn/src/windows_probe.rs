@@ -92,6 +92,6 @@ pub fn probe(config: &ProbeConfig<'_>, mut audit: impl FnMut(Event)) -> io::Resu
 pub fn supervise_backend() -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
-        "protected Windows OpenVPN management channel unavailable",
+        crate::windows_preflight::BLOCKED_REASON,
     ))
 }

@@ -19,6 +19,12 @@ pub mod windows_tcp_observation;
 #[cfg(windows)]
 pub mod windows_lab;
 
+#[cfg(windows)]
+pub mod windows_preflight;
+
+#[cfg(windows)]
+mod windows_job;
+
 const MAX_LINE: usize = 4096;
 const MAX_ENV_LINES: usize = 128;
 

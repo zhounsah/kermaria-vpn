@@ -22,7 +22,14 @@ struct SockAddrIn {
 
 #[link(name = "ws2_32")]
 unsafe extern "system" {
-    fn socket(family: i32, kind: i32, protocol: i32) -> usize;
+    fn WSASocketW(
+        family: i32,
+        kind: i32,
+        protocol: i32,
+        info: *const std::ffi::c_void,
+        group: u32,
+        flags: u32,
+    ) -> usize;
     fn setsockopt(s: usize, level: i32, name: i32, value: *const u8, size: i32) -> i32;
     fn bind(s: usize, address: *const SockAddrIn, size: i32) -> i32;
     fn listen(s: usize, backlog: i32) -> i32;
@@ -52,7 +59,10 @@ impl ExclusiveLabListener {
     pub fn bind() -> io::Result<Self> {
         // L'initialisation Winsock de std est acquise avant les appels natifs.
         drop(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?);
-        let raw = unsafe { socket(2, 1, 6) }; // AF_INET, SOCK_STREAM, TCP
+        // Pas de fenêtre entre création et suppression de HANDLE_FLAG_INHERIT :
+        // aucun enfant concurrent ne doit conserver l'écouteur après sa fermeture.
+        let raw = unsafe { WSASocketW(2, 1, 6, std::ptr::null(), 0, 0x81) };
+        // AF_INET, SOCK_STREAM, TCP ; OVERLAPPED | NO_HANDLE_INHERIT (Windows 8+).
         if raw == INVALID_SOCKET {
             return Err(last_socket_error());
         }
@@ -281,6 +291,9 @@ fn observe_with<T>(
             }
             match listener.0.accept() {
                 Ok((mut stream, _)) => {
+                    // Windows peut conserver FIONBIO sur le socket accepté.
+                    // Les lectures suivantes utilisent un délai restant borné.
+                    stream.set_nonblocking(false)?;
                     let observation = observe(&stream, &mut child.0)?;
                     if Instant::now() >= deadline {
                         return Err(io::Error::new(
@@ -300,4 +313,24 @@ fn observe_with<T>(
     drop(listener);
     child.stop()?;
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::windows::io::AsRawSocket;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetHandleInformation(handle: *mut std::ffi::c_void, flags: *mut u32) -> i32;
+    }
+    #[test]
+    fn native_listener_handle_is_not_inheritable() {
+        let listener = ExclusiveLabListener::bind().unwrap();
+        let mut flags = u32::MAX;
+        assert_ne!(
+            unsafe { GetHandleInformation(listener.0.as_raw_socket() as *mut _, &mut flags) },
+            0
+        );
+        assert_eq!(flags & 1, 0);
+    }
 }

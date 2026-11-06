@@ -66,6 +66,29 @@ fn main() {
 fn main() {
     use std::time::Duration;
     let args: Vec<_> = std::env::args_os().collect();
+    if args.len() == 3 && args[1] == "--lab-job-tree" {
+        use std::os::windows::process::CommandExt;
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--lab-job-descendant")
+            .arg(&args[2])
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .unwrap();
+        let _ = child.wait();
+        return;
+    }
+    if args.len() == 3 && args[1] == "--lab-job-descendant" {
+        use std::io::{Read, Write};
+        let port: u16 = args[2].to_str().unwrap().parse().unwrap();
+        let mut stream =
+            std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
+        stream.write_all(&std::process::id().to_le_bytes()).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let _ = stream.read(&mut [0; 1]);
+        return;
+    }
     if args.len() == 2 && args[1] == "--lab-idle" {
         std::thread::sleep(Duration::from_secs(10));
         return;
@@ -84,6 +107,7 @@ fn main() {
     if args.len() == 3
         && [
             "--lab-hold",
+            "--lab-delayed-hold",
             "--lab-client",
             "--lab-bad-hold",
             "--lab-trickle",
@@ -97,6 +121,12 @@ fn main() {
         let mut stream =
             std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
         match args[1].to_str().unwrap() {
+            "--lab-delayed-hold" => {
+                std::thread::sleep(Duration::from_millis(120));
+                stream
+                    .write_all(b">HOLD:Waiting for hold release:0\r\n")
+                    .unwrap();
+            }
             "--lab-hold" => stream
                 .write_all(b">INFO:Management Interface\r\n>HOLD:Waiting for hold release:0\r\n")
                 .unwrap(),
