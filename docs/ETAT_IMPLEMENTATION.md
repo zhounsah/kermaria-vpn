@@ -1,5 +1,7 @@
 # État d'implémentation — phase 10 en cours, 3 novembre 2026
 
+**HEAD pilote examiné `b5641fb` :** OpenVPN Windows dispose d'un prévol `LAB_ONLY` testant les réservations de fichiers, le listener exclusif et le Job Object ; le lancement demeure `Unsupported`, sans OpenVPN réel. L'adaptateur WireGuard Linux utilise le véritable `wg` et le noyau uniquement dans des namespaces neufs. Au pilote, l'essai opt-in observe deux handshakes, ICMP bidirectionnel et démontage vérifié ; les fautes injectées sur objets réels prouvent quatre rollbacks et deux quarantaines sans fausse preuve de restauration. **Ni SSTP, ni OpenVPN, ni WireGuard ne sont admis par le produit ; aucun `Connected` provider n'est établi.** [Bilan](SPRINT12_5_12_7_RESULTATS.md).
+
 **Sprint 12.6 — adaptateur WireGuard Linux natif LAB_ONLY, 6 novembre 2026 :**
 `LinuxLabPair` crée et possède une topologie fixe dans trois namespaces neufs,
 avec `wg` externe vérifié/épinglé, clés privées en memfd scellés, double opt-in
@@ -13,8 +15,8 @@ politique/possession/ancre globale et sécurité Windows non prouvées.**
 [Rapport, commandes et limites](SPRINT12_6_WG_NATIVE_ADAPTER.md),
 [résultats précis](../crates/kvp-wireguard/OBSERVATION.md).
 Clippy bibliothèque et nouveau test stricts réussis ; toutes cibles strictes
-bloquées par deux diagnostics préexistants documentés. Aucun changement
-OpenVPN, HOME.BZH, Windows/NDIS ou phase 10E.
+bloquées par deux diagnostics préexistants documentés. Ce seul chantier n'a
+modifié ni OpenVPN, ni HOME.BZH, ni Windows/NDIS, ni la phase 10E.
 
 **Sprints 12.2–12.7 — HEAD pilote examiné `c1de5ef` :** grants provider signés avec liaison de clé publique WireGuard, plan moteur `LAB_ONLY` sous autorité de ressources injectée, audit du candidat et refus durable du rejeu ; demande API avec cible explicite raccordée au moteur, formulaire Web sélectionnant session/droits L3, observation HOLD/`state` et refus `management-client-auth` OpenVPN, inventaires RRAS durcis et observateur WireGuard Windows gardé. Un registre de clés WireGuard et bail RAII local `LAB_ONLY` ont été ajoutés, sans ancre de production, preuve de possession ni admission. Le plan QUIC candidat est testé sur double ; un banc E2E avec Chromium, Web, API, moteur Rust et session QUIC locale réels observe deux POST et deux refus 503, sans API simulée. Le complément Sprint 12.7 intégré au pilote à `c1de5ef` transmet maintenant l’identifiant serveur .NET au contrat interne et à l’événement Rust `provider_plan` ; le banc navigateur exige deux identifiants distincts et une correspondance exacte réponses HTTP/audit/moteur, sans ordre ni temps. Voir le [contrat](../server/control-api/PROVIDER_PLAN_CONTRACT.md). WireGuard reste refusé par le serveur. Always On exige une autorité indépendante absente du service installé ; le banc HA refuse les supports Linux de verrouillage non qualifiés. Les autres tests emploient données et autorités doubles, fichiers/processus locaux et processus fictifs ; aucun collecteur OS exhaustif ni réservation atomique. Endpoint moteur/API 503 pour demande valide en exécution standard ; auto-connexion indisponible, aucune activation provider ni preuve `Connected`. `26cda8d` reste séparé et non intégré. Les [résultats et limites](SPRINT12_5_12_7_RESULTATS.md) distinguent code, doubles et essais natifs historiques. **NO-GO produit ; 12.2–12.7 inachevés.** 10E suspendue.
 
