@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse } from "../src/api.ts";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -21,6 +21,28 @@ test("liste isolée, observation du port et moteur indisponible", async t => {
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const inventory = {version:1,mode:"LAB_ONLY",organization:"org-lab",source:"engine",fallback:false,quicObservedSessions:1,providers:[{id:"quic",state:"unavailable",l2:true,l3:true}, ...["ikev2","openvpn","sstp","wireguard"].map(id => ({id,state:"unsupported",l2:false,l3:false}))]};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+
+test("planification : refus réel lié à l'organisation, sans faux candidat", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const input = {providerId:"gw",protocol:"quic",layer:"L3",routes:["10.1.0.0/16"],dnsSuffixes:[]};
+  const key = "11111111-1111-4111-8111-111111111111";
+  let value = {mode:"LAB_ONLY",organization:"org-lab",result:"unavailable",reason:"planner_or_verified_inputs_unavailable",fallback:false};
+  let status = 503;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url,"/api/v1/engine/providers/plan");
+    assert.equal(options.headers["X-KVPN-CSRF"],"csrf");
+    assert.equal(options.headers["Idempotency-Key"],key);
+    assert.deepEqual(JSON.parse(options.body),input);
+    return new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
+  };
+  assert.equal(await requestProviderPlan("csrf","org-lab",input,"motif",key),"unavailable");
+  value = {...value,organization:"org-other"};
+  await assert.rejects(requestProviderPlan("csrf","org-lab",input,"motif",key),/unexpected/);
+  value = {...value,organization:"org-lab",fallback:true};
+  await assert.rejects(requestProviderPlan("csrf","org-lab",input,"motif",key),/unexpected/);
+  status = 200; value = {...value,result:"ready"};
+  await assert.rejects(requestProviderPlan("csrf","org-lab",input,"motif",key),/unexpected/);
+});
 
 test("inventaire moteur lié à l'organisation, sans repli ni état connecté", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });

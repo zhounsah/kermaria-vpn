@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, requestProviderPlan, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
 
 
 
 const dictionaries = {
 
   fr: {
+    planTitle: "Planification consultative", planHint: "Sélection explicite en lecture seule ; aucune route, règle DNS ou session n’est modifiée. Aucun repli automatique.", planProvider: "Identifiant du provider", planProtocol: "Protocole", planLayer: "Couche", planRoutes: "Préfixes IPv4 (séparés par des virgules)", planDns: "Suffixes DNS (séparés par des virgules)", planSubmit: "Demander une planification", planUnavailable: "Planification indisponible : les droits signés ou le planificateur ne sont pas raccordés.", planError: "La réponse de planification est indisponible ou a été refusée.",
     providers: "Protocoles du moteur", providerHint: "Capacités implémentées, sans preuve de configuration ni de connexion. Disponibilité QUIC non vérifiée ; aucun repli automatique.", providerUnavailable: "Inventaire des protocoles indisponible.", unsupported: "Non pris en charge", readinessUnknown: "Disponibilité non vérifiée", quicObserved: "Sessions QUIC admises observées", yes: "Oui", no: "Non",
     closeClient: "Déconnecter", closeClientTitle: "Déconnecter cette session", closeClientHint: "Cette action ferme la session observée. En cas d'erreur, réessayez avec le même motif ; une nouvelle connexion ne sera pas fermée.", clientClosed: "Déconnexion confirmée ou demande déjà traitée.",
     realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent être supprimés. Après une erreur, réessayez avec les mêmes champs.", deleted: "Suppression confirmée ou demande reprise par le moteur.", delete: "Supprimer",
@@ -32,6 +33,7 @@ const dictionaries = {
   },
 
   en: {
+    planTitle: "Advisory planning", planHint: "Explicit read-only selection; no route, DNS rule or session is changed. No automatic fallback.", planProvider: "Provider ID", planProtocol: "Protocol", planLayer: "Layer", planRoutes: "IPv4 prefixes (comma separated)", planDns: "DNS suffixes (comma separated)", planSubmit: "Request a plan", planUnavailable: "Planning unavailable: signed grants or the planner are not connected.", planError: "The planning response is unavailable or was rejected.",
     providers: "Engine protocols", providerHint: "Implemented capabilities do not prove configuration or connectivity. QUIC readiness is unverified; no automatic fallback.", providerUnavailable: "Protocol inventory unavailable.", unsupported: "Unsupported", readinessUnknown: "Availability unverified", quicObserved: "Observed admitted QUIC sessions", yes: "Yes", no: "No",
 
     closeClient: "Disconnect", closeClientTitle: "Disconnect this session", closeClientHint: "This closes the observed session. If an error occurs, retry with the same reason; a new connection will not be closed.", clientClosed: "Disconnection confirmed or request already processed.",
@@ -114,12 +116,28 @@ export default function App() {
   const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
   const [deleteForm, setDeleteForm] = useState(false);
   const operationKey = useRef("");
+  const planKey = useRef(crypto.randomUUID());
+  const [planResult, setPlanResult] = useState<"" | "unavailable" | "error">("");
+  const [planBusy, setPlanBusy] = useState(false);
 
   const modalRef = useRef<HTMLElement>(null);
 
   const t = dictionaries[language];
 
   const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : key === "invalid_acl" ? "Saisissez des ACL valides ou choisissez le premier port isolé." : t.unavailable;
+
+  async function submitProviderPlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!data || planBusy || !canUse(data.capabilities, "engine.provider.plan")) return;
+    const values = new FormData(event.currentTarget);
+    const list = (key: string) => String(values.get(key) ?? "").split(",").map(value => value.trim()).filter(Boolean);
+    setPlanBusy(true); setPlanResult("");
+    try {
+      const result = await requestProviderPlan(token, data.organization, { providerId:String(values.get("providerId") ?? ""), protocol:String(values.get("protocol") ?? ""), layer:String(values.get("layer") ?? ""), routes:list("routes"), dnsSuffixes:list("dnsSuffixes") }, String(values.get("reason") ?? ""), planKey.current);
+      setPlanResult(result);
+    } catch { setPlanResult("error"); }
+    finally { setPlanBusy(false); }
+  }
 
   useEffect(() => { let active = true; void restoreAdminSession().then(csrf => { if (active) void refresh(csrf); }).catch(() => {}); return () => { active = false; }; }, []);
 
@@ -279,7 +297,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
-  async function disconnect() { try { await logoutAdmin(token); setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); } catch { setError("unavailable"); } }
+  async function disconnect() { try { await logoutAdmin(token); setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); setPlanResult(""); planKey.current = crypto.randomUUID(); } catch { setError("unavailable"); } }
   async function login() { const secret = tokenInput; setTokenInput(""); setBusy(true); setError(""); try { const csrf = await loginAdmin(secret); await refresh(csrf); } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); setBusy(false); } }
 
   const heading = page === "dashboard" ? t.title : t[page];
@@ -346,6 +364,21 @@ export default function App() {
 
           {page === "diagnostics" && token && <Panel title={t.providers} icon={<Server size={21}/>}>
             {!data?.providers ? <div className="empty">{t.providerUnavailable}</div> : <><p className="panel-note">{t.providerHint}</p><p>{t.quicObserved} : {data.providers.quicObservedSessions}</p><div className="table-wrap"><table><thead><tr><th>Protocole</th><th>{t.status}</th><th>L2</th><th>L3</th></tr></thead><tbody>{data.providers.providers.map(provider => <tr key={provider.id}><td>{provider.id.toUpperCase()}</td><td>{provider.state === "unsupported" ? t.unsupported : t.readinessUnknown}</td><td>{provider.l2 ? t.yes : t.no}</td><td>{provider.l3 ? t.yes : t.no}</td></tr>)}</tbody></table></div></>}
+          </Panel>}
+
+          {page === "diagnostics" && token && canUse(data?.capabilities, "engine.provider.plan") && <Panel title={t.planTitle} icon={<ShieldCheck size={21}/>}>
+            <p className="panel-note">{t.planHint}</p>
+            <form onSubmit={event => void submitProviderPlan(event)} onChange={() => { planKey.current = crypto.randomUUID(); setPlanResult(""); }}>
+              <fieldset disabled={planBusy}>
+              <label>{t.planProvider}<input name="providerId" required maxLength={64}/></label>
+              <label>{t.planProtocol}<select name="protocol" required defaultValue=""><option value="" disabled>—</option>{["quic", "ikev2", "openvpn", "sstp", "wireguard"].map(protocol => <option key={protocol} value={protocol}>{protocol.toUpperCase()}</option>)}</select></label>
+              <label>{t.planLayer}<select name="layer" required defaultValue=""><option value="" disabled>—</option><option value="L2">L2</option><option value="L3">L3</option></select></label>
+              <label>{t.planRoutes}<input name="routes" maxLength={4096}/></label><label>{t.planDns}<input name="dnsSuffixes" maxLength={4096}/></label>
+              <label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label>
+              <button className="secondary" disabled={planBusy}>{t.planSubmit}</button>
+              </fieldset>
+            </form>
+            {planResult && <p role="status">{planResult === "unavailable" ? t.planUnavailable : t.planError}</p>}
           </Panel>}
 
           {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={busy || !canUse(data?.capabilities, "simulate.hub.create")} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>

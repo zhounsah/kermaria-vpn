@@ -36,6 +36,15 @@ static HttpRequestMessage Create(string token, string key, object body, bool rea
 
 }
 
+static HttpRequestMessage Plan(string? token, string key, object body)
+{
+    var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/providers/plan") { Content = JsonContent.Create(body) };
+    if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    request.Headers.Add("Idempotency-Key", key);
+    request.Headers.Add("X-Action-Reason", "planification de laboratoire");
+    return request;
+}
+
 
 
 var admin = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
@@ -77,6 +86,13 @@ try {
     var a = await Login(admin);
     Check((await browser.SendAsync(CookieRequest(HttpMethod.Get, "/api/v1/capabilities", a.Cookie))).StatusCode == HttpStatusCode.OK, "session authentifiée");
     Check((await otherBrowser.SendAsync(CookieRequest(HttpMethod.Get, "/api/v1/capabilities", a.Cookie))).StatusCode == HttpStatusCode.Unauthorized, "cookie isolé entre organisations");
+    foreach (var item in new[] { (Csrf: (string?)null, Origin: webOrigin), (Csrf: (string?)a.Csrf, Origin: "http://attacker.invalid"), (Csrf: (string?)a.Csrf, Origin: webOrigin) }) {
+        using var planRequest = CookieRequest(HttpMethod.Post, "/api/v1/engine/providers/plan", a.Cookie, item.Csrf, item.Origin);
+        planRequest.Content = JsonContent.Create(new { providerId = "quic", protocol = "quic", layer = "L3", routes = Array.Empty<string>(), dnsSuffixes = Array.Empty<string>() });
+        planRequest.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D")); planRequest.Headers.Add("X-Action-Reason", "test plan");
+        var planResponse = await browser.SendAsync(planRequest);
+        Check(planResponse.StatusCode == (item.Csrf == a.Csrf && item.Origin == webOrigin ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.Forbidden), "origine et CSRF de planification");
+    }
     Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie))).StatusCode == HttpStatusCode.Forbidden, "CSRF absent refusé");
     Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie, a.Csrf, "http://attacker.invalid"))).StatusCode == HttpStatusCode.Forbidden, "origine CSRF refusée");
     Check((await browser.SendAsync(CookieRequest(HttpMethod.Post, "/api/v1/admin-session/logout", a.Cookie, "incorrect"))).StatusCode == HttpStatusCode.Forbidden, "CSRF incorrect refusé");
@@ -116,6 +132,9 @@ catch (InvalidOperationException e) when (e.Message.StartsWith("LAB_ONLY", Strin
 
 var engineToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 var controlToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+var planKey = Guid.NewGuid().ToString("D");
+var planInput = new { providerId = "quic", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() };
+var engineRequests = 0;
 
 var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
 
@@ -177,6 +196,7 @@ var engineTask = Task.Run(async () =>
         using (socket)
 
         {
+            Interlocked.Increment(ref engineRequests);
 
             var stream = socket.GetStream();
 
@@ -340,6 +360,26 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         }
         var publicEnrollmentBody = new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } };
         Check((await linkedClient.SendAsync(Enrollment(auditor, publicEnrollmentBody))).StatusCode == HttpStatusCode.Forbidden, "enrôlement interdit à l'auditeur");
+        Check((await linkedClient.SendAsync(Plan(null, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Unauthorized, "planification sans identité refusée");
+        Check((await linkedClient.SendAsync(Plan(auditor, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Forbidden, "planification refusée à l'auditeur");
+        Check((await linkedClient.SendAsync(Plan(admin, "bad", planInput))).StatusCode == HttpStatusCode.BadRequest, "clé invalide refusée");
+        Check((await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), new { providerId = "quic", protocol = "quic", layer = "L3", routes = Array.Empty<string>(), dnsSuffixes = Array.Empty<string>(), organization = "org-other" }))).StatusCode == HttpStatusCode.BadRequest, "organisation fournie par le client refusée");
+        using (var duplicatePlan = Plan(admin, Guid.NewGuid().ToString("D"), planInput)) {
+            duplicatePlan.Content = new StringContent("""{"providerId":"quic","protocol":"quic","Protocol":"wireguard","layer":"L3","routes":[],"dnsSuffixes":[]}""", System.Text.Encoding.UTF8, "application/json");
+            Check((await linkedClient.SendAsync(duplicatePlan)).StatusCode == HttpStatusCode.BadRequest, "protocole ambigu refusé");
+        }
+        var requestCountBeforePlan = Volatile.Read(ref engineRequests);
+        var unavailablePlan = await linkedClient.SendAsync(Plan(admin, planKey, planInput));
+        var unavailableBody = await unavailablePlan.Content.ReadAsStringAsync();
+        Check(unavailablePlan.StatusCode == HttpStatusCode.ServiceUnavailable && unavailableBody.Contains("\"result\":\"unavailable\"") && unavailableBody.Contains("\"organization\":\"org-lab\"") && unavailableBody.Contains("\"fallback\":false") && !unavailableBody.Contains("ready"), "absence des droits et du planificateur ferme la planification");
+        Check((await linkedClient.SendAsync(Plan(admin, planKey, planInput))).StatusCode == HttpStatusCode.ServiceUnavailable, "rejeu identique reste indisponible");
+        Check((await linkedClient.SendAsync(Plan(admin, planKey, new { providerId = "other", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() }))).StatusCode == HttpStatusCode.Conflict, "rejeu divergent refusé");
+        Check((await linkedClient.SendAsync(Create(admin, planKey, new { id = "plan-key-collision", name = "test" }))).StatusCode == HttpStatusCode.Conflict, "clé de planification interdite pour une mutation de hub");
+        Check(Volatile.Read(ref engineRequests) == requestCountBeforePlan, "aucun appel moteur ou effet sur les sessions");
+        using (var planReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) {
+            var planAudit = await planReader.ReadToEndAsync();
+            Check(planAudit.Contains("engine.provider.plan") && planAudit.Contains("unavailable") && planAudit.Contains("replay_conflict") && !planAudit.Contains("planification de laboratoire") && !planAudit.Contains("10.1.0.0/16"), "audit durable sans motif ou routes en clair");
+        }
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = new string('0', 64), certificateDerBase64 = certBase64, acl = new[] { new { fromPort = 1, toPort = 2 } } }))).StatusCode == HttpStatusCode.BadRequest, "empreinte divergente refusée");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64, acl = Array.Empty<object>(), organization = "autre" }))).StatusCode == HttpStatusCode.BadRequest, "organisation injectée refusée");
         Check((await linkedClient.SendAsync(Enrollment(admin, new { hubId = "hub-a", portId = 1, vlanId = 1, clientId = "client-a", mac = "02:00:00:00:00:01", certificateThumbprint = thumb, certificateDerBase64 = certBase64 }))).StatusCode == HttpStatusCode.BadRequest, "champ ACL absent refusé");
@@ -465,7 +505,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var node = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         node.ArgumentList.Add(Path.GetFullPath("server/web/tests/inventory-integration.mjs"));
         node.Environment["KVP_TEST_API"] = linkedClient.BaseAddress!.ToString();
-        node.Environment["KVP_TEST_TOKEN"] = auditor;
+        node.Environment["KVP_TEST_TOKEN"] = admin;
         node.Environment["KVP_TEST_ORIGIN"] = webOrigin;
         using (var web = System.Diagnostics.Process.Start(node) ?? throw new Exception("Node indisponible")) {
             var output = web.StandardOutput.ReadToEndAsync(); var error = web.StandardError.ReadToEndAsync();
@@ -531,6 +571,9 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         restartedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var restartedList = await restartedClient.GetStringAsync("/api/v1/enrollments");
         Check(restartedList.Contains("\"clientId\":\"client-a\"") && restartedList.Contains("\"lastConfirmedState\":\"requested\"") && restartedList.Contains("\"portSession\":\"connected\"") && !restartedList.Contains(certBase64), "liste HTTP reprise après redémarrage de l'API");
+        restartedClient.DefaultRequestHeaders.Authorization = null;
+        Check((await restartedClient.SendAsync(Plan(admin, planKey, planInput))).StatusCode == HttpStatusCode.ServiceUnavailable, "rejeu identique après redémarrage");
+        Check((await restartedClient.SendAsync(Plan(admin, planKey, new { providerId = "other", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() }))).StatusCode == HttpStatusCode.Conflict, "rejeu divergent refusé après redémarrage");
     } finally {
         await restartedApi.StopAsync(); await restartedApi.DisposeAsync();
         if (File.Exists(engineAudit)) File.Delete(engineAudit);

@@ -4,6 +4,15 @@ type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
 export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
 export type ProviderInventory = { version: 1; mode: "LAB_ONLY"; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
+export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[] };
+export async function requestProviderPlan(csrf: string, organization: string, input: ProviderPlanRequest, reason: string, key: string): Promise<"unavailable"> {
+  const response = await fetch("/api/v1/engine/providers/plan", { method:"POST", headers:{ "X-KVPN-CSRF":csrf, "Content-Type":"application/json", "Idempotency-Key":key, "X-Action-Reason":reason }, body:JSON.stringify(input), cache:"no-store" });
+  if (response.status !== 503) throw new Error(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unexpected");
+  let value: { mode?:string; organization?:string; result?:string; reason?:string; fallback?:boolean };
+  try { value = await response.json(); } catch { throw new Error("unavailable"); }
+  if (!value || value.mode !== "LAB_ONLY" || value.organization !== organization || value.result !== "unavailable" || value.reason !== "planner_or_verified_inputs_unavailable" || value.fallback !== false) throw new Error("unexpected");
+  return "unavailable";
+}
 export type Capabilities = { mode: "LAB_ONLY"; organization: string; role: "admin" | "auditor"; permissions: string[]; engineReadConfigured: boolean; engineControlConfigured: boolean };
 async function sessionResponse(response: Response): Promise<string> {
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
