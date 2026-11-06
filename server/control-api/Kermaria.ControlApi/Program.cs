@@ -55,7 +55,7 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
-    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan"]);
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
         ("admin" or "auditor", "observe") => true,
@@ -64,7 +64,7 @@ public static class LabAuthorization
         ("admin", "engine.hub.delete") => true,
         ("admin", "engine.session.disconnect") => true,
         ("admin", "engine.enrollment.create") => true,
-        ("admin", "engine.provider.plan") => true,
+        ("admin", "engine.provider.plan" or "engine.provider.connect") => true,
         _ => false
     };
 }
@@ -87,7 +87,7 @@ public sealed class LabState : IDisposable
     private readonly Dictionary<string, Hub> hubs = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, MutationRecord> mutations = new();
     private readonly Dictionary<Guid, (string Actor, string Organization, string Fingerprint)> enrollmentIntents = new();
-    private readonly Dictionary<Guid, (string Actor, string Organization, string Fingerprint)> providerPlanIntents = new();
+    private readonly Dictionary<Guid, (string Actor, string Organization, string Fingerprint, string Action)> providerPlanIntents = new();
     private readonly Dictionary<Guid, (string Organization, EnrollmentEntry Entry)> enrollments = new();
     private readonly FileStream journal;
     private bool poisoned;
@@ -100,10 +100,10 @@ public sealed class LabState : IDisposable
             while (reader.ReadLine() is { } line)
             {
                 var item = JsonSerializer.Deserialize<AuditEvent>(line) ?? throw new InvalidDataException("Journal invalide.");
-                if (item.Action == "engine.provider.plan" && item.Result == "intent")
+                if ((item.Action is "engine.provider.plan" or "engine.provider.connect") && item.Result == "intent")
                 {
                     if (item.Key is not { } planKey || item.Fingerprint is null || providerPlanIntents.Count >= 10000 ||
-                        !providerPlanIntents.TryAdd(planKey, (item.Actor, item.Organization, item.Fingerprint)))
+                        !providerPlanIntents.TryAdd(planKey, (item.Actor, item.Organization, item.Fingerprint, item.Action)))
                         throw new InvalidDataException("Intention de planification invalide.");
                 }
                 if (item.Action == "engine.enrollment.create" && item.Result == "intent")
@@ -162,20 +162,20 @@ public sealed class LabState : IDisposable
         }
     }
 
-    public int BeginProviderPlan(Principal actor, Guid key, string fingerprint, string target, string correlationId)
+    public int BeginProviderPlan(Principal actor, Guid key, string fingerprint, string target, string correlationId, string action)
     {
         lock (sync)
         {
             if (mutations.ContainsKey(key) || enrollmentIntents.ContainsKey(key)) return 409;
             if (providerPlanIntents.TryGetValue(key, out var prior))
             {
-                var result = prior == (actor.Name, actor.Organization, fingerprint) ? "retry" : "replay_conflict";
-                if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.provider.plan", target, result, correlationId))) return 503;
+                var result = prior == (actor.Name, actor.Organization, fingerprint, action) ? "retry" : "replay_conflict";
+                if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, action, target, result, correlationId))) return 503;
                 return result == "retry" ? 200 : 409;
             }
             if (providerPlanIntents.Count >= 10000) return 429;
-            if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, "engine.provider.plan", target, "intent", correlationId, key, fingerprint))) return 503;
-            providerPlanIntents.Add(key, (actor.Name, actor.Organization, fingerprint));
+            if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, action, target, "intent", correlationId, key, fingerprint))) return 503;
+            providerPlanIntents.Add(key, (actor.Name, actor.Organization, fingerprint, action));
             return 200;
         }
     }
@@ -521,7 +521,8 @@ public static class ControlApi
         app.MapPost("/api/v1/enrollments", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine, false)));
         app.MapPost("/api/v1/enrollments/confirm", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine, true)));
         app.MapPost("/api/v1/engine/sessions/disconnect", (Func<HttpContext, Task<IResult>>)(c => DisconnectEngineSession(c, state, engine)));
-        app.MapPost("/api/v1/engine/providers/plan", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state)));
+        app.MapPost("/api/v1/engine/providers/plan", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state, false)));
+        app.MapPost("/api/v1/engine/providers/connect", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state, true)));
         app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, false)));
         app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
@@ -603,11 +604,11 @@ public static class ControlApi
         return result is null ? Results.StatusCode(status) : Results.Json(result, statusCode: status);
     }
 
-    private static async Task<IResult> PlanProvider(HttpContext c, LabState state)
+    private static async Task<IResult> PlanProvider(HttpContext c, LabState state, bool connect)
     {
         var principal = (Principal)c.Items["principal"]!;
         var correlation = (string)c.Items["correlation"]!;
-        const string action = "engine.provider.plan";
+        var action = connect ? "engine.provider.connect" : "engine.provider.plan";
         if (!LabAuthorization.Allows(principal, action))
             return state.Audit(principal, action, "", "forbidden", correlation) ? Results.StatusCode(403) : Results.StatusCode(503);
         if (!c.Request.HasJsonContentType()) return Results.StatusCode(415);
@@ -641,12 +642,12 @@ public static class ControlApi
             return Results.BadRequest();
         var reasonHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason)));
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { principal.Organization, input, reasonHash })));
-        var status = state.BeginProviderPlan(principal, key, fingerprint, input.ProviderId!, correlation);
+        var status = state.BeginProviderPlan(principal, key, fingerprint, input.ProviderId!, correlation, action);
         if (status != 200) return Results.StatusCode(status);
-        // No authenticated bridge to the Rust planner, complete ownership view,
-        // or verified effective grants exists here. Never synthesize a candidate.
+        // Neither a complete ownership view nor verified effective grants are available.
+        // Planning and connection requests must not reach an activation backend.
         if (!state.Audit(principal, action, input.ProviderId!, "unavailable", correlation)) return Results.StatusCode(503);
-        return Results.Json(new { mode = "LAB_ONLY", organization = principal.Organization, result = "unavailable", reason = "planner_or_verified_inputs_unavailable", fallback = false }, statusCode: 503);
+        return Results.Json(new { mode = "LAB_ONLY", organization = principal.Organization, result = "unavailable", reason = connect ? "provider_activation_unavailable" : "planner_or_verified_inputs_unavailable", fallback = false }, statusCode: 503);
     }
 
     private static async Task<IResult> DisconnectEngineSession(HttpContext c, LabState state, EngineStatusClient engine)

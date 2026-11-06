@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan } from "../src/api.ts";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan, requestProviderConnect } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -42,6 +42,26 @@ test("planification : refus réel lié à l'organisation, sans faux candidat", a
   await assert.rejects(requestProviderPlan("csrf","org-lab",input,"motif",key),/unexpected/);
   status = 200; value = {...value,result:"ready"};
   await assert.rejects(requestProviderPlan("csrf","org-lab",input,"motif",key),/unexpected/);
+});
+
+test("connexion : aucun état connecté ni repli accepté", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const input = {providerId:"wg",protocol:"wireguard",layer:"L3",routes:[],dnsSuffixes:[]};
+  let value = {mode:"LAB_ONLY",organization:"org-lab",result:"unavailable",reason:"provider_activation_unavailable",fallback:false};
+  let status = 503;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url,"/api/v1/engine/providers/connect");
+    assert.equal(options.headers["X-KVPN-CSRF"],"csrf");
+    assert.deepEqual(JSON.parse(options.body),input);
+    return new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
+  };
+  assert.equal(await requestProviderConnect("csrf","org-lab",input,"motif",crypto.randomUUID()),"unavailable");
+  value = {...value,organization:"org-other"};
+  await assert.rejects(requestProviderConnect("csrf","org-lab",input,"motif",crypto.randomUUID()),/unexpected/);
+  value = {...value,organization:"org-lab",fallback:true};
+  await assert.rejects(requestProviderConnect("csrf","org-lab",input,"motif",crypto.randomUUID()),/unexpected/);
+  status = 200; value = {...value,result:"connected",fallback:false};
+  await assert.rejects(requestProviderConnect("csrf","org-lab",input,"motif",crypto.randomUUID()),/unexpected/);
 });
 
 test("inventaire moteur lié à l'organisation, sans repli ni état connecté", async t => {

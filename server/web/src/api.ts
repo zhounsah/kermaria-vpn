@@ -6,11 +6,17 @@ export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: strin
 export type ProviderInventory = { version: 1; mode: "LAB_ONLY"; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
 export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[] };
 export async function requestProviderPlan(csrf: string, organization: string, input: ProviderPlanRequest, reason: string, key: string): Promise<"unavailable"> {
-  const response = await fetch("/api/v1/engine/providers/plan", { method:"POST", headers:{ "X-KVPN-CSRF":csrf, "Content-Type":"application/json", "Idempotency-Key":key, "X-Action-Reason":reason }, body:JSON.stringify(input), cache:"no-store" });
+  return providerRequest("plan", csrf, organization, input, reason, key);
+}
+export async function requestProviderConnect(csrf: string, organization: string, input: ProviderPlanRequest, reason: string, key: string): Promise<"unavailable"> {
+  return providerRequest("connect", csrf, organization, input, reason, key);
+}
+async function providerRequest(action: "plan" | "connect", csrf: string, organization: string, input: ProviderPlanRequest, reason: string, key: string): Promise<"unavailable"> {
+  const response = await fetch(`/api/v1/engine/providers/${action}`, { method:"POST", headers:{ "X-KVPN-CSRF":csrf, "Content-Type":"application/json", "Idempotency-Key":key, "X-Action-Reason":reason }, body:JSON.stringify(input), cache:"no-store" });
   if (response.status !== 503) throw new Error(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unexpected");
   let value: { mode?:string; organization?:string; result?:string; reason?:string; fallback?:boolean };
   try { value = await response.json(); } catch { throw new Error("unavailable"); }
-  if (!value || value.mode !== "LAB_ONLY" || value.organization !== organization || value.result !== "unavailable" || value.reason !== "planner_or_verified_inputs_unavailable" || value.fallback !== false) throw new Error("unexpected");
+  if (!value || value.mode !== "LAB_ONLY" || value.organization !== organization || value.result !== "unavailable" || value.reason !== (action === "plan" ? "planner_or_verified_inputs_unavailable" : "provider_activation_unavailable") || value.fallback !== false) throw new Error("unexpected");
   return "unavailable";
 }
 export type Capabilities = { mode: "LAB_ONLY"; organization: string; role: "admin" | "auditor"; permissions: string[]; engineReadConfigured: boolean; engineControlConfigured: boolean };

@@ -133,8 +133,11 @@ catch (InvalidOperationException e) when (e.Message.StartsWith("LAB_ONLY", Strin
 var engineToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 var controlToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 var planKey = Guid.NewGuid().ToString("D");
+var connectKey = "11111111-2222-4333-8444-555555555555";
 var planInput = new { providerId = "quic", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() };
 var engineRequests = 0;
+var enginePosts = 0;
+var planningReads = 0;
 
 var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
 
@@ -205,6 +208,7 @@ var engineTask = Task.Run(async () =>
             using var reader = new StreamReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
 
             var request = await reader.ReadLineAsync();
+            if (request?.StartsWith("POST ", StringComparison.Ordinal) == true) Interlocked.Increment(ref enginePosts);
 
             var headers = new List<string>();
 
@@ -216,6 +220,7 @@ var engineTask = Task.Run(async () =>
             var providerAuthorized = request == "GET /internal/v1/providers?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
             var planningAuthorized = request == "GET /internal/v1/provider-planning-evidence?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
 
+            if (planningAuthorized) Interlocked.Increment(ref planningReads);
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffective = request == "GET /internal/v1/effective-sessions?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffectiveL3 = request == $"GET /internal/v1/effective-l3?organization=org-lab&hubId=hub-a&portId=1&certificateSha256={thumb}&revision=3&generation={targetGeneration} HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
@@ -411,7 +416,17 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             duplicatePlan.Content = new StringContent("""{"providerId":"quic","protocol":"quic","Protocol":"wireguard","layer":"L3","routes":[],"dnsSuffixes":[]}""", System.Text.Encoding.UTF8, "application/json");
             Check((await linkedClient.SendAsync(duplicatePlan)).StatusCode == HttpStatusCode.BadRequest, "protocole ambigu refusé");
         }
+        HttpRequestMessage Connect(string? who, string key, object body) {
+            var req = Plan(who, key, body); req.RequestUri = new Uri("/api/v1/engine/providers/connect", UriKind.Relative); return req;
+        }
+        Check((await linkedClient.SendAsync(Connect(null, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Unauthorized, "connexion sans identité refusée");
+        Check((await linkedClient.SendAsync(Connect(auditor, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Forbidden, "connexion interdite à l'auditeur");
         var requestCountBeforePlan = Volatile.Read(ref engineRequests);
+        var unavailableConnect = await linkedClient.SendAsync(Connect(admin, connectKey, planInput));
+        var connectBody = await unavailableConnect.Content.ReadAsStringAsync();
+        Check(unavailableConnect.StatusCode == HttpStatusCode.ServiceUnavailable && connectBody.Contains("\"provider_activation_unavailable\"") && connectBody.Contains("\"fallback\":false") && !connectBody.Contains("connected"), "connexion sans activation ni fallback");
+        Check((await linkedClient.SendAsync(Connect(admin, connectKey, planInput))).StatusCode == HttpStatusCode.ServiceUnavailable, "rejeu identique de connexion");
+        Check((await linkedClient.SendAsync(Plan(admin, connectKey, planInput))).StatusCode == HttpStatusCode.Conflict, "clé de connexion interdite pour planifier");
         var unavailablePlan = await linkedClient.SendAsync(Plan(admin, planKey, planInput));
         var unavailableBody = await unavailablePlan.Content.ReadAsStringAsync();
         Check(unavailablePlan.StatusCode == HttpStatusCode.ServiceUnavailable && unavailableBody.Contains("\"result\":\"unavailable\"") && unavailableBody.Contains("\"organization\":\"org-lab\"") && unavailableBody.Contains("\"fallback\":false") && !unavailableBody.Contains("ready"), "absence des droits et du planificateur ferme la planification");
@@ -545,10 +560,13 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check(observed.Contains("hub-a") && observed.Contains("connected") && observed.Contains("\"received\":\"2\""), "restitution de l'observation via API");
         var inventory = await linkedClient.GetStringAsync("/api/v1/engine/providers");
         Check(inventory.Contains("\"quicObservedSessions\":1") && inventory.Contains("\"fallback\":false") && inventory.Contains("\"unsupported\"") && !inventory.Contains("connected"), "inventaire authentifié sans état connecté");
+        var postsBeforeWeb = Volatile.Read(ref enginePosts);
+        var readsBeforeWeb = Volatile.Read(ref planningReads);
         var node = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         node.ArgumentList.Add(Path.GetFullPath("server/web/tests/inventory-integration.mjs"));
         node.Environment["KVP_TEST_API"] = linkedClient.BaseAddress!.ToString();
         node.Environment["KVP_TEST_TOKEN"] = admin;
+        node.Environment["KVP_TEST_AUDITOR"] = auditor;
         node.Environment["KVP_TEST_ORIGIN"] = webOrigin;
         using (var web = System.Diagnostics.Process.Start(node) ?? throw new Exception("Node indisponible")) {
             var output = web.StandardOutput.ReadToEndAsync(); var error = web.StandardError.ReadToEndAsync();
@@ -558,6 +576,8 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             Check(web.ExitCode == 0, "Web → API → moteur double : " + await error);
             Console.WriteLine(await output);
         }
+        Check(Volatile.Read(ref enginePosts) == postsBeforeWeb, "parcours Web : aucun POST au moteur");
+        Check(Volatile.Read(ref planningReads) > readsBeforeWeb, "parcours Web : lecture authentifiée du double moteur");
         linkedClient.DefaultRequestHeaders.Authorization = null;
         Check((await linkedClient.GetAsync("/api/v1/engine/providers")).StatusCode == HttpStatusCode.Unauthorized, "inventaire sans authentification refusé");
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
@@ -616,6 +636,15 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var restartedList = await restartedClient.GetStringAsync("/api/v1/enrollments");
         Check(restartedList.Contains("\"clientId\":\"client-a\"") && restartedList.Contains("\"lastConfirmedState\":\"requested\"") && restartedList.Contains("\"portSession\":\"connected\"") && !restartedList.Contains(certBase64), "liste HTTP reprise après redémarrage de l'API");
         restartedClient.DefaultRequestHeaders.Authorization = null;
+        using (var restartConnect = Plan(admin, connectKey, planInput)) {
+            restartConnect.RequestUri = new Uri("/api/v1/engine/providers/connect", UriKind.Relative);
+            Check((await restartedClient.SendAsync(restartConnect)).StatusCode == HttpStatusCode.ServiceUnavailable, "rejeu connexion après redémarrage");
+        }
+        using (var changedConnect = Plan(admin, connectKey, new { providerId = "other", protocol = "wireguard", layer = "L3", routes = Array.Empty<string>(), dnsSuffixes = Array.Empty<string>() })) {
+            changedConnect.RequestUri = new Uri("/api/v1/engine/providers/connect", UriKind.Relative);
+            Check((await restartedClient.SendAsync(changedConnect)).StatusCode == HttpStatusCode.Conflict, "rejeu connexion divergent refusé après redémarrage");
+        }
+        Check((await restartedClient.SendAsync(Plan(admin, connectKey, planInput))).StatusCode == HttpStatusCode.Conflict, "collision entre actions après redémarrage");
         Check((await restartedClient.SendAsync(Plan(admin, planKey, planInput))).StatusCode == HttpStatusCode.ServiceUnavailable, "rejeu identique après redémarrage");
         Check((await restartedClient.SendAsync(Plan(admin, planKey, new { providerId = "other", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() }))).StatusCode == HttpStatusCode.Conflict, "rejeu divergent refusé après redémarrage");
     } finally {
