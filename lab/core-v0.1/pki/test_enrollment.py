@@ -238,14 +238,16 @@ use std::{fs, path::Path, time::{SystemTime, UNIX_EPOCH}};
 fn main() {
     let p = std::env::args().nth(1).unwrap(); let p = Path::new(&p);
     let load = |name: &str| fs::read(p.join(name)).unwrap();
-    let public = load("public"); let cert = load("client");
+    let public = load("public"); let cert = load("client"); let cert2 = load("client2");
     fs::write(p.join("journal"), b"").unwrap();
     let mut store = RevisionStore::open(&p.join("journal"), "org-lab", &public, &[7u8;32]).unwrap();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
     let first = VerifiedPolicy::verify_and_commit(&load("p1"), &load("s1"), &public, "org-lab", now, &mut store).unwrap();
-    assert!(first.authorize("org-lab", "hub", &cert, now).is_ok());
+    assert_eq!(first.authorize("org-lab", "hub", &cert, now).unwrap().port_id, 1);
+    assert_eq!(first.authorize("org-lab", "hub", &cert2, now).unwrap().port_id, 2);
     let second = VerifiedPolicy::verify_and_commit(&load("p2"), &load("s2"), &public, "org-lab", now, &mut store).unwrap();
     assert!(second.authorize("org-lab", "hub", &cert, now).is_err());
+    assert_eq!(second.authorize("org-lab", "hub", &cert2, now).unwrap().port_id, 2);
     assert!(VerifiedPolicy::verify_and_commit(&load("p1"), &load("s1"), &public, "org-lab", now, &mut store).is_err());
 }'''
         with tempfile.TemporaryDirectory() as d:
@@ -255,6 +257,20 @@ fn main() {
             (root/"src"/"main.rs").write_text(rust, encoding="utf-8")
             policy = self.policy()
             cert = bytes(policy["bindings"][0]["certificate_der"])
+            client2_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+            client2_subject = x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, "org-lab"),
+                                         x509.NameAttribute(NameOID.COMMON_NAME, "client-2")])
+            csr2 = (x509.CertificateSigningRequestBuilder().subject_name(client2_subject)
+                    .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), False)
+                    .sign(client2_key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM))
+            cert2 = self.make_client(csr_bytes=csr2, expected_csr=e.digest(csr2), profile="client-2")
+            cert2_der = cert2.public_bytes(serialization.Encoding.DER)
+            policy["max_sessions"] = 2
+            policy["bindings"].append({"certificate_der": list(cert2_der), "organization_id": "org-lab", "hub_id": "hub",
+                                       "port_id": 2, "vlan_id": 10, "source_mac": [2, 0, 0, 0, 0, 2]})
+            policy["rules"] = [{"organization_id": "org-lab", "hub_id": "hub", "from_port": source, "to_port": dest}
+                               for source, dest in ((1, 2), (2, 1))]
+            e.validate_policy(policy, int(self.now.timestamp()))
             key = ed25519.Ed25519PrivateKey.generate()
             public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
             pin = e.digest(public)
@@ -264,7 +280,8 @@ fn main() {
             policy["revoked_subjects"] = [e.digest(cert)]
             doc2 = json.dumps(policy, separators=(",", ":")).encode()
             sig2, _ = e.sign_policy(doc2, e.digest(doc2), key, pin, (doc1, sig1, public), int(self.now.timestamp()))
-            for name, data in (("p1", doc1), ("s1", sig1), ("p2", doc2), ("s2", sig2), ("public", public), ("client", cert)):
+            for name, data in (("p1", doc1), ("s1", sig1), ("p2", doc2), ("s2", sig2),
+                               ("public", public), ("client", cert), ("client2", cert2_der)):
                 (root/name).write_bytes(data)
             result = subprocess.run([str(cargo), "run", "--offline", "--quiet", "--manifest-path", str(root/"Cargo.toml"), "--", str(root)], capture_output=True, timeout=150)
             self.assertEqual(0, result.returncode, result.stderr.decode(errors="replace"))
