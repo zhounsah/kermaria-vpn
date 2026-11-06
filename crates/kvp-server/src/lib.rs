@@ -24,6 +24,8 @@ use tokio::sync::mpsc;
 mod control;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
+pub mod global_resource_owner_lab;
+#[cfg(target_os = "linux")]
 pub mod machine_owner_lab;
 mod provider_authority;
 pub mod provider_runtime;
