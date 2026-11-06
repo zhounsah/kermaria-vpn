@@ -156,6 +156,7 @@ Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projecti
 ex.wszUserName.AsSpan().Clear(); ex.wszUserName.AsSpan()[0] = '\ud800';
 Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "invalid UTF-16");
 Console.WriteLine("RRAS snapshot: changing source, inconsistent counts and protocol ambiguity passed with doubles.");
+CorrelationTests.Run();
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 sealed class Reader(SessionSnapshot snapshot) : IRrasSessionReader { public SessionSnapshot Read() => snapshot; }

@@ -8,7 +8,12 @@ namespace Kermaria.Rras;
 
 // Diagnostic projection only; no certificate, principal or admission is established.
 public enum RrasProjectionProtocol { Unknown, Ikev2 }
-public sealed record ReportedRrasProjection(RrasProjectionProtocol Protocol, byte RawProjectionType, uint RawFlags);
+public sealed record ReportedRrasProjection(RrasProjectionProtocol Protocol, byte RawProjectionType, uint RawFlags)
+{
+    // All fields come from the SAME RAS_CONNECTION_EX, never a join by name/port.
+    public Guid SessionId { get; init; }
+    public RrasReportedIdentity? Identity { get; init; }
+}
 public sealed record ProjectionSnapshot(SessionReadStatus Status, IReadOnlyList<ReportedRrasProjection> Sessions, uint? ErrorCode);
 
 public sealed class WindowsRrasProjectionReader
@@ -76,14 +81,24 @@ internal static class ProjectionDecoder
         // Only the documented connection flags are understood. In particular,
         // an unknown future bit must not silently strengthen a classification.
         // PPP cannot prove SSTP; its coexistence with IKE is ambiguous.
-        const uint documentedFlags = 0x01 | 0x02 | 0x08 | 0x10 | 0x20;
-        var protocol = tag == PInvoke.MPRAPI_IKEV2_PROJECTION_INFO_TYPE &&
-            (flags & ~documentedFlags) == 0 && (flags & 0x01) == 0 && (flags & 0x10) != 0
-            ? RrasProjectionProtocol.Ikev2 : RrasProjectionProtocol.Unknown;
+        var protocol = Classify(tag, flags);
+        string user = Text(item.wszUserName.AsSpan());
+        string domain = Text(item.wszLogonDomain.AsSpan());
         handles.Add(handle); guids.Add(item.guid);
-        sessions.Add(new(protocol, tag, flags));
+        sessions.Add(new(protocol, tag, flags) {
+            SessionId = item.guid,
+            Identity = user.Length != 0 && domain.Length != 0 ? new(user, domain) : null
+        });
         return true;
     }
+    internal static RrasProjectionProtocol Classify(byte tag, uint flags)
+    {
+        const uint documentedFlags = 0x01 | 0x02 | 0x08 | 0x10 | 0x20;
+        return tag == PInvoke.MPRAPI_IKEV2_PROJECTION_INFO_TYPE &&
+            (flags & ~documentedFlags) == 0 && (flags & 0x01) == 0 && (flags & 0x10) != 0
+            ? RrasProjectionProtocol.Ikev2 : RrasProjectionProtocol.Unknown;
+    }
+    private static string Text(ReadOnlySpan<char> text) => text[..text.IndexOf('\0')].ToString();
     private static bool TextValid(ReadOnlySpan<char> text)
     {
         int end = text.IndexOf('\0');

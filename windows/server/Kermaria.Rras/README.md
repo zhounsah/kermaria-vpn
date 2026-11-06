@@ -1,5 +1,11 @@
 # Inventaire RRAS consultatif
 
+L'incrément de [corrélation IKEv2 / identité RRAS](CORRELATION.md) conserve le
+GUID et le couple utilisateur/domaine du même `RAS_CONNECTION_EX` que la
+projection, puis vérifie une correspondance exacte et refuse les cas ambigus.
+Il est compilé et testé sur fixtures ; aucune session RRAS native ni liaison
+au certificat client n'est qualifiée.
+
 Le contrôle local `QueryServiceStatusEx` lit uniquement le statut SCM de `RemoteAccess`. Les états et types inconnus, un statut incohérent ou une erreur de lecture sont `Unavailable` ; `Running` ne prouve ni rôle configuré, ni SSTP/IKEv2, ni session. Le nom local retourné par Windows est mutable et ne prouve pas l'identité authentifiée d'une VM. Ce composant ne fournit donc aucune lecture d'hôte distant ni attestation d'identité ; une cible DEV doit être vérifiée indépendamment avant toute recette. Référence : [QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex).
 
 L'énumération locale utilise `MprAdminConnectionEnum` niveau 0 et ne modifie pas RRAS. Le résultat est borné, les champs fixes UTF-16 sont contrôlés et une réponse partielle, mal formée ou contenant des handles de connexion dupliqués est refusée intégralement. Ces handles restent privés à l’énumération et ne servent pas d’identité ou d’autorisation. Le nom et le domaine sont ceux rapportés par RRAS, sans preuve indépendante de l'identité ni liaison au certificat. Les indicateurs sont conservés à titre diagnostique ; aucun ne produit une préadmission. Le protocole reste `Unknown` et le provisionnement `Unavailable`.
