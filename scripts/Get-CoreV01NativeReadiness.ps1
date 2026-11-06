@@ -20,7 +20,7 @@ foreach ($adapter in $adapters) {
     }
 }
 $firmware = Get-VMFirmware -VM $vm -ErrorAction Stop
-$snapshots = @(Get-VMSnapshot -VM $vm -ErrorAction SilentlyContinue | Select-Object Name,Id,CreationTime)
+$snapshots = @(Get-VMSnapshot -VM $vm -ErrorAction Stop | Select-Object Name,Id,CreationTime)
 $hostSession = New-PSSession -ComputerName $HyperVHost -ErrorAction Stop
 try {
     $guest = Invoke-Command -Session $hostSession -ArgumentList $GuestCredential,$vm.Id -ScriptBlock {
