@@ -2,6 +2,7 @@
 //! Le canal et le cycle de vie du processus restent sous responsabilité de l'appelant.
 use std::io::{self, BufRead, Read, Write};
 
+pub mod client_auth;
 pub mod provenance;
 pub mod state_probe;
 pub mod version_probe;
@@ -32,8 +33,6 @@ pub enum Event {
 
 #[derive(Debug, Clone, Copy)]
 enum Pending {
-    Connect(u32, u32),
-    Reauth(u32, u32),
     Established(u32),
     Disconnect(u32),
 }
@@ -55,13 +54,28 @@ fn number(s: &str) -> io::Result<u32> {
 /// Traite le flux jusqu'à fermeture ; toute interruption doit arrêter le backend.
 /// `audit` reçoit uniquement des identifiants numériques et des résultats observés.
 /// Les réponses SUCCESS/ERROR ne sont pas interprétées comme preuve de fermeture.
-pub fn run<R: BufRead, W: Write, F: FnMut(Event)>(
+pub fn run<R: BufRead, W: Write, F: FnMut(Event)>(input: R, output: W, audit: F) -> io::Result<()> {
+    run_with_authority(
+        input,
+        output,
+        None,
+        &mut client_auth::UnavailableAuthority,
+        audit,
+    )
+}
+
+/// Le canal doit être authentifié et le backend arrêté sur toute erreur.
+/// L'autorité actuelle ne peut produire qu'un refus, jamais une admission.
+pub fn run_with_authority<R: BufRead, W: Write, F: FnMut(Event)>(
     mut input: R,
     mut output: W,
+    organization: Option<&str>,
+    authority: &mut impl client_auth::Authority,
     mut audit: F,
 ) -> io::Result<()> {
     let mut pending = None;
     let mut env_lines = 0;
+    let mut seen = std::collections::HashSet::new();
     loop {
         // read_until sur Take borne l'allocation avant validation de la ligne.
         let mut line = Vec::new();
@@ -83,23 +97,6 @@ pub fn run<R: BufRead, W: Write, F: FnMut(Event)>(
         if let Some(current) = pending {
             if line == ">CLIENT:ENV,END" {
                 match current {
-                    Pending::Connect(cid, kid) => {
-                        writeln!(output, "client-deny {cid} {kid} \"policy unavailable\"")?;
-                        output.flush()?;
-                        audit(Event::AdmissionDenied {
-                            client_id: cid,
-                            key_id: kid,
-                        });
-                    }
-                    Pending::Reauth(cid, kid) => {
-                        writeln!(output, "client-deny {cid} {kid} \"policy unavailable\"")?;
-                        writeln!(output, "client-kill {cid}")?;
-                        output.flush()?;
-                        audit(Event::ReauthenticationDeniedAndKillRequested {
-                            client_id: cid,
-                            key_id: kid,
-                        });
-                    }
                     Pending::Established(cid) => {
                         // Une session non suivie ne peut être considérée comme autorisée.
                         writeln!(output, "client-kill {cid}")?;
@@ -133,8 +130,40 @@ pub fn run<R: BufRead, W: Write, F: FnMut(Event)>(
         } else if let Some(body) = line.strip_prefix(">CLIENT:") {
             let fields: Vec<_> = body.split(',').collect();
             pending = Some(match fields.as_slice() {
-                ["CONNECT", cid, kid] => Pending::Connect(number(cid)?, number(kid)?),
-                ["REAUTH", cid, kid] => Pending::Reauth(number(cid)?, number(kid)?),
+                [kind @ ("CONNECT" | "REAUTH"), cid, kid] => {
+                    let cid = number(cid)?;
+                    let kid = number(kid)?;
+                    let request =
+                        client_auth::decode_block(&mut input, *kind == "REAUTH", cid, kid)?;
+                    if seen.len() >= 4096 || !seen.insert((cid, kid)) {
+                        return Err(invalid());
+                    }
+                    if let (Some(org), Some(digest)) = (
+                        organization.filter(|org| client_auth::valid_organization(org)),
+                        request.digest(),
+                    ) {
+                        let _ = authority
+                            .assess(&client_auth::UntrustedEvidence::new(org, &request, digest));
+                    }
+                    // L'autorité est consultative : aucune variante Allow n'existe.
+                    writeln!(output, "client-deny {cid} {kid} \"policy unavailable\"")?;
+                    if request.is_reauth() {
+                        writeln!(output, "client-kill {cid}")?;
+                    }
+                    output.flush()?;
+                    audit(if request.is_reauth() {
+                        Event::ReauthenticationDeniedAndKillRequested {
+                            client_id: cid,
+                            key_id: kid,
+                        }
+                    } else {
+                        Event::AdmissionDenied {
+                            client_id: cid,
+                            key_id: kid,
+                        }
+                    });
+                    continue;
+                }
                 ["ESTABLISHED", cid] => Pending::Established(number(cid)?),
                 ["DISCONNECT", cid] => Pending::Disconnect(number(cid)?),
                 // ADDRESS est une observation, jamais une autorisation.

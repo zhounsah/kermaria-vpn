@@ -7,6 +7,38 @@ immédiate en cas de REAUTH. Une commande écrite n'est pas une confirmation de
 son exécution. Les événements exposés ne contiennent aucun environnement ni
 secret. Les entrées sont bornées ; toute erreur met fin au traitement.
 
+Le décodeur `client_auth` traite chaque bloc CONNECT/REAUTH jusqu'à `ENV,END`
+avant décision. Il borne lignes et nombre de variables, refuse les champs
+dupliqués, troncatures, empreintes mal formées et blocs imbriqués, et extrait
+uniquement `tls_digest_sha256_0` sous forme de 32 octets. L'organisation est
+fournie séparément par l'appelant : ni CN, ni organisation provenant du flux,
+ni état management ne sont pris pour une identité. L'interface `Authority`
+reçoit ces données **non attestées** ; ses seuls résultats sont `Unavailable`,
+`Denied` ou `Revoked`. Même pour un double qui retourne `Revoked`, la seule
+réponse est un refus à motif constant, puis `client-kill` en cas de REAUTH.
+Les erreurs de parsing ou le rejeu d'un couple CID/KID ferment le traitement ;
+l'appelant doit alors arrêter le backend. Le suivi anti-rejeu est borné à 4096
+couples et à la durée de cette instance de traitement : il n'est ni persistant,
+ni une preuve de non-rejeu après reconnexion. Les événements d'audit ne
+contiennent ni digest ni variables d'environnement.
+
+Cette interface n'est pas une autorité de politique : aucune vérification de
+grant signé, de révocation continue ou d'application route/ACL n'est raccordée.
+Elle ne prouve ni que le serveur a réellement vérifié le certificat, ni que
+le management provient d'un processus authentique et d'une configuration sûre.
+La présence d'un digest ne déclenche jamais `client-auth-nt` ; aucune commande
+positive n'est implémentée. Le traitement `run` conserve l'autorité indisponible
+par défaut. Le superviseur Linux utilise ce chemin ; le banc Windows reste
+consultatif. Les essais d'autorité et de management sont réalisés sur doubles.
+
+Les [notes management OpenVPN 2.7.8](https://github.com/OpenVPN/openvpn/blob/v2.7.8/doc/management-notes.txt)
+spécifient les commandes `client-deny`, `client-auth-nt` et le fait qu'un refus
+de REAUTH n'éteint pas immédiatement l'ancienne clé. Les
+[options TLS 2.7.8](https://github.com/OpenVPN/openvpn/blob/v2.7.8/doc/man-sections/tls-options.rst)
+décrivent l'export des empreintes. OpenVPN Community est distribué sous GPLv2
+avec les exceptions précisées dans son [fichier de licence](https://github.com/OpenVPN/openvpn/blob/v2.7.8/COPYING) ;
+aucun code OpenVPN n'est incorporé ici.
+
 Le superviseur `supervisor::supervise`, compilé uniquement sous Linux, lance un
 processus externe sur configuration **LAB_ONLY de confiance**, crée un sous-répertoire
 privé et une socket Unix, puis vérifie via `SO_PEERCRED` le PID et l'UID de

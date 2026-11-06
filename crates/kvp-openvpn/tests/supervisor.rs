@@ -62,6 +62,27 @@ fn authenticates_child_denies_and_cleans_up_after_disconnect() {
 }
 
 #[test]
+fn digest_and_reauth_remain_denied_on_real_unix_socket_with_fake_backend() {
+    let fixture = Fixture::new("digest-reauth");
+    let mut events = Vec::new();
+    let err = supervise(&fixture.config(), |event| events.push(event)).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+    assert!(
+        events.contains(&SupervisorEvent::Management(Event::AdmissionDenied {
+            client_id: 7,
+            key_id: 8
+        }))
+    );
+    assert!(events.contains(&SupervisorEvent::Management(
+        Event::ReauthenticationDeniedAndKillRequested {
+            client_id: 7,
+            key_id: 9
+        }
+    )));
+    assert!(events.contains(&SupervisorEvent::Stopped));
+}
+
+#[test]
 fn timeout_kills_child_and_cleans_socket() {
     let fixture = Fixture::new("idle");
     let mut events = Vec::new();

@@ -28,6 +28,30 @@ fn main() {
         std::thread::sleep(Duration::from_secs(5));
         return;
     }
+    if mode == "digest-reauth" {
+        let digest = ["ab"; 32].join(":");
+        let mut reader = BufReader::new(socket.try_clone().unwrap());
+        write!(
+            socket,
+            ">CLIENT:CONNECT,7,8\n>CLIENT:ENV,tls_digest_sha256_0={digest}\n>CLIENT:ENV,END\n"
+        )
+        .unwrap();
+        let mut reply = String::new();
+        reader.read_line(&mut reply).unwrap();
+        assert_eq!(reply, "client-deny 7 8 \"policy unavailable\"\n");
+        write!(
+            socket,
+            ">CLIENT:REAUTH,7,9\n>CLIENT:ENV,tls_digest_sha256_0={digest}\n>CLIENT:ENV,END\n"
+        )
+        .unwrap();
+        reply.clear();
+        reader.read_line(&mut reply).unwrap();
+        assert_eq!(reply, "client-deny 7 9 \"policy unavailable\"\n");
+        reply.clear();
+        reader.read_line(&mut reply).unwrap();
+        assert_eq!(reply, "client-kill 7\n");
+        return;
+    }
     socket
         .write_all(b">CLIENT:CONNECT,7,8\n>CLIENT:ENV,END\n")
         .unwrap();
