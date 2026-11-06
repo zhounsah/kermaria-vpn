@@ -27,6 +27,17 @@ internal interface IAlwaysOnPlatform
     // Uses the controller's verified teardown and network journal reconciliation.
     Task DisconnectAndReconcileAsync(CancellationToken stop);
 }
+// The installed implementation must bind the returned bytes to protected open
+// handles, reject reparse/ancestor substitution, and obtain the pin independently.
+// Its revision authority must survive coordinated rollback of the local journals.
+// No installed implementation exists yet; a test double is not evidence of these properties.
+internal sealed record AlwaysOnTrustMaterial(byte[] KeySha256, long RevisionFloor);
+internal interface IAlwaysOnTrustAuthority
+{
+    Task<AlwaysOnTrustMaterial?> VerifySourceAsync(SignedAlwaysOnPolicy snapshot, CancellationToken stop);
+    Task<bool> AcceptRevisionAsync(long revision, byte[] documentHash, byte[] keyHash, CancellationToken stop);
+}
+
 internal interface IAlwaysOnChallenge
 {
     Task<bool> VerifyAsync(AlwaysOnPolicy policy, byte[] trustedSpki, CancellationToken stop);
@@ -93,7 +104,7 @@ internal sealed class HttpsAlwaysOnChallenge(Func<HttpMessageHandler>? createHan
     }
 }
 
-internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit, IAlwaysOnRevisionJournal journal)
+internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit, IAlwaysOnRevisionJournal journal, IAlwaysOnTrustAuthority? trust = null)
 {
     private readonly ReconnectBackoff backoff = new();
     private bool blocked;
@@ -117,12 +128,27 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
                 return TimeSpan.FromSeconds(30);
             }
             unavailableReported = false;
-            var policy = AlwaysOnPolicyVerifier.Verify(envelope, DateTimeOffset.UtcNow);
-            var hash = SHA256.HashData(envelope.Document);
+            // Never retain mutable arrays owned by the platform across awaits.
+            var snapshot = CopyEnvelope(envelope);
+            stage = "trust";
+            if (trust is null) return await BlockAsync("trust_unavailable", stop).ConfigureAwait(false);
+            var material = await trust.VerifySourceAsync(CopyEnvelope(snapshot), stop).ConfigureAwait(false);
+            if (material?.KeySha256 is null || material.KeySha256.Length != 32 || material.RevisionFloor < 1 ||
+                !CryptographicOperations.FixedTimeEquals(material.KeySha256, SHA256.HashData(snapshot.TrustedSpki)))
+                return await BlockAsync("trust_unconfirmed", stop).ConfigureAwait(false);
+            // The floor comes from the independent authority, never the envelope.
+            snapshot = snapshot with { RevisionFloor = material.RevisionFloor };
+            stage = "policy";
+            var verifiedAt = DateTimeOffset.UtcNow;
+            var policy = AlwaysOnPolicyVerifier.Verify(snapshot, verifiedAt);
+            var hash = SHA256.HashData(snapshot.Document);
             stage = "revision";
             if (policy.Revision < highestRevision || (policy.Revision == highestRevision && lastPolicyHash is not null &&
                 !CryptographicOperations.FixedTimeEquals(hash, lastPolicyHash))) throw new InvalidDataException("Révision incohérente");
-            journal.Accept(policy.Revision, hash, SHA256.HashData(envelope.TrustedSpki));
+            var keyHash = SHA256.HashData(snapshot.TrustedSpki);
+            if (!await trust.AcceptRevisionAsync(policy.Revision, hash.ToArray(), keyHash.ToArray(), stop).ConfigureAwait(false))
+                return await BlockAsync("revision_unconfirmed", stop).ConfigureAwait(false);
+            journal.Accept(policy.Revision, hash.ToArray(), keyHash.ToArray());
             highestRevision = policy.Revision;
             lastPolicyHash = hash;
             stage = "identity";
@@ -134,13 +160,43 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
             if (state is not (AlwaysOnSession.Disconnected or AlwaysOnSession.Connecting or AlwaysOnSession.Connected))
                 return await BlockAsync("session_unconfirmed", stop).ConfigureAwait(false);
             stage = "challenge";
-            if (!await challenge.VerifyAsync(policy, envelope.TrustedSpki, stop).ConfigureAwait(false))
+            if (!await challenge.VerifyAsync(policy, snapshot.TrustedSpki.ToArray(), stop).ConfigureAwait(false))
                 return await BlockAsync("challenge", stop).ConfigureAwait(false);
             stop.ThrowIfCancellationRequested();
-            if (policy.Expires <= DateTimeOffset.UtcNow)
+            var checkedAt = DateTimeOffset.UtcNow;
+            if (checkedAt < verifiedAt || checkedAt < policy.NotBefore || checkedAt >= policy.Expires)
                 return await BlockAsync("expired", stop).ConfigureAwait(false);
             if (state == AlwaysOnSession.Disconnected)
             {
+                // Re-read source and identity after the challenge; the adapter
+                // must still bind the final connect atomically to these values.
+                stage = "trust";
+                var current = await platform.ReadPolicyAsync(stop).ConfigureAwait(false);
+                if (current is null) return await BlockAsync("policy_unavailable", stop).ConfigureAwait(false);
+                var currentSnapshot = CopyEnvelope(current);
+                var currentMaterial = await trust.VerifySourceAsync(CopyEnvelope(currentSnapshot), stop).ConfigureAwait(false);
+                if (currentMaterial?.KeySha256 is null || currentMaterial.KeySha256.Length != 32 ||
+                    currentMaterial.RevisionFloor != material.RevisionFloor ||
+                    !CryptographicOperations.FixedTimeEquals(currentMaterial.KeySha256, keyHash) ||
+                    !CryptographicOperations.FixedTimeEquals(currentSnapshot.Document, snapshot.Document) ||
+                    !CryptographicOperations.FixedTimeEquals(currentSnapshot.Signature, snapshot.Signature) ||
+                    !CryptographicOperations.FixedTimeEquals(currentSnapshot.TrustedSpki, snapshot.TrustedSpki) ||
+                    !await trust.AcceptRevisionAsync(policy.Revision, hash.ToArray(), keyHash.ToArray(), stop).ConfigureAwait(false))
+                    return await BlockAsync("trust_unconfirmed", stop).ConfigureAwait(false);
+                stage = "identity";
+                var currentIdentity = await platform.ReadIdentityAsync(stop).ConfigureAwait(false);
+                if (currentIdentity is null || currentIdentity.Mode != policy.Mode || currentIdentity.Id != policy.Identity)
+                    return await BlockAsync("identity", stop).ConfigureAwait(false);
+                stage = "session";
+                var currentState = await platform.ReadSessionAsync(policy, stop).ConfigureAwait(false);
+                if (currentState is AlwaysOnSession.Connecting or AlwaysOnSession.Connected)
+                    return TimeSpan.FromSeconds(5);
+                if (currentState != AlwaysOnSession.Disconnected)
+                    return await BlockAsync("session_unconfirmed", stop).ConfigureAwait(false);
+                stop.ThrowIfCancellationRequested();
+                var connectAt = DateTimeOffset.UtcNow;
+                if (connectAt < checkedAt || connectAt < policy.NotBefore || connectAt >= policy.Expires)
+                    return await BlockAsync("expired", stop).ConfigureAwait(false);
                 managed = true; // set before the request: the result may be uncertain
                 stage = "connect";
                 await platform.RequestConnectAsync(policy, stop).ConfigureAwait(false);
@@ -157,6 +213,14 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
             return await TransientAsync(stop).ConfigureAwait(false);
         }
         catch (Exception) { return await BlockAsync(StageReason(stage), stop).ConfigureAwait(false); }
+    }
+    private static SignedAlwaysOnPolicy CopyEnvelope(SignedAlwaysOnPolicy input)
+    {
+        if (input.Document is null || input.Document.Length is < 2 or > 16384 ||
+            input.Signature is null || input.Signature.Length != 64 ||
+            input.TrustedSpki is null || input.TrustedSpki.Length is < 1 or > 2048)
+            throw new InvalidDataException("Enveloppe de politique invalide");
+        return new(input.Document.ToArray(), input.Signature.ToArray(), input.TrustedSpki.ToArray(), input.RevisionFloor);
     }
     private async Task<TimeSpan?> TransientAsync(CancellationToken stop)
     {
@@ -180,7 +244,7 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
     private void Audit(string reason) { try { audit(reason); } catch { } }
     private static string StageReason(string stage) => stage switch {
         "policy" => "policy_unconfirmed", "revision" => "revision_unconfirmed", "identity" => "identity_unconfirmed",
-        "session" => "session_unconfirmed", "challenge" => "challenge_unconfirmed", _ => "connect_unconfirmed"
+        "session" => "session_unconfirmed", "challenge" => "challenge_unconfirmed", "trust" => "trust_unconfirmed", _ => "connect_unconfirmed"
     };
     internal async Task RunAsync(CancellationToken stop)
     {

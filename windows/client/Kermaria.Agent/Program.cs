@@ -201,7 +201,7 @@ static class Scm
                             throw new InvalidDataException("Journal Always On absent ou redirigé");
                         PilotProfilesLab.CheckAcl(file.GetAccessControl());
                     }
-                })).RunAsync(cancel.Token)
+                }), trust: null).RunAsync(cancel.Token)
             : Task.Delay(Timeout.Infinite, cancel.Token);
         if (machinePilot) Log("always_on", "policy_provider_unavailable");
         try
