@@ -1,5 +1,36 @@
 # Admission WireGuard bornée — contrat pour le moteur
 
+## Actualisation — revalidation après opération, 6 novembre 2026
+
+Base pilote vérifiée : `81ac6bc3b2fb8790a817fd5009eaa19f35c79133`.
+Branche isolée : `codex/wg-engine-admission-20261106`.
+
+`with_authorization` relit maintenant **la sélection signée, le registre et
+l'autorité indépendante après le callback**, avant de rendre son résultat.
+Auparavant, cette frontière de sortie ne contrôlait que l'annulation locale et
+le délai monotone. Une perte de session, d'epoch, de registre ou de possession
+survenue dans le callback pouvait donc laisser sortir son résultat avant le
+contrôle suivant. La relecture ferme le bail sur erreur ; une restauration
+ultérieure de l'autorité ne le rouvre pas. Une échéance raccourcie est conservée,
+sans renouvellement du bail initial.
+
+Cette détection n'annule pas les effets déjà réalisés dans le callback.
+Le compositeur doit conserver la réservation, imposer le fencing et vérifier
+le démontage natif. L'autorité doit toujours sérialiser les mises à jour selon
+le contrat ci-dessous. Aucune implémentation positive de production n'est ajoutée.
+
+Validation WSL Rust/Cargo 1.93.1, `--locked --offline` : **75 tests exécutés
+réussis et 1 doctest négatif réussi**, cinq essais natifs opt-in ignorés.
+Les 14 tests `admission` incluent deux nouvelles régressions : sept changements
+d'autorité pendant le callback, puis raccourcissement de l'échéance à la sortie.
+Leur autorité reste explicitement un double. Formatage et Clippy strict
+`--lib --test admission` passent. Aucun handshake, trafic, peer OS, révocation
+native ou `Connected` n'est démontré par cette actualisation.
+
+La composition côté moteur et ses limites sont décrites dans le
+[bilan du chantier](../kvp-server/SPRINT12_7_WIREGUARD_RESULTATS_20261106.md).
+Les résultats et la base du lot d'origine sont conservés ci-dessous.
+
 Base étudiée : `95bbb250a24254e23ec15113f65fdd810e621dbb`, branche pilote
 `lab/p10-realdata-trial-01`. Développement isolé dans
 `codex/s12-wg-provider-admission`, sans modification du pilote ni du moteur.

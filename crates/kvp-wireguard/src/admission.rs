@@ -303,6 +303,35 @@ impl<A: AdmissionAuthority> AdmissionLease<'_, A> {
         if Instant::now() >= self.deadline {
             return Err(AdmissionError::ExpiredOrClockRollback);
         }
+        // A callback can overlap a policy/session/registry update without using
+        // the local cancellation handle. Never publish its result until the
+        // independent authority and signed selection have BOTH been rechecked.
+        // This detects loss; it does not undo native effects or fence a datapath.
+        let completed = Instant::now();
+        verify_provider_selection(
+            policy,
+            &request,
+            &self.scope.peer,
+            now,
+            store,
+            self.authority,
+        )
+        .map_err(|_| AdmissionError::BindingDenied)?;
+        let after = self.authority.check_live(&self.scope, now)?;
+        check_evidence(after, now)?;
+        if after.session_id != self.evidence.session_id || after.epoch != self.evidence.epoch {
+            return Err(AdmissionError::InvalidEvidence);
+        }
+        self.expires_at = self.expires_at.min(after.valid_until);
+        self.deadline = self
+            .deadline
+            .min(completed + Duration::from_secs(self.expires_at - now));
+        if self.revoked.load(Ordering::Acquire) {
+            return Err(AdmissionError::Revoked);
+        }
+        if Instant::now() >= self.deadline {
+            return Err(AdmissionError::ExpiredOrClockRollback);
+        }
         self.last_now = now;
         self.invalidated = false;
         Ok(result)

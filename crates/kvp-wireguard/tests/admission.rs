@@ -170,7 +170,7 @@ fn exact_selection_can_be_consumed_only_under_rechecked_short_lease() {
         })
         .unwrap();
     assert_eq!(&plan, g);
-    assert_eq!(state.borrow().live_calls, 2);
+    assert_eq!(state.borrow().live_calls, 3);
     state.borrow_mut().until = 99;
     lease
         .with_authorization(&policy, &f.store, 22, |_| ())
@@ -482,4 +482,65 @@ fn a_new_valid_policy_cannot_retarget_an_existing_lease() {
         &mut next_authority
     )
     .is_ok());
+}
+
+#[test]
+fn authority_changes_during_callback_suppress_result_and_permanently_close_lease() {
+    // Explicit fake authority: regression of the gate, no native possession.
+    let mut f = Fixture::new();
+    let p = f.verify();
+    let req = request(&p.provider_grants()[0]);
+    for mutation in 0..7 {
+        let mut a = FakeAuthority::new(&p);
+        let state = a.state.clone();
+        let original = state.borrow().clone();
+        let mut lease = admit(&p, &req, &peer(), 20, &f.store, &mut a).unwrap();
+        let result = lease.with_authorization(&p, &f.store, 21, |_| {
+            let mut s = state.borrow_mut();
+            match mutation {
+                0 => s.session = [8; 32],
+                1 => s.epoch += 1,
+                2 => s.registry = false,
+                3 => s.error = Some(AdmissionError::PossessionUnavailable),
+                4 => s.error = Some(AdmissionError::Revoked),
+                5 => s.until = 21,
+                _ => s.checked_at = Some(20),
+            }
+            42
+        });
+        assert!(
+            result.is_err(),
+            "mutation {mutation} published callback result"
+        );
+        *state.borrow_mut() = original;
+        assert_eq!(
+            lease.with_authorization(&p, &f.store, 22, |_| ()),
+            Err(AdmissionError::Revoked)
+        );
+    }
+}
+
+#[test]
+fn shortened_authority_after_callback_never_renews_original_lease() {
+    let mut f = Fixture::new();
+    let p = f.verify();
+    let req = request(&p.provider_grants()[0]);
+    let mut a = FakeAuthority::new(&p);
+    let state = a.state.clone();
+    let mut lease = admit(&p, &req, &peer(), 20, &f.store, &mut a).unwrap();
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 21, |_| {
+            state.borrow_mut().until = 24;
+            42
+        }),
+        Ok(42)
+    );
+    assert_eq!(lease.expires_at(), 24);
+    state.borrow_mut().until = 90;
+    lease.with_authorization(&p, &f.store, 22, |_| ()).unwrap();
+    assert_eq!(lease.expires_at(), 24);
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 24, |_| ()),
+        Err(AdmissionError::ExpiredOrClockRollback)
+    );
 }
