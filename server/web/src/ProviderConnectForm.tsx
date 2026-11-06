@@ -32,7 +32,7 @@ export function ProviderConnectForm({ language, csrf, organization, capabilities
     {!eligible && <p role="status">{m.blocked}</p>}
     <form onSubmit={event => void submit(event)} onChange={() => setResult("")}>
       <fieldset disabled={!eligible || pending || disabled}>
-        <label>{m.provider}<input name="providerId" required maxLength={64} pattern="[A-Za-z0-9_-]+" /></label>
+        <label>{m.provider}<input name="providerId" required maxLength={64} pattern="[A-Za-z0-9_\-]+" /></label>
         <label>{m.protocol}<select name="protocol" required value={protocol} onChange={event => { setProtocol(event.target.value); setLayer(""); }}><option value="" disabled>—</option>{eligible && inventory.providers.map(p => <option key={p.id} value={p.id} disabled={p.state === "unsupported"}>{p.id.toUpperCase()}{p.state === "unsupported" ? ` — ${m.unsupported}` : ""}</option>)}</select></label>
         <label>{m.layer}<select name="layer" required value={layer} onChange={event => setLayer(event.target.value)}><option value="" disabled>—</option><option value="L2" disabled={!selected || protocol !== "quic" || !selected.l2}>L2</option><option value="L3" disabled={!selected?.l3}>L3</option></select></label>
         <label>{m.routes}<input name="routes" maxLength={4096} /></label>

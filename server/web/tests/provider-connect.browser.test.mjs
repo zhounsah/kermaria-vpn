@@ -8,7 +8,7 @@ test("interface de connexion : inventaire, droits, refus 503 et reprise", { skip
   const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
   const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "silent" });
   await server.listen(); t.after(() => server.close());
-  const browser = await chromium.launch({ headless: true }); t.after(() => browser.close());
+  const browser = await chromium.launch({ headless: true, ...(process.env.KVP_BROWSER_EXE ? {executablePath:process.env.KVP_BROWSER_EXE} : {}) }); t.after(() => browser.close());
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   const calls = [];
@@ -35,6 +35,11 @@ test("interface de connexion : inventaire, droits, refus 503 et reprise", { skip
   const panel = page.locator("section").filter({hasText:"Connexion fournisseur"});
   await panel.getByLabel("Protocole").waitFor();
   for (const id of ["openvpn","ikev2","sstp","wireguard"]) assert.equal(await panel.locator(`option[value="${id}"]`).evaluate(option => option.disabled),true);
+  const providerInput = panel.getByLabel("Identifiant du fournisseur");
+  for (const [value, expected] of [["aZ09_-", true], ["a.b", false], ["a b", false], ["é", false], ["a/b", false]]) {
+    await providerInput.fill(value);
+    assert.equal(await providerInput.evaluate(input => input.checkValidity()), expected, `validité HTML ${value}`);
+  }
   await panel.getByLabel("Identifiant du fournisseur").fill("gw-a");
   await panel.getByLabel("Protocole").selectOption("quic");
   await panel.getByLabel("Couche").selectOption("L3");

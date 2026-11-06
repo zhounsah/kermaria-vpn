@@ -49,7 +49,7 @@ try {
   const pageErrors = [], consoleErrors = [], requests = [];
   page.on("console", msg => {
     if (msg.type() !== "error" || /\b(?:401|403|409|503)\b/.test(msg.text())) return;
-    consoleErrors.push(msg.text().startsWith("Pattern attribute value [A-Za-z0-9_-]+") ? "motif HTML provider invalide" : "autre erreur console");
+    consoleErrors.push("erreur console inattendue");
   });
   page.on("pageerror", () => pageErrors.push("pageerror"));
   page.on("request", req => {
@@ -77,6 +77,11 @@ try {
   assert.equal(await panel.getByRole("button",{name:"Demander une planification"}).isDisabled(), true);
   await panel.getByLabel(/10\.2\.0\.0\/24/).check();
   await panel.getByLabel(/internal\.example/).check();
+  const providerInput = panel.getByLabel("Identifiant du provider");
+  for (const [value, expected] of [["aZ09_-", true], ["a.b", false], ["a b", false], ["é", false], ["a/b", false]]) {
+    await providerInput.fill(value);
+    assert.equal(await providerInput.evaluate(input => input.checkValidity()), expected, `validité HTML ${value}`);
+  }
   await panel.getByLabel("Identifiant du provider").fill("quic-lab");
   await panel.getByLabel("Protocole").selectOption("quic");
   assert.equal(await panel.locator('option[value="wireguard"]').evaluate(o => o.disabled), true);
@@ -123,8 +128,7 @@ try {
   assert.equal(denied,403);
   if (process.env.KVP_E2E_SCREENSHOT) await page.screenshot({path:process.env.KVP_E2E_SCREENSHOT, fullPage:true});
   assert.deepEqual(pageErrors, []);
-  assert.ok(consoleErrors.every(error => error === "motif HTML provider invalide"), "erreur console inattendue");
-  if (consoleErrors.length) console.log("LAB_ONLY anomalie connue : motif HTML provider refusé par Chromium");
+  assert.deepEqual(consoleErrors, []);
   await auditorContext.close(); await context.close();
 } finally {
   const failures = [];

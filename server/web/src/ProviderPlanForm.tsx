@@ -78,7 +78,7 @@ export function ProviderPlanForm({ language, csrf, organization, capabilities, i
           <h3>{m.routes}</h3>{selection.grant.routes.map(route => <label className="plan-option" key={route.prefix}><input type="checkbox" checked={routes.includes(route.prefix)} onChange={event => toggle(setRoutes, route.prefix, event.target.checked)}/> {route.prefix} → {route.nextHop}</label>)}
           <h3>{m.dns}</h3>{selection.grant.dns.length ? selection.grant.dns.map(item => <label className="plan-option" key={item.suffix}><input type="checkbox" checked={dns.includes(item.suffix)} onChange={event => toggle(setDns, item.suffix, event.target.checked)}/> {item.suffix} → {item.servers.join(", ")}</label>) : <p>{m.noDns}</p>}
         </div>}
-        <label>{m.provider}<input name="providerId" required maxLength={64} pattern="[A-Za-z0-9_-]+" /></label>
+        <label>{m.provider}<input name="providerId" required maxLength={64} pattern="[A-Za-z0-9_\-]+" /></label>
         <label>{m.protocol}<select name="protocol" required defaultValue=""><option value="" disabled>—</option>{eligible && inventory.providers.map(p => <option key={p.id} value={p.id} disabled={p.state === "unsupported" || !p.l3}>{p.id.toUpperCase()}{p.state === "unsupported" ? ` — ${m.unsupported}` : ""}</option>)}</select></label>
         <label>{m.reason}<input name="reason" required minLength={3} maxLength={200} /></label>
         <button className="secondary" disabled={!confirmed || loading}>{m.submit}</button>
