@@ -70,14 +70,14 @@ public sealed class WindowsRrasSessionReader : IRrasSessionReader
             if (count > MaximumEntries || count != total || resume != 0 || (count > 0 && buffer == IntPtr.Zero)) return Unavailable();
             int size = Marshal.SizeOf<Native.Connection0>();
             var sessions = new List<ReportedRrasSession>((int)count);
+            var handles = new HashSet<ulong>();
             for (int i = 0; i < count; i++)
             {
                 var bytes = new byte[size];
                 try
                 {
                     Marshal.Copy(IntPtr.Add(buffer, checked(i * size)), bytes, 0, size);
-                    if (!Connection0Decoder.TryDecode(bytes, IntPtr.Size, out var session)) return Unavailable();
-                    sessions.Add(session!);
+                    if (!Connection0Decoder.TryAdd(bytes, IntPtr.Size, handles, sessions)) return Unavailable();
                 }
                 finally { Array.Clear(bytes); }
             }
@@ -132,14 +132,29 @@ internal static class Connection0Decoder
     private static bool ValidText(string? value, int maximum) => value is not null && value.Length <= maximum &&
         !value.Any(c => char.IsControl(c) || char.IsSurrogate(c));
 
-    internal static bool TryDecode(ReadOnlySpan<byte> bytes, int pointerSize, out ReportedRrasSession? session)
+    // Handles are scoped to this enumeration only; they are never exposed as
+    // identities or reused to authorize an operation.
+    internal static bool TryAdd(ReadOnlySpan<byte> bytes, int pointerSize, HashSet<ulong> handles, List<ReportedRrasSession> sessions)
+    {
+        if (!TryDecode(bytes, pointerSize, out var session, out ulong handle) || !handles.Add(handle)) return false;
+        sessions.Add(session!);
+        return true;
+    }
+
+    internal static bool TryDecode(ReadOnlySpan<byte> bytes, int pointerSize, out ReportedRrasSession? session) =>
+        TryDecode(bytes, pointerSize, out session, out _);
+
+    internal static bool TryDecode(ReadOnlySpan<byte> bytes, int pointerSize, out ReportedRrasSession? session, out ulong handle)
     {
         session = null;
+        handle = 0;
         if (pointerSize is not (4 or 8)) return false;
         int start = 2 * pointerSize + 12;
         int rawSize = start + 2 * (257 + 257 + 16 + 17);
         int expected = (rawSize + pointerSize - 1) / pointerSize * pointerSize;
-        if (bytes.Length != expected || bytes[..pointerSize].IndexOfAnyExcept((byte)0) < 0) return false;
+        if (bytes.Length != expected) return false;
+        ulong decodedHandle = pointerSize == 4 ? BinaryPrimitives.ReadUInt32LittleEndian(bytes) : BinaryPrimitives.ReadUInt64LittleEndian(bytes);
+        if (decodedHandle == 0) return false;
         uint flags = BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(2 * pointerSize + 8, 4));
         try
         {
@@ -148,6 +163,7 @@ internal static class Connection0Decoder
             var candidate = new ReportedRrasSession(user, domain, ObservedTunnel.Unknown, flags);
             if (!ValidSession(candidate)) return false;
             session = candidate;
+            handle = decodedHandle;
             return true;
         }
         catch (DecoderFallbackException) { return false; }

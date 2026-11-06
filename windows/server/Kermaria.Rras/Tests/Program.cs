@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Buffers.Binary;
 using Kermaria.Rras;
 
 // Native status decoding uses only documented SERVICE_STATUS_PROCESS fields.
@@ -48,6 +49,32 @@ var failed = new RrasSessionSource(new Reader(new(SessionReadStatus.Unavailable,
 Check(failed.Status == SessionReadStatus.Unavailable && failed.ErrorCode == 5 && failed.Sessions.Count == 0, "discard partial errors");
 var thrown = new RrasSessionSource(new ThrowingReader()).Read();
 Check(thrown.Status == SessionReadStatus.Unavailable && thrown.Sessions.Count == 0, "reader exception fails closed");
+// Fabricated RAS_CONNECTION_0 buffers for both Windows ABIs; this does not
+// exercise MprAdminConnectionEnum or establish a real RRAS session.
+foreach (int pointerSize in new[] { 4, 8 })
+{
+    int rawSize = 2 * pointerSize + 12 + 2 * (257 + 257 + 16 + 17);
+    int size = (rawSize + pointerSize - 1) / pointerSize * pointerSize;
+    var bytes = new byte[size];
+    BinaryPrimitives.WriteUInt32LittleEndian(bytes, 42);
+    int userOffset = 2 * pointerSize + 12 + 257 * 2;
+    bytes[userOffset] = (byte)'a';
+    var handles = new HashSet<ulong>();
+    var sessions = new List<ReportedRrasSession>();
+    Check(Connection0Decoder.TryAdd(bytes, pointerSize, handles, sessions), "valid ABI fixture");
+    Check(!Connection0Decoder.TryAdd(bytes, pointerSize, handles, sessions) && sessions.Count == 1, "duplicate handle rejected");
+    Check(!Connection0Decoder.TryDecode(bytes.AsSpan(0, size - 1), pointerSize, out _, out _), "truncated ABI rejected");
+    var missingHandle = (byte[])bytes.Clone();
+    Array.Clear(missingHandle, 0, pointerSize);
+    Check(!Connection0Decoder.TryDecode(missingHandle, pointerSize, out _, out _), "zero handle rejected");
+    var malformed = (byte[])bytes.Clone();
+    malformed[userOffset] = 0x00;
+    malformed[userOffset + 1] = 0xD8;
+    Check(!Connection0Decoder.TryDecode(malformed, pointerSize, out _, out _), "malformed UTF-16 rejected");
+    var unterminated = (byte[])bytes.Clone();
+    for (int i = 0; i < 257; i++) unterminated[userOffset + i * 2] = (byte)'x';
+    Check(!Connection0Decoder.TryDecode(unterminated, pointerSize, out _, out _), "unterminated field rejected");
+}
 Console.WriteLine("RRAS snapshot: changing source, inconsistent counts and protocol ambiguity passed with doubles.");
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
