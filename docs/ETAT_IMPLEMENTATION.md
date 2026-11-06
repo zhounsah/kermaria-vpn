@@ -1,4 +1,4 @@
-# État d'implémentation — phase 10 en cours, 3 novembre 2026
+# État d'implémentation — Core V0.1 et phase 10 en cours, 6 novembre 2026
 
 **Core V0.1, priorité du 6 novembre 2026 :** [contrat et portes de livraison](CORE_V0_1.md). QUIC/TLS 1.3 + Ethernet NDIS devient le seul chemin bloquant. Les sprints 12.2 à 12.7 sont conservés en standby et non qualifiés comme fonctionnalités produit. Dans les deux modes SCM pilotes, le service ne transforme plus le texte diagnostique `readiness stage=acknowledged` en `Connected` pour un profil L2 : il exige le callback structuré KVP3/KVL1 lié à la session. Le nouveau banc **actif** `Kermaria.Agent.Tests` réussit les cas ACK forgé, admission structurée, expiration et déconnexion avec doubles ; la suite client Windows et les builds Agent/WPF Release réussissent localement. Le fichier historique `PilotServiceTests.cs` est sous `#if PILOT_SERVICE_TESTS` et n'est pas exécuté par la suite client ordinaire. Ces résultats ne démontrent aucun trafic ni cycle natif Windows A/B. **Core V0.1 non livrable, GO LAB non acquis.**
 
