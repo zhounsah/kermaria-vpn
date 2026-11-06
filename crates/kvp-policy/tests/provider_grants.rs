@@ -287,3 +287,67 @@ fn signed_duplicate_json_field_is_rejected_before_commit() {
     ));
     assert!(f.verify(&policy()).is_ok());
 }
+
+#[test]
+fn sstp_signed_l3_only_and_legacy_policy_denies() {
+    let mut f = Fixture::new();
+    let mut legacy = policy();
+    legacy.as_object_mut().unwrap().remove("provider_grants");
+    let old = f.verify(&legacy).unwrap();
+    let template = policy();
+    let grant: kvp_policy::ProviderGrant =
+        serde_json::from_value(template["provider_grants"][0].clone()).unwrap();
+    let mut req = request(&grant.routes, &grant.dns);
+    req.protocol = ProviderProtocol::Sstp;
+    assert_eq!(
+        old.authorize_provider(&req, 20, &f.store).unwrap_err(),
+        Error::Denied
+    );
+
+    let mut sstp = template;
+    sstp["revision"] = json!(3);
+    sstp["provider_grants"][0]["policy_revision"] = json!(3);
+    sstp["provider_grants"][0]["protocol"] = json!("sstp");
+    let mut forbidden = sstp.clone();
+    forbidden["provider_grants"][0]["layer"] = json!("l2");
+    assert!(matches!(f.verify(&forbidden), Err(Error::Invalid)));
+    let checked = f.verify(&sstp).unwrap();
+    assert_eq!(
+        checked.provider_grants()[0].protocol,
+        ProviderProtocol::Sstp
+    );
+    assert!(checked.authorize_provider(&req, 20, &f.store).is_ok());
+    req.layer = ProviderLayer::L2;
+    assert_eq!(
+        checked.authorize_provider(&req, 20, &f.store).unwrap_err(),
+        Error::Denied
+    );
+}
+
+#[test]
+fn provider_json_names_are_exact_and_round_trip() {
+    for (name, protocol) in [
+        ("quic", ProviderProtocol::Quic),
+        ("wireguard", ProviderProtocol::Wireguard),
+        ("openvpn", ProviderProtocol::Openvpn),
+        ("ikev2", ProviderProtocol::Ikev2),
+        ("sstp", ProviderProtocol::Sstp),
+    ] {
+        assert_eq!(serde_json::to_value(protocol).unwrap(), json!(name));
+        assert_eq!(
+            serde_json::from_value::<ProviderProtocol>(json!(name)).unwrap(),
+            protocol
+        );
+    }
+    for invalid in ["SSTP", "Sstp", "wire_guard", "ike_v2", "", "default"] {
+        assert!(serde_json::from_value::<ProviderProtocol>(json!(invalid)).is_err());
+    }
+    assert_eq!(
+        serde_json::to_value(ProviderLayer::L2).unwrap(),
+        json!("l2")
+    );
+    assert_eq!(
+        serde_json::to_value(ProviderLayer::L3).unwrap(),
+        json!("l3")
+    );
+}

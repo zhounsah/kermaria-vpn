@@ -61,6 +61,7 @@ pub enum ProviderProtocol {
     Wireguard,
     Openvpn,
     Ikev2,
+    Sstp,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
