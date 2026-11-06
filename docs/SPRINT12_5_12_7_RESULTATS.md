@@ -453,6 +453,18 @@ Sur le pilote intégré, les trois vérifications de preuves et la corrélation 
 
 Le commit agent `bf8e107` a été revu et intégré comme `0bab3fd`. [Always On](../windows/client/Kermaria.Agent/ALWAYS_ON_REVISION.md) revalide la politique, l'ancre, l'identité et la session après le challenge asynchrone aussi pour les états initiaux `Connecting` et `Connected`, et réconcilie une perte constatée. Le [banc HA](../crates/kvp-ha-lab/README.md) refuse les lignes CRLF et borne les deux journaux d'accès à 1 Mio avant append ; la saturation arrête le processus sans acquittement. Sur le pilote intégré, **10/10 régressions Always On**, **13 tests HA multiprocessus Windows** et **6 scénarios** passent. L'autorité Always On, l'identité, la session et les opérations réseau restent des doubles ; les processus et journaux HA sont natifs locaux. Pas d'auto-connexion ni de fencing d'infrastructure validés. **12.2/12.3 restent prototypes LAB_ONLY, produit NO-GO.**
 
+## Addendum — supervision API/Web du cycle provider, pilote `ec80ce7`
+
+Les commits agents `ec39030` et `d499314` ont été intégrés comme `6f6ba31` et `ec80ce7`. La [supervision Web](../server/control-api/SPRINT12_7_API_WEB_RESULTATS.md) affiche les observations historiques du moteur, leur phase exacte HOLD/Quarantine, motif, PID, port, génération mTLS, révision et corrélation. Elle retire la capture pendant une relecture, au changement de session ou après cinq secondes. Le GET API est réservé à `engine.provider.runtime.read` administrateur, lié à l'organisation du principal et audité. Un 503 reste un 503 ; aucun bouton d'arrêt n'est proposé sans commande moteur.
+
+Sur le pilote, la suite HTTP .NET passe, les **25 tests Web** passent et le build TypeScript/Vite réussit. La mission rapporte aussi trois parcours Chromium sur API doublée, puis Web → API .NET → Rust réel en loopback avec capture runtime **vide** et plan 503 `machine_ownership_unavailable`. Les états HOLD/Quarantine de l'interface sont vérifiés sur doubles, non sur un cycle réel de cette recette. Les binaires Rust précompilés utilisés pour les parcours réels ont leurs empreintes consignées, mais cette passe ne prouve pas une nouvelle compilation Rust. **Supervision livrée, activation et `Connected` produit toujours indisponibles.**
+
+## Addendum — baseline et quarantaine du moteur HOLD, pilote `469bbf2`
+
+Les commits agents `e647845` et `532a858` ont été intégrés comme `ce04a81` et `469bbf2`. L'[adaptateur natif](../crates/kvp-server/SPRINT12_7_ENGINE_RESULTATS_20261106.md) compare désormais liens, adresses, routes, règles et résolveur du namespace privé avant/après les observations et l'arrêt. Une incertitude de nettoyage persiste après un premier échec : un second `stop()` ne la blanchit pas, l'enfant possédé est récolté et le moteur publie `quarantine/cleanup_unconfirmed`. Un arrêt demandé avant la fabrique ne lance aucun processus.
+
+L'agent rapporte **huit scénarios natifs WSL** dans huit namespaces neufs, avec vrai OpenVPN Community maintenu en HOLD, dérives OS injectées et baseline parent inchangée. La route étrangère du scénario moteur est volontairement conservée dans le namespace jetable ; `dummy0` hôte de provenance inconnue n'a pas été touché. Les certificats et politiques sont des fixtures ; aucun TUN ni trafic VPN n'est exercé par ce lot. Sur le pilote combiné avec API/Web, la suite Rust serveur passe **38 tests** et la suite HTTP .NET passe. `PlanningAuthority::snapshot()` reste `None`, plan 503, activation `unavailable`, aucun `Connected`. **Sprint 12.7 produit NO-GO.**
+
 ## Conditions de reprise
 
 1. Vérifier à nouveau le HEAD pilote courant à chaque reprise ; conserver les worktrees d'origine et les preuves par révision. Les résultats sont rattachés aux révisions indiquées.
