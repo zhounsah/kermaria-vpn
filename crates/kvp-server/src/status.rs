@@ -157,6 +157,7 @@ impl StatusService {
             .route("/internal/v1/session-targets", get(session_targets))
             .route("/internal/v1/effective-sessions", get(effective_sessions))
             .route("/internal/v1/effective-l3", get(effective_l3))
+            .route("/internal/v1/owned-resources", get(owned_resources))
             .route("/internal/v1/sessions/disconnect", post(disconnect_session))
             .layer(DefaultBodyLimit::max(16384))
             .with_state(self.state);
@@ -183,6 +184,19 @@ async fn provider_planning_evidence(
     {
         return Err(StatusCode::FORBIDDEN);
     }
+    let policy_sha256 = applied_policy_digest(&engine, &query.organization)?;
+    Ok(Json(serde_json::json!({
+        "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+        "source":"engine", "policyRevision":engine.policy.revision.to_string(),
+        "policyExpiresAt":engine.policy.expires_at.to_string(),
+        "policySha256":policy_sha256,
+        "ownershipSnapshot":"unavailable", "candidate":"unavailable", "fallback":false
+    })))
+}
+
+// The caller holds the engine lock and has already authorized organization/time.
+// Policy bytes and signature are installed together from VerifiedPolicy.
+fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
     if engine.policy.revision == 0
         || engine.policy_document.is_empty()
         || engine.policy_document.len() > 131_072
@@ -192,7 +206,7 @@ async fn provider_planning_evidence(
     }
     let document: Policy = serde_json::from_slice(&engine.policy_document)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if document.organization_id != query.organization
+    if document.organization_id != organization
         || document.revision != engine.policy.revision
         || document.issued_at != engine.policy.issued_at
         || document.expires_at != engine.policy.expires_at
@@ -204,13 +218,7 @@ async fn provider_planning_evidence(
     {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
-    Ok(Json(serde_json::json!({
-        "version":1, "mode":"LAB_ONLY", "organization":query.organization,
-        "source":"engine", "policyRevision":engine.policy.revision.to_string(),
-        "policyExpiresAt":engine.policy.expires_at.to_string(),
-        "policySha256":kvp_policy::fingerprint(&engine.policy_document),
-        "ownershipSnapshot":"unavailable", "candidate":"unavailable", "fallback":false
-    })))
+    Ok(kvp_policy::fingerprint(&engine.policy_document))
 }
 
 // The status endpoint authenticates, checks the organization and current policy,
@@ -596,6 +604,80 @@ struct EffectiveL3Query {
     certificate_sha256: String,
     revision: String,
     generation: String,
+}
+
+// A policy grant is not OS ownership. The server has no complete snapshot of
+// routes/DNS owned by clients or other local providers, so this endpoint never
+// exposes an empty list as evidence of absence and never returns a candidate.
+async fn owned_resources(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<EffectiveL3Query>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let digest = applied_policy_digest(&engine, &query.organization)?;
+    let session = engine
+        .sessions
+        .get(&(
+            query.organization.clone(),
+            query.hub_id.clone(),
+            query.port_id,
+        ))
+        .filter(|session| session.admitted && session.certificate_sha256.is_some())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let certificate = session
+        .certificate_sha256
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let generation = session
+        .generation
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    if query.certificate_sha256 != certificate
+        || query.generation != generation
+        || query.revision != engine.policy.revision.to_string()
+        || engine.policy.revoked_subjects.contains(&certificate)
+        || !engine.policy.bindings.iter().any(|binding| {
+            binding.organization_id == query.organization
+                && binding.hub_id == query.hub_id
+                && binding.port_id == query.port_id
+                && kvp_policy::fingerprint(&binding.certificate_der) == certificate
+        })
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if super::unix_now()
+        .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        response_headers,
+        Json(serde_json::json!({
+            "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+            "hubId":query.hub_id, "portId":query.port_id, "generation":generation,
+            "policyRevision":engine.policy.revision.to_string(), "policySha256":digest,
+            "policyExpiresAt":engine.policy.expires_at.to_string(),
+            "availability":"unavailable", "reason":"ownership_not_observable"
+        })),
+    ))
 }
 
 async fn effective_l3(
@@ -1204,6 +1286,89 @@ mod tests {
         assert_eq!(evidence["ownershipSnapshot"], "unavailable");
         assert_eq!(evidence["candidate"], "unavailable");
         assert_eq!(evidence["fallback"], false);
+        let owned_session = ("org-a".to_owned(), "hub".to_owned(), 1);
+        let certificate_hash = kvp_policy::fingerprint(&[1]);
+        let generation = "01".repeat(16);
+        let ownership_path = format!("/internal/v1/owned-resources?organization=org-a&hubId=hub&portId=1&certificateSha256={certificate_hash}&revision=1&generation={generation}");
+        assert!(get_request(address, &"a".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"b".repeat(32),
+            &ownership_path.replace("org-a", "org-b")
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        // No identity was associated with this synthetic session yet.
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
+        {
+            use ring::digest::{digest, SHA256};
+            let mut state = engine.lock().unwrap();
+            state
+                .sessions
+                .get_mut(&owned_session)
+                .unwrap()
+                .certificate_sha256 = Some(digest(&SHA256, &[1]).as_ref().try_into().unwrap());
+        }
+        let unavailable = get_request(address, &"b".repeat(32), &ownership_path).await;
+        assert!(unavailable.starts_with("HTTP/1.1 200"));
+        assert!(unavailable
+            .to_ascii_lowercase()
+            .contains("cache-control: no-store"));
+        let resource_state: serde_json::Value =
+            serde_json::from_str(unavailable.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(resource_state["availability"], "unavailable");
+        assert_eq!(resource_state["reason"], "ownership_not_observable");
+        assert_eq!(resource_state["generation"], generation);
+        assert_eq!(resource_state["policyRevision"], "1");
+        assert_eq!(resource_state["policySha256"], evidence["policySha256"]);
+        assert_eq!(
+            resource_state["policyExpiresAt"],
+            evidence["policyExpiresAt"]
+        );
+        assert!(
+            resource_state.get("routes").is_none()
+                && resource_state.get("dns").is_none()
+                && resource_state.get("candidate").is_none()
+        );
+        for bad in [
+            ownership_path.replace("revision=1", "revision=2"),
+            ownership_path.replace(&generation, &"02".repeat(16)),
+            ownership_path.replace(&certificate_hash, &"0".repeat(64)),
+            format!("{ownership_path}&extra=1"),
+        ] {
+            assert!(!get_request(address, &"b".repeat(32), &bad)
+                .await
+                .starts_with("HTTP/1.1 200"));
+        }
+        {
+            let mut state = engine.lock().unwrap();
+            state.sessions.get_mut(&owned_session).unwrap().admitted = false;
+        }
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 403"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.sessions.get_mut(&owned_session).unwrap().admitted = true;
+            state.policy.revoked_subjects.push(certificate_hash.clone());
+        }
+        // An inconsistent policy is unavailable even before revocation is evaluated.
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.revoked_subjects.clear();
+            state
+                .sessions
+                .get_mut(&owned_session)
+                .unwrap()
+                .certificate_sha256 = None;
+        }
         {
             let mut state = engine.lock().unwrap();
             state.policy.max_sessions = 1;
@@ -1227,12 +1392,18 @@ mod tests {
         assert!(get_request(address, &"b".repeat(32), evidence_path)
             .await
             .starts_with("HTTP/1.1 503"));
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
         {
             let mut state = engine.lock().unwrap();
             state.policy.expires_at = u64::MAX;
             state.policy_signature.clear();
         }
         assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        assert!(get_request(address, &"b".repeat(32), &ownership_path)
             .await
             .starts_with("HTTP/1.1 503"));
         {
