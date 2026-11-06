@@ -1,7 +1,8 @@
 //! Banc Windows LAB_ONLY : observation puis fermeture, sans commande management.
 use crate::windows_tcp_observation::{observe, NativeObservation};
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::io::Read;
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::os::windows::io::FromRawSocket;
 use std::process::Child;
 use std::time::{Duration, Instant};
@@ -129,6 +130,133 @@ pub fn observe_and_stop(
     child: Child,
     timeout: Duration,
 ) -> io::Result<NativeObservation> {
+    observe_with(listener, child, timeout, |_, _, observation, _| {
+        Ok(observation)
+    })
+}
+
+/// Observation passive LAB_ONLY : aucun octet n'est envoyé au pair. L'événement
+/// HOLD est déclaratif ; la table TCP ne prouve pas l'identité ni la possession
+/// continue de la socket. Le résultat n'autorise ni commande ni admission.
+/// La durée est une échéance globale (acceptation, lecture et deuxième relevé).
+pub fn observe_hold_and_stop(
+    listener: ExclusiveLabListener,
+    child: Child,
+    timeout: Duration,
+) -> io::Result<NativeObservation> {
+    observe_with(listener, child, timeout, |stream, child, _, deadline| {
+        read_hold(stream, deadline)?;
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "hold observation timeout",
+            ));
+        }
+        let observation = observe(stream, child)?;
+        if Instant::now() >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "hold observation timeout",
+            ));
+        }
+        Ok(observation)
+    })
+}
+
+fn read_hold(stream: &mut TcpStream, deadline: Instant) -> io::Result<()> {
+    // Lecture octet par octet : aucun tampon ne masque d'événement ultérieur.
+    // Le délai restant est recalculé afin qu'un pair lent ne prolonge pas le test.
+    for _ in 0..16 {
+        let mut line = Vec::new();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "hold observation timeout",
+                ));
+            }
+            stream.set_read_timeout(Some(remaining))?;
+            let mut byte = [0u8; 1];
+            match stream.read(&mut byte) {
+                Ok(0) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "management disconnected",
+                    ))
+                }
+                Ok(_) => (),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "hold observation timeout",
+                    ))
+                }
+                Err(e) => return Err(e),
+            }
+            if byte[0] == b'\n' {
+                break;
+            }
+            if line.len() >= 1024 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid management notification",
+                ));
+            }
+            line.push(byte[0]);
+        }
+        if line.last() == Some(&b'\r') {
+            line.pop();
+        }
+        if !line.iter().all(|b| (0x20..=0x7e).contains(b)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid management notification",
+            ));
+        }
+        let line = std::str::from_utf8(&line).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid management notification",
+            )
+        })?;
+        if line.starts_with(">INFO:") {
+            continue;
+        }
+        if let Some(delay) = line.strip_prefix(">HOLD:Waiting for hold release") {
+            if delay.is_empty()
+                || delay.strip_prefix(':').is_some_and(|n| {
+                    !n.is_empty()
+                        && n.len() <= 10
+                        && n.bytes().all(|b| b.is_ascii_digit())
+                        && n.parse::<u32>().is_ok()
+                })
+            {
+                return Ok(());
+            }
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unexpected management notification",
+        ));
+    }
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "too many management notifications",
+    ))
+}
+
+fn observe_with<T>(
+    listener: ExclusiveLabListener,
+    child: Child,
+    timeout: Duration,
+    operation: impl FnOnce(&mut TcpStream, &mut Child, NativeObservation, Instant) -> io::Result<T>,
+) -> io::Result<T> {
     let mut child = OwnedChild(child);
     let result = (|| {
         if timeout.is_zero() || timeout > Duration::from_secs(60) {
@@ -152,7 +280,16 @@ pub fn observe_and_stop(
                 ));
             }
             match listener.0.accept() {
-                Ok((stream, _)) => return observe(&stream, &mut child.0),
+                Ok((mut stream, _)) => {
+                    let observation = observe(&stream, &mut child.0)?;
+                    if Instant::now() >= deadline {
+                        return Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            "management observation timeout",
+                        ));
+                    }
+                    return operation(&mut stream, &mut child.0, observation, deadline);
+                }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(10))
                 }

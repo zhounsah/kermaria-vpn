@@ -1,5 +1,5 @@
 #![cfg(all(windows, feature = "test-backend"))]
-use kvp_openvpn::windows_lab::{observe_and_stop, ExclusiveLabListener};
+use kvp_openvpn::windows_lab::{observe_and_stop, observe_hold_and_stop, ExclusiveLabListener};
 use std::net::{Ipv4Addr, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -49,6 +49,79 @@ fn observes_real_os_peer_then_stops_fake_child() {
     let watch = ProcessWatch::new(&child);
     let observed = observe_and_stop(listener, child, Duration::from_secs(3)).unwrap();
     assert_eq!(observed.child_pid(), pid);
+    watch.assert_stopped();
+}
+
+#[test]
+fn observes_hold_passively_then_stops_and_closes() {
+    let listener = ExclusiveLabListener::bind().unwrap();
+    let port = listener.port().unwrap();
+    let child = spawn("--lab-hold", Some(port));
+    let pid = child.id();
+    let watch = ProcessWatch::new(&child);
+    let observation = observe_hold_and_stop(listener, child, Duration::from_secs(3)).unwrap();
+    assert_eq!(observation.child_pid(), pid);
+    watch.assert_stopped();
+}
+
+#[test]
+fn rejects_unexpected_or_malformed_management_and_stops_child() {
+    for mode in ["--lab-client", "--lab-bad-hold", "--lab-big"] {
+        let listener = ExclusiveLabListener::bind().unwrap();
+        let child = spawn(mode, Some(listener.port().unwrap()));
+        let watch = ProcessWatch::new(&child);
+        assert_eq!(
+            observe_hold_and_stop(listener, child, Duration::from_secs(3))
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        watch.assert_stopped();
+    }
+}
+
+#[test]
+fn no_hold_by_deadline_stops_child() {
+    let listener = ExclusiveLabListener::bind().unwrap();
+    let child = spawn("--lab-tcp", Some(listener.port().unwrap()));
+    let watch = ProcessWatch::new(&child);
+    assert_eq!(
+        observe_hold_and_stop(listener, child, Duration::from_millis(350))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    watch.assert_stopped();
+}
+
+#[test]
+fn drip_cannot_extend_hold_deadline() {
+    let listener = ExclusiveLabListener::bind().unwrap();
+    let child = spawn("--lab-trickle", Some(listener.port().unwrap()));
+    let watch = ProcessWatch::new(&child);
+    let start = Instant::now();
+    assert_eq!(
+        observe_hold_and_stop(listener, child, Duration::from_millis(350))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    assert!(start.elapsed() < Duration::from_secs(3));
+    watch.assert_stopped();
+}
+
+#[test]
+fn hold_observation_rejects_wrong_peer_and_stops_child() {
+    let listener = ExclusiveLabListener::bind().unwrap();
+    let _intruder = TcpStream::connect((Ipv4Addr::LOCALHOST, listener.port().unwrap())).unwrap();
+    let child = spawn("--lab-idle", None);
+    let watch = ProcessWatch::new(&child);
+    assert_eq!(
+        observe_hold_and_stop(listener, child, Duration::from_secs(3))
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
     watch.assert_stopped();
 }
 

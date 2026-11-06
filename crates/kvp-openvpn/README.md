@@ -107,6 +107,26 @@ n'est raccordé. Un arrêt brutal du superviseur et ses descendants ne sont pas
 couverts. `windows_probe::supervise_backend` reste `Unsupported` : il ne faut pas
 utiliser ce banc pour exécuter OpenVPN jusqu'à obtention de ces garanties.
 
+`windows_lab::observe_hold_and_stop` étend ce banc consultatif : il accepte un
+enfant LAB_ONLY déjà lancé et n'envoie aucune commande management. Après une
+première corrélation TCP, il lit au maximum 16 lignes bornées, accepte seulement
+`INFO` puis le format reconnu de `HOLD`, et effectue une seconde observation TCP
+sur le même socket et le même handle enfant. Les notifications CLIENT, demandes
+de mot de passe et messages inattendus sont refusés. Un délai commun à
+l'acceptation et à la lecture est recalculé à chaque octet ; la collecte Windows
+est synchrone, donc le retour et le nettoyage ne constituent pas une échéance
+temps réel stricte. Sur chaque chemin de retour ordinaire, le socket est fermé et
+l'enfant arrêté et récolté ; les erreurs d'arrêt sont remontées.
+
+Un HOLD est une déclaration du pair, pas une preuve que sa configuration le
+maintient réellement en attente. Les deux photographies PID ne suppriment ni les
+courses, ni les risques d'héritage ou duplication de socket ; le serveur vu par
+le pair reste non authentifié. L'appel ne lance pas OpenVPN, n'atteste pas de
+binaire et ne constitue pas une supervision management sécurisée. Les tests
+Windows utilisent le faux backend : HOLD, notification interdite, format et
+taille invalides, silence, flux lent, mauvais pair et arrêt de l'enfant. Aucun
+OpenVPN Windows réel, mode TLS, TUN, profil ou tunnel n'est testé par ce banc.
+
 Références Windows : https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable
 et https://learn.microsoft.com/en-us/windows/win32/api/tcpmib/ns-tcpmib-mib_tcprow_owner_pid
 

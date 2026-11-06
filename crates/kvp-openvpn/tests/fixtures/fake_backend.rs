@@ -57,6 +57,48 @@ fn main() {
         let _ = stream.read(&mut [0u8; 1]);
         return;
     }
+    if args.len() == 3
+        && [
+            "--lab-hold",
+            "--lab-client",
+            "--lab-bad-hold",
+            "--lab-trickle",
+            "--lab-big",
+        ]
+        .iter()
+        .any(|mode| args[1] == *mode)
+    {
+        use std::io::{Read, Write};
+        let port: u16 = args[2].to_str().unwrap().parse().unwrap();
+        let mut stream =
+            std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
+        match args[1].to_str().unwrap() {
+            "--lab-hold" => stream
+                .write_all(b">INFO:Management Interface\r\n>HOLD:Waiting for hold release:0\r\n")
+                .unwrap(),
+            "--lab-client" => stream.write_all(b">CLIENT:CONNECT,1,2\n").unwrap(),
+            "--lab-bad-hold" => stream
+                .write_all(b">HOLD:Waiting for hold release:4294967296\n")
+                .unwrap(),
+            "--lab-big" => {
+                let _ = stream.write_all(&vec![b'x'; 1026]);
+            }
+            "--lab-trickle" => {
+                for byte in b">INFO:slow drip" {
+                    if stream.write_all(&[*byte]).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(70));
+                }
+            }
+            _ => unreachable!(),
+        }
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let _ = stream.read(&mut [0u8; 1]);
+        return;
+    }
     assert_eq!(args.len(), 2);
     assert_eq!(args[1], "--version");
     let exe = std::env::current_exe().unwrap();
