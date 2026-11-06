@@ -114,6 +114,8 @@ impl Evidence {
             .next()
             .ok_or_else(|| invalid("missing log message"))?;
         if !flags.bytes().all(|b| b"IFNWD".contains(&b)) || time < self.last_log || time > now {
+            eprintln!("LAB_ONLY log_chronology_refused=true event_epoch={time} previous_epoch={} observed_epoch={now} invalid_flags={}",
+                self.last_log, !flags.bytes().all(|b| b"IFNWD".contains(&b)));
             return self.fail("invalid log chronology or flags");
         }
         self.last_log = time;
