@@ -181,7 +181,7 @@ trait PlanningAuthority: Send + Sync {
     fn current_epoch(&self) -> Option<(String, u64)>;
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ProviderPlanRequest {
     organization: String,
@@ -195,9 +195,26 @@ struct ProviderPlanRequest {
     layer: kvp_policy::ProviderLayer,
     routes: Vec<kvp_policy::ClientRoute>,
     dns: Vec<kvp_policy::ClientDns>,
+    idempotency_key: String,
+    reason_hash: String,
 }
 
 async fn provider_plan(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let result = provider_plan_inner(AxumState(source.clone()), headers, body).await;
+    let status = result.as_ref().map_or_else(|code| code.as_u16(), |_| 200);
+    eprintln!(
+        "{}",
+        serde_json::json!({"event":"provider_plan", "mode":"LAB_ONLY",
+        "organization":source.organization_id, "status":status, "timestamp_unix_seconds":super::unix_now()})
+    );
+    result
+}
+
+async fn provider_plan_inner(
     AxumState(source): AxumState<Arc<StatusState>>,
     headers: HeaderMap,
     body: axum::body::Bytes,
@@ -207,7 +224,7 @@ async fn provider_plan(
     };
     use kvp_policy::{ProviderLayer as L, ProviderProtocol as P};
     use kvp_protocol::v2::AccessProtocol;
-    let engine = source
+    let mut engine = source
         .engine
         .lock()
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -237,10 +254,29 @@ async fn provider_plan(
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         || !crate::control::hex_hash(&input.policy_sha256)
+        || !crate::control::hex_hash(&input.reason_hash)
+        || !crate::control::valid_key(&input.idempotency_key)
         || input.routes.len() > 32
         || input.dns.len() > 16
     {
         return Err(StatusCode::BAD_REQUEST);
+    }
+    let canonical = serde_json::to_vec(&input).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let intent = crate::control::CreateRequest {
+        organization: source.organization_id.clone(),
+        id: input.provider_id.clone(),
+        name: kvp_policy::fingerprint(&canonical),
+        reason_hash: input.reason_hash.clone(),
+        key: input.idempotency_key.clone(),
+    };
+    let replay = engine
+        .control
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .inspect_action(&intent, "provider.plan")
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    if replay {
+        return Err(StatusCode::CONFLICT);
     }
     let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     if input.policy_revision != engine.policy.revision
@@ -364,6 +400,30 @@ async fn provider_plan(
     if after < now
         || after >= verified.policy().expires_at
         || after >= candidate.resource_expires_at
+        || authority.current_epoch()
+            != Some((
+                candidate.resource_provenance.clone(),
+                candidate.resource_epoch,
+            ))
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    // Persist the acceptance and exact request fingerprint before any 200.
+    // All replays, including identical ones, are refused instead of caching a
+    // candidate whose session, policy or resource epoch may have changed.
+    let policy_expires_at = verified.policy().expires_at;
+    drop(store);
+    let control = engine
+        .control
+        .as_mut()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    control
+        .commit_action(&intent, "provider.plan")
+        .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
+    let committed_at = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if committed_at < after
+        || committed_at >= policy_expires_at
+        || committed_at >= candidate.resource_expires_at
         || authority.current_epoch()
             != Some((
                 candidate.resource_provenance.clone(),

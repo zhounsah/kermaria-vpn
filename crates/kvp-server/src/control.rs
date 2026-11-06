@@ -36,6 +36,8 @@ struct Payload {
     key: String,
     request_hash: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    result: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     target: Option<String>,
     previous: String,
 }
@@ -96,6 +98,8 @@ pub(crate) struct ControlStore {
     pub enrollments: BTreeMap<String, EnrollmentRecord>,
     last_hash: String,
     poisoned: bool,
+    #[cfg(test)]
+    fail_next_write: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -191,11 +195,18 @@ impl ControlStore {
                 || p.actor != "lab-control"
                 || !matches!(
                     p.action.as_str(),
-                    "hub.create" | "hub.delete" | "session.disconnect" | "enrollment.request"
+                    "hub.create"
+                        | "hub.delete"
+                        | "session.disconnect"
+                        | "enrollment.request"
+                        | "provider.plan"
                 )
                 || !super::valid_id(&p.id)
                 || !valid_key(&p.key)
                 || !hex_hash(&p.request_hash)
+                || (p.action == "provider.plan"
+                    && (p.result.as_deref() != Some("candidate_prepared") || p.target.is_some()))
+                || (p.action != "provider.plan" && p.result.is_some())
                 || (p.action == "session.disconnect"
                     && !p.target.as_deref().is_some_and(valid_session_target))
                 || (matches!(p.action.as_str(), "hub.create" | "hub.delete") && p.target.is_some())
@@ -220,7 +231,7 @@ impl ControlStore {
                     "hub.create" => hubs.insert(p.id.clone()),
                     "hub.delete" => hubs.remove(&p.id),
                     "session.disconnect" => true,
-                    "enrollment.request" => true,
+                    "enrollment.request" | "provider.plan" => true,
                     _ => false,
                 })
                 || keys
@@ -242,6 +253,8 @@ impl ControlStore {
             enrollments,
             last_hash,
             poisoned: false,
+            #[cfg(test)]
+            fail_next_write: false,
         })
     }
     #[cfg(not(any(unix, windows)))]
@@ -250,6 +263,20 @@ impl ControlStore {
             std::io::ErrorKind::Unsupported,
             "journal de contrôle non disponible sur cette plateforme",
         ))
+    }
+    fn write_and_sync(&mut self, entry: &[u8]) -> std::io::Result<()> {
+        #[cfg(test)]
+        if self.fail_next_write {
+            self.fail_next_write = false;
+            return Err(std::io::Error::other("injected journal write failure"));
+        }
+        self.file
+            .write_all(entry)
+            .and_then(|_| self.file.sync_all())
+    }
+    #[cfg(test)]
+    pub(crate) fn inject_write_failure(&mut self) {
+        self.fail_next_write = true;
     }
     pub fn healthy(&self) -> bool {
         !self.poisoned
@@ -306,6 +333,7 @@ impl ControlStore {
             id: request.client_id.clone(),
             key: request.idempotency_key.clone(),
             request_hash: request_hash.clone(),
+            result: None,
             target: Some(serde_json::to_string(&entry).map_err(|_| 503u16)?),
             previous: self.last_hash.clone(),
         };
@@ -366,8 +394,10 @@ impl ControlStore {
         if action == "session.disconnect" && !valid_session_target(&request.name) {
             return Err(400);
         }
-        if !matches!(action, "hub.create" | "hub.delete" | "session.disconnect")
-            || (action == "hub.create" && self.hubs.contains(&request.id))
+        if !matches!(
+            action,
+            "hub.create" | "hub.delete" | "session.disconnect" | "provider.plan"
+        ) || (action == "hub.create" && self.hubs.contains(&request.id))
             || (action == "hub.delete" && !self.hubs.contains(&request.id))
         {
             return Err(409);
@@ -403,6 +433,7 @@ impl ControlStore {
             id: request.id.clone(),
             key: request.key.clone(),
             request_hash: hash.clone(),
+            result: (action == "provider.plan").then(|| "candidate_prepared".into()),
             target: (action == "session.disconnect").then(|| request.name.clone()),
             previous: self.last_hash.clone(),
         };
@@ -416,12 +447,7 @@ impl ControlStore {
         if self.file.metadata().map_err(|_| 503u16)?.len() + entry.len() as u64 > MAX_BYTES {
             return Err(429);
         }
-        if self
-            .file
-            .write_all(&entry)
-            .and_then(|_| self.file.sync_all())
-            .is_err()
-        {
+        if self.write_and_sync(&entry).is_err() {
             self.poisoned = true;
             return Err(503);
         }

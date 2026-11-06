@@ -4,7 +4,10 @@ use kvp_protocol::v2::AccessProtocol;
 use rcgen::{
     BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
 };
-use ring::signature::{Ed25519KeyPair, KeyPair as _};
+use ring::{
+    rand::SystemRandom,
+    signature::{Ed25519KeyPair, KeyPair as _},
+};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -53,6 +56,19 @@ fn body(response: &str) -> Value {
     serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
 }
 
+fn reopen_control(engine: &Arc<Mutex<State>>, path: &std::path::Path) {
+    let mut state = engine.lock().unwrap();
+    drop(state.control.take());
+    state.control = Some(
+        crate::control::ControlStore::open(crate::ControlConfig {
+            organization_id: "org-a".into(),
+            token: "b".repeat(32),
+            journal_path: path.to_owned(),
+        })
+        .unwrap(),
+    );
+}
+
 #[tokio::test]
 async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     let dir = tempfile::tempdir().unwrap();
@@ -73,7 +89,8 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     };
     let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
     let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
-    let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let signer = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
     let now = crate::unix_now().unwrap();
     let hash = kvp_policy::fingerprint(&client_cert);
     let mut document = json!({"version":2,"lab_only":true,"organization_id":"org-a","revision":2,"issued_at":now-10,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
@@ -104,8 +121,8 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     .unwrap();
     let endpoint = kvp_transport_quic::server_endpoint_policy_lab(
         "127.0.0.1:0".parse().unwrap(),
-        vec![CertificateDer::from(server_cert)],
-        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(server_key)),
+        vec![CertificateDer::from(server_cert.clone())],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(server_key.clone())),
         CertificateDer::from(ca.der().to_vec()),
     )
     .unwrap();
@@ -178,6 +195,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     );
     let generation = sessions["sessions"][0]["generation"].as_str().unwrap();
     let request = json!({"organization":"org-a", "hubId":"hub-a", "portId":1, "generation":generation,
+        "idempotencyKey":"11111111-2222-4333-8444-555555555555","reasonHash":"a".repeat(64),
         "policyRevision":2,"policySha256":kvp_policy::fingerprint(&bytes),"providerId":"wg-lab","protocol":"wireguard","layer":"l3",
         "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]});
     let path = "/internal/v1/providers/plan";
@@ -203,6 +221,34 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     assert_eq!(candidate["providerId"], "wg-lab");
     assert_eq!(candidate["resourceEpoch"], 7);
     assert_eq!(candidate["routes"], request["routes"]);
+    // The journal is the durable audit of the candidate; neither the signed
+    // routes/DNS nor the control token or the reason hash are stored in clear.
+    let journal_path = dir.path().join("control");
+    let journal = std::fs::read_to_string(&journal_path).unwrap();
+    assert!(journal.contains("\"action\":\"provider.plan\""));
+    assert!(journal.contains("\"result\":\"candidate_prepared\""));
+    assert!(!journal.contains("10.2.0.0/24") && !journal.contains("internal.example"));
+    assert!(!journal.contains(&"b".repeat(32)) && !journal.contains(&"a".repeat(64)));
+    let mut divergent = request.clone();
+    divergent["reasonHash"] = "c".repeat(64).into();
+    for payload in [&request, &divergent] {
+        assert!(
+            http(addr, "POST", path, &"b".repeat(32), &payload.to_string())
+                .await
+                .starts_with("HTTP/1.1 409")
+        );
+    }
+    reopen_control(&engine, &journal_path);
+    for payload in [&request, &divergent] {
+        assert!(
+            http(addr, "POST", path, &"b".repeat(32), &payload.to_string())
+                .await
+                .starts_with("HTTP/1.1 409")
+        );
+    }
+    let original_request = request.clone();
+    let mut request = request;
+    request["idempotencyKey"] = "11111111-2222-4333-8444-555555555557".into();
     for (field, value) in [
         ("organization", json!("org-b")),
         ("hubId", json!("hub-b")),
@@ -300,6 +346,40 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             .starts_with("HTTP/1.1 503")
     );
     authority.snapshot.lock().unwrap().expires_at = snapshot_expiration;
+    // A real candidate reaches the journal write, which is fault-injected at
+    // the same write/sync boundary. No 200 is possible and the store poisons.
+    let before_failure = std::fs::read(&journal_path).unwrap();
+    let mut failed = request.clone();
+    failed["idempotencyKey"] = "11111111-2222-4333-8444-555555555556".into();
+    engine
+        .lock()
+        .unwrap()
+        .control
+        .as_mut()
+        .unwrap()
+        .inject_write_failure();
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &failed.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &failed.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    assert_eq!(std::fs::read(&journal_path).unwrap(), before_failure);
+    reopen_control(&engine, &journal_path);
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &failed.to_string())
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &failed.to_string())
+            .await
+            .starts_with("HTTP/1.1 409")
+    );
     authority.snapshot.lock().unwrap().claims.clear();
     assert!(
         http(addr, "POST", path, &"b".repeat(32), &request.to_string())
@@ -307,7 +387,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             .starts_with("HTTP/1.1 503")
     );
 
-    let expires = crate::unix_now().unwrap() + 5;
+    let expires = crate::unix_now().unwrap() + 15;
     document["expires_at"] = expires.into();
     document["revision"] = 3.into();
     document["provider_grants"] = json!([]);
@@ -359,7 +439,68 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             .await
             .starts_with("HTTP/1.1 403")
     );
-    tokio::time::timeout(Duration::from_secs(8), async {
+    // Stop the actual server and status listeners, reopen the durable journal
+    // in a new server instance, and retry the original request without a session.
+    client.close();
+    status_task.abort();
+    default_task.abort();
+    server_task.abort();
+    let _ = status_task.await;
+    let _ = default_task.await;
+    let _ = server_task.await;
+    drop(engine);
+    let (source2, verified2) = crate::PolicySource::open(
+        policy_path.clone(),
+        sig_path.clone(),
+        signer.public_key().as_ref().to_vec(),
+        "org-a".into(),
+        dir.path().join("revision"),
+        &[7; 32],
+    )
+    .unwrap();
+    let endpoint2 = kvp_transport_quic::server_endpoint_policy_lab(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![CertificateDer::from(server_cert)],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(server_key)),
+        CertificateDer::from(ca.der().to_vec()),
+    )
+    .unwrap();
+    let mut server2 = crate::Server::new(endpoint2, verified2).unwrap();
+    server2
+        .enable_control(crate::ControlConfig {
+            organization_id: "org-a".into(),
+            token: "b".repeat(32),
+            journal_path: journal_path.clone(),
+        })
+        .unwrap();
+    server2.set_policy_source(source2);
+    let mut status2 = server2.status_service(config()).unwrap();
+    Arc::get_mut(&mut status2.state).unwrap().authority = Some(authority.clone());
+    let listener2 = status2.bind().await.unwrap();
+    let addr2 = listener2.local_addr().unwrap();
+    let status_task2 = tokio::spawn(status2.serve(listener2));
+    let server_task2 = tokio::spawn(server2.run(std::future::pending()));
+    assert!(http(
+        addr2,
+        "POST",
+        path,
+        &"b".repeat(32),
+        &original_request.to_string()
+    )
+    .await
+    .starts_with("HTTP/1.1 409"));
+    let mut original_divergent = original_request.clone();
+    original_divergent["reasonHash"] = "c".repeat(64).into();
+    assert!(http(
+        addr2,
+        "POST",
+        path,
+        &"b".repeat(32),
+        &original_divergent.to_string()
+    )
+    .await
+    .starts_with("HTTP/1.1 409"));
+    tokio::time::timeout(Duration::from_secs(18), async {
         while crate::unix_now().unwrap() < expires {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -367,12 +508,10 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     .await
     .unwrap();
     assert!(
-        http(addr, "POST", path, &"b".repeat(32), &revoked.to_string())
+        http(addr2, "POST", path, &"b".repeat(32), &revoked.to_string())
             .await
             .starts_with("HTTP/1.1 503")
     );
-    client.close();
-    status_task.abort();
-    default_task.abort();
-    server_task.abort();
+    status_task2.abort();
+    server_task2.abort();
 }
