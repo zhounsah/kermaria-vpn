@@ -30,6 +30,18 @@ Cette fixture est volontairement inutilisable comme identité VPN : les clés pr
 
 Cette initialisation ne crée aucun certificat feuille, CRL ou politique signée, et n'installe rien en VM. Contrôler séparément les empreintes de la CA et du signataire avant de les autoriser comme pins. Le script d'initialisation est distinct de l'ancien wrapper d'essai CSR avec nettoyage, refusé par le contrôle d'exécution ; si cette opération est refusée à son tour, ne pas la rejouer par un autre canal.
 
+### Utiliser une autorité persistante déjà autorisée
+
+`Invoke-LabEnrollment.ps1` relie l'enveloppe DPAPI de l'initialiseur à l'interface `--password-stdin` de `enrollment.py` pour `crl`, `issue`, `issue-server` et `sign-policy`. Il vérifie le dossier sous `%LOCALAPPDATA%`, son ACL explicite, les fichiers non redirigés, les empreintes publiques et un pin transmis séparément par l'opérateur. Les chemins des clés et les pins ne peuvent pas être remplacés dans `-EnrollmentArguments`. Le mot de passe ne figure ni dans les arguments du processus, ni dans la sortie. Le wrapper doit être utilisé sous la même identité Windows que l'initialiseur ; son exécution reste soumise au contrôle de la plateforme. Il **ne crée aucune CA** et ne donne aucune autorisation d'émission à lui seul.
+
+Exemple de syntaxe, **après création et autorisation indépendantes de la CA**, avec une destination publique nouvelle et le vrai pin approuvé par un canal distinct :
+
+```powershell
+.\lab\core-v0.1\pki\Invoke-LabEnrollment.ps1 -Scope LAB_ONLY -RunId '<campagne-LAB-unique>' -Operation crl -ExpectedPublicPin '<SHA256_CA_DER_APPROUVE>' -EnrollmentArguments @('--initial','--output','<dossier-public-neuf>\crl-1.der')
+```
+
+Pour les certificats client et serveur, fournir à `-EnrollmentArguments` les mêmes `--csr`, `--csr-sha256`, identités, URL CRL et `--output` que dans les commandes `issue` et `issue-server` ci-dessous, en omettant `--ca-cert`, `--ca-key` et `--ca-sha256` ajoutés et contrôlés par le wrapper. Pour `sign-policy`, fournir `--document`, son hash approuvé, `--initial` ou `--previous-dir`, et les deux sorties ; le pin attendu est celui de la clé publique Ed25519. L'analyse syntaxique PowerShell du wrapper et le test Python du mot de passe transmis par stdin passent localement ; le wrapper n'a pas été exécuté avec une autorité persistante ou sur une VM. Aucune qualification native n'en découle.
+
 `enrollment.py` est une seconde voie, distincte de la fixture ci-dessus. Elle consomme le CSR public produit par `MachineEnrollmentLab.RequestCsr`, émet un certificat client DER et prépare une politique signée. L'émetteur et la clé machine du client sont distincts : la clé client reste sur le poste qui a créé le CSR. `MachineEnrollmentLab` est intégré au dépôt pilote ; son exécution sur les deux VM et l'association native des CSR aux miniports restent à valider.
 
 L'outil exige une CA racine EC P-256 existante avec usages de signature des certificats et des CRL, son certificat public DER et sa clé PKCS#8 **chiffrée** locale ; il exige séparément une clé Ed25519 PKCS#8 chiffrée existante. Il refuse une clé sous un dépôt Git, une clé non chiffrée ou absente et une empreinte de CA ou de signataire différente de celle fournie. Les mots de passe sont saisis à l'invite, sans argument ni variable d'environnement. Les clés sont déchiffrées en mémoire pendant l'opération : cette variante ne prend pas en charge une clé CA Windows non exportable ou un HSM. L'opérateur doit protéger les fichiers, leurs ACL, la sauvegarde, le poste émetteur et le fichier d'échange ; ces protections ne sont pas vérifiées par le script. Ne pas utiliser de clé de production.

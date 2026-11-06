@@ -296,6 +296,30 @@ if (args[0] == "csr") {
             self.assertIsNotNone(final_crl.get_revoked_certificate_by_serial_number(cert.serial_number))
             self.assertIn(e.digest(cert_path.read_bytes()), json.loads(new_policy.read_bytes())["revoked_subjects"])
 
+    def test_encrypted_ca_secret_from_redirected_stdin(self):
+        # The persistent LAB authority stores an encrypted PKCS#8 key and a
+        # DPAPI-wrapped envelope. Only the envelope bytes reach this CLI.
+        password = b"p" * 64
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            ca_path, key_path, crl_path = (root / name for name in ("ca.der", "ca-key.pem", "initial.crl"))
+            ca_path.write_bytes(self.ca.public_bytes(serialization.Encoding.DER))
+            key_path.write_bytes(self.key.private_bytes(serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(password)))
+            args = ["enrollment.py", "--scope", "LAB_ONLY", "--password-stdin", "crl",
+                    "--ca-cert", str(ca_path), "--ca-key", str(key_path),
+                    "--ca-sha256", self.ca_hash, "--initial", "--output", str(crl_path)]
+            stdout, stderr = io.StringIO(), io.StringIO()
+            stream = io.TextIOWrapper(io.BytesIO(password + b"\n"))
+            with patch.object(sys, "argv", args), patch.object(sys, "stdin", stream), \
+                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                self.assertEqual(0, e.main(), stderr.getvalue())
+            self.assertNotIn(password.decode(), stdout.getvalue() + stderr.getvalue())
+            e.verify_crl(x509.load_der_x509_crl(crl_path.read_bytes()), self.ca, e.now_utc())
+            with patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"short\n"))):
+                with self.assertRaises(ValueError):
+                    e.secret_password(True)
+
     @unittest.skipUnless(os.environ.get("KVPN_TEST_RUST") == "1", "validation Rust facultative")
     def test_real_rust_policy_validator(self):
         cargo = Path.home() / ".cargo" / "bin" / ("cargo.exe" if os.name == "nt" else "cargo")

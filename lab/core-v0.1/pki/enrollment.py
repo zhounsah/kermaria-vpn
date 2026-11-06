@@ -68,6 +68,20 @@ def load_secret(path, password):
     return serialization.load_pem_private_key(data, password=password)
 
 
+def secret_password(stdin=False):
+    if not stdin:
+        return getpass.getpass("Mot de passe de la clé locale : ").encode()
+    if sys.stdin.isatty():
+        raise ValueError("entrée standard redirigée requise pour le secret")
+    password = sys.stdin.buffer.readline(257)
+    if not password.endswith(b"\n") or len(password) > 257:
+        raise ValueError("secret standard absent ou trop long")
+    password = password[:-1].removesuffix(b"\r")
+    if not 40 <= len(password) <= 256 or b"\x00" in password:
+        raise ValueError("secret standard invalide")
+    return password
+
+
 def ca_check(cert, key, expected, now):
     der = cert.public_bytes(serialization.Encoding.DER)
     if digest(der) != pin(expected) or cert.subject != cert.issuer:
@@ -319,6 +333,7 @@ def sign_policy(document, approved_hash, key, signer_pin, previous, now):
 def main():
     p = argparse.ArgumentParser(description="Émission et signature LAB_ONLY sous contrôle opérateur")
     p.add_argument("--scope", required=True, choices=["LAB_ONLY"])
+    p.add_argument("--password-stdin", action="store_true", help="lire un secret chiffrant depuis stdin redirigé, jamais depuis les arguments")
     sub = p.add_subparsers(dest="command", required=True)
     for command in ("issue", "issue-server", "crl"):
         c = sub.add_parser(command)
@@ -366,7 +381,7 @@ def main():
         now = now_utc()
         if a.command in ("issue", "issue-server", "crl"):
             ca = x509.load_der_x509_certificate(read(a.ca_cert))
-            key = load_secret(a.ca_key, getpass.getpass("Mot de passe de la clé CA : ").encode())
+            key = load_secret(a.ca_key, secret_password(a.password_stdin))
             ca_check(ca, key, a.ca_sha256, now)
             if a.command in ("issue", "issue-server"):
                 if a.command == "issue":
@@ -436,7 +451,7 @@ def main():
             print("Révocation proposée SHA-256 :", digest(document))
         elif a.command == "sign-policy":
             document = read(a.document, 1_048_576)
-            key = load_secret(a.key, getpass.getpass("Mot de passe de la clé de politique : ").encode())
+            key = load_secret(a.key, secret_password(a.password_stdin))
             previous = None
             if a.previous_dir:
                 base = Path(a.previous_dir)
