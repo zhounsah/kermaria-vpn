@@ -1,5 +1,8 @@
 using System.Collections;
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using Windows.Win32.Foundation;
+using Windows.Win32.NetworkManagement.Rras;
 using Kermaria.Rras;
 
 // Native status decoding uses only documented SERVICE_STATUS_PROCESS fields.
@@ -75,6 +78,29 @@ foreach (int pointerSize in new[] { 4, 8 })
     for (int i = 0; i < 257; i++) unterminated[userOffset + i * 2] = (byte)'x';
     Check(!Connection0Decoder.TryDecode(unterminated, pointerSize, out _, out _), "unterminated field rejected");
 }
+// Generated SDK metadata layout: assert the running architecture, not a live RRAS result.
+int portSize = Marshal.SizeOf<RAS_PORT_0>();
+Check(portSize == (IntPtr.Size == 8 ? 392 : 380), "RAS_PORT_0 ABI size");
+Check(Marshal.OffsetOf<RAS_PORT_0>(nameof(RAS_PORT_0.wszDeviceType)).ToInt32() == 2 * IntPtr.Size + 12 + 2 * (17 + 17 + 129), "RAS_PORT_0 device type offset");
+Check(PortDecoder.ValidPage(0, 0, 0, 0, false), "empty ports accepted");
+Check(!PortDecoder.ValidPage(5, 0, 0, 0, false) && !PortDecoder.ValidPage(234, 1, 1, 0, true), "native errors rejected");
+Check(!PortDecoder.ValidPage(0, 1, 1, 0, false) && !PortDecoder.ValidPage(0, 1, 2, 0, true) &&
+      !PortDecoder.ValidPage(0, 4097, 4097, 0, true) && !PortDecoder.ValidPage(0, 1, 1, 1, true), "partial ports rejected");
+var ports = new List<ReportedRrasPort>();
+var portHandles = new HashSet<nint>();
+var port = new RAS_PORT_0 { hPort = new HANDLE((nint)123), dwPortCondition = (RAS_PORT_CONDITION)999 };
+"SSTP".AsSpan().CopyTo(port.wszDeviceType.AsSpan());
+Check(PortDecoder.TryAdd(port, portHandles, ports) && ports[0].DeviceType == "SSTP" &&
+      ports[0].RawCondition == 999 && ports[0].Tunnel == ObservedTunnel.Unknown, "raw device type cannot classify protocol");
+Check(!PortDecoder.TryAdd(port, portHandles, ports) && ports.Count == 1, "duplicate ports rejected");
+var badPort = new RAS_PORT_0 { hPort = new HANDLE((nint)124) };
+badPort.wszDeviceType.AsSpan().Fill('x');
+Check(!PortDecoder.TryAdd(badPort, portHandles, ports), "unterminated port type rejected");
+badPort.wszDeviceType.AsSpan().Clear();
+badPort.wszDeviceType.AsSpan()[0] = '\ud800';
+Check(!PortDecoder.TryAdd(badPort, portHandles, ports), "malformed port UTF-16 rejected");
+badPort.hPort = new HANDLE((nint)0);
+Check(!PortDecoder.TryAdd(badPort, portHandles, ports), "null port handle rejected");
 Console.WriteLine("RRAS snapshot: changing source, inconsistent counts and protocol ambiguity passed with doubles.");
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
