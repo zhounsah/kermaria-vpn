@@ -22,6 +22,17 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
+def differences(before, after, path=""):
+    """Conserver les champs divergents et leurs digests, sans inventaire hôte."""
+    if type(before) is type(after) and isinstance(before, dict):
+        return [item for key in sorted(before.keys() | after.keys())
+                for item in differences(before.get(key), after.get(key), path + "/" + key)]
+    if type(before) is type(after) and isinstance(before, list) and len(before) == len(after):
+        return [item for index, (a, b) in enumerate(zip(before, after))
+                for item in differences(a, b, path + "/" + str(index))]
+    return [] if before == after else [{"path": path, "beforeSha256": fingerprint(before), "afterSha256": fingerprint(after)}]
+
+
 class Owner:
     def __init__(self, binary, prefix=()):
         self.process = subprocess.Popen([*prefix, binary], stdin=subprocess.PIPE,
@@ -205,13 +216,16 @@ def main():
             # Tests sans secrets : conserver le diagnostic utile de cette passe.
             result = {"scenario": scenario, "passed": False, "stderr": stderr.decode("utf-8", "replace")[-4000:]}
         result["exitCode"] = process.returncode
-        result["parentBaselineUnchanged"] = baseline() == before
+        observed = baseline()
+        result["parentBaselineUnchanged"] = observed == before
+        result["parentDifferences"] = differences(before, observed)
         report["scenarios"].append(result)
         if not result.get("passed") or not result["parentBaselineUnchanged"]:
             break
     after = baseline()
     report["parentBaselineAfterSha256"] = fingerprint(after)
     report["parentBaselineUnchanged"] = before == after
+    report["parentDifferences"] = differences(before, after)
     report["passed"] = (before == after and len(report["scenarios"]) == len(SCENARIOS)
                         and all(v.get("passed") and v["exitCode"] == 0 for v in report["scenarios"]))
     if args.output:

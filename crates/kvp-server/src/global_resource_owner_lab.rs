@@ -384,6 +384,17 @@ impl GlobalResourceOwner {
             .ok_or_else(|| refused("claim_missing"))?;
         let tun = create_tun(&claim.request.interface)?;
         claim.tun = Some(tun);
+        // Une route via un lien administrativement DOWN est refusée par Linux.
+        // Lever uniquement le TUN détenu, sans adresse automatique IPv6.
+        ip(&[
+            "link",
+            "set",
+            "dev",
+            &claim.request.interface,
+            "addrgenmode",
+            "none",
+        ])?;
+        ip(&["link", "set", "dev", &claim.request.interface, "up"])?;
         for route in &claim.request.routes {
             ip(&[
                 "-4",
@@ -420,12 +431,35 @@ impl GlobalResourceOwner {
         if routes.len() != claim.request.routes.len()
             || claim.request.routes.iter().any(|route| {
                 !routes.iter().any(|v| {
-                    v["dst"] == route.as_str()
-                        || (route.ends_with("/32") && v["dst"] == route.trim_end_matches("/32"))
+                    (v["dst"] == route.as_str()
+                        || (route.ends_with("/32") && v["dst"] == route.trim_end_matches("/32")))
+                        && v["protocol"] == "242"
+                        && v["scope"] == "link"
+                        && v.get("gateway").is_none()
+                        && v.get("prefsrc").is_none()
+                        && v.get("expires").is_none()
+                        && v.get("table").is_none()
                 })
             })
         {
             return Err(refused("reserved_routes_not_observed"));
+        }
+        if actual[1].as_array().is_none_or(|items| {
+            !items
+                .iter()
+                .any(|v| v["ifname"] == claim.request.interface && v["addr_info"] == json!([]))
+        }) || actual[3].as_array().is_none_or(|items| {
+            items
+                .iter()
+                .filter(|v| v["dev"] == claim.request.interface)
+                .any(|v| {
+                    v["type"] != "multicast"
+                        || v["dst"] != "ff00::/8"
+                        || v["table"] != "local"
+                        || v["protocol"] != "kernel"
+                })
+        }) {
+            return Err(refused("unexpected_tun_address_or_ipv6_route"));
         }
         self.check_scope()?;
         self.expected = actual;
