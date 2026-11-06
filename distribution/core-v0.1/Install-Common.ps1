@@ -122,13 +122,21 @@ function Assert-ManifestDigest {
 }
 
 function Assert-ServiceOwnership {
-    param($Service, [string]$ExpectedExe)
+    param($Service, [string]$ExpectedExe, [ValidateSet('--service-lab','--service-lab-pilot')][string]$ExpectedMode = '--service-lab')
     if ($null -eq $Service) { throw 'Service SCM absent.' }
-    $expected = '"' + $ExpectedExe + '" --service-lab'
+    $expected = '"' + $ExpectedExe + '" ' + $ExpectedMode
     if ($Service.Name -ne $script:LabServiceName -or $Service.PathName -cne $expected -or
         $Service.StartName -notin @('LocalSystem','NT AUTHORITY\SYSTEM') -or $Service.ServiceType -ne 'Own Process') {
         throw 'Service SCM non reconnu ou appartenant à un autre logiciel.'
     }
+}
+
+function Get-InstalledServiceMode {
+    param($State)
+    $mode = $State.PSObject.Properties['service_mode']
+    if ($State.schema -eq 1 -and $null -eq $mode) { return '--service-lab' }
+    if ($State.schema -eq 2 -and $null -ne $mode -and $mode.Value -ceq '--service-lab-pilot') { return '--service-lab-pilot' }
+    throw 'Mode SCM installé non reconnu.'
 }
 
 function Assert-InstalledFiles {

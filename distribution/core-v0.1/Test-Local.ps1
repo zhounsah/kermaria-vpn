@@ -26,6 +26,12 @@ Expect-Refusal { Assert-Ports @(80,5089) } 'plage'
 $exe = 'C:\Program Files\Kermaria VPN LAB_ONLY\client\agent\Kermaria.Agent.exe'
 $service = [pscustomobject]@{ Name='KermariaVpnLabAgent'; PathName=('"' + $exe + '" --service-lab'); StartName='LocalSystem'; ServiceType='Own Process' }
 Assert-ServiceOwnership $service $exe
+$pilotService = [pscustomobject]@{ Name=$service.Name; PathName=('"' + $exe + '" --service-lab-pilot'); StartName=$service.StartName; ServiceType=$service.ServiceType }
+Assert-ServiceOwnership $pilotService $exe '--service-lab-pilot'
+Expect-Refusal { Assert-ServiceOwnership $service $exe '--service-lab-pilot' } 'non reconnu'
+if ((Get-InstalledServiceMode ([pscustomobject]@{ schema=1 })) -cne '--service-lab' -or
+    (Get-InstalledServiceMode ([pscustomobject]@{ schema=2; service_mode='--service-lab-pilot' })) -cne '--service-lab-pilot') { throw 'Modes SCM installés incohérents.' }
+Expect-Refusal { Get-InstalledServiceMode ([pscustomobject]@{ schema=2; service_mode='--service-lab' }) } 'non reconnu'
 $foreign = [pscustomobject]@{ Name=$service.Name; PathName='"C:\Other\agent.exe" --service-lab'; StartName=$service.StartName; ServiceType=$service.ServiceType }
 Expect-Refusal { Assert-ServiceOwnership $foreign $exe } 'non reconnu'
 $manifestModel = [pscustomobject]@{ scope='LAB_ONLY'; package='client'; source_commit=('a' * 40); files=@([pscustomobject]@{ path='agent/Kermaria.Agent.exe'; sha256=('b' * 64) }) }

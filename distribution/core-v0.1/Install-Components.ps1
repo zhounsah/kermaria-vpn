@@ -64,18 +64,19 @@ try {
     Copy-Item -LiteralPath (Join-Path $package 'manifest.json') -Destination (Join-Path $target 'manifest.json')
     $files = @($manifest.files | ForEach-Object { [ordered]@{ path=$_.path; sha256=$_.sha256 } })
     $files += [ordered]@{ path='manifest.json'; sha256=$ExpectedManifestSha256.ToLowerInvariant() }
-    $state = [ordered]@{ schema=1; scope='LAB_ONLY'; role=$Role; guest_uuid=$ExpectedGuestSmbiosUuid; source_commit=$manifest.source_commit; manifest_sha256=$ExpectedManifestSha256.ToLowerInvariant(); files=$files }
+    $state = [ordered]@{ schema=2; scope='LAB_ONLY'; role=$Role; guest_uuid=$ExpectedGuestSmbiosUuid; source_commit=$manifest.source_commit; manifest_sha256=$ExpectedManifestSha256.ToLowerInvariant(); files=$files }
+    if ($Role -eq 'client') { $state.service_mode = '--service-lab-pilot' }
     [IO.File]::WriteAllText((Join-Path $target 'install-state.json'), ($state | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
     $ownedEntries += [pscustomobject]@{ path='install-state.json'; sha256=(Get-FileHash -LiteralPath (Join-Path $target 'install-state.json') -Algorithm SHA256).Hash.ToLowerInvariant() }
     Assert-InstalledFiles $target $state
     if ($Role -eq 'client') {
         $exe = Join-Path $target 'agent\Kermaria.Agent.exe'
-        New-Service -Name $script:LabServiceName -BinaryPathName ('"' + $exe + '" --service-lab') -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual -ErrorAction Stop | Out-Null
+        New-Service -Name $script:LabServiceName -BinaryPathName ('"' + $exe + '" --service-lab-pilot') -DisplayName 'Kermaria VPN Agent LAB_ONLY' -StartupType Manual -ErrorAction Stop | Out-Null
         $createdService = $true
         & sc.exe sidtype $script:LabServiceName unrestricted | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Configuration SID SCM échouée.' }
         $actual = Get-CimInstance Win32_Service -Filter "Name='$script:LabServiceName'" -ErrorAction Stop
-        Assert-ServiceOwnership $actual $exe
+        Assert-ServiceOwnership $actual $exe '--service-lab-pilot'
         if ($actual.StartMode -ne 'Manual' -or $actual.State -ne 'Stopped') { throw 'État SCM inattendu.' }
     }
     Write-Host "Composants $Role copiés sur $ExpectedComputerName. Service client manuel, non démarré. VPN non qualifié."
@@ -86,7 +87,7 @@ try {
         if ($Role -eq 'client' -and -not $createdService) {
             $possibleService = Get-CimInstance Win32_Service -Filter "Name='$script:LabServiceName'" -ErrorAction Stop
             if ($null -ne $possibleService) {
-                Assert-ServiceOwnership $possibleService (Join-Path $target 'agent\Kermaria.Agent.exe')
+                Assert-ServiceOwnership $possibleService (Join-Path $target 'agent\Kermaria.Agent.exe') '--service-lab-pilot'
                 $createdService = $true
             }
         }

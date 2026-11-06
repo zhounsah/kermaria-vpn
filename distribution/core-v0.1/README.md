@@ -33,6 +33,8 @@ Les projets .NET sont publiés pour `win-x64` avec runtime partagé : les runtim
 
 ## Copier ou retirer les composants dans une VM LAB_ONLY
 
+Les nouveaux paquets enregistrent le service client avec `--service-lab-pilot` ; son démarrage exige un manifeste machine v2 et ne retombe pas sur les anciennes variables SCM. Le marqueur d'installation conserve ce mode pour le retrait et sa restauration. Les installations historiques en schéma 1 avec `--service-lab` restent reconnues pour leur désinstallation.
+
 Ces commandes sont destinées à être exécutées **localement dans la VM de laboratoire cible**, dans une console PowerShell administrateur. Le développement et les tests de ce dossier n'exécutent aucune installation. L'opérateur doit fournir le **nom Windows exact de la VM** (commençant par `KVP-`), son **UUID SMBIOS invité** (qui peut différer de l'UUID Hyper-V) et l'empreinte SHA-256 du `manifest.json` obtenue par un canal de confiance distinct. L'empreinte tirée du paquet seul ne prouve pas son origine. Le script vérifie l'hyperviseur et refuse les noms d'hôtes de production connus.
 
 Pour le serveur, choisir explicitement deux ports distincts supérieurs à 1023 pour l'API et le moteur. Ils sont contrôlés contre les sockets TCP et UDP existants mais **ne sont pas réservés** ; un autre processus peut les occuper ensuite. Aucun service serveur n'est créé : le moteur exige des paramètres PKI absents du paquet, et l'API et le Web demandent encore une configuration d'exploitation séparée.
