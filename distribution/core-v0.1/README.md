@@ -6,7 +6,7 @@ Le serveur contient le moteur `kvp-server-lab.exe`, l'API ASP.NET et les fichier
 
 ## Prérequis de construction
 
-Le paquet serveur inclut également `kvp-crl-host-lab.exe` et `tools/run_encrypted_server.py` ; le paquet client inclut `Kermaria.PilotCli.Lab.exe`. Le lanceur exige Python 3 et `cryptography` sur la VM serveur lorsqu'une clé serveur chiffrée est utilisée. Le manifeste du paquet couvre aussi ce script.
+Le paquet serveur inclut également `kvp-crl-host-lab.exe`, `tools/prepare_server_csr.py` et `tools/run_encrypted_server.py` ; le paquet client inclut `Kermaria.PilotCli.Lab.exe`. Les deux outils serveur exigent Python 3 et `cryptography` sur la VM serveur. Le manifeste du paquet couvre aussi ces scripts.
 
 Windows x64, Git avec `git.exe`, `tar.exe`, Rust et Cargo pour Windows avec une chaîne de compilation et l'éditeur de liens compatibles, SDK .NET 10, Node.js 24 ou plus et npm. Les dépendances doivent être accessibles : Cargo utilise `Cargo.lock` avec `--locked`, npm utilise `package-lock.json` avec `npm ci` et .NET effectue sa restauration habituelle. Les versions effectives figurent dans chaque manifeste. Pour la chaîne GNU llvm-mingw déjà documentée dans `docs/BUILD_WINDOWS.md`, ajouter son dossier `bin` au PATH et définir `CC=clang`, `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=clang` et `RUSTFLAGS=-C link-self-contained=yes` dans le processus de construction. Les builds peuvent accéder aux registres de dépendances ; employer un environnement de construction autorisé et exempt de variables ou fichiers secrets. La procédure ne crée pas de certificats et ne copie aucune configuration, clé, jeton, journal ni pilote dans les paquets. Elle n'effectue pas de scan exhaustif des dépendances ou des binaires à la recherche de secrets.
 
@@ -38,6 +38,12 @@ Les projets .NET sont publiés pour `win-x64` avec runtime partagé : les runtim
 ## Copier ou retirer les composants dans une VM LAB_ONLY
 
 Après émission légitime d'une identité serveur dont le SAN contient les deux adresses privées, le lanceur permet d'utiliser une **clé RSA 3072 PKCS#8 chiffrée** sans écrire sa version déchiffrée sur disque. Il vérifie les empreintes fournies pour le certificat, la CA et le fichier chiffré, leur correspondance cryptographique, la validité du certificat, deux écoutes sur des segments `198.18.0.0/15` distincts et la présence de la CRL client. Il lit le mot de passe sans écho et transmet le DER seulement au stdin du moteur. Les variables `KVPN_LAB_POLICY_*`, `KVPN_LAB_REQUIRE_CLIENT_CRL=LAB_ONLY` et `KVPN_LAB_CLIENT_CRL` doivent être provisionnées sur la VM par la procédure LAB autorisée. Le binaire accepte encore le chemin historique d'une clé DER en fichier ; ce chemin n'est pas celui du lanceur chiffré.
+
+Sur la VM serveur DEV isolée, créer d'abord un répertoire privé avec ACL administrateur/SYSTEM vérifiées et deux chemins de sortie inexistants. `prepare_server_csr.py` génère la clé **chiffrée** et le CSR public correspondant, avec SAN DNS et les deux IP privées. Il n'émet pas le certificat ni la CA. Transmettre uniquement le CSR public et son empreinte à l'autorité LAB autorisée ; vérifier ensuite que le DER émis correspond à la clé et aux deux URL CRL. Le script refuse d'écraser ses sorties ; un échec entre les deux écritures peut laisser le premier fichier chiffré à examiner manuellement.
+
+```powershell
+python .\tools\prepare_server_csr.py --scope LAB_ONLY --server-name kvp-p10-server.lab.invalid --listen-a 198.18.10.1:4433 --listen-b 198.18.20.1:4433 --encrypted-key-output '<repertoire-prive>\server-encrypted.pem' --csr-output '<repertoire-prive>\server.csr.pem'
+```
 
 ```powershell
 python .\tools\run_encrypted_server.py --scope LAB_ONLY --server-exe .\moteur\kvp-server-lab.exe --listen-a 198.18.10.1:4433 --listen-b 198.18.20.1:4433 --server-cert '<serveur.der>' --server-cert-sha256 '<SHA256_SERVEUR_APPROUVE>' --encrypted-key '<serveur-encrypted.pem>' --encrypted-key-sha256 '<SHA256_PEM_APPROUVE>' --client-ca '<ca.der>' --client-ca-sha256 '<SHA256_CA_APPROUVE>' --policy '<policy.json>' --signature '<policy.sig>' --signer-public '<policy-public.bin>'

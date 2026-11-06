@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID
 
 
@@ -49,10 +49,14 @@ def decrypt_server_key(encrypted_pem, password, certificate_der, ca_der, address
         raise ValueError("Clé serveur RSA 3072 requise")
     cert = x509.load_der_x509_certificate(certificate_der)
     ca = x509.load_der_x509_certificate(ca_der)
+    ca_public = ca.public_key()
     if not ca.extensions.get_extension_for_class(x509.BasicConstraints).value.ca or \
-            not isinstance(ca.public_key(), ec.EllipticCurvePublicKey) or cert.issuer != ca.subject:
+            not isinstance(ca_public, (ec.EllipticCurvePublicKey, rsa.RSAPublicKey)) or cert.issuer != ca.subject:
         raise ValueError("CA ou émetteur serveur invalide")
-    ca.public_key().verify(cert.signature, cert.tbs_certificate_bytes, ec.ECDSA(cert.signature_hash_algorithm))
+    if isinstance(ca_public, ec.EllipticCurvePublicKey):
+        ca_public.verify(cert.signature, cert.tbs_certificate_bytes, ec.ECDSA(cert.signature_hash_algorithm))
+    else:
+        ca_public.verify(cert.signature, cert.tbs_certificate_bytes, padding.PKCS1v15(), cert.signature_hash_algorithm)
     now = datetime.now(timezone.utc)
     if not cert.not_valid_before_utc <= now < cert.not_valid_after_utc or \
             ExtendedKeyUsageOID.SERVER_AUTH not in cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value:
@@ -66,6 +70,30 @@ def decrypt_server_key(encrypted_pem, password, certificate_der, ca_der, address
         raise ValueError("Clé serveur différente du certificat")
     return bytearray(key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
                                        serialization.NoEncryption()))
+
+
+def start_server(command, plain, capture=False):
+    environment = os.environ.copy()
+    environment["KVPN_LAB_SERVER_KEY_STDIN"] = "LAB_ONLY"
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    server = None
+    try:
+        server = subprocess.Popen(command, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE if capture else None,
+                                  stderr=subprocess.PIPE if capture else None,
+                                  env=environment, creationflags=flags)
+        if server.stdin.write(plain) != len(plain):
+            raise OSError("Clé serveur transmise partiellement")
+        server.stdin.close()
+        return server
+    except BaseException:
+        if server is not None:
+            if server.poll() is None:
+                server.terminate()
+            server.wait(timeout=5)
+        raise
+    finally:
+        plain[:] = b"\x00" * len(plain)
 
 
 def main():
@@ -112,26 +140,18 @@ def main():
     password = b""
     command = [str(args.server_exe), args.listen_a, str(args.server_cert), "-", str(args.client_ca),
                str(args.policy), str(args.signature), str(args.signer_public), "--second-listen", args.listen_b]
-    environment = os.environ.copy()
-    environment["KVPN_LAB_SERVER_KEY_STDIN"] = "LAB_ONLY"
-    try:
-        flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        with subprocess.Popen(command, stdin=subprocess.PIPE, env=environment, creationflags=flags) as server:
+    with start_server(command, plain) as server:
+        try:
+            return server.wait()
+        except KeyboardInterrupt:
             try:
-                server.stdin.write(plain)
-                server.stdin.close()
-                try:
-                    return server.wait()
-                except KeyboardInterrupt:
-                    server.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT)
-                    return server.wait(timeout=10)
+                server.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGINT)
+                return server.wait(timeout=10)
             except BaseException:
                 if server.poll() is None:
                     server.terminate()
                 server.wait(timeout=5)
                 raise
-    finally:
-        plain[:] = b"\x00" * len(plain)
 
 
 if __name__ == "__main__":

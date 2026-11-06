@@ -88,6 +88,7 @@ try {
     Copy-Item -LiteralPath $crlHost -Destination (Join-Path $server 'moteur/kvp-crl-host-lab.exe')
     New-Item -ItemType Directory -Path (Join-Path $server 'tools') | Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'lab/core-v0.1/pki/run_encrypted_server.py') -Destination (Join-Path $server 'tools/run_encrypted_server.py')
+    Copy-Item -LiteralPath (Join-Path $source 'lab/core-v0.1/pki/prepare_server_csr.py') -Destination (Join-Path $server 'tools/prepare_server_csr.py')
     foreach ($item in @(@('server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj','api',$server), @('windows/client/Kermaria.Agent/Kermaria.Agent.csproj','agent',$client), @('windows/client/Kermaria.Client/Kermaria.Client.csproj','wpf',$client), @('windows/client/Kermaria.PilotCli.Lab/Kermaria.PilotCli.Lab.csproj','cli',$client))) {
         $publish = Join-Path $work ("publish-" + $item[1])
         Invoke-Checked $dotnet @('publish', $item[0], '-c','Release','-r','win-x64','--self-contained','false','-o',$publish,'-p:DebugType=None','-p:DebugSymbols=false')
@@ -96,7 +97,7 @@ try {
     Push-Location (Join-Path $source 'server/web')
     try { Invoke-Checked $npm @('ci','--no-audit','--no-fund'); Invoke-Checked $npm @('run','build') } finally { Pop-Location }
     Copy-Published (Join-Path $source 'server/web/dist') (Join-Path $server 'web') 'web'
-    foreach ($required in @('serveur/moteur/kvp-server-lab.exe','serveur/moteur/kvp-crl-host-lab.exe','serveur/tools/run_encrypted_server.py','serveur/api/Kermaria.ControlApi.exe','serveur/web/index.html','client/agent/Kermaria.Agent.exe','client/wpf/Kermaria.Client.exe','client/cli/Kermaria.PilotCli.Lab.exe')) {
+    foreach ($required in @('serveur/moteur/kvp-server-lab.exe','serveur/moteur/kvp-crl-host-lab.exe','serveur/tools/run_encrypted_server.py','serveur/tools/prepare_server_csr.py','serveur/api/Kermaria.ControlApi.exe','serveur/web/index.html','client/agent/Kermaria.Agent.exe','client/wpf/Kermaria.Client.exe','client/cli/Kermaria.PilotCli.Lab.exe')) {
         if (-not (Test-Path -LiteralPath (Join-Path $output $required) -PathType Leaf)) { throw "Composant absent : $required" }
     }
     Write-Manifest $server 'serveur' $commit $versions

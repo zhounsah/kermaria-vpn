@@ -3,7 +3,6 @@ import contextlib
 import io
 import os
 import queue
-import subprocess
 import sys
 import tempfile
 import threading
@@ -81,20 +80,24 @@ class EncryptedServerTests(unittest.TestCase):
             environment.update(KVPN_LAB_POLICY_ORGANIZATION="lab-org",
                                KVPN_LAB_POLICY_STATE=str(private / "policy-journal"),
                                KVPN_LAB_POLICY_JOURNAL_KEY=str(private / "journal-key.bin"),
-                               KVPN_LAB_REQUIRE_CLIENT_CRL="LAB_ONLY", KVPN_LAB_CLIENT_CRL=str(private / "ca.crl"),
-                               KVPN_LAB_SERVER_KEY_STDIN="LAB_ONLY")
+                               KVPN_LAB_REQUIRE_CLIENT_CRL="LAB_ONLY", KVPN_LAB_CLIENT_CRL=str(private / "ca.crl"))
             command = [os.environ["KVPN_TEST_SERVER_BIN"], "127.0.0.1:0", str(private / "server.der"), "-",
                        str(private / "ca.der"), str(private / "policy.json"), str(private / "policy.sig"),
                        str(private / "public.bin"), "--second-listen", "127.0.0.2:0"]
-            server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      stderr=subprocess.PIPE, env=environment)
+            key = serialization.load_der_private_key(generated["server.key.der"], password=None)
+            encrypted = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                          serialization.BestAvailableEncryption(b"test-password-strong"))
+            plain = runner.decrypt_server_key(encrypted, b"test-password-strong", generated["server.der"],
+                                              generated["ca.der"], [ipaddress.ip_address("127.0.0.1"),
+                                                                     ipaddress.ip_address("127.0.0.2")], True)
+            with patch.dict(os.environ, environment, clear=True):
+                server = runner.start_server(command, plain, capture=True)
+            self.assertTrue(all(value == 0 for value in plain), "Clé claire retenue après envoi")
             lines = queue.Queue()
             reader = threading.Thread(target=lambda: [lines.put(line.decode().strip()) for line in server.stdout],
                                       daemon=True)
             reader.start()
             try:
-                server.stdin.write(generated["server.key.der"])
-                server.stdin.close()
                 first = lines.get(timeout=12)
                 second = lines.get(timeout=12)
                 self.assertTrue(first.startswith("LAB_ONLY READY 127.0.0.1:"), first)
