@@ -193,3 +193,53 @@ de course de remplacement. Le hash ci-dessus identifie ce build précis, non
 une valeur reproductible garantie pour tous les builds. Le résultat est limité
 à la version du binaire réel ; aucune interopérabilité management ni connexion
 VPN n'est démontrée.
+
+### Échange management réel en hold — LAB_ONLY
+
+Un test opt-in Linux distinct, `tests/real_management_hold.rs`, démarre le
+binaire Community 2.7.8 identifié ci-dessus en namespace bubblewrap séparé,
+sans interface autre que loopback, sans route IPv4 et sans `/dev/net/tun`.
+La configuration est fournie par arguments, sans fichier de profil ni CA :
+`--dev null --tls-client --peer-fingerprint ... --pull --auth-user-pass --bind
+--route-noexec --ifconfig-noexec --management <socket> unix
+--management-client --management-hold --management-query-passwords`.
+
+L'empreinte est celle du certificat **public d'exemple** `server.crt` présent
+dans l'archive officielle vérifiée ; aucun certificat ou clé n'est généré ou
+fourni au processus. Aucun endpoint distant n'est configuré, aucun identifiant
+n'est fourni. `--management-query-passwords` reporte la demande éventuelle
+d'identifiants après le hold ; le test ne libère jamais ce hold. L'empreinte
+publique de test ne constitue aucune identité autorisée pour une connexion.
+OpenVPN documente l'usage de `--peer-fingerprint` à la place d'une CA :
+https://openvpn.net/community-docs/community-articles/openvpn-2-7-manual/.
+
+Le test exige `KVP_OPENVPN_REAL_VERSION=LAB_ONLY`, l'identifiant du namespace
+hôte, le chemin absolu du binaire et le SHA-256 précis du build qualifié
+`41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b`.
+Il vérifie la provenance locale de la socket Unix par `SO_PEERCRED` (PID et
+UID du processus lancé), attend `HOLD`, envoie uniquement `version` via
+`version_probe`, puis ferme le canal sans `hold release`. Il vérifie la sortie
+du processus dans un délai borné, l'absence des marqueurs `CONNECTED` et
+`Initialization Sequence Completed` dans ses sorties bornées, et la suppression
+de la socket et de son répertoire. Sur erreur, le garde tente kill/wait.
+
+Exécution opt-in dans le même environnement bubblewrap en lecture seule que
+pour le test de version précédent :
+
+```sh
+cargo test --offline --manifest-path /repo/Cargo.toml --test real_management_hold \
+  -- --ignored --exact real_management_version_in_hold --nocapture
+```
+
+Résultat observé le 6 novembre 2026 : `HOLD`, `OpenVPN 2.7.8`, management `6`,
+processus sorti avec code 0 après fermeture du canal, socket et répertoire
+supprimés. Deux essais préalables sans `--management-query-passwords` ont expiré
+avant ouverture management ; la source indique que la demande d'identifiants
+précède alors l'ouverture du canal, cause probable du blocage observé. Un essai
+antérieur sans mode TLS avait été refusé par OpenVPN ; aucun
+mode cryptographique déprécié n'a été activé. Ce résultat ne démontre aucune
+authentification TLS, révocation, admission, route, trafic ni état connecté.
+Les contrôles de namespace et de hash restent tributaires de l'environnement et
+des variables de l'opérateur ; la confiance dans les bibliothèques et l'absence
+de modification concurrente doivent être assurées par le montage LAB en lecture
+seule. Ce test ne déverrouille aucun superviseur produit.
