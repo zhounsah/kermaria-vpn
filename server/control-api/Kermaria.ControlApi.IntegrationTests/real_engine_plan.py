@@ -34,14 +34,12 @@ def write(path, data):
     path.write_bytes(data)
     return linux(path)
 
-def spawn(exe, args, values, pidpath):
+def spawn(exe, args, values):
     env = os.environ.copy()
     env.update(values)
-    env["KVP_FIXTURE_PID"] = linux(pidpath)
-    env["WSLENV"] = ":".join(name + "/u" for name in [*values, "KVP_FIXTURE_PID"])
-    runner = pidpath.parent / "fixture-runner.sh"
-    runner.write_text('#!/bin/sh\nprintf "%s" "$$" > "$KVP_FIXTURE_PID"\nexec "$@"\n', encoding="utf-8", newline="\n")
-    return subprocess.Popen(WSL + ["/bin/sh", linux(runner), exe, *args],
+    env["WSLENV"] = ":".join(name + "/u" for name in values)
+    supervisor = Path(__file__).with_name("real_engine_process_supervisor.py")
+    return subprocess.Popen(WSL + ["python3", linux(supervisor), exe, *args],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, bufsize=1)
 
 def reader(stream, lines, output=None):
@@ -50,20 +48,27 @@ def reader(stream, lines, output=None):
         if output is not None:
             output.put(line.strip())
 
-def stop(process, pidpath):
+def stop(process):
     if process is None:
         return
-    if process.poll() is None and pidpath.exists():
-        pid = pidpath.read_text().strip()
-        if pid.isdigit():
-            subprocess.run(WSL + ["kill", "-INT", pid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    if process.poll() is None:
+        try:
+            process.stdin.write("STOP\n")
+            process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            pass
+        finally:
+            process.stdin.close()
     try:
-        process.wait(timeout=8)
-    except subprocess.TimeoutExpired:
-        if pidpath.exists() and pidpath.read_text().strip().isdigit():
-            subprocess.run(WSL + ["kill", "-KILL", pidpath.read_text().strip()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        result = process.wait(timeout=8)
+    except subprocess.TimeoutExpired as exc:
+        # This targets the existing Windows wsl.exe process handle, never a
+        # numeric Linux PID. Closing stdin also asks the supervisor to stop.
         process.kill()
         process.wait(timeout=5)
+        raise RuntimeError("arrêt du superviseur WSL non confirmé") from exc
+    if result != 0:
+        raise RuntimeError("superviseur WSL terminé en erreur")
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)
@@ -104,7 +109,6 @@ def main():
     engine = probe = None
     with tempfile.TemporaryDirectory(prefix="kvp-real-plan-") as folder:
         folder = Path(folder)
-        server_pid, probe_pid = folder / "server.pid", folder / "probe.pid"
         try:
             build_script = folder / "build-engine.sh"
             build_script.write_text('set -eu\ncd "$KVP_FIXTURE_ROOT"\nexport CARGO_HOME="$KVP_FIXTURE_CARGO_HOME" CARGO_TARGET_DIR=/tmp/kvp-api-real-plan-engine CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0\nexec cargo build -p kvp-server --bin kvp-server-lab --bin kvp-probe-lab --locked --offline\n', encoding="utf-8", newline="\n")
@@ -121,7 +125,12 @@ def main():
             env = {"KVPN_LAB_POLICY_ORGANIZATION":"org-a","KVPN_LAB_POLICY_STATE":linux(folder/"revisions"),"KVPN_LAB_POLICY_JOURNAL_KEY":paths["journal-key"],
                    "KVPN_LAB_ENGINE_TOKEN":read_token,"KVPN_LAB_ENGINE_ORGANIZATION":"org-a","KVPN_LAB_ENGINE_PORT":"0",
                    "KVPN_LAB_CONTROL_TOKEN":control_token,"KVPN_LAB_CONTROL_ORGANIZATION":"org-a","KVPN_LAB_CONTROL_JOURNAL":linux(folder/"control")}
-            engine = spawn(ENGINE,["127.0.0.1:0",paths["server.der"],paths["server-key.der"],paths["ca.der"],paths["policy.json"],paths["signature.bin"],paths["public.bin"]],env,server_pid)
+            supervisor = Path(__file__).with_name("real_engine_process_supervisor.py")
+            safety = subprocess.run(WSL + ["python3", linux(supervisor), "--self-test"], capture_output=True, text=True, timeout=15)
+            if safety.returncode:
+                raise RuntimeError("test pidfd impossible : " + safety.stderr[-2000:])
+            print(safety.stdout.strip())
+            engine = spawn(ENGINE,["127.0.0.1:0",paths["server.der"],paths["server-key.der"],paths["ca.der"],paths["policy.json"],paths["signature.bin"],paths["public.bin"]],env)
             output, errors, q = [], [], queue.Queue()
             threading.Thread(target=reader,args=(engine.stdout,output,q),daemon=True).start()
             threading.Thread(target=reader,args=(engine.stderr,errors),daemon=True).start()
@@ -132,7 +141,7 @@ def main():
             if not ready.startswith("LAB_ONLY READY 127.0.0.1:") or not status.startswith("LAB_ONLY STATUS 127.0.0.1:"):
                 raise RuntimeError("démarrage moteur réel impossible : " + "".join(errors))
             address, port = ready.split()[-1], status.split(":")[-1]
-            probe = spawn(PROBE,[address,"localhost",paths["ca.der"],paths["client.der"],paths["client-key.der"],"org-a","hub-a"],{},probe_pid)
+            probe = spawn(PROBE,[address,"localhost",paths["ca.der"],paths["client.der"],paths["client-key.der"],"org-a","hub-a"],{})
             pout, perr, pq = [], [], queue.Queue()
             threading.Thread(target=reader,args=(probe.stdout,pout,pq),daemon=True).start()
             threading.Thread(target=reader,args=(probe.stderr,perr),daemon=True).start()
@@ -151,8 +160,15 @@ def main():
             print(test.stdout.strip())
             print("LAB_ONLY moteur Rust réel : événement provider_plan status=503 vérifié ; aucun provider activé")
         finally:
-            stop(probe,probe_pid)
-            stop(engine,server_pid)
+            cleanup_errors = []
+            for process in (probe, engine):
+                try:
+                    stop(process)
+                except Exception as exc:
+                    cleanup_errors.append(str(exc))
+            if cleanup_errors:
+                raise RuntimeError("nettoyage non confirmé : " + "; ".join(cleanup_errors))
+        print("LAB_ONLY nettoyage pidfd confirmé : moteur et sonde terminés et récoltés")
 
 if __name__ == "__main__":
     main()
