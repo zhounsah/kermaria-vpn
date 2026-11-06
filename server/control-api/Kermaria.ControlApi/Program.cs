@@ -608,6 +608,7 @@ public static class ControlApi
     {
         var principal = (Principal)c.Items["principal"]!;
         var correlation = (string)c.Items["correlation"]!;
+        c.Response.Headers["X-Correlation-ID"] = correlation;
         var action = connect ? "engine.provider.connect" : "engine.provider.plan";
         if (!LabAuthorization.Allows(principal, action))
             return state.Audit(principal, action, "", "forbidden", correlation) ? Results.StatusCode(403) : Results.StatusCode(503);
@@ -658,7 +659,7 @@ public static class ControlApi
             var session = sessions?.Sessions.SingleOrDefault(s => s.HubId == selected.HubId && s.PortId == selected.PortId && s.Generation == selected.Generation);
             if (session is not null) {
                 var (_, grant) = await engine.ReadEffectiveL3(principal.Organization, selected.HubId!, selected.PortId, session.CertificateThumbprint!, sessions!.Revision, selected.Generation, c.RequestAborted);
-                var request = ProviderPlanContract.Prepare(principal, input, selected, sessions, grant, key, reasonHash.ToLowerInvariant());
+                var request = ProviderPlanContract.Prepare(principal, input, selected, sessions, grant, key, reasonHash.ToLowerInvariant(), correlation);
                 if (request is not null) outcome = await engine.RequestProviderPlan(request, c.RequestAborted);
             }
         }
@@ -882,7 +883,7 @@ public sealed class EngineStatusClient : IDisposable
     // identity and ownership can be verified, no 200 response becomes a candidate.
     public async Task<string> RequestProviderPlan(InternalProviderPlan plan, CancellationToken cancellation)
     {
-        if (settings.EnginePort is null || settings.ControlToken.Length == 0 || plan.Organization != settings.Organization || !LabSettings.ValidId(plan.Organization)) return "engine_unavailable";
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0 || plan.Organization != settings.Organization || !LabSettings.ValidId(plan.Organization) || !ProviderPlanContract.ValidCorrelationId(plan.CorrelationId)) return "engine_unavailable";
         try {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
             using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/providers/plan");

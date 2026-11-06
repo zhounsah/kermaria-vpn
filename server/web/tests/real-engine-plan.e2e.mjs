@@ -31,7 +31,8 @@ const apiEnv = { ...process.env, KVPN_LAB_ADMIN_TOKEN:admin, KVPN_LAB_AUDITOR_TO
   KVPN_LAB_AUDIT_PATH:auditPath, KVPN_LAB_PORT:"0", KVPN_LAB_ENGINE_PORT:enginePort, KVPN_LAB_ENGINE_TOKEN:readToken,
   KVPN_LAB_CONTROL_TOKEN:controlToken, KVPN_LAB_WEB_ORIGIN:webOrigin, Logging__LogLevel__Default:"Warning", "Logging__LogLevel__Microsoft.Hosting.Lifetime":"Information" };
 let api, vite, browser;
-let capturedKey, requestTimes = [];
+let capturedKey;
+const responseCorrelations = [];
 try {
   api = spawn("dotnet", [apiDll], {env:apiEnv, stdio:["ignore","pipe","pipe"], windowsHide:true});
   api.stderr.resume();
@@ -54,7 +55,7 @@ try {
   page.on("pageerror", () => pageErrors.push("pageerror"));
   page.on("request", req => {
     if (req.method() === "POST" && new URL(req.url()).pathname === "/api/v1/engine/providers/plan") {
-      requests.push({ body:req.postDataJSON(), headers:req.allHeaders(), at:Date.now() });
+      requests.push({ body:req.postDataJSON(), headers:req.allHeaders() });
     }
   });
   await page.goto(webOrigin, {waitUntil:"networkidle"});
@@ -89,7 +90,11 @@ try {
   for (let i=0; i<2; i++) {
     const response = page.waitForResponse(res => res.request().method() === "POST" && new URL(res.url()).pathname === "/api/v1/engine/providers/plan");
     await panel.getByRole("button",{name:"Demander une planification"}).click();
-    assert.equal((await response).status(), 503);
+    const result = await response;
+    assert.equal(result.status(), 503);
+    const correlation = await result.headerValue("x-correlation-id");
+    assert.match(correlation, /^[0-9a-f]{32}$/);
+    responseCorrelations.push(correlation);
     await panel.getByText(/Planification indisponible \(503\)/).waitFor();
   }
   assert.doesNotMatch(await providerPanel.innerText(), /connecté|connected/i);
@@ -102,7 +107,7 @@ try {
     assert.equal(headers.origin, webOrigin);
   }
   assert.ok(requests[0].key === requests[1].key, "clé de reprise cohérente"); capturedKey = requests[0].key;
-  requestTimes = requests.map(item => item.at);
+  assert.equal(new Set(responseCorrelations).size, 2, "ID serveur distinct par tentative, même clé de reprise");
   // Negative requests go to the real API. No requests are routed or fulfilled by Playwright.
   const csrfMissing = await page.evaluate(async () => (await fetch("/api/v1/engine/providers/plan", {method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID(),"X-Action-Reason":"test local"},body:"{}"})).status);
   assert.equal(csrfMissing, 403);
@@ -149,7 +154,9 @@ assert.equal(entries.filter(e=>e.Result === "engine_refused_unavailable").length
 assert.ok(entries.some(e=>e.Result === "replay_conflict") && entries.some(e=>e.Result === "forbidden"));
 assert.ok(audit.some(e=>e.Action === "admin.session.csrf" && e.Result === "forbidden"));
 const outcomes = entries.filter(e=>e.Result === "engine_refused_unavailable");
-for (let i=0;i<2;i++) assert.ok(Math.abs(Date.parse(outcomes[i].At) - requestTimes[i]) < 10000);
+assert.deepEqual(outcomes.map(e=>e.CorrelationId).sort(), [...responseCorrelations].sort(), "réponses HTTP et résultats audit corrélés exactement");
+const attempts = entries.filter(e=>e.Result === "intent" || e.Result === "retry");
+assert.deepEqual(attempts.map(e=>e.CorrelationId).sort(), [...responseCorrelations].sort(), "intentions/reprises et réponses HTTP corrélées exactement");
 const text = JSON.stringify(audit);
 assert.ok(!text.includes(admin) && !text.includes(auditor) && !text.includes(readToken) && !text.includes(controlToken));
 console.log("LAB_ONLY Playwright sans interception : cible, routes/DNS, deux 503, RBAC/CSRF/origine/rejeu et audit vérifiés");

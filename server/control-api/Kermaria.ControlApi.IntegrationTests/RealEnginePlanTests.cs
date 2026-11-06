@@ -28,7 +28,7 @@ internal static class RealEnginePlanTests
         Check(observed.HubId == "hub-a" && observed.PortId == 1 && observed.State == "connected", "identité de session réelle");
         var (grantStatus, grant) = await engine.ReadEffectiveL3("org-a", observed.HubId, observed.PortId, observed.CertificateThumbprint!, sessions.Revision, observed.Generation, default);
         Check(grantStatus == 200 && grant is not null, $"droits L3 réels indisponibles : {grantStatus}");
-        var contract = ProviderPlanContract.Prepare(new Principal("test", "admin", "org-a"), new ProviderPlanInput("quic-lab", "quic", "L3", ["10.2.0.0/24"], ["internal.example"]), new SessionTarget(observed.HubId, observed.PortId, observed.Generation), sessions, grant, Guid.NewGuid(), new string('a', 64));
+        var contract = ProviderPlanContract.Prepare(new Principal("test", "admin", "org-a"), new ProviderPlanInput("quic-lab", "quic", "L3", ["10.2.0.0/24"], ["internal.example"]), new SessionTarget(observed.HubId, observed.PortId, observed.Generation), sessions, grant, Guid.NewGuid(), new string('a', 64), Guid.NewGuid().ToString("N"));
         Check(contract is not null, "contrat de plan réel incompatible");
         var target = new { hubId = observed.HubId, portId = observed.PortId, generation = observed.Generation };
         var input = new { providerId = "quic-lab", protocol = "quic", layer = "L3", routes = new[] { "10.2.0.0/24" }, dnsSuffixes = new[] { "internal.example" }, target };

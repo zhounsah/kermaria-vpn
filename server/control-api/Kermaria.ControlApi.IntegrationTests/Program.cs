@@ -62,14 +62,16 @@ static void CheckProviderPlanContract()
     var legacy = System.Text.Json.JsonSerializer.Serialize(new { Organization = actor.Organization, input = new { intent.ProviderId, intent.Protocol, intent.Layer, intent.Routes, intent.DnsSuffixes }, reasonHash = "HASH" });
     var current = System.Text.Json.JsonSerializer.Serialize(new { Organization = actor.Organization, input = intent, reasonHash = "HASH" });
     Check(legacy == current, "empreinte de requête historique sans cible préservée");
-    var key = Guid.NewGuid(); var reasonHash = new string('c', 64);
-    InternalProviderPlan? Prepare(Principal a, ProviderPlanInput i, SessionTarget? t, EffectiveSessions? s, EffectiveL3Grant? g) => ProviderPlanContract.Prepare(a, i, t, s, g, key, reasonHash);
+    var key = Guid.NewGuid(); var reasonHash = new string('c', 64); var correlation = Guid.NewGuid().ToString("N");
+    InternalProviderPlan? Prepare(Principal a, ProviderPlanInput i, SessionTarget? t, EffectiveSessions? s, EffectiveL3Grant? g) => ProviderPlanContract.Prepare(a, i, t, s, g, key, reasonHash, correlation);
     var result = Prepare(actor, intent, target, sessions, grant);
     Check(result is not null && result.PolicyRevision == 42 && result.Routes[0].NextHop == "10.1.0.1" && result.Dns[0].Servers[0] == "10.2.0.53", "contrat : contexte explicite conservé");
     var wire = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
     using (var json = System.Text.Json.JsonDocument.Parse(wire)) {
-        Check(json.RootElement.GetProperty("routes")[0].GetProperty("next_hop").GetString() == "10.1.0.1" && json.RootElement.GetProperty("policyRevision").GetUInt64() == 42 && json.RootElement.GetProperty("layer").GetString() == "l3", "contrat JSON moteur exact");
+        Check(json.RootElement.EnumerateObject().Count() == 14 && json.RootElement.GetProperty("correlationId").GetString() == correlation && json.RootElement.GetProperty("routes")[0].GetProperty("next_hop").GetString() == "10.1.0.1" && json.RootElement.GetProperty("policyRevision").GetUInt64() == 42 && json.RootElement.GetProperty("layer").GetString() == "l3", "contrat JSON moteur exact");
     }
+    foreach (var invalid in new string?[] { null, "", new string('a', 31), new string('a', 33), new string('A', 32), new string('g', 32), new string('a', 30) + "\r\n", new string('é', 32), Guid.NewGuid().ToString("D") })
+        Check(ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, key, reasonHash, invalid!) is null, "corrélation invalide refusée");
     Check(Prepare(actor with { Role = "auditor" }, intent, target, sessions, grant) is null, "RBAC fermé");
     Check(Prepare(actor, intent, null, sessions, grant) is null && Prepare(actor, intent, target, null, grant) is null && Prepare(actor, intent, target, sessions, null) is null, "aucun contexte déduit");
     Check(Prepare(actor with { Organization = "org-other" }, intent, target, sessions, grant) is null, "organisation liée");
@@ -83,7 +85,7 @@ static void CheckProviderPlanContract()
     Check(Prepare(actor, intent, target, sessions, grant with { PolicySha256 = new string('d', 64) }) is null, "empreinte document liée");
     Check(Prepare(actor, intent, target, sessions, grant with { Routes = [Element("""{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1","extra":true}""")] }) is null, "route inattendue refusée");
     Check(Prepare(actor, intent, target, sessions, grant with { Dns = [Element("""{"suffix":"internal.example","servers":[]}""")] }) is null, "DNS incomplet refusé");
-    Check(ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, Guid.Empty, reasonHash) is null && ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, key, "invalid") is null, "clé et motif haché requis");
+    Check(ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, Guid.Empty, reasonHash, correlation) is null && ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, key, "invalid", correlation) is null, "clé et motif haché requis");
 }
 
 if (args.Contains("--real-engine-plan")) { await RealEnginePlanTests.RunAsync(); return; }
@@ -185,6 +187,7 @@ var engineRequests = 0;
 var enginePosts = 0;
 var planningReads = 0;
 var providerPlanPosts = 0;
+string? lastPlanCorrelation = null;
 var fakePlanCandidate = false;
 var fakePlanMalformed503 = false;
 
@@ -282,6 +285,8 @@ var engineTask = Task.Run(async () =>
                 using var parsed = System.Text.Json.JsonDocument.Parse(new string(incoming));
                 var root = parsed.RootElement;
                 Check(root.GetProperty("organization").GetString() == "org-lab" && root.GetProperty("hubId").GetString() == "hub-a" && root.GetProperty("generation").GetString() == targetGeneration && root.GetProperty("layer").GetString() == "l3" && root.GetProperty("reasonHash").GetString()!.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f'), "plan interne lié à la session et au motif haché");
+                lastPlanCorrelation = root.GetProperty("correlationId").GetString();
+                Check(root.EnumerateObject().Count() == 14 && ProviderPlanContract.ValidCorrelationId(lastPlanCorrelation), "corrélation interne canonique");
                 Interlocked.Increment(ref providerPlanPosts);
             }
             var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
@@ -486,7 +491,18 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check((await linkedClient.SendAsync(Connect(auditor, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Forbidden, "connexion interdite à l'auditeur");
         var targetedPlan = new { providerId = "quic", protocol = "quic", layer = "L3", routes = Array.Empty<string>(), dnsSuffixes = Array.Empty<string>(), target = new { hubId = "hub-a", portId = 1, generation = targetGeneration } };
         var postsBeforeTarget = Volatile.Read(ref providerPlanPosts);
-        Check((await linkedClient.SendAsync(Plan(admin, targetedPlanKey, targetedPlan))).StatusCode == HttpStatusCode.ServiceUnavailable, "plan avec contexte transmis au moteur double");
+        using var correlatedRequest = Plan(admin, targetedPlanKey, targetedPlan);
+        var spoofedCorrelation = new string('f', 32);
+        correlatedRequest.Headers.Add("X-Correlation-ID", spoofedCorrelation);
+        using var correlatedResponse = await linkedClient.SendAsync(correlatedRequest);
+        Check(correlatedResponse.StatusCode == HttpStatusCode.ServiceUnavailable, "plan avec contexte transmis au moteur double");
+        var responseCorrelation = correlatedResponse.Headers.GetValues("X-Correlation-ID").Single();
+        Check(responseCorrelation == lastPlanCorrelation && responseCorrelation != spoofedCorrelation, "corrélation serveur transmise sans accepter le header client");
+        using (var correlationReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) {
+            var correlatedAudit = (await correlationReader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => System.Text.Json.JsonSerializer.Deserialize<AuditEvent>(line)!);
+            Check(correlatedAudit.Count(e => e.CorrelationId == responseCorrelation && e.Action == "engine.provider.plan" && e.Result is "intent" or "engine_refused_unavailable") == 2, "corrélation exacte intention et résultat audit");
+        }
+        Check((await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), new { targetedPlan.providerId, targetedPlan.protocol, targetedPlan.layer, targetedPlan.routes, targetedPlan.dnsSuffixes, targetedPlan.target, correlationId = spoofedCorrelation }))).StatusCode == HttpStatusCode.BadRequest, "corrélation JSON publique refusée");
         Check(Volatile.Read(ref providerPlanPosts) == postsBeforeTarget + 1, "POST interne effectivement envoyé");
         fakePlanCandidate = true;
         var fakeCandidate = await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), targetedPlan));

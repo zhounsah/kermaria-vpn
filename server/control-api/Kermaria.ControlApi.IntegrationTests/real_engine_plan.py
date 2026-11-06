@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import secrets
 import subprocess
 import sys
@@ -68,6 +69,31 @@ def stop(process):
         raise RuntimeError("arrêt du superviseur WSL non confirmé") from exc
     if result != 0:
         raise RuntimeError("superviseur WSL terminé en erreur")
+
+def assert_plan_correlation(events, outcomes):
+    """Exact bijection of two authenticated engine events and API audit outcomes."""
+    if len(events) != 2 or len(outcomes) != 2:
+        raise RuntimeError("nombre d'événements API/moteur inattendu")
+    def indexed(values, field):
+        result = {}
+        for value in values:
+            identifier = value.get(field)
+            if not isinstance(identifier, str) or re.fullmatch(r"[0-9a-f]{32}", identifier) is None or identifier in result:
+                raise RuntimeError("corrélation API/moteur absente, invalide ou dupliquée")
+            result[identifier] = value
+        return result
+    engine = indexed(events, "correlation_id")
+    api = indexed(outcomes, "CorrelationId")
+    if engine.keys() != api.keys():
+        raise RuntimeError("identifiants API/moteur non corrélés exactement")
+    for identifier, event in engine.items():
+        outcome = api[identifier]
+        if (event.get("event") != "provider_plan" or event.get("mode") != "LAB_ONLY" or
+            event.get("status") != 503 or event.get("organization") != "org-a" or
+            outcome.get("Organization") != event["organization"] or
+            outcome.get("Action") != "engine.provider.plan" or outcome.get("Result") != "engine_refused_unavailable"):
+            raise RuntimeError("événements API/moteur incohérents")
+
 
 def main():
     browser_mode = "--browser" in sys.argv[1:]
@@ -189,13 +215,8 @@ def main():
             if "--browser" in sys.argv[1:]:
                 audit = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
                 outcomes = [a for a in audit if a.get("Action") == "engine.provider.plan" and a.get("Result") == "engine_refused_unavailable"]
-                if len(events) != 2 or len(outcomes) != 2:
-                    raise RuntimeError("nombre d'événements API/moteur inattendu")
-                for event, outcome in zip(events, outcomes):
-                    audit_time = dt.datetime.fromisoformat(outcome["At"].replace("Z", "+00:00")).timestamp()
-                    if abs(audit_time - event["timestamp_unix_seconds"]) > 5:
-                        raise RuntimeError("événements API/moteur non corrélés dans le temps")
-                print("LAB_ONLY corrélation séquentielle : deux requêtes et deux refus moteur 503, organisation et temps concordants")
+                assert_plan_correlation(events, outcomes)
+                print("LAB_ONLY corrélation exacte par ID : deux requêtes distinctes, deux refus moteur 503 et deux résultats audit concordants")
             print(test.stdout.strip())
             print("LAB_ONLY moteur Rust réel : événement provider_plan status=503 vérifié ; aucun provider activé")
         finally:

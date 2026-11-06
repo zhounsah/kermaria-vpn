@@ -9,20 +9,20 @@ public sealed record PlanRoute(string Prefix, [property: JsonPropertyName("next_
 public sealed record PlanDns(string Suffix, string[] Servers);
 public sealed record InternalProviderPlan(string Organization, string HubId, uint PortId, string Generation,
     ulong PolicyRevision, string PolicySha256, string ProviderId, string Protocol, string Layer,
-    PlanRoute[] Routes, PlanDns[] Dns, string IdempotencyKey, string ReasonHash);
+    PlanRoute[] Routes, PlanDns[] Dns, string IdempotencyKey, string ReasonHash, string CorrelationId);
 
 public static class ProviderPlanContract
 {
     // The session selection must be explicit. The caller must obtain both
     // snapshots from the authenticated engine; this method is not a trust boundary.
     public static InternalProviderPlan? Prepare(Principal actor, ProviderPlanInput intent, SessionTarget? target,
-        EffectiveSessions? sessions, EffectiveL3Grant? grant, Guid key, string reasonHash)
+        EffectiveSessions? sessions, EffectiveL3Grant? grant, Guid key, string reasonHash, string correlationId)
     {
         if (actor is null || !LabAuthorization.Allows(actor, "engine.provider.plan") || !LabSettings.ValidId(actor.Organization ?? "") ||
             intent is null || !LabSettings.ValidId(intent.ProviderId ?? "") ||
             intent.Protocol is not ("quic" or "ikev2" or "openvpn" or "sstp" or "wireguard") ||
             intent.Layer is not ("L2" or "L3") || (intent.Protocol != "quic" && intent.Layer != "L3") ||
-            key == Guid.Empty || !EngineStatusClient.ValidThumbprint(reasonHash) ||
+            key == Guid.Empty || !EngineStatusClient.ValidThumbprint(reasonHash) || !ValidCorrelationId(correlationId) ||
             target is null || !LabSettings.ValidId(target.HubId ?? "") || target.PortId == 0 || !EngineStatusClient.ValidGeneration(target.Generation) ||
             sessions is null || sessions.Mode != "LAB_ONLY" || sessions.Organization != actor.Organization ||
             !ulong.TryParse(sessions.Revision, NumberStyles.None, CultureInfo.InvariantCulture, out var revision) || revision == 0 ||
@@ -49,10 +49,14 @@ public static class ProviderPlanContract
             if (!SameUnique(prefixes, intent.Routes) || !SameUnique(suffixes, intent.DnsSuffixes)) return null;
             return new InternalProviderPlan(actor.Organization, target.HubId, target.PortId, target.Generation, revision,
                 grant.PolicySha256, intent.ProviderId!, intent.Protocol, intent.Layer.ToLowerInvariant(), routes.Select(r => r!).ToArray(),
-                dns.Select(d => d!).ToArray(), key.ToString("D"), reasonHash);
+                dns.Select(d => d!).ToArray(), key.ToString("D"), reasonHash, correlationId);
         }
         catch (Exception e) when (e is FormatException or InvalidOperationException or ArgumentException) { return null; }
     }
+
+    // Matches the server-generated Guid N form; bounded ASCII is safe for logs.
+    public static bool ValidCorrelationId(string? value) => value is { Length: 32 } &&
+        value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     private static bool SameUnique(string[] expected, string[] requested) => requested.All(ValidText) &&
         expected.Length == requested.Length && expected.Distinct(StringComparer.Ordinal).Count() == expected.Length &&

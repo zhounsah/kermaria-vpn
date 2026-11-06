@@ -216,10 +216,50 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     );
     let generation = sessions["sessions"][0]["generation"].as_str().unwrap();
     let request = json!({"organization":"org-a", "hubId":"hub-a", "portId":1, "generation":generation,
+        "correlationId":"0123456789abcdef0123456789abcdef",
         "idempotencyKey":"11111111-2222-4333-8444-555555555555","reasonHash":"a".repeat(64),
         "policyRevision":2,"policySha256":kvp_policy::fingerprint(&bytes),"providerId":"quic-lab","protocol":"quic","layer":"l3",
         "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]});
     let path = "/internal/v1/providers/plan";
+    for value in [
+        json!(null),
+        json!(0),
+        json!(""),
+        json!("a".repeat(31)),
+        json!("a".repeat(33)),
+        json!("A".repeat(32)),
+        json!("g".repeat(32)),
+        json!("é".repeat(32)),
+        json!(format!("{}\r\n", "a".repeat(30))),
+    ] {
+        let mut invalid = request.clone();
+        invalid["correlationId"] = value;
+        assert!(
+            http(addr, "POST", path, &"b".repeat(32), &invalid.to_string())
+                .await
+                .starts_with("HTTP/1.1 400")
+        );
+    }
+    let mut missing = request.clone();
+    missing.as_object_mut().unwrap().remove("correlationId");
+    let duplicate = request.to_string().replacen(
+        "{",
+        "{\"correlationId\":\"0123456789abcdef0123456789abcdef\",",
+        1,
+    );
+    let unknown_case = request
+        .to_string()
+        .replacen("correlationId", "CorrelationId", 1);
+    for invalid in [missing.to_string(), duplicate, unknown_case] {
+        assert!(http(addr, "POST", path, &"b".repeat(32), &invalid)
+            .await
+            .starts_with("HTTP/1.1 400"));
+    }
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &"x".repeat(16385))
+            .await
+            .starts_with("HTTP/1.1 413")
+    );
     assert!(http(
         default_addr,
         "POST",
@@ -261,9 +301,18 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     assert!(journal.contains("\"result\":\"candidate_prepared\""));
     assert!(!journal.contains("10.2.0.0/24") && !journal.contains("internal.example"));
     assert!(!journal.contains(&"b".repeat(32)) && !journal.contains(&"a".repeat(64)));
+    let mut retried = request.clone();
+    retried["correlationId"] = "fedcba9876543210fedcba9876543210".into();
+    let parsed: ProviderPlanRequest = serde_json::from_value(request.clone()).unwrap();
+    let retried_parsed: ProviderPlanRequest = serde_json::from_value(retried.clone()).unwrap();
+    let canonical = serde_json::to_vec(&parsed).unwrap();
+    assert_eq!(canonical, serde_json::to_vec(&retried_parsed).unwrap());
+    assert!(!String::from_utf8(canonical)
+        .unwrap()
+        .contains("correlationId"));
     let mut divergent = request.clone();
     divergent["reasonHash"] = "c".repeat(64).into();
-    for payload in [&request, &divergent] {
+    for payload in [&request, &retried, &divergent] {
         assert!(
             http(addr, "POST", path, &"b".repeat(32), &payload.to_string())
                 .await
@@ -271,7 +320,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         );
     }
     reopen_control(&engine, &journal_path);
-    for payload in [&request, &divergent] {
+    for payload in [&request, &retried, &divergent] {
         assert!(
             http(addr, "POST", path, &"b".repeat(32), &payload.to_string())
                 .await

@@ -82,8 +82,29 @@ Les changements ci-dessous sont constatés dans les sources intégrées. Les tes
 
 ## Addendum — banc navigateur réel au HEAD `ff076c1`
 
-- **E2E `8d73c68` :** banc opt-in avec Chromium, Vite, API .NET, moteur Rust et sonde QUIC locale réels, sans interception API. Il sélectionne une session effective, confirme route et DNS, transmet deux fois la même cible et observe deux réponses 503 dans l'interface et deux événements `provider_plan` 503 du moteur. RBAC auditeur, CSRF absent, origine interdite, rejeu identique et conflit divergent sont vérifiés. Les processus Windows sont contenus dans un Job Object ; moteur et sonde WSL sont arrêtés et récoltés via `pidfd`. La corrélation audit/moteur repose sur ordre, organisation et proximité temporelle : aucun identifiant de requête commun n'est fourni. Aucun provider n'est activé.
+- **E2E `8d73c68` :** banc opt-in avec Chromium, Vite, API .NET, moteur Rust et sonde QUIC locale réels, sans interception API. Il sélectionne une session effective, confirme route et DNS, transmet deux fois la même cible et observe deux réponses 503 dans l'interface et deux événements `provider_plan` 503 du moteur. RBAC auditeur, CSRF absent, origine interdite, rejeu identique et conflit divergent sont vérifiés. Les processus Windows sont contenus dans un Job Object ; moteur et sonde WSL sont arrêtés et récoltés via `pidfd`. À cette révision, la corrélation audit/moteur reposait sur ordre, organisation et proximité temporelle ; le complément ci-dessous remplace ce rapprochement. Aucun provider n'est activé.
 - **Interface `ff076c1` :** les champs provider des formulaires Planification et Connexion utilisent un motif HTML accepté par Chromium pour lettres ASCII, chiffres, `_` et `-`. L'ancien motif était rejeté par le navigateur ; le banc E2E échoue désormais sur une erreur console inattendue. **Relance pilote du banc `--browser` : code 0**, deux 503 et nettoyage confirmé. Le test navigateur simulé historique de planification n'a pas été relancé dans le pilote pour cet addendum ; l'agent rapporte qu'une exécution groupée de deux tests simulés a été interrompue, sans résultat attribué au test interrompu.
+
+## Complément Sprint 12.7 — corrélation des plans (6 novembre 2026)
+
+Sur le worktree distinct `codex/s12-plan-correlation`, base `daa1c6b`, l’identifiant produit par le middleware .NET est transmis comme `correlationId` au moteur, émis sous `correlation_id` dans `provider_plan` après authentification et validation, puis comparé exactement au `CorrelationId` d’audit. L’en-tête de réponse `X-Correlation-ID` permet au banc navigateur de vérifier la même association depuis les deux réponses HTTP. Les deux tentatives conservent leur clé d’idempotence, avec deux identifiants de corrélation différents ; l’empreinte durable historique ne change pas. [Contrat, format, bornes et journaux](../server/control-api/PROVIDER_PLAN_CONTRACT.md).
+
+Le banc exige exactement deux identifiants distincts et concordants ; ordre et horodatages ne sont plus des critères de corrélation. Authentification, RBAC, CSRF, origine, rejeu et indisponibilité `503` sans fallback sont conservés. Aucun provider activé, aucune route/DNS OS créée, aucune preuve de connexion provider. La session QUIC réelle du banc est une sonde loopback LAB_ONLY ; HOME.BZH et la phase 10E restent hors périmètre.
+
+Validation exécutée sur Windows build **26300**, .NET SDK **10.0.403**, Node **24.19.0**, Python Windows **3.14.7**, Chromium headless local (cache Playwright révision **1248**) et WSL **Ubuntu 26.04.1 LTS**, Rust/Cargo **1.93.1**. Dépendances Web restaurées par `npm ci --ignore-scripts --no-audit --no-fund`, sans changement du lockfile ; dépendances Rust utilisées avec `--locked --offline`. Plugin Browser absent : parcours Playwright existant utilisé. Les binaires Rust sont reconstruits depuis ce worktree ; les ports HTTP et QUIC sont locaux et éphémères.
+
+| Vérification | Commande ciblée | Résultat observé |
+| --- | --- | --- |
+| Serveur Rust | `cargo test -p kvp-server --locked --offline` sous WSL | **PASS, code 0 : 33 réussis, 0 échec, 0 ignoré** (13 bibliothèque + 2 dual endpoint + 2 approbation + 1 promotion + 15 processus ; binaires/doc-tests : 0 test). |
+| Format Rust | `cargo fmt --all -- --check` | **PASS, code 0**, après application de rustfmt. |
+| Intégration .NET | `dotnet run --project server/control-api/Kermaria.ControlApi.IntegrationTests/Kermaria.ControlApi.IntegrationTests.csproj -c Release` | **PASS, code 0**, suite HTTP complète avec moteur double ; compte d’assertions non publié par le programme. Format JSON interne à 14 champs, ID serveur, header client ignoré et champ public injecté refusé vérifiés. |
+| Traversée navigateur réelle | `python server/control-api/Kermaria.ControlApi.IntegrationTests/real_engine_plan.py --browser` | **PASS, code 0** ; deux réponses 503 et deux événements moteur corrélés exactement, RBAC/CSRF/origine/rejeu, absence de `Connected` provider, nettoyage Job Object et pidfd confirmés. Le banc construit aussi l’API Release avec `-warnaserror`. |
+| Régression de corrélation | `python server/control-api/Kermaria.ControlApi.IntegrationTests/test_real_engine_plan_correlation.py` | **PASS, code 0 : 4 tests**, y compris ordre inversé et faux rapprochement temporel refusé. |
+| Supervision Windows | `python server/control-api/Kermaria.ControlApi.IntegrationTests/test_windows_job.py` | **PASS, code 0 : 2 tests**. |
+| Clippy bibliothèque | `cargo clippy -p kvp-server --lib --locked --offline -- -D warnings` | **PASS, code 0**, bibliothèque modifiée sans avertissement. |
+| Clippy toutes cibles | `cargo clippy -p kvp-server --all-targets --locked --offline -- -D warnings` | **FAIL, code 1** : `clippy::type_complexity` sur le retour de `kvp-crl-host-lab.rs:89`, identique à la base `daa1c6b`, fichier non modifié. |
+
+Ces validations ne qualifient aucun pilote Windows ni provider activé. Le mode du banc reste `LAB_ONLY`, même si le journal ASP.NET indique son environnement d’hébergement par défaut `Production`.
 
 ## Matrice des chantiers 12.2–12.7
 

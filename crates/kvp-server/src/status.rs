@@ -197,6 +197,17 @@ struct ProviderPlanRequest {
     dns: Vec<kvp_policy::ClientDns>,
     idempotency_key: String,
     reason_hash: String,
+    // Serialization is used only for the durable intent fingerprint.
+    // Keep transport metadata out of that pre-existing canonical format.
+    #[serde(skip_serializing)]
+    correlation_id: String,
+}
+
+fn valid_plan_correlation(value: &str) -> bool {
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 async fn provider_plan(
@@ -204,12 +215,19 @@ async fn provider_plan(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
-    let result = provider_plan_inner(AxumState(source.clone()), headers, body).await;
+    let mut correlation_id = None;
+    let result = provider_plan_inner(
+        AxumState(source.clone()),
+        headers,
+        body,
+        &mut correlation_id,
+    )
+    .await;
     let status = result.as_ref().map_or_else(|code| code.as_u16(), |_| 200);
     eprintln!(
         "{}",
         serde_json::json!({"event":"provider_plan", "mode":"LAB_ONLY",
-        "organization":source.organization_id, "status":status, "timestamp_unix_seconds":super::unix_now()})
+        "organization":source.organization_id, "correlation_id":correlation_id, "status":status, "timestamp_unix_seconds":super::unix_now()})
     );
     result
 }
@@ -218,6 +236,7 @@ async fn provider_plan_inner(
     AxumState(source): AxumState<Arc<StatusState>>,
     headers: HeaderMap,
     body: axum::body::Bytes,
+    correlation_id: &mut Option<String>,
 ) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
     use kvp_core::provider_selection::{
         self as selection, Layer, SelectionPolicy, SelectionRequest,
@@ -245,7 +264,8 @@ async fn provider_plan_inner(
     {
         return Err(StatusCode::FORBIDDEN);
     }
-    if !super::valid_id(&input.provider_id)
+    if !valid_plan_correlation(&input.correlation_id)
+        || !super::valid_id(&input.provider_id)
         || !super::valid_id(&input.hub_id)
         || input.port_id == 0
         || input.generation.len() != 32
@@ -261,6 +281,10 @@ async fn provider_plan_inner(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
+    // Only publish authenticated, parsed and validated bounded correlation text.
+    *correlation_id = Some(input.correlation_id.clone());
+    // Correlation is transport metadata, not intent: retries use a fresh ID.
+    // Preserve the existing canonical intent (and durable replay fingerprints).
     let canonical = serde_json::to_vec(&input).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let intent = crate::control::CreateRequest {
         organization: source.organization_id.clone(),
