@@ -437,6 +437,108 @@ mod tests {
         let mut flood = Command::new("/usr/bin/yes");
         assert!(run_bounded(&mut flood, Duration::from_secs(2), 1024).is_err());
     }
+    // LAB_ONLY: this helper runs one test in a separate process. Its temporary
+    // write descriptor cannot be inherited by forks in the parent test runner.
+    #[test]
+    fn copy_fixture_child() {
+        let Some(path) = std::env::var_os("KVP_WG_COPY_FIXTURE_PATH") else {
+            return;
+        };
+        std::fs::copy("/usr/bin/true", &path).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn create_fixture_isolated(path: &std::path::Path) {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args(["--exact", "linux_observer::tests::copy_fixture_child"])
+            .env_clear()
+            .env("KVP_WG_COPY_FIXTURE_PATH", path);
+        assert!(run_bounded(&mut command, Duration::from_secs(10), 65_536).is_ok());
+    }
+
+    // This helper is started in a dedicated process so that only async-signal-
+    // safe libc calls run in its fork child. No VPN state or secret is involved.
+    #[test]
+    fn inherited_writer_probe_child() {
+        if std::env::var_os("KVP_WG_WRITER_PROBE").is_none() {
+            return;
+        }
+        use std::os::fd::AsRawFd;
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let path = dir.path().join("wg");
+        std::fs::copy("/usr/bin/true", &path).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let hash: [u8; 32] = ring::digest::digest(&SHA256, &std::fs::read(&path).unwrap())
+            .as_ref()
+            .try_into()
+            .unwrap();
+        let pinned = protected_binary(&path, &hash).unwrap();
+        let writer = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        let flags = unsafe { libc::fcntl(writer.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0 && flags & libc::FD_CLOEXEC != 0);
+        let mut pipe = [0; 2];
+        assert_eq!(
+            unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) },
+            0
+        );
+        let child = unsafe { libc::fork() };
+        assert!(child >= 0);
+        if child == 0 {
+            unsafe {
+                libc::close(pipe[1]);
+                let mut byte = 0u8;
+                let n = libc::read(pipe[0], (&mut byte as *mut u8).cast(), 1);
+                libc::_exit(if n == 1 { 0 } else { 1 });
+            }
+        }
+        unsafe {
+            libc::close(pipe[0]);
+        }
+        drop(writer);
+        let executable = format!("/proc/self/fd/{}", pinned.as_raw_fd());
+        let errno = match Command::new(&executable).spawn() {
+            Ok(mut unexpected) => {
+                let _ = unexpected.wait();
+                None
+            }
+            Err(error) => error.raw_os_error(),
+        };
+        let refused =
+            run_bounded(&mut Command::new(&executable), Duration::from_secs(2), 100).is_err();
+        let byte = [1u8];
+        let written = unsafe { libc::write(pipe[1], byte.as_ptr().cast(), 1) };
+        unsafe {
+            libc::close(pipe[1]);
+        }
+        let mut status = 0;
+        assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
+        assert_eq!(written, 1);
+        assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
+        assert_eq!(errno, Some(libc::ETXTBSY));
+        assert!(refused);
+        assert_eq!(
+            run_bounded(&mut Command::new(executable), Duration::from_secs(2), 100),
+            Ok(vec![])
+        );
+    }
+
+    #[test]
+    fn inherited_writer_denies_pinned_exec_until_closed() {
+        if unsafe { libc::geteuid() } != 0 {
+            return;
+        }
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "linux_observer::tests::inherited_writer_probe_child",
+            ])
+            .env_clear()
+            .env("KVP_WG_WRITER_PROBE", "1");
+        assert!(run_bounded(&mut command, Duration::from_secs(10), 65_536).is_ok());
+    }
+
     #[test]
     fn pins_file_and_rejects_untrusted_paths_and_digest() {
         if unsafe { libc::geteuid() } != 0 {
@@ -444,8 +546,7 @@ mod tests {
         }
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let path = dir.path().join("wg");
-        std::fs::copy("/usr/bin/true", &path).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        create_fixture_isolated(&path);
         let bytes = std::fs::read(&path).unwrap();
         let mut hash = [0u8; 32];
         hash.copy_from_slice(ring::digest::digest(&SHA256, &bytes).as_ref());

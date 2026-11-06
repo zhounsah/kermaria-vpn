@@ -93,3 +93,11 @@ Dans ce chantier, la suite WSL sous Rust 1.88 a réussi ; les tests Windows n'on
 ## Régression du plan fournisseur corrigée
 
 Le test LAB_ONLY du planificateur serveur utilise un grant QUIC signé, une session mTLS locale et un inventaire de ressources fourni par un double pour exercer le chemin positif `candidate`. Un second grant WireGuard signé, muni d'une clé publique et présent dans le même inventaire simulé, reste refusé avec HTTP 403 en l'absence d'un registre global de clés et d'une preuve de possession ; le test vérifie que ce refus n'ajoute pas de candidat au journal. Aucun backend ni admission de pair WireGuard n'est exercé par ce scénario. L'appel serveur à `authorize_provider` reste fermé pour WireGuard.
+
+## Fixture d'exécution épinglée — concurrence Linux
+
+La relance de l'ancien test a observé un échec de `spawn` avec errno 26 (`ETXTBSY`). Une expérience séparée et contrôlée a ouvert en écriture une copie LAB de `/usr/bin/true`, fait hériter le descripteur `CLOEXEC` par un fils entre `fork` et sa sortie, puis fermé le descripteur du parent : le lancement via le descripteur épinglé est refusé avec `ETXTBSY` tant que le fils détient l'écriture, et réussit après sa fermeture. Cela démontre un mécanisme suffisant pour l'échec observé, sans tracer rétrospectivement le détenteur exact lors de la campagne pilote.
+
+La copie du binaire de fixture est désormais effectuée par un processus de test dédié, terminé avant calcul de l'empreinte et ouverture épinglée ; les processus lancés parallèlement par le parent ne peuvent hériter de son descripteur d'écriture. Le test continue à vérifier l'empreinte et à exécuter exactement le descripteur épinglé. Aucun binaire WireGuard n'est livré ou remplacé. Le lanceur produit ne réessaie pas et ne contourne pas `ETXTBSY` : une erreur de lancement reste une quarantaine. Les essais concernés utilisent `/usr/bin/true`, pas un backend WireGuard ni une admission native.
+
+Validation WSL sur ce correctif : **47 tests unitaires et 7 tests d'intégration réussis**, test d'interop natif ignoré ; **200 exécutions de la suite unitaire complète à 16 threads**, sans exclusion ni retry, ont ensuite réussi. L'essai contrôlé utilise des fichiers temporaires LAB et ne prouve pas l'état d'un `wg` installé sur un autre hôte.
