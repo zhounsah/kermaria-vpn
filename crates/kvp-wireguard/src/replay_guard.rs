@@ -128,6 +128,8 @@ impl<A: ExternalAnchor> FileGuard<A> {
     /// caller. This function is also used with a fixture key in file tests.
     /// Existing initialized journal and independent anchor are mandatory.
     pub fn open(path: &Path, key: &[u8; 32], anchor: A) -> Result<Self, GuardError> {
+        #[cfg(windows)]
+        crate::machine_storage::require_machine_storage()?;
         if *key == [0; 32] {
             return Err(GuardError);
         }

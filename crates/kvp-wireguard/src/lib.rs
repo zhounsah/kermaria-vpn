@@ -4,6 +4,7 @@
 //! is therefore never an authorization and must not be sent to a real backend.
 //! No private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
+pub mod machine_storage;
 mod process;
 pub mod proof;
 pub mod replay_guard;
