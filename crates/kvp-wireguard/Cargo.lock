@@ -97,6 +97,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "kvp-policy",
+ "libc",
  "ring",
  "serde",
  "serde_json",

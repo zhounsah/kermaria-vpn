@@ -6,6 +6,7 @@
 pub mod backend;
 mod process;
 pub mod proof;
+pub mod replay_guard;
 use std::{collections::BTreeSet, net::Ipv4Addr};
 
 const MAX_PREFIXES: usize = 32;
