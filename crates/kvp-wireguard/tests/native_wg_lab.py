@@ -18,17 +18,17 @@ TIMEOUT = 8
 stage = "preflight"
 
 
-def call(args, *, fds=(), stdin=None, stdout=subprocess.PIPE):
-    p = subprocess.run(args, stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
+def call(args, *, fds=(), stdin=None, input_data=None, stdout=subprocess.PIPE):
+    p = subprocess.run(args, stdin=stdin, input=input_data, stdout=stdout, stderr=subprocess.DEVNULL,
                        pass_fds=tuple(fds), timeout=TIMEOUT, check=False)
     if p.returncode != 0:
         raise RuntimeError("command failed")
     return p.stdout if stdout == subprocess.PIPE else b""
 
 
-def ns(fd, *args, fds=()):
+def ns(fd, *args, fds=(), input_data=None):
     return call([NSENTER, "--net=/proc/self/fd/" + str(fd), "--", *args],
-                fds=set(fds) | {fd})
+                fds=set(fds) | {fd}, input_data=input_data)
 
 
 def routes(fd=None):
@@ -197,6 +197,22 @@ def main():
         last_handshake(a,wg,"kvpwa",b_pub)
         last_handshake(b,wg,"kvpwb",a_pub)
         print("proof ns_a="+labels[0]+" iface=kvpwa ns_b="+labels[1]+" iface=kvpwb handshakes=2 transfer_bidirectional=pass icmp_bidirectional=pass",flush=True)
+        probe=os.environ.get("KVP_WG_OBSERVER_PROBE")
+        if probe:
+            stage="observer_present"
+            expected=os.environ.get("KVP_WG_OBSERVER_SHA256", "")
+            probe_path=pathlib.Path(probe)
+            if not probe_path.is_absolute() or probe_path.resolve()!=probe_path or not probe_path.is_file():
+                raise RuntimeError("probe path")
+            for ancestor in (probe_path, *probe_path.parents):
+                info=ancestor.lstat()
+                if ancestor.is_symlink() or info.st_uid != 0 or (info.st_mode & 0o022 and not (ancestor.is_dir() and info.st_mode & 0o1000)):
+                    raise RuntimeError("probe path untrusted")
+            if len(expected)!=64 or probe_path.stat().st_size > 32_000_000 or hashlib.sha256(probe_path.read_bytes()).hexdigest()!=expected:
+                raise RuntimeError("probe digest")
+            if ns(a,probe,input_data=b_pub.encode("ascii")+b"\n") != b"observer=present\n":
+                raise RuntimeError("observer mismatch")
+            print("observer ns="+labels[0]+" iface=kvpwa present=observed ownership=lab_double",flush=True)
         stage="teardown_interfaces"
         ns(a,IP,"link","delete","kvpwa")
         ns(b,IP,"link","delete","kvpwb")

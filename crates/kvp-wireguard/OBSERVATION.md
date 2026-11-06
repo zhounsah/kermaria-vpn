@@ -51,3 +51,25 @@ KVP_WG_NATIVE_LAB_ONLY=LAB_ONLY KVP_WG_LAB_BINARY=/chemin/lab/usr/bin/wg \
 ```
 
 Le script refuse l'absence d'opt-in ou un hash différent. Sur erreur ou signal gérable, il ferme les handles et tente la suppression des fichiers temporaires ; aucun test n'est une garantie absolue contre SIGKILL, panne du noyau/hôte, processus privilégié concurrent ou références noyau non visibles dans `/proc`. Une telle incertitude doit rester un échec de qualification. L'inspection de `/proc` et les snapshots sont bornés à l'environnement WSL observé ; ils ne constituent pas une qualification Windows, de l'adaptateur Kermaria, de la révocation, ni d'un réseau HOME.BZH.
+
+## Observateur Linux sur pair actif — 6 novembre 2026
+
+`LinuxObserver` est une source LAB_ONLY en lecture seule. Il ouvre le binaire `wg` par des descripteurs sans suivre de lien symbolique, vérifie propriétaires et permissions des composants du chemin et compare son SHA-256 à une valeur fournie par une configuration de confiance. Le descripteur du binaire et celui du namespace sont conservés ; la lecture est bornée à cinq secondes et 65 536 octets. L'exécution se limite à `wg show <interface> latest-handshakes`. Root, le noyau, les montages et la provenance de l'empreinte restent dans la base de confiance.
+
+Le contrôle de propriété externe est appelé avant et après la lecture. Une clé publique présente donne uniquement `Present` ; absence, sortie invalide, perte de propriété ou changement de namespace donne `Quarantine`, persistant pour cette instance. Un timeout ou une erreur de processus empoisonne également l'instance. `Present` ne prouve ni identité de principal, politique, admission, révocation, handshake récent ni connectivité. Le test de namespace distinct de PID 1 ne suffit pas à prouver l'isolation LAB ; l'appelant doit l'établir indépendamment. Une interruption d'un processus noyau non interruptible peut laisser un thread de récupération en attente ; aucun résultat positif n'en découle.
+
+Le banc `tests/native_wg_lab.py`, toujours opt-in et hors `cargo test`, accepte en plus `KVP_WG_OBSERVER_PROBE` et `KVP_WG_OBSERVER_SHA256`. Le programme `examples/lab_observer_probe.rs` sert uniquement de sonde, avec un double de propriété LAB, et reçoit la clé publique par son entrée standard sans l'afficher. Avant son exécution le banc vérifie le chemin et l'empreinte du programme. Il est possible de le construire avec `cargo build --example lab_observer_probe`, puis de placer le binaire dans un répertoire LAB protégé appartenant à root et de fournir son SHA-256 ; le même binaire `wg` officiel et les mêmes prérequis de nettoyage que la section précédente restent obligatoires.
+
+Exécution native WSL du 6 novembre : `wg` Ubuntu au SHA-256 `8f29ae52cfbd6b394de57a867286cbf19fa4fdae1dbccbf683420511a95efcd4`, interfaces `kvpwa`/`kvpwb`, deux handshakes corrélés et trafic ICMP bidirectionnel. L'observateur Rust a retourné `Present` pour le pair opposé sur `kvpwa` dans `net:[4026532209]` ; le contrôle de propriété était un **double LAB**, pas un bail réel. Le banc a ensuite vérifié le retour des trois namespaces à leurs baselines, l'absence de références de namespace détectées dans `/proc`, la suppression des clés temporaires et les routes/sockets UDP WSL hôte inchangés. Cette preuve n'établit aucune admission, révocation ni intégration au moteur Kermaria ou à Windows.
+
+Vérifications de ce chantier : le premier `cargo test` complet a échoué dans le test préexistant `replay_guard::tests::failed_anchor_after_sync_poison_and_restart_refuse` lors d'une réouverture de journal ; sa cause n'a pas été établie. Une relance ciblée de ce test puis une relance de la suite complète ont réussi (29 tests unitaires et 6 tests d'intégration ; l'interop séparée reste ignorée). Clippy strict a réussi. Ces tests ne remplacent pas le bail de propriété, l'ancrage ou une qualification de production.
+
+Exemple de déclenchement explicite après construction de la sonde et placement des deux binaires dans un répertoire LAB root protégé :
+
+```sh
+KVP_WG_NATIVE_LAB_ONLY=LAB_ONLY \
+KVP_WG_LAB_BINARY=/chemin/lab/usr/bin/wg \
+KVP_WG_OBSERVER_PROBE=/chemin/lab/lab_observer_probe \
+KVP_WG_OBSERVER_SHA256="$(sha256sum /chemin/lab/lab_observer_probe | cut -d ' ' -f1)" \
+python3 crates/kvp-wireguard/tests/native_wg_lab.py
+```

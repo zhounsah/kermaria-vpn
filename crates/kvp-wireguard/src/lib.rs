@@ -4,6 +4,8 @@
 //! is therefore never an authorization and must not be sent to a real backend.
 //! No private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
+#[cfg(target_os = "linux")]
+pub mod linux_observer;
 pub mod machine_storage;
 pub mod observation;
 mod process;
