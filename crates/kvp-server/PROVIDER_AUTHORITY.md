@@ -1,5 +1,12 @@
 # Autorité du moteur et inventaire réel — LAB_ONLY
 
+> Reprise isolée depuis `81ac6bc`, 6 novembre 2026 : le
+> [moniteur de binding WireGuard](SPRINT12_7_WIREGUARD_RESULTATS_20261106.md)
+> rapproche maintenant une session mTLS réellement admise de son grant signé,
+> de sa génération, de sa clé publique et de ses droits L3 exacts. Cette
+> consultation Rust ne fournit ni possession WG ni réservation globale.
+> Aucun endpoint supplémentaire, aucune activation et aucun `Connected`.
+
 > Extension du 6 novembre 2026, base `cdcb35b` : un
 > [propriétaire Linux en namespaces privés](MACHINE_OWNER_LAB.md) collecte et
 > réserve réellement un tuple interface/route/DNS dans un LAB neuf, avec journal
