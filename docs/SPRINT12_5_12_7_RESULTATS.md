@@ -1,5 +1,7 @@
 # Sprints 12.5 à 12.7 — bilan intermédiaire du 6 novembre 2026
 
+**Dernière intégration contrôlée : `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. L'addendum SSTP en fin de document consigne les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
+
 **Décision : progrès de code et d'inventaire, mais 12.5, 12.6 et 12.7 ne sont pas terminés. NO-GO pour une admission ou une interopérabilité native de ces nouveaux providers.** Le résultat `Candidate`, une présence de pair, un service actif ou un compteur ne démontrent pas une connexion VPN utilisable. La phase 10E reste suspendue.
 
 ## Périmètre et provenance
@@ -289,6 +291,16 @@ Ces résultats sont ceux déjà rapportés pour les révisions indiquées. Les r
 | Autres suites non détaillées | Code et tests présents ; aucune sortie supplémentaire propre au HEAD examiné n'est établie ici. | À relancer et archiver par révision ; la présence d'un test ne démontre pas sa réussite ni un fonctionnement natif. |
 
 Le résultat SCM local historique ne vaut pas observation de session. Les tests sur doubles, fixtures ou processus fictifs ne constituent pas une preuve de certificat, tunnel, route, révocation ou trafic natifs. Les deux tests opt-in historiques utilisent de vrais binaires Linux en lecture seule dans leur périmètre isolé. L’essai WireGuard natif ultérieur rapporté ci-dessus est distinct : il apporte une preuve partielle de handshake et de trafic Linux, sans qualifier le produit ni le nettoyage final de cet ancien essai ; les trois essais ultérieurs rapportés sont distincts. L'espace WSL était plein lors de la campagne : les artefacts du test serveur pilote ont été placés sur C:, ce qui ne constitue pas un test de stockage WSL sain. Les essais historiques QUIC/NDIS LAB_ONLY ne valident pas ces nouveaux chemins.
+
+## Addendum — cycle de vie SSTP intégré au pilote `9776578`
+
+**Code livré.** Le module Windows SSTP contient un cycle interne à usage unique, sérialisé, qui acquiert un bail d'autorité avant tout démarrage, traite un callback arrivant avant le retour initial, retient le handle retourné même sur erreur, borne le polling et vérifie statut RAS, projection PPP/EAP, identité de session, interface et routes. Sur un handle déclaré exclusivement possédé par l'adaptateur de test, l'arrêt appelle au plus une fois `RasHangUpW`, attend `ERROR_INVALID_HANDLE` et exige la confirmation de restauration des routes. Propriété ambiguë, exception après démarrage ou nettoyage incertain conduisent à `Quarantine`. L'adaptateur Rasapi32 utilise les structures générées par CsWin32. Voir [l'implémentation et les prérequis](../windows/client/Kermaria.Sstp/LIFECYCLE.md).
+
+**Tests de modèle.** Sur le pilote, `dotnet build windows/client/Kermaria.Sstp.Tests/Kermaria.Sstp.Tests.csproj -c Release` termine avec code 0, zéro avertissement et zéro erreur. `--fixtures` (17), `--route-fixtures` (18) et `--dial-fixtures` (41) terminent chacun avec code 0, soit **76 tests de fixtures**. Le candidat `QualifiedCandidate` positif est strictement interne et provient d'un adaptateur injecté ; il ne vaut pas `Connected` public.
+
+**Essais Windows natifs en lecture seule.** `--native` (8), `--route-native` (8) et `--dial-native` (3) terminent chacun avec code 0, soit **19 tests natifs de lecture/refus**. Ils interrogent des propriétés RAS, la table IPv4 et les erreurs sur handle nul ; le garde natif refuse `Start` avant toute allocation ou tentative. Ils ne lancent aucun dial ni hangup et ne démontrent aucun tunnel SSTP. La table IPv4 contenait 75 entrées lors de cette exécution, sans attribution à une session Kermaria.
+
+**Frontière encore fermée.** `WindowsSstpLifecycle.ConnectAsync` retourne toujours `ActivationDisabled`, `LaunchEnabled=false` et `Connection=Unknown`. Aucun producteur de capacité native, autorité signée SSTP liée au principal/PBK/EAP, identité EAP non interactive qualifiée, garantie d'exclusivité interprocessus, fournisseur de preuve session/PPP/interface/routes ou récupération après crash n'est livré. L'accès Hyper-V aux VM DEV ayant été refusé, il n'a pas été réessayé. Aucune mutation HOME.BZH ; phase 10E suspendue. Sprint 12.6 progresse en code compilé, **NO-GO SSTP natif et produit**.
 
 ## Conditions de reprise
 
