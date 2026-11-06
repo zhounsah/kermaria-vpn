@@ -86,6 +86,23 @@ Ni l'admission ni une commande management ne découlent d'un résultat positif.
 Un test Windows utilise deux faux processus et une écoute éphémère 127.0.0.1 pour
 comparer les observations au comportement de la table OS ; il ne teste pas OpenVPN.
 
+`windows_lab::ExclusiveLabListener` crée un socket TCP IPv4 éphémère limité à
+`127.0.0.1` et applique `SO_EXCLUSIVEADDRUSE` avant `bind`. Le banc
+`observe_and_stop` prend possession d'un processus LAB_ONLY déjà créé, attend un
+pair avec délai borné, appelle le collecteur natif puis ferme le socket et arrête
+et récolte cet enfant, y compris si l'observation échoue. Il n'échange aucun
+octet, ne lance pas de programme et ne libère aucun `management-hold`. Son résultat
+reste consultatif. Tests Windows : faux backend, mauvais pair, délai, signalisation
+du handle enfant après arrêt et refus d'un bind concurrent `SO_REUSEADDR`.
+
+Ce banc n'établit pas une identité stricte : la réservation exclusive protège
+l'adresse d'écoute, mais ne prouve pas l'identité du connecteur ni celle du
+serveur vu par OpenVPN. L'instantané PID garde les courses indiquées ci-dessus ;
+aucun mécanisme de secret management, de signature/configuration ou de Job Object
+n'est raccordé. Un arrêt brutal du superviseur et ses descendants ne sont pas
+couverts. `windows_probe::supervise_backend` reste `Unsupported` : il ne faut pas
+utiliser ce banc pour exécuter OpenVPN jusqu'à obtention de ces garanties.
+
 Références Windows : https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable
 et https://learn.microsoft.com/en-us/windows/win32/api/tcpmib/ns-tcpmib-mib_tcprow_owner_pid
 
