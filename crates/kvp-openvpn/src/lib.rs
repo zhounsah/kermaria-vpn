@@ -3,6 +3,7 @@
 use std::io::{self, BufRead, Read, Write};
 
 pub mod provenance;
+pub mod state_probe;
 pub mod version_probe;
 
 #[cfg(target_os = "linux")]

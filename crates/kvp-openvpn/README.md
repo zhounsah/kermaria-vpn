@@ -152,6 +152,29 @@ Les tests de supervision utilisent un binaire fictif activé par la feature
 
 Protocole : https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt
 
+## Lecture consultative d'état management
+
+`state_probe::query` envoie uniquement `state` et exige une réponse bornée avec
+un état connu suivi de `END`. Il ne conserve ni adresses, ni description, ni
+autres champs. Il refuse les notifications intercalées, les états inconnus,
+doublons et troncatures ; l'appelant conserve le même lecteur tamponné après
+`END`, doit protéger le canal, imposer les délais et arrêter le backend en cas
+d'erreur. `BackendState::Connected` rapporte uniquement une chaîne fournie par
+le backend : aucune identité, politique, révocation, ACL, interface TUN ou trafic
+n'est attesté. La fonction n'est pas raccordée au superviseur produit.
+
+Le 6 novembre 2026, un prévol WSL Ubuntu-26.04 a trouvé `ip`, `openssl`, `ping`
+et `/dev/net/tun`, mais aucun `openvpn` installé accessible par le PATH ni paquet
+OpenVPN installé constaté. Une procédure CA antérieure avait été refusée ; elle
+n'a pas été relancée ou déplacée. Aucun namespace de test, CA ou certificat,
+processus OpenVPN, tunnel ou trafic n'a été créé pour cet incrément. La lecture
+`state` a été testée sur fixtures exclusivement, pas sur un vrai backend. Un
+futur essai TLS/TUN isolé exige un Community maintenu et qualifié, une voie PKI
+distincte effectivement autorisée, une isolation vérifiée et un nettoyage des
+processus, interfaces, routes, namespaces et secrets constaté. Un handshake de
+laboratoire ne constituerait pas une admission Kermaria sans profil et grants
+signés, identité et révocation raccordés.
+
 ## Lecture de la version management
 
 `version_probe::query` émet la seule commande `version` et lit une réponse
