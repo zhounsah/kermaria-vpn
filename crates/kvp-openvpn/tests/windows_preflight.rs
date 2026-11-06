@@ -60,6 +60,7 @@ impl Drop for Fixture {
 fn native_reservations_pin_files_but_cannot_authorize_launch() {
     let f = Fixture::new();
     let gate = prepare(&f.config()).unwrap();
+    assert_eq!(gate.image_observation(), None);
     assert_eq!(
         gate.blockers(),
         [
@@ -88,6 +89,93 @@ fn native_reservations_pin_files_but_cannot_authorize_launch() {
     for path in [&f.executable, &f.configuration] {
         assert!(OpenOptions::new().write(true).open(path).is_ok());
     }
+}
+
+#[test]
+fn native_ancestors_cannot_be_renamed_until_gate_is_dropped() {
+    let f = Fixture::new();
+    let moved = f.directory.with_extension("moved");
+    let gate = prepare(&f.config()).unwrap();
+    assert!(std::fs::rename(&f.directory, &moved).is_err());
+    // Les écritures ordinaires dans le parent restent autorisées.
+    let unrelated = f.directory.join("unrelated.txt");
+    std::fs::write(&unrelated, b"LAB_ONLY unrelated").unwrap();
+    std::fs::remove_file(&unrelated).unwrap();
+    drop(gate);
+    std::fs::rename(&f.directory, &moved).unwrap();
+    std::fs::rename(&moved, &f.directory).unwrap();
+}
+
+#[test]
+fn native_existing_delete_handle_on_parent_prevents_pinning() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let f = Fixture::new();
+    let directory = OpenOptions::new()
+        .access_mode(0x0001_0000) // DELETE
+        .share_mode(7)
+        .custom_flags(0x0200_0000)
+        .open(&f.directory)
+        .unwrap();
+    assert!(prepare(&f.config()).is_err());
+    drop(directory);
+    assert!(prepare(&f.config()).is_ok());
+}
+
+#[test]
+fn rejects_win32_aliases_and_normalized_dot_spelling() {
+    let f = Fixture::new();
+    for suffix in [
+        ".\\inert.exe",
+        "inert.exe.",
+        "inert.exe ",
+        "NUL.exe",
+        "COM1.exe",
+        "LPT².exe",
+    ] {
+        // join ne supprime pas le composant '.' dans l'orthographe fournie.
+        let path = f.directory.join(suffix);
+        let mut config = f.config();
+        config.executable = &path;
+        assert!(prepare(&config).is_err());
+    }
+}
+
+#[test]
+fn community_diagnostic_rejects_inert_image_and_missing_opt_in() {
+    use kvp_openvpn::windows_preflight::{prepare_community_held, CommunityPreflightConfig};
+    let f = Fixture::new();
+    let image = f.directory.join("openvpn.exe");
+    std::fs::write(&image, b"abc").unwrap();
+    let mut config = CommunityPreflightConfig {
+        lab_only: "LAB_ONLY",
+        executable: &image,
+        executable_sha256: ABC_SHA256,
+        timeout: Duration::from_secs(3),
+    };
+    // Bon pin de la fixture, mais ce n'est pas une image PE : jamais lancée.
+    assert_eq!(
+        prepare_community_held(&config).err().unwrap().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    config.lab_only = "";
+    assert_eq!(
+        prepare_community_held(&config).err().unwrap().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    config.lab_only = "LAB_ONLY";
+    config.executable_sha256[0] ^= 1;
+    assert_eq!(
+        prepare_community_held(&config).err().unwrap().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    config.timeout = Duration::from_nanos(1);
+    assert_eq!(
+        prepare_community_held(&config).err().unwrap().kind(),
+        io::ErrorKind::TimedOut
+    );
+    // Tous les échecs ont libéré feuille et ancêtres.
+    OpenOptions::new().write(true).open(&image).unwrap();
+    std::fs::remove_file(&image).unwrap();
 }
 
 #[test]

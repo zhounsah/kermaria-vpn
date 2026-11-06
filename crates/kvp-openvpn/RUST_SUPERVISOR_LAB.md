@@ -1,5 +1,9 @@
 # OpenVPN Linux : cycle de vie Rust maintenu en HOLD
 
+> Incrément Windows du 6 novembre : [prévol Rust de l'image avant lancement](WINDOWS_RUST_HELD_20261106.md).
+> Épinglage des ancêtres et Authenticode natif testés ; aucun lancement Community
+> ni HOLD Rust Windows acquis. Les preuves Linux ci-dessous restent distinctes.
+
 > Contrat du chemin HOLD, conservé. Le chemin positif de banc ajouté après
 > `fca8da3` partage ces primitives, avec signature et configuration restrictive
 > supplémentaires ; voir [RUST_ACTIVE_LAB.md](RUST_ACTIVE_LAB.md). Les limites

@@ -1,5 +1,9 @@
 # Essai Community Windows natif — LAB_ONLY, 6 novembre 2026
 
+> Suite isolée : [frontière de prévol Rust Windows](WINDOWS_RUST_HELD_20261106.md).
+> Elle ne lance pas Community. Le tunnel décrit ici reste un banc opérateur
+> distinct et ne prouve pas une session sous supervision Rust Windows.
+
 Base : `9ba96ae123d55d322a38470d3a2ec89dadccac20`, worktree distinct
 `s12-openvpn-windows-native-lab/source`, branche `codex/s12-openvpn-windows-native-lab`.
 Ce rapport tient lieu de mise à jour d'état : seuls la crate et le répertoire

@@ -26,6 +26,9 @@ pub mod windows_preflight;
 #[cfg(windows)]
 mod windows_job;
 
+#[cfg(windows)]
+mod windows_image;
+
 const MAX_LINE: usize = 4096;
 const MAX_ENV_LINES: usize = 128;
 
