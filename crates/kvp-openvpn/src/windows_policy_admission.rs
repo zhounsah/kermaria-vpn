@@ -76,6 +76,7 @@ pub(super) struct Admission {
     path: PathBuf,
     certificate: Vec<u8>,
     selected: OpenVpnTunnelGrant,
+    pub(super) binding: crate::engine_binding::PolicyBinding,
     last_time: u64,
     state: PathBuf,
     active: Option<File>,
@@ -146,6 +147,12 @@ impl Admission {
             return Err(denied());
         }
         let selected = matches[0].clone();
+        let binding = crate::engine_binding::PolicyBinding {
+            organization: policy.policy().organization_id.clone(),
+            revision: policy.policy().revision,
+            document_sha256: crate::windows_tunnel_grant::hash(policy.document()),
+            grant: selected.clone(),
+        };
         let grant = Grant {
             scope: "KVP_OPENVPN_WINDOWS_TUNNEL_LAB_V1".into(),
             organization: "LAB_ONLY".into(),
@@ -174,6 +181,7 @@ impl Admission {
                 path,
                 certificate,
                 selected,
+                binding,
                 last_time: time,
                 state,
                 active: None,
@@ -237,6 +245,8 @@ impl Admission {
         if current != &self.selected {
             return Err(denied());
         }
+        self.binding.revision = policy.policy().revision;
+        self.binding.document_sha256 = crate::windows_tunnel_grant::hash(policy.document());
         Ok(())
     }
 }
@@ -324,16 +334,66 @@ mod tests {
         assert!(root.join("active").exists());
         a.complete().unwrap();
         assert!(!root.join("active").exists());
+        // Job natif + témoin réel : un ACK moteur faux doit laisser la reprise
+        // fermée même si le processus a été effectivement récolté.
+        let mut engine = crate::engine_binding::tests::TestAuthority::new(a.binding.clone());
+        let service = engine.state.clone();
+        let mut binding =
+            crate::engine_binding::Binding::open(&mut engine, a.binding.clone(), deadline).unwrap();
+        a.arm().unwrap();
+        let child = crate::windows_community_held::native::Process::binding_test_child().unwrap();
+        binding
+            .advance(
+                crate::engine_binding::Stage::Suspended,
+                child
+                    .binding_identity(&std::env::current_exe().unwrap())
+                    .unwrap(),
+                None,
+                deadline,
+            )
+            .unwrap();
+        child.resume().unwrap();
+        let mut controller = super::super::Admission {
+            policy: Some(a),
+            engine: Some(binding),
+        };
+        service.borrow_mut().revoked = true;
+        assert!(controller.check(deadline).is_err());
+        service.borrow_mut().bad_ack = true;
+        assert!(controller.stop_and_record(&child).is_err());
+        assert!(child.live().is_err());
+        assert!(root.join("active").exists());
+        drop(controller);
+        assert!(Admission::open_state(&root, &anchor, vec![1], root.clone(), deadline).is_err());
+        // Retrait du seul témoin synthétique créé par ce test, après ses assertions.
+        // Le contrôleur ne possède aucune voie équivalente de récupération.
+        std::fs::remove_file(root.join("active")).unwrap();
+        let (a, _) =
+            Admission::open_state(&root, &anchor, vec![1], root.clone(), deadline).unwrap();
+        // Raccordement réel au lecteur de politique/au journal Windows ; seul
+        // le service moteur est doublé. Le digest porte les octets signés exacts.
+        let mut engine = crate::engine_binding::tests::TestAuthority::new(a.binding.clone());
+        assert_eq!(
+            a.binding.document_sha256,
+            crate::windows_tunnel_grant::hash(&serde_json::to_vec(&doc).unwrap())
+        );
+        let binding =
+            crate::engine_binding::Binding::open(&mut engine, a.binding.clone(), deadline).unwrap();
+        let mut controller = super::super::Admission {
+            policy: Some(a),
+            engine: Some(binding),
+        };
+        controller.check(deadline).unwrap();
         // Révocation publiée dans le vrai fichier, sans redémarrer Admission.
         doc["revision"] = json!(2);
         doc["openvpn_tunnels"] = json!([]);
         doc["revoked_subjects"] = json!([kvp_policy::fingerprint(&[2])]);
         publish(&path, &doc, &pair);
         assert_eq!(
-            a.check(deadline).unwrap_err().kind(),
+            controller.check(deadline).unwrap_err().kind(),
             io::ErrorKind::PermissionDenied
         );
-        drop(a);
+        drop(controller);
         // Nouveau grant signé, puis simulation d'une sortie sans complete().
         doc["revision"] = json!(3);
         doc["revoked_subjects"] = json!([]);

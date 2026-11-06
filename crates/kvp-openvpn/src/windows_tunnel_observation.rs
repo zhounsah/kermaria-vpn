@@ -353,6 +353,22 @@ impl Evidence {
             && self.aes.is_some()
     }
 
+    pub(super) fn binding(&self) -> io::Result<crate::engine_binding::FirstTlsSession> {
+        if !self.ready() {
+            return Err(invalid("first TLS session unavailable"));
+        }
+        Ok(crate::engine_binding::FirstTlsSession {
+            barrier: self
+                .barrier
+                .ok_or_else(|| invalid("missing HOLD barrier"))?,
+            tls: self.tls.ok_or_else(|| invalid("missing TLS"))?,
+            aes: self.aes.ok_or_else(|| invalid("missing cipher"))?,
+            connected: self
+                .connected
+                .ok_or_else(|| invalid("missing backend state"))?,
+        })
+    }
+
     pub(super) fn diagnostic(&self) -> String {
         // Métadonnées numériques/catégories seulement ; aucun texte backend.
         format!(
@@ -687,6 +703,69 @@ mod tests {
             assert!(channel.evidence.ready());
             assert_eq!(channel.evidence.barrier, Some(backend_epoch));
         }
+    }
+
+    #[test]
+    fn only_causal_first_tls_observation_is_sent_to_engine_binding() {
+        use crate::engine_binding::{
+            tests::{fixture, process, TestAuthority},
+            Binding, Stage,
+        };
+        // Socket TCP réelle, messages TLS et autorité fixtures : pas de tunnel.
+        let policy = fixture();
+        let mut authority = TestAuthority::new(policy.clone());
+        let service = authority.state.clone();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut binding = Binding::open(&mut authority, policy, deadline).unwrap();
+        binding
+            .advance(Stage::Suspended, process(), None, deadline)
+            .unwrap();
+        binding
+            .advance(Stage::Held, process(), None, deadline)
+            .unwrap();
+        let (mut channel, mut server) = subscribed_channel();
+        assert!(channel.evidence.binding().is_err());
+        write!(server, ">LOG:100,D,MANAGEMENT: CMD 'hold release'\nSUCCESS: hold release succeeded\n>LOG:{TLS}\n>LOG:{AES}\n>STATE:{CONNECTED}\n{CONNECTED}\nEND\n").unwrap();
+        channel
+            .command(Command::Release, deadline, || {
+                binding.check(deadline)?;
+                Ok(100)
+            })
+            .unwrap();
+        binding
+            .advance(Stage::Released, process(), None, deadline)
+            .unwrap();
+        assert!(channel.evidence.binding().is_err());
+        channel
+            .command(Command::State, deadline, || {
+                binding.check(deadline)?;
+                Ok(100)
+            })
+            .unwrap();
+        let observed = channel.evidence.binding().unwrap();
+        assert_eq!(
+            (
+                observed.barrier,
+                observed.tls,
+                observed.aes,
+                observed.connected
+            ),
+            (100, 101, 102, 103)
+        );
+        binding
+            .advance(Stage::TlsObserved, process(), Some(observed), deadline)
+            .unwrap();
+        assert!(service.borrow().requests.last().unwrap().tls == Some(observed));
+        server
+            .write_all(b">STATE:104,RECONNECTING,tls-error\n")
+            .unwrap();
+        assert!(channel
+            .command(Command::State, deadline, || {
+                binding.check(deadline)?;
+                Ok(100)
+            })
+            .is_err());
+        assert!(channel.evidence.binding().is_err());
     }
 
     #[test]

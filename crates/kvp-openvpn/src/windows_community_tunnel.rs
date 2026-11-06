@@ -1,5 +1,6 @@
 //! Extension positive LAB_ONLY ; aucune entrée produit ni commande management libre.
 use super::*;
+use crate::engine_binding::{self, Binding, Stage};
 use crate::windows_tunnel_grant::{self as authority, Grant};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{fs::OpenOptions, path::PathBuf, sync::mpsc};
@@ -10,11 +11,53 @@ use observation::{Channel, Command};
 #[path = "windows_policy_admission.rs"]
 mod policy;
 
-fn admission_check(admission: &mut Option<policy::Admission>, deadline: Instant) -> io::Result<()> {
-    if let Some(admission) = admission {
-        admission.check(deadline)?;
+struct Admission<'a> {
+    policy: Option<policy::Admission>,
+    engine: Option<Binding<'a>>,
+}
+
+impl Admission<'_> {
+    fn stop_and_record(&mut self, child: &Process) -> io::Result<()> {
+        child.stop()?;
+        if let Some(engine) = self.engine.as_mut() {
+            // Le moteur doit pouvoir enregistrer la fin d'une session révoquée.
+            // Aucun retrait du témoin durable sans récolte du Job ET ACK corrélé.
+            engine.complete(Instant::now() + Duration::from_secs(1))?;
+            eprintln!("LAB_ONLY engine_binding_teardown_ack=true product_connected=false");
+        }
+        Ok(())
     }
-    Ok(())
+
+    fn check(&mut self, deadline: Instant) -> io::Result<()> {
+        if let Some(policy) = self.policy.as_mut() {
+            policy.check(deadline)?;
+            if let Some(engine) = self.engine.as_mut() {
+                engine.policy(policy.binding.clone())?;
+                engine.check(deadline)?;
+            }
+        } else if self.engine.is_some() {
+            return Err(authority::denied());
+        }
+        Ok(())
+    }
+
+    fn advance(
+        &mut self,
+        stage: Stage,
+        child: &Process,
+        tls: Option<engine_binding::FirstTlsSession>,
+        deadline: Instant,
+    ) -> io::Result<()> {
+        if let Some(engine) = self.engine.as_mut() {
+            engine.advance(
+                stage,
+                child.binding_identity(Path::new(IMAGE))?,
+                tls,
+                deadline,
+            )?;
+        }
+        Ok(())
+    }
 }
 
 #[link(name = "kernel32")]
@@ -78,18 +121,18 @@ fn poll(
     grant: &Grant,
     lease_deadline: Instant,
     deadline: Instant,
-    admission: &mut Option<policy::Admission>,
+    admission: &mut Admission<'_>,
 ) -> io::Result<bool> {
     observe_peer(channel.stream(), child.pid(), || {
         child.identity(Path::new(IMAGE))
     })?;
     channel.command(Command::State, deadline, || {
         lease(grant, lease_deadline)?;
-        admission_check(admission, deadline)?;
+        admission.check(deadline)?;
         authority::now()
     })?;
     lease(grant, lease_deadline)?;
-    admission_check(admission, deadline)?;
+    admission.check(deadline)?;
     child.identity(Path::new(IMAGE))?;
     Ok(channel.evidence.ready())
 }
@@ -118,13 +161,33 @@ fn stop_request(bytes: &[u8]) -> bool {
 /// Binaire de banc bloquant : conserve le Job, surveille le bail et arrête sur EOF.
 /// Le contrôleur opérateur fournit le prévol Hyper-V/OS et vérifie le teardown TAP.
 pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
-    run_selected(lab_only, root, anchor_path, false)
+    run_selected(lab_only, root, anchor_path, false, None)
 }
 
 /// Même contrôleur natif, admission et révocation par VerifiedPolicy v2.
 /// La session mTLS du plan de contrôle et l'autorité produit restent absentes.
 pub fn run_policy(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
-    run_selected(lab_only, root, anchor_path, true)
+    run_selected(lab_only, root, anchor_path, true, None)
+}
+
+/// Entrée réservée au futur service moteur de confiance. Aucun adaptateur de
+/// service mTLS n'est installé : le binaire n'expose pas d'injection par fichier.
+/// Les preuves OS globales restent externes, donc product_connected reste faux.
+pub fn run_policy_with_engine(
+    lab_only: &str,
+    root: &Path,
+    anchor_path: &Path,
+    engine: &mut dyn engine_binding::Authority,
+) -> io::Result<()> {
+    run_selected(lab_only, root, anchor_path, true, Some(engine))
+}
+
+/// Entrée CLI fermée avant tout accès fichier, nonce, socket ou processus.
+pub fn run_policy_mtls(_: &str, _: &Path, _: &Path) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::NotConnected,
+        "mTLS engine service unavailable",
+    ))
 }
 
 fn run_selected(
@@ -132,6 +195,7 @@ fn run_selected(
     root: &Path,
     anchor_path: &Path,
     use_policy: bool,
+    engine: Option<&mut dyn engine_binding::Authority>,
 ) -> io::Result<()> {
     if lab_only != "LAB_ONLY" {
         return Err(authority::denied());
@@ -139,7 +203,7 @@ fn run_selected(
     let startup = Instant::now() + Duration::from_secs(10);
     let (_cert_pin, cert) = read(&root.join("leaf.pem"), 8192, startup)?;
     let mut fixture_pins = None;
-    let (mut admission, grant) = if use_policy {
+    let (policy, grant) = if use_policy {
         let (admission, grant) =
             policy::Admission::open(root, anchor_path, cert_der(&cert)?, startup)?;
         eprintln!("LAB_ONLY admission=kermaria_policy_v2 control_session_verified=false product_connected=false");
@@ -160,6 +224,22 @@ fn run_selected(
         .map_err(|_| authority::denied())?;
     let deadline = Instant::now() + remaining;
     let startup = startup.min(deadline);
+    let binding = match engine {
+        Some(engine) => Some(Binding::open(
+            engine,
+            policy
+                .as_ref()
+                .ok_or_else(authority::denied)?
+                .binding
+                .clone(),
+            deadline,
+        )?),
+        None => None,
+    };
+    let mut admission = Admission {
+        policy,
+        engine: binding,
+    };
     let (_config_pin, config) = read(&root.join("lab.ovpn"), 16384, startup)?;
     let _key_pin = PinnedFile::open(&root.join("leaf.key"), 8192, startup)?;
     let root_text = root.to_str().ok_or_else(invalid)?.replace('\\', "/");
@@ -201,8 +281,8 @@ fn run_selected(
     }
     let command=format!("openvpn --config \"{root_text}/lab.ovpn\" --management-hold --management-client --management 127.0.0.1 {} \"{}\"",listener.port()?,secret.path.display());
     lease(&grant, deadline)?;
-    admission_check(&mut admission, startup)?;
-    if let Some(admission) = admission.as_mut() {
+    admission.check(startup)?;
+    if let Some(admission) = admission.policy.as_mut() {
         admission.arm()?;
     }
     let child = Process::spawn(
@@ -213,6 +293,7 @@ fn run_selected(
     )?;
     let mut authenticated_stop = None;
     let result = (|| {
+        admission.advance(Stage::Suspended, &child, None, startup)?;
         child.resume()?;
         let mut stream = loop {
             check_deadline(startup)?;
@@ -230,29 +311,31 @@ fn run_selected(
         authenticated_stop = Some(stream.try_clone()?);
         // Dernière validation du même document et du processus avant admission LAB.
         lease(&grant, deadline)?;
-        admission_check(&mut admission, startup)?;
+        admission.check(startup)?;
         observe_peer(&stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
+        admission.advance(Stage::Held, &child, None, startup)?;
         let mut channel = Channel::new(stream, grant.role)?;
         // Aucun historique relu : le processus neuf est encore en HOLD. Les
         // notifications couvrent toute la première session et ses transitions.
         channel.command(Command::StateOn, startup, || {
             lease(&grant, deadline)?;
-            admission_check(&mut admission, startup)?;
+            admission.check(startup)?;
             authority::now()
         })?;
         channel.command(Command::LogOn, startup, || {
             lease(&grant, deadline)?;
-            admission_check(&mut admission, startup)?;
+            admission.check(startup)?;
             authority::now()
         })?;
         lease(&grant, deadline)?;
-        admission_check(&mut admission, startup)?;
+        admission.check(startup)?;
         let released = authority::now()?;
         channel.command(Command::Release, startup, || {
             lease(&grant, deadline)?;
-            admission_check(&mut admission, startup)?;
+            admission.check(startup)?;
             authority::now()
         })?;
+        admission.advance(Stage::Released, &child, None, startup)?;
         println!(
             "LAB_ONLY held_released_by_rust=true child_pid={} product_connected=false",
             child.pid()
@@ -273,7 +356,7 @@ fn run_selected(
         let mut last_diagnostic = String::new();
         loop {
             lease(&grant, deadline)?;
-            admission_check(&mut admission, deadline)?;
+            admission.check(deadline)?;
             match receive.recv_timeout(Duration::from_millis(200)) {
                 Ok(true) => {
                     lease(&grant, deadline)?;
@@ -314,7 +397,13 @@ fn run_selected(
             if observed && !ready {
                 child.modules(Path::new(IMAGE), &native::system_directory()?, LIBRARIES)?;
                 lease(&grant, deadline)?;
-                admission_check(&mut admission, deadline)?;
+                admission.check(deadline)?;
+                admission.advance(
+                    Stage::TlsObserved,
+                    &child,
+                    Some(channel.evidence.binding()?),
+                    deadline,
+                )?;
                 ready = true;
                 println!("LAB_ONLY tls13=true aes256gcm=true backend_state_observed=true product_connected=false");
                 io::stdout().flush()?;
@@ -358,9 +447,9 @@ fn run_selected(
             }
         }
     }
-    child.stop()?;
+    admission.stop_and_record(&child)?;
     secret.remove()?;
-    if let Some(admission) = admission.as_mut() {
+    if let Some(admission) = admission.policy.as_mut() {
         admission.complete()?;
     }
     println!("LAB_ONLY stopped=true reaped=true product_connected=false");
@@ -379,6 +468,12 @@ mod tests {
             io::ErrorKind::PermissionDenied
         );
         assert!(guest(0).is_err());
+        assert_eq!(
+            run_policy_mtls("LAB_ONLY", Path::new("C:/unused"), Path::new("C:/unused"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotConnected
+        );
     }
     #[test]
     fn certificate_parser_rejects_extra_blocks_and_bad_base64() {

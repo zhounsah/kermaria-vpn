@@ -11,6 +11,9 @@ pub mod version_probe;
 #[cfg(feature = "lab-probe")]
 pub mod windows_tunnel_grant;
 
+#[cfg(all(windows, feature = "lab-probe"))]
+pub mod engine_binding;
+
 #[cfg(target_os = "linux")]
 pub mod supervisor;
 

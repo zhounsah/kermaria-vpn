@@ -269,6 +269,23 @@ impl Process {
     pub(super) fn pid(&self) -> u32 {
         self.pid
     }
+    pub(super) fn binding_identity(
+        &self,
+        image: &Path,
+    ) -> io::Result<crate::engine_binding::ProcessIdentity> {
+        self.identity(image)?;
+        Ok(crate::engine_binding::ProcessIdentity {
+            pid: self.pid,
+            creation_time: self.creation,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn binding_test_child() -> io::Result<Self> {
+        let image = std::env::current_exe()?;
+        let command = format!("\"{}\" --exact windows_community_held::native::binding_tests::binding_child_waits --ignored --nocapture", image.display());
+        Self::spawn(KillJob::new()?, &image, &command, &system_directory()?)
+    }
     fn creation_time(&self) -> io::Result<u64> {
         let (mut created, mut exited, mut kernel, mut user) = (0, 0, 0, 0);
         if unsafe {
@@ -463,5 +480,50 @@ impl Process {
             }
         }
         unreachable!()
+    }
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+    use crate::engine_binding::{
+        tests::{fixture, TestAuthority},
+        Binding, Stage,
+    };
+    use std::time::{Duration, Instant};
+
+    #[test]
+    #[ignore = "processus de test interne lancé seulement par le test de Job"]
+    fn binding_child_waits() {
+        std::thread::sleep(Duration::from_secs(30));
+    }
+
+    #[test]
+    fn service_revocation_stops_exact_owned_process_and_records_teardown() {
+        // Vraies API Windows/handles/Job ; enfant Rust et service mTLS doubles.
+        // Aucun Community, certificat, HOLD, TLS ni tunnel n'est prétendu ici.
+        let image = std::env::current_exe().unwrap();
+        let policy = fixture();
+        let mut authority = TestAuthority::new(policy.clone());
+        let state = authority.state.clone();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut binding = Binding::open(&mut authority, policy, deadline).unwrap();
+        let child = Process::binding_test_child().unwrap();
+        let identity = child.binding_identity(&image).unwrap();
+        binding
+            .advance(Stage::Suspended, identity, None, deadline)
+            .unwrap();
+        child.resume().unwrap();
+        assert!(child.live().is_ok());
+        state.borrow_mut().revoked = true;
+        assert!(binding.check(deadline).is_err());
+        // Même primitive que le contrôleur : wait handle et zéro membre du Job.
+        child.stop().unwrap();
+        assert!(child.live().is_err());
+        binding.complete(deadline).unwrap();
+        let state = state.borrow();
+        assert_eq!(state.teardowns, 1);
+        assert!(state.requests.last().unwrap().process == Some(identity));
+        assert!(state.requests.last().unwrap().stage == Stage::Teardown);
     }
 }
