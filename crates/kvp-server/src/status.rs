@@ -90,6 +90,7 @@ struct StatusState {
     organization_id: String,
     token: String,
     engine: Arc<Mutex<State>>,
+    authority: Option<Arc<dyn PlanningAuthority>>,
 }
 
 pub struct StatusService {
@@ -126,6 +127,7 @@ impl StatusService {
                 organization_id: config.organization_id,
                 token: config.token,
                 engine,
+                authority: None,
             }),
             port: config.port,
         })
@@ -149,6 +151,7 @@ impl StatusService {
                 "/internal/v1/provider-planning-evidence",
                 get(provider_planning_evidence),
             )
+            .route("/internal/v1/providers/plan", post(provider_plan))
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/enrollments", post(request_enrollment))
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
@@ -163,6 +166,227 @@ impl StatusService {
             .with_state(self.state);
         axum::serve(listener, app).await
     }
+}
+
+// Injectable owner boundary. No production source is installed: the authority
+// must account for every provider and organization, including OS resources.
+// Its current epoch must change whenever any observed ownership changes.
+trait PlanningAuthority: Send + Sync {
+    fn snapshot(
+        &self,
+    ) -> Option<(
+        kvp_core::provider_selection::ResourceSnapshot,
+        Vec<kvp_core::provider_selection::Provider>,
+    )>;
+    fn current_epoch(&self) -> Option<(String, u64)>;
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProviderPlanRequest {
+    organization: String,
+    hub_id: String,
+    port_id: u32,
+    generation: String,
+    policy_revision: u64,
+    policy_sha256: String,
+    provider_id: String,
+    protocol: kvp_policy::ProviderProtocol,
+    layer: kvp_policy::ProviderLayer,
+    routes: Vec<kvp_policy::ClientRoute>,
+    dns: Vec<kvp_policy::ClientDns>,
+}
+
+async fn provider_plan(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    use kvp_core::provider_selection::{
+        self as selection, Layer, SelectionPolicy, SelectionRequest,
+    };
+    use kvp_policy::{ProviderLayer as L, ProviderProtocol as P};
+    use kvp_protocol::v2::AccessProtocol;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &source.organization_id)?;
+    if headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .map(str::trim)
+        != Some("application/json")
+    {
+        return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let input: ProviderPlanRequest =
+        serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if input.organization != source.organization_id
+        || input.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !super::valid_id(&input.provider_id)
+        || !super::valid_id(&input.hub_id)
+        || input.port_id == 0
+        || input.generation.len() != 32
+        || !input
+            .generation
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || !crate::control::hex_hash(&input.policy_sha256)
+        || input.routes.len() > 32
+        || input.dns.len() > 16
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let now = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if input.policy_revision != engine.policy.revision
+        || input.policy_sha256 != applied_policy_digest(&engine, &source.organization_id)?
+    {
+        return Err(StatusCode::CONFLICT);
+    }
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let store = engine
+        .revision_store
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let session = engine
+        .sessions
+        .get(&(
+            source.organization_id.clone(),
+            input.hub_id.clone(),
+            input.port_id,
+        ))
+        .filter(|s| s.admitted && s.certificate_sha256.is_some())
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let generation: String = session
+        .generation
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if generation != input.generation {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let certificate = session
+        .certificate_sha256
+        .unwrap()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let binding = verified
+        .policy()
+        .bindings
+        .iter()
+        .find(|b| {
+            b.organization_id == source.organization_id
+                && b.hub_id == input.hub_id
+                && b.port_id == input.port_id
+                && kvp_policy::fingerprint(&b.certificate_der) == certificate
+        })
+        .ok_or(StatusCode::FORBIDDEN)?;
+    verified
+        .authorize_provider(
+            &kvp_policy::ProviderRequest {
+                organization_id: &source.organization_id,
+                certificate_der: &binding.certificate_der,
+                hub_id: &input.hub_id,
+                port_id: input.port_id,
+                provider_id: &input.provider_id,
+                protocol: input.protocol,
+                layer: input.layer,
+                routes: &input.routes,
+                dns: &input.dns,
+            },
+            now,
+            &store,
+        )
+        .map_err(|_| StatusCode::FORBIDDEN)?;
+    let authority = source
+        .authority
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let (snapshot, providers) = authority
+        .snapshot()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let (provenance, current_epoch) = authority
+        .current_epoch()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let protocol = match input.protocol {
+        P::Quic => AccessProtocol::Quic,
+        P::Wireguard => AccessProtocol::Wireguard,
+        P::Openvpn => AccessProtocol::OpenVpn,
+        P::Ikev2 => AccessProtocol::Ikev2,
+        P::Sstp => AccessProtocol::Sstp,
+    };
+    let layer = match input.layer {
+        L::L2 => Layer::L2,
+        L::L3 => Layer::L3,
+    };
+    let policy = SelectionPolicy {
+        organization_id: source.organization_id.clone(),
+        provider_id: input.provider_id.clone(),
+        protocol,
+        l2: layer == Layer::L2,
+        l3: layer == Layer::L3,
+    };
+    let request = SelectionRequest {
+        organization_id: source.organization_id.clone(),
+        provider_id: input.provider_id.clone(),
+        protocol,
+        layer,
+        routes: input.routes.iter().map(|r| r.prefix.clone()).collect(),
+        dns_suffixes: input.dns.iter().map(|d| d.suffix.clone()).collect(),
+    };
+    let current = selection::ResourceSnapshotContext {
+        provenance,
+        current_epoch,
+        now,
+    };
+    let candidate = selection::plan(
+        &source.organization_id,
+        &policy,
+        &request,
+        &providers,
+        &snapshot,
+        &current,
+    )
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    // Long-running source reads must not extend the signed policy or snapshot lifetime.
+    let after = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    if after < now
+        || after >= verified.policy().expires_at
+        || after >= candidate.resource_expires_at
+        || authority.current_epoch()
+            != Some((
+                candidate.resource_provenance.clone(),
+                candidate.resource_epoch,
+            ))
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        response_headers,
+        Json(
+            serde_json::json!({"version":1,"mode":"LAB_ONLY", "organization":source.organization_id,
+        "result":"candidate", "fallback":false, "providerId":candidate.provider_id, "protocol":input.protocol,
+        "layer":input.layer, "routes":input.routes, "dns":input.dns, "policyRevision":input.policy_revision,
+        "policySha256":input.policy_sha256, "generation":generation, "resourceProvenance":candidate.resource_provenance,
+        "resourceEpoch":candidate.resource_epoch, "resourceExpiresAt":candidate.resource_expires_at}),
+        ),
+    ))
 }
 
 // Read-only planning evidence, under the control credential and engine lock.
@@ -203,6 +427,19 @@ fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, S
         || engine.policy_signature.len() != 64
     {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    if let Some(verified) = &engine.verified_policy {
+        if verified.document() != engine.policy_document
+            || verified.signature() != engine.policy_signature
+            || serde_json::to_value(verified.policy())
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+                != serde_json::to_value(&engine.policy)
+                    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            || verified.policy().organization_id != organization
+        {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        return Ok(kvp_policy::fingerprint(verified.document()));
     }
     let document: Policy = serde_json::from_slice(&engine.policy_document)
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -1160,6 +1397,8 @@ mod tests {
             policy: policy.clone(),
             policy_document: vec![],
             policy_signature: vec![],
+            verified_policy: None,
+            revision_store: None,
             control: None,
             router: None,
         }));
@@ -1717,3 +1956,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "status_plan_tests.rs"]
+mod plan_tests;

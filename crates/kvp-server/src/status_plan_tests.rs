@@ -1,0 +1,378 @@
+use super::*;
+use kvp_core::provider_selection::{Provider, ProviderState, ResourceClaims, ResourceSnapshot};
+use kvp_protocol::v2::AccessProtocol;
+use rcgen::{
+    BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
+};
+use ring::signature::{Ed25519KeyPair, KeyPair as _};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use serde_json::{json, Value};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+struct Double {
+    snapshot: Mutex<ResourceSnapshot>,
+    epoch: Mutex<u64>,
+}
+impl PlanningAuthority for Double {
+    fn snapshot(&self) -> Option<(ResourceSnapshot, Vec<Provider>)> {
+        Some((
+            self.snapshot.lock().ok()?.clone(),
+            vec![Provider {
+                organization_id: "org-a".into(),
+                id: "wg-lab".into(),
+                protocol: AccessProtocol::Wireguard,
+                l2: false,
+                l3: true,
+                state: ProviderState::Ready,
+            }],
+        ))
+    }
+    fn current_epoch(&self) -> Option<(String, u64)> {
+        Some(("lab-owner".into(), *self.epoch.lock().ok()?))
+    }
+}
+async fn http(
+    addr: std::net::SocketAddr,
+    method: &str,
+    path: &str,
+    token: &str,
+    body: &str,
+) -> String {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let req = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    stream.write_all(req.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+        .await
+        .unwrap()
+        .unwrap();
+    String::from_utf8(response).unwrap()
+}
+fn body(response: &str) -> Value {
+    serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let ca_key = KeyPair::generate().unwrap();
+    let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca_params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
+    let ca = ca_params.self_signed(&ca_key).unwrap();
+    let issue = |name: &str, usage| {
+        let key = KeyPair::generate().unwrap();
+        let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
+        params.extended_key_usages = vec![usage];
+        let cert = params.signed_by(&key, &ca, &ca_key).unwrap();
+        (cert.der().to_vec(), key.serialize_der())
+    };
+    let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
+    let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
+    let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+    let now = crate::unix_now().unwrap();
+    let hash = kvp_policy::fingerprint(&client_cert);
+    let mut document = json!({"version":2,"lab_only":true,"organization_id":"org-a","revision":2,"issued_at":now-10,"expires_at":now+600,"max_sessions":4,"queue_capacity":4,
+        "bindings":[
+          {"certificate_der":client_cert,"organization_id":"org-a","hub_id":"hub-a","port_id":1,"vlan_id":10,"source_mac":[2,0,0,0,0,1]},
+          {"certificate_der":[2],"organization_id":"org-a","hub_id":"hub-b","port_id":2,"vlan_id":10,"source_mac":[2,0,0,0,0,2]}],
+        "rules":[{"organization_id":"org-a","hub_id":"hub-a","from_port":1,"to_port":100},{"organization_id":"org-a","hub_id":"hub-a","from_port":100,"to_port":1}],"revoked_subjects":[],
+        "router":{"interfaces":[
+          {"id":"a","hub_id":"hub-a","port_id":100,"vlan_id":10,"address":"10.1.0.1","network":"10.1.0.0","prefix":24,"mac":[2,0,0,0,1,1],"mtu":1500,"neighbors":[{"address":"10.1.0.2","mac":[2,0,0,0,0,1]}]},
+          {"id":"b","hub_id":"hub-b","port_id":200,"vlan_id":10,"address":"10.2.0.1","network":"10.2.0.0","prefix":24,"mac":[2,0,0,0,1,2],"mtu":1500,"neighbors":[]}],
+          "permits":[{"from":"a","to":"b"},{"from":"b","to":"a"}],"client_networks":[{"hub_id":"hub-a","port_id":1,"certificate_sha256":hash,
+          "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]}]},
+        "provider_grants":[{"organization_id":"org-a","certificate_sha256":hash,"hub_id":"hub-a","port_id":1,"provider_id":"wg-lab","protocol":"wireguard","layer":"l3",
+          "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}],"policy_revision":2,"policy_expires_at":now+600}]});
+    let bytes = serde_json::to_vec(&document).unwrap();
+    let policy_path = dir.path().join("policy");
+    let sig_path = dir.path().join("sig");
+    std::fs::write(&policy_path, &bytes).unwrap();
+    std::fs::write(&sig_path, signer.sign(&bytes).as_ref()).unwrap();
+    let (source, verified) = crate::PolicySource::open(
+        policy_path.clone(),
+        sig_path.clone(),
+        signer.public_key().as_ref().to_vec(),
+        "org-a".into(),
+        dir.path().join("revision"),
+        &[7; 32],
+    )
+    .unwrap();
+    let endpoint = kvp_transport_quic::server_endpoint_policy_lab(
+        "127.0.0.1:0".parse().unwrap(),
+        vec![CertificateDer::from(server_cert)],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(server_key)),
+        CertificateDer::from(ca.der().to_vec()),
+    )
+    .unwrap();
+    let quic_addr = endpoint.local_addr().unwrap();
+    let mut server = crate::Server::new(endpoint, verified).unwrap();
+    server
+        .enable_control(crate::ControlConfig {
+            organization_id: "org-a".into(),
+            token: "b".repeat(32),
+            journal_path: dir.path().join("control"),
+        })
+        .unwrap();
+    server.set_policy_source(source);
+    let config = || StatusConfig {
+        organization_id: "org-a".into(),
+        token: "a".repeat(32),
+        port: 0,
+    };
+    let default_status = server.status_service(config()).unwrap();
+    let default_listener = default_status.bind().await.unwrap();
+    let default_addr = default_listener.local_addr().unwrap();
+    let default_task = tokio::spawn(default_status.serve(default_listener));
+    let authority = Arc::new(Double {
+        snapshot: Mutex::new(ResourceSnapshot {
+            provenance: "lab-owner".into(),
+            epoch_before: 7,
+            epoch_after: 7,
+            captured_at: now - 1,
+            expires_at: now + 300,
+            all_providers_and_organizations: true,
+            routes_complete: true,
+            dns_complete: true,
+            claims: vec![ResourceClaims {
+                organization_id: "org-a".into(),
+                provider_id: "wg-lab".into(),
+                routes: vec![],
+                dns_suffixes: vec![],
+            }],
+        }),
+        epoch: Mutex::new(7),
+    });
+    let mut status = server.status_service(config()).unwrap();
+    Arc::get_mut(&mut status.state).unwrap().authority = Some(authority.clone());
+    let listener = status.bind().await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let status_task = tokio::spawn(status.serve(listener));
+    let engine = server.state.clone();
+    let server_task = tokio::spawn(server.run(std::future::pending()));
+    let mut client = kvp_transport_quic::connect(
+        quic_addr,
+        "localhost",
+        CertificateDer::from(ca.der().to_vec()),
+        vec![CertificateDer::from(client_cert)],
+        PrivateKeyDer::from(PrivatePkcs8KeyDer::from(client_key)),
+        "org-a",
+        "hub-a",
+    )
+    .await
+    .unwrap();
+    client.await_admission().await.unwrap();
+    let sessions = body(
+        &http(
+            addr,
+            "GET",
+            "/internal/v1/effective-sessions?organization=org-a",
+            &"b".repeat(32),
+            "",
+        )
+        .await,
+    );
+    let generation = sessions["sessions"][0]["generation"].as_str().unwrap();
+    let request = json!({"organization":"org-a", "hubId":"hub-a", "portId":1, "generation":generation,
+        "policyRevision":2,"policySha256":kvp_policy::fingerprint(&bytes),"providerId":"wg-lab","protocol":"wireguard","layer":"l3",
+        "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]});
+    let path = "/internal/v1/providers/plan";
+    assert!(http(
+        default_addr,
+        "POST",
+        path,
+        &"b".repeat(32),
+        &request.to_string()
+    )
+    .await
+    .starts_with("HTTP/1.1 503"));
+    assert!(
+        http(addr, "POST", path, &"a".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 401")
+    );
+    let response = http(addr, "POST", path, &"b".repeat(32), &request.to_string()).await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    let candidate = body(&response);
+    assert_eq!(candidate["result"], "candidate");
+    assert_eq!(candidate["fallback"], false);
+    assert_eq!(candidate["providerId"], "wg-lab");
+    assert_eq!(candidate["resourceEpoch"], 7);
+    assert_eq!(candidate["routes"], request["routes"]);
+    for (field, value) in [
+        ("organization", json!("org-b")),
+        ("hubId", json!("hub-b")),
+        ("generation", json!("00".repeat(16))),
+        ("providerId", json!("other")),
+        ("protocol", json!("quic")),
+        ("policyRevision", json!(1)),
+        (
+            "routes",
+            json!([{"prefix":"10.3.0.0/24","next_hop":"10.1.0.1"}]),
+        ),
+        (
+            "dns",
+            json!([{"suffix":"other.example","servers":["10.2.0.53"]}]),
+        ),
+        ("fallback", json!(true)),
+    ] {
+        let mut wrong = request.clone();
+        wrong[field] = value;
+        assert!(
+            !http(addr, "POST", path, &"b".repeat(32), &wrong.to_string())
+                .await
+                .starts_with("HTTP/1.1 200"),
+            "{field}"
+        );
+    }
+    let saved_hash = {
+        let mut state = engine.lock().unwrap();
+        let session = state
+            .sessions
+            .get_mut(&("org-a".into(), "hub-a".into(), 1))
+            .unwrap();
+        let saved = session.certificate_sha256;
+        session.certificate_sha256 = Some([99; 32]);
+        saved
+    };
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 403")
+    );
+    engine
+        .lock()
+        .unwrap()
+        .sessions
+        .get_mut(&("org-a".into(), "hub-a".into(), 1))
+        .unwrap()
+        .certificate_sha256 = saved_hash;
+    *authority.epoch.lock().unwrap() = 8;
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    *authority.epoch.lock().unwrap() = 7;
+    authority
+        .snapshot
+        .lock()
+        .unwrap()
+        .claims
+        .push(ResourceClaims {
+            organization_id: "org-b".into(),
+            provider_id: "other".into(),
+            routes: vec!["10.2.0.0/24".into()],
+            dns_suffixes: vec![],
+        });
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    authority.snapshot.lock().unwrap().claims.pop();
+    authority
+        .snapshot
+        .lock()
+        .unwrap()
+        .claims
+        .push(ResourceClaims {
+            organization_id: "org-b".into(),
+            provider_id: "other".into(),
+            routes: vec![],
+            dns_suffixes: vec!["child.internal.example".into()],
+        });
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    authority.snapshot.lock().unwrap().claims.pop();
+    let snapshot_expiration = authority.snapshot.lock().unwrap().expires_at;
+    authority.snapshot.lock().unwrap().expires_at = crate::unix_now().unwrap();
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    authority.snapshot.lock().unwrap().expires_at = snapshot_expiration;
+    authority.snapshot.lock().unwrap().claims.clear();
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+
+    let expires = crate::unix_now().unwrap() + 5;
+    document["expires_at"] = expires.into();
+    document["revision"] = 3.into();
+    document["provider_grants"] = json!([]);
+    document["revoked_subjects"] = json!([hash]);
+    document["router"]["client_networks"] = json!([]);
+    let next = serde_json::to_vec(&document).unwrap();
+    // Advance the real revision journal first while the engine still holds the
+    // old policy: the old signed grant must immediately fail as a replay.
+    {
+        let state = engine.lock().unwrap();
+        let mut store = state.revision_store.as_ref().unwrap().lock().unwrap();
+        kvp_policy::VerifiedPolicy::verify_and_commit(
+            &next,
+            signer.sign(&next).as_ref(),
+            signer.public_key().as_ref(),
+            "org-a",
+            crate::unix_now().unwrap(),
+            &mut store,
+        )
+        .unwrap();
+    }
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 403")
+    );
+    std::fs::write(&sig_path, signer.sign(&next).as_ref()).unwrap();
+    std::fs::write(&policy_path, &next).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if engine.lock().unwrap().policy.revision == 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &request.to_string())
+            .await
+            .starts_with("HTTP/1.1 409")
+    );
+    let mut revoked = request.clone();
+    revoked["policyRevision"] = 3.into();
+    revoked["policySha256"] = kvp_policy::fingerprint(&next).into();
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &revoked.to_string())
+            .await
+            .starts_with("HTTP/1.1 403")
+    );
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while crate::unix_now().unwrap() < expires {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        http(addr, "POST", path, &"b".repeat(32), &revoked.to_string())
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    client.close();
+    status_task.abort();
+    default_task.abort();
+    server_task.abort();
+}

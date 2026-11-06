@@ -9,6 +9,8 @@ license.workspace = true
 base64 = "0.22"
 rustls-webpki = { version = "0.103", features = ["std"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+kvp-core = { path = "../kvp-core" }
+kvp-protocol = { path = "../kvp-protocol" }
 kvp-switch = { path = "../kvp-switch" }
 kvp-policy = { path = "../kvp-policy" }
 kvp-router = { path = "../kvp-router" }

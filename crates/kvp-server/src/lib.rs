@@ -74,6 +74,8 @@ pub(crate) struct State {
     pub(crate) policy: Policy,
     pub(crate) policy_document: Vec<u8>,
     pub(crate) policy_signature: Vec<u8>,
+    pub(crate) verified_policy: Option<VerifiedPolicy>,
+    pub(crate) revision_store: Option<Arc<Mutex<kvp_policy::RevisionStore>>>,
     pub(crate) control: Option<control::ControlStore>,
     pub(crate) router: Option<router::RouterEngine>,
 }
@@ -265,7 +267,7 @@ pub struct PolicySource {
     signature: PathBuf,
     public_key: Vec<u8>,
     organization: String,
-    store: kvp_policy::RevisionStore,
+    store: Arc<Mutex<kvp_policy::RevisionStore>>,
     seen: String,
 }
 impl PolicySource {
@@ -306,7 +308,7 @@ impl PolicySource {
                 signature,
                 public_key,
                 organization,
-                store,
+                store: Arc::new(Mutex::new(store)),
                 seen,
             },
             verified,
@@ -339,7 +341,7 @@ impl PolicySource {
             &self.public_key,
             &self.organization,
             unix_now().ok_or(kvp_policy::Error::Time)?,
-            &mut self.store,
+            &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
             |policy| prepare_policy_with_control_hubs(policy, control_hubs),
         );
         match result {
@@ -489,6 +491,8 @@ impl Server {
                 policy: verified.policy().clone(),
                 policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(),
+                verified_policy: Some(verified.clone()),
+                revision_store: None,
                 control: None,
                 router,
             })),
@@ -516,6 +520,9 @@ impl Server {
     }
 
     pub fn set_policy_source(&mut self, source: PolicySource) {
+        if let Ok(mut state) = self.state.lock() {
+            state.revision_store = Some(source.store.clone());
+        }
         self.source = Some(source);
     }
 
@@ -551,6 +558,7 @@ impl Server {
                                     state.policy = next.policy().clone();
                                     state.policy_document = next.document().to_vec();
                                     state.policy_signature = next.signature().to_vec();
+                                    state.verified_policy = Some(next.clone());
                                     self.grants = grants;
                                     self.policy = next;
                                     accepting.abort_all();

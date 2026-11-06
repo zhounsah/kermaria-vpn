@@ -367,7 +367,9 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64",
+ "kvp-core",
  "kvp-policy",
+ "kvp-protocol",
  "kvp-router",
  "kvp-switch",
  "kvp-transport-quic",
