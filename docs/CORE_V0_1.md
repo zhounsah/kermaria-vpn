@@ -23,6 +23,8 @@
 
 **GO LAB Core V0.1** exige G1 à G5 sur les artefacts exacts. Les essais Linux L2, les tests .NET/Rust sur doubles, le pilote PnP/IPC fermé et le trafic OpenVPN natif DEV ne satisfont pas G4. **GO production** exige ensuite signature et certification du pilote par cible, Secure Boot/HVCI, Windows Server 2025, sécurité et exploitation qualifiées ; aucun de ces prérequis n'est inféré du GO LAB.
 
+Les [scripts de distribution](../distribution/core-v0.1/README.md) permettent maintenant de copier et retirer les composants sur une VM Hyper-V `KVP-*` identifiée par son UUID SMBIOS et un manifeste vérifié. Le test local couvre les refus et le rollback borné, sans exécuter d'installation en VM. Le paquet client crée un service manuel `--service-lab` sans le démarrer ; le paquet serveur copie les binaires sans installer de service moteur. Ces opérations ne provisionnent ni pilote, ni PKI, ni profil et ne satisfont donc pas G5.
+
 ## Modules futurs conservés
 
 Les travaux 12.2 à 12.7 restent dans le dépôt : Always On, HA, IKEv2, OpenVPN, SSTP, WireGuard et planification multi-provider. Leurs entrées produit demeurent fermées ou `unavailable` tant qu'une connexion native Kermaria qualifiée et leurs propres preuves ne sont pas disponibles. Ils ne figurent pas dans les critères bloquants Core V0.1. Le moteur QUIC/L2, la politique, le contrat de session et les adaptateurs de transport restent séparés pour permettre leur activation ultérieure.
