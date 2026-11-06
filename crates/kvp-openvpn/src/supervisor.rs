@@ -26,7 +26,7 @@ pub struct LabConfig<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SupervisorEvent {
-    ProcessStarted,
+    ProcessStarted { pid: u32 },
     ManagementPeerVerified,
     Management(Event),
     Stopped,
@@ -157,13 +157,14 @@ pub fn supervise(config: &LabConfig<'_>, mut audit: impl FnMut(SupervisorEvent))
             "--management-client",
             "--management-client-auth",
             "--management-hold",
+            "--management-query-passwords",
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
     let mut child = OwnedChild(child);
-    audit(SupervisorEvent::ProcessStarted);
+    audit(SupervisorEvent::ProcessStarted { pid: child.0.id() });
     let result = (|| {
         let deadline = Instant::now() + config.startup_timeout;
         let stream = loop {
@@ -198,7 +199,11 @@ pub fn supervise(config: &LabConfig<'_>, mut audit: impl FnMut(SupervisorEvent))
         })
     })();
     if child.0.try_wait()?.is_none() {
-        child.0.kill()?;
+        if let Err(error) = child.0.kill() {
+            if child.0.try_wait()?.is_none() {
+                return Err(error);
+            }
+        }
         child.0.wait()?;
     }
     drop(child);

@@ -5,7 +5,7 @@ fn main() {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
     let args: Vec<_> = std::env::args().collect();
-    assert_eq!(args.len(), 9);
+    assert_eq!(args.len(), 10);
     assert_eq!(args[1], "--config");
     assert_eq!(args[3], "--management");
     assert_eq!(
@@ -14,7 +14,8 @@ fn main() {
             "unix",
             "--management-client",
             "--management-client-auth",
-            "--management-hold"
+            "--management-hold",
+            "--management-query-passwords"
         ]
     );
     let mode = std::fs::read_to_string(&args[2]).unwrap();

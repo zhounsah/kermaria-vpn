@@ -22,6 +22,7 @@ const MAX_ENV_LINES: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
+    ManagementHoldObserved,
     AdmissionDenied { client_id: u32, key_id: u32 },
     ReauthenticationDeniedAndKillRequested { client_id: u32, key_id: u32 },
     EstablishedObserved { client_id: u32 },
@@ -117,7 +118,18 @@ pub fn run<R: BufRead, W: Write, F: FnMut(Event)>(
             }
             continue;
         }
-        if let Some(body) = line.strip_prefix(">CLIENT:") {
+        if let Some(body) = line.strip_prefix(">HOLD:") {
+            if body != "Waiting for hold release"
+                && body
+                    .strip_prefix("Waiting for hold release:")
+                    .is_none_or(|delay| number(delay).is_err())
+            {
+                return Err(invalid());
+            }
+            audit(Event::ManagementHoldObserved);
+        } else if line.starts_with(">PASSWORD:") {
+            return Err(io::Error::other("unexpected management password request"));
+        } else if let Some(body) = line.strip_prefix(">CLIENT:") {
             let fields: Vec<_> = body.split(',').collect();
             pending = Some(match fields.as_slice() {
                 ["CONNECT", cid, kid] => Pending::Connect(number(cid)?, number(kid)?),

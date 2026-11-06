@@ -77,3 +77,18 @@ fn certificate_fingerprint_alone_never_authorizes() {
         }]
     );
 }
+
+#[test]
+fn reports_hold_and_fails_closed_on_password_request() {
+    let (commands, events, error) =
+        simulate(">HOLD:Waiting for hold release:0\n>PASSWORD:Need 'Auth' username/password\n");
+    assert!(commands.is_empty());
+    assert_eq!(events, vec![Event::ManagementHoldObserved]);
+    assert_eq!(error, std::io::ErrorKind::Other);
+    for bad in [">HOLD:other\n", ">HOLD:Waiting for hold release:1x\n"] {
+        let (commands, events, error) = simulate(bad);
+        assert!(commands.is_empty());
+        assert!(events.is_empty());
+        assert_eq!(error, std::io::ErrorKind::InvalidData);
+    }
+}

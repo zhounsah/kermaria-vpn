@@ -10,8 +10,12 @@ secret. Les entrées sont bornées ; toute erreur met fin au traitement.
 Le superviseur `supervisor::supervise`, compilé uniquement sous Linux, lance un
 processus externe sur configuration **LAB_ONLY de confiance**, crée un sous-répertoire
 privé et une socket Unix, puis vérifie via `SO_PEERCRED` le PID et l'UID de
-l'enfant. Il impose `management-client`, `management-client-auth` et
-`management-hold` : il ne libère jamais l'attente. Perte du flux, erreur, sortie
+l'enfant. Il impose `management-client`, `management-client-auth`,
+`management-hold` et `management-query-passwords` : il ne libère jamais
+l'attente, ne fournit aucun identifiant et ferme sur une demande `PASSWORD`.
+Une notification `HOLD` reconnue produit `ManagementHoldObserved` sans valider
+une connexion. L'événement `ProcessStarted` contient le PID de l'enfant.
+Perte du flux, erreur, sortie
 prématurée ou délai entraînent l'arrêt et la récolte de l'enfant. Le processus
 est aussi arrêté par un garde de portée en cas d'erreur ou de panique normale ;
 `management-client` demande à OpenVPN de quitter à la perte du canal.
@@ -243,3 +247,32 @@ Les contrôles de namespace et de hash restent tributaires de l'environnement et
 des variables de l'opérateur ; la confiance dans les bibliothèques et l'absence
 de modification concurrente doivent être assurées par le montage LAB en lecture
 seule. Ce test ne déverrouille aucun superviseur produit.
+
+### Superviseur Linux avec le binaire réel — LAB_ONLY
+
+Le test opt-in `real_supervisor_hold` utilise `supervisor::supervise` et le même
+binaire 2.7.8 épinglé, les mêmes variables et le même isolement bubblewrap que
+le test réel précédent. Il crée dans `/tmp` une configuration 0600 contenant
+`dev null`, `tls-client`, l'empreinte publique d'exemple de l'archive signée,
+`pull`, `auth-user-pass`, `bind`, `route-noexec` et `ifconfig-noexec`. Aucun
+fichier certificat/clé/CA, identifiant ou endpoint distant n'est fourni.
+Le superviseur ajoute lui-même les options management ci-dessus.
+
+```sh
+cargo test --offline --manifest-path /repo/Cargo.toml --test real_supervisor_hold \
+  -- --ignored --exact real_supervisor_observes_hold_and_cleans_up --nocapture
+```
+
+Le 6 novembre 2026, ce test a observé le démarrage, `SO_PEERCRED` vérifié,
+`HOLD`, puis une erreur de délai d'inactivité suivie de l'arrêt et de la récolte
+du processus. Il a contrôlé l'absence de son PID dans `/proc`, puis l'absence
+de socket et répertoire résiduels. Le délai est volontaire : il ne représente
+pas une sortie normale OpenVPN. La commande `version` n'est pas envoyée par ce
+test ; le test `real_management_hold` ci-dessus couvre cet échange distinct.
+Le mode OpenVPN ici est un client TLS maintenu en attente : il ne démontre pas
+le traitement `CONNECT`/`REAUTH` par un vrai serveur. Ces refus restent vérifiés
+sur doubles. Aucun `hold release`, `Connected`, authentification, trafic ou
+service produit n'est revendiqué ; ce test ne vérifie pas l'identité de la
+configuration au-delà des préconditions du LAB ni la protection contre un
+opérateur du même UID ou privilégié. Le nettoyage de la socket repose toujours
+sur un garde dont les erreurs ne sont pas remontées en dehors du test.

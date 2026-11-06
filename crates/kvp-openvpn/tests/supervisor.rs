@@ -47,10 +47,10 @@ fn authenticates_child_denies_and_cleans_up_after_disconnect() {
     let mut events = Vec::new();
     let err = supervise(&fixture.config(), |event| events.push(event)).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
-    assert_eq!(
-        events,
-        vec![
-            SupervisorEvent::ProcessStarted,
+    assert!(matches!(
+        events.as_slice(),
+        [
+            SupervisorEvent::ProcessStarted { pid: 1.. },
             SupervisorEvent::ManagementPeerVerified,
             SupervisorEvent::Management(Event::AdmissionDenied {
                 client_id: 7,
@@ -58,7 +58,7 @@ fn authenticates_child_denies_and_cleans_up_after_disconnect() {
             }),
             SupervisorEvent::Stopped
         ]
-    );
+    ));
 }
 
 #[test]
@@ -83,10 +83,13 @@ fn startup_timeout_stops_child_before_connection() {
     let mut events = Vec::new();
     let err = supervise(&config, |event| events.push(event)).unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
-    assert_eq!(
-        events,
-        vec![SupervisorEvent::ProcessStarted, SupervisorEvent::Stopped]
-    );
+    assert!(matches!(
+        events.as_slice(),
+        [
+            SupervisorEvent::ProcessStarted { pid: 1.. },
+            SupervisorEvent::Stopped
+        ]
+    ));
 }
 
 #[test]
