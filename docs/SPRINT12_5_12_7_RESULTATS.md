@@ -1,6 +1,6 @@
 # Sprints 12.5 à 12.7 — bilan intermédiaire du 6 novembre 2026
 
-**Dernière intégration contrôlée : `f4cf683` (OpenVPN natif LAB_ONLY), après `849015a` (WireGuard), `c92ac24` (RRAS/IKEv2) et `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
+**Dernière intégration contrôlée : `d4fab2b` (supervision Rust OpenVPN en HOLD), après `f4cf683` (trafic OpenVPN natif LAB_ONLY), `849015a` (WireGuard), `c92ac24` (RRAS/IKEv2) et `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
 
 **Décision : progrès de code et d'inventaire, mais 12.5, 12.6 et 12.7 ne sont pas terminés. NO-GO pour une admission ou une interopérabilité native de ces nouveaux providers.** Le résultat `Candidate`, une présence de pair, un service actif ou un compteur ne démontrent pas une connexion VPN utilisable. La phase 10E reste suspendue.
 
@@ -323,6 +323,29 @@ Un banc opt-in lance deux **OpenVPN Community 2.7.8 externes** dans trois namesp
 **Relance pilote :** le test Cargo `--all-features` termine code 0 avec **26 tests réussis**, cinq opt-in ignorés. Les deux nouveaux tests natifs opt-in terminent code 0 : le scénario positif observe TLS 1.3 des deux côtés, deux TUN, **ICMP 2/2 dans chaque sens** et teardown vérifié ; le scénario dégradé couvre sept refus avec rollback vérifié, dont mauvaise empreinte, mort du backend et perte management. Format et Clippy `--all-targets --all-features -D warnings` passent. Après essai, zéro processus OpenVPN et zéro dossier temporaire du banc ont été observés. L'empreinte SHA-256 du binaire externe a été revérifiée avant exécution.
 
 **Portée :** trafic OpenVPN natif réel dans un laboratoire Linux isolé. Les identités sont des fixtures éphémères ; aucune session mTLS Kermaria, politique signée liée au client, révocation opérationnelle, ACL produit, qualification Windows ou état `Connected` Kermaria n'est démontré. Le banc ne règle pas la récupération après crash brutal du superviseur. Aucune VM ou ressource HOME.BZH modifiée ; phase 10E suspendue. **Sprint 12.5 produit et sprints 12.6–12.7 toujours inachevés.**
+
+## Addendum — accès Hyper-V distant et inventaire invité DEV, 6 novembre
+
+La commande de lecture seule demandée a été exécutée via PowerShell dans `functions.exec → tools.exec_command` :
+
+```powershell
+Get-VM -ComputerName "KERMARIA-SRV-01.home.bzh" -Name "KVP*" -ErrorAction Stop |
+    Select-Object Name, State, Generation, VMId
+```
+
+Elle a terminé avec **code 0** et retourné huit VM `KVP*` en cours d'exécution, toutes de génération 2. Les VM de validation envisagées sont `KVP-P10-WPF-NATIVE-20261105` et `KVP-P10-SERVER` ; la VM `KVP-P10E-ROLLBACK-R-20261104` appartient à la phase 10E suspendue et n'a pas été utilisée. Les adaptateurs consultés des deux premières VM sont sur des commutateurs `Private`, et leurs checkpoints préexistants ont été identifiés en lecture seule.
+
+Le refus antérieur provenait d'un **autre appel**, `Get-VM` sans `-ComputerName`, qui interrogeait RDC-07 localement. L'exception était `VirtualizationException: Vous ne disposez pas de l'autorisation requise pour effectuer cette tâche. Contactez l'administrateur de la stratégie d'autorisation pour l'ordinateur RDC-07.` Cet appel avait été exécuté par PowerShell et refusé par la couche Windows/Hyper-V locale ; ce n'était pas un refus d'approbation Codex avant exécution. Il ne prouvait rien sur les droits distants de SRV-01. Aucune permission n'a été modifiée et aucun refus contourné.
+
+PowerShell Direct via l'hôte distant a ensuite réussi **en lecture seule** avec les identifiants DEV locaux préexistants, sans afficher de secret. La VM WPF est Windows 11 Professionnel ; `KermariaVpnLabAgent` y est `Running`, `RemoteAccess` `Stopped`, et aucun `openvpn.exe`, `wg.exe` ou `wireguard.exe` n'a été trouvé dans son PATH. La VM serveur est Windows Server 2025 Standard ; `IKEEXT` et `RemoteAccess` y sont `Stopped`, aucun de ces binaires n'est dans son PATH, et les chemins usuels `C:\Program Files\OpenVPN\bin\openvpn.exe` et `C:\Program Files\WireGuard\wireguard.exe` n'existent pas. Ces sondes ne constituent ni une recherche exhaustive de logiciels ni un essai VPN. Aucune VM, aucun service et aucune configuration d'hyperviseur n'ont été modifiés.
+
+## Addendum — supervision Rust OpenVPN intégrée au pilote `d4fab2b`
+
+Le commit agent `6c42ff9` a été relu puis intégré au pilote comme `d4fab2b` (parent `6d7bdc9`). Le chemin Rust `HeldBackend` partage le cycle de vie du superviseur existant : enfant direct, fichier image et namespace contrôlés, configuration copiée en memfd scellé, canal Unix avec `SO_PEERCRED`, budget de délai absolu, commandes management `version` et `state` bornées, observation d'absence de TUN/socket IP pendant HOLD, arrêt et récolte. La libération de HOLD et l'admission produit restent fermées. Le banc Python ne fait que préparer namespaces et matériel éphémère puis invoquer l'outil Rust.
+
+Sur le **HEAD pilote intégré**, `cargo test --locked --offline --manifest-path crates/kvp-openvpn/Cargo.toml --all-features --quiet` sous WSL Ubuntu 26.04 termine code 0 : **34 tests réussis**, six opt-in ignorés. Le test natif opt-in `linux_rust_held` termine code 0 dans trois modes (observation, délai expiré, mort du backend), avec deux vrais lancements OpenVPN Community 2.7.8 par mode et arrêt vérifié. L'agent a également rapporté 20 tests sans feature, formatage et Clippy strict réussis dans son worktree ; ces trois commandes n'ont pas été relancées sur le pilote pour cet addendum. Le contrôle Git du lot et du cherry-pick est sans erreur.
+
+**Portée exacte :** l'essai natif de ce nouveau chemin prouve lancement et supervision Rust d'un OpenVPN réel **maintenu en HOLD**. Il ne crée aucun TUN, handshake TLS ni trafic. Le banc antérieur `f4cf683` a réellement obtenu TLS 1.3, TUN et ICMP, mais son chemin positif est un contrôleur Python distinct. Aucune preuve ne relie encore ce trafic à l'admission Kermaria, à la politique signée, aux ACL/routes/DNS appliquées ou à l'API. Aucun `Connected` provider n'est revendiqué. Phase 10E suspendue.
 
 ## Conditions de reprise
 
