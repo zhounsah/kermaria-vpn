@@ -85,6 +85,16 @@ plateforme. Tests politiques : 25 réussis (dont trois nouveaux groupes), signat
 identité exacte, ACL/VLAN, expiration, révocation, ancien document refusé après
 réouverture réelle du journal et champs JSON ambigus. Tests OpenVPN : suite
 Windows et mutex natif réussis ; ces tests ne prouvent pas un tunnel en VM.
+Suite finale OpenVPN avec toutes les features : **89 réussis, 2 ignorés opt-in**.
+Sans features : **33 réussis, 2 ignorés opt-in**.
+Le test du propriétaire lance aussi un second processus Windows réel. Dans un
+répertoire neuf de test, il utilise le vrai lecteur de politique, le journal,
+les handles et les API Windows pour vérifier revalidation, révocation courante,
+suppression du seul témoin détenu et conservation/refus de reprise après sortie
+sans `complete()`. Signer et certificats de ce test restent des fixtures.
+Les deux crates passent format et Clippy strict tous targets ; le diagnostic
+Clippy préexistant `chunks_exact_to_as_chunks` du vérificateur a été corrigé
+sans changer le découpage des ancres de 32 octets.
 
 ## Banc natif et retour arrière
 
@@ -101,8 +111,10 @@ dans `LOCALAPPDATA/KvpOpenVpnPolicyState`, puis conservés ; jamais réinitialis
 Les secrets ne sont ni exportés ni journalisés. Les clés TLS et d'émetteur sont
 éphémères dans les invités. Le banc publie une vraie politique v2 signée avec
 les certificats réellement employés et contrôle le tunnel natif. Les scénarios
-couvrent arrêt normal/concurrent/rejeu, révocation signée et actualisation
-invalide ; le mode expiration reste disponible séparément.
+**implémentés** sont arrêt normal/concurrent/rejeu, révocation signée,
+actualisation invalide, signature invalide et expiration. Leur disponibilité
+dans le script ne signifie pas leur qualification ; les résultats ci-dessous
+font foi.
 
 Retour principal : arrêt management authentifié, récolte du Job, contrôle exact
 des filtres avant retrait des règles du seul essai, TAP identifié/déconnecté,
@@ -111,5 +123,77 @@ clés/profils et comparaison des baselines. Un résidu ambigu est un échec sans
 nettoyage déduit. Checkpoints de secours identifiés, sans restauration automatique
 ni reboot ; sauvegardes externes et restaurabilité actuelle non prouvées.
 
-Résultats de cette tranche native à compléter après exécution. Les preuves
-historiques dans les autres rapports ne valent pas qualification du nouveau code.
+## Résultats natifs du 6 novembre 2026
+
+Chaque relevé JSON contient le commit source, les SHA-256 des deux EXE copiés
+et vérifiés dans les invités, les deux prévols, captures natives et baselines.
+Le contrôleur Rust exploite le vrai OpenVPN installé ; aucun faux backend dans
+ces quatre essais. L'ancre, l'émetteur Ed25519 et les certificats TLS sont
+éphémères et LAB, sans PKI de produit. Les MAC/VLAN du document v2 servent au
+schéma de politique du banc ; ils ne prouvent pas une identité de miniport.
+
+| Relevé | Source | Résultat observé |
+|---|---|---|
+| [Positive 01](evidence/windows-policy-positive-01.json) | `d28df9c` | Admission v2 des deux contrôleurs, serveur libère HOLD ; WPF refuse la collecte avant son ACK HOLD, pair arrêté. Aucun ICMP positif. Baseline serveur identique, WPF diffère par trois routes APIPA du TAP. |
+| [Diagnostic 02](evidence/windows-policy-diagnostic-02.json) | `39f4d8c` | Refus serveur `invalid log chronology or flags`, WPF arrêté ensuite ; aucun trafic. Baseline serveur identique ; les trois routes APIPA ont disparu côté WPF, donc ce relevé diffère de son prévol mais correspond exactement au baseline initial 01. |
+| [Chronologie 03](evidence/windows-policy-chronology-03.json) | `e86a9d3` | Les deux HOLD sont libérés ; serveur observe TLS 1.3 et état backend connecté, sans AES-GCM observé. WPF refuse `TLS session changed or unavailable` ; le pair s'arrête. Aucun marqueur combiné TLS/AES/état et aucun ICMP positif. Baselines identiques des deux côtés. |
+| [Signature altérée 04](evidence/windows-policy-badsignature-04.json) | `e86a9d3` | **PASS négatif natif**, vérificateur hors ligne PASS : `PermissionDenied` des deux côtés, aucun HOLD libéré, zéro OpenVPN et baselines identiques. |
+
+Les tentatives concurrentes de 01–03 interviennent après la sortie du premier
+contrôleur : **elles ne prouvent pas l'exclusion pendant un tunnel actif**.
+Les refus de rejeu sont présents après consommation de nonce, mais ne qualifient
+pas un cycle positif. Révocation d'un tunnel actif, expiration v2 native,
+maintien TLS/AES/état et trafic ne sont **pas acquis** sur ce chemin.
+Les scénarios natifs de révocation/actualisation invalide n'ont pas été lancés,
+car la preuve positive préalable échoue. La révocation du lecteur courant est
+testée localement avec vraies API Windows et politique fixture.
+
+Le contrôle de chronologie/session reste fermé ; aucun seuil n'a été élargi et
+aucune notification ambiguë ignorée pour faire passer la recette. Le diagnostic
+numérique ajouté n'a pas capturé un nouveau refus de chronologie en 03 ; sa
+cause exacte n'est donc pas établie. Les flags et horodatages du management
+ont été confrontés au [code officiel manage.c](https://github.com/OpenVPN/openvpn/blob/master/src/openvpn/manage.c)
+et à [error.c](https://github.com/OpenVPN/openvpn/blob/master/src/openvpn/error.c),
+sans conclure que cette seule inspection explique le comportement du MSI.
+
+Pour les essais 03–04, EXE contrôleur
+`303AE2439852F1DA41102CBEF93EFCCD19F00BBCA17435A6A05AE691FE462325`,
+émetteur LAB
+`3DE610AB5C51A9CE59B651BA133ABFFE77D07D17B69835A53F5CE0D2127E3043`.
+Après ces essais, l'extraction privée de `open_state` pour tester la vraie
+admission sur des fichiers temporaires et l'effacement du secret sur erreur de
+taille ont été vérifiés localement ; cette dernière source n'est pas redéployée
+dans les VM. Ne pas attribuer les relevés 01–04 à un binaire final non exécuté.
+
+Prévol de chaque essai : VM serveur `c31f4734-7a60-4851-8925-a4c70175a0e1`,
+WPF `f3449f28-bf6d-44e1-9041-d376dcfae087`, interfaces toutes sur switches
+Private, Secure Boot actif, checkpoints exacts serveur
+`90cdfe00-15ff-4113-8615-d5c66b6ace3b` et WPF
+`7d15dee1-446c-4d1e-9fd6-4eea5ba3e05d`. BitLocker WPF :
+`ConversionStatus=1`, `ProtectionStatus=0` ; serveur : namespace CIM absent,
+cmdlet et manage-bde indisponibles, **état inconnu**. Aucun paramètre de
+protection, de disque ou de démarrage n'est changé ; sauvegardes externes et
+restaurabilité actuelle des checkpoints restent non vérifiées.
+
+Tous les relevés terminent avec zéro OpenVPN et aucune nouvelle clé TLS ou
+d'émetteur restante. Les deux dernières recettes reviennent aux baselines
+collectées ; comparaison cumulative de 01.Before à 04.After identique par rôle.
+Aucune route APIPA n'a été supprimée manuellement. Le journal, son secret sous
+ACL et les marqueurs de nonce consommés restent intentionnellement en invité.
+Les exécutables, logs bruts et ancres publiques de banc peuvent rester dans
+leurs répertoires privés ; les logs bruts ne sont pas exportés dans Git.
+Le [contrôle final en lecture seule](evidence/windows-policy-final-state.json),
+à 12:02 UTC, confirme les deux TAP déconnectés, aucun OpenVPN, témoin `active`,
+règle pare-feu de cette campagne, adresse TUN ou route APIPA ; Secure Boot actif.
+Le journal et son secret sont présents sans export de leur contenu. Le
+vérificateur hors ligne rejette bien les trois relevés positifs incomplets et
+accepte seulement le négatif natif 04.
+
+**État livré : code Windows compilé et testé, admission LAB v2 partiellement
+exercée nativement, refus de mauvaise signature acquis, tunnel positif de cette
+branche non qualifié. Autorité de session indépendante et Connected produit
+toujours NO-GO.** Le dépôt pilote d'intégration était propre à `b977b3e` au
+départ ; au dernier contrôle il a avancé séparément à `91dd077`, propre, sans
+intégration du commit fonctionnel de cette branche. Notre travail reste dans
+son worktree distinct ; aucun changement pilote NDIS, production, hyperviseur global,
+phase 10E, protections Windows, refus plateforme ou nettoyage `.build`.

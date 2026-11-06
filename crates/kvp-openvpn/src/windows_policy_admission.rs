@@ -104,15 +104,26 @@ impl Admission {
         certificate: Vec<u8>,
         deadline: Instant,
     ) -> io::Result<(Self, Grant)> {
-        let owner = Owner::acquire()?;
-        let (anchor_pin, anchor) = read(anchor_path, 32, deadline)?;
         let state = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(denied)?)
             .join("KvpOpenVpnPolicyState");
-        let (secret_pin, mut secret) = read(&state.join("journal.secret"), 32, deadline)?;
-        if state.join("active").try_exists()? {
+        Self::open_state(root, anchor_path, certificate, state, deadline)
+    }
+
+    fn open_state(
+        root: &Path,
+        anchor_path: &Path,
+        certificate: Vec<u8>,
+        state: PathBuf,
+        deadline: Instant,
+    ) -> io::Result<(Self, Grant)> {
+        let owner = Owner::acquire()?;
+        let (anchor_pin, anchor) = read(anchor_path, 32, deadline)?;
+        if state.join("active").try_exists()? || anchor.len() != 32 {
             return Err(denied());
         }
-        if anchor.len() != 32 || secret.len() != 32 {
+        let (secret_pin, mut secret) = read(&state.join("journal.secret"), 32, deadline)?;
+        if secret.len() != 32 {
+            secret.fill(0);
             return Err(denied());
         }
         // Préprovisionné sous ACL DEV : jamais de réinitialisation du journal.
@@ -233,11 +244,121 @@ impl Admission {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ring::{
+        rand::SystemRandom,
+        signature::{Ed25519KeyPair, KeyPair},
+    };
+    use serde_json::{json, Value};
+    use std::time::Duration;
+
+    #[test]
+    fn native_owner_child() {
+        if std::env::var("KVP_POLICY_OWNER_CHILD").as_deref() == Ok("LAB_ONLY") {
+            assert!(matches!(Owner::acquire(), Err(e) if e.kind() == io::ErrorKind::AlreadyExists));
+        }
+    }
+
     #[test]
     fn windows_owner_is_exclusive_and_released_on_drop() {
         let owner = Owner::acquire().unwrap();
         assert!(matches!(Owner::acquire(), Err(e) if e.kind() == io::ErrorKind::AlreadyExists));
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "windows_community_held::tunnel::policy::tests::native_owner_child",
+            ])
+            .env("KVP_POLICY_OWNER_CHILD", "LAB_ONLY")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
         drop(owner);
         assert!(Owner::acquire().is_ok());
+        native_policy_files_and_crash_marker();
+    }
+
+    fn publish(path: &Path, doc: &Value, pair: &Ed25519KeyPair) {
+        let bytes = serde_json::to_vec(doc).unwrap();
+        let envelope = json!({"document": STANDARD.encode(&bytes),
+            "signature":STANDARD.encode(pair.sign(&bytes).as_ref())});
+        std::fs::write(path, serde_json::to_vec(&envelope).unwrap()).unwrap();
+    }
+
+    fn native_policy_files_and_crash_marker() {
+        // Fichiers/verrous/API Windows réels ; certificats, signer et politique fixtures.
+        let key = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let pair = Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "kvp-policy-state-{}-{}",
+            std::process::id(),
+            now().unwrap()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let anchor = root.join("anchor.pub");
+        let path = root.join("current-policy.json");
+        std::fs::write(&anchor, pair.public_key().as_ref()).unwrap();
+        std::fs::write(root.join("journal.secret"), [7; 32]).unwrap();
+        std::fs::write(root.join("revisions"), []).unwrap();
+        let time = now().unwrap();
+        let mut doc = json!({"version":2,"lab_only":true,"organization_id":"LAB_ONLY","revision":1,
+            "issued_at":time-1,"expires_at":time+60,"max_sessions":2,"queue_capacity":4,
+            "bindings":[{"certificate_der":[1],"organization_id":"LAB_ONLY","hub_id":"dev","port_id":1,"vlan_id":125,"source_mac":[2,0,0,0,0,1]},
+                {"certificate_der":[2],"organization_id":"LAB_ONLY","hub_id":"dev","port_id":2,"vlan_id":125,"source_mac":[2,0,0,0,0,2]}],
+            "rules":[{"organization_id":"LAB_ONLY","hub_id":"dev","from_port":1,"to_port":2},
+                {"organization_id":"LAB_ONLY","hub_id":"dev","from_port":2,"to_port":1}],
+            "revoked_subjects":[],"openvpn_tunnels":[{"provider_id":"openvpn-dev-1","hub_id":"dev","port_id":1,"peer_port_id":2,
+                "certificate_sha256":kvp_policy::fingerprint(&[1]),"peer_certificate_sha256":kvp_policy::fingerprint(&[2]),
+                "role":1,"image_sha256":crate::windows_tunnel_grant::IMAGE_HASH,"config_sha256":"aa".repeat(32),
+                "connected_subnet":"10.253.125.0/30","nonce":"bb".repeat(32),"issued_at":time-1,"expires_at":time+60}]});
+        publish(&path, &doc, &pair);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        std::fs::write(root.join("journal.secret"), [7; 31]).unwrap();
+        assert!(
+            matches!(Admission::open_state(&root, &anchor, vec![1], root.clone(), deadline),
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied)
+        );
+        std::fs::write(root.join("journal.secret"), [7; 32]).unwrap();
+        let (mut a, _) =
+            Admission::open_state(&root, &anchor, vec![1], root.clone(), deadline).unwrap();
+        a.check(deadline).unwrap();
+        a.arm().unwrap();
+        assert!(root.join("active").exists());
+        a.complete().unwrap();
+        assert!(!root.join("active").exists());
+        // Révocation publiée dans le vrai fichier, sans redémarrer Admission.
+        doc["revision"] = json!(2);
+        doc["openvpn_tunnels"] = json!([]);
+        doc["revoked_subjects"] = json!([kvp_policy::fingerprint(&[2])]);
+        publish(&path, &doc, &pair);
+        assert_eq!(
+            a.check(deadline).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        drop(a);
+        // Nouveau grant signé, puis simulation d'une sortie sans complete().
+        doc["revision"] = json!(3);
+        doc["revoked_subjects"] = json!([]);
+        let mut grant = json!({"provider_id":"openvpn-dev-1","hub_id":"dev","port_id":1,"peer_port_id":2,
+            "certificate_sha256":kvp_policy::fingerprint(&[1]),"peer_certificate_sha256":kvp_policy::fingerprint(&[2]),
+            "role":1,"image_sha256":crate::windows_tunnel_grant::IMAGE_HASH,"config_sha256":"aa".repeat(32),
+            "connected_subnet":"10.253.125.0/30","nonce":"cc".repeat(32),"issued_at":time-1,"expires_at":time+60});
+        doc["openvpn_tunnels"] = json!([grant.take()]);
+        publish(&path, &doc, &pair);
+        let (mut a, _) =
+            Admission::open_state(&root, &anchor, vec![1], root.clone(), deadline).unwrap();
+        a.arm().unwrap();
+        drop(a);
+        assert!(root.join("active").exists());
+        assert!(Admission::open_state(&root, &anchor, vec![1], root.clone(), deadline).is_err());
+        // Seulement les fichiers exacts créés par ce test dans son répertoire neuf.
+        for name in [
+            "active",
+            "anchor.pub",
+            "journal.secret",
+            "revisions",
+            "current-policy.json",
+        ] {
+            std::fs::remove_file(root.join(name)).unwrap();
+        }
+        std::fs::remove_dir(root).unwrap();
     }
 }

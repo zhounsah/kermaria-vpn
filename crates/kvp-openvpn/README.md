@@ -1,5 +1,14 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Admission Kermaria v2, worktree distinct du 6 novembre 2026 :** le mode
+> `policy-v2` réutilise le vrai vérificateur Ed25519, les bindings/ACL et le
+> journal Kermaria, revalide la révocation et détient un propriétaire Windows.
+> 89 tests OpenVPN et 25 tests policy réussissent ; mauvaise signature refusée
+> nativement sur les deux VM privées. La preuve positive TLS/AES/état échoue,
+> sans trafic acquis sur ce chemin ; aucune session mTLS du moteur ni autorité
+> indépendante. **Produit et tunnel positif de cette tranche NO-GO.**
+> [Code, preuves natives et limites exactes](PRODUCT_AUTHORITY.md).
+
 > **Reprise Rust Windows maintenue sous bail, 6 novembre 2026 :** collecte
 > management horodatée avant libération HOLD et filtre de preuve `tls13`
 > corrigé. Rapport, prévol, résultats natifs et limites dans
