@@ -1,5 +1,5 @@
 //! LAB_ONLY pre-admission proof checks against a verified v2 policy.
-//! The v2 policy alone cannot bind WireGuard keys: the legacy check denies.
+//! The legacy policy check does not use provider-key grants and always denies.
 //! The separate signed-grant check produces only a candidate and depends on an
 //! externally supplied current-policy and durable anti-rollback authority.
 use crate::{valid_id, Peer};
@@ -14,8 +14,8 @@ pub enum Denial {
     PrincipalRevoked,
     PrincipalNotBound,
     RouteNotGranted,
-    /// The signed v2 policy does not bind this WireGuard key to the principal
-    /// and has no authoritative WireGuard-key revocation status.
+    /// The legacy check does not evaluate provider-key binding or authoritative
+    /// WireGuard-key revocation status.
     MissingWireGuardBindingAndRevocation,
 }
 

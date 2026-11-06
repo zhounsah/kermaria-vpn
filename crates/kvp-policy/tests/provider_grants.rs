@@ -18,6 +18,7 @@ struct Fixture {
     signer: Ed25519KeyPair,
     store: RevisionStore,
     _cleanup: Cleanup,
+    org: String,
 }
 struct Cleanup(std::path::PathBuf);
 impl Drop for Cleanup {
@@ -27,6 +28,9 @@ impl Drop for Cleanup {
 }
 impl Fixture {
     fn new() -> Self {
+        Self::for_org("org-a")
+    }
+    fn for_org(org: &str) -> Self {
         let signer = ephemeral_signer();
         let path = std::env::temp_dir().join(format!(
             "kvp-provider-{}-{}",
@@ -39,11 +43,12 @@ impl Fixture {
             .open(&path)
             .unwrap();
         let store =
-            RevisionStore::open(&path, "org-a", signer.public_key().as_ref(), &[7; 32]).unwrap();
+            RevisionStore::open(&path, org, signer.public_key().as_ref(), &[7; 32]).unwrap();
         Self {
             signer,
             store,
             _cleanup: Cleanup(path),
+            org: org.to_owned(),
         }
     }
     fn verify(&mut self, document: &Value) -> Result<VerifiedPolicy, Error> {
@@ -53,7 +58,7 @@ impl Fixture {
             &bytes,
             sig.as_ref(),
             self.signer.public_key().as_ref(),
-            "org-a",
+            &self.org,
             20,
             &mut self.store,
         )
@@ -76,7 +81,7 @@ fn policy() -> Value {
           "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],
           "dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]}]},
         "provider_grants":[{"organization_id":"org-a","certificate_sha256":hash,"hub_id":"hub-a","port_id":1,
-          "provider_id":"wg-lab","protocol":"wireguard","layer":"l3","routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],
+          "provider_id":"wg-lab","protocol":"quic","layer":"l3","routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],
           "dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}],"policy_revision":2,"policy_expires_at":100}]})
 }
 fn request<'a>(routes: &'a [ClientRoute], dns: &'a [ClientDns]) -> ProviderRequest<'a> {
@@ -86,7 +91,7 @@ fn request<'a>(routes: &'a [ClientRoute], dns: &'a [ClientDns]) -> ProviderReque
         hub_id: "hub-a",
         port_id: 1,
         provider_id: "wg-lab",
-        protocol: ProviderProtocol::Wireguard,
+        protocol: ProviderProtocol::Quic,
         layer: ProviderLayer::L3,
         routes,
         dns,
@@ -124,12 +129,12 @@ fn signed_exact_selection_expiry_and_current_revision() {
         Error::Denied
     );
     req.provider_id = "wg-lab";
-    req.protocol = ProviderProtocol::Quic;
+    req.protocol = ProviderProtocol::Openvpn;
     assert_eq!(
         verified.authorize_provider(&req, 20, &f.store).unwrap_err(),
         Error::Denied
     );
-    req.protocol = ProviderProtocol::Wireguard;
+    req.protocol = ProviderProtocol::Quic;
     req.layer = ProviderLayer::L2;
     assert_eq!(
         verified.authorize_provider(&req, 20, &f.store).unwrap_err(),
@@ -191,13 +196,16 @@ fn signed_invalid_grants_never_advance_journal() {
             "dns",
             json!([{"suffix":"other.example","servers":["10.2.0.53"]}]),
         ),
-        ("layer", json!("l2")),
         ("protocol", json!("unknown")),
     ] {
         let mut d = base.clone();
         d["provider_grants"][0][field] = value;
         cases.push(d);
     }
+    let mut disallowed_l2 = base.clone();
+    disallowed_l2["provider_grants"][0]["protocol"] = json!("openvpn");
+    disallowed_l2["provider_grants"][0]["layer"] = json!("l2");
+    cases.push(disallowed_l2);
     let mut duplicate = base.clone();
     duplicate["provider_grants"]
         .as_array_mut()
@@ -357,4 +365,196 @@ fn provider_json_names_are_exact_and_round_trip() {
         serde_json::to_value(ProviderLayer::L3).unwrap(),
         json!("l3")
     );
+}
+
+struct UniqueKey {
+    first: Option<(String, [u8; 32])>,
+    unavailable: bool,
+}
+impl kvp_policy::WireGuardKeyRegistry for UniqueKey {
+    fn check(&mut self, scope: &kvp_policy::WireGuardKeyScope<'_>) -> Result<(), Error> {
+        if self.unavailable {
+            return Err(Error::Store);
+        }
+        if self
+            .first
+            .as_ref()
+            .is_some_and(|(org, key)| *key == *scope.key && org != scope.organization_id)
+        {
+            return Err(Error::Denied);
+        }
+        self.first = Some((scope.organization_id.to_owned(), *scope.key));
+        Ok(())
+    }
+}
+fn wireguard_policy() -> Value {
+    let mut p = policy();
+    p["provider_grants"][0]["protocol"] = json!("wireguard");
+    // Public key bytes only; no private key is generated or embedded.
+    p["provider_grants"][0]["wireguard_public_key"] =
+        json!("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=");
+    p
+}
+#[test]
+fn signed_wireguard_binding_requires_key_current_policy_and_global_authority() {
+    let mut f = Fixture::new();
+    let doc = wireguard_policy();
+    let checked = f.verify(&doc).unwrap();
+    let grant = &checked.provider_grants()[0];
+    let mut req = request(&grant.routes, &grant.dns);
+    req.protocol = ProviderProtocol::Wireguard;
+    assert_eq!(
+        checked.authorize_provider(&req, 20, &f.store).unwrap_err(),
+        Error::Denied
+    );
+    let mut registry = UniqueKey {
+        first: None,
+        unavailable: true,
+    };
+    assert_eq!(
+        checked
+            .verify_wireguard_provider_binding(&req, &[1; 32], 20, &f.store, &mut registry)
+            .unwrap_err(),
+        Error::Denied
+    );
+    registry.unavailable = false;
+    assert!(checked
+        .verify_wireguard_provider_binding(&req, &[1; 32], 20, &f.store, &mut registry)
+        .is_ok());
+    assert_eq!(
+        checked
+            .verify_wireguard_provider_binding(&req, &[2; 32], 20, &f.store, &mut registry)
+            .unwrap_err(),
+        Error::Denied
+    );
+    req.certificate_der = &[2];
+    assert_eq!(
+        checked
+            .verify_wireguard_provider_binding(&req, &[1; 32], 20, &f.store, &mut registry)
+            .unwrap_err(),
+        Error::Denied
+    );
+    req.certificate_der = &[1];
+    let mut next = doc.clone();
+    next["revision"] = json!(3);
+    next["provider_grants"] = json!([]);
+    next["router"]["client_networks"] = json!([]);
+    next["revoked_subjects"] = json!([fingerprint(&[1])]);
+    f.verify(&next).unwrap();
+    assert_eq!(
+        checked
+            .verify_wireguard_provider_binding(&req, &[1; 32], 20, &f.store, &mut registry)
+            .unwrap_err(),
+        Error::Replay
+    );
+    assert!(matches!(f.verify(&doc), Err(Error::Replay)));
+}
+#[test]
+fn signed_keys_reject_null_malformed_duplicate_and_wrong_protocol_before_commit() {
+    let mut f = Fixture::new();
+    let base = wireguard_policy();
+    for bad in [
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "not-a-key",
+        "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQF=",
+    ] {
+        let mut p = base.clone();
+        p["provider_grants"][0]["wireguard_public_key"] = json!(bad);
+        assert!(matches!(f.verify(&p), Err(Error::Invalid)), "bad key");
+    }
+    let mut null_key = base.clone();
+    null_key["provider_grants"][0]["wireguard_public_key"] = Value::Null;
+    assert!(matches!(f.verify(&null_key), Err(Error::Invalid)));
+    let mut dup = base.clone();
+    let mut other = dup["provider_grants"][0].clone();
+    other["provider_id"] = json!("other");
+    dup["provider_grants"].as_array_mut().unwrap().push(other);
+    assert!(matches!(f.verify(&dup), Err(Error::Invalid)));
+    let mut wrong = base.clone();
+    wrong["provider_grants"][0]["protocol"] = json!("quic");
+    assert!(matches!(f.verify(&wrong), Err(Error::Invalid)));
+    let mut cross = base.clone();
+    cross["provider_grants"][0]["organization_id"] = json!("org-b");
+    assert!(matches!(f.verify(&cross), Err(Error::Invalid)));
+    assert!(f.verify(&base).is_ok());
+}
+#[test]
+fn legacy_wireguard_grant_without_key_is_valid_but_denied() {
+    let mut f = Fixture::new();
+    let mut doc = wireguard_policy();
+    doc["provider_grants"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("wireguard_public_key");
+    let verified = f.verify(&doc).unwrap();
+    let grant = &verified.provider_grants()[0];
+    let mut req = request(&grant.routes, &grant.dns);
+    req.protocol = ProviderProtocol::Wireguard;
+    let mut registry = UniqueKey {
+        first: None,
+        unavailable: false,
+    };
+    assert_eq!(
+        verified
+            .verify_wireguard_provider_binding(&req, &[1; 32], 20, &f.store, &mut registry)
+            .unwrap_err(),
+        Error::Denied
+    );
+    assert!(registry.first.is_none());
+}
+
+#[test]
+fn separate_signed_organizations_need_global_uniqueness_authority() {
+    let mut a = Fixture::new();
+    let mut b = Fixture::for_org("org-b");
+    let doc_a = wireguard_policy();
+    let text = serde_json::to_string(&doc_a)
+        .unwrap()
+        .replace("org-a", "org-b");
+    let doc_b: Value = serde_json::from_str(&text).unwrap();
+    let pa = a.verify(&doc_a).unwrap();
+    let pb = b.verify(&doc_b).unwrap();
+    let ga = &pa.provider_grants()[0];
+    let gb = &pb.provider_grants()[0];
+    let mut ra = request(&ga.routes, &ga.dns);
+    ra.protocol = ProviderProtocol::Wireguard;
+    let mut rb = request(&gb.routes, &gb.dns);
+    rb.protocol = ProviderProtocol::Wireguard;
+    rb.organization_id = "org-b";
+    let mut global = UniqueKey {
+        first: None,
+        unavailable: false,
+    };
+    assert!(pa
+        .verify_wireguard_provider_binding(&ra, &[1; 32], 20, &a.store, &mut global)
+        .is_ok());
+    assert_eq!(
+        pb.verify_wireguard_provider_binding(&rb, &[1; 32], 20, &b.store, &mut global)
+            .unwrap_err(),
+        Error::Denied
+    );
+}
+
+#[test]
+fn substituted_wireguard_public_key_breaks_policy_signature() {
+    let mut f = Fixture::new();
+    let mut document = wireguard_policy();
+    let signed = serde_json::to_vec(&document).unwrap();
+    let signature = f.signer.sign(&signed);
+    document["provider_grants"][0]["wireguard_public_key"] =
+        json!("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=");
+    let altered = serde_json::to_vec(&document).unwrap();
+    assert!(matches!(
+        VerifiedPolicy::verify_and_commit(
+            &altered,
+            signature.as_ref(),
+            f.signer.public_key().as_ref(),
+            "org-a",
+            20,
+            &mut f.store
+        ),
+        Err(Error::Signature)
+    ));
+    assert!(f.verify(&wireguard_policy()).is_ok());
 }

@@ -338,6 +338,7 @@ version = "0.1.0"
 name = "kvp-policy"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "libc",
  "ring",
  "serde",

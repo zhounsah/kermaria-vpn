@@ -1,4 +1,5 @@
 //! LAB_ONLY : politique signée et journal anti-rejeu local.
+use base64::{engine::general_purpose::STANDARD, Engine};
 use ring::{
     digest, hmac,
     signature::{UnparsedPublicKey, ED25519},
@@ -47,11 +48,24 @@ pub struct ProviderGrant {
     pub port_id: u32,
     pub provider_id: String,
     pub protocol: ProviderProtocol,
+    /// Canonical WireGuard public key; legacy grants may omit it but cannot authorize WG.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_present_key",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub wireguard_public_key: Option<String>,
     pub layer: ProviderLayer,
     pub routes: Vec<ClientRoute>,
     pub dns: Vec<ClientDns>,
     pub policy_revision: u64,
     pub policy_expires_at: u64,
+}
+
+fn deserialize_present_key<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -869,7 +883,19 @@ fn validate_provider_grants(p: &Policy, grants: &[ProviderGrant]) -> Result<(), 
         return Err(Error::Invalid);
     }
     let mut selectors = BTreeSet::new();
+    let mut wireguard_keys = BTreeSet::new();
     for g in grants {
+        if let Some(encoded) = &g.wireguard_public_key {
+            let bytes = STANDARD.decode(encoded).map_err(|_| Error::Invalid)?;
+            let key: [u8; 32] = bytes.try_into().map_err(|_| Error::Invalid)?;
+            if g.protocol != ProviderProtocol::Wireguard
+                || key == [0; 32]
+                || STANDARD.encode(key) != *encoded
+                || !wireguard_keys.insert(key)
+            {
+                return Err(Error::Invalid);
+            }
+        }
         if g.organization_id != p.organization_id
             || !valid_id(&g.provider_id)
             || !valid_id(&g.hub_id)
@@ -918,6 +944,26 @@ fn validate_provider_grants(p: &Policy, grants: &[ProviderGrant]) -> Result<(), 
         }
     }
     Ok(())
+}
+
+/// Externally enforced, globally scoped key uniqueness and current-policy lease.
+/// Implementations must atomically reject keys assigned to another organization,
+/// principal/certificate, hub, port, provider, or effective policy; serialize
+/// allocation, changes and revocation across *all* organizations; and hold the
+/// lease across the caller's operation. No implementation is provided here.
+pub trait WireGuardKeyRegistry {
+    fn check(&mut self, binding: &WireGuardKeyScope<'_>) -> Result<(), Error>;
+}
+
+pub struct WireGuardKeyScope<'a> {
+    pub key: &'a [u8; 32],
+    pub organization_id: &'a str,
+    pub certificate_sha256: &'a str,
+    pub hub_id: &'a str,
+    pub port_id: u32,
+    pub provider_id: &'a str,
+    pub policy_revision: u64,
+    pub policy_sha256: &'a str,
 }
 
 /// LAB_ONLY : fichier local et répertoire protégés par les ACL appropriées.
@@ -1312,6 +1358,51 @@ impl VerifiedPolicy {
     /// must recheck after any policy update and before each sensitive operation.
     /// The store has no independent protection against full snapshot rollback.
     pub fn authorize_provider(
+        &self,
+        request: &ProviderRequest<'_>,
+        now: u64,
+        store: &RevisionStore,
+    ) -> Result<&ProviderGrant, Error> {
+        if request.protocol == ProviderProtocol::Wireguard {
+            return Err(Error::Denied);
+        }
+        self.match_provider(request, now, store)
+    }
+
+    /// Checks a signed provider/key binding, not key possession or admission.
+    /// Registry and store must remain current and serialized across any action.
+    pub fn verify_wireguard_provider_binding(
+        &self,
+        request: &ProviderRequest<'_>,
+        key: &[u8; 32],
+        now: u64,
+        store: &RevisionStore,
+        registry: &mut impl WireGuardKeyRegistry,
+    ) -> Result<&ProviderGrant, Error> {
+        if request.protocol != ProviderProtocol::Wireguard || *key == [0; 32] {
+            return Err(Error::Denied);
+        }
+        let grant = self.match_provider(request, now, store)?;
+        if grant.wireguard_public_key.as_deref() != Some(STANDARD.encode(key).as_str()) {
+            return Err(Error::Denied);
+        }
+        let hash = fingerprint(&self.1);
+        registry
+            .check(&WireGuardKeyScope {
+                key,
+                organization_id: &grant.organization_id,
+                certificate_sha256: &grant.certificate_sha256,
+                hub_id: &grant.hub_id,
+                port_id: grant.port_id,
+                provider_id: &grant.provider_id,
+                policy_revision: self.0.revision,
+                policy_sha256: &hash,
+            })
+            .map_err(|_| Error::Denied)?;
+        Ok(grant)
+    }
+
+    fn match_provider(
         &self,
         request: &ProviderRequest<'_>,
         now: u64,

@@ -1,7 +1,7 @@
 //! LAB_ONLY: structural WireGuard peer proposal and restricted backend boundary.
 //!
-//! The current signed policy does not bind WireGuard keys. A validated proposal
-//! is therefore never an authorization and must not be sent to a real backend.
+//! Signed provider grants can bind WireGuard public keys, but cannot establish
+//! live possession or admission. A proposal must not be sent to a real backend.
 //! No private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
 #[cfg(target_os = "linux")]
@@ -11,6 +11,7 @@ pub mod observation;
 pub mod windows_observer;
 mod process;
 pub mod proof;
+pub mod provider_binding;
 pub mod replay_guard;
 use std::{collections::BTreeSet, net::Ipv4Addr};
 
