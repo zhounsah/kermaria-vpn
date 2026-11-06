@@ -2,9 +2,12 @@
 //!
 //! Signed provider grants can bind WireGuard public keys, but cannot establish
 //! live possession or admission. Product Backend configuration remains closed.
+//! The dedicated admission contract retains a bounded authority borrow, but no
+//! production live-possession/global-authority implementation is supplied.
 //! The separate Linux LAB pair can check signed selectors against its generated
 //! keys in fresh namespaces; it never authenticates a Kermaria session.
 //! No caller private keys are accepted. Backend revocation requires external ownership.
+pub mod admission;
 pub mod backend;
 pub mod lab_key_registry;
 #[cfg(target_os = "linux")]

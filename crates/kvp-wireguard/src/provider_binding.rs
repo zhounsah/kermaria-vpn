@@ -29,6 +29,21 @@ pub fn verify_provider_binding(
     store: &RevisionStore,
     registry: &mut impl WireGuardKeyRegistry,
 ) -> Result<ProviderBindingCandidate, ProviderBindingError> {
+    let grant = verify_provider_selection(policy, request, peer, now, store, registry)?;
+    Ok(ProviderBindingCandidate {
+        policy_revision: grant.policy_revision,
+        policy_expires_at: grant.policy_expires_at,
+    })
+}
+
+pub(crate) fn verify_provider_selection<'a>(
+    policy: &'a VerifiedPolicy,
+    request: &ProviderRequest<'_>,
+    peer: &Peer,
+    now: u64,
+    store: &RevisionStore,
+    registry: &mut impl WireGuardKeyRegistry,
+) -> Result<&'a kvp_policy::ProviderGrant, ProviderBindingError> {
     if request.protocol != ProviderProtocol::Wireguard
         || request.organization_id != peer.organization
     {
@@ -51,10 +66,7 @@ pub fn verify_provider_binding(
     let grant = policy
         .verify_wireguard_provider_binding(request, &peer.public_key, now, store, registry)
         .map_err(|_| ProviderBindingError::Denied)?;
-    Ok(ProviderBindingCandidate {
-        policy_revision: grant.policy_revision,
-        policy_expires_at: grant.policy_expires_at,
-    })
+    Ok(grant)
 }
 
 /// A LAB candidate holding a mutable borrow of the local RAII key lease. It
