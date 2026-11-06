@@ -13,3 +13,22 @@ Sous Ubuntu WSL 26.04.1, `wg` n'était pas présent dans le PATH et le paquet `w
 Le téléchargement `apt-get download` du paquet exact a échoué : dépôt Ubuntu injoignable depuis WSL. Aucun paquet n'a été installé ni binaire qualifié. La licence et la provenance du paquet effectif n'ont donc pas été vérifiées, et `wg --version` ainsi que `wg show` sur interface inexistante n'ont pas été exécutés. L'isolation observée ne constitue pas une qualification du datapath ni de l'environnement DEV Windows.
 
 L'API `observe_consistent` compare deux observations bornées et refuse toute différence ou erreur ; deux instantanés identiques ne prouvent ni atomicité, ni propriété, ni origine, ni état futur. Les tests de cette API sont sur doubles, sans binaire WireGuard. L'admission reste fermée et aucun peer ou interface n'est créé.
+
+## Qualification `wg` Ubuntu en lecture seule — 6 novembre 2026
+
+L'hôte DEV a téléchargé depuis `https://archive.ubuntu.com/ubuntu/pool/main/w/wireguard/wireguard-tools_1.0.20250521-1ubuntu1_amd64.deb` le paquet exact annoncé par l'index Ubuntu préalablement vérifié. SHA-256 du paquet : `e948f176ea0324252b7f07327becd1d5df14290ef4fafa392a9d41e96b0459c8` ; il correspond à l'index Packages dont le SHA-256 `92eb335c0ed27983d41a5a0efdf0edce3e67bfa34e8e987af9df260ca72d9bf9` correspondait à l'InRelease dont la signature a été vérifiée avec le trousseau Ubuntu local. Métadonnées : `wireguard-tools`, `1.0.20250521-1ubuntu1`, amd64, source `wireguard`.
+
+Le paquet extrait, sans installation, indique GPL-2 pour les fichiers généraux et des licences distinctes pour certains composants : la notice de copyright du paquet fait foi pour une éventuelle redistribution. Le binaire Linux `wg` extrait a pour SHA-256 `8f29ae52cfbd6b394de57a867286cbf19fa4fdae1dbccbf683420511a95efcd4`. Il n'est pas livré dans ce dépôt.
+
+Dans un namespace réseau WSL distinct sans routes IPv4 ou IPv6, `wg --version` a retourné `wireguard-tools v1.0.20250521` ; `wg show kvpabsent12 latest-handshakes` a retourné le code 1 et une sortie standard vide. Le test `tests/wg_real_interop.rs`, ignoré par défaut, répète ce contrôle et vérifie que l'observateur retourne `Unavailable`. Il utilise une source de test Linux, car `WgHandshakeSource` et le lanceur produit sont Windows : ce n'est pas une qualification de l'exécutable ou de l'adaptateur Windows.
+
+Exemple de relance après avoir obtenu et vérifié indépendamment le même binaire dans un chemin LAB protégé appartenant à root :
+
+```sh
+unshare --net -- env KVP_WG_INTEROP_LAB_ONLY=1 KVP_WG_INTEROP_BIN=/chemin/lab/usr/bin/wg \
+  CARGO_HOME=/mnt/c/Users/zhounsah/.cargo CARGO_TARGET_DIR=/chemin/lab/cargo-target \
+  cargo test --locked --offline --manifest-path crates/kvp-wireguard/Cargo.toml \
+  --test wg_real_interop -- --ignored
+```
+
+Le test refuse un namespace identique à celui de PID 1, des routes présentes, une interface de test existante, un chemin non protégé ou un hash différent. Il suppose fiables le compte root, l'hôte, les exécutables système `ip` et `timeout`, et les métadonnées locales. Aucun peer, interface, clé, tunnel ou service n'a été créé ; aucune production n'a été modifiée. La présence d'un véritable échange WireGuard ou la validité du plan de données restent non prouvées.
