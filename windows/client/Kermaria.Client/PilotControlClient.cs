@@ -9,7 +9,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Kermaria.Client;
 
-public sealed record PilotProfile(string Id, string DisplayName, string Organization, string Hub, int Port, string ServerName, string Mac, string Readiness);
+public sealed record PilotProfile(string Id, string DisplayName, string Organization, string Hub, uint Port, string ServerName, string Mac, string Readiness);
 public sealed record PilotReply(string Result, string State, DateTimeOffset ObservedAtUtc, PilotProfile[] Profiles, Guid? SessionId, string? ErrorCode, string? ProfileId);
 
 // The service owns all connection settings and authorization. This client only sends opaque IDs.
@@ -137,7 +137,8 @@ public static class PilotControlClient
             {
                 Unique(item);
                 var readiness = Text(item, "readiness");
-                if (!Readiness.Contains(readiness) || !item.TryGetProperty("port", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetInt32(out var port) || port is < 1 or > 65535) throw new InvalidDataException("Invalid profile");
+                // This is the hub's uint32 virtual port ID, not the UDP endpoint port.
+                if (!Readiness.Contains(readiness) || !item.TryGetProperty("port", out var p) || p.ValueKind != JsonValueKind.Number || !p.TryGetUInt32(out var port) || port == 0) throw new InvalidDataException("Invalid profile");
                 profiles.Add(new(Text(item, "id", 128), Text(item, "displayName"), Text(item, "organization"), Text(item, "hub"), port, Text(item, "serverName"), Text(item, "mac"), readiness));
             }
             if (profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Count) throw new InvalidDataException("Duplicate profiles");

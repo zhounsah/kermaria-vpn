@@ -1,6 +1,8 @@
 using System.Net;
 using Kermaria.Agent;
 
+PilotProfilePortTests.Run();
+
 const string sid = "S-1-5-21-1-2-3-1001";
 var identity = new AuthorizedSessionProfileLab(1, Enumerable.Repeat((byte)1, 16).ToArray(),
     [2, 0, 0, 0, 0, 1], "org", "hub", 1, 1);

@@ -5,6 +5,13 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--core-v01-pilot-ui"))
+{
+    await PilotUiTests.RunAsync();
+    Console.WriteLine("IPC pilote / WPF Core V0.1 : OK (doubles et pipe local, sans SCM/NDIS).");
+    return;
+}
+
 if (args.Contains("--sprint12-7-inventory-contract"))
 {
     await ProviderInventoryContractTests.RunAsync();

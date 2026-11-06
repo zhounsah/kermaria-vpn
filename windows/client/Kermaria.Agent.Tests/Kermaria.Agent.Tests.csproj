@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Kermaria.Agent/Kermaria.Agent.csproj" />
+    <Compile Include="../Kermaria.Client/PilotControlClient.cs" Link="PilotControlClient.cs" />
   </ItemGroup>
 </Project>
