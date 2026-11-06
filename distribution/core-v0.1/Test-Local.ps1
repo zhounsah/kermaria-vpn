@@ -17,6 +17,10 @@ Expect-Refusal { Assert-LabIdentity 'KVP-TEST-01' $uuid 'KVP-TEST-01' $uuid 'Mic
 $runtimes = @('Microsoft.NETCore.App 10.0.1 [C:\dotnet]', 'Microsoft.AspNetCore.App 10.0.1 [C:\dotnet]', 'Microsoft.WindowsDesktop.App 10.0.1 [C:\dotnet]')
 Assert-RuntimeList $runtimes 'serveur'
 Assert-RuntimeList $runtimes 'client'
+Assert-ClientDriverInventory @([pscustomobject]@{ InstanceId='ROOT\DEVGEN\LAB'; Status='OK'; HardwareIds=@('ROOT\KERMARIAVPNLAB'); DriverVersion='0.0.1.4' })
+Expect-Refusal { Assert-ClientDriverInventory @() } 'unique'
+Expect-Refusal { Assert-ClientDriverInventory @([pscustomobject]@{ InstanceId='ROOT\DEVGEN\LAB'; Status='OK'; HardwareIds=@('ROOT\KERMARIAVPNLAB'); DriverVersion='0.0.1.3' }) } 'incompatible'
+Expect-Refusal { Assert-ClientDriverInventory @([pscustomobject]@{ InstanceId='ROOT\DEVGEN\LAB'; Status='OK'; HardwareIds=@('ROOT\KERMARIAVPNLAB'); DriverVersion='0.0.1.4' },[pscustomobject]@{ InstanceId='ROOT\DEVGEN\LAB2'; Status='OK'; HardwareIds=@('ROOT\KERMARIAVPNLAB'); DriverVersion='0.0.1.4' }) } 'unique'
 Expect-Refusal { Assert-RuntimeList @($runtimes[0]) 'serveur' } 'AspNetCore'
 Expect-Refusal { Assert-RuntimeList @($runtimes[0]) 'client' } 'WindowsDesktop'
 Expect-Refusal { Assert-RuntimeList @('Microsoft.NETCore.App 9.0.9 [C:\dotnet]') 'client' } 'NETCore'

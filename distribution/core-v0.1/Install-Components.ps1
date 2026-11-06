@@ -18,10 +18,14 @@ Assert-PathAncestors $PackageDirectory
 $package = (Resolve-Path -LiteralPath $PackageDirectory).Path.TrimEnd('\','/')
 Assert-PathAncestors $package
 $manifest = Assert-ManifestDigest $package $ExpectedManifestSha256 $Role
+if ($manifest.version -cne 'v0.1.0-rc.1') { throw 'Version RC1 du paquet requise.' }
 Assert-Runtimes $Role
 if ($Role -eq 'serveur') {
     Assert-Ports @($ApiPort,$EnginePort)
-} elseif ($ApiPort -ne 0 -or $EnginePort -ne 0) { throw 'Ports réservés au rôle serveur.' }
+} else {
+    if ($ApiPort -ne 0 -or $EnginePort -ne 0) { throw 'Ports réservés au rôle serveur.' }
+    Assert-ClientDriver
+}
 
 $root = Get-InstallRoot
 $target = Join-Path $root $Role

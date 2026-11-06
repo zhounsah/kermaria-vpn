@@ -45,6 +45,28 @@ function Assert-Runtimes {
     Assert-RuntimeList $lines $Role
 }
 
+function Assert-ClientDriverInventory {
+    param([object[]]$Devices)
+    $matching = @($Devices | Where-Object { @($_.HardwareIds) -icontains 'ROOT\KERMARIAVPNLAB' })
+    if ($matching.Count -ne 1) { throw 'Un miniport Kermaria DATA_TRIAL unique est requis.' }
+    $driver = $matching[0]
+    if ($driver.Status -cne 'OK' -or $driver.DriverVersion -cne '0.0.1.4' -or
+        [string]::IsNullOrWhiteSpace($driver.InstanceId)) {
+        throw 'Miniport Kermaria DATA_TRIAL absent, arrêté ou de version incompatible.'
+    }
+}
+
+function Assert-ClientDriver {
+    Get-Command Get-PnpDevice,Get-PnpDeviceProperty -ErrorAction Stop | Out-Null
+    $devices = @(Get-PnpDevice -Class Net -PresentOnly -ErrorAction Stop | ForEach-Object {
+        $hardware = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_HardwareIds -ErrorAction SilentlyContinue
+        if ($null -eq $hardware -or @($hardware.Data) -inotcontains 'ROOT\KERMARIAVPNLAB') { return }
+        $version = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_DriverVersion -ErrorAction Stop
+        [pscustomobject]@{ InstanceId=$_.InstanceId; Status=$_.Status; HardwareIds=@($hardware.Data); DriverVersion=[string]$version.Data }
+    })
+    Assert-ClientDriverInventory $devices
+}
+
 function Assert-Ports {
     param([int[]]$Ports)
     if ($Ports.Count -ne 2 -or $Ports[0] -eq $Ports[1]) { throw 'Deux ports distincts API et moteur requis.' }
