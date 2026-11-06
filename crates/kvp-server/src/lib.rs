@@ -27,6 +27,7 @@ pub mod enrollment;
 pub mod global_resource_owner_lab;
 #[cfg(target_os = "linux")]
 pub mod machine_owner_lab;
+pub mod policy_authority_lab;
 mod provider_authority;
 pub mod provider_runtime;
 mod router;
