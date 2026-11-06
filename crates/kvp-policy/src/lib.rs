@@ -18,6 +18,9 @@ use std::{
 };
 use thiserror::Error;
 
+pub mod openvpn;
+use openvpn::OpenVpnTunnelGrant;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
@@ -104,9 +107,11 @@ struct SignedPolicyDocument {
     router: Option<RouterConfig>,
     #[serde(default)]
     provider_grants: Vec<ProviderGrant>,
+    #[serde(default)]
+    openvpn_tunnels: Vec<OpenVpnTunnelGrant>,
 }
 impl SignedPolicyDocument {
-    fn split(self) -> (Policy, Vec<ProviderGrant>) {
+    fn split(self) -> (Policy, Vec<ProviderGrant>, Vec<OpenVpnTunnelGrant>) {
         (
             Policy {
                 version: self.version,
@@ -123,6 +128,7 @@ impl SignedPolicyDocument {
                 router: self.router,
             },
             self.provider_grants,
+            self.openvpn_tunnels,
         )
     }
 }
@@ -570,6 +576,7 @@ mod enrollment_proposal_tests {
                 revoked_subjects: vec![],
                 router: None,
             },
+            Vec::new(),
             Vec::new(),
             Vec::new(),
             Vec::new(),
@@ -1172,7 +1179,13 @@ impl RevisionStore {
 }
 
 #[derive(Clone)]
-pub struct VerifiedPolicy(Policy, Vec<u8>, Vec<u8>, Vec<ProviderGrant>);
+pub struct VerifiedPolicy(
+    Policy,
+    Vec<u8>,
+    Vec<u8>,
+    Vec<ProviderGrant>,
+    Vec<OpenVpnTunnelGrant>,
+);
 impl VerifiedPolicy {
     pub fn verify_and_commit(
         document: &[u8],
@@ -1207,7 +1220,9 @@ impl VerifiedPolicy {
             return Err(Error::Signature);
         }
         let signer = key
-            .chunks_exact(32)
+            .as_chunks::<32>()
+            .0
+            .iter()
             .find(|candidate| {
                 UnparsedPublicKey::new(&ED25519, candidate)
                     .verify(document, signature)
@@ -1216,7 +1231,7 @@ impl VerifiedPolicy {
             .ok_or(Error::Signature)?;
         let signed: SignedPolicyDocument =
             serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
-        let (p, provider_grants) = signed.split();
+        let (p, provider_grants, openvpn_tunnels) = signed.split();
         if p.version != 2
             || !p.lab_only
             || !valid_id(&p.organization_id)
@@ -1322,6 +1337,7 @@ impl VerifiedPolicy {
             validate_client_networks(&p, router)?;
         }
         validate_provider_grants(&p, &provider_grants)?;
+        openvpn::validate(&p, &openvpn_tunnels)?;
         prepare(&p)?;
         store.commit(p.revision, document, signer)?;
         Ok(Self(
@@ -1329,6 +1345,7 @@ impl VerifiedPolicy {
             document.to_vec(),
             signature.to_vec(),
             provider_grants,
+            openvpn_tunnels,
         ))
     }
     pub fn authorize(

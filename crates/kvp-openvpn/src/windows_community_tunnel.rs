@@ -7,6 +7,15 @@ use std::{fs::OpenOptions, path::PathBuf, sync::mpsc};
 #[path = "windows_tunnel_observation.rs"]
 mod observation;
 use observation::{Channel, Command};
+#[path = "windows_policy_admission.rs"]
+mod policy;
+
+fn admission_check(admission: &mut Option<policy::Admission>, deadline: Instant) -> io::Result<()> {
+    if let Some(admission) = admission {
+        admission.check(deadline)?;
+    }
+    Ok(())
+}
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -34,6 +43,10 @@ fn read(path: &Path, max: usize, deadline: Instant) -> io::Result<(PinnedFile, V
 }
 
 fn cert_hash(bytes: &[u8]) -> io::Result<String> {
+    Ok(authority::hash(&cert_der(bytes)?))
+}
+
+fn cert_der(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let text = std::str::from_utf8(bytes)
         .map_err(|_| invalid())?
         .replace("\r\n", "\n");
@@ -47,7 +60,7 @@ fn cert_hash(bytes: &[u8]) -> io::Result<String> {
     if der.is_empty() {
         return Err(invalid());
     }
-    Ok(authority::hash(&der))
+    Ok(der)
 }
 
 fn lease(grant: &Grant, deadline: Instant) -> io::Result<()> {
@@ -65,15 +78,18 @@ fn poll(
     grant: &Grant,
     lease_deadline: Instant,
     deadline: Instant,
+    admission: &mut Option<policy::Admission>,
 ) -> io::Result<bool> {
     observe_peer(channel.stream(), child.pid(), || {
         child.identity(Path::new(IMAGE))
     })?;
     channel.command(Command::State, deadline, || {
         lease(grant, lease_deadline)?;
+        admission_check(admission, deadline)?;
         authority::now()
     })?;
     lease(grant, lease_deadline)?;
+    admission_check(admission, deadline)?;
     child.identity(Path::new(IMAGE))?;
     Ok(channel.evidence.ready())
 }
@@ -102,14 +118,41 @@ fn stop_request(bytes: &[u8]) -> bool {
 /// Binaire de banc bloquant : conserve le Job, surveille le bail et arrête sur EOF.
 /// Le contrôleur opérateur fournit le prévol Hyper-V/OS et vérifie le teardown TAP.
 pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
+    run_selected(lab_only, root, anchor_path, false)
+}
+
+/// Même contrôleur natif, admission et révocation par VerifiedPolicy v2.
+/// La session mTLS du plan de contrôle et l'autorité produit restent absentes.
+pub fn run_policy(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
+    run_selected(lab_only, root, anchor_path, true)
+}
+
+fn run_selected(
+    lab_only: &str,
+    root: &Path,
+    anchor_path: &Path,
+    use_policy: bool,
+) -> io::Result<()> {
     if lab_only != "LAB_ONLY" {
         return Err(authority::denied());
     }
     let startup = Instant::now() + Duration::from_secs(10);
-    let (_doc_pin, doc) = read(&root.join("grant.json"), 4096, startup)?;
-    let (_sig_pin, sig) = read(&root.join("grant.sig"), 64, startup)?;
-    let (_anchor_pin, anchor) = read(anchor_path, 32, startup)?;
-    let grant = authority::authenticate(&doc, &sig, &anchor, authority::now()?)?;
+    let (_cert_pin, cert) = read(&root.join("leaf.pem"), 8192, startup)?;
+    let mut fixture_pins = None;
+    let (mut admission, grant) = if use_policy {
+        let (admission, grant) =
+            policy::Admission::open(root, anchor_path, cert_der(&cert)?, startup)?;
+        eprintln!("LAB_ONLY admission=kermaria_policy_v2 control_session_verified=false product_connected=false");
+        (Some(admission), grant)
+    } else {
+        let (doc_pin, doc) = read(&root.join("grant.json"), 4096, startup)?;
+        let (sig_pin, sig) = read(&root.join("grant.sig"), 64, startup)?;
+        let (anchor_pin, anchor) = read(anchor_path, 32, startup)?;
+        let grant = authority::authenticate(&doc, &sig, &anchor, authority::now()?)?;
+        fixture_pins = Some((doc_pin, sig_pin, anchor_pin));
+        (None, grant)
+    };
+    let _fixture_pins = fixture_pins;
     guest(grant.role)?;
     eprintln!("LAB_ONLY stage=tunnel_grant_verified");
     let remaining = (std::time::UNIX_EPOCH + Duration::from_secs(grant.expires))
@@ -118,7 +161,6 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
     let deadline = Instant::now() + remaining;
     let startup = startup.min(deadline);
     let (_config_pin, config) = read(&root.join("lab.ovpn"), 16384, startup)?;
-    let (_cert_pin, cert) = read(&root.join("leaf.pem"), 8192, startup)?;
     let _key_pin = PinnedFile::open(&root.join("leaf.key"), 8192, startup)?;
     let root_text = root.to_str().ok_or_else(invalid)?.replace('\\', "/");
     if authority::hash(&config) != grant.config_sha256
@@ -138,6 +180,7 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
         .create_new(true)
         .open(&marker)?;
     used.write_all(b"1")?;
+    used.sync_all()?;
     drop(used);
     let _used_pin = PinnedFile::open(&marker, 1, startup)?;
     eprintln!("LAB_ONLY stage=tunnel_payload_verified");
@@ -158,6 +201,10 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
     }
     let command=format!("openvpn --config \"{root_text}/lab.ovpn\" --management-hold --management-client --management 127.0.0.1 {} \"{}\"",listener.port()?,secret.path.display());
     lease(&grant, deadline)?;
+    admission_check(&mut admission, startup)?;
+    if let Some(admission) = admission.as_mut() {
+        admission.arm()?;
+    }
     let child = Process::spawn(
         job,
         Path::new(IMAGE),
@@ -183,17 +230,27 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
         authenticated_stop = Some(stream.try_clone()?);
         // Dernière validation du même document et du processus avant admission LAB.
         lease(&grant, deadline)?;
-        authority::authenticate(&doc, &sig, &anchor, authority::now()?)?;
+        admission_check(&mut admission, startup)?;
         observe_peer(&stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
         let mut channel = Channel::new(stream, grant.role)?;
         // Aucun historique relu : le processus neuf est encore en HOLD. Les
         // notifications couvrent toute la première session et ses transitions.
-        channel.command(Command::StateOn, startup, authority::now)?;
-        channel.command(Command::LogOn, startup, authority::now)?;
+        channel.command(Command::StateOn, startup, || {
+            admission_check(&mut admission, startup)?;
+            authority::now()
+        })?;
+        channel.command(Command::LogOn, startup, || {
+            admission_check(&mut admission, startup)?;
+            authority::now()
+        })?;
         lease(&grant, deadline)?;
+        admission_check(&mut admission, startup)?;
         let released = authority::now()?;
         channel.evidence.release(released)?;
-        channel.command(Command::Release, startup, authority::now)?;
+        channel.command(Command::Release, startup, || {
+            admission_check(&mut admission, startup)?;
+            authority::now()
+        })?;
         println!(
             "LAB_ONLY held_released_by_rust=true child_pid={} product_connected=false",
             child.pid()
@@ -214,6 +271,7 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
         let mut last_diagnostic = String::new();
         loop {
             lease(&grant, deadline)?;
+            admission_check(&mut admission, deadline)?;
             match receive.recv_timeout(Duration::from_millis(200)) {
                 Ok(true) => {
                     lease(&grant, deadline)?;
@@ -230,6 +288,7 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
                 (Instant::now() + Duration::from_secs(2))
                     .min(deadline)
                     .min(if ready { deadline } else { handshake }),
+                &mut admission,
             );
             let diagnostic = channel.evidence.diagnostic();
             if diagnostic != last_diagnostic {
@@ -253,6 +312,7 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
             if observed && !ready {
                 child.modules(Path::new(IMAGE), &native::system_directory()?, LIBRARIES)?;
                 lease(&grant, deadline)?;
+                admission_check(&mut admission, deadline)?;
                 ready = true;
                 println!("LAB_ONLY tls13=true aes256gcm=true backend_state_observed=true product_connected=false");
                 io::stdout().flush()?;
@@ -292,6 +352,9 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
     }
     child.stop()?;
     secret.remove()?;
+    if let Some(admission) = admission.as_mut() {
+        admission.complete()?;
+    }
     println!("LAB_ONLY stopped=true reaped=true product_connected=false");
     result
 }

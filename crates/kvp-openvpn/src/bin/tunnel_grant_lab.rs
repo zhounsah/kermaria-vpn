@@ -32,13 +32,23 @@ fn run() -> io::Result<()> {
                 pair.public_key().as_ref(),
             )?;
         }
-        Some("sign") if args.len() == 5 => {
+        Some(command @ ("sign" | "sign-policy")) if args.len() == 5 => {
             let doc = fs::read(&args[4])?;
-            if doc.len() > 4096 {
+            if doc.len() > if command == "sign" { 4096 } else { 1_048_576 } {
                 return Err(authority::denied());
             }
-            let grant: Grant = serde_json::from_slice(&doc).map_err(|_| authority::denied())?;
-            grant.validate(authority::now()?)?;
+            if command == "sign" {
+                let grant: Grant = serde_json::from_slice(&doc).map_err(|_| authority::denied())?;
+                grant.validate(authority::now()?)?;
+            } else {
+                // Émetteur du banc seulement ; la validation v2 complète est
+                // effectuée par le contrôleur avec le journal courant.
+                let value: serde_json::Value =
+                    serde_json::from_slice(&doc).map_err(|_| authority::denied())?;
+                if value["lab_only"] != true || value["organization_id"] != "LAB_ONLY" {
+                    return Err(authority::denied());
+                }
+            }
             let mut bytes = fs::read(Path::new(&args[3]).join("issuer.pk8"))?;
             let pair = Ed25519KeyPair::from_pkcs8(&bytes).map_err(|_| authority::denied())?;
             bytes.fill(0);

@@ -10,9 +10,10 @@ license = "UNLICENSED"
 
 [features]
 test-backend = []
-lab-probe = ["dep:ring", "dep:base64", "dep:serde", "dep:serde_json"]
+lab-probe = ["dep:ring", "dep:base64", "dep:serde", "dep:serde_json", "dep:kvp-policy"]
 
 [dependencies]
+kvp-policy = { path = "../kvp-policy", optional = true }
 ring = { version = "0.17.14", optional = true }
 base64 = { version = "0.22.1", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }

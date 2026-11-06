@@ -1,11 +1,18 @@
 fn main() -> std::process::ExitCode {
     #[cfg(windows)]
     let result = (|| {
-        let args: Vec<_> = std::env::args_os().take(5).collect();
-        if args.len() != 4 || args[1] != "LAB_ONLY" {
+        let args: Vec<_> = std::env::args_os().take(6).collect();
+        if !(args.len() == 4 || (args.len() == 5 && args[4] == "policy-v2"))
+            || args[1] != "LAB_ONLY"
+        {
             return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
         }
-        kvp_openvpn::windows_community_held::tunnel::run(
+        let run = if args.len() == 5 {
+            kvp_openvpn::windows_community_held::tunnel::run_policy
+        } else {
+            kvp_openvpn::windows_community_held::tunnel::run
+        };
+        run(
             "LAB_ONLY",
             std::path::Path::new(&args[2]),
             std::path::Path::new(&args[3]),

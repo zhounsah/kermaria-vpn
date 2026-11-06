@@ -1,5 +1,13 @@
 # Grants signés de sélection provider — LAB_ONLY
 
+Le document v2 accepte aussi `openvpn_tunnels`, permission distincte du seul
+sous-réseau connecté du banc Windows. Ce champ est facultatif et n'est pas
+reconduit par la sérialisation de `Policy` seule ni par `propose_enrollment`.
+Il lie deux certificats/bindings/ACL, hashes image/config, nonce et bail bref ;
+`authorize_openvpn_tunnel` exige le journal courant et les deux identités non
+révoquées. Il ne prouve aucune session mTLS du moteur, réservation OS globale
+ou connexion produit. [Implémentation, tests natifs et limites](../kvp-openvpn/PRODUCT_AUTHORITY.md).
+
 La politique v2 signée peut contenir `provider_grants`, tableau facultatif. Une politique historique sans ce champ reste valide et n'autorise aucun provider. Chaque entrée exige tous les champs suivants : `organization_id`, `certificate_sha256` (SHA-256 minuscule du certificat DER), `hub_id`, `port_id`, `provider_id`, `protocol` (`quic`, `wireguard`, `openvpn`, `ikev2` ou `sstp`), `layer` (`l3` ou `l2`), `routes`, `dns`, `policy_revision` et `policy_expires_at`. Les listes utilisent exactement les mêmes objets que `router.client_networks`. Il n'existe aucun provider, protocole, route ou DNS par défaut.
 
 La vérification de signature, la structure v2, les bindings, ACL, le routeur et les grants L3 client sont vérifiés avant le commit anti-rejeu. Chaque grant provider doit correspondre au même certificat et au même hub/port et contenir des routes et DNS exacts déjà autorisés par ce grant L3. Chaque serveur DNS doit aussi appartenir à une route sélectionnée. Un même tuple hub/port/certificat/provider ne peut apparaître deux fois, même avec des protocoles différents. SSTP est autorisé en L3 seulement ; L2 est réservé à QUIC ; un grant L2 exige lui aussi un grant L3 client valide. Ces règles ne constituent pas une preuve d'implémentation d'un datapath L2 ou L3.
