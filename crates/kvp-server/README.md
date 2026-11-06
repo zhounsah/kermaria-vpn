@@ -61,6 +61,11 @@ Le flux fiable permet émission et réception simultanées via deux moitiés ind
 `cargo test -p kvp-server -p kvp-switch -p kvp-transport-quic` exécute notamment un serveur et deux clients dans trois processus distincts sur loopback : échange bidirectionnel de trames de type ARP simulées, politique signée altérée, identité d'une autre organisation, usurpation de MAC, quota, déconnexion et reconnexion, purge ciblée de FDB et inactivité de 35 secondes. Les tests phase 5 couvrent aussi routeur, ARP sollicité, erreurs ICMP, intégrité du journal et collision avec les hubs administratifs. Le test Rust seul ne démontre pas un ping OS. Les campagnes [L2](../../lab/evidence/phase5-integrated-l2/README.md) et [L3](../../lab/evidence/phase5-integrated-l3/README.md) sur deux VM Linux apportent séparément ces preuves avec TAP, ARP, ping et captures.
 
 Le service n'est pas utilisable en production : le mode non-loopback exige une configuration LAB_ONLY explicite mais ne prouve pas à lui seul l'isolation du système ; aucune PKI, rotation automatisée ou rotation de la clé HMAC du journal, protection externe du journal de révisions, stockage sécurisé des clés, API de gestion complète, défense anti-DoS globale ni pilote Windows. La négociation est traitée séquentiellement et une mise à jour interrompt la négociation en cours. La disponibilité sous charge n'est pas démontrée. Les sessions et compteurs sont volatils. Le service HTTP optionnel n'écoute que sur `127.0.0.1`, est limité à une organisation configurée et possède des jetons distincts pour lecture et commande. Sa seule mutation crée un hub L2 vide dans le Fabric via un journal local synchronisé ; elle ne crée ni port, ni ACL, ni interface physique. Voir [ADR-009](../../docs/ADR-009-CONTROLE-ADMIN-LAB.md).
+L'[inventaire réel de l'autorité moteur](PROVIDER_AUTHORITY.md) observe les ports
+et sessions détenus, sous politique vérifiée et journal courant. Sa portée reste
+limitée aux ressources virtuelles configurées : la propriété OS et l'activation
+provider demeurent indisponibles.
+
 # Enrôlement manuel LAB_ONLY — Sprint 11.1
 
 Le contrôle loopback authentifié accepte `POST /internal/v1/enrollments` avec

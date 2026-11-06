@@ -23,6 +23,7 @@ use tokio::sync::mpsc;
 
 mod control;
 pub mod enrollment;
+mod provider_authority;
 mod router;
 mod status;
 pub use control::ControlConfig;

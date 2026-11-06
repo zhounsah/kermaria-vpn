@@ -5,6 +5,7 @@ Les clés et jetons éphémères restent dans un répertoire temporaire supprim�
 import base64
 import datetime as dt
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -47,6 +48,21 @@ def reader(stream, lines, output=None):
         lines.append(line)
         if output is not None:
             output.put(line.strip())
+
+
+def engine_authority(port, token):
+    """Read the installed source on loopback; never print its control token."""
+    connection = http.client.HTTPConnection("127.0.0.1", int(port), timeout=3)
+    try:
+        connection.request("GET", "/internal/v1/provider-authority?organization=org-a",
+                           headers={"Authorization": "Bearer " + token})
+        response = connection.getresponse()
+        data = response.read(131073)
+        if response.status != 200 or len(data) > 131072 or response.getheader("Cache-Control") != "no-store":
+            raise RuntimeError("inventaire moteur réel indisponible ou non borné")
+        return json.loads(data)
+    finally:
+        connection.close()
 
 def stop(process):
     if process is None:
@@ -97,8 +113,9 @@ def assert_plan_correlation(events, outcomes):
 
 def main():
     browser_mode = "--browser" in sys.argv[1:]
-    target = ("/tmp/kvp-browser-e2e-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:16]
-              if browser_mode else "/tmp/kvp-api-real-plan-engine")
+    # Keep artifacts and compiler temporaries in this checkout; /tmp can be a
+    # small shared tmpfs, and another agent must not share these build outputs.
+    target = linux(ROOT / "crates/kvp-server/target/authority-wsl")
     now = dt.datetime.now(dt.timezone.utc)
     subject = lambda text: x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])
     ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -139,7 +156,7 @@ def main():
         folder = Path(folder)
         try:
             build_script = folder / "build-engine.sh"
-            build_script.write_text('set -eu\ncd "$KVP_FIXTURE_ROOT"\nexport CARGO_HOME="$KVP_FIXTURE_CARGO_HOME" CARGO_TARGET_DIR="$KVP_FIXTURE_TARGET" CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0\nexec cargo build -p kvp-server --bin kvp-server-lab --bin kvp-probe-lab --locked --offline\n', encoding="utf-8", newline="\n")
+            build_script.write_text('set -eu\ncd "$KVP_FIXTURE_ROOT"\nmkdir -p "$KVP_FIXTURE_TARGET/tmp"\nexport CARGO_HOME="$KVP_FIXTURE_CARGO_HOME" CARGO_TARGET_DIR="$KVP_FIXTURE_TARGET" TMPDIR="$KVP_FIXTURE_TARGET/tmp" CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0\nexec cargo build -p kvp-server --bin kvp-server-lab --bin kvp-probe-lab --locked --offline\n', encoding="utf-8", newline="\n")
             build_env = os.environ.copy()
             build_env.update({"KVP_FIXTURE_ROOT":linux(ROOT), "KVP_FIXTURE_CARGO_HOME":linux(Path.home()/".cargo"), "KVP_FIXTURE_TARGET":target})
             build_env["WSLENV"] = "KVP_FIXTURE_ROOT/u:KVP_FIXTURE_CARGO_HOME/u:KVP_FIXTURE_TARGET/u"
@@ -169,12 +186,30 @@ def main():
             if not ready.startswith("LAB_ONLY READY 127.0.0.1:") or not status.startswith("LAB_ONLY STATUS 127.0.0.1:"):
                 raise RuntimeError("démarrage moteur réel impossible : " + "".join(errors))
             address, port = ready.split()[-1], status.split(":")[-1]
+            before = engine_authority(port, control_token)
+            if before.get("inventory", {}).get("sessionsObserved") != 0:
+                raise RuntimeError("session inventée avant admission QUIC")
             probe = spawn(target + "/debug/kvp-probe-lab",[address,"localhost",paths["ca.der"],paths["client.der"],paths["client-key.der"],"org-a","hub-a"],{})
             pout, perr, pq = [], [], queue.Queue()
             threading.Thread(target=reader,args=(probe.stdout,pout,pq),daemon=True).start()
             threading.Thread(target=reader,args=(probe.stderr,perr),daemon=True).start()
             if pq.get(timeout=20) != "LAB_ONLY CONNECTED":
                 raise RuntimeError("admission QUIC du test indisponible")
+            deadline = time.monotonic() + 5
+            while True:
+                observed = engine_authority(port, control_token)
+                inventory = observed.get("inventory", {})
+                admitted = [p for p in inventory.get("ports", []) if p.get("session") == "admitted"]
+                if len(admitted) == 1 or time.monotonic() >= deadline:
+                    break
+                time.sleep(.05)
+            if (observed.get("scope") != "engine_virtual_resources" or
+                observed.get("machineOwnership") != "unavailable" or observed.get("activation") != "unavailable" or
+                inventory.get("sessionsObserved") != 1 or len(admitted) != 1 or
+                inventory.get("policySha256") != hashlib.sha256(document).hexdigest() or
+                inventory.get("epoch", 0) <= before["inventory"]["epoch"] or
+                re.fullmatch(r"[0-9a-f]{32}", admitted[0].get("generation", "")) is None):
+                raise RuntimeError("propriété moteur non corrélée à la session mTLS réelle")
             managed_env = os.environ.copy()
             managed_env.update({"KVP_REAL_ENGINE_PORT":port,"KVP_REAL_ENGINE_TOKEN":read_token,"KVP_REAL_CONTROL_TOKEN":control_token,"Logging__LogLevel__Default":"Warning"})
             if "--browser" in sys.argv[1:]:
@@ -210,7 +245,8 @@ def main():
             while time.monotonic()<deadline and len(plan_events()) < expected_count:
                 time.sleep(.05)
             events = plan_events()
-            if len(events) < expected_count or any(e.get("status") != 503 or e.get("organization") != "org-a" for e in events):
+            if len(events) < expected_count or any(e.get("status") != 503 or e.get("organization") != "org-a" or
+                e.get("blocker") != "machine_ownership_unavailable" for e in events):
                 raise RuntimeError("refus 503 du moteur Rust réel absent ou incohérent")
             if "--browser" in sys.argv[1:]:
                 audit = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
@@ -218,7 +254,7 @@ def main():
                 assert_plan_correlation(events, outcomes)
                 print("LAB_ONLY corrélation exacte par ID : deux requêtes distinctes, deux refus moteur 503 et deux résultats audit concordants")
             print(test.stdout.strip())
-            print("LAB_ONLY moteur Rust réel : événement provider_plan status=503 vérifié ; aucun provider activé")
+            print("LAB_ONLY moteur Rust réel : source installée, propriété corrélée à mTLS, provider_plan 503 machine_ownership_unavailable ; aucun provider activé")
         finally:
             cleanup_errors = []
             for process in (probe, engine):

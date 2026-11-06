@@ -90,7 +90,7 @@ struct StatusState {
     organization_id: String,
     token: String,
     engine: Arc<Mutex<State>>,
-    authority: Option<Arc<dyn PlanningAuthority>>,
+    authority: Arc<dyn PlanningAuthority>,
 }
 
 pub struct StatusService {
@@ -127,7 +127,7 @@ impl StatusService {
                 organization_id: config.organization_id,
                 token: config.token,
                 engine,
-                authority: None,
+                authority: Arc::new(crate::provider_authority::EngineAuthority::new()?),
             }),
             port: config.port,
         })
@@ -152,6 +152,7 @@ impl StatusService {
                 get(provider_planning_evidence),
             )
             .route("/internal/v1/providers/plan", post(provider_plan))
+            .route("/internal/v1/provider-authority", get(provider_authority))
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/enrollments", post(request_enrollment))
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
@@ -168,17 +169,41 @@ impl StatusService {
     }
 }
 
-// Injectable owner boundary. No production source is installed: the authority
-// must account for every provider and organization, including OS resources.
-// Its current epoch must change whenever any observed ownership changes.
+// The installed source observes resources held by this engine. A machine-wide
+// snapshot is a separate prerequisite, never inferred from this local scope.
 trait PlanningAuthority: Send + Sync {
     fn snapshot(
         &self,
+        engine: &State,
     ) -> Option<(
         kvp_core::provider_selection::ResourceSnapshot,
         Vec<kvp_core::provider_selection::Provider>,
     )>;
-    fn current_epoch(&self) -> Option<(String, u64)>;
+    fn current_epoch(&self, engine: &State) -> Option<(String, u64)>;
+    fn inventory(&self, _engine: &State) -> Option<crate::provider_authority::EngineInventory> {
+        None
+    }
+}
+
+impl PlanningAuthority for crate::provider_authority::EngineAuthority {
+    fn snapshot(
+        &self,
+        _engine: &State,
+    ) -> Option<(
+        kvp_core::provider_selection::ResourceSnapshot,
+        Vec<kvp_core::provider_selection::Provider>,
+    )> {
+        // No OS collector/reservation owner exists in this server. In
+        // particular, signed client routes are permissions, not ownership.
+        None
+    }
+    fn current_epoch(&self, engine: &State) -> Option<(String, u64)> {
+        let inventory = self.inventory(engine)?;
+        Some((inventory.provenance, inventory.epoch))
+    }
+    fn inventory(&self, engine: &State) -> Option<crate::provider_authority::EngineInventory> {
+        crate::provider_authority::EngineAuthority::inventory(self, engine)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -216,18 +241,21 @@ async fn provider_plan(
     body: axum::body::Bytes,
 ) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
     let mut correlation_id = None;
+    let mut blocker = None;
     let result = provider_plan_inner(
         AxumState(source.clone()),
         headers,
         body,
         &mut correlation_id,
+        &mut blocker,
     )
     .await;
     let status = result.as_ref().map_or_else(|code| code.as_u16(), |_| 200);
     eprintln!(
         "{}",
         serde_json::json!({"event":"provider_plan", "mode":"LAB_ONLY",
-        "organization":source.organization_id, "correlation_id":correlation_id, "status":status, "timestamp_unix_seconds":super::unix_now()})
+        "organization":source.organization_id, "correlation_id":correlation_id, "status":status,
+        "blocker":blocker, "timestamp_unix_seconds":super::unix_now()})
     );
     result
 }
@@ -237,6 +265,7 @@ async fn provider_plan_inner(
     headers: HeaderMap,
     body: axum::body::Bytes,
     correlation_id: &mut Option<String>,
+    blocker: &mut Option<&'static str>,
 ) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
     use kvp_core::provider_selection::{
         self as selection, Layer, SelectionPolicy, SelectionRequest,
@@ -369,15 +398,21 @@ async fn provider_plan_inner(
             &store,
         )
         .map_err(|_| StatusCode::FORBIDDEN)?;
-    let authority = source
-        .authority
-        .as_ref()
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    // The real authority validates this same journal. Never recursively lock
+    // RevisionStore while collecting under the engine lock.
+    drop(store);
+    let authority = &source.authority;
+    *blocker = Some(if authority.inventory(&engine).is_some() {
+        "machine_ownership_unavailable"
+    } else {
+        "engine_inventory_unavailable"
+    });
     let (snapshot, providers) = authority
-        .snapshot()
+        .snapshot(&engine)
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    *blocker = Some("resource_snapshot_rejected");
     let (provenance, current_epoch) = authority
-        .current_epoch()
+        .current_epoch(&engine)
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     let protocol = match input.protocol {
         P::Quic => AccessProtocol::Quic,
@@ -424,7 +459,7 @@ async fn provider_plan_inner(
     if after < now
         || after >= verified.policy().expires_at
         || after >= candidate.resource_expires_at
-        || authority.current_epoch()
+        || authority.current_epoch(&engine)
             != Some((
                 candidate.resource_provenance.clone(),
                 candidate.resource_epoch,
@@ -436,7 +471,17 @@ async fn provider_plan_inner(
     // All replays, including identical ones, are refused instead of caching a
     // candidate whose session, policy or resource epoch may have changed.
     let policy_expires_at = verified.policy().expires_at;
+    let store = engine
+        .revision_store
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    verified
+        .check_current(after, &store)
+        .map_err(|_| StatusCode::FORBIDDEN)?;
     drop(store);
+    *blocker = Some("candidate_journal_unavailable");
     let control = engine
         .control
         .as_mut()
@@ -445,10 +490,25 @@ async fn provider_plan_inner(
         .commit_action(&intent, "provider.plan")
         .map_err(|c| StatusCode::from_u16(c).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
     let committed_at = super::unix_now().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let revision_current = {
+        let store = engine
+            .revision_store
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+            .lock()
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        engine
+            .verified_policy
+            .as_ref()
+            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?
+            .check_current(committed_at, &store)
+            .is_ok()
+    };
     if committed_at < after
+        || !revision_current
         || committed_at >= policy_expires_at
         || committed_at >= candidate.resource_expires_at
-        || authority.current_epoch()
+        || authority.current_epoch(&engine)
             != Some((
                 candidate.resource_provenance.clone(),
                 candidate.resource_epoch,
@@ -456,6 +516,7 @@ async fn provider_plan_inner(
     {
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
+    *blocker = None;
     let mut response_headers = HeaderMap::new();
     response_headers.insert(
         axum::http::header::CACHE_CONTROL,
@@ -470,6 +531,47 @@ async fn provider_plan_inner(
         "policySha256":input.policy_sha256, "generation":generation, "resourceProvenance":candidate.resource_provenance,
         "resourceEpoch":candidate.resource_epoch, "resourceExpiresAt":candidate.resource_expires_at}),
         ),
+    ))
+}
+
+// This endpoint intentionally has its own schema: the existing .NET evidence
+// reader requires exactly ten fields and must not silently accept new authority.
+async fn provider_authority(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    applied_policy_digest(&engine, &query.organization)?;
+    let inventory = source
+        .authority
+        .inventory(&engine)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        headers,
+        Json(serde_json::json!({
+            "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+        "source":"engine", "scope":"engine_virtual_resources",
+        "coverage":"configured_resources_only", "inventory":inventory,
+            "machineOwnership":"unavailable", "activation":"unavailable", "fallback":false,
+            "blockers":["machine_provider_inventory_missing", "os_route_ownership_missing",
+                "os_dns_ownership_missing", "atomic_resource_reservation_missing",
+                "continuous_certificate_revocation_missing", "independent_revision_anchor_missing"]
+        })),
     ))
 }
 

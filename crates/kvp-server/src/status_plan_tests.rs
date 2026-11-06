@@ -18,7 +18,7 @@ struct Double {
     epoch: Mutex<u64>,
 }
 impl PlanningAuthority for Double {
-    fn snapshot(&self) -> Option<(ResourceSnapshot, Vec<Provider>)> {
+    fn snapshot(&self, _engine: &State) -> Option<(ResourceSnapshot, Vec<Provider>)> {
         Some((
             self.snapshot.lock().ok()?.clone(),
             vec![
@@ -41,7 +41,7 @@ impl PlanningAuthority for Double {
             ],
         ))
     }
-    fn current_epoch(&self) -> Option<(String, u64)> {
+    fn current_epoch(&self, _engine: &State) -> Option<(String, u64)> {
         Some(("lab-owner".into(), *self.epoch.lock().ok()?))
     }
 }
@@ -186,12 +186,47 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         epoch: Mutex::new(7),
     });
     let mut status = server.status_service(config()).unwrap();
-    Arc::get_mut(&mut status.state).unwrap().authority = Some(authority.clone());
+    Arc::get_mut(&mut status.state).unwrap().authority = authority.clone();
     let listener = status.bind().await.unwrap();
     let addr = listener.local_addr().unwrap();
     let status_task = tokio::spawn(status.serve(listener));
     let engine = server.state.clone();
     let server_task = tokio::spawn(server.run(std::future::pending()));
+    // The default service has the installed engine source, not the planning
+    // double. Exercise it over real HTTP before any QUIC session exists.
+    let authority_path = "/internal/v1/provider-authority?organization=org-a";
+    for (token, path, code) in [
+        ("a".repeat(32), authority_path.to_owned(), "401"),
+        (
+            "b".repeat(32),
+            authority_path.replace("org-a", "org-b"),
+            "403",
+        ),
+    ] {
+        assert!(http(default_addr, "GET", &path, &token, "")
+            .await
+            .starts_with(&format!("HTTP/1.1 {code}")));
+    }
+    let response = http(default_addr, "GET", authority_path, &"b".repeat(32), "").await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    assert!(response.contains("cache-control: no-store"));
+    let before_admission = body(&response);
+    assert_eq!(before_admission["inventory"]["sessionsObserved"], 0);
+    assert_eq!(
+        before_admission["inventory"]["ports"][0]["session"],
+        "absent"
+    );
+    assert_eq!(
+        before_admission["inventory"]["ports"][0]["generation"],
+        Value::Null
+    );
+    assert_eq!(
+        before_admission["inventory"]["routerPorts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     let mut client = kvp_transport_quic::connect(
         quic_addr,
         "localhost",
@@ -215,6 +250,36 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         .await,
     );
     let generation = sessions["sessions"][0]["generation"].as_str().unwrap();
+    let response = http(default_addr, "GET", authority_path, &"b".repeat(32), "").await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    let observed = body(&response);
+    assert_eq!(observed["scope"], "engine_virtual_resources");
+    assert_eq!(observed["machineOwnership"], "unavailable");
+    assert_eq!(observed["activation"], "unavailable");
+    assert_eq!(observed["fallback"], false);
+    assert_eq!(observed["inventory"]["sessionsObserved"], 1);
+    assert_eq!(observed["inventory"]["ports"][0]["session"], "admitted");
+    assert_eq!(observed["inventory"]["ports"][0]["generation"], generation);
+    assert_eq!(
+        observed["inventory"]["policySha256"],
+        kvp_policy::fingerprint(&bytes)
+    );
+    assert!(
+        observed["inventory"]["epoch"].as_u64().unwrap()
+            > before_admission["inventory"]["epoch"].as_u64().unwrap()
+    );
+    let repeated = body(&http(default_addr, "GET", authority_path, &"b".repeat(32), "").await);
+    assert_eq!(
+        repeated["inventory"]["epoch"],
+        observed["inventory"]["epoch"]
+    );
+    assert_eq!(
+        repeated["inventory"]["provenance"],
+        observed["inventory"]["provenance"]
+    );
+    // Diagnostic bodies contain neither certificate bytes nor credentials.
+    assert!(!response.contains(&"b".repeat(32)));
+    assert!(!response.contains("certificate_der") && !response.contains("Connected"));
     let request = json!({"organization":"org-a", "hubId":"hub-a", "portId":1, "generation":generation,
         "correlationId":"0123456789abcdef0123456789abcdef",
         "idempotencyKey":"11111111-2222-4333-8444-555555555555","reasonHash":"a".repeat(64),
@@ -371,6 +436,13 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             .await
             .starts_with("HTTP/1.1 403")
     );
+    // Fault injection (not native evidence): an observed TLS identity that no
+    // longer matches the binding makes the actual source unavailable.
+    assert!(
+        http(default_addr, "GET", authority_path, &"b".repeat(32), "")
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
     engine
         .lock()
         .unwrap()
@@ -378,6 +450,32 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         .get_mut(&("org-a".into(), "hub-a".into(), 1))
         .unwrap()
         .certificate_sha256 = saved_hash;
+    assert!(
+        http(default_addr, "GET", authority_path, &"b".repeat(32), "")
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+    // A missing actual port cannot be replaced with its signed declaration.
+    let saved_port = {
+        let mut state = engine.lock().unwrap();
+        let hub = state.fabric.hub_mut("org-a", "org-a", "hub-a").unwrap();
+        let port = hub.port(1).unwrap().clone();
+        hub.detach_port(1).unwrap();
+        port
+    };
+    assert!(
+        http(default_addr, "GET", authority_path, &"b".repeat(32), "")
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    engine
+        .lock()
+        .unwrap()
+        .fabric
+        .hub_mut("org-a", "org-a", "hub-a")
+        .unwrap()
+        .attach_port(1, saved_port)
+        .unwrap();
     *authority.epoch.lock().unwrap() = 8;
     assert!(
         http(addr, "POST", path, &"b".repeat(32), &request.to_string())
@@ -491,6 +589,11 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         .unwrap();
     }
     assert!(
+        http(default_addr, "GET", authority_path, &"b".repeat(32), "")
+            .await
+            .starts_with("HTTP/1.1 503")
+    );
+    assert!(
         http(addr, "POST", path, &"b".repeat(32), &request.to_string())
             .await
             .starts_with("HTTP/1.1 403")
@@ -507,6 +610,18 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     })
     .await
     .unwrap();
+    let after_revocation =
+        body(&http(default_addr, "GET", authority_path, &"b".repeat(32), "").await);
+    assert_eq!(after_revocation["inventory"]["policyRevision"], 3);
+    assert_eq!(after_revocation["inventory"]["sessionsObserved"], 0);
+    assert_eq!(
+        after_revocation["inventory"]["ports"][0]["session"],
+        "absent"
+    );
+    assert!(
+        after_revocation["inventory"]["epoch"].as_u64().unwrap()
+            > observed["inventory"]["epoch"].as_u64().unwrap()
+    );
     assert!(
         http(addr, "POST", path, &"b".repeat(32), &request.to_string())
             .await
@@ -556,7 +671,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         .unwrap();
     server2.set_policy_source(source2);
     let mut status2 = server2.status_service(config()).unwrap();
-    Arc::get_mut(&mut status2.state).unwrap().authority = Some(authority.clone());
+    Arc::get_mut(&mut status2.state).unwrap().authority = authority.clone();
     let listener2 = status2.bind().await.unwrap();
     let addr2 = listener2.local_addr().unwrap();
     let status_task2 = tokio::spawn(status2.serve(listener2));

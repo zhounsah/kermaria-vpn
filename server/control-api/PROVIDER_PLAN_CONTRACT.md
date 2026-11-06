@@ -1,5 +1,14 @@
 # Planification provider interne — LAB_ONLY
 
+Le complément [autorité du moteur](../../crates/kvp-server/PROVIDER_AUTHORITY.md)
+branche une source réelle de ressources virtuelles configurées. Le GET interne
+`/internal/v1/provider-authority` expose cette portée séparément ; le contrat
+strict à dix champs de `provider-planning-evidence` reste inchangé. Un inventaire
+moteur valide ne prouve pas la propriété OS. Le banc `real_engine_plan.py`
+vérifie désormais l'inventaire avant/après admission mTLS et exige le motif
+structuré `machine_ownership_unavailable` dans l'événement `provider_plan` 503.
+Ni ce GET ni ce motif ne sont propagés comme autorisation par l'API publique.
+
 L’endpoint administratif `POST /api/v1/engine/providers/plan` accepte en option `target`, composé exactement de `hubId`, `portId` et `generation`. Une demande sans cible conserve le comportement existant : `503 unavailable` sans POST au moteur. La connexion provider reste fermée et n’accepte pas cette cible. L’organisation provient exclusivement de la session API ; un champ d’organisation fourni par le client est refusé.
 
 Après authentification, RBAC, contrôles d’origine/CSRF et inscription durable de l’intention, l’API lit la session effective auprès du moteur, puis les droits L3 pour sa génération et son certificat observés. `ProviderPlanContract.Prepare` exige la concordance exacte des préfixes et suffixes demandés et reprend les objets complets `next_hop` et serveurs DNS. Elle vérifie la cohérence de l’empreinte du document et de la longueur de sa signature, mais **ne vérifie pas elle-même cette signature**. La requête interne porte le jeton de contrôle, l’organisation serveur, la génération, la révision, la clé d’idempotence, le haché du motif et `correlationId`. Aucun endpoint d’activation n’est appelé.
