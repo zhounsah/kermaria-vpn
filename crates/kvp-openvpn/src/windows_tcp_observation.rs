@@ -118,10 +118,19 @@ fn check_table(
 /// Un résultat positif ne doit pas autoriser le canal : PID de bind, partage de
 /// handles, réutilisation du tuple, altération privilégiée et course subsistent.
 pub fn observe(stream: &TcpStream, child: &mut Child) -> io::Result<NativeObservation> {
+    observe_peer(stream, child.id(), || live(child))
+}
+
+/// Le lanceur privé conserve le handle processus créé suspendu dans son Job.
+/// Ce constat OS est combiné au secret management ; seul, il reste consultatif.
+pub(crate) fn observe_peer(
+    stream: &TcpStream,
+    pid: u32,
+    mut live: impl FnMut() -> io::Result<()>,
+) -> io::Result<NativeObservation> {
     let started = Instant::now();
     let (server, peer) = endpoints(stream)?;
-    live(child)?;
-    let pid = child.id();
+    live()?;
     let mut size = 0u32;
     // NULL permet d'obtenir la taille. Les erreurs sont explicitement propagées.
     let status = unsafe {
@@ -175,7 +184,7 @@ pub fn observe(stream: &TcpStream, child: &mut Child) -> io::Result<NativeObserv
         ));
     }
     check_table(&table, size as usize, server, peer, pid)?;
-    live(child)?;
+    live()?;
     if endpoints(stream)? != (server, peer) {
         return Err(io::Error::new(
             io::ErrorKind::ConnectionAborted,

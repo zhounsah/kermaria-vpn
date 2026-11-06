@@ -29,6 +29,9 @@ mod windows_job;
 #[cfg(windows)]
 mod windows_image;
 
+#[cfg(all(windows, feature = "lab-probe"))]
+pub mod windows_community_held;
+
 const MAX_LINE: usize = 4096;
 const MAX_ENV_LINES: usize = 128;
 

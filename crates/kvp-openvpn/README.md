@@ -1,5 +1,13 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Rust Windows Community HOLD natif DEV :** un lanceur distinct `lab-probe`
+> réutilise le prévol, épingle les quatre DLL importées du payload Community,
+> crée le vrai enfant suspendu dans son Job et authentifie le canal management.
+> HOLD, PID, arrêt, mauvais mot de passe, échéance et morts backend/propriétaire
+> sont qualifiés sur la seule VM DEV serveur, avec baselines restaurées.
+> Aucun `hold release`, tunnel, autorité produit ou `Connected` moteur n’est
+> acquis. [Contrat et preuves exactes](WINDOWS_RUST_COMMUNITY_HELD_20261106.md).
+
 > **Community Windows natif DEV, 6 novembre 2026 :** un banc PowerShell distinct
 > a observé TLS 1.3/AES-256-GCM, TUN L3 sur TAP-Windows6 et ICMP 3/3 dans les
 > deux sens entre les seules VM DEV privées autorisées, ainsi que le rejet

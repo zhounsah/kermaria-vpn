@@ -1,0 +1,26 @@
+{
+  "Scenario": "backend-exit",
+  "ObservedUtc": "2026-11-06T10:22:56.9320069Z",
+  "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+  "Guest": "WIN-A23GHFAEL9P",
+  "ProbeSha256": "D3D38F3931BC84949CE09583582BE4E7F21245A872E80D8B123C84894400A5D7",
+  "ExitCode": 1,
+  "OwnerKilled": false,
+  "OwnedBackendPid": 5220,
+  "Markers": [
+    "LAB_ONLY child_pid=5220 atomic_job=true hold_released=false",
+    "LAB_ONLY stage=image_preflight",
+    "LAB_ONLY stage=dependencies",
+    "LAB_ONLY stage=atomic_create",
+    "LAB_ONLY stage=management",
+    "LAB_ONLY stage=authenticated",
+    "LAB_ONLY stage=hold_observed",
+    "LAB_ONLY community_held=failed error=BrokenPipe"
+  ],
+  "BaselineRestored": true,
+  "OpenVpnRemaining": 0,
+  "NewSecretDirectories": 0,
+  "SecureBoot": true,
+  "ProductConnected": false,
+  "Passed": true
+}

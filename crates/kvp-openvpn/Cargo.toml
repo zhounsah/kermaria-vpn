@@ -37,6 +37,12 @@ required-features = ["lab-probe"]
 test = false
 
 [[bin]]
+name = "kvp-openvpn-windows-community-held"
+path = "src/bin/windows_community_held.rs"
+required-features = ["lab-probe"]
+test = false
+
+[[bin]]
 name = "kvp-openvpn-fake-backend"
 path = "tests/fixtures/fake_backend.rs"
 required-features = ["test-backend"]

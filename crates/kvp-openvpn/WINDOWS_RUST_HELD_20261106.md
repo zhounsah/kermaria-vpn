@@ -1,5 +1,13 @@
 # Sprint 12.5 — frontière Rust Windows avant lancement Community
 
+> **Suite native du 6 novembre 2026 :** le chemin distinct `lab-probe`
+> `windows_community_held` consomme désormais ce prévol après qualification
+> des DLL et du canal management, crée le vrai Community sous Job atomique,
+> observe HOLD authentifié puis vérifie sa fermeture sur la VM DEV serveur.
+> Le prévol générique et l’entrée produit restent fermés. Voir le
+> [contrat natif, les cinq scénarios et les limites](WINDOWS_RUST_COMMUNITY_HELD_20261106.md).
+> Le reste du présent document décrit la mission antérieure, sans mutation VM.
+
 État du 6 novembre 2026. Base exacte :
 `fd205109207e9aea9b83d22fa309e81618de1c8a`, pilote propre vérifié avant création.
 Branche : `codex/s12-openvpn-windows-rust-held`.

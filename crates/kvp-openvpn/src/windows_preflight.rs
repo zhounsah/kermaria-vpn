@@ -64,6 +64,16 @@ pub struct BlockedPreflight {
 }
 
 impl BlockedPreflight {
+    #[cfg(feature = "lab-probe")]
+    pub(crate) fn into_community_lab_resources(
+        self,
+    ) -> io::Result<(PinnedFile, ExclusiveLabListener, KillJob)> {
+        if self.image_observation.is_none() || self._configuration.is_some() {
+            return Err(denied("Community image observation required"));
+        }
+        Ok((self._executable, self.listener, self._job))
+    }
+
     pub fn image_observation(&self) -> Option<ImageObservation> {
         self.image_observation
     }
@@ -206,7 +216,7 @@ unsafe extern "system" {
 }
 
 /// SHA-256 fourni par Windows CNG ; aucune primitive cryptographique locale.
-fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
+pub(crate) fn sha256(bytes: &[u8]) -> io::Result<[u8; 32]> {
     struct Algorithm(*mut std::ffi::c_void);
     impl Drop for Algorithm {
         fn drop(&mut self) {

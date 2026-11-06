@@ -108,6 +108,11 @@ impl ExclusiveLabListener {
     pub fn port(&self) -> io::Result<u16> {
         Ok(self.0.local_addr()?.port())
     }
+
+    #[cfg(feature = "lab-probe")]
+    pub(crate) fn accept(&self) -> io::Result<TcpStream> {
+        self.0.accept().map(|(stream, _)| stream)
+    }
 }
 
 struct OwnedChild(Child);
