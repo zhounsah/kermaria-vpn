@@ -27,6 +27,101 @@ fn main() {
         return;
     }
     let mut socket = UnixStream::connect(&args[4]).unwrap();
+    if mode == "image-change" {
+        use std::os::unix::process::CommandExt;
+        let go = std::path::Path::new(&args[4])
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("swap");
+        socket
+            .write_all(b">HOLD:Waiting for hold release:0\n")
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !go.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = std::process::Command::new("/usr/bin/sleep").arg("5").exec();
+        return;
+    }
+    if mode == "trickle" {
+        for byte in b">INFO:slowly sending without newline" {
+            if socket.write_all(&[*byte]).is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        return;
+    }
+    if mode == "flood" {
+        for _ in 0..1000000 {
+            if socket.write_all(b">INFO:keepalive\n").is_err() {
+                return;
+            }
+        }
+        return;
+    }
+    if mode == "bad-hold" {
+        socket
+            .write_all(b">HOLD:Waiting for hold release:4294967296\n")
+            .unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        return;
+    }
+    if [
+        "held",
+        "bad-state",
+        "duplicate-state",
+        "state-trickle",
+        "sealed",
+    ]
+    .contains(&mode.as_str())
+    {
+        if mode == "sealed" {
+            // Vérifie réellement les seals du memfd hérité, pas un booléen.
+            use std::fs::OpenOptions;
+            let mut file = OpenOptions::new().write(true).open(&args[2]).unwrap();
+            assert_eq!(
+                file.write_all(b"altered").unwrap_err().raw_os_error(),
+                Some(1)
+            );
+            assert_eq!(file.set_len(0).unwrap_err().raw_os_error(), Some(1));
+        }
+        socket
+            .write_all(b">INFO:Management Interface\n>HOLD:Waiting for hold release:0\n")
+            .unwrap();
+        let mut reader = BufReader::new(socket.try_clone().unwrap());
+        for _ in 0..4 {
+            let mut command = String::new();
+            if reader.read_line(&mut command).unwrap_or(0) == 0 {
+                return;
+            }
+            assert_eq!(command, "version\n");
+            socket
+                .write_all(b"OpenVPN Version: OpenVPN 2.7.8 fixture\nManagement Version: 5\nEND\n")
+                .unwrap();
+            command.clear();
+            if reader.read_line(&mut command).unwrap_or(0) == 0 {
+                return;
+            }
+            assert_eq!(command, "state\n");
+            let response: &[u8] = match mode.as_str() {
+                "bad-state" => b"1,CONNECTED,SUCCESS\nEND\n",
+                "duplicate-state" => b"1,INITIAL,\n1,INITIAL,\nEND\n",
+                _ => b"1,INITIAL,\nEND\n",
+            };
+            for byte in response {
+                if socket.write_all(&[*byte]).is_err() {
+                    return;
+                }
+                if mode == "state-trickle" {
+                    std::thread::sleep(Duration::from_millis(40));
+                }
+            }
+        }
+        return;
+    }
     if mode == "idle" {
         std::thread::sleep(Duration::from_secs(5));
         return;

@@ -1,5 +1,11 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Cycle Linux réellement partagé en Rust :** `supervise` et `HeldBackend`
+> utilisent les mêmes primitives de lancement, configuration memfd scellée,
+> provenance PID/UID/image/netns, délai absolu et arrêt vérifié. Un essai natif
+> lance le vrai OpenVPN TUN configuré en HOLD ; les échanges management passent
+> par Rust. Aucune libération positive. Voir [preuves et blocages](RUST_SUPERVISOR_LAB.md).
+
 > **Banc natif Linux TUN/L3 indépendant :** deux vrais OpenVPN Community externes
 > échangent sous TLS 1.3 dans des namespaces neufs, avec routes privées `/32`,
 > ICMP bidirectionnel et baselines restaurées. Les deux essais opt-in restent
@@ -79,8 +85,8 @@ doivent être approuvés et contrôlés par l'appelant : ils ne sont ni authenti
 ni analysés ; pas de daemonisation, scripts, plugins, sous-processus, changement
 de canal ou de compte. Le contrôle du PID/UID et des permissions n'isole pas un
 administrateur ni un processus hostile de même UID ayant accès au répertoire ;
-les chemins parents doivent eux aussi être fiables. Un délai d'inactivité ferme
-le superviseur même si le serveur est sain. Un changement d'UID du backend est
+les chemins parents doivent eux aussi être fiables. Un budget absolu du canal ferme
+le superviseur même si le serveur est sain, sans renouvellement par le trafic. Un changement d'UID du backend est
 refusé. L'arrêt vérifié concerne le processus enfant uniquement, sans supervision
 d'un service externe ni de descendants. Ce superviseur n'est pas disponible sous Windows.
 

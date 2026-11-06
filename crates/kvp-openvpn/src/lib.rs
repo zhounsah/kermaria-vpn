@@ -57,6 +57,18 @@ fn number(s: &str) -> io::Result<u32> {
     s.parse().map_err(|_| invalid())
 }
 
+fn validate_hold(body: &str) -> io::Result<()> {
+    if body == "Waiting for hold release"
+        || body
+            .strip_prefix("Waiting for hold release:")
+            .is_some_and(|delay| number(delay).is_ok())
+    {
+        Ok(())
+    } else {
+        Err(invalid())
+    }
+}
+
 /// Traite le flux jusqu'à fermeture ; toute interruption doit arrêter le backend.
 /// `audit` reçoit uniquement des identifiants numériques et des résultats observés.
 /// Les réponses SUCCESS/ERROR ne sont pas interprétées comme preuve de fermeture.
@@ -123,13 +135,7 @@ pub fn run_with_authority<R: BufRead, W: Write, F: FnMut(Event)>(
             continue;
         }
         if let Some(body) = line.strip_prefix(">HOLD:") {
-            if body != "Waiting for hold release"
-                && body
-                    .strip_prefix("Waiting for hold release:")
-                    .is_none_or(|delay| number(delay).is_err())
-            {
-                return Err(invalid());
-            }
+            validate_hold(body)?;
             audit(Event::ManagementHoldObserved);
         } else if line.starts_with(">PASSWORD:") {
             return Err(io::Error::other("unexpected management password request"));

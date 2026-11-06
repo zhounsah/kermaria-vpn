@@ -10,6 +10,13 @@ license = "UNLICENSED"
 
 [features]
 test-backend = []
+lab-probe = []
+
+[[bin]]
+name = "kvp-openvpn-held-probe"
+path = "src/bin/held_probe.rs"
+required-features = ["lab-probe"]
+test = false
 
 [[bin]]
 name = "kvp-openvpn-fake-backend"

@@ -1,212 +1,176 @@
-//! Supervision LAB_ONLY sur Linux. Le backend reste en `management-hold`.
-use crate::{run, Event};
-use std::fs::{self, DirBuilder};
-use std::io::{self, BufReader};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+//! Supervision Linux LAB_ONLY. Aucun chemin ne libère `management-hold`.
+mod lifecycle;
 
-static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+use crate::{run, state_probe, version_probe, Event};
+use lifecycle::ManagedBackend;
+use std::io::{self, BufRead, Read};
+use std::path::Path;
+use std::time::Duration;
 
-/// Le binaire et la configuration sont des entrées de confiance du laboratoire.
-/// La configuration ne doit pas lancer de sous-processus, daemoniser ou modifier
-/// le canal management. Aucune validation de son contenu n'est effectuée.
+/// Entrées de confiance du laboratoire, jamais une autorité d'admission.
+/// Binaire et configuration doivent être approuvés par l'appelant : aucun
+/// script/plugin, daemon, sous-processus, changement d'UID ou de management.
+/// Le contenu est copié dans un memfd scellé ; cela ne valide pas sa sémantique.
 pub struct LabConfig<'a> {
     pub executable: &'a Path,
     pub config_file: &'a Path,
-    /// Dossier préexistant réservé au compte du superviseur, non partagé.
+    /// Répertoire préexistant privé, sous des parents de confiance.
     pub socket_parent: &'a Path,
     pub startup_timeout: Duration,
+    /// Budget absolu du canal, non renouvelé par le trafic ou les requêtes.
     pub idle_timeout: Duration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SupervisorEvent {
-    ProcessStarted { pid: u32 },
+    ProcessStarted {
+        pid: u32,
+    },
     ManagementPeerVerified,
     Management(Event),
+    /// Enfant récolté ET socket/répertoire propres supprimés.
     Stopped,
 }
 
-struct SocketDirectory(PathBuf);
-impl Drop for SocketDirectory {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(self.0.join("management.sock"));
-        let _ = fs::remove_dir(&self.0);
-    }
+/// Observation déclarative sur le canal vérifié, sans identité Kermaria.
+/// `state` reste INITIAL ou CONNECTING (état 2.7.8 avant libération de HOLD) ;
+/// ni chaînes management, ni secrets ne sortent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldObservation {
+    pub management_version: u32,
+    pub state: state_probe::StateObservation,
+    pub datapath: HeldDatapathObservation,
 }
 
-struct OwnedChild(Child);
-impl Drop for OwnedChild {
-    fn drop(&mut self) {
-        // Toujours moissonner le processus que nous avons créé, même en erreur.
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+/// Photographie /proc du seul enfant détenu, jamais une autorité de droits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeldDatapathObservation {
+    NoTunOrInetSocketObserved,
 }
 
-// SO_PEERCRED est une API Linux, non une donnée fournie par le protocole.
-#[repr(C)]
-struct UCred {
-    pid: i32,
-    uid: u32,
-    gid: u32,
-}
-unsafe extern "C" {
-    fn getsockopt(
-        fd: i32,
-        level: i32,
-        name: i32,
-        value: *mut std::ffi::c_void,
-        len: *mut u32,
-    ) -> i32;
-    fn geteuid() -> u32;
+/// Enfant direct, image et namespace épinglés, canal privé et durée bornée.
+/// Aucun accès au flux brut ni commande arbitraire, aucune capacité de libérer
+/// HOLD. Toute erreur de requête détruit la session et arrête l'enfant.
+/// Drop tente le nettoyage ; `stop` est requis pour en obtenir la preuve.
+pub struct HeldBackend {
+    backend: Option<ManagedBackend>,
 }
 
-fn verify_peer(stream: &UnixStream, pid: u32) -> io::Result<()> {
-    let mut cred = UCred {
-        pid: 0,
-        uid: 0,
-        gid: 0,
-    };
-    let mut len = std::mem::size_of::<UCred>() as u32;
-    // SOL_SOCKET=1, SO_PEERCRED=17 sous Linux. Buffer et longueur sont valides.
-    let rc = unsafe {
-        getsockopt(
-            stream.as_raw_fd(),
-            1,
-            17,
-            (&mut cred as *mut UCred).cast(),
-            &mut len,
-        )
-    };
-    if rc != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let uid = unsafe { geteuid() };
-    if len as usize != std::mem::size_of::<UCred>()
-        || cred.pid <= 0
-        || cred.pid as u32 != pid
-        || cred.uid != uid
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "unexpected management peer",
-        ));
-    }
-    Ok(())
-}
-
-fn validate(config: &LabConfig<'_>) -> io::Result<()> {
-    if !config.executable.is_absolute()
-        || !config.config_file.is_absolute()
-        || !config.socket_parent.is_absolute()
-        || config.startup_timeout.is_zero()
-        || config.startup_timeout > Duration::from_secs(60)
-        || config.idle_timeout.is_zero()
-        || config.idle_timeout > Duration::from_secs(300)
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "invalid LAB_ONLY configuration",
-        ));
-    }
-    let meta = fs::symlink_metadata(config.socket_parent)?;
-    if !meta.file_type().is_dir() || meta.permissions().mode() & 0o077 != 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "management parent must be private",
-        ));
-    }
-    use std::os::unix::fs::MetadataExt;
-    if meta.uid() != unsafe { geteuid() } {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "management parent has unexpected owner",
-        ));
-    }
-    Ok(())
-}
-
-/// Lance et surveille un unique enfant. Ne libère jamais `management-hold`.
-/// Tout retour, y compris perte du canal ou délai dépassé, provoque kill + wait.
-/// Les callbacks ne reçoivent pas les octets de configuration ni les secrets.
-pub fn supervise(config: &LabConfig<'_>, mut audit: impl FnMut(SupervisorEvent)) -> io::Result<()> {
-    validate(config)?;
-    let dir = config.socket_parent.join(format!(
-        "kvp-openvpn-{}-{}",
-        std::process::id(),
-        SEQUENCE.fetch_add(1, Ordering::Relaxed)
-    ));
-    DirBuilder::new().mode(0o700).create(&dir)?;
-    let directory = SocketDirectory(dir);
-    let socket = directory.0.join("management.sock");
-    let listener = UnixListener::bind(&socket)?;
-    listener.set_nonblocking(true)?;
-    let child = Command::new(config.executable)
-        .arg("--config")
-        .arg(config.config_file)
-        .arg("--management")
-        .arg(&socket)
-        .arg("unix")
-        .args([
-            "--management-client",
-            "--management-client-auth",
-            "--management-hold",
-            "--management-query-passwords",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut child = OwnedChild(child);
-    audit(SupervisorEvent::ProcessStarted { pid: child.0.id() });
-    let result = (|| {
-        let deadline = Instant::now() + config.startup_timeout;
-        let stream = loop {
-            match listener.accept() {
-                Ok((stream, _)) => {
-                    verify_peer(&stream, child.0.id())?;
-                    break stream;
-                }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    if child.0.try_wait()?.is_some() {
-                        return Err(io::Error::new(
-                            io::ErrorKind::BrokenPipe,
-                            "backend exited before management connection",
-                        ));
-                    }
-                    if Instant::now() >= deadline {
-                        return Err(io::Error::new(
-                            io::ErrorKind::TimedOut,
-                            "management startup timeout",
-                        ));
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(e) => return Err(e),
-            }
-        };
-        audit(SupervisorEvent::ManagementPeerVerified);
-        stream.set_read_timeout(Some(config.idle_timeout))?;
-        stream.set_write_timeout(Some(config.idle_timeout))?;
-        run(BufReader::new(stream.try_clone()?), stream, |event| {
-            audit(SupervisorEvent::Management(event))
+impl HeldBackend {
+    pub fn launch(config: &LabConfig<'_>) -> io::Result<Self> {
+        let mut backend = ManagedBackend::launch(config, &mut |_| {})?;
+        if let Err(error) = wait_for_hold(&mut backend) {
+            backend.stop()?;
+            return Err(error);
+        }
+        if let Err(error) = backend.verify_no_datapath() {
+            backend.stop()?;
+            return Err(error);
+        }
+        Ok(Self {
+            backend: Some(backend),
         })
-    })();
-    if child.0.try_wait()?.is_none() {
-        if let Err(error) = child.0.kill() {
-            if child.0.try_wait()?.is_none() {
-                return Err(error);
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        self.backend.as_ref().map(ManagedBackend::pid)
+    }
+
+    /// Réutilise les décodeurs Rust `version_probe` et `state_probe` sur le même
+    /// BufReader. L'identité native est recontrôlée avant et après l'échange.
+    pub fn observe(&mut self) -> io::Result<HeldObservation> {
+        let mut backend = self
+            .backend
+            .take()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "held backend is closed"))?;
+        let result = (|| {
+            backend.verify_identity()?;
+            backend.verify_no_datapath()?;
+            let version = version_probe::query(&mut backend.input, &mut backend.output)?;
+            if !version.description.starts_with("OpenVPN 2.7.8 ") {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "unexpected backend version",
+                ));
+            }
+            let state = state_probe::query(&mut backend.input, &mut backend.output)?;
+            if !matches!(
+                state.state,
+                state_probe::BackendState::Initial | state_probe::BackendState::Connecting
+            ) {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "backend is not held",
+                ));
+            }
+            backend.verify_identity()?;
+            backend.verify_no_datapath()?;
+            Ok(HeldObservation {
+                management_version: version.management_version,
+                state,
+                datapath: HeldDatapathObservation::NoTunOrInetSocketObserved,
+            })
+        })();
+        match result {
+            Ok(observation) => {
+                self.backend = Some(backend);
+                Ok(observation)
+            }
+            Err(error) => {
+                backend.stop()?;
+                Err(error)
             }
         }
-        child.0.wait()?;
     }
-    drop(child);
+
+    pub fn stop(mut self) -> io::Result<()> {
+        if let Some(mut backend) = self.backend.take() {
+            backend.stop()?;
+        }
+        Ok(())
+    }
+}
+
+fn wait_for_hold(backend: &mut ManagedBackend) -> io::Result<()> {
+    backend.verify_identity()?;
+    for _ in 0..16 {
+        let mut line = Vec::new();
+        let n = Read::take(&mut backend.input, 1025).read_until(b'\n', &mut line)?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "management disconnected before hold",
+            ));
+        }
+        if n > 1024 || line.pop() != Some(b'\n') {
+            return Err(crate::invalid());
+        }
+        if line.last() == Some(&b'\r') {
+            line.pop();
+        }
+        if !line.iter().all(|b| (0x20..=0x7e).contains(b)) {
+            return Err(crate::invalid());
+        }
+        let line = std::str::from_utf8(&line).map_err(|_| crate::invalid())?;
+        if let Some(body) = line.strip_prefix(">HOLD:") {
+            crate::validate_hold(body)?;
+            return backend.verify_identity();
+        }
+        if !line.starts_with(">INFO:") {
+            return Err(crate::invalid());
+        }
+    }
+    Err(crate::invalid())
+}
+
+/// Chemin de refus existant : mêmes primitives de lancement/provenance/délai/
+/// nettoyage que HeldBackend. Aucune commande `hold release` ou positive.
+pub fn supervise(config: &LabConfig<'_>, mut audit: impl FnMut(SupervisorEvent)) -> io::Result<()> {
+    let mut backend = ManagedBackend::launch(config, &mut audit)?;
+    let result = run(&mut backend.input, &mut backend.output, |event| {
+        audit(SupervisorEvent::Management(event))
+    });
+    backend.stop()?;
     audit(SupervisorEvent::Stopped);
     result
 }
