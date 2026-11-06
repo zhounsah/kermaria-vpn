@@ -42,20 +42,34 @@ pub struct LinuxObserver<O> {
     poisoned: bool,
 }
 
-fn protected_binary(path: &Path, expected: &[u8; 32]) -> Result<File, ()> {
+pub(crate) fn protected_binary(path: &Path, expected: &[u8; 32]) -> Result<File, ()> {
+    if path.file_name() != Some(std::ffi::OsStr::new("wg")) {
+        return Err(());
+    }
+    let mut current = protected_executable(path, BINARY_LIMIT)?;
+    let mut hash = Context::new(&SHA256);
+    let mut buf = [0; 8192];
+    loop {
+        let n = current.read(&mut buf).map_err(|_| ())?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    if hash.finish().as_ref() != expected {
+        return Err(());
+    }
+    current.seek(SeekFrom::Start(0)).map_err(|_| ())?;
+    Ok(current)
+}
+
+pub(crate) fn protected_executable(path: &Path, size_limit: u64) -> Result<File, ()> {
     let mut parts = path.components();
     if parts.next() != Some(Component::RootDir) {
         return Err(());
     }
     let names: Vec<_> = parts.collect();
     if names.is_empty() || names.iter().any(|c| !matches!(c, Component::Normal(_))) {
-        return Err(());
-    }
-    if names.last().and_then(|c| match c {
-        Component::Normal(s) => Some(*s),
-        _ => None,
-    }) != Some(std::ffi::OsStr::new("wg"))
-    {
         return Err(());
     }
     let mut current = File::open("/").map_err(|_| ())?;
@@ -74,7 +88,7 @@ fn protected_binary(path: &Path, expected: &[u8; 32]) -> Result<File, ()> {
         let flags = libc::O_CLOEXEC
             | libc::O_NOFOLLOW
             | if is_last {
-                libc::O_RDONLY
+                libc::O_RDONLY | libc::O_NONBLOCK
             } else {
                 libc::O_PATH | libc::O_DIRECTORY
             };
@@ -90,23 +104,11 @@ fn protected_binary(path: &Path, expected: &[u8; 32]) -> Result<File, ()> {
         || metadata.uid() != 0
         || metadata.mode() & 0o022 != 0
         || metadata.len() == 0
-        || metadata.len() > BINARY_LIMIT
+        || metadata.len() > size_limit
+        || metadata.mode() & 0o111 == 0
     {
         return Err(());
     }
-    let mut hash = Context::new(&SHA256);
-    let mut buf = [0; 8192];
-    loop {
-        let n = current.read(&mut buf).map_err(|_| ())?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buf[..n]);
-    }
-    if hash.finish().as_ref() != expected {
-        return Err(());
-    }
-    current.seek(SeekFrom::Start(0)).map_err(|_| ())?;
     Ok(current)
 }
 
@@ -204,7 +206,7 @@ fn observe_checked<O: Ownership>(
 
 // Reap failed children asynchronously so an uninterruptible process cannot
 // block the caller indefinitely. The observer is poisoned after any failure.
-fn terminate(mut child: Child) {
+pub(crate) fn terminate(mut child: Child) {
     let _ = child.kill();
     let _ = std::thread::Builder::new()
         .name("kvp-wg-reaper".into())
@@ -212,10 +214,23 @@ fn terminate(mut child: Child) {
             let _ = child.wait();
         });
 }
-fn run_bounded(command: &mut Command, deadline: Duration, limit: usize) -> Result<Vec<u8>, ()> {
+pub(crate) fn run_bounded(
+    command: &mut Command,
+    deadline: Duration,
+    limit: usize,
+) -> Result<Vec<u8>, ()> {
+    run_bounded_input(command, deadline, limit, Stdio::null())
+}
+
+pub(crate) fn run_bounded_input(
+    command: &mut Command,
+    deadline: Duration,
+    limit: usize,
+    input: Stdio,
+) -> Result<Vec<u8>, ()> {
     let start = Instant::now();
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(input)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

@@ -1,5 +1,21 @@
 # État d'implémentation — phase 10 en cours, 3 novembre 2026
 
+**Sprint 12.6 — adaptateur WireGuard Linux natif LAB_ONLY, 6 novembre 2026 :**
+`LinuxLabPair` crée et possède une topologie fixe dans trois namespaces neufs,
+avec `wg` externe vérifié/épinglé, clés privées en memfd scellés, double opt-in
+et contrôles d'instance/clé avant démontage. Un test opt-in exerce le noyau
+WireGuard, deux handshakes corrélés, les compteurs bidirectionnels et ICMP ; un
+second vérifie quatre rollbacks après création partielle et la quarantaine sur
+perte réelle de propriété d'interface/pair. Baselines et absence de références
+visibles contrôlées, hôte WSL inchangé. La suite standard reste distincte de ces
+essais natifs. **Prototype Linux compilé et testé ; admission produit fermée,
+politique/possession/ancre globale et sécurité Windows non prouvées.**
+[Rapport, commandes et limites](SPRINT12_6_WG_NATIVE_ADAPTER.md),
+[résultats précis](../crates/kvp-wireguard/OBSERVATION.md).
+Clippy bibliothèque et nouveau test stricts réussis ; toutes cibles strictes
+bloquées par deux diagnostics préexistants documentés. Aucun changement
+OpenVPN, HOME.BZH, Windows/NDIS ou phase 10E.
+
 **Sprints 12.2–12.7 — HEAD pilote examiné `c1de5ef` :** grants provider signés avec liaison de clé publique WireGuard, plan moteur `LAB_ONLY` sous autorité de ressources injectée, audit du candidat et refus durable du rejeu ; demande API avec cible explicite raccordée au moteur, formulaire Web sélectionnant session/droits L3, observation HOLD/`state` et refus `management-client-auth` OpenVPN, inventaires RRAS durcis et observateur WireGuard Windows gardé. Un registre de clés WireGuard et bail RAII local `LAB_ONLY` ont été ajoutés, sans ancre de production, preuve de possession ni admission. Le plan QUIC candidat est testé sur double ; un banc E2E avec Chromium, Web, API, moteur Rust et session QUIC locale réels observe deux POST et deux refus 503, sans API simulée. Le complément Sprint 12.7 intégré au pilote à `c1de5ef` transmet maintenant l’identifiant serveur .NET au contrat interne et à l’événement Rust `provider_plan` ; le banc navigateur exige deux identifiants distincts et une correspondance exacte réponses HTTP/audit/moteur, sans ordre ni temps. Voir le [contrat](../server/control-api/PROVIDER_PLAN_CONTRACT.md). WireGuard reste refusé par le serveur. Always On exige une autorité indépendante absente du service installé ; le banc HA refuse les supports Linux de verrouillage non qualifiés. Les autres tests emploient données et autorités doubles, fichiers/processus locaux et processus fictifs ; aucun collecteur OS exhaustif ni réservation atomique. Endpoint moteur/API 503 pour demande valide en exécution standard ; auto-connexion indisponible, aucune activation provider ni preuve `Connected`. `26cda8d` reste séparé et non intégré. Les [résultats et limites](SPRINT12_5_12_7_RESULTATS.md) distinguent code, doubles et essais natifs historiques. **NO-GO produit ; 12.2–12.7 inachevés.** 10E suspendue.
 
 **Sprints 12.1 à 12.4, 5 novembre 2026, branche `lab/p10-realdata-trial-01` :** 12.1 ajoute aux contrats v2 une passerelle QUIC/IKEv2, une liaison de session port/route, une observation et des contrôles structurels Rust ; les tests ciblés passent, mais aucune admission native n'en découle. 12.2 ajoute au service pilote SCM un superviseur Always On et des tests négatifs ; l'adaptateur de politique reste fermé et aucune connexion automatique n'est activée. 12.3 ajoute au banc HA des journaux pour les votes du témoin et l'époque du point d'accès simulé ; les redémarrages restent fermés, mais aucun consensus ni fencing d'infrastructure n'est prouvé. 12.4 ajoute une préadmission IKEv2 consultative liée à une politique signée ; aucun RRAS, route Kermaria effective ou trafic L3 natif n'a été observé. **GO limité au contrat et aux tests 12.1 ; NO-GO fonctionnel/natif pour 12.2, 12.3 et 12.4.** [Résultats et codes de sortie](SPRINT12_1_12_4_RESULTATS.md). Les preuves précédentes QUIC/NDIS et un service SCM `Running` ne valident pas ces nouveaux lots ; 10E reste suspendue. Aucune VM n'a été modifiée pour ces sprints.

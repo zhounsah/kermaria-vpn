@@ -101,3 +101,66 @@ La relance de l'ancien test a observé un échec de `spawn` avec errno 26 (`ETXT
 La copie du binaire de fixture est désormais effectuée par un processus de test dédié, terminé avant calcul de l'empreinte et ouverture épinglée ; les processus lancés parallèlement par le parent ne peuvent hériter de son descripteur d'écriture. Le test continue à vérifier l'empreinte et à exécuter exactement le descripteur épinglé. Aucun binaire WireGuard n'est livré ou remplacé. Le lanceur produit ne réessaie pas et ne contourne pas `ETXTBSY` : une erreur de lancement reste une quarantaine. Les essais concernés utilisent `/usr/bin/true`, pas un backend WireGuard ni une admission native.
 
 Validation WSL sur ce correctif : **47 tests unitaires et 7 tests d'intégration réussis**, test d'interop natif ignoré ; **200 exécutions de la suite unitaire complète à 16 threads**, sans exclusion ni retry, ont ensuite réussi. L'essai contrôlé utilise des fichiers temporaires LAB et ne prouve pas l'état d'un `wg` installé sur un autre hôte.
+
+## Sprint 12.6 — adaptateur natif Linux borné, 6 novembre 2026
+
+`linux_lab_adapter::LinuxLabPair` est maintenant un adaptateur **LAB_ONLY** à
+topologie fixe, distinct du backend produit. Il crée ses trois namespaces
+anonymes, ses deux interfaces WireGuard et sa paire veth ; aucune interface
+existante n'est adoptée. Les seules routes explicites sont les deux destinations
+de tunnel `/32` dans les namespaces des pairs. Les commandes ne sont jamais
+exécutées dans le namespace hôte pour une mutation. Le binaire `wg` externe est
+vérifié par SHA-256 puis exécuté par son descripteur épinglé ; une entrée par
+memfd scellé permet de vérifier un artefact provenant de drvfs sans assouplir les
+contrôles des chemins protégés. Le lanceur borné et le parcours de provenance
+existants sont réutilisés. Les clés privées restent dans des memfd `0600`,
+générés et consommés par `wg`, sans argv secret, capture privée ou fichier
+persistant. Argument et variable d'environnement `LAB_ONLY` sont obligatoires.
+
+La propriété LAB vérifie namespace neuf, ifindex, type et marqueur aléatoire de
+lien, clé publique locale, pair, AllowedIPs, endpoint et port. La veth a ses
+propres identifiants suivis. Perte de propriété ou processus incertain entraîne
+une quarantaine persistante, sans suppression ciblée ni preuve de rollback
+complète. Ce contrôle n'est pas une autorité d'admission, un bail global ou une
+protection contre root concurrent. La recette, les hypothèses et les limites de
+démontage sont décrites dans le [rapport Sprint 12.6](../../docs/SPRINT12_6_WG_NATIVE_ADAPTER.md).
+
+**Exécution native observée :** Ubuntu WSL 26.04.1 LTS, root, noyau
+`6.18.33.2-microsoft-standard-WSL2`, module WireGuard déjà chargé, Rust/Cargo
+`1.93.1`. Le paquet exact a été téléchargé depuis l'URL Ubuntu consignée plus
+haut, uniquement dans les artefacts ignorés du worktree, extrait sans
+installation. SHA-256 du `.deb` :
+`e948f176ea0324252b7f07327becd1d5df14290ef4fafa392a9d41e96b0459c8` ; de l'ELF
+`wg` : `8f29ae52cfbd6b394de57a867286cbf19fa4fdae1dbccbf683420511a95efcd4`.
+Ces valeurs correspondent aux empreintes indépendantes déjà qualifiées dans ce
+document ; la chaîne InRelease n'a pas été renouvelée dans ce sprint.
+
+| Essai | Résultat réellement observé |
+| --- | --- |
+| `tests/linux_native_adapter.rs::real_kernel_pair_traffic_and_verified_teardown` | Code 0 ; deux handshakes corrélés aux pairs opposés, compteurs RX/TX non nuls et ICMP OS 2/2 dans les deux sens. Baselines des trois namespaces restaurées, handles fermés, aucune référence de namespace détectée dans les processus/threads, baseline des liens/routes/listeners UDP hôte inchangée. |
+| `linux_lab_adapter::tests::real_partial_setup_rolls_back_and_ownership_loss_quarantines` | Code 0 ; quatre arrêts injectés après namespaces, clés, underlay et première interface, avec rollback vérifié sur les vrais objets noyau. Puis altération réelle du marqueur et suppression réelle du pair : quarantaine dans les deux cas ; `namespace_baselines_restored=false`, handles libérés, aucune référence détectée et hôte inchangé. Aucun succès de suppression sous propriété n'est revendiqué dans ces deux cas. |
+| `cargo test --locked --offline --manifest-path crates/kvp-wireguard/Cargo.toml` | Code 0 ; 51 tests unitaires et 7 tests d'intégration réussis. Trois tests natifs ignorés par défaut : les deux nouveaux tests et l'ancien interop en lecture seule. Cette suite standard ne prouve pas un tunnel. |
+| `cargo fmt --manifest-path crates/kvp-wireguard/Cargo.toml -- --check` | Code 0. |
+| `cargo clippy --locked --offline --manifest-path crates/kvp-wireguard/Cargo.toml --lib -- -D warnings` | Code 0. |
+| `cargo clippy --locked --offline --manifest-path crates/kvp-wireguard/Cargo.toml --test linux_native_adapter -- -D warnings` | Code 0. |
+
+Les deux tests natifs ont été déclenchés séparément, avec opt-in explicite et
+`--ignored --nocapture --test-threads=1` : leurs résultats sont des observations
+Linux réelles. Les arrêts de création sont des fautes injectées sur de vrais
+objets, pas des doubles WireGuard. Les tests de parseur, sceaux, registre et
+politique de la suite standard restent des vérifications logiques/synthétiques.
+`tests/native_wg_lab.py` n'a pas été relancé : la topologie a été reprise, le
+nouveau critère est le cycle de vie de l'adaptateur Rust et ses contrôles de
+propriété. Aucun essai Windows natif n'a été exécuté.
+
+Clippy 1.93.1 sur **toutes** les cibles avec `-D warnings` reste bloqué par deux
+diagnostics présents dans la base `597072e` et laissés intacts :
+`large_enum_variant` dans `src/lab_key_registry.rs:838` et `drop_non_drop` dans
+`tests/provider_binding.rs:161`. Le contrôle complet passe avec les deux
+exceptions explicites `-A clippy::large_enum_variant -A clippy::drop_non_drop` ;
+ce résultat n'est pas présenté comme un Clippy toutes cibles strict réussi.
+
+**Admission produit toujours fermée.** Cet essai ne prouve ni politique actuelle,
+preuve de possession liée à l'identité Kermaria, ancrage global, révocation
+produit, ni sécurité/qualification Windows. Aucun `Connected` fournisseur,
+service Windows, réseau HOME.BZH, OpenVPN ou essai de phase 10E n'a été activé.

@@ -6,14 +6,16 @@
 pub mod backend;
 pub mod lab_key_registry;
 #[cfg(target_os = "linux")]
+pub mod linux_lab_adapter;
+#[cfg(target_os = "linux")]
 pub mod linux_observer;
 pub mod machine_storage;
 pub mod observation;
-pub mod windows_observer;
 mod process;
 pub mod proof;
 pub mod provider_binding;
 pub mod replay_guard;
+pub mod windows_observer;
 use std::{collections::BTreeSet, net::Ipv4Addr};
 
 const MAX_PREFIXES: usize = 32;
