@@ -1,0 +1,19 @@
+{
+  "Result": "PASS",
+  "ActivePolicyRevision": 1793968334,
+  "RevokedPolicyRevision": 1793968335,
+  "RevokedSubjects": 2,
+  "RemainingTunnelPermissions": 0,
+  "Timing": [
+    {
+      "Side": "server",
+      "ActiveLeaseRemainingAtPublicationSeconds": 53.40300011634827,
+      "ElapsedMilliseconds": 165.0
+    },
+    {
+      "Side": "wpf",
+      "ActiveLeaseRemainingAtPublicationSeconds": 53.638999938964844,
+      "ElapsedMilliseconds": 168.0
+    }
+  ]
+}

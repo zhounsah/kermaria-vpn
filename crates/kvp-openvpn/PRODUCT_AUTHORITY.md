@@ -6,6 +6,11 @@
 > arrêt demandé, refus de rejeu et baselines restaurées. Le défaut démontré de
 > comparaison entre l'epoch backend et l'UTC Rust est remplacé par une barrière
 > causale unique sur le canal authentifié ; aucun seuil ±1 s ajouté.
+> La révocation signée d'un tunnel actif est également **PASS natif** à l'essai
+> 09 (banc `a02ec38`) : arrêt en 165/168 ms, refus fermé et retour aux baselines.
+> L'échec de publication de l'essai 08 reste conservé et rejeté.
+> Le négatif signature altérée 10 passe sur le même banc ; le contrôle final
+> indépendant confirme les VM au repos et sans résidu actif de cette campagne.
 > [Rapport, essais conservés et limites](POLICY_V2_POSITIVE_20261106.md).
 > **Connected produit reste faux ; autorité mTLS moteur et propriété OS globale
 > non raccordées.** Les sections suivantes conservent le jalon historique 01–04.

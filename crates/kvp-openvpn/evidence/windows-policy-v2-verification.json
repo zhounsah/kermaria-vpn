@@ -1,0 +1,96 @@
+{
+  "RustSourceRevision": "71fc372ac90cdf67579e32d6ca5e891b7f74b865",
+  "RevocationHarnessRevision": "a02ec380d32d492bb130ac7bc564b46a4a09814a",
+  "Qualified": [
+    {
+      "File": "windows-policy-v2-positive-07.json",
+      "Verification": {
+        "Result": "PASS",
+        "Scenario": "Positive",
+        "RunId": "v2-positive-fixed-07",
+        "ProductConnected": false
+      },
+      "Sha256": "F3C6D755088B539C2B066520B519E38019C12A86C6EC1943A82B2A8C6CC009B2"
+    },
+    {
+      "File": "windows-policy-v2-revoke-09.json",
+      "Verification": {
+        "Result": "PASS",
+        "Scenario": "Revoke",
+        "RunId": "v2-revoke-fixed-09",
+        "ProductConnected": false
+      },
+      "Sha256": "133A113D6EA046EFE64A28CD4FCBB8B7DC44E322520CBF1EF8EB5D7B94C040B7"
+    },
+    {
+      "File": "windows-policy-v2-badsignature-10.json",
+      "Verification": {
+        "Result": "PASS",
+        "Scenario": "BadSignature",
+        "RunId": "v2-badsignature-fixed-10",
+        "ProductConnected": false
+      },
+      "Sha256": "29AF1D0B85EA3478C176A81231D860E02CBE23626ED63220E5672E2C4FD4BE1E"
+    }
+  ],
+  "ConservedFailures": [
+    {
+      "File": "windows-policy-positive-01.json",
+      "Rejected": true,
+      "Reason": "Handshake/état combinés absents"
+    },
+    {
+      "File": "windows-policy-diagnostic-02.json",
+      "Rejected": true,
+      "Reason": "Banc en échec"
+    },
+    {
+      "File": "windows-policy-chronology-03.json",
+      "Rejected": true,
+      "Reason": "Banc en échec"
+    },
+    {
+      "File": "windows-policy-v2-diagnostic-06.json",
+      "Rejected": true,
+      "Reason": "Banc en échec"
+    },
+    {
+      "File": "windows-policy-v2-revoke-08.json",
+      "Rejected": true,
+      "Reason": "Banc en échec"
+    }
+  ],
+  "CumulativeBaseline": [
+    {
+      "File": "windows-policy-v2-positive-07.json",
+      "Side": "server",
+      "MatchesInitialDiagnostic06Baseline": true
+    },
+    {
+      "File": "windows-policy-v2-positive-07.json",
+      "Side": "wpf",
+      "MatchesInitialDiagnostic06Baseline": true
+    },
+    {
+      "File": "windows-policy-v2-revoke-09.json",
+      "Side": "server",
+      "MatchesInitialDiagnostic06Baseline": true
+    },
+    {
+      "File": "windows-policy-v2-revoke-09.json",
+      "Side": "wpf",
+      "MatchesInitialDiagnostic06Baseline": true
+    },
+    {
+      "File": "windows-policy-v2-badsignature-10.json",
+      "Side": "server",
+      "MatchesInitialDiagnostic06Baseline": true
+    },
+    {
+      "File": "windows-policy-v2-badsignature-10.json",
+      "Side": "wpf",
+      "MatchesInitialDiagnostic06Baseline": true
+    }
+  ],
+  "ProductConnected": false
+}

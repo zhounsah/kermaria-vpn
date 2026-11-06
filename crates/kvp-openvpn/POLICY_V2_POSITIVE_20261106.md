@@ -108,6 +108,8 @@ relevés de la campagne. Le code Rust reste figé ; la correction PowerShell ent
 |---|---|
 | [Positif 07](evidence/windows-policy-v2-positive-07.json) | **PASS natif et vérificateur**. TLS 1.3, AES-256-GCM et état backend corrélés sur chaque VM ; TUN/L3 `10.253.125.0/30`, routes exactes ; ICMP 3/3 serveur→WPF et 3/3 WPF→serveur à 20 et 45 s. Même contrôleur/backend aux deux captures. Refus concurrent `AlreadyExists` pendant que le propriétaire reste actif. Arrêt demandé, sortie 0 des deux contrôleurs, rejeu signé refusé, baselines identiques, aucun backend/témoin actif/route TUN et aucune réponse ICMP après arrêt. |
 | [Révocation 08](evidence/windows-policy-v2-revoke-08.json) | **FAIL de publication, révocation non acquise**. Tunnel et ICMP 3/3 dans chaque sens à 20 s, puis `ArgumentException` du banc avant le relevé de publication. Arrêt demandé en finally, sorties 0 et baselines restaurées ; aucun résidu actif. |
+| [Révocation 09](evidence/windows-policy-v2-revoke-09.json) | **PASS natif et vérificateur**, banc `a02ec38`, mêmes binaires Rust. TLS 1.3/AES-GCM/TUN/L3 et ICMP 3/3 dans les deux sens avant publication. Nouvelle politique signée révoquant les deux certificats et retirant les permissions de tunnel ; sortie `PermissionDenied` des deux contrôleurs en 165 ms serveur et 168 ms WPF. Aucun backend ni adresse TUN au relevé de sortie, aucun témoin actif/route/ICMP au retour, baselines identiques. |
+| [Signature altérée 10](evidence/windows-policy-v2-badsignature-10.json) | **PASS négatif natif et vérificateur**, banc `a02ec38`. Refus `PermissionDenied` sur les deux VM, aucun HOLD libéré, zéro backend/témoin actif et baselines identiques. |
 
 Le [test local synthétique Windows PowerShell 5.1](evidence/windows-policy-v2-atomic-publication-synthetic-test.json)
 reproduit exactement `ArgumentException` avec `File.Replace(next, current,
@@ -117,6 +119,17 @@ paramètre string nul en chaîne vide. Le remplacement avec
 sur les fichiers synthétiques. Ce seul argument du banc est corrigé ; la
 publication reste atomique et les refus/échéances du contrôleur sont inchangés.
 Ce test de fichiers ne prouve pas une révocation native : l'essai 08 reste rejeté.
+L'essai 09 confirme Windows PowerShell 5.1 dans les deux invités et qualifie
+ensuite le chemin réel de publication et de révocation. Les temps ci-dessus
+sont mesurés de l'appel de publication locale à la sortie du contrôleur, sur
+l'horloge de chaque invité ; ce ne sont pas des délais de distribution distante.
+La [corrélation indépendante du document et du bail](evidence/windows-policy-v2-revocation-correlation.json)
+confirme la révision `1793968334 → 1793968335`, deux sujets révoqués, zéro
+permission de tunnel restante et **53,403 s / 53,639 s de bail encore valide**
+lors de la publication. L'arrêt n'est donc pas l'expiration du bail initial.
+Le script de corrélation est exécuté avec succès sous PowerShell 7 et Windows
+PowerShell 5.1 ; il conserve le type des dates JSON au lieu de repasser par du
+texte dépendant des paramètres régionaux.
 
 Le positif reproduit précisément la difficulté historique : côté WPF, la
 barrière et le log TLS ont l'epoch backend `1793968061`, tandis que l'UTC Rust
@@ -130,6 +143,37 @@ détenu/épinglé, avec canal authentifié continu et absence de renégociation,
 corroborée par l'état OS et le trafic natif. La révocation testée par ce banc
 consiste à publier localement une nouvelle enveloppe signée ; elle ne mesure
 pas une distribution distante de politique ni une session du moteur produit.
+
+## Contrôle final et vérification de la remise
+
+Le [contrôle final en lecture seule](evidence/windows-policy-v2-final-state.json),
+à 12:35:21 UTC serveur et 12:35:26 UTC WPF, retrouve les deux TAP déconnectés,
+Secure Boot actif, aucun OpenVPN, témoin `active`, filtre de campagne, adresse
+ou route TUN, route par défaut ou interface en forwarding. Journal et secret
+restent présents ; leur contenu n'est pas exporté. BitLocker serveur reste
+inconnu et les valeurs WPF restent conversion `1`, protection `0`.
+
+La [vérification consolidée](evidence/windows-policy-v2-verification.json)
+contient les SHA-256 des trois relevés qualifiés et leurs verdicts. Les échecs
+01, 02, 03, 06 et 08 sont tous rejetés par le vérificateur. Les snapshots finaux
+07, 09 et 10 sont également identiques au baseline initial 06 pour chaque VM ;
+il n'y a pas de dérive cumulée dans les champs collectés. Les clés éphémères
+TLS/émetteur ont été retirées par le retour ciblé ; les journaux, ancres publiques,
+binaires privés de banc et nonces consommés peuvent rester dans les invités.
+
+Depuis ce worktree, vérification hors ligne sans accès aux VM :
+
+```powershell
+./crates/kvp-openvpn/windows/Test-PolicyTunnelEvidence.ps1 -Path ./crates/kvp-openvpn/evidence/windows-policy-v2-positive-07.json
+./crates/kvp-openvpn/windows/Test-PolicyTunnelEvidence.ps1 -Path ./crates/kvp-openvpn/evidence/windows-policy-v2-revoke-09.json
+./crates/kvp-openvpn/windows/Test-PolicyTunnelEvidence.ps1 -Path ./crates/kvp-openvpn/evidence/windows-policy-v2-badsignature-10.json
+./crates/kvp-openvpn/windows/Test-PolicyRevocationCorrelation.ps1 -Path ./crates/kvp-openvpn/evidence/windows-policy-v2-revoke-09.json
+```
+
+**GO LAB borné pour le tunnel Windows sous politique v2, son arrêt, son exclusion,
+son rejeu refusé et sa révocation locale signée.** Expiration native v2 et
+actualisation mal signée pendant un tunnel actif ne sont pas exécutées dans
+cette campagne. Aucun pilote n'est modifié et aucune phase 10E n'est reprise.
 
 ## Validation locale initiale
 
