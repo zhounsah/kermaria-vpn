@@ -1,5 +1,9 @@
 # Banc OpenVPN Community natif TUN/L3 — LAB_ONLY
 
+> Ce document décrit le contrôleur Python historique, conservé sans changement.
+> Le [banc Rust actif](RUST_ACTIVE_LAB.md) réutilise ses préparations et assertions,
+> avec un adaptateur de processus qui délègue tout le management à Rust.
+
 Lot indépendant créé depuis `e11fdbb58ee9cc9237be21a388e6727fe4cdfacb`,
 branche `codex/s12-openvpn-native-lab`. Le pilote n'est pas modifié.
 Ce banc de tests lance deux vrais processus OpenVPN Community externes sous

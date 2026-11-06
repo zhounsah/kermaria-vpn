@@ -1,4 +1,5 @@
-//! Contrôleur management OpenVPN expérimental : refus uniquement.
+//! Contrôleur management OpenVPN expérimental : admission produit refusée.
+//! Un contrôleur positif de banc Linux distinct exige lab-probe et un opt-in.
 //! Le canal et le cycle de vie du processus restent sous responsabilité de l'appelant.
 use std::io::{self, BufRead, Read, Write};
 

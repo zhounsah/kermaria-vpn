@@ -10,7 +10,19 @@ license = "UNLICENSED"
 
 [features]
 test-backend = []
-lab-probe = []
+lab-probe = ["dep:ring", "dep:base64", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+ring = { version = "0.17.14", optional = true }
+base64 = { version = "0.22.1", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[[bin]]
+name = "kvp-openvpn-active-lab"
+path = "src/bin/active_lab.rs"
+required-features = ["lab-probe"]
+test = false
 
 [[bin]]
 name = "kvp-openvpn-held-probe"

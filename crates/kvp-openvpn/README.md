@@ -1,10 +1,17 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Contrôleur Rust actif LAB_ONLY, 6 novembre 2026 :** un chemin distinct
+> `supervisor::active_lab`, compilé par `lab-probe`, vérifie une autorité
+> éphémère Ed25519, la configuration scellée et le binaire ouvert avant de
+> libérer HOLD. Le banc exige TLS 1.3, TUN/L3, ICMP et restauration réels,
+> sans commandes management Python. `supervise`, `HeldBackend`, `run` et
+> l'admission produit conservent leur refus. Voir [contrat actif](RUST_ACTIVE_LAB.md).
+
 > **Cycle Linux réellement partagé en Rust :** `supervise` et `HeldBackend`
 > utilisent les mêmes primitives de lancement, configuration memfd scellée,
 > provenance PID/UID/image/netns, délai absolu et arrêt vérifié. Un essai natif
 > lance le vrai OpenVPN TUN configuré en HOLD ; les échanges management passent
-> par Rust. Aucune libération positive. Voir [preuves et blocages](RUST_SUPERVISOR_LAB.md).
+> par Rust et reste en HOLD. Voir [preuves historiques](RUST_SUPERVISOR_LAB.md).
 
 > **Banc natif Linux TUN/L3 indépendant :** deux vrais OpenVPN Community externes
 > échangent sous TLS 1.3 dans des namespaces neufs, avec routes privées `/32`,

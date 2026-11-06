@@ -253,6 +253,17 @@ impl ManagedBackend {
         config: &LabConfig<'_>,
         audit: &mut impl FnMut(SupervisorEvent),
     ) -> io::Result<Self> {
+        Self::launch_checked(config, audit, true, |_, _, _| Ok(()))
+    }
+
+    // Vérifie les FD effectivement détenus avant tout spawn. Le chemin actif
+    // n'accepte jamais une configuration vérifiée puis rouverte par son nom.
+    pub(super) fn launch_checked(
+        config: &LabConfig<'_>,
+        audit: &mut impl FnMut(SupervisorEvent),
+        client_auth: bool,
+        check: impl FnOnce(&File, &File, &File) -> io::Result<()>,
+    ) -> io::Result<Self> {
         validate(config)?;
         let executable = OpenOptions::new()
             .read(true)
@@ -267,6 +278,7 @@ impl ManagedBackend {
         let config_fd = sealed.as_raw_fd();
         let namespace = File::open("/proc/self/ns/net")?;
         let namespace_id = Identity::of(&namespace.metadata()?);
+        check(&executable, &sealed, &namespace)?;
         let dir = config.socket_parent.join(format!(
             "kvp-openvpn-{}-{}",
             std::process::id(),
@@ -290,12 +302,12 @@ impl ManagedBackend {
             .arg("--management")
             .arg(&socket)
             .arg("unix")
-            .args([
-                "--management-client",
-                "--management-client-auth",
-                "--management-hold",
-                "--management-query-passwords",
-            ])
+            .arg("--management-client");
+        if client_auth {
+            command.arg("--management-client-auth");
+        }
+        command
+            .args(["--management-hold", "--management-query-passwords"])
             .env_clear()
             .env("PATH", "/usr/sbin:/usr/bin")
             .env("LC_ALL", "C")
@@ -380,6 +392,12 @@ impl ManagedBackend {
 
     pub(super) fn pid(&self) -> u32 {
         self.child.0.id()
+    }
+
+    #[cfg(feature = "lab-probe")]
+    pub(super) fn bound_deadline(&mut self, deadline: Instant) {
+        self.output.deadline = self.output.deadline.min(deadline);
+        self.input.get_mut().deadline = self.input.get_mut().deadline.min(deadline);
     }
 
     pub(super) fn verify_identity(&mut self) -> io::Result<()> {

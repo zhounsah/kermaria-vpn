@@ -1,5 +1,10 @@
 # OpenVPN Linux : cycle de vie Rust maintenu en HOLD
 
+> Contrat du chemin HOLD, conservé. Le chemin positif de banc ajouté après
+> `fca8da3` partage ces primitives, avec signature et configuration restrictive
+> supplémentaires ; voir [RUST_ACTIVE_LAB.md](RUST_ACTIVE_LAB.md). Les limites
+> et résultats ci-dessous restent ceux de la qualification HOLD historique.
+
 Base : `6d7bdc962a88b56efe078ada336fbe3358c9183d`, branche
 `codex/s12-openvpn-rust-lab`, worktree distinct `BuildRuns/s12-openvpn-rust-lab`.
 Périmètre : `crates/kvp-openvpn/**` uniquement ; le pilote n'est pas modifié.

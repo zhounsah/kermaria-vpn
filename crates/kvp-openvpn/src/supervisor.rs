@@ -1,5 +1,8 @@
-//! Supervision Linux LAB_ONLY. Aucun chemin ne libère `management-hold`.
+//! Supervision Linux LAB_ONLY. Le chemin ordinaire conserve management-hold.
 mod lifecycle;
+
+#[cfg(feature = "lab-probe")]
+pub mod active_lab;
 
 use crate::{run, state_probe, version_probe, Event};
 use lifecycle::ManagedBackend;
