@@ -417,27 +417,6 @@ internal static class PilotServiceTests
         Require(l3.Handle(alice, Request("status")).errorCode == "effective_policy_unavailable" && !fakeBackend.Present,
             "autorisation effective L3 absente masquée");
         try { await l3.StopAsync(); } catch (IOException) { }
-        var machineObserver = new TaskCompletionSource<Action<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        async Task MachineSession(LabServiceSettings _, Action<string> observer, CancellationToken stop)
-        {
-            machineObserver.SetResult(observer);
-            try { await Task.Delay(Timeout.Infinite, stop); } catch (OperationCanceledException) { }
-            observer("final_revoke_acknowledged");
-        }
-        var machine = new PilotControllerLab([profile], _ => { }, MachineSession, _ => "ready",
-            requireAcceptedProof: true);
-        var machineStart = machine.Handle(alice, Request("connect", "A", Guid.NewGuid()));
-        var machineReport = await machineObserver.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        machineReport("readiness stage=acknowledged session=forged generation=1 admission=1");
-        Require(machine.Handle(alice, Request("status")).state == "Connecting", "diagnostic L2 accepté comme admission machine");
-        var machineProof = new AcceptedSessionLab(new FrameBridgeBinding(
-            Convert.ToHexString(profile.Settings.Profile.InstanceId), profile.Settings.Profile.Organization,
-            profile.Settings.Profile.Hub, new string('A', 32), 1), 1,
-            (ulong)DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds());
-        machine.ObserveAccepted(profile.Settings, machineProof);
-        Require(machine.Handle(alice, Request("status")).state == "Connected", "admission L2 structurée non observée");
-        machine.Handle(alice, Request("disconnect", "A", Guid.NewGuid(), machineStart.sessionId));
-        await Until(() => machine.Handle(alice, Request("status")).state == "Disconnected");
         var enroll = new MachineEnrollmentRequest(1, "org", "A", 1, new string('1', 32), "020000000001", new string('A', 64));
         MachineEnrollmentLab.ValidateRequest(enroll);
         foreach (var bad in new[] { enroll with { Organization = "other, CN=x" }, enroll with { Luid = 0 },

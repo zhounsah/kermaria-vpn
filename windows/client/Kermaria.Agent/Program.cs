@@ -142,7 +142,7 @@ static class Scm
                 }
                 controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network,
                     effectiveNetworkPolicy: machinePilot ? EffectiveL3ClientLab.Fetch : null,
-                    requireAcceptedProof: machinePilot);
+                    requireAcceptedProof: true);
                 void Refresh()
                 {
                     try
