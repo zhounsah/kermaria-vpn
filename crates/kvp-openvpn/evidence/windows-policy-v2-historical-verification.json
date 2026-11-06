@@ -1,0 +1,27 @@
+[
+  {
+    "File": "windows-policy-badsignature-04.json",
+    "Accepted": true,
+    "Result": {
+      "Result": "PASS",
+      "Scenario": "BadSignature",
+      "RunId": "policy-v2-badsig-04",
+      "ProductConnected": false
+    }
+  },
+  {
+    "File": "windows-policy-positive-01.json",
+    "Accepted": false,
+    "Reason": "Handshake/état combinés absents"
+  },
+  {
+    "File": "windows-policy-diagnostic-02.json",
+    "Accepted": false,
+    "Reason": "Banc en échec"
+  },
+  {
+    "File": "windows-policy-chronology-03.json",
+    "Accepted": false,
+    "Reason": "Banc en échec"
+  }
+]

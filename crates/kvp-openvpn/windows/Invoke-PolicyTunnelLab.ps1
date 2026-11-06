@@ -283,8 +283,18 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                         $patterns=@{Tls13='Control Channel: TLSv1\.3';Aes256Gcm='Data Channel:.*AES-256-GCM';Initialization='Initialization Sequence Completed';TapMissing="Adapter .*not found|TAP-Windows adapter .*not found";Fatal='Exiting due to fatal error';TlsError='TLS Error';TapOpened='TAP-Windows6 device .* opened';Subnet='TUN subnet mode';KeyMismatch='key values mismatch';OptionsError='Options error:'}
                         foreach($name in $patterns.Keys){if($text -match $patterns[$name]){$diagnostics+=$name}}
                     }
+                    $postStop=$null
+                    if($controller -and $scenario -in @('Positive','Revoke','InvalidRefresh','LeaseExpiry')){
+                        $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName="$env:SystemRoot\System32\PING.EXE";$psi.Arguments="-4 -n 1 -w 1000 -S $ip $otherIp";$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+                        $probe=[Diagnostics.Process]::Start($psi)
+                        try{
+                            if(-not $probe.WaitForExit(5000)){$probe.Kill();throw 'Post-stop ping timeout'}
+                            $reply=$probe.StandardOutput.ReadToEnd()
+                            $postStop=[pscustomobject]@{Source=$ip;Target=$otherIp;ExitCode=$probe.ExitCode;Replies=[regex]::Matches($reply,'TTL=').Count;TunnelRoutes=@(Get-NetRoute | Where-Object DestinationPrefix -like '10.253.125.*').Count}
+                        }finally{$probe.Dispose()}
+                    }
                     $after=Snapshot
-                    [pscustomobject]@{Side=$side;ExitCode=$exit;StopRequestedUtc=$stopRequestedUtc;ExitedUtc=$exitUtc;ControllerRuntimeMilliseconds=$runtimeMilliseconds;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
+                    [pscustomobject]@{Side=$side;ExitCode=$exit;StopRequestedUtc=$stopRequestedUtc;ExitedUtc=$exitUtc;ControllerRuntimeMilliseconds=$runtimeMilliseconds;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;PostStop=$postStop;BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
                 }
             }catch{[pscustomobject]@{Side=$side;CleanupFailed=$true;ErrorId=$_.FullyQualifiedErrorId;Line=$_.InvocationInfo.ScriptLineNumber}}
         })

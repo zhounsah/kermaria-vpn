@@ -106,6 +106,34 @@ impl Evidence {
         self.released.is_some_and(|start| time >= start) && time <= now
     }
 
+    fn log_refusal_diagnostic(
+        &self,
+        category: &'static str,
+        time: u64,
+        now: u64,
+        flags: &str,
+        tls13_format: bool,
+        aes256_format: bool,
+    ) -> String {
+        // Capture AVANT fail() : les preuves de négociation sont effacées sur
+        // refus. Ne jamais exporter le texte natif, les certificats ou les clés.
+        format!(
+            "LAB_ONLY log_refused=true category={category} event_epoch={time} previous_epoch={} observed_epoch={now} release_epoch={} release_set={} before_release={} future_event={} out_of_order={} invalid_flags={} invalid_flag_byte={} tls13_format={tls13_format} previous_tls_epoch={} tls_seen={} aes256_format={aes256_format} previous_aes_epoch={} aes_seen={}",
+            self.last_log,
+            self.released.unwrap_or(0),
+            self.released.is_some(),
+            self.released.is_some_and(|start| time < start),
+            time > now,
+            time < self.last_log,
+            !flags.bytes().all(|b| b"IFNWD".contains(&b)),
+            flags.bytes().find(|b| !b"IFNWD".contains(b)).map_or(0, u16::from),
+            self.tls.unwrap_or(0),
+            self.tls.is_some(),
+            self.aes.unwrap_or(0),
+            self.aes.is_some(),
+        )
+    }
+
     fn log(&mut self, frame: &str, now: u64) -> io::Result<()> {
         let mut fields = frame.splitn(3, ',');
         let time = timestamp(fields.next().unwrap_or(""))?;
@@ -113,12 +141,26 @@ impl Evidence {
         let message = fields
             .next()
             .ok_or_else(|| invalid("missing log message"))?;
+        let tls13_format = message.starts_with("Control Channel: TLSv1.3, cipher ");
+        let aes256_format = message
+            .strip_prefix("Data Channel: cipher 'AES-256-GCM'")
+            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with(", "));
         if !flags.bytes().all(|b| b"IFNWD".contains(&b)) || time < self.last_log || time > now {
             eprintln!("LAB_ONLY log_chronology_refused=true event_epoch={time} previous_epoch={} observed_epoch={now} invalid_flags={}",
                 self.last_log, !flags.bytes().all(|b| b"IFNWD".contains(&b)));
+            eprintln!(
+                "{}",
+                self.log_refusal_diagnostic(
+                    "chronology",
+                    time,
+                    now,
+                    flags,
+                    tls13_format,
+                    aes256_format
+                )
+            );
             return self.fail("invalid log chronology or flags");
         }
-        self.last_log = time;
         if flags.contains('F')
             || message.contains("TLS Error")
             || message.contains("VERIFY ERROR")
@@ -133,10 +175,18 @@ impl Evidence {
         // Un dump d'options ou une ligne contenant seulement les bons mots
         // n'est pas une preuve de négociation. Seuls les messages natifs exacts.
         if message.starts_with("Control Channel:") {
-            if !self.current(time, now)
-                || !message.starts_with("Control Channel: TLSv1.3, cipher ")
-                || self.tls.is_some()
-            {
+            if !self.current(time, now) || !tls13_format || self.tls.is_some() {
+                eprintln!(
+                    "{}",
+                    self.log_refusal_diagnostic(
+                        "tls",
+                        time,
+                        now,
+                        flags,
+                        tls13_format,
+                        aes256_format
+                    )
+                );
                 return self.fail("TLS session changed or unavailable");
             }
             self.tls = Some(time);
@@ -147,12 +197,35 @@ impl Evidence {
                 || !(suffix.is_empty() || suffix.starts_with(", "))
                 || self.aes.is_some()
             {
+                eprintln!(
+                    "{}",
+                    self.log_refusal_diagnostic(
+                        "data",
+                        time,
+                        now,
+                        flags,
+                        tls13_format,
+                        aes256_format
+                    )
+                );
                 return self.fail("data channel session changed or unavailable");
             }
             self.aes = Some(time);
         } else if message.starts_with("Data Channel:") {
+            eprintln!(
+                "{}",
+                self.log_refusal_diagnostic(
+                    "cipher",
+                    time,
+                    now,
+                    flags,
+                    tls13_format,
+                    aes256_format
+                )
+            );
             return self.fail("unexpected negotiated data cipher");
         }
+        self.last_log = time;
         Ok(())
     }
 
@@ -412,6 +485,51 @@ mod tests {
         let mut evidence = Evidence::new(1).unwrap();
         evidence.release(100).unwrap();
         evidence
+    }
+
+    #[test]
+    fn refusal_diagnostics_separate_stale_shape_duplicate_and_chronology_without_backend_text() {
+        let mut proof = evidence();
+        let stale = proof.log_refusal_diagnostic("tls", 99, 104, "I", true, false);
+        assert!(
+            stale.contains("event_epoch=99 previous_epoch=0 observed_epoch=104 release_epoch=100")
+        );
+        assert!(stale.contains(
+            "release_set=true before_release=true future_event=false out_of_order=false"
+        ));
+        assert!(stale.contains("tls13_format=true previous_tls_epoch=0 tls_seen=false"));
+        assert!(proof.log(&TLS.replace("101,", "99,"), 104).is_err());
+        assert!(!proof.ready());
+
+        let mut proof = evidence();
+        let shape = proof.log_refusal_diagnostic("tls", 101, 104, "I", false, false);
+        assert!(shape.contains("before_release=false"));
+        assert!(shape.contains("tls13_format=false previous_tls_epoch=0 tls_seen=false"));
+        assert!(proof
+            .log("101,I,Control Channel: private backend text", 104)
+            .is_err());
+
+        let mut proof = evidence();
+        proof.log(TLS, 104).unwrap();
+        let duplicate = proof.log_refusal_diagnostic("tls", 102, 104, "I", true, false);
+        assert!(duplicate.contains("tls13_format=true previous_tls_epoch=101 tls_seen=true"));
+        assert!(proof.log(&TLS.replace("101,", "102,"), 104).is_err());
+        assert!(proof.tls.is_none());
+
+        let mut proof = evidence();
+        proof.log("102,I,private backend text", 104).unwrap();
+        let chronology = proof.log_refusal_diagnostic("chronology", 101, 100, "X", true, false);
+        assert!(chronology.contains(
+            "future_event=true out_of_order=true invalid_flags=true invalid_flag_byte=88"
+        ));
+        assert!(proof.log("101,X,private backend text", 100).is_err());
+        for diagnostic in [stale, shape, duplicate, chronology] {
+            assert!(diagnostic.starts_with("LAB_ONLY log_refused=true category="));
+            assert!(diagnostic
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_ =.".contains(&b)));
+            assert!(!diagnostic.contains("private backend text"));
+        }
     }
 
     fn channel() -> (Channel, TcpStream) {

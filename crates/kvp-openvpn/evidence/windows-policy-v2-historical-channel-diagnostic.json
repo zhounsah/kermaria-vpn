@@ -1,0 +1,54 @@
+[
+  {
+    "Side": "server",
+    "RunDirectory": "KvpRustTunnel-policy-v2-chrono-03",
+    "Selected": [
+      {
+        "Kind": "TLS",
+        "Version": "Control Channel: TLSv1.3",
+        "EpochPrefix": "2026-11-06 12:56:48"
+      },
+      {
+        "Kind": "AES",
+        "NativePrefix": "Data Channel: cipher 'AES-256-GCM'",
+        "EpochPrefix": "2026-11-06 12:56:49"
+      }
+    ]
+  },
+  {
+    "Side": "server",
+    "RunDirectory": "KvpRustTunnel-policy-v2-diag-02",
+    "Selected": []
+  },
+  {
+    "Side": "server",
+    "RunDirectory": "KvpRustTunnel-policy-v2-pos-01",
+    "Selected": []
+  },
+  {
+    "Side": "wpf",
+    "RunDirectory": "KvpRustTunnel-policy-v2-chrono-03",
+    "Selected": [
+      {
+        "Kind": "TLS",
+        "Version": "Control Channel: TLSv1.3",
+        "EpochPrefix": "2026-11-06 12:56:47"
+      },
+      {
+        "Kind": "AES",
+        "NativePrefix": "Data Channel: cipher 'AES-256-GCM'",
+        "EpochPrefix": "2026-11-06 12:56:48"
+      }
+    ]
+  },
+  {
+    "Side": "wpf",
+    "RunDirectory": "KvpRustTunnel-policy-v2-diag-02",
+    "Selected": []
+  },
+  {
+    "Side": "wpf",
+    "RunDirectory": "KvpRustTunnel-policy-v2-pos-01",
+    "Selected": []
+  }
+]

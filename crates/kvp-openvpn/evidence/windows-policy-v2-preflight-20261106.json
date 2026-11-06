@@ -1,0 +1,115 @@
+[
+  {
+    "Side": "server",
+    "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+    "State": "Running",
+    "SecureBoot": "On",
+    "Switches": [
+      {
+        "Id": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+        "SwitchType": {
+          "value": 0,
+          "Value": "Private"
+        }
+      },
+      {
+        "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "SwitchType": {
+          "value": 0,
+          "Value": "Private"
+        }
+      }
+    ],
+    "Checkpoints": [
+      {
+        "Name": "PRE-IP-KVP-P10-20261101",
+        "Id": "857fa01c-42d3-4a79-80bd-de1fe42c691f",
+        "CreationTime": "2026-11-01T19:28:30.013293+01:00"
+      },
+      {
+        "Name": "KVP-OPENVPN-PREINSTALL-20261106",
+        "Id": "cf44943a-7782-4431-bf2e-49a087df5039",
+        "CreationTime": "2026-11-06T09:56:15.975963+01:00"
+      },
+      {
+        "Name": "KVP-OPENVPN-PRETUNNEL-20261106",
+        "Id": "90cdfe00-15ff-4113-8615-d5c66b6ace3b",
+        "CreationTime": "2026-11-06T10:22:23.938796+01:00"
+      }
+    ],
+    "Guest": {
+      "Computer": "WIN-A23GHFAEL9P",
+      "Utc": "2026-11-06T12:09:20.0704407Z",
+      "SecureBoot": true,
+      "BitLocker": "Unknown",
+      "OpenVpnCount": 0,
+      "Tap": [
+        {
+          "InterfaceGuid": "{A0BBD388-0265-45B2-A8DA-2B2713CB8E20}",
+          "ifIndex": 14,
+          "Status": "Disconnected"
+        }
+      ],
+      "ActiveMarker": false,
+      "TunnelRoutes": 0,
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "5ec2f89c-5656-4fd7-a02c-ffe59810ae5d",
+      "PSShowComputerName": true
+    }
+  },
+  {
+    "Side": "wpf",
+    "VmId": "f3449f28-bf6d-44e1-9041-d376dcfae087",
+    "State": "Running",
+    "SecureBoot": "On",
+    "Switches": [
+      {
+        "Id": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+        "SwitchType": {
+          "value": 0,
+          "Value": "Private"
+        }
+      }
+    ],
+    "Checkpoints": [
+      {
+        "Name": "KVP-WPF-NATIVE-ROTATED-20261105",
+        "Id": "68d7ed83-87e3-4aa1-b8e5-bc314889f922",
+        "CreationTime": "2026-11-05T11:55:01.527295+01:00"
+      },
+      {
+        "Name": "KVP-OPENVPN-PREINSTALL-20261106",
+        "Id": "93168de6-02ad-4eb9-99fe-df7ca1ff79fe",
+        "CreationTime": "2026-11-06T09:56:02.603143+01:00"
+      },
+      {
+        "Name": "KVP-OPENVPN-PRETUNNEL-20261106",
+        "Id": "7d15dee1-446c-4d1e-9fd6-4eea5ba3e05d",
+        "CreationTime": "2026-11-06T10:22:38.259906+01:00"
+      }
+    ],
+    "Guest": {
+      "Computer": "KVP-P10-WPF-05",
+      "Utc": "2026-11-06T12:09:25.642565Z",
+      "SecureBoot": true,
+      "BitLocker": {
+        "DriveLetter": "C:",
+        "ProtectionStatus": 0,
+        "ConversionStatus": 1
+      },
+      "OpenVpnCount": 0,
+      "Tap": [
+        {
+          "InterfaceGuid": "{83DA4E99-0737-40EE-82A6-44F0DCBE4F7F}",
+          "ifIndex": 10,
+          "Status": "Disconnected"
+        }
+      ],
+      "ActiveMarker": false,
+      "TunnelRoutes": 0,
+      "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+      "RunspaceId": "432b9b9a-860b-4bc1-921f-edf7648afd68",
+      "PSShowComputerName": true
+    }
+  }
+]
