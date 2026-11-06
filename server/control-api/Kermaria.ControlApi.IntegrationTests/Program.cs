@@ -144,6 +144,7 @@ var enginePort = ((IPEndPoint)listener.LocalEndpoint).Port;
 
 string engineBody = """{"version":2,"mode":"LAB_ONLY","organization":"org-lab","engineState":"available","hubs":[{"id":"hub-a","ports":[{"id":1,"state":"connected"}],"counters":{"received":"2","receivedBytes":"120","forwarded":"1","forwardedBytes":"60","dropped":"1","rateLimited":"0","macFlaps":"0"}}],"sessions":[{"hubId":"hub-a","portId":1,"state":"connected"}]}""";
 string providerBody = """{"version":1,"mode":"LAB_ONLY","organization":"org-lab","source":"engine","fallback":false,"quicObservedSessions":1,"providers":[{"id":"quic","state":"unavailable","l2":true,"l3":true},{"id":"ikev2","state":"unsupported","l2":false,"l3":false},{"id":"openvpn","state":"unsupported","l2":false,"l3":false},{"id":"sstp","state":"unsupported","l2":false,"l3":false},{"id":"wireguard","state":"unsupported","l2":false,"l3":false}]}""";
+string planningBody = System.Text.Json.JsonSerializer.Serialize(new { version = 1, mode = "LAB_ONLY", organization = "org-lab", source = "engine", policyRevision = "3", policySha256 = new string('a', 64), ownershipSnapshot = "unavailable", candidate = "unavailable", fallback = false });
 
 var engineStatus = "200 OK";
 var enrollmentCalls = 0;
@@ -212,6 +213,7 @@ var engineTask = Task.Run(async () =>
 
             var authorized = request == "GET /internal/v1/status?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
             var providerAuthorized = request == "GET /internal/v1/providers?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + engineToken);
+            var planningAuthorized = request == "GET /internal/v1/provider-planning-evidence?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
 
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffective = request == "GET /internal/v1/effective-sessions?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
@@ -231,8 +233,8 @@ var engineTask = Task.Run(async () =>
                 var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
-            var body = authorized ? engineBody : providerAuthorized ? providerBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = effectiveRevision, sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
-            var status = authorized || providerAuthorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
+            var body = authorized ? engineBody : providerAuthorized ? providerBody : planningAuthorized ? planningBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = effectiveRevision, sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
+            var status = authorized || providerAuthorized || planningAuthorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             if (isEffective && duplicateEffective)
                 body = System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", revision = "3", sessions = Enumerable.Repeat(new { hubId = "hub-a", portId = 1, generation = targetGeneration, state = "connected", certificateThumbprint = thumb }, 2).ToArray() });
@@ -306,6 +308,31 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         Check(await L3(null) == HttpStatusCode.Unauthorized, "L3 effectif refuse sans identité");
         Check(await L3(auditor) == HttpStatusCode.Forbidden, "L3 effectif réservé à l'administrateur");
         Check(await L3(admin) == HttpStatusCode.OK, "L3 effectif relayé depuis le moteur simulé");
+        const string planningEvidencePath = "/api/v1/engine/provider-planning-evidence";
+        Check(await L3(null, planningEvidencePath) == HttpStatusCode.Unauthorized, "preuves de planification sans identité refusées");
+        Check(await L3(auditor, planningEvidencePath) == HttpStatusCode.Forbidden, "preuves de planification réservées à l'administrateur");
+        Check(await L3(admin, planningEvidencePath + "?organization=org-other") == HttpStatusCode.BadRequest, "organisation cliente refusée");
+        using (var evidenceRequest = new HttpRequestMessage(HttpMethod.Get, planningEvidencePath)) {
+            evidenceRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            using var response = await linkedClient.SendAsync(evidenceRequest);
+            var evidence = await response.Content.ReadFromJsonAsync<ProviderPlanningEvidence>();
+            Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true && evidence?.Organization == "org-lab" && evidence.PolicyRevision == "3" && evidence.OwnershipSnapshot == "unavailable" && evidence.Candidate == "unavailable" && evidence.Fallback == false, "métadonnées moteur doublé sans candidat");
+        }
+        var originalPlanningBody = planningBody;
+        foreach (var bad in new[] {
+            originalPlanningBody.Replace("org-lab", "org-other"),
+            originalPlanningBody.Replace("\"policyRevision\":\"3\"", "\"policyRevision\":\"03\""),
+            originalPlanningBody.Replace("\"policySha256\":\"" + new string('a', 64), "\"policySha256\":\"" + new string('Z', 64)),
+            originalPlanningBody.Replace("\"candidate\":\"unavailable\"", "\"candidate\":\"ready\""),
+            originalPlanningBody.Replace("\"ownershipSnapshot\":\"unavailable\"", "\"ownershipSnapshot\":\"complete\""),
+            originalPlanningBody.Replace("\"fallback\":false", "\"fallback\":true"),
+            originalPlanningBody.Replace("\"fallback\":false", "\"fallback\":false,\"Fallback\":false"),
+            new string('x', 5000) }) {
+            planningBody = bad;
+            Check(await L3(admin, planningEvidencePath) == HttpStatusCode.ServiceUnavailable, "preuves moteur incohérentes refusées");
+        }
+        planningBody = originalPlanningBody;
+        Check(await engine.ReadProviderPlanningEvidence("org-lab", default) is null, "jeton de contrôle requis pour le pont");
         const string effectiveSessionsPath = "/api/v1/engine/effective-sessions";
         Check(await L3(null, effectiveSessionsPath) == HttpStatusCode.Unauthorized, "sessions effectives refusées sans identité");
         Check(await L3(auditor, effectiveSessionsPath) == HttpStatusCode.Forbidden, "sessions effectives réservées à l'administrateur");
@@ -558,6 +585,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         foreach (var route in new[] { "/api/v1/engine/hubs", "/api/v1/engine/ports", "/api/v1/engine/statistics", "/api/v1/sessions" })
             Check((await linkedClient.GetAsync(route)).StatusCode == HttpStatusCode.ServiceUnavailable, "lecture moteur indisponible: " + route);
         Check((await linkedClient.GetAsync("/api/v1/engine/status")).StatusCode == HttpStatusCode.ServiceUnavailable, "refus moteur sans faux état");
+        Check(await L3(admin, planningEvidencePath) == HttpStatusCode.ServiceUnavailable, "preuves indisponibles si moteur refuse");
         engineStatus = "200 OK";
     }
     finally

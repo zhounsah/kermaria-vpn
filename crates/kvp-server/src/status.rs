@@ -145,6 +145,10 @@ impl StatusService {
         let app = Router::new()
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/providers", get(providers))
+            .route(
+                "/internal/v1/provider-planning-evidence",
+                get(provider_planning_evidence),
+            )
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/enrollments", post(request_enrollment))
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
@@ -158,6 +162,54 @@ impl StatusService {
             .with_state(self.state);
         axum::serve(listener, app).await
     }
+}
+
+// Read-only planning evidence, under the control credential and engine lock.
+// Server::new_inner and policy reload install document/signature exclusively from
+// VerifiedPolicy; this handler itself does not verify the signature again.
+// There is no complete OS/provider ownership snapshot, so no candidate is made.
+async fn provider_planning_evidence(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if engine.policy.revision == 0
+        || engine.policy_document.is_empty()
+        || engine.policy_document.len() > 131_072
+        || engine.policy_signature.len() != 64
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let document: Policy = serde_json::from_slice(&engine.policy_document)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if document.organization_id != query.organization
+        || document.revision != engine.policy.revision
+        || document.issued_at != engine.policy.issued_at
+        || document.expires_at != engine.policy.expires_at
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    if serde_json::to_value(&document).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        != serde_json::to_value(&engine.policy).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    Ok(Json(serde_json::json!({
+        "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+        "source":"engine", "policyRevision":engine.policy.revision.to_string(),
+        "policySha256":kvp_policy::fingerprint(&engine.policy_document),
+        "ownershipSnapshot":"unavailable", "candidate":"unavailable", "fallback":false
+    })))
 }
 
 // The status endpoint authenticates, checks the organization and current policy,
@@ -1090,6 +1142,102 @@ mod tests {
         assert_eq!(inventory["fallback"], false);
         assert_eq!(inventory["providers"][0]["state"], "unavailable");
         assert_eq!(inventory["providers"][1]["state"], "unsupported");
+        let evidence_path = "/internal/v1/provider-planning-evidence?organization=org-a";
+        assert!(get_request(address, &"a".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            address,
+            &"b".repeat(32),
+            "/internal/v1/provider-planning-evidence?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        let original_policy = engine.lock().unwrap().policy.clone();
+        {
+            use ring::signature::{Ed25519KeyPair, KeyPair};
+            let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+            let mut signed = original_policy.clone();
+            signed
+                .bindings
+                .retain(|binding| binding.organization_id == "org-a");
+            let document = serde_json::to_vec(&signed).unwrap();
+            let signature = signer.sign(&document);
+            let journal = dir.path().join("evidence-revision.log");
+            std::fs::File::create(&journal).unwrap();
+            let mut store = kvp_policy::RevisionStore::open(
+                &journal,
+                "org-a",
+                signer.public_key().as_ref(),
+                &[4; 32],
+            )
+            .unwrap();
+            let verified = kvp_policy::VerifiedPolicy::verify_and_commit(
+                &document,
+                signature.as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                super::super::unix_now().unwrap(),
+                &mut store,
+            )
+            .unwrap();
+            let mut state = engine.lock().unwrap();
+            state.policy = verified.policy().clone();
+            state.policy_document = verified.document().to_vec();
+            state.policy_signature = verified.signature().to_vec();
+        }
+        let evidence = get_request(address, &"b".repeat(32), evidence_path).await;
+        assert!(evidence.starts_with("HTTP/1.1 200"));
+        let evidence: serde_json::Value =
+            serde_json::from_str(evidence.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(evidence["organization"], "org-a");
+        assert_eq!(evidence["policyRevision"], "1");
+        assert_eq!(
+            evidence["policySha256"],
+            kvp_policy::fingerprint(&engine.lock().unwrap().policy_document)
+        );
+        assert_eq!(evidence["ownershipSnapshot"], "unavailable");
+        assert_eq!(evidence["candidate"], "unavailable");
+        assert_eq!(evidence["fallback"], false);
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.max_sessions = 1;
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.max_sessions = 2;
+            state.policy.revision = 2;
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.revision = 1;
+            state.policy.expires_at = 1;
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy.expires_at = u64::MAX;
+            state.policy_signature.clear();
+        }
+        assert!(get_request(address, &"b".repeat(32), evidence_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        {
+            let mut state = engine.lock().unwrap();
+            state.policy_document.clear();
+            state.policy = original_policy;
+        }
         let effective_path = "/internal/v1/effective-sessions?organization=org-a";
         assert!(get_request(address, &"a".repeat(32), effective_path)
             .await

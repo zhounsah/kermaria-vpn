@@ -410,6 +410,19 @@ public static class ControlApi
         });
         app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
         app.MapGet("/api/v1/engine/providers", async (HttpContext c) => { var inventory = await engine.ReadProviders(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return inventory is null ? Results.StatusCode(503) : Results.Ok(inventory); });
+        app.MapGet("/api/v1/engine/provider-planning-evidence", async (HttpContext c) =>
+        {
+            var principal = (Principal)c.Items["principal"]!;
+            var correlation = (string)c.Items["correlation"]!;
+            const string action = "engine.provider.plan.evidence";
+            if (!LabAuthorization.Allows(principal, "engine.provider.plan"))
+                return state.Audit(principal, action, "", "forbidden", correlation) ? Results.StatusCode(403) : Results.StatusCode(503);
+            if (c.Request.Query.Count != 0) return Results.BadRequest();
+            if (!state.Audit(principal, action, "", "intent", correlation)) return Results.StatusCode(503);
+            var evidence = await engine.ReadProviderPlanningEvidence(principal.Organization, c.RequestAborted);
+            if (!state.Audit(principal, action, "", evidence is null ? "unavailable" : "observed", correlation)) return Results.StatusCode(503);
+            return evidence is null ? Results.StatusCode(503) : Results.Ok(evidence);
+        });
         app.MapGet("/api/v1/engine/effective-l3", async (HttpContext c) =>
         {
             var principal = (Principal)c.Items["principal"]!;
@@ -739,6 +752,8 @@ public sealed record EffectiveL3Grant(string Mode, string Organization, string H
 public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
 public sealed record EngineProvider(string Id, string State, bool? L2, bool? L3);
 public sealed record ProviderInventory(int Version, string Mode, string Organization, string Source, bool? Fallback, int? QuicObservedSessions, EngineProvider[] Providers);
+public sealed record ProviderPlanningEvidence(int Version, string Mode, string Organization, string Source,
+    string PolicyRevision, string PolicySha256, string OwnershipSnapshot, string Candidate, bool? Fallback);
 
 public sealed class EngineStatusClient : IDisposable
 {
@@ -747,6 +762,36 @@ public sealed class EngineStatusClient : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
     public EngineStatusClient(LabSettings settings) => this.settings = settings;
     public void Dispose() => client.Dispose();
+    public async Task<ProviderPlanningEvidence?> ReadProviderPlanningEvidence(string organization, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0 || !LabSettings.ValidId(organization)) return null;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/provider-planning-evidence?organization={Uri.EscapeDataString(organization)}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 4096) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var buffer = new MemoryStream(); var chunk = new byte[1024]; int count;
+            while ((count = await stream.ReadAsync(chunk, deadline.Token)) != 0) {
+                if (buffer.Length + count > 4096) return null;
+                buffer.Write(chunk, 0, count);
+            }
+            using var json = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 3 });
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return null;
+            var names = json.RootElement.EnumerateObject().Select(p => p.Name).ToArray();
+            if (names.Length != 9 || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) return null;
+            var value = json.Deserialize<ProviderPlanningEvidence>(JsonOptions);
+            if (value is null || value.Version != 1 || value.Mode != "LAB_ONLY" || value.Organization != organization || value.Source != "engine" ||
+                !ulong.TryParse(value.PolicyRevision, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var revision) ||
+                revision == 0 || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.PolicyRevision ||
+                !ValidThumbprint(value.PolicySha256) || value.OwnershipSnapshot != "unavailable" || value.Candidate != "unavailable" || value.Fallback != false) return null;
+            return value;
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
+    }
     public async Task<ProviderInventory?> ReadProviders(string organization, CancellationToken cancellation)
     {
         if (settings.EnginePort is null) return null;
