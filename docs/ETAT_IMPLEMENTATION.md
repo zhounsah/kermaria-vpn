@@ -1,5 +1,7 @@
 # État d'implémentation — phase 10 en cours, 3 novembre 2026
 
+**HEAD pilote examiné `2da1951` :** le nouveau client SSTP consultatif lit nativement les propriétés RAS d'un PBK explicitement fourni et refuse toute activation. Build Windows x64 Release sans avertissement ; 17 tests de fixtures et 8 essais natifs de lecture/refus passent, uniquement sur PBK synthétique vide et handles invalides. `RasDial`/`RasHangUp`, session, certificat, route et trafic SSTP ne sont pas développés ou validés. L'accès Hyper-V aux VM DEV a été refusé par la stratégie RDC-07 ; aucun autre accès n'a été tenté. [Contrat SSTP](../windows/client/Kermaria.Sstp/README.md), [bilan](SPRINT12_5_12_7_RESULTATS.md). **NO-GO produit.**
+
 **HEAD pilote examiné `b5641fb` :** OpenVPN Windows dispose d'un prévol `LAB_ONLY` testant les réservations de fichiers, le listener exclusif et le Job Object ; le lancement demeure `Unsupported`, sans OpenVPN réel. L'adaptateur WireGuard Linux utilise le véritable `wg` et le noyau uniquement dans des namespaces neufs. Au pilote, l'essai opt-in observe deux handshakes, ICMP bidirectionnel et démontage vérifié ; les fautes injectées sur objets réels prouvent quatre rollbacks et deux quarantaines sans fausse preuve de restauration. **Ni SSTP, ni OpenVPN, ni WireGuard ne sont admis par le produit ; aucun `Connected` provider n'est établi.** [Bilan](SPRINT12_5_12_7_RESULTATS.md).
 
 **Sprint 12.6 — adaptateur WireGuard Linux natif LAB_ONLY, 6 novembre 2026 :**

@@ -96,7 +96,7 @@ pas l'annulation ou le teardown d'un futur dialer.
 1. Une VM DEV isolée accessible par une voie autorisée et un point de retour vérifié,
    un PBK/une entrée **préexistants** explicitement approuvés, leur provenance, une
    cible DEV authentifiée et une PKI valide. Aucun de ces éléments n'a été fourni
-   pour un dial ici. Le refus Hyper-V signalé par l'utilisateur interdit de chercher
+   pour un dial ici. Le refus Hyper-V constaté par l'orchestrateur interdit de chercher
    une autre voie d'accès. Aucune opération VM/CA n'a été tentée.
 2. Une autorité d'approbation indépendante liant SID utilisateur, fichier/volume,
    GUID d'entrée, pin, endpoint DEV, politique EAP et droits L3. Protéger toute la
