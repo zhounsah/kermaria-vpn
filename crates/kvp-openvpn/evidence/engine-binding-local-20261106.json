@@ -1,0 +1,78 @@
+{
+  "SchemaVersion": 1,
+  "Scope": "LAB_ONLY",
+  "Kind": "Tests locaux Windows, autorités et identités fixtures ; aucune qualification VPN native",
+  "SourceRevision": "20707da95a741688db01b73550791c36d5c2042b",
+  "BasePilotRevision": "95ed86191903a717cda8e63f9c945562b402d10a",
+  "Branch": "codex/openvpn-mtls-binding-20261106",
+  "ObservedUtc": "2026-11-06T14:28:20.4787004Z",
+  "Rustc": "1.99.1 (58cf8f9c3 2026-10-13)",
+  "Cargo": "1.99.1 (5f94df478 2026-08-27)",
+  "Toolchain": "stable-x86_64-pc-windows-gnu",
+  "RustFlags": "-C link-self-contained=yes",
+  "Checks": [
+    {
+      "Name": "all-features",
+      "Command": "cargo test --manifest-path crates/kvp-openvpn/Cargo.toml --all-features --locked --offline",
+      "StartedUtc": "2026-11-06T14:25:10.6802595Z",
+      "ExitCode": 0,
+      "Passed": 111,
+      "Failed": 0,
+      "Ignored": 3,
+      "LogSha256": "35e695c035afbf279f2d95751d291679baa28fce1b27e0513e51fd64de456c4f"
+    },
+    {
+      "Name": "no-features",
+      "Command": "cargo test --manifest-path crates/kvp-openvpn/Cargo.toml --locked --offline",
+      "StartedUtc": "2026-11-06T14:25:18.2219513Z",
+      "ExitCode": 0,
+      "Passed": 33,
+      "Failed": 0,
+      "Ignored": 2,
+      "LogSha256": "33485fad96aceb31313acee552186004d049a7e32cc735285da0626784ba7a80"
+    },
+    {
+      "Name": "clippy",
+      "Command": "cargo clippy --manifest-path crates/kvp-openvpn/Cargo.toml --all-targets --all-features --locked --offline -- -D warnings",
+      "StartedUtc": "2026-11-06T14:25:22.1196874Z",
+      "ExitCode": 0,
+      "Passed": 0,
+      "Failed": 0,
+      "Ignored": 0,
+      "LogSha256": "6a2868c410f0cda4ba9bc82ef5f481546a0ec985654b98821fa7dee17f3f50b2"
+    },
+    {
+      "Name": "format",
+      "Command": "cargo fmt --manifest-path crates/kvp-openvpn/Cargo.toml -- --check",
+      "StartedUtc": "2026-11-06T14:25:23.4705729Z",
+      "ExitCode": 0,
+      "Passed": 0,
+      "Failed": 0,
+      "Ignored": 0,
+      "LogSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "SelectedTestOutput": [
+    "test windows_community_held::native::binding_tests::binding_child_waits ... ignored, processus de test interne lancé seulement par le test de Job",
+    "test engine_binding::tests::unavailable_service_never_yields_a_binding ... ok",
+    "test engine_binding::tests::a_current_revision_can_advance_without_extending_lease_or_changing_identity ... ok",
+    "test engine_binding::tests::replayed_attestation_and_service_loss_invalidate_the_binding ... ok",
+    "test engine_binding::tests::teardown_after_revocation_is_correlated_and_cannot_be_replayed ... ok",
+    "test engine_binding::tests::policy_replacement_must_be_current_and_acknowledged_by_service ... ok",
+    "test engine_binding::tests::every_stage_and_poll_requires_fresh_exact_context_and_teardown_is_terminal ... ok",
+    "test engine_binding::tests::pid_reuse_repeated_release_and_unrelated_tls_fail_closed ... ok",
+    "test engine_binding::tests::request_digest_covers_process_tls_policy_grant_and_session ... ok",
+    "test engine_binding::tests::identity_cannot_change_or_be_inferred_from_a_matching_certificate_alone ... ok",
+    "test windows_community_held::tunnel::observation::tests::only_causal_first_tls_observation_is_sent_to_engine_binding ... ok",
+    "test engine_binding::tests::callback_cannot_extend_deadline_or_revive_expired_lease ... ok",
+    "test windows_community_held::native::binding_tests::service_revocation_stops_exact_owned_process_and_records_teardown ... ok",
+    "test windows_community_held::tunnel::policy::tests::windows_owner_is_exclusive_and_released_on_drop ... ok",
+    "test mtls_mode_refuses_without_service_before_accessing_paths_or_falling_back ... ok"
+  ],
+  "ProductConnected": false,
+  "ActualEngineMtlsAdapter": "Absent",
+  "NativeOpenVpnCampaign": "Non exécutée",
+  "VmMutation": false,
+  "PilotMutation": false,
+  "State": "Standby demandé par utilisateur"
+}

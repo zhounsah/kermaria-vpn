@@ -1,5 +1,12 @@
 # Admission Windows par la politique Kermaria — tranche native LAB_ONLY
 
+> **Remise du 6 novembre, OpenVPN en standby :** la liaison au service moteur
+> est implémentée côté contrôleur dans `20707da`, avec revalidation du
+> certificat/principal/session/génération et accusé de teardown corrélé.
+> L'adaptateur mTLS réel reste absent ; `policy-v2-mtls` refuse avant tout
+> effet. [Bilan local, essais et limites](BILAN_MTLS_BINDING_20261106.md).
+> Aucune nouvelle preuve VPN native ni aucun `Connected` produit.
+
 > **Actualisation — reprise `codex/s12-policy-v2-positive`, source `71fc372` :**
 > le positif Windows policy-v2 a désormais un **PASS natif** : TLS 1.3/AES-GCM,
 > TUN/L3 et ICMP 3/3 dans chaque sens à 20 et 45 s, exclusion concurrente,
