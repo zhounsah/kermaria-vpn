@@ -8,6 +8,7 @@ pub mod backend;
 pub mod linux_observer;
 pub mod machine_storage;
 pub mod observation;
+pub mod windows_observer;
 mod process;
 pub mod proof;
 pub mod replay_guard;

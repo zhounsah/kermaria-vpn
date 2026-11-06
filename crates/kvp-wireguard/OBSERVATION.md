@@ -73,3 +73,13 @@ KVP_WG_OBSERVER_PROBE=/chemin/lab/lab_observer_probe \
 KVP_WG_OBSERVER_SHA256="$(sha256sum /chemin/lab/lab_observer_probe | cut -d ' ' -f1)" \
 python3 crates/kvp-wireguard/tests/native_wg_lab.py
 ```
+
+## Observateur Windows gardé — LAB_ONLY
+
+`WindowsObserver` raccorde `WgHandshakeSource` à deux autorités externes obligatoires : `Ownership` doit établir un bail exclusif sur l'instance d'interface, l'organisation et la clé publique, et `ExecutableAuthority` doit authentifier l'exécutable `wg.exe` et protéger son chemin, ses dépendances et son exécution contre toute substitution pendant toute la durée de la lecture. Chaque autorité est interrogée avant et après `wg show <interface> latest-handshakes`. Une simple comparaison ponctuelle ne constitue pas un verrou ni une preuve de provenance ; aucune implémentation réelle de ces autorités n'est fournie par cette crate. La source utilise le lanceur Windows existant : cinq secondes au plus, capture limitée à 65 536 octets, stderr et entrée standard neutralisés. Aucun `dump`, appel de mutation ou journal de sortie n'est ajouté.
+
+`Present` indique uniquement que la clé publique figure dans une réponse valide sous les deux baux. Absence, erreur, données invalides, perte de bail ou provenance incertaine donnent `Quarantine`, persistant pour cette instance. Même une réponse positive ne prouve ni appartenance intrinsèque de l'interface, ni admission, identité, connectivité, politique courante ou révocation. La création du wrapper ne prouve pas la confiance du binaire ; le fournisseur des autorités doit refuser s'il ne peut pas empêcher les courses de substitution et les reconfigurations concurrentes. L'environnement d'exécution, les DLL et le contexte privilégié font partie de sa responsabilité. Le seul nom `wg.exe` ou une signature non vérifiée ne suffisent pas.
+
+Les tests de logique utilisent des doubles. Le test Windows `fake_windows_process_output_and_failures` emploie un processus système simulant une sortie publique ; ce n'est pas un binaire WireGuard et il ne touche aucune interface. Les tests existants du lanceur simulent aussi timeout, erreur et dépassement de taille. Au prévol de ce chantier, aucun `wg.exe` n'a été trouvé dans le PATH ou aux deux emplacements usuels de Program Files ; aucune preuve native Windows de `wg.exe`, aucun bail réel, tunnel ou datapath ne sont revendiqués.
+
+Dans ce chantier, la suite WSL sous Rust 1.88 a réussi ; les tests Windows n'ont pas pu être exécutés : la compilation GNU s'est arrêtée sur `dlltool.exe` absent du PATH. Le test de faux processus Windows reste donc à qualifier sur une chaîne complète. Aucun refus d'exécution n'a été contourné.
