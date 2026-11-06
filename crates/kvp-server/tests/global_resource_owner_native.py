@@ -172,6 +172,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", required=True)
     parser.add_argument("--output")
+    parser.add_argument("--source-head")
     parser.add_argument("--child", action="store_true")
     parser.add_argument("--scenario", choices=SCENARIOS)
     args = parser.parse_args()
@@ -179,9 +180,10 @@ def main():
     assert Path(args.binary).is_absolute()
     if args.child:
         return child(args)
+    assert args.source_head and len(args.source_head) == 40 and all(c in "0123456789abcdef" for c in args.source_head)
     before = baseline()
     report = {"mode": "LAB_ONLY", "criterion": "namespace_global_exclusion_tun_routes_crash_tombstone",
-              "sourceHead": run(["git", "rev-parse", "HEAD"]).stdout.decode().strip(),
+              "sourceHead": args.source_head,
               "sourceHashes": {str(p): digest(p) for p in (
                   Path("crates/kvp-server/src/global_resource_owner_lab.rs"),
                   Path("crates/kvp-server/src/bin/kvp-global-owner-lab.rs"),
