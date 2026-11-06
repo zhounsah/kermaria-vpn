@@ -146,3 +146,50 @@ réponses fictives inspirées du format documenté, sans binaire OpenVPN.
 Le projet officiel publie les sources Community sous GPLv2 et fournit une
 signature GnuPG : https://openvpn.net/community-docs/sig/. La commande `version`
 et sa réponse sont décrites dans https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt.
+
+## Test opt-in du binaire Community réel — LAB_ONLY
+
+Le 6 novembre 2026, l'archive officielle `openvpn-2.7.8.tar.gz` (SHA-256
+`c070d1d2440b5a6fca6c2c68645c98cd492116ac36ef4f0946177115532c8e36`)
+a été obtenue avec sa signature depuis
+https://build.openvpn.net/downloads/releases/. La signature GnuPG est valide
+avec la sous-clé `33DA8C9EAE0EAE8C73172C10822F6DF096D04874` de la clé primaire
+`F554A3687412CFFEBDEFE0A312F5F7B42F2B01E7`, dont l'empreinte a été comparée à
+https://openvpn.net/community-docs/sig/. GnuPG signale une confiance locale
+non établie : l'association à OpenVPN repose sur cette comparaison publiée.
+Licence de la source : GPLv2. Aucun code ou binaire tiers n'est ajouté ici.
+
+Une compilation Linux WSL a réussi dans bubblewrap `--unshare-all`, avec `/usr`
+en lecture seule et un espace jetable `/lab` ; le namespace réseau ne contenait
+que loopback, sans route IPv4 externe. Les paquets de compilation ont été
+extraits dans le LAB sans installation ; leurs SHA-256 ont été comparés aux
+index Ubuntu locaux et les `InRelease` correspondants vérifiés avec la clé
+d'archive Ubuntu. Configuration : `--disable-lzo --disable-lz4 --disable-dco
+--disable-plugins --disable-unit-tests`. Le binaire obtenu avait le SHA-256
+`41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b` ;
+`--version` a affiché `OpenVPN 2.7.8 x86_64-pc-linux-gnu`, OpenSSL 3.5.5 et
+`enable_management=yes`. Aucune unité de test OpenVPN, aucun tunnel, service,
+profil, certificat, CA ou échange management n'a été exécuté.
+
+Le test Linux ignoré par défaut `real_openvpn_version` requiert explicitement
+`KVP_OPENVPN_REAL_VERSION=LAB_ONLY`, `KVP_OPENVPN_BINARY` absolu,
+`KVP_OPENVPN_BINARY_SHA256` et `KVP_LAB_HOST_NETNS` (valeur de
+`readlink /proc/self/ns/net` **avant** isolation). Lancer seulement dans un
+namespace réseau et de montage jetable, avec binaire/dépendances accessibles en
+lecture seule, `/proc`, `/usr/bin/sha256sum` et `/usr/bin/timeout` :
+
+```sh
+cargo test --offline --manifest-path /repo/Cargo.toml --test real_openvpn_version \
+  -- --ignored --exact official_openvpn_version_in_isolated_namespace
+```
+
+Le test compare le namespace courant à l'identifiant d'hôte fourni, n'accepte
+que l'interface loopback et aucune route IPv4, et refuse les routes IPv6 actives
+autres que l'hôte loopback. Il contrôle ensuite l'empreinte déclarée puis exécute
+uniquement `--version` avec un délai de cinq secondes. Les variables sont des
+entrées d'opérateur : ces contrôles ne prouvent pas à eux seuls l'origine du
+binaire, l'intégrité des bibliothèques, l'isolement des montages ou l'absence
+de course de remplacement. Le hash ci-dessus identifie ce build précis, non
+une valeur reproductible garantie pour tous les builds. Le résultat est limité
+à la version du binaire réel ; aucune interopérabilité management ni connexion
+VPN n'est démontrée.
