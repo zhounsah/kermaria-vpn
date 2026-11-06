@@ -96,9 +96,29 @@ class EnrollmentTests(unittest.TestCase):
                 issued.append(e.digest(cert.public_bytes(serialization.Encoding.DER)))
         self.assertNotEqual(*issued)
         csr = csr_for(rsa.generate_private_key(public_exponent=65537, key_size=3072))
+        urls = ["http://198.18.10.1:18080/lab.crl", "http://198.18.20.1:18080/lab.crl"]
+        cert = e.issue_server(csr, e.digest(csr), name, ips, self.ca, self.key, self.ca_hash,
+                              self.crl, urls, 8, self.now)
+        decoded = x509.load_der_x509_certificate(cert.public_bytes(serialization.Encoding.DER))
+        self.ca.public_key().verify(decoded.signature, decoded.tbs_certificate_bytes,
+                                    ec.ECDSA(decoded.signature_hash_algorithm))
+        self.assertEqual(e.public_bytes(decoded.public_key()), e.public_bytes(x509.load_pem_x509_csr(csr).public_key()))
+        self.assertEqual([ipaddress.ip_address(value) for value in ips],
+                         decoded.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.IPAddress))
+        points = decoded.extensions.get_extension_for_class(x509.CRLDistributionPoints).value
+        self.assertEqual(urls, [entry.value for entry in points[0].full_name])
         for changed in ({"expected_csr": "0"*64}, {"server_name": "prod.example"},
                         {"server_ips": ["198.18.10.1", "192.168.1.1"]},
-                        {"url": ["http://198.18.10.1/lab.crl", "http://198.18.20.1/lab.crl"]}):
+                        *({"url": value} for value in (
+                            [], [urls[0], urls[0]], [*urls, urls[0]],
+                            ["http://198.18.10.1/lab.crl", "http://198.18.10.1:80/lab.crl"],
+                            [urls[0], "http://192.168.1.1:18080/lab.crl"],
+                            [urls[0], "http://198.18.20.1:0/lab.crl"],
+                            [urls[0], "http://198.18.20.1:65536/lab.crl"],
+                            [urls[0], "http://198.18.20.1:18080/lab.crl?x=1"],
+                            [urls[0], "http://user@198.18.20.1:18080/lab.crl"],
+                            [urls[0], "http://198.18.20.1:18080/lab.crl\n"],
+                        ))):
             args = dict(csr_bytes=csr, expected_csr=e.digest(csr), server_name=name, server_ips=ips,
                         ca=self.ca, key=self.key, expected_ca=self.ca_hash, crl=self.crl,
                         url="http://198.18.10.1:18080/lab.crl", hours=8, now=self.now)
@@ -271,8 +291,15 @@ if (args[0] == "csr") {
             server_csr_path.write_bytes(server_csr)
             call("issue-server", *ca_options, "--csr", server_csr_path, "--csr-sha256", e.digest(server_csr),
                  "--server-name", server_name, "--server-ip", "198.18.10.1", "--server-ip", "198.18.20.1",
-                 "--crl", crl, "--crl-url", "http://198.18.10.1:18080/lab.crl", "--output", server_cert_path)
-            self.assertEqual(server_name, x509.load_der_x509_certificate(server_cert_path.read_bytes()).subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value)
+                 "--crl", crl, "--crl-url", "http://198.18.10.1:18080/lab.crl",
+                 "--crl-url", "http://198.18.20.1:18080/lab.crl", "--output", server_cert_path)
+            server_cert = x509.load_der_x509_certificate(server_cert_path.read_bytes())
+            self.assertEqual(server_name, server_cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value)
+            self.ca.public_key().verify(server_cert.signature, server_cert.tbs_certificate_bytes,
+                                        ec.ECDSA(server_cert.signature_hash_algorithm))
+            points = server_cert.extensions.get_extension_for_class(x509.CRLDistributionPoints).value
+            self.assertEqual(["http://198.18.10.1:18080/lab.crl", "http://198.18.20.1:18080/lab.crl"],
+                             [entry.value for entry in points[0].full_name])
             call("issue", *ca_options, "--csr", csr_path, "--csr-sha256", e.digest(self.csr), "--organization", "org-lab",
                  "--profile", "client-1", "--crl", crl, "--crl-url", "http://198.18.10.1/ca.crl", "--output", cert_path)
             first = root / "first"

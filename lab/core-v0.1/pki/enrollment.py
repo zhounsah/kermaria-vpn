@@ -101,8 +101,10 @@ def ca_check(cert, key, expected, now):
 
 
 def lab_crl_url(url):
+    if not isinstance(url, str) or not re.fullmatch(r"http://[a-z0-9.]+(?::[0-9]{1,5})?/[A-Za-z0-9._~/-]+", url, re.ASCII):
+        raise ValueError("URL CRL LAB_ONLY invalide")
     parts = urlsplit(url)
-    if parts.scheme != "http" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment or not parts.path or not 1 <= (parts.port or 80) <= 65535:
+    if not parts.hostname or (parts.port is not None and not 1 <= parts.port <= 65535):
         raise ValueError("URL CRL LAB_ONLY invalide")
     try:
         permitted = ipaddress.ip_address(parts.hostname) in ipaddress.ip_network("198.18.0.0/15")
@@ -116,9 +118,13 @@ def lab_crl_url(url):
 def lab_crl_urls(urls):
     if isinstance(urls, str):
         urls = [urls]
-    if not isinstance(urls, list) or not 1 <= len(urls) <= 2 or len(set(urls)) != len(urls):
+    if not isinstance(urls, list) or not 1 <= len(urls) <= 2:
         raise ValueError("une ou deux URL CRL LAB_ONLY distinctes requises")
-    return [lab_crl_url(url) for url in urls]
+    result = [lab_crl_url(url) for url in urls]
+    identities = [(parts.hostname, parts.port or 80, parts.path) for parts in map(urlsplit, result)]
+    if len(set(identities)) != len(identities):
+        raise ValueError("une ou deux URL CRL LAB_ONLY distinctes requises")
+    return result
 
 
 def verify_crl(crl, ca, now):
@@ -210,8 +216,8 @@ def issue_server(csr_bytes, expected_csr, server_name, server_ips, ca, key, expe
     if any(not isinstance(addr, ipaddress.IPv4Address) or addr not in ipaddress.ip_network("198.18.0.0/15") for addr in addresses):
         raise ValueError("IP serveur hors underlay LAB_ONLY")
     urls = lab_crl_urls(url)
-    if len(urls) != 1 or not 1 <= hours <= 24:
-        raise ValueError("une URL CRL par certificat serveur et durée de 1 à 24 heures requises")
+    if not 1 <= hours <= 24:
+        raise ValueError("durée serveur comprise entre 1 et 24 heures requise")
     csr = x509.load_pem_x509_csr(csr_bytes)
     if not csr.is_signature_valid or csr.signature_algorithm_oid != SignatureAlgorithmOID.RSA_WITH_SHA256:
         raise ValueError("signature CSR serveur invalide")
@@ -244,7 +250,7 @@ def issue_server(csr_bytes, expected_csr, server_name, server_ips, ca, key, expe
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), False)
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), False)
             .add_extension(x509.CRLDistributionPoints([x509.DistributionPoint(
-                full_name=[x509.UniformResourceIdentifier(urls[0])], relative_name=None, reasons=None, crl_issuer=None)]), False)
+                full_name=[x509.UniformResourceIdentifier(u) for u in urls], relative_name=None, reasons=None, crl_issuer=None)]), False)
             .sign(key, hashes.SHA256()))
 
 
@@ -345,8 +351,9 @@ def main():
             c.add_argument("--crl-url", action="append", required=True)
             c.add_argument("--hours", type=int, default=8)
         elif command == "issue-server":
-            for option in ("csr", "csr-sha256", "server-name", "crl", "crl-url"):
+            for option in ("csr", "csr-sha256", "server-name", "crl"):
                 c.add_argument("--" + option, required=True)
+            c.add_argument("--crl-url", action="append", required=True)
             c.add_argument("--server-ip", action="append", required=True)
             c.add_argument("--hours", type=int, default=8)
         else:
