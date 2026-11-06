@@ -4,11 +4,11 @@
 
 ## Périmètre et provenance
 
-Le point de départ demandé pour le chantier RRAS et le contrat OpenVPN était `749ac13`. La mission nocturne mentionne aussi le point de départ historique `4dca818` sur la branche pilote `lab/p10-realdata-trial-01`. Les incréments examinés ci-dessous sont intégrés à la branche pilote `lab/p10-realdata-trial-01` jusqu'à `ff076c1` ; chaque essai reste rattaché à sa révision et à son environnement.
+Le point de départ demandé pour le chantier RRAS et le contrat OpenVPN était `749ac13`. La mission nocturne mentionne aussi le point de départ historique `4dca818` sur la branche pilote `lab/p10-realdata-trial-01`. Les incréments examinés ci-dessous sont intégrés à la branche pilote `lab/p10-realdata-trial-01` jusqu'à `c1de5ef` ; chaque essai reste rattaché à sa révision et à son environnement.
 
 Ce bilan s'appuie sur le code et les rapports présents à ce HEAD ainsi que sur les résultats RRAS rapportés dans la conversation de développement. Il ne suppose pas que des branches extérieures ont été intégrées et ne déduit pas une exécution de la présence d'un test. Les anciens rapports 12.1–12.4 décrivent leur propre date et leur propre commit ; leurs mentions d'absence de journal Always On ou de verrou HA sont historiques, complétées ci-dessous.
 
-Le bilan initial était arrêté à `e4da784`. Cette actualisation du 6 novembre inclut les commits jusqu'à `ff076c1` et les résultats communiqués, en conservant la révision et l'environnement propres à chaque essai. **État de développement, non qualification finale du produit : 12.2–12.7 restent inachevés et NO-GO VPN produit natif.**
+Le bilan initial était arrêté à `e4da784`. Cette actualisation du 6 novembre inclut les commits jusqu'à `c1de5ef` et les résultats communiqués, en conservant la révision et l'environnement propres à chaque essai. **État de développement, non qualification finale du produit : 12.2–12.7 restent inachevés et NO-GO VPN produit natif.**
 
 ## Addendum — essais rapportés après le bilan intégré `a27029a`
 
@@ -87,7 +87,7 @@ Les changements ci-dessous sont constatés dans les sources intégrées. Les tes
 
 ## Complément Sprint 12.7 — corrélation des plans (6 novembre 2026)
 
-Sur le worktree distinct `codex/s12-plan-correlation`, base `daa1c6b`, l’identifiant produit par le middleware .NET est transmis comme `correlationId` au moteur, émis sous `correlation_id` dans `provider_plan` après authentification et validation, puis comparé exactement au `CorrelationId` d’audit. L’en-tête de réponse `X-Correlation-ID` permet au banc navigateur de vérifier la même association depuis les deux réponses HTTP. Les deux tentatives conservent leur clé d’idempotence, avec deux identifiants de corrélation différents ; l’empreinte durable historique ne change pas. [Contrat, format, bornes et journaux](../server/control-api/PROVIDER_PLAN_CONTRACT.md).
+Au HEAD pilote `c1de5ef`, issu du travail isolé sur la base `daa1c6b`, l’identifiant produit par le middleware .NET est transmis comme `correlationId` au moteur, émis sous `correlation_id` dans `provider_plan` après authentification et validation, puis comparé exactement au `CorrelationId` d’audit. L’en-tête de réponse `X-Correlation-ID` permet au banc navigateur de vérifier la même association depuis les deux réponses HTTP. Les deux tentatives conservent leur clé d’idempotence, avec deux identifiants de corrélation différents ; l’empreinte durable historique ne change pas. [Contrat, format, bornes et journaux](../server/control-api/PROVIDER_PLAN_CONTRACT.md).
 
 Le banc exige exactement deux identifiants distincts et concordants ; ordre et horodatages ne sont plus des critères de corrélation. Authentification, RBAC, CSRF, origine, rejeu et indisponibilité `503` sans fallback sont conservés. Aucun provider activé, aucune route/DNS OS créée, aucune preuve de connexion provider. La session QUIC réelle du banc est une sonde loopback LAB_ONLY ; HOME.BZH et la phase 10E restent hors périmètre.
 
@@ -104,7 +104,7 @@ Validation exécutée sur Windows build **26300**, .NET SDK **10.0.403**, Node *
 | Clippy bibliothèque | `cargo clippy -p kvp-server --lib --locked --offline -- -D warnings` | **PASS, code 0**, bibliothèque modifiée sans avertissement. |
 | Clippy toutes cibles | `cargo clippy -p kvp-server --all-targets --locked --offline -- -D warnings` | **FAIL, code 1** : `clippy::type_complexity` sur le retour de `kvp-crl-host-lab.rs:89`, identique à la base `daa1c6b`, fichier non modifié. |
 
-Ces validations ne qualifient aucun pilote Windows ni provider activé. Le mode du banc reste `LAB_ONLY`, même si le journal ASP.NET indique son environnement d’hébergement par défaut `Production`.
+Après intégration au pilote `c1de5ef`, une relance indépendante de `real_engine_plan.py --browser` et des quatre tests Python de corrélation a aussi terminé avec **code 0**. Une première invocation Python via `-m unittest` avec un chemin contenant `control-api` a échoué à l'import du module ; l'exécution directe du fichier de test a réussi. Ces validations ne qualifient aucun pilote Windows ni provider activé. Le mode du banc reste `LAB_ONLY`, même si le journal ASP.NET indique son environnement d’hébergement par défaut `Production`.
 
 ## Matrice des chantiers 12.2–12.7
 
