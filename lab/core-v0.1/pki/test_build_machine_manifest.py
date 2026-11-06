@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -65,6 +66,14 @@ class BuildMachineManifestTests(unittest.TestCase):
             self.assertEqual(json.loads(output_path.read_text(encoding="utf-8")), result)
             self.assertEqual(json.loads(created.stdout)["manifest_sha256"],
                              hashlib.sha256(output_path.read_bytes()).hexdigest().upper())
+            if os.environ.get("KVPN_TEST_AGENT_PARSER") == "1":
+                root = Path(__file__).resolve().parents[3]
+                project = root / "windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj"
+                parsed = subprocess.run(["dotnet", "run", "--project", str(project), "-c", "Release", "--",
+                                         "--manifest-json", str(output_path)], cwd=root, capture_output=True, text=True,
+                                        timeout=90)
+                self.assertEqual(parsed.returncode, 0, parsed.stdout + parsed.stderr)
+                self.assertIn("PASS: manifeste public v2", parsed.stdout)
             repeated = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(repeated.returncode, 0)
             self.assertEqual(json.loads(output_path.read_text(encoding="utf-8")), result)

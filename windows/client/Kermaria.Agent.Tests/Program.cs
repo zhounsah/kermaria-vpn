@@ -1,6 +1,16 @@
 using System.Net;
 using Kermaria.Agent;
 
+if (args.Length == 2 && args[0] == "--manifest-json")
+{
+    using var input = File.OpenRead(args[1]);
+    var (document, profiles) = PilotProfilesLab.Parse(input);
+    if (document.Version != 2 || document.Revision <= 0 || profiles.Count != 1 || profiles[0].Id != "client-1")
+        throw new InvalidDataException("Manifeste Core v2 inattendu");
+    Console.WriteLine("PASS: manifeste public v2 parsé par l'agent Windows (sans installation)");
+    return;
+}
+
 PilotProfilePortTests.Run();
 
 const string sid = "S-1-5-21-1-2-3-1001";
