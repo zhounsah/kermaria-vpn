@@ -101,6 +101,41 @@ badPort.wszDeviceType.AsSpan()[0] = '\ud800';
 Check(!PortDecoder.TryAdd(badPort, portHandles, ports), "malformed port UTF-16 rejected");
 badPort.hPort = new HANDLE((nint)0);
 Check(!PortDecoder.TryAdd(badPort, portHandles, ports), "null port handle rejected");
+// Generated RAS_CONNECTION_EX fixtures, not live RRAS data.
+if (IntPtr.Size == 8)
+    Check(Marshal.SizeOf<RAS_CONNECTION_EX>() == 1672 &&
+          Marshal.OffsetOf<RAS_CONNECTION_EX>(nameof(RAS_CONNECTION_EX.ProjectionInfo)).ToInt32() == 1456 &&
+          Marshal.OffsetOf<RAS_CONNECTION_EX>(nameof(RAS_CONNECTION_EX.hConnection)).ToInt32() == 1656, "generated x64 layout changed");
+Check(ProjectionDecoder.ValidPage(0, 0, 0, false) && !ProjectionDecoder.ValidPage(5, 0, 0, false) &&
+      !ProjectionDecoder.ValidPage(234, 1, 2, true) && !ProjectionDecoder.ValidPage(0, 1, 1, false) &&
+      !ProjectionDecoder.ValidPage(0, 1, 2, true) && !ProjectionDecoder.ValidPage(0, 4097, 4097, true), "invalid EnumEx page");
+var projections = new List<ReportedRrasProjection>();
+var connectionHandles = new HashSet<nint>();
+var connectionGuids = new HashSet<Guid>();
+var ex = new RAS_CONNECTION_EX { Header = ProjectionDecoder.Header(), hConnection = new HANDLE((nint)42), guid = Guid.NewGuid(), dwConnectionFlags = (RAS_FLAGS)0x10 };
+ex.ProjectionInfo.projectionInfoType = 2;
+Check(ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections) && projections[0].Protocol == RrasProjectionProtocol.Ikev2, "IKEv2 projection not recognized");
+Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "duplicate connection accepted");
+var duplicateGuid = ex; duplicateGuid.hConnection = new HANDLE((nint)43);
+Check(!ProjectionDecoder.TryAdd(duplicateGuid, connectionHandles, connectionGuids, projections), "duplicate GUID accepted");
+ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)44); ex.ProjectionInfo.projectionInfoType = 1;
+Check(ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Unknown, "PPP is not SSTP");
+ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)45); ex.ProjectionInfo.projectionInfoType = 2; ex.dwConnectionFlags = (RAS_FLAGS)0x11;
+Check(ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Unknown, "contradictory flags");
+ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)46); ex.dwConnectionFlags = (RAS_FLAGS)0x10; ex.ProjectionInfo.projectionInfoType = 255;
+Check(ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Unknown, "unknown projection");
+ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)48); ex.ProjectionInfo.projectionInfoType = 2; ex.dwConnectionFlags = 0;
+Check(ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Unknown, "missing IKE flag");
+ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)0);
+Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "missing handle");
+ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)47); ex.Header.size--;
+Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "invalid header");
+ex.Header = ProjectionDecoder.Header(); ex.Header.type = 99;
+Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "invalid header type");
+ex.Header = ProjectionDecoder.Header(); ex.wszUserName.AsSpan().Fill('x');
+Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "unterminated user");
+ex.wszUserName.AsSpan().Clear(); ex.wszUserName.AsSpan()[0] = '\ud800';
+Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "invalid UTF-16");
 Console.WriteLine("RRAS snapshot: changing source, inconsistent counts and protocol ambiguity passed with doubles.");
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
