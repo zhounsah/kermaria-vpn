@@ -7,6 +7,7 @@ public static class PilotUiTests
 {
     public static async Task RunAsync()
     {
+        await ProviderCatalogTests.RunAsync();
         await PilotViewModelTests.RunAsync();
         await ClientShellIntegrationTests.RunAsync();
         var id = Guid.NewGuid(); var session = Guid.NewGuid();
