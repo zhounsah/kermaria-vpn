@@ -113,6 +113,68 @@ fn access_restart_stays_closed_and_rejects_old_epoch_and_unfenced_owner() {
 }
 
 #[test]
+fn partition_and_crashes_recover_witness_and_fencing_without_old_owner_access() {
+    let (dir, primary, guard) = access_fixture("combined-recovery");
+    let witness_path = dir.join("witness.log");
+    std::fs::File::create_new(&witness_path)
+        .unwrap()
+        .sync_all()
+        .unwrap();
+    let mut a = Process::start("A");
+    let mut b = Process::start("B");
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&witness_path));
+    let mut access = durable_access(&primary, &guard);
+
+    assert_eq!(witness.call("VOTE A 1"), "VOTE WITNESS A 1");
+    assert_eq!(a.call("GRANT 1"), "GRANTED A 1");
+    assert_eq!(access.call("ENABLE A 1"), "ENABLED A 1");
+    assert_eq!(access.call("CHECK A 1"), "ALLOW A 1");
+
+    // Partition is simulated: A remains alive, but receives no new vote.
+    // Both independent simulated authorities crash and restart from disk.
+    witness.crash();
+    access.crash();
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&witness_path));
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(a.call("STALE_FRAME"), "FRAME A 1");
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(witness.call("VOTE B 1"), "DENY VOTE");
+    assert_eq!(access.call("ENABLE B 2"), "ERROR"); // no confirmed fencing
+
+    assert_eq!(witness.call("VOTE B 2"), "VOTE WITNESS B 2");
+    assert_eq!(access.call("FENCE A"), "FENCED A");
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    // The recorded fence survives an independent access-point crash.
+    access.crash();
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(b.call("GRANT 2"), "GRANTED B 2");
+    assert_eq!(access.call("ENABLE B 2"), "ENABLED B 2");
+    assert_eq!(access.call("CHECK B 2"), "ALLOW B 2");
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(access.call("CHECK A 2"), "DENY A 2");
+    assert_eq!(access.call("ENABLE A 3"), "ERROR"); // B is not fenced
+
+    witness.crash();
+    access.crash();
+    let mut witness = Process::start_with_journal("WITNESS_DURABLE", Some(&witness_path));
+    let mut access = durable_access(&primary, &guard);
+    assert_eq!(witness.call("VOTE A 2"), "DENY VOTE");
+    assert_eq!(witness.call("VOTE B 2"), "VOTE WITNESS B 2");
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+    assert_eq!(access.call("CHECK B 2"), "DENY B 2"); // restart is closed
+    assert_eq!(access.call("ENABLE A 3"), "ERROR"); // B still needs fencing
+    assert_eq!(a.call("STALE_FRAME"), "FRAME A 1");
+    assert_eq!(access.call("CHECK A 1"), "DENY A 1");
+
+    a.stop();
+    b.stop();
+    witness.stop();
+    access.stop();
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn access_rejects_single_file_snapshot_rollback_and_incomplete_state() {
     let (dir, primary, guard) = access_fixture("rollback");
     let snapshot = dir.join("old-access.log");
