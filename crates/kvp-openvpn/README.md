@@ -54,6 +54,18 @@ garantit pas l'arrêt de l'enfant, et les descendants ne sont pas supervisés. L
 garanties de nettoyage ne couvrent que le processus enfant et les chemins où le
 garde s'exécute. Elle ne valide aucun service Windows, pilote ou tunnel.
 
+`provenance::correlate` est un précontrôle testable sur photographie TCP
+déclarative : il exige un tuple IPv4 loopback, une ligne établie unique pour
+l'orientation client → serveur, le PID attendu et une observation fraîche.
+Il ne lit pas la table TCP de Windows et n'est raccordé à aucun listener. Il ne
+prouve ni l'origine ou l'exhaustivité de la photographie, ni l'identité du
+processus, ni l'absence d'une réutilisation de PID ou d'une course après lecture.
+`Candidate` ne déverrouille pas `supervise_backend()` et n'autorise aucune
+commande management. Le futur collecteur devrait notamment être relié à la
+socket acceptée et au handle du processus détenu, échouer fermé si la table est
+incomplète ou inaccessible, et démontrer une protection adaptée aux autres
+processus locaux. Une correspondance PID seule ne suffit pas comme preuve.
+
 Sources : https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt
 et https://github.com/OpenVPN/openvpn/blob/master/doc/interactive-service-notes.rst
 

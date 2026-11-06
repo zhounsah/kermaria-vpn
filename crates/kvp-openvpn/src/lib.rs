@@ -2,6 +2,8 @@
 //! Le canal et le cycle de vie du processus restent sous responsabilité de l'appelant.
 use std::io::{self, BufRead, Read, Write};
 
+pub mod provenance;
+
 #[cfg(target_os = "linux")]
 pub mod supervisor;
 
