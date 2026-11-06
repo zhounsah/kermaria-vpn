@@ -12,6 +12,7 @@ internal static class PilotPipeLab
 {
     private const string Name = "KermariaVpnLabPilotV1";
     private const int MaxLine = 8192;
+    private const int MaxResponseLine = 32768;
     private const PipeAccessRights ClientRights = PipeAccessRights.ReadData | PipeAccessRights.WriteData |
         PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -38,10 +39,10 @@ internal static class PilotPipeLab
         }
         throw new InvalidDataException("Ligne trop longue");
     }
-    private static async Task WriteLine(Stream stream, string text, CancellationToken token)
+    internal static async Task WriteLine(Stream stream, string text, CancellationToken token)
     {
         byte[] bytes = Utf8.GetBytes(text + "\n");
-        if (bytes.Length - 1 > MaxLine) throw new InvalidDataException("Réponse trop longue");
+        if (bytes.Length - 1 >= MaxResponseLine) throw new InvalidDataException("Réponse trop longue");
         await stream.WriteAsync(bytes, token).ConfigureAwait(false);
     }
     internal static PilotRequest Parse(string line, string challenge)

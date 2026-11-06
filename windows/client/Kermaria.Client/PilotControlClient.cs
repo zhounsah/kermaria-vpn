@@ -15,7 +15,8 @@ public sealed record PilotReply(string Result, string State, DateTimeOffset Obse
 // The service owns all connection settings and authorization. This client only sends opaque IDs.
 public static class PilotControlClient
 {
-    const int MaxLine = 8192;
+    const int MaxRequestLine = 8192;
+    const int MaxResponseLine = 32768;
     static readonly UTF8Encoding Utf8 = new(false, true);
     static readonly HashSet<string> States = new(StringComparer.Ordinal) { "Disconnected", "Connecting", "Connected", "Disconnecting", "Error", "Quarantine" };
     static readonly HashSet<string> Results = new(StringComparer.Ordinal) { "accepted", "denied", "conflict", "error" };
@@ -81,10 +82,10 @@ public static class PilotControlClient
         finally { CloseServiceHandle(manager); }
     }
 
-    static async Task<string> ReadLineAsync(Stream stream, CancellationToken ct)
+    internal static async Task<string> ReadLineAsync(Stream stream, CancellationToken ct)
     {
         var bytes = new List<byte>(); var one = new byte[1];
-        while (bytes.Count < MaxLine)
+        while (bytes.Count < MaxResponseLine)
         {
             if (await stream.ReadAsync(one, ct) == 0) throw new EndOfStreamException();
             if (one[0] == 10) return Utf8.GetString(bytes.ToArray());
@@ -108,7 +109,7 @@ public static class PilotControlClient
     }
     public static PilotReply ParseResponse(string json, Guid requestId, bool expectProfiles)
     {
-        if (Utf8.GetByteCount(json) >= MaxLine) throw new InvalidDataException("Response too large");
+        if (Utf8.GetByteCount(json) >= MaxResponseLine) throw new InvalidDataException("Response too large");
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
         var root = doc.RootElement; Unique(root);
         if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1 ||
@@ -163,7 +164,7 @@ public static class PilotControlClient
         var requestId = Guid.NewGuid();
         var json = JsonSerializer.Serialize(new { version = 1, challenge, requestId, operation, profileId, commandId, sessionId });
         var data = Utf8.GetBytes(json + "\n");
-        if (data.Length > MaxLine) throw new InvalidDataException("Request too large");
+        if (data.Length > MaxRequestLine) throw new InvalidDataException("Request too large");
         await pipe.WriteAsync(data, deadline.Token);
         return ParseResponse(await ReadLineAsync(pipe, deadline.Token), requestId, operation == "list");
     }
