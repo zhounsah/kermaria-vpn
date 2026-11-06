@@ -128,6 +128,25 @@ ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)48); ex.ProjectionIn
 Check(ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Unknown, "missing IKE flag");
 ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)0);
 Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "missing handle");
+// Unknown flag bits must not be interpreted as compatible with IKEv2. The
+// raw value is still diagnostic; no value in this matrix can assert SSTP.
+for (int bit = 0; bit < 32; bit++)
+{
+    uint unknownBit = 1u << bit;
+    if ((unknownBit & 0x3bu) != 0) continue;
+    var uncertain = new RAS_CONNECTION_EX { Header = ProjectionDecoder.Header(), hConnection = new HANDLE((nint)(200 + bit)), guid = Guid.NewGuid(), dwConnectionFlags = (RAS_FLAGS)(0x10u | unknownBit) };
+    uncertain.ProjectionInfo.projectionInfoType = 2;
+    Check(ProjectionDecoder.TryAdd(uncertain, connectionHandles, connectionGuids, projections) &&
+          projections[^1].Protocol == RrasProjectionProtocol.Unknown && projections[^1].RawFlags == (0x10u | unknownBit), "unknown flag must remain advisory");
+}
+foreach (uint flags in new uint[] { 0x10, 0x12, 0x18, 0x30, 0x3a })
+{
+    var supported = new RAS_CONNECTION_EX { Header = ProjectionDecoder.Header(), hConnection = new HANDLE((nint)(300 + flags)), guid = Guid.NewGuid(), dwConnectionFlags = (RAS_FLAGS)flags };
+    supported.ProjectionInfo.projectionInfoType = 2;
+    Check(ProjectionDecoder.TryAdd(supported, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Ikev2, "documented IKE flags");
+    supported.hConnection = new HANDLE((nint)(400 + flags)); supported.guid = Guid.NewGuid(); supported.ProjectionInfo.projectionInfoType = 1;
+    Check(ProjectionDecoder.TryAdd(supported, connectionHandles, connectionGuids, projections) && projections[^1].Protocol == RrasProjectionProtocol.Unknown, "PPP never proves SSTP");
+}
 ex.guid = Guid.NewGuid(); ex.hConnection = new HANDLE((nint)47); ex.Header.size--;
 Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projections), "invalid header");
 ex.Header = ProjectionDecoder.Header(); ex.Header.type = 99;

@@ -73,8 +73,12 @@ internal static class ProjectionDecoder
             !TextValid(item.wszRemoteEndpointAddress.AsSpan()) || !TextValid(item.wszLocalEndpointAddress.AsSpan())) return false;
         byte tag = item.ProjectionInfo.projectionInfoType;
         uint flags = (uint)item.dwConnectionFlags;
-        // PPP cannot prove SSTP. Contradictory PPP/IKE flags are ambiguous.
-        var protocol = tag == PInvoke.MPRAPI_IKEV2_PROJECTION_INFO_TYPE && (flags & 1) == 0 && (flags & 0x10) != 0
+        // Only the documented connection flags are understood. In particular,
+        // an unknown future bit must not silently strengthen a classification.
+        // PPP cannot prove SSTP; its coexistence with IKE is ambiguous.
+        const uint documentedFlags = 0x01 | 0x02 | 0x08 | 0x10 | 0x20;
+        var protocol = tag == PInvoke.MPRAPI_IKEV2_PROJECTION_INFO_TYPE &&
+            (flags & ~documentedFlags) == 0 && (flags & 0x01) == 0 && (flags & 0x10) != 0
             ? RrasProjectionProtocol.Ikev2 : RrasProjectionProtocol.Unknown;
         handles.Add(handle); guids.Add(item.guid);
         sessions.Add(new(protocol, tag, flags));
