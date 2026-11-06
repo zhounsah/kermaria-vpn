@@ -364,6 +364,11 @@ impl PolicySource {
     }
 }
 
+// Chaque négociation inclut mTLS et la lecture KVP2/KVP3, avec délais transport.
+// Un pair incomplet ne doit pas monopoliser l'écoute des deux clients. Ce pool
+// reste borné indépendamment du quota signé de sessions effectivement admises.
+const PENDING_ADMISSIONS_PER_ENDPOINT: usize = 4;
+
 fn start_accepts(
     endpoints: &[Endpoint],
     grants: &[Grant],
@@ -373,16 +378,10 @@ fn start_accepts(
     Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
 )> {
     let mut accepting = tokio::task::JoinSet::new();
-    for (index, endpoint) in endpoints.iter().enumerate() {
-        let endpoint = endpoint.clone();
-        let grants = grants.to_vec();
-        let peers = peers.clone();
-        accepting.spawn(async move {
-            (
-                index,
-                accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await,
-            )
-        });
+    for index in 0..endpoints.len() {
+        for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
+            restart_accept(&mut accepting, index, endpoints, grants, peers);
+        }
     }
     accepting
 }

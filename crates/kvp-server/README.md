@@ -16,6 +16,24 @@ Chaque interface `router` de la politique Ed25519 crée une route vers son préf
 
 Le test `signed_policy_controls_routes_acl_and_tenant_before_commit` exerce la vérification Ed25519, le journal, la préparation du moteur et ses décisions en mémoire : refus d'un binding d'une autre organisation, d'une route par défaut, de préfixes chevauchants, d'une interface d'ACL inconnue, d'un hub inconnu, d'une destination sans route et d'une ACL absente. La sortie positive observée est une sollicitation ARP, pas une livraison finale ni un ping OS. Ce changement n'ajoute ni routes statiques avec passerelle, ni DNS, ni configuration des routes Windows. Aucun déploiement ni trafic natif n'est établi par ce test ; l'actualisation d'une politique valide existante conserve le comportement de fermeture et reconnexion des sessions décrit ci-dessous.
 
+## Admission simultanée — Core V0.1
+
+Chaque écoute maintient au plus quatre négociations mTLS/KVP2/KVP3 en attente,
+avec les délais du transport. Un pair dont l'en-tête reste incomplet ne monopolise
+plus à lui seul l'admission des autres clients. Ce plafond est distinct du quota
+signé `max_sessions`, toujours contrôlé au moment de réserver le port. Si les
+quatre négociations sont occupées, les nouveaux pairs attendent une place ; ce
+correctif ne constitue pas une protection complète contre la saturation.
+
+`cargo test -p kvp-server --test dual_endpoint_security --locked` exerce ce cas
+dans un test portable Windows/Unix, exécuté ici sous Windows GNU : deux identités
+KVP3 distinctes, binding KVA3 conforme à la politique Ed25519, Ethernet synthétique
+bidirectionnel, refus de périmètre,
+de doublon et de quota, puis fermeture des négociations en cours et reconstruction
+du pool après révocation signée. Les certificats sont des fixtures temporaires et
+le réseau est la boucle locale ; ces tests ne qualifient ni NDIS ni un tunnel
+Windows entre deux machines.
+
 ## Démarrage
 
 ```text

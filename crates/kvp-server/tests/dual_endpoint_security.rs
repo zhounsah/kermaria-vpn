@@ -1,5 +1,4 @@
-#![cfg(unix)]
-//! LAB_ONLY : trois processus sur loopback, trames Ethernet simulées.
+//! LAB_ONLY : vrai QUIC/mTLS sur loopback, trames Ethernet synthétiques.
 use kvp_server::{Binding, Policy, Rule, VerifiedPolicy};
 use rcgen::{
     BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
@@ -106,6 +105,9 @@ impl Fixture {
             ],
         };
         write(dir.path(), "journal-key", &[7u8; 32]);
+        // Windows exige des journaux préprovisionnés avant leur ouverture exclusive.
+        write(dir.path(), "test-revisions", &[]);
+        write(dir.path(), "reload-revisions", &[]);
         let json = serde_json::to_vec(&policy).unwrap();
         let sig = signing.sign(&json);
         let paths = vec![
@@ -190,6 +192,150 @@ fn ethernet(source: u8, destination: u8) -> Vec<u8> {
     frame[6..12].copy_from_slice(&[2, 0, 0, 0, 0, source]);
     frame[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
     frame
+}
+
+struct V3Peer {
+    _endpoint: quinn::Endpoint,
+    send: quinn::SendStream,
+    recv: quinn::RecvStream,
+}
+
+impl V3Peer {
+    async fn new(f: &Fixture, addr: std::net::SocketAddr, index: usize) -> Self {
+        use quinn::crypto::rustls::QuicClientConfig;
+        use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(std::fs::read(&f.paths[2]).unwrap().into())
+            .unwrap();
+        let mut tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_client_auth_cert(
+                vec![CertificateDer::from(
+                    std::fs::read(&f.paths[index]).unwrap(),
+                )],
+                PrivatePkcs8KeyDer::from(std::fs::read(&f.paths[index + 1]).unwrap()).into(),
+            )
+            .unwrap();
+        tls.alpn_protocols = vec![kvp_transport_quic::ALPN_V3.to_vec()];
+        tls.enable_early_data = false;
+        let mut endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+        endpoint.set_default_client_config(quinn::ClientConfig::new(std::sync::Arc::new(
+            QuicClientConfig::try_from(tls).unwrap(),
+        )));
+        let connection = endpoint.connect(addr, "localhost").unwrap().await.unwrap();
+        let (send, recv) = connection.open_bi().await.unwrap();
+        Self {
+            _endpoint: endpoint,
+            send,
+            recv,
+        }
+    }
+
+    async fn request(&mut self, organization: &str, nonce: [u8; 16]) {
+        let mut request = b"KVP3\x00\x03".to_vec();
+        request.extend_from_slice(&[organization.len() as u8, 3]);
+        request.extend_from_slice(&nonce);
+        request.extend_from_slice(organization.as_bytes());
+        request.extend_from_slice(b"lab");
+        self.send.write_all(&request).await.unwrap();
+    }
+
+    async fn admitted(&mut self, f: &Fixture, index: usize, nonce: [u8; 16]) {
+        let mut response = [0; 110];
+        tokio::time::timeout(Duration::from_secs(2), self.recv.read_exact(&mut response))
+            .await
+            .expect("un en-tête KVP3 incomplet ne doit pas bloquer un autre pair")
+            .unwrap();
+        let binding = &f.policy.bindings[(index - 6) / 2];
+        assert_eq!(&response[..8], b"KVA3\x03\x01\x00\x00");
+        assert_eq!(&response[8..24], &nonce);
+        assert_eq!(&response[24..30], &binding.source_mac);
+        assert_eq!(&response[30..32], &binding.vlan_id.to_be_bytes());
+        assert_eq!(&response[32..36], &binding.port_id.to_be_bytes());
+        assert_eq!(&response[36..44], &f.policy.revision.to_be_bytes());
+        assert_eq!(&response[44..52], &f.policy.expires_at.to_be_bytes());
+        assert_ne!(&response[52..68], &[0; 16]);
+        assert_eq!(
+            &response[68..100],
+            ring::digest::digest(&ring::digest::SHA256, &binding.certificate_der).as_ref()
+        );
+        assert_eq!(&response[100..], b"\x05\x03org-alab");
+    }
+
+    async fn refused(&mut self) {
+        assert!(
+            tokio::time::timeout(Duration::from_secs(2), self.recv.read_exact(&mut [0]))
+                .await
+                .expect("le refus doit être explicite et borné")
+                .is_err()
+        );
+    }
+
+    async fn send_frame(&mut self, frame: &[u8]) {
+        self.send
+            .write_all(&(frame.len() as u16).to_be_bytes())
+            .await
+            .unwrap();
+        self.send.write_all(frame).await.unwrap();
+    }
+
+    async fn receive_frame(&mut self, expected: &[u8]) {
+        let mut actual = vec![0; expected.len() + 2];
+        tokio::time::timeout(Duration::from_secs(2), self.recv.read_exact(&mut actual))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&actual[..2], &(expected.len() as u16).to_be_bytes());
+        assert_eq!(&actual[2..], expected);
+    }
+}
+
+#[tokio::test]
+async fn incomplete_v3_peer_does_not_block_two_signed_clients_on_same_listener() {
+    let f = Fixture::new();
+    let endpoint = endpoint(&f, "127.0.0.1:0");
+    let addr = endpoint.local_addr().unwrap();
+    let server = kvp_server::Server::new(endpoint, verified(&f)).unwrap();
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+
+    // Le pair C authentifié par mTLS ne fournit que le premier octet KVP3.
+    // Son port ne doit pas être réservé avant validation du message complet.
+    let mut stalled = V3Peer::new(&f, addr, 10).await;
+    stalled.send.write_all(b"K").await.unwrap();
+    let mut a = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut peer = V3Peer::new(&f, addr, 6).await;
+        peer.request("org-a", [1; 16]).await;
+        peer.admitted(&f, 6, [1; 16]).await;
+        peer
+    })
+    .await
+    .expect("l'admission mTLS/KVP3 complète doit progresser avant le timeout du pair incomplet");
+    let mut b = V3Peer::new(&f, addr, 8).await;
+    b.request("org-a", [2; 16]).await;
+    b.admitted(&f, 8, [2; 16]).await;
+    a.send_frame(&ethernet(1, 2)).await;
+    b.receive_frame(&ethernet(1, 2)).await;
+    b.send_frame(&ethernet(2, 1)).await;
+    a.receive_frame(&ethernet(2, 1)).await;
+
+    // Le parallélisme ne contourne ni le périmètre, ni l'unicité, ni max_sessions=2.
+    for (index, org) in [(6, "org-b"), (6, "org-a"), (10, "org-a")] {
+        let mut denied = V3Peer::new(&f, addr, index).await;
+        denied.request(org, [3; 16]).await;
+        denied.refused().await;
+    }
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), task)
+        .await
+        .unwrap()
+        .unwrap();
+    a.refused().await;
+    b.refused().await;
+    stalled.refused().await;
 }
 
 #[tokio::test]
@@ -314,8 +460,13 @@ async fn policy_reload_revokes_and_restarts_both_accept_loops() {
     c1.await_admission().await.unwrap();
     let mut c2 = connect(&f, b, 8, "org-a").await.unwrap();
     c2.await_admission().await.unwrap();
+    let mut old_pending = V3Peer::new(&f, a, 10).await;
+    old_pending.send.write_all(b"K").await.unwrap();
     let mut next = f.policy.clone();
     next.revision += 1;
+    next.revoked_subjects.push(kvp_policy::fingerprint(
+        &f.policy.bindings[2].certificate_der,
+    ));
     let bytes = serde_json::to_vec(&next).unwrap();
     std::fs::write(&f.paths[4], f.signing.sign(&bytes).as_ref()).unwrap();
     std::fs::write(&f.paths[3], bytes).unwrap();
@@ -331,7 +482,16 @@ async fn policy_reload_revokes_and_restarts_both_accept_loops() {
             .unwrap()
             .is_err()
     );
-    let mut n1 = connect(&f, a, 6, "org-a").await.unwrap();
+    old_pending.refused().await;
+    let mut revoked = V3Peer::new(&f, a, 10).await;
+    revoked.request("org-a", [4; 16]).await;
+    revoked.refused().await;
+    let mut new_pending = V3Peer::new(&f, a, 6).await;
+    new_pending.send.write_all(b"K").await.unwrap();
+    let mut n1 = tokio::time::timeout(Duration::from_secs(2), connect(&f, a, 6, "org-a"))
+        .await
+        .expect("le pool parallèle doit être restauré après rechargement")
+        .unwrap();
     n1.await_admission().await.unwrap();
     let mut n2 = connect(&f, b, 8, "org-a").await.unwrap();
     n2.await_admission().await.unwrap();
@@ -349,4 +509,5 @@ async fn policy_reload_revokes_and_restarts_both_accept_loops() {
         .await
         .unwrap()
         .unwrap();
+    new_pending.refused().await;
 }
