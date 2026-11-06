@@ -1,0 +1,22 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\s12-independent-policy-authority-20261106\source\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.10s
+     Running unittests src\lib.rs (crates\kvp-server\target\policy-authority-windows\debug\deps\kvp_server-55226e827e681ddf.exe)
+
+running 15 tests
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test control::windows_control_tests::preprovision_and_exclusive_file_lock ... ok
+test policy_authority_lab::tests::client_rejects_replayed_nonce_altered_reply_and_expired_signed_statement ... ok
+test router::tests::signed_policy_controls_routes_acl_and_tenant_before_commit ... ok
+test control::windows_control_tests::crlf_record_cannot_be_silently_normalized ... ok
+test control::windows_control_tests::durable_replay_and_corruption_fail_closed ... ok
+test policy_authority_lab::tests::durable_revision_equivocation_idempotence_and_external_checkpoint ... ok
+test policy_authority_lab::tests::invalid_signature_scope_chain_time_and_revocation_are_closed ... ok
+test policy_authority_lab::tests::exclusive_store_malformed_missing_and_write_uncertainty ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.17s

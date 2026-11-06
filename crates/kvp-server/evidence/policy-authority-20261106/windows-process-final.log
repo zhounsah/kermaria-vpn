@@ -1,0 +1,11 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\s12-independent-policy-authority-20261106\source\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.84s
+     Running tests\policy_authority_process.rs (crates\kvp-server\target\policy-authority-windows\debug\deps\policy_authority_process-62434bb7e252a374.exe)
+
+running 4 tests
+test tls_key_cannot_be_reused_as_authority_issuer_and_listener_stays_loopback ... ok
+test malformed_oversized_and_protocol_downgrade_refused_without_poisoning_authority ... ok
+test tls_invalid_identity_unsigned_request_expiration_and_bad_startup ... ok
+test separate_process_mtls_roles_revocation_crash_and_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.18s
