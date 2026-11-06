@@ -1,6 +1,7 @@
 import hashlib
 import ipaddress
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,6 +76,17 @@ class PrepareServerCsrTests(unittest.TestCase):
             repeated = subprocess.run(command, input=b"strong-lab-only-test-password-over-40-bytes\n",
                                       capture_output=True, timeout=15)
             self.assertNotEqual(repeated.returncode, 0)
+
+    def test_packaged_launcher_does_not_write_bytecode_beside_scripts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tools = Path(directory)
+            for module in (prepare, runner):
+                shutil.copy2(Path(module.__file__), tools / Path(module.__file__).name)
+            result = subprocess.run([sys.executable, str(tools / "prepare_server_csr.py"), "--help"],
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+            self.assertEqual(sorted(path.name for path in tools.iterdir()),
+                             ["prepare_server_csr.py", "run_encrypted_server.py"])
 
 
 if __name__ == "__main__":

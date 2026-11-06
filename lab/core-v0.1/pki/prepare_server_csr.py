@@ -8,6 +8,11 @@ import re
 import sys
 from pathlib import Path
 
+if __name__ == "__main__":
+    # An installed package is verified by an exact file manifest. Importing
+    # the sibling launcher must not create tools/__pycache__ beside it.
+    sys.dont_write_bytecode = True
+
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
