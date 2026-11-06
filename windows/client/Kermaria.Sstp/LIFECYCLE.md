@@ -113,9 +113,23 @@ Statut et projection sont relus après les routes ; toute divergence, révocatio
 annulation ou erreur callback empêche le candidat. Aucun fournisseur natif de
 ces attestations n'existe : un résultat de l'observateur seul ne suffit pas.
 
-Le candidat reste une observation ponctuelle. Aucun moniteur continu de session,
-de révocation/route/DNS après retour du candidat ni admission produit n'est livré.
-Le retour ne constitue pas une preuve atomique contre tous les changements OS.
+Le candidat reste une observation ponctuelle. Le cœur le surveille désormais
+après retour : bail, propriété, callback terminal, statut RAS, même projection
+PPP/EAP, identité de session et preuves routes/IPv6/DNS sont recontrôlés sous
+le même sérialiseur toutes les secondes au plus (intervalle interne 10 ms–1 s).
+Une révocation ou une dérive déclenche l'arrêt du handle exclusivement possédé ;
+une propriété perdue interdit le hangup et garde la quarantaine. Le jeton de
+l'appelant demeure surveillé après retour du candidat. `Completion` restitue
+le résultat terminal interne ; aucun état `Connected` public n'en découle.
+
+Le moniteur utilise encore les fournisseurs d'autorité et de preuves injectés,
+uniquement livrés sous forme de doubles. Il ne vérifie donc pas lui-même une
+signature, un certificat, une révocation externe ou des routes OS. Un échec du
+temporisateur déclenche aussi un arrêt. Les appels synchrones de fournisseurs
+restent non bornés ; l'intervalle n'est pas un SLO de révocation. Les échantillons
+ne constituent pas une preuve atomique contre tous les changements OS et aucun
+moniteur durable après crash ni admission produit n'est livré. Voir le
+[bilan de supervision](SUPERVISION_20261106.md).
 
 ## Adaptateur Rasapi32 et identité
 

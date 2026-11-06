@@ -99,14 +99,16 @@ internal interface ISessionEvidence
 
 internal sealed record DialTiming(TimeSpan PollInterval, TimeSpan ConnectTimeout, TimeSpan TeardownTimeout)
 {
+    internal TimeSpan SupervisionInterval { get; init; } = TimeSpan.FromSeconds(1);
     internal bool IsValid => PollInterval >= TimeSpan.FromMilliseconds(1) &&
         PollInterval <= TimeSpan.FromSeconds(1) && ConnectTimeout >= PollInterval &&
         ConnectTimeout <= TimeSpan.FromMinutes(2) && TeardownTimeout >= PollInterval &&
-        TeardownTimeout <= TimeSpan.FromMinutes(1);
+        TeardownTimeout <= TimeSpan.FromMinutes(1) && SupervisionInterval >= TimeSpan.FromMilliseconds(10) &&
+        SupervisionInterval <= TimeSpan.FromSeconds(1);
 }
 
 // Single use: no adoption by name, reconnect, implicit retry, finalizer hangup, or global cleanup.
-internal sealed class SstpDialLifecycle
+internal sealed partial class SstpDialLifecycle
 {
     internal const uint Connected = 0x2000, Disconnected = 0x2001, InvalidHandle = 6;
     private readonly IDialAuthority authority;
@@ -136,8 +138,13 @@ internal sealed class SstpDialLifecycle
         this.timing = timing; this.clock = clock ?? TimeProvider.System;
     }
 
-    private SstpLifecycleResult Set(SstpLifecyclePhase phase, SstpLifecycleReason reason, uint? error = null) =>
+    private SstpLifecycleResult Set(SstpLifecyclePhase phase, SstpLifecycleReason reason, uint? error = null)
+    {
         result = new(phase, reason, error);
+        if (phase is SstpLifecyclePhase.Stopped or SstpLifecyclePhase.Rejected or SstpLifecyclePhase.Quarantine)
+            completion.TrySetResult(result);
+        return result;
+    }
 
     private void Notify(DialNotice notice)
     {
@@ -219,7 +226,11 @@ internal sealed class SstpDialLifecycle
                             CallbackError != 0 || !lease.IsCurrent || !lease.OwnsExclusiveConnection)
                             return await TeardownAsync(SstpLifecycleReason.EvidenceRejected);
                         // Internal fixture-testable candidate only. Still never public Connected.
-                        return Set(SstpLifecyclePhase.QualifiedCandidate, SstpLifecycleReason.None);
+                        qualifiedProjection = projection;
+                        Set(SstpLifecyclePhase.QualifiedCandidate, SstpLifecycleReason.None);
+                        lifetimeCancellation = cancellationToken.Register(CancelLifetime);
+                        supervision = SuperviseAsync();
+                        return result;
                     }
                     await Task.Delay(timing.PollInterval, clock, token);
                 }
@@ -256,7 +267,7 @@ internal sealed class SstpDialLifecycle
         {
             if (result.Phase is SstpLifecyclePhase.Quarantine or SstpLifecyclePhase.Stopped or SstpLifecyclePhase.Rejected) return result;
             if (!used) { used = true; return Reject(SstpLifecycleReason.Cancelled); }
-            return await TeardownAsync(SstpLifecycleReason.None);
+            return await TeardownAsync(Volatile.Read(ref callerCancelled) != 0 ? SstpLifecycleReason.Cancelled : SstpLifecycleReason.None);
         }
         finally { serial.Release(); }
     }
@@ -304,6 +315,7 @@ internal sealed class SstpDialLifecycle
                     handle = 0;
                     if (!evidence.ConfirmRoutesRestored(lease)) return Quarantine(SstpLifecycleReason.TeardownUnconfirmed);
                     lease.Dispose(); lease = null;
+                    lifetimeCancellation.Unregister();
                     retained.TryRemove(retentionId, out _);
                     return Set(SstpLifecyclePhase.Stopped, reason, originalError);
                 }
