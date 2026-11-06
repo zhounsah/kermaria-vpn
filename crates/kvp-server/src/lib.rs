@@ -26,6 +26,7 @@ pub mod enrollment;
 #[cfg(target_os = "linux")]
 pub mod machine_owner_lab;
 mod provider_authority;
+pub mod provider_runtime;
 mod router;
 mod status;
 pub use control::ControlConfig;
@@ -81,6 +82,7 @@ pub(crate) struct State {
     pub(crate) revision_store: Option<Arc<Mutex<kvp_policy::RevisionStore>>>,
     pub(crate) control: Option<control::ControlStore>,
     pub(crate) router: Option<router::RouterEngine>,
+    pub(crate) provider_runs: BTreeMap<String, provider_runtime::RuntimeObservation>,
 }
 
 // Doit être appelé sous le verrou moteur ; un ordre ancien ne retire jamais une nouvelle admission.
@@ -419,6 +421,11 @@ fn valid_listener_addresses(addresses: &[std::net::SocketAddr], isolated: bool) 
 
 impl Server {
     /// Vue de supervision en lecture seule, liée à une seule organisation du labo.
+    /// Contrôleur opt-in : aucun démarrage implicite, aucune admission positive.
+    pub fn provider_runtime(&self) -> provider_runtime::ProviderRuntime {
+        provider_runtime::ProviderRuntime::new(self.state.clone())
+    }
+
     pub fn status_service(&self, config: StatusConfig) -> Result<StatusService, ServerError> {
         StatusService::new(config, self.policy.policy().clone(), self.state.clone())
     }
@@ -498,6 +505,7 @@ impl Server {
                 revision_store: None,
                 control: None,
                 router,
+                provider_runs: BTreeMap::new(),
             })),
             allowed_lab_peers,
             source: None,

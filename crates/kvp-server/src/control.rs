@@ -95,6 +95,7 @@ pub(crate) struct ControlStore {
     pub token: String,
     pub hubs: BTreeSet<String>,
     keys: BTreeMap<String, (String, String)>,
+    held_providers: BTreeSet<String>,
     pub enrollments: BTreeMap<String, EnrollmentRecord>,
     last_hash: String,
     poisoned: bool,
@@ -176,6 +177,7 @@ impl ControlStore {
         let mut hubs = BTreeSet::new();
         let mut keys = BTreeMap::new();
         let mut enrollments = BTreeMap::new();
+        let mut held_providers = BTreeSet::new();
         let mut last_hash = "0".repeat(64);
         for (i, line) in data.split_terminator('\n').enumerate() {
             if i >= MAX_RECORDS {
@@ -200,6 +202,7 @@ impl ControlStore {
                         | "session.disconnect"
                         | "enrollment.request"
                         | "provider.plan"
+                        | "provider.hold"
                 )
                 || !super::valid_id(&p.id)
                 || !valid_key(&p.key)
@@ -209,7 +212,10 @@ impl ControlStore {
                 || (p.action != "provider.plan" && p.result.is_some())
                 || (p.action == "session.disconnect"
                     && !p.target.as_deref().is_some_and(valid_session_target))
-                || (matches!(p.action.as_str(), "hub.create" | "hub.delete") && p.target.is_some())
+                || (matches!(
+                    p.action.as_str(),
+                    "hub.create" | "hub.delete" | "provider.hold"
+                ) && p.target.is_some())
                 || (p.action == "enrollment.request"
                     && !p.target.as_ref().is_some_and(|s| {
                         let Ok(entry) = serde_json::from_str::<EnrollmentRecord>(s) else {
@@ -231,6 +237,7 @@ impl ControlStore {
                     "hub.create" => hubs.insert(p.id.clone()),
                     "hub.delete" => hubs.remove(&p.id),
                     "session.disconnect" => true,
+                    "provider.hold" => held_providers.insert(p.id.clone()),
                     "enrollment.request" | "provider.plan" => true,
                     _ => false,
                 })
@@ -251,6 +258,7 @@ impl ControlStore {
             hubs,
             keys,
             enrollments,
+            held_providers,
             last_hash,
             poisoned: false,
             #[cfg(test)]
@@ -396,9 +404,10 @@ impl ControlStore {
         }
         if !matches!(
             action,
-            "hub.create" | "hub.delete" | "session.disconnect" | "provider.plan"
+            "hub.create" | "hub.delete" | "session.disconnect" | "provider.plan" | "provider.hold"
         ) || (action == "hub.create" && self.hubs.contains(&request.id))
             || (action == "hub.delete" && !self.hubs.contains(&request.id))
+            || (action == "provider.hold" && self.held_providers.contains(&request.id))
         {
             return Err(409);
         }
@@ -457,6 +466,9 @@ impl ControlStore {
         } else if action == "hub.delete" {
             self.hubs.remove(&request.id);
         }
+        if action == "provider.hold" {
+            self.held_providers.insert(request.id.clone());
+        }
         self.keys
             .insert(request.key.clone(), (request.id.clone(), hash));
         Ok(())
@@ -506,6 +518,29 @@ mod tests {
         std::fs::write(&path, contents).unwrap();
         assert!(ControlStore::open(config(&path)).is_err());
     }
+    #[test]
+    fn held_provider_fence_survives_reopen_and_new_idempotency_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("held-control.log");
+        let mut store = ControlStore::open(config(&path)).unwrap();
+        let mut r = request();
+        r.id = "openvpn-lab".into();
+        r.name = sha(b"signed session and provider tuple");
+        assert_eq!(store.inspect_action(&r, "provider.hold"), Ok(false));
+        store.commit_action(&r, "provider.hold").unwrap();
+        assert_eq!(store.inspect_action(&r, "provider.hold"), Ok(true));
+        assert!(!store.hubs.contains(&r.id));
+        drop(store);
+        let store = ControlStore::open(config(&path)).unwrap();
+        assert_eq!(store.inspect_action(&r, "provider.hold"), Ok(true));
+        r.key = "391a568f-bec0-4924-badd-94c5fa0b8cab".into();
+        assert_eq!(store.inspect_action(&r, "provider.hold"), Err(409));
+        r.id = "other-provider".into();
+        assert_eq!(store.inspect_action(&r, "provider.hold"), Ok(false));
+        let data = std::fs::read_to_string(&path).unwrap();
+        assert!(!data.contains("candidate_prepared"));
+    }
+
     #[test]
     fn delete_is_durable_and_keys_are_action_bound() {
         let dir = tempfile::tempdir().unwrap();

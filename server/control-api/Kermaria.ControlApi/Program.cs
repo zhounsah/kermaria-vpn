@@ -410,6 +410,36 @@ public static class ControlApi
         });
         app.MapGet("/api/v1/engine/status", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return snapshot is null ? Results.StatusCode(503) : Results.Ok(snapshot); });
         app.MapGet("/api/v1/engine/providers", async (HttpContext c) => { var inventory = await engine.ReadProviders(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return inventory is null ? Results.StatusCode(503) : Results.Ok(inventory); });
+        app.MapGet("/api/v1/engine/provider-authority", async (HttpContext c) =>
+        {
+            var principal = (Principal)c.Items["principal"]!;
+            var correlation = (string)c.Items["correlation"]!;
+            const string action = "engine.provider.authority.read";
+            if (!LabAuthorization.Allows(principal, "engine.provider.plan"))
+                return state.Audit(principal, action, "", "forbidden", correlation) ? Results.StatusCode(403) : Results.StatusCode(503);
+            if (c.Request.Query.Count != 0) return Results.BadRequest();
+            if (!state.Audit(principal, action, "", "intent", correlation)) return Results.StatusCode(503);
+            var evidence = await engine.ReadProviderAuthority(principal.Organization, c.RequestAborted);
+            var current = evidence is not null && evidence.IsCurrent((clock ?? TimeProvider.System).GetUtcNow());
+            if (!state.Audit(principal, action, "", current ? "observed" : "unavailable", correlation)) return Results.StatusCode(503);
+            c.Response.Headers.CacheControl = "no-store";
+            return current ? Results.Ok(evidence) : Results.StatusCode(503);
+        });
+        app.MapGet("/api/v1/engine/provider-runtime", async (HttpContext c) =>
+        {
+            var principal = (Principal)c.Items["principal"]!;
+            var correlation = (string)c.Items["correlation"]!;
+            const string action = "engine.provider.runtime.read";
+            if (!LabAuthorization.Allows(principal, "engine.provider.plan"))
+                return state.Audit(principal, action, "", "forbidden", correlation) ? Results.StatusCode(403) : Results.StatusCode(503);
+            if (c.Request.Query.Count != 0) return Results.BadRequest();
+            if (!state.Audit(principal, action, "", "intent", correlation)) return Results.StatusCode(503);
+            var evidence = await engine.ReadProviderRuntime(principal.Organization, c.RequestAborted);
+            var current = evidence is not null && evidence.IsCurrent((clock ?? TimeProvider.System).GetUtcNow());
+            if (!state.Audit(principal, action, "", current ? "observed" : "unavailable", correlation)) return Results.StatusCode(503);
+            c.Response.Headers.CacheControl = "no-store";
+            return current ? Results.Ok(evidence) : Results.StatusCode(503);
+        });
         app.MapGet("/api/v1/engine/provider-planning-evidence", async (HttpContext c) =>
         {
             var principal = (Principal)c.Items["principal"]!;
@@ -777,7 +807,7 @@ public sealed record ProviderPlanningEvidence(int Version, string Mode, string O
         expires.ToString(System.Globalization.CultureInfo.InvariantCulture) == PolicyExpiresAt && now.ToUnixTimeSeconds() >= 0 && (ulong)now.ToUnixTimeSeconds() < expires;
 }
 
-public sealed class EngineStatusClient : IDisposable
+public sealed partial class EngineStatusClient : IDisposable
 {
     private readonly LabSettings settings;
     private readonly TimeProvider clock;

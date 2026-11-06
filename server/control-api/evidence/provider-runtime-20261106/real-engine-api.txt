@@ -1,0 +1,7 @@
+LAB_ONLY pidfd : identité expirée et escalade bornée vérifiées
+PASS contrat runtime : phases HOLD/arrêt, corrélation, fraîcheur et refus Connected
+PASS contrat autorité moteur : fraîcheur, portée, sessions, champs, doublons et limites
+LAB_ONLY autorité moteur réelle → API : génération mTLS et politique exactes, activation indisponible
+LAB_ONLY API réelle → moteur Rust réel : POST observé 503, contrôles négatifs OK
+LAB_ONLY moteur Rust r�el : source install�e, propri�t� corr�l�e � mTLS, provider_plan 503 machine_ownership_unavailable ; aucun provider activ�
+LAB_ONLY nettoyage pidfd confirm� : moteur et sonde termin�s et r�colt�s

@@ -1,0 +1,24 @@
+[package]
+name = "kvp-server-native-runtime-lab"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+# Composition opt-in isolée : ne modifie pas le verrou du workspace pilote.
+[workspace]
+
+[dependencies]
+kvp-server = { path = ".." }
+kvp-openvpn = { path = "../../kvp-openvpn" }
+ring = "0.17"
+base64 = "0.22"
+libc = "0.2"
+serde_json = "1"
+tempfile = "3"
+
+[dev-dependencies]
+kvp-transport-quic = { path = "../../kvp-transport-quic" }
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "net", "io-util", "sync"] }

@@ -44,6 +44,28 @@ internal static class RealEnginePlanTests
                 return (res.Headers.GetValues("Set-Cookie").Single().Split(';')[0], json.RootElement.GetProperty("csrf").GetString()!);
             }
             var a = await Login(admin); var b = await Login(auditor);
+            using (var runtimeRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/engine/provider-runtime")) {
+                runtimeRequest.Headers.Add("Cookie", a.Cookie);
+                using var response = await client.SendAsync(runtimeRequest);
+                Check(response.StatusCode == HttpStatusCode.OK, "endpoint runtime réel indisponible");
+                var runtime = await response.Content.ReadFromJsonAsync<ProviderRuntimeEvidence>();
+                Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true &&
+                    runtime?.Runs.Length == 0 && runtime.Activation == "unavailable", "aucun runtime inventé dans moteur frais");
+            }
+            using (var authorityRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/engine/provider-authority")) {
+                authorityRequest.Headers.Add("Cookie", a.Cookie);
+                using var response = await client.SendAsync(authorityRequest);
+                Check(response.StatusCode == HttpStatusCode.OK, "endpoint autorité réel indisponible");
+                var evidence = await response.Content.ReadFromJsonAsync<ProviderAuthorityEvidence>();
+                Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true && evidence is not null,
+                    "inventaire d'autorité réel indisponible via API");
+                var admitted = evidence!.Inventory.Ports.Single(p => p.Session == "admitted");
+                Check(evidence.Inventory.SessionsObserved == 1 && admitted.HubId == observed.HubId && admitted.PortId == observed.PortId &&
+                    admitted.Generation == observed.Generation && evidence.Inventory.PolicyRevision.ToString() == sessions.Revision &&
+                    evidence.Inventory.PolicySha256 == grant!.PolicySha256 && evidence.MachineOwnership == "unavailable" && evidence.Activation == "unavailable",
+                    "corrélation exacte API/autorité/mTLS/politique requise sans admission provider");
+                Console.WriteLine("LAB_ONLY autorité moteur réelle → API : génération mTLS et politique exactes, activation indisponible");
+            }
             async Task<HttpStatusCode> Send(object payload, string? cookie, string? csrf, string? requestOrigin, string key) {
                 using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/providers/plan") { Content = JsonContent.Create(payload) };
                 if (cookie is not null) req.Headers.Add("Cookie", cookie);

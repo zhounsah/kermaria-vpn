@@ -153,6 +153,7 @@ impl StatusService {
             )
             .route("/internal/v1/providers/plan", post(provider_plan))
             .route("/internal/v1/provider-authority", get(provider_authority))
+            .route("/internal/v1/provider-runtime", get(provider_runtime))
             .route("/internal/v1/hubs", post(create_hub))
             .route("/internal/v1/enrollments", post(request_enrollment))
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
@@ -571,6 +572,37 @@ async fn provider_authority(
             "blockers":["machine_provider_inventory_missing", "os_route_ownership_missing",
                 "os_dns_ownership_missing", "atomic_resource_reservation_missing",
                 "continuous_certificate_revocation_missing", "independent_revision_anchor_missing"]
+        })),
+    ))
+}
+
+// Distinct schema: never changes provider-authority or upgrades a plan candidate.
+async fn provider_runtime(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    authorize_control(&engine, &headers, &query.organization)?;
+    if query.organization != source.organization_id
+        || query.organization != engine.policy.organization_id
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        headers,
+        Json(serde_json::json!({
+            "version":1, "mode":"LAB_ONLY", "organization":query.organization,
+            "source":"engine", "scope":"provider_held_lifecycle", "activation":"unavailable",
+            "fallback":false, "capturedAt":super::unix_now(), "runs":engine.provider_runs.values().collect::<Vec<_>>()
         })),
     ))
 }
@@ -1587,6 +1619,7 @@ mod tests {
             revision_store: None,
             control: None,
             router: None,
+            provider_runs: BTreeMap::new(),
         }));
         let dir = tempfile::tempdir().unwrap();
         #[cfg(windows)]
