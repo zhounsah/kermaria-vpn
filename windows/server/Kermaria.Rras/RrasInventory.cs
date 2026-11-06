@@ -7,6 +7,29 @@ public enum ServiceObservation { Running, Stopped, Transitional, Absent, Unavail
 public sealed record RrasInventory(ServiceObservation Service, int? ErrorCode);
 public interface IRrasInventory { RrasInventory Read(); }
 
+internal static class RrasInventoryValidation
+{
+    // A status observation is diagnostic only; it proves neither a role
+    // configuration nor the origin, protocol or identity of any session.
+    internal static RrasInventory Validate(RrasInventory? value) => value switch
+    {
+        { Service: ServiceObservation.Running or ServiceObservation.Stopped or ServiceObservation.Transitional, ErrorCode: null } => value,
+        { Service: ServiceObservation.Absent, ErrorCode: 1060 } => value,
+        { Service: ServiceObservation.Unavailable } => value,
+        _ => new(ServiceObservation.Unavailable, null)
+    };
+
+    internal static RrasInventory FromNative(uint serviceType, uint state, uint processId, uint flags)
+    {
+        // SERVICE_WIN32_OWN_PROCESS / SHARE_PROCESS, optionally INTERACTIVE.
+        uint baseType = serviceType & ~0x100u;
+        if (baseType is not (0x10 or 0x20) || flags > 1 || state is < 1 or > 7 ||
+            (state == 4 && flags == 0 && processId == 0))
+            return new(ServiceObservation.Unavailable, null);
+        return new(state switch { 1 => ServiceObservation.Stopped, 4 => ServiceObservation.Running, _ => ServiceObservation.Transitional }, null);
+    }
+}
+
 /// <summary>Local SCM status only. It does not establish RRAS configuration or sessions.</summary>
 public sealed class WindowsRrasInventory : IRrasInventory
 {
@@ -23,7 +46,7 @@ public sealed class WindowsRrasInventory : IRrasInventory
         }
         if (!Native.QueryServiceStatusEx(service, 0, out var status, Marshal.SizeOf<Native.ServiceStatus>(), out _))
             return new(ServiceObservation.Unavailable, Marshal.GetLastWin32Error());
-        return new(status.State switch { 1 => ServiceObservation.Stopped, 4 => ServiceObservation.Running, _ => ServiceObservation.Transitional }, null);
+        return RrasInventoryValidation.FromNative(status.Type, status.State, status.ProcessId, status.Flags);
     }
 
     private static class Native

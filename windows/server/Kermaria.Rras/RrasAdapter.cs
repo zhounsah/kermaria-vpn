@@ -18,7 +18,12 @@ public enum ProvisioningResult { Unavailable }
 /// <summary>Consultative only; the caller must independently authenticate evidence and enforce policy.</summary>
 public sealed class RrasAdapter(RrasProtocol protocol, IRrasInventory inventory)
 {
-    public RrasInventory Inventory() => inventory.Read();
+    public RrasInventory Inventory()
+    {
+        try { return RrasInventoryValidation.Validate(inventory.Read()); }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        { return new(ServiceObservation.Unavailable, null); }
+    }
 
     public Evaluation Evaluate(RrasObservation? observation, RrasBinding? binding, PolicyEvidence? policy, DateTimeOffset now, TimeSpan maxAge)
     {
@@ -29,7 +34,7 @@ public sealed class RrasAdapter(RrasProtocol protocol, IRrasInventory inventory)
             return new(DecisionReason.InvalidInput);
         if (maxAge <= TimeSpan.Zero || maxAge > TimeSpan.FromSeconds(300) || observation.ObservedAt > now || now - observation.ObservedAt > maxAge)
             return new(DecisionReason.Stale);
-        if (inventory.Read().Service != ServiceObservation.Running || observation.State != SessionState.Active)
+        if (Inventory().Service != ServiceObservation.Running || observation.State != SessionState.Active)
             return new(DecisionReason.Unavailable);
         if (protocol != observation.Protocol || protocol != binding.Protocol || observation.SessionId != binding.SessionId ||
             observation.Principal != binding.Principal || binding.Principal != policy.Principal || binding.Organization != policy.Organization ||

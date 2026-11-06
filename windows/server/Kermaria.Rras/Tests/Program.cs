@@ -1,6 +1,30 @@
 using System.Collections;
 using Kermaria.Rras;
 
+// Native status decoding uses only documented SERVICE_STATUS_PROCESS fields.
+Check(RrasInventoryValidation.FromNative(0x20, 4, 42, 0).Service == ServiceObservation.Running, "valid service state");
+Check(RrasInventoryValidation.FromNative(0x10, 1, 0, 0).Service == ServiceObservation.Stopped, "stopped service");
+foreach (uint state in new uint[] { 2, 3, 5, 6, 7 })
+    Check(RrasInventoryValidation.FromNative(0x20, state, 0, 0).Service == ServiceObservation.Transitional, "transitional state");
+foreach (var entry in new (uint type, uint state, uint pid, uint flags)[] {
+    (0x20, 0, 42, 0), (0x20, 8, 42, 0), (0, 4, 42, 0), (1, 4, 42, 0),
+    (0x30, 4, 42, 0), (0x20, 4, 0, 0), (0x20, 4, 42, 2) })
+    Check(RrasInventoryValidation.FromNative(entry.type, entry.state, entry.pid, entry.flags).Service == ServiceObservation.Unavailable, "invalid native status accepted");
+Check(RrasInventoryValidation.Validate(new(ServiceObservation.Absent, 5)).Service == ServiceObservation.Unavailable, "access denied is not absence");
+Check(RrasInventoryValidation.Validate(new(ServiceObservation.Absent, 1060)).Service == ServiceObservation.Absent, "service absence code");
+Check(RrasInventoryValidation.Validate(new(ServiceObservation.Running, 5)).Service == ServiceObservation.Unavailable, "error cannot establish running");
+Check(RrasInventoryValidation.Validate(new((ServiceObservation)99, null)).Service == ServiceObservation.Unavailable, "unknown state");
+var invalidInventory = new RrasAdapter(RrasProtocol.Sstp, new InventoryDouble(new(ServiceObservation.Running, 5)));
+var now = DateTimeOffset.UtcNow;
+var observed = new RrasObservation(RrasProtocol.Sstp, "s1", "principal", SessionState.Active, now);
+var binding = new RrasBinding(RrasProtocol.Sstp, "s1", "principal", "org", "policy", "10.0.0.0/8", "acl");
+var policy = new PolicyEvidence("org", "policy", 1, now.AddMinutes(-1), now.AddMinutes(1), "principal", "10.0.0.0/8", "acl", true, true, true, true, true);
+Check(invalidInventory.Inventory().Service == ServiceObservation.Unavailable &&
+      invalidInventory.Evaluate(observed, binding, policy, now, TimeSpan.FromSeconds(30)).Reason == DecisionReason.Unavailable,
+      "unverified inventory cannot yield a candidate");
+var failure = new RrasAdapter(RrasProtocol.Ikev2, new ThrowingInventory());
+Check(failure.Inventory().Service == ServiceObservation.Unavailable, "inventory exceptions fail closed");
+
 var good = new ReportedRrasSession("principal", "domain", ObservedTunnel.Unknown, 0x10);
 var invalid = good with { Tunnel = (ObservedTunnel)1 };
 var changing = new ChangingList(good, invalid);
@@ -29,6 +53,8 @@ Console.WriteLine("RRAS snapshot: changing source, inconsistent counts and proto
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 sealed class Reader(SessionSnapshot snapshot) : IRrasSessionReader { public SessionSnapshot Read() => snapshot; }
 sealed class ThrowingReader : IRrasSessionReader { public SessionSnapshot Read() => throw new InvalidOperationException(); }
+sealed class InventoryDouble(RrasInventory result) : IRrasInventory { public RrasInventory Read() => result; }
+sealed class ThrowingInventory : IRrasInventory { public RrasInventory Read() => throw new InvalidOperationException(); }
 sealed class ChangingList(ReportedRrasSession first, ReportedRrasSession later) : IReadOnlyList<ReportedRrasSession>
 {
     public ReportedRrasSession First = first;
