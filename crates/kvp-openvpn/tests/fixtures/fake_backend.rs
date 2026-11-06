@@ -1,4 +1,7 @@
 //! Faux backend strictement réservé aux tests locaux.
+#[cfg(windows)]
+#[path = "../../src/windows_atomic_lab.rs"]
+mod windows_atomic_lab;
 #[cfg(target_os = "linux")]
 fn main() {
     use std::io::{BufRead, BufReader, Write};
@@ -66,6 +69,16 @@ fn main() {
 fn main() {
     use std::time::Duration;
     let args: Vec<_> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|arg| arg == "--lab-atomic") {
+        assert_eq!(args.len(), 5);
+        windows_atomic_lab::run(
+            args[2].to_str().unwrap(),
+            args[3].to_str().unwrap().parse().unwrap(),
+            args[4].to_str().unwrap(),
+        )
+        .unwrap();
+        return;
+    }
     if args.len() == 3 && args[1] == "--lab-job-tree" {
         use std::os::windows::process::CommandExt;
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())

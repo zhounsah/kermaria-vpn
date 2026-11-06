@@ -1,5 +1,11 @@
 # Sprint 12.5 — prévol Windows OpenVPN HOLD, LAB_ONLY
 
+> **Complément du 6 novembre 2026, base `fb9cbbc` :** le banc Job décrit plus
+> bas est historique. `tests/windows_job.rs` utilise désormais l'affectation
+> à la création par `PROC_THREAD_ATTRIBUTE_JOB_LIST`, sans appel ultérieur à
+> `AssignProcessToJobObject`. [Implémentation, 54/27 exécutions et limites](WINDOWS_ATOMIC_JOB.md).
+> Aucun gate produit n'est levé ; les trois `LaunchBlocker` sont conservés.
+
 Base examinée : `597072e0ba58602928ee8c76d5ef55758db623f9`, branche
 `codex/s12-openvpn-preflight`, worktree dédié `s12-openvpn-preflight`.
 Essais locaux du 6 novembre 2026 sous Windows x64, Rust 1.99.1,
@@ -31,13 +37,14 @@ Trois blocages sont exposés sous forme de valeurs typées `LaunchBlocker` :
    documentée est en clair. Le contrôle du PID ne ferme pas les courses,
    duplications de handles et interférences locales. Aucun secret management,
    identifiant VPN ou mécanisme d'authentification alternatif n'a été ajouté.
-3. `AtomicContainedLaunchUnqualified` : le Job Object fonctionne sur les doubles,
-   mais aucun lanceur OpenVPN n'attache atomiquement le processus au Job lors de
-   sa création. Le banc utilise `CREATE_SUSPENDED`, puis attachement et reprise ;
-   une mort du superviseur **entre création et attachement** pourrait laisser un
-   enfant suspendu hors Job. Ce banc n'est donc pas exposé comme lanceur produit.
-   Une future création atomique, par exemple avec une liste de Jobs dans les
-   attributs de création Windows, reste à implémenter et qualifier.
+3. `AtomicContainedLaunchUnqualified` : le banc initial utilisait création
+   suspendue puis attachement, avec une fenêtre possible d'enfant suspendu hors
+   Job. Le [nouveau banc](WINDOWS_ATOMIC_JOB.md) remplace cette séquence par une
+   liste de Jobs passée à `CreateProcessW`. Il établit l'appartenance au retour
+   de création et les nettoyages testés sur le faux backend. Il n'est pas un
+   lanceur OpenVPN produit ; les effets de toute interruption **interne** à
+   l'appel ne sont pas établis par ces essais ni par un contrat exhaustif
+   identifié. Le refus de qualification forte est donc conservé.
 
 Le prévol de disponibilité a cherché `openvpn` dans le PATH et
 `C:\Program Files\OpenVPN\bin\openvpn.exe` : aucun Community trouvé à ces

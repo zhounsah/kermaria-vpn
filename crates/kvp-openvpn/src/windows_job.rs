@@ -38,6 +38,11 @@ unsafe extern "system" {
 /// Handle sans nom et non héritable. Le dernier CloseHandle termine les membres
 /// du job. Ceci ne constitue pas un bac à sable ni une preuve de provenance.
 pub(crate) struct KillJob(OwnedHandle);
+impl AsRawHandle for KillJob {
+    fn as_raw_handle(&self) -> *mut c_void {
+        self.0.as_raw_handle()
+    }
+}
 impl KillJob {
     pub(crate) fn new() -> io::Result<Self> {
         // Attributs NULL : handle non héritable ; nom NULL : aucun job préexistant.

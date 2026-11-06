@@ -1,5 +1,14 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Sprint 12.5, attachement à la création du 6 novembre 2026 :** le faux
+> backend épinglé exerce `PROC_THREAD_ATTRIBUTE_JOB_LIST` avec
+> `STARTUPINFOEXW` / `CreateProcessW`, en réutilisant `KillJob`.
+> Mort du propriétaire, arbre descendant et rollback sont testés nativement.
+> Le code de lancement n'est compilé que dans le binaire `test-backend` ;
+> `supervise` reste `Unsupported`, y compris avec cette feature.
+> La garantie forte pour une interruption interne à `CreateProcessW` demeure
+> non qualifiée. Voir [contrat documenté, preuves et limites](WINDOWS_ATOMIC_JOB.md).
+
 > **Sprint 12.5, prévol Windows du 6 novembre 2026 :** ajout d'un gate
 > `windows_preflight` sans exécution et d'un Job Object natif qualifié sur
 > faux backend. Les deux entrées de supervision restent `Unsupported`.
