@@ -1,0 +1,113 @@
+    Finished `test` profile [unoptimized] target(s) in 3.31s
+     Running unittests src/lib.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_server-246b9f2a30f4ac1a)
+
+running 20 tests
+test generation_tests::event_has_usable_timestamp_and_context ... ok
+test generation_tests::dual_listener_addresses_require_distinct_ips ... ok
+test generation_tests::frame_trace_identifies_local_stage_without_payload ... ok
+test global_resource_owner_lab::tests::rejects_invalid_tuple_before_any_native_effect ... ok
+test global_resource_owner_lab::tests::private_canonical_prefixes_and_overlap ... ok
+test generation_tests::stale_generation_cannot_remove_reconnected_session ... ok
+test machine_owner_lab::tests::journal_rejects_scope_switch_and_out_of_order_cleanup ... ok
+test machine_owner_lab::tests::journal_write_failure_poisoned_before_reuse ... ok
+test control::tests::crlf_and_whitespace_records_are_rejected ... ok
+test control::tests::delete_is_durable_and_keys_are_action_bound ... ok
+test control::tests::changed_valid_record_is_rejected ... ok
+test control::tests::durable_replay_scoping_lock_and_corruption ... ok
+test control::tests::held_provider_fence_survives_reopen_and_new_idempotency_keys ... ok
+test machine_owner_lab::tests::journal_detects_tampering_wrong_key_and_incomplete_write ... ok
+test machine_owner_lab::tests::journal_lock_replay_and_terminal_quarantine ... ok
+test router::tests::arp_requires_solicitation_identity_and_valid_pending_time ... ok
+test router::tests::acl_source_and_icmp_errors_fail_closed ... ok
+test router::tests::signed_policy_controls_routes_acl_and_tenant_before_commit ... ok
+test status::tests::status_is_authenticated_and_scoped_to_one_organization ... ok
+test status::plan_tests::signed_grant_live_session_and_lab_owner_are_required_for_plan ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.40s
+
+     Running unittests src/bin/kvp-crl-host-lab.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_crl_host_lab-d682a3caeb180e26)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-enrollment-approve-lab.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_enrollment_approve_lab-b164fb708d2b6653)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-global-owner-lab.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_global_owner_lab-86856f3808ac5d86)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-machine-owner-lab.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_machine_owner_lab-54e7abbfb19b85e4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-probe-lab.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_probe_lab-5ea692714f08ca7c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/kvp-server-lab.rs (crates/kvp-server/target/first-provider/debug/deps/kvp_server_lab-a6d8ce9b3638b3d2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/dual_endpoint_security.rs (crates/kvp-server/target/first-provider/debug/deps/dual_endpoint_security-033c8d7d62291eee)
+
+running 2 tests
+test both_listeners_share_acl_claims_and_close_on_shutdown ... ok
+test policy_reload_revokes_and_restarts_both_accept_loops ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+
+     Running tests/enrollment_approval.rs (crates/kvp-server/target/first-provider/debug/deps/enrollment_approval-eb7f158daf6e643a)
+
+running 2 tests
+test approval_recovers_after_publication_interruption ... ok
+test approval_accepts_pkcs8_v1_and_rejects_wrong_public_key ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/first_port_promotion.rs (crates/kvp-server/target/first-provider/debug/deps/first_port_promotion-d3746b038b43b885)
+
+running 1 test
+test first_port_is_signed_loaded_and_restored_without_unsigned_ports ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.13s
+
+     Running tests/service_process.rs (crates/kvp-server/target/first-provider/debug/deps/service_process-48db3e8f8a65a53c)
+
+running 15 tests
+test journal_authentication_rejects_tampering_wrong_key_and_middle_deletion ... ok
+test policy_store_rejects_replay_conflicts_corruption_and_cross_organization ... ok
+test signature_is_required_and_invalid_topologies_fail_closed ... ok
+test interrupt_closes_live_server_and_releases_udp_socket ... ok
+test routed_two_hubs_solicited_arp_and_ttl_error_in_real_service ... ok
+test signer_rotation_preserves_revision_floor_and_revokes_retired_key ... ok
+test disconnect_is_generation_bound_durable_and_closes_real_quic ... ok
+test v3_binding_is_from_signed_policy_and_v2_still_exchanges_frames ... ok
+test real_server_status_tracks_real_session_without_cross_organization_access ... ok
+test invalid_l3_revision_is_not_committed_and_same_revision_can_be_corrected ... ok
+test signed_hub_promotion_preserves_control_journal_on_restart ... ok
+test live_revocation_and_persistent_rollback_guard ... ok
+test expiration_closes_a_live_session ... ok
+test signed_acl_validation_preserves_revision_for_corrected_document ... ok
+test two_clients_exchange_and_reconnect_with_signed_server_bindings ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.39s
+
+   Doc-tests kvp_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
