@@ -166,44 +166,43 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
             var checkedAt = DateTimeOffset.UtcNow;
             if (checkedAt < verifiedAt || checkedAt < policy.NotBefore || checkedAt >= policy.Expires)
                 return await BlockAsync("expired", stop).ConfigureAwait(false);
-            if (state == AlwaysOnSession.Disconnected)
+            // Revalidate even an existing Connecting/Connected session: source,
+            // authority, identity or ownership may have changed during the challenge.
+            // The adapter must still bind the final connect atomically to these values.
+            stage = "trust";
+            var current = await platform.ReadPolicyAsync(stop).ConfigureAwait(false);
+            if (current is null) return await BlockAsync("policy_unavailable", stop).ConfigureAwait(false);
+            var currentSnapshot = CopyEnvelope(current);
+            var currentMaterial = await trust.VerifySourceAsync(CopyEnvelope(currentSnapshot), stop).ConfigureAwait(false);
+            // Accepting this policy may durably advance the independent floor.
+            if (currentMaterial?.KeySha256 is null || currentMaterial.KeySha256.Length != 32 ||
+                currentMaterial.RevisionFloor < material.RevisionFloor ||
+                currentMaterial.RevisionFloor > policy.Revision ||
+                !CryptographicOperations.FixedTimeEquals(currentMaterial.KeySha256, keyHash) ||
+                !CryptographicOperations.FixedTimeEquals(currentSnapshot.Document, snapshot.Document) ||
+                !CryptographicOperations.FixedTimeEquals(currentSnapshot.Signature, snapshot.Signature) ||
+                !CryptographicOperations.FixedTimeEquals(currentSnapshot.TrustedSpki, snapshot.TrustedSpki) ||
+                !await trust.AcceptRevisionAsync(policy.Revision, hash.ToArray(), keyHash.ToArray(), stop).ConfigureAwait(false))
+                return await BlockAsync("trust_unconfirmed", stop).ConfigureAwait(false);
+            stage = "identity";
+            var currentIdentity = await platform.ReadIdentityAsync(stop).ConfigureAwait(false);
+            if (currentIdentity is null || currentIdentity.Mode != policy.Mode || currentIdentity.Id != policy.Identity)
+                return await BlockAsync("identity", stop).ConfigureAwait(false);
+            stage = "session";
+            var currentState = await platform.ReadSessionAsync(policy, stop).ConfigureAwait(false);
+            if (currentState is not (AlwaysOnSession.Disconnected or AlwaysOnSession.Connecting or AlwaysOnSession.Connected))
+                return await BlockAsync("session_unconfirmed", stop).ConfigureAwait(false);
+            stop.ThrowIfCancellationRequested();
+            var revalidatedAt = DateTimeOffset.UtcNow;
+            if (revalidatedAt < checkedAt || revalidatedAt < policy.NotBefore || revalidatedAt >= policy.Expires)
+                return await BlockAsync("expired", stop).ConfigureAwait(false);
+            if (state == AlwaysOnSession.Disconnected && currentState == AlwaysOnSession.Disconnected)
             {
-                // Re-read source and identity after the challenge; the adapter
-                // must still bind the final connect atomically to these values.
-                stage = "trust";
-                var current = await platform.ReadPolicyAsync(stop).ConfigureAwait(false);
-                if (current is null) return await BlockAsync("policy_unavailable", stop).ConfigureAwait(false);
-                var currentSnapshot = CopyEnvelope(current);
-                var currentMaterial = await trust.VerifySourceAsync(CopyEnvelope(currentSnapshot), stop).ConfigureAwait(false);
-                // Accepting this policy may durably advance the independent floor.
-                if (currentMaterial?.KeySha256 is null || currentMaterial.KeySha256.Length != 32 ||
-                    currentMaterial.RevisionFloor < material.RevisionFloor ||
-                    currentMaterial.RevisionFloor > policy.Revision ||
-                    !CryptographicOperations.FixedTimeEquals(currentMaterial.KeySha256, keyHash) ||
-                    !CryptographicOperations.FixedTimeEquals(currentSnapshot.Document, snapshot.Document) ||
-                    !CryptographicOperations.FixedTimeEquals(currentSnapshot.Signature, snapshot.Signature) ||
-                    !CryptographicOperations.FixedTimeEquals(currentSnapshot.TrustedSpki, snapshot.TrustedSpki) ||
-                    !await trust.AcceptRevisionAsync(policy.Revision, hash.ToArray(), keyHash.ToArray(), stop).ConfigureAwait(false))
-                    return await BlockAsync("trust_unconfirmed", stop).ConfigureAwait(false);
-                stage = "identity";
-                var currentIdentity = await platform.ReadIdentityAsync(stop).ConfigureAwait(false);
-                if (currentIdentity is null || currentIdentity.Mode != policy.Mode || currentIdentity.Id != policy.Identity)
-                    return await BlockAsync("identity", stop).ConfigureAwait(false);
-                stage = "session";
-                var currentState = await platform.ReadSessionAsync(policy, stop).ConfigureAwait(false);
-                if (currentState is AlwaysOnSession.Connecting or AlwaysOnSession.Connected)
-                    return TimeSpan.FromSeconds(5);
-                if (currentState != AlwaysOnSession.Disconnected)
-                    return await BlockAsync("session_unconfirmed", stop).ConfigureAwait(false);
-                stop.ThrowIfCancellationRequested();
-                var connectAt = DateTimeOffset.UtcNow;
-                if (connectAt < checkedAt || connectAt < policy.NotBefore || connectAt >= policy.Expires)
-                    return await BlockAsync("expired", stop).ConfigureAwait(false);
                 managed = true; // set before the request: the result may be uncertain
                 stage = "connect";
                 await platform.RequestConnectAsync(policy, stop).ConfigureAwait(false);
             }
-            else if (state == AlwaysOnSession.Connected)
+            else if (currentState == AlwaysOnSession.Connected)
                 backoff.ResetAfterVerifiedConnected();
             return TimeSpan.FromSeconds(5);
         }

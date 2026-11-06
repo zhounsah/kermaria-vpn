@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../AlwaysOnSupervisor.cs" Link="AlwaysOnSupervisor.cs" />
+    <Compile Include="../AlwaysOnRevisionJournal.cs" Link="AlwaysOnRevisionJournal.cs" />
+    <Compile Include="../ReconnectBackoff.cs" Link="ReconnectBackoff.cs" />
+    <Compile Include="../../Kermaria.Client.Tests/AlwaysOnSprint122Tests.cs" Link="AlwaysOnSprint122Tests.cs" />
+  </ItemGroup>
+</Project>

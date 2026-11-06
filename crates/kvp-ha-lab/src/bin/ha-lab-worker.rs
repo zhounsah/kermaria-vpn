@@ -173,22 +173,32 @@ struct AccessJournal {
 }
 
 impl AccessJournal {
+    const MAX_BYTES: u64 = 1024 * 1024;
+
+    fn read(file: &mut File) -> io::Result<String> {
+        let mut text = String::new();
+        file.take(Self::MAX_BYTES + 1).read_to_string(&mut text)?;
+        if text.len() as u64 > Self::MAX_BYTES {
+            return Err(io::Error::other("access journal too large"));
+        }
+        Ok(text)
+    }
+
     fn open(primary_path: &str, guard_path: &str) -> io::Result<Self> {
         if std::fs::canonicalize(primary_path)? == std::fs::canonicalize(guard_path)? {
             return Err(io::Error::other("access journals must be separate"));
         }
         let mut primary = open_exclusive(primary_path)?;
         let mut guard = open_exclusive(guard_path)?;
-        let mut primary_text = String::new();
-        let mut guard_text = String::new();
-        primary.read_to_string(&mut primary_text)?;
-        guard.read_to_string(&mut guard_text)?;
+        let primary_text = Self::read(&mut primary)?;
+        let guard_text = Self::read(&mut guard)?;
         if primary_text != guard_text || !primary_text.ends_with('\n') {
             return Err(io::Error::other(
                 "missing, incomplete or divergent access state",
             ));
         }
-        let mut lines = primary_text.lines();
+        // Do not normalize CRLF: only exact records emitted by line() are valid.
+        let mut lines = primary_text.split_terminator('\n');
         if lines.next() != Some(AccessState::genesis().line().trim_end()) {
             return Err(io::Error::other("missing access genesis"));
         }
@@ -211,6 +221,17 @@ impl AccessJournal {
         let line = next.line();
         // Any failure terminates the process before acknowledgement. On restart,
         // mismatched journals keep the simulated access point closed.
+        // Check both limits before either append; saturation must not tear a pair.
+        for file in [&self.primary, &self.guard] {
+            assert!(
+                file.metadata()
+                    .expect("access metadata")
+                    .len()
+                    .saturating_add(line.len() as u64)
+                    <= Self::MAX_BYTES,
+                "access journal full"
+            );
+        }
         self.primary
             .write_all(line.as_bytes())
             .expect("write access journal");

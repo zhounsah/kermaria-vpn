@@ -385,6 +385,88 @@ fn access_rejects_missing_empty_and_invalid_journals() {
     assert!(access_start_fails(&primary, &guard));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn access_rejects_noncanonical_and_oversized_journals_without_rewriting() {
+    let (dir, primary, guard) = access_fixture("bounded-invalid");
+    for contents in [b"0 0 - 0 0\r\n".as_slice(), b"0 0 - 0 0\n1 1 A 0 0\r\n"] {
+        for path in [&primary, &guard] {
+            std::fs::write(path, contents).unwrap();
+        }
+        assert!(access_start_fails(&primary, &guard));
+        assert_eq!(std::fs::read(&primary).unwrap(), contents);
+        assert_eq!(std::fs::read(&guard).unwrap(), contents);
+    }
+    let too_large = vec![b'X'; 1024 * 1024 + 1];
+    for path in [&primary, &guard] {
+        std::fs::write(&primary, b"0 0 - 0 0\n").unwrap();
+        std::fs::write(&guard, b"0 0 - 0 0\n").unwrap();
+        std::fs::write(path, &too_large).unwrap();
+        assert!(access_start_fails(&primary, &guard));
+        assert_eq!(std::fs::read(path).unwrap(), too_large);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn access_does_not_acknowledge_or_partially_append_when_journal_is_full() {
+    let (dir, primary, guard) = access_fixture("full");
+    let mut bytes = b"0 0 - 0 0\n1 1 A 0 0\n".to_vec();
+    let (mut sequence, mut epoch, mut fenced) = (1u64, 1u64, false);
+    let (command, overflowing_record) = loop {
+        let (next_epoch, next_fenced, command) = if fenced {
+            (epoch + 1, false, format!("ENABLE A {}", epoch + 1))
+        } else {
+            (epoch, true, "FENCE A".to_owned())
+        };
+        let record = format!(
+            "{} {next_epoch} A {} 0\n",
+            sequence + 1,
+            u8::from(next_fenced)
+        );
+        if bytes.len() + record.len() > 1024 * 1024 {
+            break (command, record);
+        }
+        bytes.extend_from_slice(record.as_bytes());
+        sequence += 1;
+        epoch = next_epoch;
+        fenced = next_fenced;
+    };
+    for path in [&primary, &guard] {
+        std::fs::write(path, &bytes).unwrap();
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ha-lab-worker"))
+        .arg("ACCESS_DURABLE")
+        .arg(&primary)
+        .arg(&guard)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "{command}").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(!result.status.success());
+    assert!(result.stdout.is_empty());
+    assert_eq!(std::fs::read(&primary).unwrap(), bytes);
+    assert_eq!(std::fs::read(&guard).unwrap(), bytes);
+    // The full but valid authority can still be read; restart never forwards.
+    let mut recovered = durable_access(&primary, &guard);
+    assert_eq!(
+        recovered.call(&format!("CHECK A {epoch}")),
+        format!("DENY A {epoch}")
+    );
+    recovered.stop();
+    // A syntactically valid history beyond the cap is also refused at startup.
+    bytes.extend_from_slice(overflowing_record.as_bytes());
+    for path in [&primary, &guard] {
+        std::fs::write(path, &bytes).unwrap();
+    }
+    assert!(access_start_fails(&primary, &guard));
+    assert_eq!(std::fs::read(&primary).unwrap(), bytes);
+    assert_eq!(std::fs::read(&guard).unwrap(), bytes);
+    std::fs::remove_dir_all(dir).unwrap();
+}
 impl Drop for Process {
     fn drop(&mut self) {
         if self.child.try_wait().ok().flatten().is_none() {
