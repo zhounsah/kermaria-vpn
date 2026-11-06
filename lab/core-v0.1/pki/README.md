@@ -20,6 +20,16 @@ Cette fixture est volontairement inutilisable comme identité VPN : les clés pr
 
 ## Émission à partir d'un CSR machine
 
+### Initialiser une autorité LAB persistante
+
+`Initialize-LabAuthority.ps1` crée une CA EC P-256 et une clé de politique Ed25519 indépendantes, valides 48 heures, dans un nouveau sous-dossier de `%LOCALAPPDATA%\KermariaVPN\Phase10PolicySigning`. Le wrapper refuse un identifiant déjà présent, retire l'héritage ACL, accorde seulement le contrôle total à l'utilisateur courant et à SYSTEM, puis protège une enveloppe aléatoire par DPAPI utilisateur. `init_authority.py` écrit deux clés PKCS#8 chiffrées, la CA publique DER, les 32 octets publics Ed25519 et les empreintes publiques. Une erreur laisse le dossier partiel intact pour inspection ; aucune clé ni état antérieur n'est supprimé. L'enveloppe DPAPI ne doit pas être copiée vers Git ou un autre hôte : l'émetteur devra être invoqué sous le même utilisateur Windows.
+
+```powershell
+.\lab\core-v0.1\pki\Initialize-LabAuthority.ps1 -Scope LAB_ONLY -RunId 'core-v01-<identifiant-unique>'
+```
+
+Cette initialisation ne crée aucun certificat feuille, CRL ou politique signée, et n'installe rien en VM. Contrôler séparément les empreintes de la CA et du signataire avant de les autoriser comme pins. Le script d'initialisation est distinct de l'ancien wrapper d'essai CSR avec nettoyage, refusé par le contrôle d'exécution ; si cette opération est refusée à son tour, ne pas la rejouer par un autre canal.
+
 `enrollment.py` est une seconde voie, distincte de la fixture ci-dessus. Elle consomme le CSR public produit par `MachineEnrollmentLab.RequestCsr`, émet un certificat client DER et prépare une politique signée. L'émetteur et la clé machine du client sont distincts : la clé client reste sur le poste qui a créé le CSR. Le code `MachineEnrollmentLab` est présent au commit `ec4a82e771cc630e9ac51a995222e522b2207460` sur une autre branche ; **il n'est pas présent dans la base `47346a8` de ce worktree**. Son intégration est un prérequis indépendant.
 
 L'outil exige une CA racine EC P-256 existante avec usages de signature des certificats et des CRL, son certificat public DER et sa clé PKCS#8 **chiffrée** locale ; il exige séparément une clé Ed25519 PKCS#8 chiffrée existante. Il refuse une clé sous un dépôt Git, une clé non chiffrée ou absente et une empreinte de CA ou de signataire différente de celle fournie. Les mots de passe sont saisis à l'invite, sans argument ni variable d'environnement. Les clés sont déchiffrées en mémoire pendant l'opération : cette variante ne prend pas en charge une clé CA Windows non exportable ou un HSM. L'opérateur doit protéger les fichiers, leurs ACL, la sauvegarde, le poste émetteur et le fichier d'échange ; ces protections ne sont pas vérifiées par le script. Ne pas utiliser de clé de production.
