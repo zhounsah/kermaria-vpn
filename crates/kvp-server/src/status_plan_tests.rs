@@ -21,14 +21,24 @@ impl PlanningAuthority for Double {
     fn snapshot(&self) -> Option<(ResourceSnapshot, Vec<Provider>)> {
         Some((
             self.snapshot.lock().ok()?.clone(),
-            vec![Provider {
-                organization_id: "org-a".into(),
-                id: "wg-lab".into(),
-                protocol: AccessProtocol::Wireguard,
-                l2: false,
-                l3: true,
-                state: ProviderState::Ready,
-            }],
+            vec![
+                Provider {
+                    organization_id: "org-a".into(),
+                    id: "quic-lab".into(),
+                    protocol: AccessProtocol::Quic,
+                    l2: false,
+                    l3: true,
+                    state: ProviderState::Ready,
+                },
+                Provider {
+                    organization_id: "org-a".into(),
+                    id: "wg-lab".into(),
+                    protocol: AccessProtocol::Wireguard,
+                    l2: false,
+                    l3: true,
+                    state: ProviderState::Ready,
+                },
+            ],
         ))
     }
     fn current_epoch(&self) -> Option<(String, u64)> {
@@ -103,7 +113,10 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
           {"id":"b","hub_id":"hub-b","port_id":200,"vlan_id":10,"address":"10.2.0.1","network":"10.2.0.0","prefix":24,"mac":[2,0,0,0,1,2],"mtu":1500,"neighbors":[]}],
           "permits":[{"from":"a","to":"b"},{"from":"b","to":"a"}],"client_networks":[{"hub_id":"hub-a","port_id":1,"certificate_sha256":hash,
           "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]}]},
-        "provider_grants":[{"organization_id":"org-a","certificate_sha256":hash,"hub_id":"hub-a","port_id":1,"provider_id":"wg-lab","protocol":"wireguard","layer":"l3",
+        "provider_grants":[{"organization_id":"org-a","certificate_sha256":hash,"hub_id":"hub-a","port_id":1,"provider_id":"quic-lab","protocol":"quic","layer":"l3",
+          "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}],"policy_revision":2,"policy_expires_at":now+600},
+          {"organization_id":"org-a","certificate_sha256":hash,"hub_id":"hub-a","port_id":1,"provider_id":"wg-lab","protocol":"wireguard","layer":"l3",
+          "wireguard_public_key":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
           "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}],"policy_revision":2,"policy_expires_at":now+600}]});
     let bytes = serde_json::to_vec(&document).unwrap();
     let policy_path = dir.path().join("policy");
@@ -155,12 +168,20 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             all_providers_and_organizations: true,
             routes_complete: true,
             dns_complete: true,
-            claims: vec![ResourceClaims {
-                organization_id: "org-a".into(),
-                provider_id: "wg-lab".into(),
-                routes: vec![],
-                dns_suffixes: vec![],
-            }],
+            claims: vec![
+                ResourceClaims {
+                    organization_id: "org-a".into(),
+                    provider_id: "quic-lab".into(),
+                    routes: vec![],
+                    dns_suffixes: vec![],
+                },
+                ResourceClaims {
+                    organization_id: "org-a".into(),
+                    provider_id: "wg-lab".into(),
+                    routes: vec![],
+                    dns_suffixes: vec![],
+                },
+            ],
         }),
         epoch: Mutex::new(7),
     });
@@ -196,7 +217,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     let generation = sessions["sessions"][0]["generation"].as_str().unwrap();
     let request = json!({"organization":"org-a", "hubId":"hub-a", "portId":1, "generation":generation,
         "idempotencyKey":"11111111-2222-4333-8444-555555555555","reasonHash":"a".repeat(64),
-        "policyRevision":2,"policySha256":kvp_policy::fingerprint(&bytes),"providerId":"wg-lab","protocol":"wireguard","layer":"l3",
+        "policyRevision":2,"policySha256":kvp_policy::fingerprint(&bytes),"providerId":"quic-lab","protocol":"quic","layer":"l3",
         "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],"dns":[{"suffix":"internal.example","servers":["10.2.0.53"]}]});
     let path = "/internal/v1/providers/plan";
     assert!(http(
@@ -213,17 +234,28 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
             .await
             .starts_with("HTTP/1.1 401")
     );
+    // LAB_ONLY: WG has both a signed grant and a ready inventory double, but
+    // the server has no global key registry or possession proof. A rejected
+    // plan must not append a candidate audit or configure any peer.
+    let journal_path = dir.path().join("control");
+    let before_wg = std::fs::read(&journal_path).unwrap();
+    let mut wg_request = request.clone();
+    wg_request["providerId"] = "wg-lab".into();
+    wg_request["protocol"] = "wireguard".into();
+    wg_request["idempotencyKey"] = "11111111-2222-4333-8444-555555555558".into();
+    let wg_response = http(addr, "POST", path, &"b".repeat(32), &wg_request.to_string()).await;
+    assert!(wg_response.starts_with("HTTP/1.1 403"), "{wg_response}");
+    assert_eq!(std::fs::read(&journal_path).unwrap(), before_wg);
     let response = http(addr, "POST", path, &"b".repeat(32), &request.to_string()).await;
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     let candidate = body(&response);
     assert_eq!(candidate["result"], "candidate");
     assert_eq!(candidate["fallback"], false);
-    assert_eq!(candidate["providerId"], "wg-lab");
+    assert_eq!(candidate["providerId"], "quic-lab");
     assert_eq!(candidate["resourceEpoch"], 7);
     assert_eq!(candidate["routes"], request["routes"]);
     // The journal is the durable audit of the candidate; neither the signed
     // routes/DNS nor the control token or the reason hash are stored in clear.
-    let journal_path = dir.path().join("control");
     let journal = std::fs::read_to_string(&journal_path).unwrap();
     assert!(journal.contains("\"action\":\"provider.plan\""));
     assert!(journal.contains("\"result\":\"candidate_prepared\""));
@@ -254,7 +286,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         ("hubId", json!("hub-b")),
         ("generation", json!("00".repeat(16))),
         ("providerId", json!("other")),
-        ("protocol", json!("quic")),
+        ("protocol", json!("wireguard")),
         ("policyRevision", json!(1)),
         (
             "routes",
