@@ -23,6 +23,8 @@ use tokio::sync::mpsc;
 
 mod control;
 pub mod enrollment;
+#[cfg(target_os = "linux")]
+pub mod machine_owner_lab;
 mod provider_authority;
 mod router;
 mod status;

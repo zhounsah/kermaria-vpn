@@ -193,8 +193,8 @@ impl PlanningAuthority for crate::provider_authority::EngineAuthority {
         kvp_core::provider_selection::ResourceSnapshot,
         Vec<kvp_core::provider_selection::Provider>,
     )> {
-        // No OS collector/reservation owner exists in this server. In
-        // particular, signed client routes are permissions, not ownership.
+        // The opt-in Linux namespace owner is LAB-scoped, not a machine-wide
+        // authority. Signed client routes are permissions, not OS ownership.
         None
     }
     fn current_epoch(&self, engine: &State) -> Option<(String, u64)> {

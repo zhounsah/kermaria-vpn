@@ -1,5 +1,13 @@
 # Autorité du moteur et inventaire réel — LAB_ONLY
 
+> Extension du 6 novembre 2026, base `cdcb35b` : un
+> [propriétaire Linux en namespaces privés](MACHINE_OWNER_LAB.md) collecte et
+> réserve réellement un tuple interface/route/DNS dans un LAB neuf, avec journal
+> HMAC, anti-rejeu et quarantaine. Cette portée ne satisfait pas l'inventaire
+> machine complet : `PlanningAuthority::snapshot()` reste `None`, le plan reste
+> refusé et aucune admission ou connexion produit n'est ouverte. Les paragraphes
+> ci-dessous décrivent le lot moteur d'origine.
+
 Base de ce chantier : `c6f85dd29cd057b0bc77233040634b7355498822`.
 Branche isolée : `codex/s12-engine-provider-authority`.
 

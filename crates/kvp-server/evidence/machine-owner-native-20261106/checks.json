@@ -1,0 +1,53 @@
+{
+  "mode": "LAB_ONLY",
+  "baseCommit": "cdcb35b9462d4dc30b2e9d80c700107ed2b01816",
+  "branch": "codex/s12-machine-owner",
+  "checkedAtUtc": "2026-11-06T11:28:23.475796+00:00",
+  "sourceSha256": {
+    "crates/kvp-server/src/machine_owner_lab.rs": "4f32ed857b203d2b9f2d9a65ee9217b79e726f3de990d760b74bc79e80dfe591",
+    "crates/kvp-server/src/bin/kvp-machine-owner-lab.rs": "a74be85be556e255b320688decf1b72c4bef0e8dc85d595281e7758b16efb5ee",
+    "crates/kvp-server/tests/machine_owner_native.py": "68d096b0ea6bc6d5636d737cea6eaed46c66062efc5050ff9d2c21e22568f6ef"
+  },
+  "nativeReportSha256": "1766668cad258b0a860545d27950f8028ad931d2410402bf702dc5dcd5de9942",
+  "nativeBinarySha256": "2f24f5f8e481c5424ecfe11c08244f32058f1d43f0b57417923e090eff26a733",
+  "checks": [
+    {
+      "command": "cargo build --locked --offline -p kvp-server --bin kvp-machine-owner-lab",
+      "exitCode": 0
+    },
+    {
+      "command": "cargo test --locked --offline -p kvp-server",
+      "exitCode": 0,
+      "passed": 37,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "command": "cargo clippy --locked --offline -p kvp-server --lib --bin kvp-machine-owner-lab -- -D warnings",
+      "exitCode": 0
+    },
+    {
+      "command": "cargo fmt -p kvp-server --check",
+      "exitCode": 0
+    },
+    {
+      "command": "python -m py_compile crates/kvp-server/tests/machine_owner_native.py",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --cached --check",
+      "exitCode": 0
+    },
+    {
+      "command": "KVPN_MACHINE_OWNER_LAB=LAB_ONLY python3 crates/kvp-server/tests/machine_owner_native.py <binary> --output <report>",
+      "exitCode": 0,
+      "nativeCasesPassed": 15,
+      "hostBaselineUnchanged": true,
+      "hostStorageUnchanged": true
+    }
+  ],
+  "machineOwnership": "unavailable",
+  "activation": "unavailable",
+  "qualification": "private_linux_namespaces_only",
+  "independentAttestation": false
+}
