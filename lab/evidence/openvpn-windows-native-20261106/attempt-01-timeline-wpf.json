@@ -1,0 +1,28 @@
+{
+  "Timeline": [
+    {
+      "Timestamp": "2026-11-06 10:25:19",
+      "Marker": "TUN subnet mode"
+    },
+    {
+      "Timestamp": "2026-11-06 10:25:19",
+      "Marker": "DHCP IP/netmask"
+    },
+    {
+      "Timestamp": "2026-11-06 10:25:19",
+      "Marker": "Control Channel: TLSv1.3"
+    },
+    {
+      "Timestamp": "2026-11-06 10:25:25",
+      "Marker": "Initialization Sequence Completed"
+    },
+    {
+      "Timestamp": "2026-11-06 10:25:44",
+      "Marker": "SIGTERM"
+    }
+  ],
+  "DhcpDiagnostics": [
+    "2026-11-06 10:25:19 Notified TAP-Windows driver to set a DHCP IP/netmask of 10.253.125.2/255.255.255.252 on interface [TAP-GUID] [DHCP-serv: 10.253.125.0, lease-time: 31536000]",
+    "2026-11-06 10:25:44 TAP: DHCP address released"
+  ]
+}

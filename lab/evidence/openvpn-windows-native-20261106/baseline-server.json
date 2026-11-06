@@ -1,0 +1,8623 @@
+{
+  "ObservedAtUtc": "2026-11-06T09:20:06.8319899Z",
+  "VmName": "KVP-P10-SERVER",
+  "VmId": "c31f4734-7a60-4851-8925-a4c70175a0e1",
+  "Generation": 2,
+  "SecureBoot": "On",
+  "Topology": [
+    {
+      "SwitchId": "b1d46dbf-e293-474a-a455-07abfa885d3d",
+      "Type": "Private",
+      "MacAddress": "00155D00D44A"
+    },
+    {
+      "SwitchId": "f0e42b40-096d-4807-aa63-e3dc077f5a96",
+      "Type": "Private",
+      "MacAddress": "00155D00D44B"
+    }
+  ],
+  "Checkpoints": [
+    {
+      "Name": "PRE-IP-KVP-P10-20261101",
+      "Id": "857fa01c-42d3-4a79-80bd-de1fe42c691f",
+      "CreationTime": "2026-11-01T19:28:30.013293+01:00"
+    },
+    {
+      "Name": "KVP-OPENVPN-PREINSTALL-20261106",
+      "Id": "cf44943a-7782-4431-bf2e-49a087df5039",
+      "CreationTime": "2026-11-06T09:56:15.975963+01:00"
+    }
+  ],
+  "Guest": {
+    "Computer": "WIN-A23GHFAEL9P",
+    "OS": "Microsoft Windows Server 2025 Standard",
+    "Build": "26100",
+    "SecureBoot": true,
+    "ExeSha256": "02D1F147E58DE4E12735D9D4614A40D69A87A4874928B962AA235264FA364EA1",
+    "Signature": "Valid",
+    "Signer": "CN=OpenVPN Inc., O=OpenVPN Inc., L=Pleasanton, S=California, C=US, SERIALNUMBER=3761256, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+    "Routes": [
+      {
+        "DestinationPrefix": "::1/128",
+        "InterfaceIndex": 1,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.0/8",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.0.0.1/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "127.255.255.255/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 1,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 1,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.0/24",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.1/32",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.10.255/32",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 3,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::/64",
+        "InterfaceIndex": 3,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::50bd:5fb3:d32f:2ffd/128",
+        "InterfaceIndex": 3,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 3,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.0/24",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.1/32",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "198.18.20.255/32",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 5,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::/64",
+        "InterfaceIndex": 5,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::3196:e2e7:e98:85a/128",
+        "InterfaceIndex": 5,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 5,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "224.0.0.0/4",
+        "InterfaceIndex": 14,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "255.255.255.255/32",
+        "InterfaceIndex": 14,
+        "NextHop": "0.0.0.0",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::/64",
+        "InterfaceIndex": 14,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "fe80::e960:72c9:d162:23d5/128",
+        "InterfaceIndex": 14,
+        "NextHop": "::",
+        "RouteMetric": 256
+      },
+      {
+        "DestinationPrefix": "ff00::/8",
+        "InterfaceIndex": 14,
+        "NextHop": "::",
+        "RouteMetric": 256
+      }
+    ],
+    "Addresses": [
+      {
+        "InterfaceIndex": 1,
+        "IPAddress": "::1",
+        "PrefixLength": 128,
+        "PrefixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "SuffixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "AddressState": {
+          "value": 4,
+          "Value": "Preferred"
+        }
+      },
+      {
+        "InterfaceIndex": 1,
+        "IPAddress": "127.0.0.1",
+        "PrefixLength": 8,
+        "PrefixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "SuffixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "AddressState": {
+          "value": 4,
+          "Value": "Preferred"
+        }
+      },
+      {
+        "InterfaceIndex": 3,
+        "IPAddress": "198.18.10.1",
+        "PrefixLength": 24,
+        "PrefixOrigin": {
+          "value": 1,
+          "Value": "Manual"
+        },
+        "SuffixOrigin": {
+          "value": 1,
+          "Value": "Manual"
+        },
+        "AddressState": {
+          "value": 4,
+          "Value": "Preferred"
+        }
+      },
+      {
+        "InterfaceIndex": 3,
+        "IPAddress": "fe80::50bd:5fb3:d32f:2ffd%3",
+        "PrefixLength": 64,
+        "PrefixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "SuffixOrigin": {
+          "value": 4,
+          "Value": "Link"
+        },
+        "AddressState": {
+          "value": 4,
+          "Value": "Preferred"
+        }
+      },
+      {
+        "InterfaceIndex": 5,
+        "IPAddress": "198.18.20.1",
+        "PrefixLength": 24,
+        "PrefixOrigin": {
+          "value": 1,
+          "Value": "Manual"
+        },
+        "SuffixOrigin": {
+          "value": 1,
+          "Value": "Manual"
+        },
+        "AddressState": {
+          "value": 4,
+          "Value": "Preferred"
+        }
+      },
+      {
+        "InterfaceIndex": 5,
+        "IPAddress": "fe80::3196:e2e7:e98:85a%5",
+        "PrefixLength": 64,
+        "PrefixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "SuffixOrigin": {
+          "value": 4,
+          "Value": "Link"
+        },
+        "AddressState": {
+          "value": 4,
+          "Value": "Preferred"
+        }
+      },
+      {
+        "InterfaceIndex": 14,
+        "IPAddress": "169.254.64.144",
+        "PrefixLength": 16,
+        "PrefixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "SuffixOrigin": {
+          "value": 4,
+          "Value": "Link"
+        },
+        "AddressState": {
+          "value": 1,
+          "Value": "Tentative"
+        }
+      },
+      {
+        "InterfaceIndex": 14,
+        "IPAddress": "fe80::e960:72c9:d162:23d5%14",
+        "PrefixLength": 64,
+        "PrefixOrigin": {
+          "value": 2,
+          "Value": "WellKnown"
+        },
+        "SuffixOrigin": {
+          "value": 4,
+          "Value": "Link"
+        },
+        "AddressState": {
+          "value": 3,
+          "Value": "Deprecated"
+        }
+      }
+    ],
+    "IpInterfaces": [
+      {
+        "InterfaceIndex": 1,
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Dhcp": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 1,
+          "Value": "Connected"
+        },
+        "InterfaceMetric": 75
+      },
+      {
+        "InterfaceIndex": 1,
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Dhcp": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 1,
+          "Value": "Connected"
+        },
+        "InterfaceMetric": 75
+      },
+      {
+        "InterfaceIndex": 3,
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Dhcp": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 1,
+          "Value": "Connected"
+        },
+        "InterfaceMetric": 15
+      },
+      {
+        "InterfaceIndex": 3,
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Dhcp": {
+          "value": 1,
+          "Value": "Enabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 1,
+          "Value": "Connected"
+        },
+        "InterfaceMetric": 15
+      },
+      {
+        "InterfaceIndex": 5,
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Dhcp": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 1,
+          "Value": "Connected"
+        },
+        "InterfaceMetric": 15
+      },
+      {
+        "InterfaceIndex": 5,
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Dhcp": {
+          "value": 1,
+          "Value": "Enabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 1,
+          "Value": "Connected"
+        },
+        "InterfaceMetric": 15
+      },
+      {
+        "InterfaceIndex": 14,
+        "AddressFamily": {
+          "value": 2,
+          "Value": "IPv4"
+        },
+        "Dhcp": {
+          "value": 1,
+          "Value": "Enabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 0,
+          "Value": "Disconnected"
+        },
+        "InterfaceMetric": 25
+      },
+      {
+        "InterfaceIndex": 14,
+        "AddressFamily": {
+          "value": 23,
+          "Value": "IPv6"
+        },
+        "Dhcp": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "Forwarding": {
+          "value": 0,
+          "Value": "Disabled"
+        },
+        "ConnectionState": {
+          "value": 0,
+          "Value": "Disconnected"
+        },
+        "InterfaceMetric": 25
+      }
+    ],
+    "Adapters": [
+      {
+        "Name": "Ethernet",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter",
+        "InterfaceGuid": "{0F1237B8-B84D-40AF-B58F-A871DF00E2F4}",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-4A",
+        "ifIndex": 3
+      },
+      {
+        "Name": "Ethernet 2",
+        "InterfaceDescription": "Microsoft Hyper-V Network Adapter #2",
+        "InterfaceGuid": "{797F7DFB-AC30-4DC6-B736-1020D31DAD9F}",
+        "Status": "Up",
+        "MacAddress": "00-15-5D-00-D4-4B",
+        "ifIndex": 5
+      },
+      {
+        "Name": "OpenVPN TAP-Windows6",
+        "InterfaceDescription": "TAP-Windows Adapter V9",
+        "InterfaceGuid": "{A0BBD388-0265-45B2-A8DA-2B2713CB8E20}",
+        "Status": "Disconnected",
+        "MacAddress": "00-FF-A0-BB-D3-88",
+        "ifIndex": 14
+      }
+    ],
+    "Services": [
+      {
+        "Name": "IKEEXT",
+        "Status": "Stopped",
+        "StartType": "Manual"
+      },
+      {
+        "Name": "OpenVPNService",
+        "Status": "Running",
+        "StartType": "Automatic"
+      },
+      {
+        "Name": "OpenVPNServiceInteractive",
+        "Status": "Running",
+        "StartType": "Automatic"
+      },
+      {
+        "Name": "RemoteAccess",
+        "Status": "Stopped",
+        "StartType": "Disabled"
+      }
+    ],
+    "Processes": [
+      {
+        "Name": "AggregatorHost",
+        "Id": 3500,
+        "StartTime": "2026-11-06T09:57:46.2882669+01:00"
+      },
+      {
+        "Name": "AzureArcSysTray",
+        "Id": 5124,
+        "StartTime": "2026-11-06T09:57:54.7229608+01:00"
+      },
+      {
+        "Name": "conhost",
+        "Id": 5048,
+        "StartTime": "2026-11-06T10:19:56.7606542+01:00"
+      },
+      {
+        "Name": "csrss",
+        "Id": 700,
+        "StartTime": "2026-11-06T09:57:38.0735358+01:00"
+      },
+      {
+        "Name": "csrss",
+        "Id": 780,
+        "StartTime": "2026-11-06T09:57:38.1760514+01:00"
+      },
+      {
+        "Name": "ctfmon",
+        "Id": 3284,
+        "StartTime": "2026-11-06T09:57:50.7847245+01:00"
+      },
+      {
+        "Name": "dllhost",
+        "Id": 3652,
+        "StartTime": "2026-11-06T09:57:51.2687813+01:00"
+      },
+      {
+        "Name": "dllhost",
+        "Id": 6072,
+        "StartTime": "2026-11-06T10:00:54.5938488+01:00"
+      },
+      {
+        "Name": "dwm",
+        "Id": 1136,
+        "StartTime": "2026-11-06T09:57:38.8887634+01:00"
+      },
+      {
+        "Name": "explorer",
+        "Id": 3368,
+        "StartTime": "2026-11-06T09:57:47.6674258+01:00"
+      },
+      {
+        "Name": "fontdrvhost",
+        "Id": 672,
+        "StartTime": "2026-11-06T09:57:38.675951+01:00"
+      },
+      {
+        "Name": "fontdrvhost",
+        "Id": 704,
+        "StartTime": "2026-11-06T09:57:38.6759673+01:00"
+      },
+      {
+        "Name": "Idle",
+        "Id": 0,
+        "StartTime": null
+      },
+      {
+        "Name": "lsass",
+        "Id": 940,
+        "StartTime": "2026-11-06T09:57:38.3291039+01:00"
+      },
+      {
+        "Name": "MicrosoftEdgeUpdate",
+        "Id": 5928,
+        "StartTime": "2026-11-06T09:59:46.74773+01:00"
+      },
+      {
+        "Name": "MpDefenderCoreService",
+        "Id": 2752,
+        "StartTime": "2026-11-06T09:57:45.1143133+01:00"
+      },
+      {
+        "Name": "msdtc",
+        "Id": 6104,
+        "StartTime": "2026-11-06T09:59:47.1765188+01:00"
+      },
+      {
+        "Name": "MsMpEng",
+        "Id": 2776,
+        "StartTime": "2026-11-06T09:57:45.1179596+01:00"
+      },
+      {
+        "Name": "NisSrv",
+        "Id": 3356,
+        "StartTime": "2026-11-06T09:57:53.5937752+01:00"
+      },
+      {
+        "Name": "openvpnserv",
+        "Id": 2372,
+        "StartTime": "2026-11-06T10:00:55.3525351+01:00"
+      },
+      {
+        "Name": "openvpnserv2",
+        "Id": 1888,
+        "StartTime": "2026-11-06T10:00:59.5533216+01:00"
+      },
+      {
+        "Name": "powershell",
+        "Id": 4600,
+        "StartTime": "2026-11-06T10:19:56.7464592+01:00"
+      },
+      {
+        "Name": "Registry",
+        "Id": 124,
+        "StartTime": "2026-11-06T09:57:36.525507+01:00"
+      },
+      {
+        "Name": "RuntimeBroker",
+        "Id": 4588,
+        "StartTime": "2026-11-06T09:57:49.6171373+01:00"
+      },
+      {
+        "Name": "SearchHost",
+        "Id": 4472,
+        "StartTime": "2026-11-06T09:57:49.2930837+01:00"
+      },
+      {
+        "Name": "SecurityHealthService",
+        "Id": 5268,
+        "StartTime": "2026-11-06T09:57:58.1969693+01:00"
+      },
+      {
+        "Name": "services",
+        "Id": 920,
+        "StartTime": "2026-11-06T09:57:38.2829798+01:00"
+      },
+      {
+        "Name": "ShellHost",
+        "Id": 3448,
+        "StartTime": "2026-11-06T09:57:47.7208518+01:00"
+      },
+      {
+        "Name": "sihost",
+        "Id": 3884,
+        "StartTime": "2026-11-06T09:57:47.2413511+01:00"
+      },
+      {
+        "Name": "smss",
+        "Id": 512,
+        "StartTime": "2026-11-06T09:57:37.2061105+01:00"
+      },
+      {
+        "Name": "spoolsv",
+        "Id": 2516,
+        "StartTime": "2026-11-06T09:57:44.917684+01:00"
+      },
+      {
+        "Name": "sppsvc",
+        "Id": 1112,
+        "StartTime": "2026-11-06T09:57:38.840862+01:00"
+      },
+      {
+        "Name": "StartMenuExperienceHost",
+        "Id": 4464,
+        "StartTime": "2026-11-06T09:57:49.2914418+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 632,
+        "StartTime": "2026-11-06T09:57:38.6542211+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 768,
+        "StartTime": "2026-11-06T09:59:48.157625+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1060,
+        "StartTime": "2026-11-06T09:57:38.729762+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1168,
+        "StartTime": "2026-11-06T09:57:44.5968549+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1188,
+        "StartTime": "2026-11-06T09:57:38.9577428+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1212,
+        "StartTime": "2026-11-06T09:57:44.5984206+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1228,
+        "StartTime": "2026-11-06T09:57:39.0292927+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1304,
+        "StartTime": "2026-11-06T09:57:39.2220247+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1428,
+        "StartTime": "2026-11-06T09:57:44.6178066+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1544,
+        "StartTime": "2026-11-06T09:57:43.435475+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1616,
+        "StartTime": "2026-11-06T09:57:43.4576325+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1680,
+        "StartTime": "2026-11-06T09:57:43.5097064+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1692,
+        "StartTime": "2026-11-06T09:57:43.5117911+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1700,
+        "StartTime": "2026-11-06T09:57:43.5122202+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 1852,
+        "StartTime": "2026-11-06T09:57:44.6339202+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2144,
+        "StartTime": "2026-11-06T09:57:44.6912649+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2384,
+        "StartTime": "2026-11-06T09:57:44.8333637+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2432,
+        "StartTime": "2026-11-06T09:57:44.8666931+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2572,
+        "StartTime": "2026-11-06T09:57:44.9474967+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2608,
+        "StartTime": "2026-11-06T09:57:44.9908048+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2724,
+        "StartTime": "2026-11-06T09:57:45.1063835+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2736,
+        "StartTime": "2026-11-06T09:57:45.1081421+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2744,
+        "StartTime": "2026-11-06T09:57:45.1129486+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2784,
+        "StartTime": "2026-11-06T09:57:45.1201698+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2792,
+        "StartTime": "2026-11-06T09:57:45.1218578+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 2852,
+        "StartTime": "2026-11-06T09:57:45.1508443+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 3132,
+        "StartTime": "2026-11-06T09:57:45.9371145+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 3164,
+        "StartTime": "2026-11-06T09:57:45.9706497+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 3460,
+        "StartTime": "2026-11-06T09:57:47.855465+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 3668,
+        "StartTime": "2026-11-06T09:57:46.6452958+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 3904,
+        "StartTime": "2026-11-06T09:57:47.2585404+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 4632,
+        "StartTime": "2026-11-06T09:57:49.6625005+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 5252,
+        "StartTime": "2026-11-06T09:59:47.6598762+01:00"
+      },
+      {
+        "Name": "svchost",
+        "Id": 5504,
+        "StartTime": "2026-11-06T10:00:45.2519225+01:00"
+      },
+      {
+        "Name": "sysprep",
+        "Id": 4124,
+        "StartTime": "2026-11-06T09:57:48.1155379+01:00"
+      },
+      {
+        "Name": "System",
+        "Id": 4,
+        "StartTime": "2026-11-06T09:57:37.2009378+01:00"
+      },
+      {
+        "Name": "VSSVC",
+        "Id": 1972,
+        "StartTime": "2026-11-06T09:57:44.5720533+01:00"
+      },
+      {
+        "Name": "wininit",
+        "Id": 772,
+        "StartTime": "2026-11-06T09:57:38.1722113+01:00"
+      },
+      {
+        "Name": "winlogon",
+        "Id": 844,
+        "StartTime": "2026-11-06T09:57:38.1941451+01:00"
+      },
+      {
+        "Name": "WmiPrvSE",
+        "Id": 5148,
+        "StartTime": "2026-11-06T10:19:59.6497485+01:00"
+      },
+      {
+        "Name": "WmiPrvSE",
+        "Id": 6076,
+        "StartTime": "2026-11-06T10:20:02.5463192+01:00"
+      }
+    ],
+    "OpenVpnProcesses": [],
+    "Udp": [
+      {
+        "LocalAddress": "::",
+        "LocalPort": 5355,
+        "OwningProcess": 1852
+      },
+      {
+        "LocalAddress": "::",
+        "LocalPort": 5353,
+        "OwningProcess": 1852
+      },
+      {
+        "LocalAddress": "::",
+        "LocalPort": 123,
+        "OwningProcess": 2744
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 64519,
+        "OwningProcess": 1188
+      },
+      {
+        "LocalAddress": "0.0.0.0",
+        "LocalPort": 5355,
+        "OwningProcess": 1852
+      },
+      {
+        "LocalAddress": "0.0.0.0",
+        "LocalPort": 5353,
+        "OwningProcess": 1852
+      },
+      {
+        "LocalAddress": "198.18.20.1",
+        "LocalPort": 138,
+        "OwningProcess": 4
+      },
+      {
+        "LocalAddress": "198.18.10.1",
+        "LocalPort": 138,
+        "OwningProcess": 4
+      },
+      {
+        "LocalAddress": "198.18.20.1",
+        "LocalPort": 137,
+        "OwningProcess": 4
+      },
+      {
+        "LocalAddress": "198.18.10.1",
+        "LocalPort": 137,
+        "OwningProcess": 4
+      },
+      {
+        "LocalAddress": "0.0.0.0",
+        "LocalPort": 123,
+        "OwningProcess": 2744
+      }
+    ],
+    "FirewallProfiles": [
+      {
+        "Name": "Domain",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "DefaultInboundAction": {
+          "value": 0,
+          "Value": "NotConfigured"
+        },
+        "DefaultOutboundAction": {
+          "value": 0,
+          "Value": "NotConfigured"
+        }
+      },
+      {
+        "Name": "Private",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "DefaultInboundAction": {
+          "value": 0,
+          "Value": "NotConfigured"
+        },
+        "DefaultOutboundAction": {
+          "value": 0,
+          "Value": "NotConfigured"
+        }
+      },
+      {
+        "Name": "Public",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "DefaultInboundAction": {
+          "value": 0,
+          "Value": "NotConfigured"
+        },
+        "DefaultOutboundAction": {
+          "value": 0,
+          "Value": "NotConfigured"
+        }
+      }
+    ],
+    "FirewallRules": [
+      {
+        "Name": "{04E00E81-AB20-4F0B-B497-2884C39AC4D9}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{0729DA97-8A6F-473D-9D25-B660F372D000}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{1630A8E3-7185-4C34-81EE-A96A0C0B2CAA}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{54F7488C-FD73-4EA7-9ABC-C6C6C64ADDC7}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{601AC674-2EC3-4C07-96A4-0A9439103C2E}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{74B2755E-2B1D-4EE7-A36D-DC7FAD8C7074}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{873883D0-5368-4A4C-9B5D-021400C187C6}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{87BA6DAA-4C72-4055-99FB-50AA60FFE49F}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{94F76446-A399-4427-BD97-7C5E1938B747}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{961DD185-0C3B-4E7C-9E41-0A23F41813F6}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{A8300E3B-052C-4ED1-B7E4-94F30999F8C1}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{B5B29FAD-5531-4241-A3AC-13BBE6384432}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{B7D930B8-A1C6-483B-8A80-027F712FBE63}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{CE097A41-6559-49E8-AB97-116A8229C45B}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{DCCE1102-55B6-4E4A-B12E-9B7FDE8DA27D}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{F5ADF2A8-7DF0-4428-AA49-545A041E2E8F}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "{FEDEBCA1-83B5-4C88-90D5-565208A208FA}",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "AllJoyn-Router-In-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "AllJoyn-Router-In-UDP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "AllJoyn-Router-Out-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "AllJoyn-Router-Out-UDP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "ComPlusNetworkAccess-DCOM-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "ComPlusRemoteAdministration-DCOM-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-DHCP-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-DHCP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-DHCPV6-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-DHCPV6-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP4-EchoRequest-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP4-EchoRequest-In-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP4-EchoRequest-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP4-EchoRequest-Out-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP6-EchoRequest-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP6-EchoRequest-In-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP6-EchoRequest-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Diag-ICMP6-EchoRequest-Out-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-DNS-Out-UDP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-GP-LSASS-Out-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-GP-NP-Out-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-GP-Out-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP4-DUFRAG-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-DU-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LD-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LD-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LQ-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LQ-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LR2-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LR2-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LR-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-LR-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-NDA-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-NDA-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-NDS-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-NDS-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-PP-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-PP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-PTB-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-PTB-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-RA-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-RA-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-RS-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-RS-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-TE-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-ICMP6-TE-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-IGMP-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-IGMP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-IPHTTPS-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-IPHTTPS-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-IPv6-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-IPv6-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Teredo-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "CoreNet-Teredo-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "DeliveryOptimization-TCP-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "DeliveryOptimization-UDP-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "DIAL-Protocol-Server-HTTPSTR-In-TCP-LocalSubnetScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "DIAL-Protocol-Server-In-TCP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "EventForwarder-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "EventForwarder-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP4-ERQ-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP4-ERQ-In-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP4-ERQ-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP4-ERQ-Out-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP6-ERQ-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP6-ERQ-In-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP6-ERQ-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-ICMP6-ERQ-Out-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-LLMNR-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-LLMNR-In-UDP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-LLMNR-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-LLMNR-Out-UDP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-NB_Datagram-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-NB_Datagram-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-NB_Name-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-NB_Name-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-NB_Session-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-NB_Session-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-RPCSS-In-TCP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPSSMBD-iWARP-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SMB-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SMB-In-TCP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SMB-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SMB-Out-TCP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SMBQ-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SMBQ-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SpoolSvc-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SpoolSvc-In-TCP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SpoolWorker-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "FPS-SpoolWorker-In-TCP-V2",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-C2-CRL-A-1351",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-C2-CRL-B-1351",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-C2-QUIC-A-1351",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-C2-QUIC-B-1351",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-MVP-CRL-A-1615",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-MVP-CRL-B-1615",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-MVP-QUIC-A-1615",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-MVP-QUIC-B-1615",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10D-CRL-A-20261104",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10D-CRL-B-20261104",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10D-QUAL-ICMP-LAB-20261104",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10D-QUIC-A-20261104",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10D-QUIC-B-20261104",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10-ICMPv4-Server-A-Only",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "KVP-P10-ICMPv4-Server-B-Only",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MDNS-In-UDP-Domain-Active",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MDNS-In-UDP-Private-Active",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MDNS-In-UDP-Public-Active",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MDNS-Out-UDP-Domain-Active",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MDNS-Out-UDP-Private-Active",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MDNS-Out-UDP-Public-Active",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.AccountsControl_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.LockApp_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.SecHealthUI_8wekyb3d8bbwe-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.SecHealthUI_8wekyb3d8bbwe-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Win32WebViewHost_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Win32WebViewHost_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.Apprep.ChxApp_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.CloudExperienceHost_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.CloudExperienceHost_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.ContentDeliveryManager_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.NarratorQuickStart_8wekyb3d8bbwe-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.OOBENetworkCaptivePortal_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.PeopleExperienceHost_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.WindowsFeedbackHub_8wekyb3d8bbwe-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft.WindowsTerminal_8wekyb3d8bbwe-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.57242383.Tasbar_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.59336768.Speion_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.59337133.Voiess_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.59337145.Livtop_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.59379618.InpApp_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.Core_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.Core_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.FileExp_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.OOBE_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.OOBE_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.Photon_cw5n1h2txyewy-In-Allow-ServerCapability",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MicrosoftWindows.Client.Photon_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-DeviceManagement-CertificateInstall-TCP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-DeviceManagement-deviceenroller-TCP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-DeviceManagement-OmaDmClient-TCP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-Enrollment-WinRT-TCP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-HostedClient-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-HostedServer-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-HostedServer-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-HttpTrans-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-HttpTrans-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-WSD-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-PeerDist-WSD-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-Unified-Telemetry-Client",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-WLANSvc-ASP-CP-In",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Microsoft-Windows-WLANSvc-ASP-CP-Out",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MSDTC-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MSDTC-KTMRM-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MSDTC-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MSDTC-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MsiScsi-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "MsiScsi-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-FDPHOST-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-FDPHOST-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-FDRESPUB-WSD-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-FDRESPUB-WSD-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-LLMNR-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-LLMNR-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-NB_Datagram-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-NB_Datagram-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-NB_Name-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-NB_Name-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-SSDPSrv-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-SSDPSrv-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-UPnPHost-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-UPnPHost-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-UPnP-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-WSDEVNT-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-WSDEVNT-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-WSDEVNTS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NETDIS-WSDEVNTS-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Netlogon-NamedPipe-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Netlogon-TCP-RPC-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NVS-FrameServer-In-TCP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NVS-FrameServer-In-UDP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "NVS-FrameServer-Out-TCP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "OpenSSH-Server-In-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PerfLogsAlerts-DCOM-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PerfLogsAlerts-DCOM-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PerfLogsAlerts-PLASrv-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PerfLogsAlerts-PLASrv-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-HTTPSTR-In-TCP-LocalSubnetScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-HTTPSTR-In-TCP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-HTTPSTR-In-TCP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-In-RTSP-LocalSubnetScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-In-RTSP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-In-RTSP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-In-UDP-LocalSubnetScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-In-UDP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-In-UDP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-Out-UDP-LocalSubnetScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 2,
+          "Value": "Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-Out-UDP-NoScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-Out-UDP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-QWave-In-TCP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-QWave-In-UDP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-QWave-Out-TCP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-QWave-Out-UDP-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-SSDP-Discovery-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "PlayTo-UPnP-Events-PlayToScope",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteDesktop-In-TCP-WS",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteDesktop-In-TCP-WSS",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteDesktop-Shadow-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteDesktop-UserMode-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteDesktop-UserMode-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteEventLogSvc-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteEventLogSvc-NP-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteEventLogSvc-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteFwAdmin-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteFwAdmin-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteSvcAdmin-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteSvcAdmin-NP-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteSvcAdmin-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteTask-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RemoteTask-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RRAS-GRE-In",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RRAS-GRE-Out",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RRAS-L2TP-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RRAS-L2TP-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RRAS-PPTP-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RRAS-PPTP-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RVM-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RVM-VDS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "RVM-VDSLDR-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "SLBM-MUX-IN-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "SNMPTRAP-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "SNMPTRAP-In-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "SPPSVC-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "SSTP-IN-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "TPMVSCMGR-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "TPMVSCMGR-RPCSS-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "TPMVSCMGR-Server-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "TPMVSCMGR-Server-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "TPMVSCMGR-Server-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "TPMVSCMGR-Server-Out-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "vm-monitoring-dcom",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "vm-monitoring-icmpv4",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "vm-monitoring-icmpv6",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "vm-monitoring-nb-session",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "vm-monitoring-rpc",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WiFiDirect-KM-Driver-In-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WiFiDirect-KM-Driver-In-UDP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WiFiDirect-KM-Driver-Out-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WiFiDirect-KM-Driver-Out-UDP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Windows.PrintDialog_cw5n1h2txyewy-Out-Allow-AllCapabilities",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 7,
+          "Value": "Domain, Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Wininit-Shutdown-In-Rule-TCP-RPC",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "Wininit-Shutdown-In-Rule-TCP-RPC-EPMapper",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WINRM-HTTP-Compat-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WINRM-HTTP-In-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 3,
+          "Value": "Domain, Private"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WINRM-HTTP-In-TCP-PUBLIC",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 4,
+          "Value": "Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WirelessDisplay-Infra-In-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WirelessDisplay-In-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WirelessDisplay-Out-TCP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WirelessDisplay-Out-UDP",
+        "Enabled": {
+          "value": 1,
+          "Value": "True"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMI-ASYNC-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMI-RPCSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMI-WINMGMT-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMI-WINMGMT-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMP-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMP-In-UDP-x86",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-HTTPSTR-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-HTTPSTR-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-HTTPSTR-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-HTTPSTR-Out-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-In-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-Out-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-Out-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-In-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-In-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-Out-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-QWave-Out-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-SSDPSrv-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-SSDPSrv-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-UPnPHost-In-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-UPnPHost-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-UPnP-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-WMP-In-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-WMP-In-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 1,
+          "Value": "Inbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-WMP-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-WMP-Out-TCP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-WMP-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 6,
+          "Value": "Private, Public"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMPNSS-WMP-Out-UDP-NoScope",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 1,
+          "Value": "Domain"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMP-Out-TCP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMP-Out-TCP-x86",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMP-Out-UDP",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      },
+      {
+        "Name": "WMP-Out-UDP-x86",
+        "Enabled": {
+          "value": 2,
+          "Value": "False"
+        },
+        "Direction": {
+          "value": 2,
+          "Value": "Outbound"
+        },
+        "Action": {
+          "value": 2,
+          "Value": "Allow"
+        },
+        "Profile": {
+          "value": 0,
+          "Value": "Any"
+        },
+        "PolicyStoreSourceType": {
+          "value": 1,
+          "Value": "Local"
+        }
+      }
+    ],
+    "StandardProfiles": [],
+    "ExecutionPolicy": "RemoteSigned",
+    "StoreThumbprints": [
+      "0119E81BE9A14CD8E22F40AC118C687ECBA3F4D8",
+      "0563B8630D62D75ABBC8AB1E4BDFB5A899B24D43",
+      "06F1AA330B927B753A40E68CDF22E34BCBEF3352",
+      "18F7C1FCC3090203FD5BAA2F861A754976C8DD25",
+      "245C97DF7514E7CF2DF8BE72AE957B9E04741E85",
+      "31F9FC8BA3805986B721EA7295C65B3A44534274",
+      "3B1EFD3A66EA28B16697394703A72CA340A05BD5",
+      "4F65566336DB6598581D584A596C87934D5F2AB4",
+      "742C3192E607E424EB4549542BE1BBC53E6174E2",
+      "7F88CD7223F3C813818C994614A89C99FA3B5247",
+      "8F43288AD272F3103B6FB1428485EA3014C0BCFE",
+      "92B46C76E13054E104F230517E6E504D43AB10B5",
+      "A43489159A520F0D93D032CCAF37E7FE20A8B419",
+      "BE36A4562FB2EE05DBB3D32323ADF445084ED656",
+      "CDD4EEAE6000AC7F40C3802C171E30148030C072"
+    ]
+  }
+}

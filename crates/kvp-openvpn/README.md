@@ -1,5 +1,11 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Community Windows natif DEV, 6 novembre 2026 :** un banc PowerShell distinct
+> a observé TLS 1.3/AES-256-GCM, TUN L3 sur TAP-Windows6 et ICMP 3/3 dans les
+> deux sens entre les seules VM DEV privées autorisées, ainsi que le rejet
+> d'une mauvaise empreinte serveur. Aucun gate Rust ou état produit n'est levé.
+> Voir [commandes, retour au baseline et limites](WINDOWS_NATIVE_LAB_20261106.md).
+
 > **Contrôleur Rust actif LAB_ONLY, 6 novembre 2026 :** un chemin distinct
 > `supervisor::active_lab`, compilé par `lab-probe`, vérifie une autorité
 > éphémère Ed25519, la configuration scellée et le binaire ouvert avant de

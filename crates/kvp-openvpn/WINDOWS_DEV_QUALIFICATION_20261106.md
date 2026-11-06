@@ -1,5 +1,10 @@
 # OpenVPN Community Windows — qualification DEV du 6 novembre 2026
 
+> État historique de l'installation, antérieur à l'essai de tunnel : le
+> [rapport natif distinct](WINDOWS_NATIVE_LAB_20261106.md) documente ensuite
+> TLS/TUN/ICMP sur les deux mêmes VM DEV et ses propres contrôles de teardown.
+> Le refus du collecteur WPF et les gates produit décrits ici restent en place.
+
 **Installation et commande `--version` validées sur Windows 11 et Windows Server
 2025 DEV privés. Admission fournisseur, TUN actif et tunnel VPN : NO-GO.**
 Le collecteur de lecture natif est testé sur le serveur. Son chargement est

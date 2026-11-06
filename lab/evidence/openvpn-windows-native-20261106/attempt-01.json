@@ -1,0 +1,49 @@
+{
+  "Identities": [
+    {
+      "Side": "server",
+      "Pin": "F3:66:29:87:57:4B:7B:9C:AA:A8:8C:F2:B6:7F:20:0A:7A:BC:42:CC:9E:59:3E:E1:A0:9A:5F:54:9C:AC:4C:A1",
+      "NotAfter": "2026-11-06T11:25:12.0000000Z",
+      "TapIndex": 14,
+      "Wire": "198.18.20.1",
+      "Peer": "198.18.20.4"
+    },
+    {
+      "Side": "wpf",
+      "Pin": "11:64:D6:F8:EC:14:98:71:60:81:17:82:F9:DD:3B:03:83:60:05:FB:28:32:23:32:84:C9:4A:DC:57:F3:33:72",
+      "NotAfter": "2026-11-06T11:25:18.0000000Z",
+      "TapIndex": 10,
+      "Wire": "198.18.20.4",
+      "Peer": "198.18.20.1"
+    }
+  ],
+  "Failure": {
+    "Category": "NotSpecified",
+    "Type": "System.Management.Automation.RemoteException",
+    "ErrorId": "IOException"
+  },
+  "Teardown": [
+    {
+      "Side": "wpf",
+      "ProcessStopped": true,
+      "PrivateKeyRemoved": true,
+      "OpenVpnProcessCount": 0,
+      "RemainingTaskRules": 0,
+      "RemainingTunnelAddresses": 0,
+      "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+      "RunspaceId": "9c2c6738-5418-4100-9c96-9a3acc2f3b38",
+      "PSShowComputerName": true
+    },
+    {
+      "Side": "server",
+      "ProcessStopped": true,
+      "PrivateKeyRemoved": true,
+      "OpenVpnProcessCount": 0,
+      "RemainingTaskRules": 0,
+      "RemainingTunnelAddresses": 0,
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "7239155c-9b6b-44a6-a308-8e83b11a4a64",
+      "PSShowComputerName": true
+    }
+  ]
+}

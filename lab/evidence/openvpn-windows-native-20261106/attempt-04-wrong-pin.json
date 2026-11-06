@@ -1,0 +1,404 @@
+{
+  "RunNumber": "04",
+  "Scenario": "WrongServerPin",
+  "Identities": [
+    {
+      "Side": "server",
+      "Pin": "C5:58:5D:F5:12:75:CA:B4:B5:6A:BD:D9:5B:F9:03:7A:8F:0A:C0:36:FF:AC:7C:46:89:D9:33:3F:6D:1B:96:64",
+      "NotAfter": "2026-11-06T11:31:47.0000000Z",
+      "TapIndex": 14,
+      "Wire": "198.18.20.1",
+      "Peer": "198.18.20.4"
+    },
+    {
+      "Side": "wpf",
+      "Pin": "F3:52:0B:0C:D5:16:DA:18:E1:5C:69:C5:B7:D3:9E:51:B7:9D:D2:49:D9:7E:4A:CD:14:49:DA:36:C0:00:36:78",
+      "NotAfter": "2026-11-06T11:31:53.0000000Z",
+      "TapIndex": 10,
+      "Wire": "198.18.20.4",
+      "Peer": "198.18.20.1"
+    }
+  ],
+  "Native": [
+    {
+      "Side": "server",
+      "ObservedAtUtc": "2026-11-06T09:32:24.0586580Z",
+      "InitializationCompleted": false,
+      "Tls13ControlChannel": false,
+      "Aes256Gcm": false,
+      "TunSubnetConfigured": true,
+      "PinVerificationFailed": false,
+      "OptionsError": false,
+      "FatalError": false,
+      "PingSource": "10.253.125.1",
+      "PingTarget": "10.253.125.2",
+      "PingRequests": 3,
+      "PingExit": 1,
+      "PingReplies": 0,
+      "PingStderrPresent": false,
+      "Addresses": [],
+      "Routes": [
+        {
+          "DestinationPrefix": "::1/128",
+          "InterfaceIndex": 1,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "127.0.0.0/8",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "127.0.0.1/32",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "127.255.255.255/32",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 1,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.10.0/24",
+          "InterfaceIndex": 3,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.10.1/32",
+          "InterfaceIndex": 3,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.10.255/32",
+          "InterfaceIndex": 3,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 3,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 3,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "InterfaceIndex": 3,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::50bd:5fb3:d32f:2ffd/128",
+          "InterfaceIndex": 3,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 3,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.20.0/24",
+          "InterfaceIndex": 5,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.20.1/32",
+          "InterfaceIndex": 5,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.20.255/32",
+          "InterfaceIndex": 5,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 5,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 5,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "InterfaceIndex": 5,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::3196:e2e7:e98:85a/128",
+          "InterfaceIndex": 5,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 5,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 14,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 14,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "InterfaceIndex": 14,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::e960:72c9:d162:23d5/128",
+          "InterfaceIndex": 14,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 14,
+          "NextHop": "::",
+          "RouteMetric": 256
+        }
+      ],
+      "Tap": [
+        {
+          "InterfaceGuid": "{A0BBD388-0265-45B2-A8DA-2B2713CB8E20}",
+          "ifIndex": 14,
+          "Status": "Disconnected"
+        }
+      ],
+      "Udp": [],
+      "KermariaConnection": "NotObserved",
+      "ProductAdmission": false,
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "d4a34ca8-5ad0-4cbb-82ca-df1421ea20e0",
+      "PSShowComputerName": true
+    },
+    {
+      "Side": "wpf",
+      "ObservedAtUtc": "2026-11-06T09:32:23.6247652Z",
+      "InitializationCompleted": false,
+      "Tls13ControlChannel": false,
+      "Aes256Gcm": false,
+      "TunSubnetConfigured": true,
+      "PinVerificationFailed": true,
+      "OptionsError": false,
+      "FatalError": false,
+      "PingSource": "10.253.125.2",
+      "PingTarget": "10.253.125.1",
+      "PingRequests": 3,
+      "PingExit": 1,
+      "PingReplies": 0,
+      "PingStderrPresent": false,
+      "Addresses": [],
+      "Routes": [
+        {
+          "DestinationPrefix": "::1/128",
+          "InterfaceIndex": 1,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "127.0.0.0/8",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "127.0.0.1/32",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "127.255.255.255/32",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 1,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 1,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.20.0/24",
+          "InterfaceIndex": 6,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.20.255/32",
+          "InterfaceIndex": 6,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "198.18.20.4/32",
+          "InterfaceIndex": 6,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 6,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 6,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "InterfaceIndex": 6,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::2429:f66a:7ce8:51e6/128",
+          "InterfaceIndex": 6,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 6,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "224.0.0.0/4",
+          "InterfaceIndex": 10,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "255.255.255.255/32",
+          "InterfaceIndex": 10,
+          "NextHop": "0.0.0.0",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::/64",
+          "InterfaceIndex": 10,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "fe80::1ae0:61d2:39c:5064/128",
+          "InterfaceIndex": 10,
+          "NextHop": "::",
+          "RouteMetric": 256
+        },
+        {
+          "DestinationPrefix": "ff00::/8",
+          "InterfaceIndex": 10,
+          "NextHop": "::",
+          "RouteMetric": 256
+        }
+      ],
+      "Tap": [
+        {
+          "InterfaceGuid": "{83DA4E99-0737-40EE-82A6-44F0DCBE4F7F}",
+          "ifIndex": 10,
+          "Status": "Disconnected"
+        }
+      ],
+      "Udp": [],
+      "KermariaConnection": "NotObserved",
+      "ProductAdmission": false,
+      "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+      "RunspaceId": "f3b826b8-5435-493d-8e02-1ae0bcbfb728",
+      "PSShowComputerName": true
+    }
+  ],
+  "Teardown": [
+    {
+      "Side": "wpf",
+      "ProcessStopped": true,
+      "PrivateKeyRemoved": true,
+      "OpenVpnProcessCount": 0,
+      "RemainingTaskRules": 0,
+      "RemainingTunnelAddresses": 0,
+      "PSComputerName": "KVP-P10-WPF-NATIVE-20261105",
+      "RunspaceId": "f3b826b8-5435-493d-8e02-1ae0bcbfb728",
+      "PSShowComputerName": true
+    },
+    {
+      "Side": "server",
+      "ProcessStopped": true,
+      "PrivateKeyRemoved": true,
+      "OpenVpnProcessCount": 0,
+      "RemainingTaskRules": 0,
+      "RemainingTunnelAddresses": 0,
+      "PSComputerName": "KVP-P10-SERVER",
+      "RunspaceId": "d4a34ca8-5ad0-4cbb-82ca-df1421ea20e0",
+      "PSShowComputerName": true
+    }
+  ],
+  "ProductAdmission": false,
+  "Assessment": "WrongServerPinRejected"
+}

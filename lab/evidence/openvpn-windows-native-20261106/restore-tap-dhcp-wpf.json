@@ -1,0 +1,9 @@
+{
+  "ObservedAtUtc": "2026-11-06T09:35:45.5684056Z",
+  "InterfaceIndex": 10,
+  "InterfaceGuid": "{83DA4E99-0737-40EE-82A6-44F0DCBE4F7F}",
+  "Before": "Enabled",
+  "After": "Disabled",
+  "Forwarding": "Disabled",
+  "Changed": true
+}
