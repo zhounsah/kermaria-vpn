@@ -93,6 +93,38 @@ internal static class AlwaysOnSprint122Tests
         { try { AlwaysOnPolicyVerifier.Verify(p, now); } catch (Exception e) when (e is InvalidDataException or CryptographicException or JsonException) { return; } throw new Exception("Politique invalide acceptée"); }
         var good = Sign(policy);
         trust = new Trust(SHA256.HashData(good.TrustedSpki));
+        // Independently pinned public key; files, ACLs and machine identity are
+        // intentionally outside this isolated verification boundary.
+        var verifierDirectory = Path.Combine(Path.GetTempPath(), "kvp-policy-verifier-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(verifierDirectory);
+        try
+        {
+            foreach (var name in AlwaysOnRevisionJournal.FileNames)
+                File.WriteAllText(Path.Combine(verifierDirectory, name), AlwaysOnRevisionJournal.Genesis);
+            var pin = SHA256.HashData(good.TrustedSpki);
+            var verifier = new AlwaysOnPinnedPolicyVerifier(pin, 1, new AlwaysOnRevisionJournal(verifierDirectory, _ => { }));
+            Array.Clear(pin); // constructor must retain an independent snapshot
+            Check(verifier.VerifyAndRecord(good.Document, good.Signature, good.TrustedSpki, now) == policy);
+            void RejectCandidate(SignedAlwaysOnPolicy candidate)
+            {
+                try { verifier.VerifyAndRecord(candidate.Document, candidate.Signature, candidate.TrustedSpki, now); }
+                catch (Exception e) when (e is InvalidDataException or CryptographicException or JsonException) { return; }
+                throw new Exception("Candidat invalide accepté");
+            }
+            var altered = (byte[])good.Document.Clone(); altered[0] ^= 1;
+            RejectCandidate(good with { Document = altered });
+            RejectCandidate(good with { Signature = new byte[64] });
+            using var replacementSigner = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var replacementKey = replacementSigner.ExportSubjectPublicKeyInfo();
+            var replacementSignature = replacementSigner.SignData(good.Document, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            RejectCandidate(good with { TrustedSpki = replacementKey, Signature = replacementSignature });
+            RejectCandidate(Sign(policy with { Revision = 1 }));
+            RejectCandidate(Sign(policy with { ProfileId = "different" }));
+            RejectCandidate(Sign(policy with { Revision = 3 }) with { Signature = new byte[64] });
+            Check(verifier.VerifyAndRecord(good.Document, good.Signature, good.TrustedSpki, now) == policy);
+        }
+        finally { Directory.Delete(verifierDirectory, true); }
+
         var audit = new List<string>();
         var missing = new Platform();
         var missingSupervisor = new AlwaysOnSupervisor(missing, new Challenge(), audit.Add, new VolatileJournal(), trust);

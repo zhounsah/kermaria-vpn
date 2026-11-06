@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup><Compile Include="../Kermaria.Agent/AlwaysOnPinnedPolicyVerifier.cs" Link="AlwaysOnPinnedPolicyVerifier.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/AlwaysOnSupervisor.cs" Link="AlwaysOnSupervisor.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/AlwaysOnRevisionJournal.cs" Link="AlwaysOnRevisionJournal.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/ReconnectBackoff.cs" Link="ReconnectBackoff.cs" /></ItemGroup>
