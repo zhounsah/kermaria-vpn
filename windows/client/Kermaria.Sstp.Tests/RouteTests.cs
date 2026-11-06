@@ -221,13 +221,14 @@ internal static partial class Program
             var api = new FixtureRouteApi(Route()) { ThrowOnGet = true };
             Unknown(ObserveFixture(api), RouteObservationReason.NativeUnavailable); Check(api.Frees == 1);
         });
-        Test("route-fixture-import-allowlist-read-only-system32", () =>
+        Test("route-fixture-assembly-import-allowlist-system32", () =>
         {
             var imports = typeof(PInvoke).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
                 .Select(m => m.GetCustomAttributes(typeof(DllImportAttribute), false).Cast<DllImportAttribute>().SingleOrDefault())
                 .Where(a => a is not null).Cast<DllImportAttribute>().ToArray();
             var allowed = new HashSet<string> { "GetIpForwardTable2", "FreeMibTable", "ConvertInterfaceLuidToIndex",
-                "RasGetEntryPropertiesW", "RasGetConnectStatusW", "RasGetProjectionInfoEx" };
+                "RasGetEntryPropertiesW", "RasGetConnectStatusW", "RasGetProjectionInfoEx", "RasDialW", "RasHangUpW",
+                "CloseHandle" }; // CsWin32 generated dependency for Windows handle types; never RAS cleanup.
             Check(imports.Length == allowed.Count && imports.All(i => allowed.Contains(i.EntryPoint!)));
             var methods = typeof(PInvoke).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
                 .Where(m => m.GetCustomAttributes(typeof(DllImportAttribute), false).Length != 0);

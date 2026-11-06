@@ -8,6 +8,15 @@ de route. Cette tranche part de `fb9cbbc166ebc33baf28d95baf394f2cc1d46085`, bran
 Les écritures de source et de documentation restent dans ce module et son banc.
 Les consignes et documents partagés ont été lus ; ils ne sont pas modifiés.
 
+**Actualisation cycle de vie :** la tranche `s12-sstp-dial-lifecycle`, base
+`4bf9a8b`, réutilise `Evaluate` dans une vérification composée sur fixtures :
+handle/session/politique, projection PPP/EAP, LUID/index et routes exactes.
+Le fournisseur natif de ces liens d'autorité reste absent ; l'observateur
+ne les invente pas. Les imports `RasDialW`/`RasHangUpW` existent désormais dans
+l'assemblage, derrière une porte native sans producteur de capacité ; le lecteur
+de routes reste consultatif. Voir [LIFECYCLE.md](LIFECYCLE.md) et
+[VALIDATION_DIAL.md](VALIDATION_DIAL.md). Activation publique toujours désactivée.
+
 ## Entrée et frontière de confiance
 
 `WindowsRouteSnapshotObserver.Observe(RouteSnapshotRequest, CancellationToken)`
@@ -126,7 +135,8 @@ routes réelles attendues et trafic privé restent à démontrer dans un laborat
 autorisé. Aucun positif SSTP natif n'est revendiqué. Windows Server 2025,
 x86/ARM64, évolutions concurrentes et autres compartiments restent non qualifiés.
 L'accès Hyper-V RDC-07 refusé n'a pas été retenté par une autre voie. Aucun accès
-VM ou changement HOME.BZH ; phase 10E suspendue ; dialer toujours non développé.
+VM ou changement HOME.BZH ; phase 10E suspendue. Le cœur de dialer est maintenant
+codé/testé sur injection interne ; son démarrage natif et sa qualification restent bloqués.
 
 ## Références Microsoft officielles consultées
 

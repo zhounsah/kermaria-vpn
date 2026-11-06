@@ -14,8 +14,8 @@ internal static partial class Program
 
     private static int Main(string[] args)
     {
-        if (args.Length != 1 || args[0] is not ("--fixtures" or "--native" or "--route-fixtures" or "--route-native"))
-        { Console.Error.WriteLine("Usage : --fixtures | --native | --route-fixtures | --route-native (aucun paramètre secret)"); return 2; }
+        if (args.Length != 1 || args[0] is not ("--fixtures" or "--native" or "--route-fixtures" or "--route-native" or "--dial-fixtures" or "--dial-native"))
+        { Console.Error.WriteLine("Usage : --fixtures | --native | --route-fixtures | --route-native | --dial-fixtures | --dial-native (aucun paramètre secret)"); return 2; }
         try
         {
             switch (args[0])
@@ -24,6 +24,8 @@ internal static partial class Program
                 case "--native": Native(); break;
                 case "--route-fixtures": RouteFixtures(); break;
                 case "--route-native": RouteNative(); break;
+                case "--dial-fixtures": DialFixtures(); break;
+                case "--dial-native": DialNative(); break;
             }
             Console.WriteLine($"PASS {args[0]} : {passed} tests ; aucune connexion VPN lancée.");
             return 0;
@@ -181,14 +183,15 @@ internal static partial class Program
             Check(!Request().ToString().Contains("sstp.dev.invalid"));
             Check(!NativeEntryReader.Decode(Entry())!.ToString().Contains("sstp.dev.invalid"));
         });
-        Test("fixture-no-dial-teardown-or-credential-imports", () =>
+        Test("fixture-ras-imports-no-credential-or-profile-mutation", () =>
         {
             var entrypoints = typeof(PInvoke).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
                 .Select(m => m.GetCustomAttributes(typeof(DllImportAttribute), false).Cast<DllImportAttribute>().SingleOrDefault())
                 .Where(a => a is not null).Select(a => a!.EntryPoint).ToHashSet();
             Check(entrypoints.Contains("RasGetEntryPropertiesW"));
-            Check(!entrypoints.Any(e => e is not null && (e.StartsWith("RasDial") || e.StartsWith("RasHangUp") ||
-                e.Contains("Credentials") || e.Contains("EapUserIdentity") || e.StartsWith("RasSet"))));
+            Check(entrypoints.Contains("RasDialW") && entrypoints.Contains("RasHangUpW"));
+            Check(!entrypoints.Any(e => e is not null && (e.Contains("Credentials") ||
+                e.Contains("EapUserIdentity") || e.StartsWith("RasSet"))));
         });
         Test("fixture-acl-protected-trusted-only", () =>
         {

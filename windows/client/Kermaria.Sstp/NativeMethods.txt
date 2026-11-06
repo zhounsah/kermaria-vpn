@@ -27,3 +27,7 @@ GetIpForwardTable2
 FreeMibTable
 ConvertInterfaceLuidToIndex
 ADDRESS_FAMILY
+RasDialW
+RasHangUpW
+RASDIALFUNC
+RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL
