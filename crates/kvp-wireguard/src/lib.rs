@@ -5,6 +5,7 @@
 //! No private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
 pub mod machine_storage;
+pub mod observation;
 mod process;
 pub mod proof;
 pub mod replay_guard;
