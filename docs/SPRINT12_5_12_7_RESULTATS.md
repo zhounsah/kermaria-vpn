@@ -1,6 +1,6 @@
 # Sprints 12.5 à 12.7 — bilan intermédiaire du 6 novembre 2026
 
-**Dernière intégration contrôlée : `c92ac24` (RRAS/IKEv2), après `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
+**Dernière intégration contrôlée : `849015a` (WireGuard), après `c92ac24` (RRAS/IKEv2) et `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
 
 **Décision : progrès de code et d'inventaire, mais 12.5, 12.6 et 12.7 ne sont pas terminés. NO-GO pour une admission ou une interopérabilité native de ces nouveaux providers.** Le résultat `Candidate`, une présence de pair, un service actif ou un compteur ne démontrent pas une connexion VPN utilisable. La phase 10E reste suspendue.
 
@@ -307,6 +307,14 @@ Le résultat SCM local historique ne vaut pas observation de session. Les tests 
 Le lecteur RRAS conserve maintenant le GUID et le couple utilisateur/domaine du **même** `RAS_CONNECTION_EX` que le discriminant de projection IKEv2. `RrasSessionCorrelation.Match` exige une page complète, un GUID unique et exact, une identité exacte et des valeurs de protocole cohérentes. PPP, qui peut recouvrir SSTP, reste `UnknownProtocol`; les états dormant/quarantaine sont écartés. `Ikev2Reported` n'est qu'une correspondance diagnostique dans les données fournies, sans preuve de certificat, de principal Kermaria, d'autorisation, de route ou de trafic. [Contrat et limites](../windows/server/Kermaria.Rras/CORRELATION.md).
 
 Sur le pilote, la compilation Release du banc snapshot termine avec code 0, zéro avertissement et zéro erreur. Le banc snapshot rend code 0 avec **56 nouveaux contrôles de fixtures** ; le banc adaptateur rend code 0 avec **52 contrôles sur doubles et 4 groupes de tests**, dont des structures x86/x64 fabriquées. **Aucune lecture native d'un serveur RRAS actif** n'a été effectuée ; la qualification native IKEv2/SSTP reste non acquise. Aucun accès aux VM ou à HOME.BZH, phase 10E suspendue.
+
+## Addendum — configuration WireGuard signée en laboratoire au pilote `849015a`
+
+Le nouveau parcours `LAB_ONLY` prépare trois namespaces neufs et génère deux clés avec le vrai `wg` avant toute interface WireGuard. Il exige ensuite deux grants Kermaria signés correspondant exactement aux clés, certificats référencés, organisation, hub, ports, provider et routes `/32` fixes. Le bail du registre local reste tenu jusqu'au nettoyage ; l'autorité est recontrôlée pendant la configuration et autour des pings. Les défauts de politique, d'horloge ou d'ancre ferment l'instance et déclenchent le rollback sous preuve de propriété. [Contrat et limites](../crates/kvp-wireguard/POLITIQUE_LAB_NATIVE.md).
+
+**Relance pilote :** `cargo test --locked --offline --manifest-path crates/kvp-wireguard/Cargo.toml` sous WSL termine code 0 avec **54 tests unitaires + 7 intégration**, cinq opt-in ignorés. L'essai natif ciblé `linux_policy_lab::tests::native_` termine code 0 avec **2 tests** : le cas positif observe deux handshakes, ICMP bidirectionnel et teardown vérifié ; neuf cas dégradés rendent chacun un rollback vérifié. Le binaire `wg` externe a été revérifié par SHA-256 avant l'essai. `cargo fmt --check` et Clippy `--lib -D warnings` terminent code 0.
+
+**Portée :** le noyau WireGuard et le trafic Linux sont réels dans des namespaces isolés. L'émetteur de politique, les certificats et l'ancre indépendante sont des fixtures, y compris dans l'essai natif. Aucune session mTLS Kermaria, possession du certificat, ancre globale, surveillance continue, qualification Windows ou admission produit n'est démontrée. Le refus WireGuard de `kvp-policy::authorize_provider` demeure ; aucun `Connected`. HOME.BZH non modifié ; phase 10E suspendue.
 
 ## Conditions de reprise
 
