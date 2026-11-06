@@ -8,7 +8,7 @@ fn fake(
     String,
 ) {
     let mut output = Vec::new();
-    let result = query(BufReader::new(Cursor::new(input)), &mut output);
+    let result = query(&mut BufReader::new(Cursor::new(input)), &mut output);
     (result, String::from_utf8(output).unwrap())
 }
 
@@ -43,4 +43,23 @@ fn rejects_oversized_or_unending_inputs() {
     ] {
         assert!(fake(&input).0.is_err());
     }
+}
+
+#[test]
+fn buffered_client_notification_survives_version_query() {
+    let source = Cursor::new(b"OpenVPN Version: OpenVPN 2.7.8\nManagement Version: 5\nEND\n>CLIENT:CONNECT,1,2\n>CLIENT:ENV,END\n".as_slice());
+    let mut reader = BufReader::new(source);
+    let mut sent = Vec::new();
+    query(&mut reader, &mut sent).unwrap();
+    let mut events = Vec::new();
+    let err = kvp_openvpn::run(&mut reader, &mut sent, |e| events.push(e)).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::UnexpectedEof);
+    assert_eq!(sent, b"version\nclient-deny 1 2 \"policy unavailable\"\n");
+    assert_eq!(
+        events,
+        vec![kvp_openvpn::Event::AdmissionDenied {
+            client_id: 1,
+            key_id: 2
+        }]
+    );
 }

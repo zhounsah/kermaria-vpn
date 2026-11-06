@@ -136,6 +136,8 @@ et `HOLD` sont ignorés ; un événement `CLIENT` ou toute autre ligne inattendu
 arrête la lecture afin de ne pas ignorer une demande d'admission. Les doublons,
 réponses tronquées et caractères de contrôle sont refusés. L'appelant doit
 prévoir des délais de lecture et d'écriture et arrêter le backend en cas d'erreur.
+Le lecteur tamponné est emprunté : après la réponse, l'appelant doit réutiliser
+ce même lecteur pour ne pas perdre les notifications déjà reçues après `END`.
 La réponse est déclarative : elle ne prouve pas l'identité du binaire, une
 version maintenue, l'authenticité du canal ni l'interopérabilité. Cette fonction
 n'est pas raccordée aux superviseurs. Les tests utilisent exclusivement des

@@ -20,16 +20,21 @@ fn invalid() -> io::Error {
 /// Envoie uniquement `version` puis lit jusqu'à `END` sur un flux réservé à
 /// cette requête. Un événement CLIENT, tout message inattendu, erreur, doublon,
 /// troncature ou réponse trop longue interrompt immédiatement la requête.
+/// Le lecteur est emprunté pour conserver son tampon après `END` ; l'appelant
+/// doit continuer à lire le même lecteur plutôt que de reprendre le flux brut.
 /// L'appelant doit garantir les délais, la provenance et la fermeture du backend
 /// sur toute erreur. Le résultat ne prouve pas l'identité ni le statut du backend.
-pub fn query<R: BufRead, W: Write>(mut input: R, mut output: W) -> io::Result<VersionObservation> {
+pub fn query<R: BufRead + ?Sized, W: Write + ?Sized>(
+    input: &mut R,
+    output: &mut W,
+) -> io::Result<VersionObservation> {
     output.write_all(b"version\n")?;
     output.flush()?;
     let mut description = None;
     let mut management_version = None;
     for _ in 0..MAX_LINES {
         let mut line = Vec::new();
-        let n = Read::take(&mut input, (MAX_LINE + 1) as u64).read_until(b'\n', &mut line)?;
+        let n = Read::take(&mut *input, (MAX_LINE + 1) as u64).read_until(b'\n', &mut line)?;
         if n == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
