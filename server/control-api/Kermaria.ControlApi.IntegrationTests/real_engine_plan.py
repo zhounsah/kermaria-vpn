@@ -11,6 +11,7 @@ from pathlib import Path
 import queue
 import secrets
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -20,8 +21,6 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 ROOT = Path(__file__).resolve().parents[3]
-ENGINE = "/tmp/kvp-api-real-plan-engine/debug/kvp-server-lab"
-PROBE = "/tmp/kvp-api-real-plan-engine/debug/kvp-probe-lab"
 WSL = ["wsl.exe", "-d", "Ubuntu-26.04", "--"]
 
 def linux(path):
@@ -71,6 +70,9 @@ def stop(process):
         raise RuntimeError("superviseur WSL terminé en erreur")
 
 def main():
+    browser_mode = "--browser" in sys.argv[1:]
+    target = ("/tmp/kvp-browser-e2e-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:16]
+              if browser_mode else "/tmp/kvp-api-real-plan-engine")
     now = dt.datetime.now(dt.timezone.utc)
     subject = lambda text: x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])
     ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -111,10 +113,10 @@ def main():
         folder = Path(folder)
         try:
             build_script = folder / "build-engine.sh"
-            build_script.write_text('set -eu\ncd "$KVP_FIXTURE_ROOT"\nexport CARGO_HOME="$KVP_FIXTURE_CARGO_HOME" CARGO_TARGET_DIR=/tmp/kvp-api-real-plan-engine CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0\nexec cargo build -p kvp-server --bin kvp-server-lab --bin kvp-probe-lab --locked --offline\n', encoding="utf-8", newline="\n")
+            build_script.write_text('set -eu\ncd "$KVP_FIXTURE_ROOT"\nexport CARGO_HOME="$KVP_FIXTURE_CARGO_HOME" CARGO_TARGET_DIR="$KVP_FIXTURE_TARGET" CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0\nexec cargo build -p kvp-server --bin kvp-server-lab --bin kvp-probe-lab --locked --offline\n', encoding="utf-8", newline="\n")
             build_env = os.environ.copy()
-            build_env.update({"KVP_FIXTURE_ROOT":linux(ROOT), "KVP_FIXTURE_CARGO_HOME":linux(Path.home()/".cargo")})
-            build_env["WSLENV"] = "KVP_FIXTURE_ROOT/u:KVP_FIXTURE_CARGO_HOME/u"
+            build_env.update({"KVP_FIXTURE_ROOT":linux(ROOT), "KVP_FIXTURE_CARGO_HOME":linux(Path.home()/".cargo"), "KVP_FIXTURE_TARGET":target})
+            build_env["WSLENV"] = "KVP_FIXTURE_ROOT/u:KVP_FIXTURE_CARGO_HOME/u:KVP_FIXTURE_TARGET/u"
             build = subprocess.run(WSL + ["/bin/sh", linux(build_script)],env=build_env,capture_output=True,text=True,timeout=180)
             if build.returncode:
                 raise RuntimeError("build moteur Rust verrouillé impossible : " + build.stderr[-4000:])
@@ -130,7 +132,7 @@ def main():
             if safety.returncode:
                 raise RuntimeError("test pidfd impossible : " + safety.stderr[-2000:])
             print(safety.stdout.strip())
-            engine = spawn(ENGINE,["127.0.0.1:0",paths["server.der"],paths["server-key.der"],paths["ca.der"],paths["policy.json"],paths["signature.bin"],paths["public.bin"]],env)
+            engine = spawn(target + "/debug/kvp-server-lab",["127.0.0.1:0",paths["server.der"],paths["server-key.der"],paths["ca.der"],paths["policy.json"],paths["signature.bin"],paths["public.bin"]],env)
             output, errors, q = [], [], queue.Queue()
             threading.Thread(target=reader,args=(engine.stdout,output,q),daemon=True).start()
             threading.Thread(target=reader,args=(engine.stderr,errors),daemon=True).start()
@@ -141,7 +143,7 @@ def main():
             if not ready.startswith("LAB_ONLY READY 127.0.0.1:") or not status.startswith("LAB_ONLY STATUS 127.0.0.1:"):
                 raise RuntimeError("démarrage moteur réel impossible : " + "".join(errors))
             address, port = ready.split()[-1], status.split(":")[-1]
-            probe = spawn(PROBE,[address,"localhost",paths["ca.der"],paths["client.der"],paths["client-key.der"],"org-a","hub-a"],{})
+            probe = spawn(target + "/debug/kvp-probe-lab",[address,"localhost",paths["ca.der"],paths["client.der"],paths["client-key.der"],"org-a","hub-a"],{})
             pout, perr, pq = [], [], queue.Queue()
             threading.Thread(target=reader,args=(probe.stdout,pout,pq),daemon=True).start()
             threading.Thread(target=reader,args=(probe.stderr,perr),daemon=True).start()
@@ -149,14 +151,51 @@ def main():
                 raise RuntimeError("admission QUIC du test indisponible")
             managed_env = os.environ.copy()
             managed_env.update({"KVP_REAL_ENGINE_PORT":port,"KVP_REAL_ENGINE_TOKEN":read_token,"KVP_REAL_CONTROL_TOKEN":control_token,"Logging__LogLevel__Default":"Warning"})
-            test = subprocess.run(["dotnet","run","--project",str(ROOT/"server/control-api/Kermaria.ControlApi.IntegrationTests/Kermaria.ControlApi.IntegrationTests.csproj"),"-c","Release","--","--real-engine-plan"],cwd=ROOT,env=managed_env,capture_output=True,text=True,timeout=90)
+            if "--browser" in sys.argv[1:]:
+                api_project = ROOT / "server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj"
+                api_build = subprocess.run(["dotnet","build",str(api_project),"-c","Release","-warnaserror"],cwd=ROOT,capture_output=True,text=True,timeout=90)
+                if api_build.returncode:
+                    raise RuntimeError("build API impossible : " + api_build.stdout[-3000:] + api_build.stderr[-3000:])
+                audit_path = folder / "browser-audit.jsonl"
+                managed_env.update({"KVP_REAL_BROWSER_E2E":"LAB_ONLY", "KVP_E2E_ADMIN_TOKEN":base64.b64encode(secrets.token_bytes(32)).decode(),
+                    "KVP_E2E_AUDITOR_TOKEN":base64.b64encode(secrets.token_bytes(32)).decode(), "KVP_E2E_AUDIT_PATH":str(audit_path),
+                    "KVP_E2E_API_DLL":str(ROOT / "server/control-api/Kermaria.ControlApi/bin/Release/net10.0/Kermaria.ControlApi.dll")})
+                command = ["node", str(ROOT / "server/web/tests/real-engine-plan.e2e.mjs")]
+                cwd = ROOT / "server/web"
+            else:
+                command = ["dotnet","run","--project",str(ROOT/"server/control-api/Kermaria.ControlApi.IntegrationTests/Kermaria.ControlApi.IntegrationTests.csproj"),"-c","Release","--","--real-engine-plan"]
+                cwd = ROOT
+            if "--browser" in sys.argv[1:]:
+                import windows_job
+                test = windows_job.run(command,cwd,managed_env,timeout=120)
+            else:
+                test = subprocess.run(command,cwd=cwd,env=managed_env,capture_output=True,text=True,timeout=120)
             if test.returncode:
                 raise RuntimeError("test API réel en échec : " + test.stdout[-4000:] + test.stderr[-4000:] + " événements moteur : " + "".join(x for x in errors if '"event":"provider_plan"' in x))
+            expected_count = 2 if "--browser" in sys.argv[1:] else 1
             deadline = time.monotonic()+5
-            while time.monotonic()<deadline and not any('"event":"provider_plan"' in s and '"status":503' in s for s in errors):
+            def plan_events():
+                events = []
+                for line in errors:
+                    try: value = json.loads(line)
+                    except json.JSONDecodeError: continue
+                    if value.get("event") == "provider_plan": events.append(value)
+                return events
+            while time.monotonic()<deadline and len(plan_events()) < expected_count:
                 time.sleep(.05)
-            if not any('"event":"provider_plan"' in s and '"status":503' in s for s in errors):
-                raise RuntimeError("aucun refus 503 observé dans les événements du moteur Rust réel")
+            events = plan_events()
+            if len(events) < expected_count or any(e.get("status") != 503 or e.get("organization") != "org-a" for e in events):
+                raise RuntimeError("refus 503 du moteur Rust réel absent ou incohérent")
+            if "--browser" in sys.argv[1:]:
+                audit = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+                outcomes = [a for a in audit if a.get("Action") == "engine.provider.plan" and a.get("Result") == "engine_refused_unavailable"]
+                if len(events) != 2 or len(outcomes) != 2:
+                    raise RuntimeError("nombre d'événements API/moteur inattendu")
+                for event, outcome in zip(events, outcomes):
+                    audit_time = dt.datetime.fromisoformat(outcome["At"].replace("Z", "+00:00")).timestamp()
+                    if abs(audit_time - event["timestamp_unix_seconds"]) > 5:
+                        raise RuntimeError("événements API/moteur non corrélés dans le temps")
+                print("LAB_ONLY corrélation séquentielle : deux requêtes et deux refus moteur 503, organisation et temps concordants")
             print(test.stdout.strip())
             print("LAB_ONLY moteur Rust réel : événement provider_plan status=503 vérifié ; aucun provider activé")
         finally:
