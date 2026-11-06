@@ -14,7 +14,7 @@ use ring::{digest::SHA256, hmac};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs::{File, OpenOptions},
+    fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
 };
@@ -85,10 +85,15 @@ fn genesis(key: &hmac::Key) -> [u8; 32] {
     out
 }
 
+#[cfg(target_os = "linux")]
+type HeldFile = crate::lab_key_registry::LockedFile;
+#[cfg(not(target_os = "linux"))]
+type HeldFile = File;
+
 /// Holds the file lock for its lifetime. It never creates or repairs a missing
 /// journal. The caller must use an initialized and independently anchored file.
 pub struct FileGuard<A> {
-    file: File,
+    file: HeldFile,
     anchor: A,
     key: hmac::Key,
     head: [u8; 32],
@@ -98,7 +103,7 @@ pub struct FileGuard<A> {
 
 #[cfg(windows)]
 fn locked(path: &Path) -> std::io::Result<File> {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
     // OPEN_REPARSE_POINT avoids following a final-component reparse point;
     // protected parent components are still a deployment requirement.
     OpenOptions::new()
@@ -108,19 +113,16 @@ fn locked(path: &Path) -> std::io::Result<File> {
         .custom_flags(0x00200000)
         .open(path)
 }
-#[cfg(unix)]
-fn locked(path: &Path) -> std::io::Result<File> {
-    use std::os::fd::AsRawFd;
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)?;
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(file)
+#[cfg(target_os = "linux")]
+fn locked(path: &Path) -> std::io::Result<HeldFile> {
+    // Shares the qualified-filesystem check and RAII flock guard with the
+    // LAB key registry, including failure paths before FileGuard construction.
+    crate::lab_key_registry::open_locked(path)
+        .map_err(|_| std::io::Error::other("exclusive journal unavailable"))
+}
+#[cfg(not(any(windows, target_os = "linux")))]
+fn locked(_: &Path) -> std::io::Result<HeldFile> {
+    Err(std::io::Error::other("exclusive journal unavailable"))
 }
 
 impl<A: ExternalAnchor> FileGuard<A> {
@@ -147,7 +149,8 @@ impl<A: ExternalAnchor> FileGuard<A> {
             }
         }
         let mut bytes = Vec::new();
-        (&mut file)
+        let reader: &mut File = &mut file;
+        reader
             .take(LIMIT + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| GuardError)?;

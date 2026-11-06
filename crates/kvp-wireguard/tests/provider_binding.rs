@@ -15,10 +15,10 @@ use ring::{
 };
 use serde_json::json;
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[derive(Clone)]
 struct LabAnchor(std::rc::Rc<std::cell::RefCell<([u8; 32], u64, String)>>);
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 impl kvp_wireguard::lab_key_registry::RegistryAnchor for LabAnchor {
     fn verify_head(
         &mut self,
@@ -112,11 +112,11 @@ fn signed_policy_candidate_stays_closed_for_handshake_and_policy_change() {
     };
     let route = Prefix::new("10.2.0.0".parse().unwrap(), 24).unwrap();
     let peer = Peer::propose("org-a", [3; 32], vec![route], "org-a", &[route]).unwrap();
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     let lab_record;
     // Real local file/RAII lease with a fake independent anchor, never an
     // admission. The PKCS8 and HMAC fixture secrets are generated in memory.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         use kvp_wireguard::lab_key_registry::{initialize_new_lab, LabRegistry};
         use kvp_wireguard::provider_binding::verify_provider_binding_leased;
@@ -212,7 +212,7 @@ fn signed_policy_candidate_stays_closed_for_handshake_and_policy_change() {
         verify_provider_binding(&policy, &request, &peer, 20, &store, &mut registry),
         Err(ProviderBindingError::Denied)
     );
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     {
         use kvp_wireguard::lab_key_registry::LabRegistry;
         let (path, secret, anchor) = lab_record;

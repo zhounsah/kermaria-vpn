@@ -183,22 +183,74 @@ impl State {
     }
 }
 
-#[cfg(unix)]
-fn open_locked(path: &Path) -> Result<File, RegistryError> {
+/// Owns the flock as soon as it is acquired, including failed journal opens.
+pub(crate) struct LockedFile(File);
+impl std::ops::Deref for LockedFile {
+    type Target = File;
+    fn deref(&self) -> &File {
+        &self.0
+    }
+}
+impl std::ops::DerefMut for LockedFile {
+    fn deref_mut(&mut self) -> &mut File {
+        &mut self.0
+    }
+}
+impl Drop for LockedFile {
+    fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::fd::AsRawFd;
+            // SAFETY: the held descriptor remains valid throughout Drop.
+            // Failure remains fail-closed if an inherited copy retains the lock.
+            let _ = unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+        }
+    }
+}
+
+// The HA LAB bank uses this same Linux allowlist; remote/unknown filesystems
+// are not known to preserve same-inode flock exclusion and fail closed.
+#[cfg(target_os = "linux")]
+fn supported_filesystem(file: &File) -> Result<(), RegistryError> {
+    use std::os::fd::AsRawFd;
+    let mut info = std::mem::MaybeUninit::<libc::statfs>::uninit();
+    // SAFETY: `info` points to writable storage; the descriptor is live.
+    if unsafe { libc::fstatfs(file.as_raw_fd(), info.as_mut_ptr()) } != 0 {
+        return Err(RegistryError);
+    }
+    // SAFETY: fstatfs succeeded and initialized the structure.
+    let magic = unsafe { info.assume_init() }.f_type;
+    if !matches!(magic, 0xEF53 | 0x0102_1994) {
+        return Err(RegistryError);
+    }
+    Ok(())
+}
+#[cfg(target_os = "linux")]
+pub(crate) fn open_locked(path: &Path) -> Result<LockedFile, RegistryError> {
     use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
     let file = OpenOptions::new()
         .read(true)
         .write(true)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .open(path)
         .map_err(|_| RegistryError)?;
+    if !file.metadata().map_err(|_| RegistryError)?.is_file() {
+        return Err(RegistryError);
+    }
+    supported_filesystem(&file)?;
+    // Require close-on-exec on the actual descriptor; it does not prevent
+    // inheritance during the interval between fork and exec.
+    let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) };
+    if flags < 0 || flags & libc::FD_CLOEXEC == 0 {
+        return Err(RegistryError);
+    }
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err(RegistryError);
     }
-    Ok(file)
+    Ok(LockedFile(file))
 }
-#[cfg(not(unix))]
-fn open_locked(_: &Path) -> Result<File, RegistryError> {
+#[cfg(not(target_os = "linux"))]
+fn open_locked(_: &Path) -> Result<LockedFile, RegistryError> {
     Err(RegistryError)
 }
 
@@ -244,12 +296,16 @@ fn read_file(file: &mut File, path: &Path) -> Result<Vec<u8>, RegistryError> {
 /// Explicit LAB provisioning. Never use this to recover a missing/rolled-back
 /// registry: the independent anchor must be provisioned separately. Parent path,
 /// permissions and filesystem reliability are trusted LAB prerequisites.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 pub fn initialize_new_lab(path: &Path, secret: &[u8; 32]) -> Result<[u8; 32], RegistryError> {
     use std::os::unix::fs::OpenOptionsExt;
     if !path.is_absolute() || *secret == [0; 32] {
         return Err(RegistryError);
     }
+    // Refuse unsupported mounts before creating the journal. Trusted parent
+    // directories remain a prerequisite; this is not an anti-rename scheme.
+    let parent = File::open(path.parent().ok_or(RegistryError)?).map_err(|_| RegistryError)?;
+    supported_filesystem(&parent)?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -257,6 +313,7 @@ pub fn initialize_new_lab(path: &Path, secret: &[u8; 32]) -> Result<[u8; 32], Re
         .custom_flags(libc::O_NOFOLLOW)
         .open(path)
         .map_err(|_| RegistryError)?;
+    supported_filesystem(&file)?;
     let head = genesis(&hmac::Key::new(hmac::HMAC_SHA256, secret));
     file.write_all(&head)
         .and_then(|_| file.sync_all())
@@ -266,7 +323,7 @@ pub fn initialize_new_lab(path: &Path, secret: &[u8; 32]) -> Result<[u8; 32], Re
 
 /// Exclusive lock is held until this registry or the owning lease is dropped.
 pub struct LabRegistry<A> {
-    file: File,
+    file: LockedFile,
     path: PathBuf,
     anchor: A,
     key: hmac::Key,
@@ -516,7 +573,7 @@ impl<A: RegistryAnchor> WireGuardKeyRegistry for LabKeyLease<A> {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use ring::rand::{SecureRandom, SystemRandom};
@@ -588,20 +645,14 @@ mod tests {
         })));
         (dir, secret, anchor)
     }
-    // Only for expected successful fixture reopens: other parallel tests can
-    // briefly inherit a held file descriptor across process creation. The real
-    // registry itself never retries a contested lock.
+    // No retry: preserve immediate visibility of any lock conflict.
     fn open_fixture(path: &Path, key: &[u8; 32], anchor: Anchor) -> LabRegistry<Anchor> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        loop {
-            if let Ok(registry) = LabRegistry::open(path, key, anchor.clone()) {
-                return registry;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "fixture registry remained unavailable"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        match LabRegistry::open(path, key, anchor) {
+            Ok(registry) => registry,
+            Err(_) => panic!(
+                "fixture open failed; OS error {:?}",
+                std::io::Error::last_os_error().raw_os_error()
+            ),
         }
     }
     fn scope<'a>(b: &'a Binding, hash: &'a str, rev: u64) -> WireGuardKeyScope<'a> {
@@ -776,6 +827,190 @@ mod tests {
         drop(registry);
         assert!(LabRegistry::open(&path, &key, anchor).is_err());
     }
+    // Isolated child test: all code between fork and _exit uses only
+    // async-signal-safe libc calls. No WireGuard process or secret is logged.
+    #[test]
+    fn fork_window_probe_child() {
+        if std::env::var_os("KVP_LAB_FORK_PROBE").is_none() {
+            return;
+        }
+        use std::os::fd::AsRawFd;
+        enum Holder {
+            Raw(File),
+            Guard(LockedFile),
+            Registry(LabRegistry<Anchor>),
+        }
+        for mode in 0..3 {
+            let (dir, key, anchor) = fixture();
+            let path = dir.path().join("registry");
+            let holder = if mode == 2 {
+                Holder::Registry(open_fixture(&path, &key, anchor))
+            } else if mode == 1 {
+                Holder::Guard(open_locked(&path).unwrap())
+            } else {
+                let file = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&path)
+                    .unwrap();
+                assert_eq!(
+                    unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+                    0
+                );
+                Holder::Raw(file)
+            };
+            let fd = match &holder {
+                Holder::Raw(f) => f.as_raw_fd(),
+                Holder::Guard(f) => f.as_raw_fd(),
+                Holder::Registry(r) => r.file.as_raw_fd(),
+            };
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            assert!(flags >= 0 && flags & libc::FD_CLOEXEC != 0);
+            let mut pipe = [0; 2];
+            assert_eq!(
+                unsafe { libc::pipe2(pipe.as_mut_ptr(), libc::O_CLOEXEC) },
+                0
+            );
+            let child = unsafe { libc::fork() };
+            assert!(child >= 0);
+            if child == 0 {
+                unsafe {
+                    libc::close(pipe[1]);
+                    let mut byte = 0u8;
+                    let n = libc::read(pipe[0], (&mut byte as *mut u8).cast(), 1);
+                    libc::_exit(if n == 1 { 0 } else { 1 });
+                }
+            }
+            unsafe {
+                libc::close(pipe[0]);
+            }
+            drop(holder);
+            // Closing the raw FD leaves the inherited lock held; dropping the
+            // guard and registry explicitly unlock it while the child is alive.
+            let contender = open_locked(&path);
+            let blocked = contender.is_err();
+            drop(contender);
+            let byte = [1u8];
+            let written = unsafe { libc::write(pipe[1], byte.as_ptr().cast(), 1) };
+            unsafe {
+                libc::close(pipe[1]);
+            }
+            let mut status = 0;
+            assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
+            assert_eq!(written, 1);
+            assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
+            assert_eq!(blocked, mode == 0);
+            assert!(open_locked(&path).is_ok());
+        }
+    }
+
+    #[test]
+    fn cloexec_keeps_fork_window_but_closes_after_exec() {
+        use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
+        use std::process::{Command, Stdio};
+        if let (Some(raw), Some(path)) = (
+            std::env::var_os("KVP_LAB_EXEC_FD"),
+            std::env::var_os("KVP_LAB_EXEC_PATH"),
+        ) {
+            let fd: i32 = raw.to_string_lossy().parse().unwrap();
+            let reference = std::fs::metadata(path).unwrap();
+            let inherited = std::fs::metadata(format!("/proc/self/fd/{fd}"));
+            assert!(
+                !inherited.is_ok_and(|m| m.dev() == reference.dev() && m.ino() == reference.ino())
+            );
+            return;
+        }
+        let (dir, key, anchor) = fixture();
+        let path = dir.path().join("registry");
+        let plain = OpenOptions::new().read(true).open(&path).unwrap();
+        let plain_flags = unsafe { libc::fcntl(plain.as_raw_fd(), libc::F_GETFD) };
+        assert!(plain_flags >= 0 && plain_flags & libc::FD_CLOEXEC != 0);
+        drop(plain);
+        // Reproduce ec4adfb's original OpenOptions flags, without explicitly
+        // requesting O_CLOEXEC, and inspect the kernel descriptor flag.
+        use std::os::unix::fs::OpenOptionsExt;
+        let original = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&path)
+            .unwrap();
+        let original_flags = unsafe { libc::fcntl(original.as_raw_fd(), libc::F_GETFD) };
+        assert!(original_flags >= 0 && original_flags & libc::FD_CLOEXEC != 0);
+        drop(original);
+        let registry = open_fixture(&path, &key, anchor);
+        let fd = registry.file.as_raw_fd();
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+        assert!(flags >= 0 && flags & libc::FD_CLOEXEC != 0);
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "lab_key_registry::tests::cloexec_keeps_fork_window_but_closes_after_exec",
+            ])
+            .env("KVP_LAB_EXEC_FD", fd.to_string())
+            .env("KVP_LAB_EXEC_PATH", &path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(child.success());
+        drop(registry);
+        // Run the deliberate fork-window experiment in a separate process.
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "lab_key_registry::tests::fork_window_probe_child",
+            ])
+            .env("KVP_LAB_FORK_PROBE", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(child.success());
+    }
+
+    #[test]
+    fn rejects_real_unqualified_mount_when_supplied() {
+        let Some(base) = std::env::var_os("KVP_LAB_UNSUPPORTED_MOUNT") else {
+            return;
+        };
+        let base = Path::new(&base);
+        assert!(supported_filesystem(&File::open(base).unwrap()).is_err());
+        let dir = tempfile::tempdir_in(base).unwrap();
+        let path = dir.path().join("registry");
+        let mut secret = [0u8; 32];
+        SystemRandom::new().fill(&mut secret).unwrap();
+        assert!(initialize_new_lab(&path, &secret).is_err());
+        assert!(!path.exists());
+        File::create(&path).unwrap();
+        assert!(open_locked(&path).is_err());
+        struct ReplayAnchor;
+        impl crate::replay_guard::ExternalAnchor for ReplayAnchor {
+            fn verify(
+                &mut self,
+                _: &[u8; 32],
+                _: &str,
+                _: &[u8; 32],
+            ) -> Result<(), crate::proof::GuardError> {
+                Ok(())
+            }
+            fn advance(
+                &mut self,
+                _: &[u8; 32],
+                _: &[u8; 32],
+                _: &str,
+                _: &[u8; 32],
+            ) -> Result<(), crate::proof::GuardError> {
+                Ok(())
+            }
+        }
+        let replay = dir.path().join("replay-journal");
+        std::fs::write(&replay, crate::replay_guard::provisioning_genesis(&secret)).unwrap();
+        assert!(crate::replay_guard::FileGuard::open(&replay, &secret, ReplayAnchor).is_err());
+    }
+
     struct TrustAnyHead;
     impl RegistryAnchor for TrustAnyHead {
         fn verify_head(&mut self, _: &[u8; 32]) -> Result<(), RegistryError> {
