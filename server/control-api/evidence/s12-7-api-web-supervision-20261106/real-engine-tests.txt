@@ -1,0 +1,10 @@
+LAB_ONLY binaire précompilé explicite kvp-server-lab sha256=d2c91fdb82f961e3939aff2ce8c699b5cd0f17f0e506023aedca37a6a89248e2
+LAB_ONLY binaire précompilé explicite kvp-probe-lab sha256=2262050220881fb586c78360e506c77208ee761508d3065a4fbd91724ed12938
+LAB_ONLY pidfd : identité expirée et escalade bornée vérifiées
+PASS contrat runtime : phases HOLD/arrêt, corrélation, fraîcheur et refus Connected
+PASS contrat autorité moteur : fraîcheur, portée, sessions, champs, doublons et limites
+LAB_ONLY supervision API .NET → Rust réelle : capture vide, corrélation et no-store ; aucun cycle HOLD inventé
+LAB_ONLY autorité moteur réelle → API : génération mTLS et politique exactes, activation indisponible
+LAB_ONLY API réelle → moteur Rust réel : POST observé 503, contrôles négatifs OK
+LAB_ONLY moteur Rust réel : source installée, propriété corrélée à mTLS, provider_plan 503 machine_ownership_unavailable ; aucun provider activé
+LAB_ONLY nettoyage pidfd confirmé : moteur et sonde terminés et récoltés

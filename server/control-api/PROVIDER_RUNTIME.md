@@ -11,10 +11,16 @@ L'API expose deux lectures administratives du moteur réellement configuré :
 | `GET /api/v1/engine/provider-runtime` | Tentatives HOLD historiques, phase, motif d'arrêt, PID observé, génération mTLS, digest de politique et corrélation | `provider_held_lifecycle` ; un PID ou la phase `held` ne prouve ni tunnel ni trafic ni droits actuels |
 
 L'organisation provient du principal authentifié. Les paramètres de requête
-client sont refusés. Seul le rôle administrateur avec le droit existant de
-planification peut lire ces données ; l'API écrit intention et résultat dans
+client sont refusés. Le runtime exige la permission dédiée
+`engine.provider.runtime.read`, accordée au seul administrateur ; l'autorité
+conserve le droit de planification. L'API écrit intention et résultat dans
 l'audit avant de rendre un succès. Les réponses exigent `Cache-Control: no-store`
 du moteur et le conservent côté API. Le jeton de contrôle reste côté serveur.
+
+Le [complément API/Web Sprint 12.7](SPRINT12_7_API_WEB_RESULTATS.md) décrit la
+supervision Diagnostics, les réponses 503, la corrélation, l'idempotence des
+lectures et les nouvelles vérifications. Le [contrat HTTP local](provider-runtime.openapi.yaml)
+est limité au runtime ; aucun endpoint d'arrêt ou d'activation n'y est déclaré.
 
 Les lecteurs bornent le corps à 128 Kio et deux secondes, exigent les champs
 exacts et refusent les doublons, champs inconnus, organisations divergentes,
