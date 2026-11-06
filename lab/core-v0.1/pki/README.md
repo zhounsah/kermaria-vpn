@@ -1,5 +1,7 @@
 # Fixtures PKI publiques — Core V0.1 LAB_ONLY
 
+Pour la préparation explicite de deux bindings et les limites de reprise de la campagne 10D, voir [reprise du 6 novembre](REPRISE_10D_20261106.md). Les passages ci-dessous décrivent aussi l'ancienne commande à un seul binding ; l'option à deux clients ne réalise pas l'émission des certificats serveur.
+
 Cet outil construit en mémoire une autorité EC P-256, un certificat serveur et deux certificats clients valides une heure, ainsi qu'une politique v2 Ed25519 signée avec deux ports et deux ACL directionnelles. Il écrit un seul manifeste JSON contenant uniquement les certificats DER, les octets exacts de politique, la signature et la clé publique de signature, encodés en base64 avec leurs empreintes SHA-256. Les clés privées ne sont pas sérialisées ; elles disparaissent à la fin du processus. Chaque exécution crée de nouvelles clés, numéros de série et dates : la procédure est reproductible, les octets ne sont pas déterministes.
 
 Prérequis : Python 3 avec `cryptography` (testé localement avec 50.0.2). Depuis la racine du worktree, choisir un chemin de sortie inexistant dont le parent existe :

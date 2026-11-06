@@ -288,6 +288,9 @@ def main():
     prep.add_argument("--port", type=int, required=True)
     prep.add_argument("--vlan", type=int, required=True)
     prep.add_argument("--hours", type=int, default=8)
+    prep.add_argument("--second-certificate")
+    prep.add_argument("--second-port", type=int)
+    prep.add_argument("--second-mac")
     rev = sub.add_parser("prepare-revocation")
     for option in ("previous-dir", "signer-sha256", "certificate", "output"):
         rev.add_argument("--" + option, required=True)
@@ -329,6 +332,16 @@ def main():
                       "max_sessions": 1, "queue_capacity": 16, "bindings": [
                           {"certificate_der": list(cert), "organization_id": org, "hub_id": hub,
                            "port_id": a.port, "vlan_id": a.vlan, "source_mac": list(bytes.fromhex(a.mac))}], "rules": []}
+            second = (a.second_certificate, a.second_port, a.second_mac)
+            if any(v is not None for v in second):
+                if any(v is None for v in second) or not re.fullmatch(r"[0-9a-fA-F]{12}", a.second_mac):
+                    raise ValueError("second certificat, port et MAC requis ensemble")
+                policy["bindings"].append({"certificate_der": list(read(a.second_certificate, 8192)),
+                    "organization_id": org, "hub_id": hub, "port_id": a.second_port,
+                    "vlan_id": a.vlan, "source_mac": list(bytes.fromhex(a.second_mac))})
+                policy["max_sessions"] = 2
+                policy["rules"] = [{"organization_id": org, "hub_id": hub, "from_port": source, "to_port": dest}
+                                   for source, dest in ((a.port, a.second_port), (a.second_port, a.port))]
             validate_policy(policy, start)
             document = json.dumps(policy, separators=(",", ":"), ensure_ascii=True).encode()
             output(a.output, document)

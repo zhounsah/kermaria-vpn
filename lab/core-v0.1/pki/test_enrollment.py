@@ -127,6 +127,28 @@ class EnrollmentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 e.load_secret(Path(__file__), b"passphrase")
 
+    def test_two_client_policy_and_partial_or_colliding_inputs(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            cert1, cert2 = root / "one.der", root / "two.der"
+            cert1.write_bytes(self.make_client().public_bytes(serialization.Encoding.DER))
+            cert2.write_bytes(self.make_client().public_bytes(serialization.Encoding.DER))
+            def run(extra, output):
+                argv = ["enrollment.py", "--scope", "LAB_ONLY", "prepare-policy", "--certificate", str(cert1),
+                        "--organization", "org-lab", "--hub", "hub", "--mac", "020000000001",
+                        "--port", "1", "--vlan", "10", "--output", str(output), *extra]
+                with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    return e.main()
+            opts = ["--second-certificate", str(cert2), "--second-port", "2", "--second-mac", "020000000002"]
+            self.assertEqual(0, run(opts, root / "ok.json"))
+            policy = json.loads((root / "ok.json").read_bytes())
+            self.assertEqual(2, policy["max_sessions"])
+            self.assertEqual({(1, 2), (2, 1)}, {(r["from_port"], r["to_port"]) for r in policy["rules"]})
+            self.assertEqual([cert1.read_bytes(), cert2.read_bytes()], [bytes(b["certificate_der"]) for b in policy["bindings"]])
+            self.assertEqual(1, run(opts[:2], root / "partial.json"))
+            self.assertEqual(1, run(["--second-certificate", str(cert2), "--second-port", "1", "--second-mac", "020000000002"], root / "collision.json"))
+            self.assertFalse((root / "collision.json").exists())
+
     @unittest.skipUnless(shutil.which("dotnet"), "SDK .NET absent")
     def test_dotnet_csr_and_exact_subject(self):
         # Même construction CertificateRequest que MachineEnrollmentLab.CreateCsr.
