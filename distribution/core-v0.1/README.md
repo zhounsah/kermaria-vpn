@@ -10,6 +10,8 @@ Windows x64, Git avec `git.exe`, `tar.exe`, Rust et Cargo pour Windows avec une 
 
 ## Construire
 
+Le paquet Core actuel inclut `kvp-crl-host-lab.exe` avec le moteur serveur et `Kermaria.PilotCli.Lab.exe` avec l'agent et WPF. Le vérificateur exige ces deux exécutables ; leurs présences dans un paquet ne prouvent ni service CRL actif ni commande IPC réussie.
+
 Depuis le worktree Git contenant ce dossier, créer au préalable un dossier parent de sortie **hors du dépôt**, puis choisir une destination absolue encore inexistante :
 
 ```powershell

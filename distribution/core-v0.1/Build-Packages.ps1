@@ -79,12 +79,14 @@ $client = Join-Path $output 'client'
 New-Item -ItemType Directory -Path $server,$client | Out-Null
 Push-Location $source
 try {
-    Invoke-Checked $cargoPath @('build','--locked','--release','-p','kvp-server','--bin','kvp-server-lab')
+    Invoke-Checked $cargoPath @('build','--locked','--release','-p','kvp-server','--bin','kvp-server-lab','--bin','kvp-crl-host-lab')
     $engine = Join-Path $source 'target/release/kvp-server-lab.exe'
-    if (-not (Test-Path -LiteralPath $engine -PathType Leaf)) { throw 'Binaire Rust Windows absent.' }
+    $crlHost = Join-Path $source 'target/release/kvp-crl-host-lab.exe'
+    if (-not (Test-Path -LiteralPath $engine -PathType Leaf) -or -not (Test-Path -LiteralPath $crlHost -PathType Leaf)) { throw 'Binaires Rust Windows absents.' }
     New-Item -ItemType Directory -Path (Join-Path $server 'moteur') | Out-Null
     Copy-Item -LiteralPath $engine -Destination (Join-Path $server 'moteur/kvp-server-lab.exe')
-    foreach ($item in @(@('server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj','api',$server), @('windows/client/Kermaria.Agent/Kermaria.Agent.csproj','agent',$client), @('windows/client/Kermaria.Client/Kermaria.Client.csproj','wpf',$client))) {
+    Copy-Item -LiteralPath $crlHost -Destination (Join-Path $server 'moteur/kvp-crl-host-lab.exe')
+    foreach ($item in @(@('server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj','api',$server), @('windows/client/Kermaria.Agent/Kermaria.Agent.csproj','agent',$client), @('windows/client/Kermaria.Client/Kermaria.Client.csproj','wpf',$client), @('windows/client/Kermaria.PilotCli.Lab/Kermaria.PilotCli.Lab.csproj','cli',$client))) {
         $publish = Join-Path $work ("publish-" + $item[1])
         Invoke-Checked $dotnet @('publish', $item[0], '-c','Release','-r','win-x64','--self-contained','false','-o',$publish,'-p:DebugType=None','-p:DebugSymbols=false')
         Copy-Published $publish (Join-Path $item[2] $item[1]) 'dotnet'
@@ -92,7 +94,7 @@ try {
     Push-Location (Join-Path $source 'server/web')
     try { Invoke-Checked $npm @('ci','--no-audit','--no-fund'); Invoke-Checked $npm @('run','build') } finally { Pop-Location }
     Copy-Published (Join-Path $source 'server/web/dist') (Join-Path $server 'web') 'web'
-    foreach ($required in @('serveur/moteur/kvp-server-lab.exe','serveur/api/Kermaria.ControlApi.exe','serveur/web/index.html','client/agent/Kermaria.Agent.exe','client/wpf/Kermaria.Client.exe')) {
+    foreach ($required in @('serveur/moteur/kvp-server-lab.exe','serveur/moteur/kvp-crl-host-lab.exe','serveur/api/Kermaria.ControlApi.exe','serveur/web/index.html','client/agent/Kermaria.Agent.exe','client/wpf/Kermaria.Client.exe','client/cli/Kermaria.PilotCli.Lab.exe')) {
         if (-not (Test-Path -LiteralPath (Join-Path $output $required) -PathType Leaf)) { throw "Composant absent : $required" }
     }
     Write-Manifest $server 'serveur' $commit $versions
