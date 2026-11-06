@@ -66,6 +66,29 @@ socket acceptée et au handle du processus détenu, échouer fermé si la table 
 incomplète ou inaccessible, et démontrer une protection adaptée aux autres
 processus locaux. Une correspondance PID seule ne suffit pas comme preuve.
 
+`windows_tcp_observation::observe` complète ce modèle par une collecte Windows
+réelle : `GetExtendedTcpTable` lit les connexions IPv4 et leurs PID de contexte
+de bind ; les extrémités sont extraites du `TcpStream` déjà accepté, et le PID
+vient du `Child` dont le handle est encore détenu et dont la sortie est vérifiée
+avant et après collecte. Table excessive, instable, inaccessible, tronquée,
+tuple non loopback, processus terminé, ligne absente, ambiguë ou attribuée à un
+autre PID : erreur. Le résultat ne contient pas les autres lignes système.
+
+Cette observation reste consultative et n'ouvre pas le superviseur. La table est
+un instantané : elle ne lie pas atomiquement le processus à l'usage ultérieur du
+socket. Le PID indique le contexte du bind, pas nécessairement le détenteur
+courant ; duplication/héritage de handle, fermeture et réutilisation du tuple,
+et interférence privilégiée ne sont pas exclues. L'écouteur, son exclusivité
+`SO_EXCLUSIVEADDRUSE`, l'authentification du serveur auprès d'OpenVPN, l'identité
+et l'intégrité du binaire/configuration restent non établis. Le maintien d'un
+handle et les deux contrôles d'existence ne rendent pas ces opérations atomiques.
+Ni l'admission ni une commande management ne découlent d'un résultat positif.
+Un test Windows utilise deux faux processus et une écoute éphémère 127.0.0.1 pour
+comparer les observations au comportement de la table OS ; il ne teste pas OpenVPN.
+
+Références Windows : https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable
+et https://learn.microsoft.com/en-us/windows/win32/api/tcpmib/ns-tcpmib-mib_tcprow_owner_pid
+
 Sources : https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt
 et https://github.com/OpenVPN/openvpn/blob/master/doc/interactive-service-notes.rst
 

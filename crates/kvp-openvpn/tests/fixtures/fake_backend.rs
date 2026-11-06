@@ -41,6 +41,17 @@ fn main() {
 fn main() {
     use std::time::Duration;
     let args: Vec<_> = std::env::args_os().collect();
+    if args.len() == 3 && args[1] == "--lab-tcp" {
+        use std::io::Read;
+        let port: u16 = args[2].to_str().unwrap().parse().unwrap();
+        let mut stream =
+            std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let _ = stream.read(&mut [0u8; 1]);
+        return;
+    }
     assert_eq!(args.len(), 2);
     assert_eq!(args[1], "--version");
     let exe = std::env::current_exe().unwrap();
