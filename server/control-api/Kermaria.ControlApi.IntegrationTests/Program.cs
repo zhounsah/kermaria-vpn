@@ -144,7 +144,8 @@ var enginePort = ((IPEndPoint)listener.LocalEndpoint).Port;
 
 string engineBody = """{"version":2,"mode":"LAB_ONLY","organization":"org-lab","engineState":"available","hubs":[{"id":"hub-a","ports":[{"id":1,"state":"connected"}],"counters":{"received":"2","receivedBytes":"120","forwarded":"1","forwardedBytes":"60","dropped":"1","rateLimited":"0","macFlaps":"0"}}],"sessions":[{"hubId":"hub-a","portId":1,"state":"connected"}]}""";
 string providerBody = """{"version":1,"mode":"LAB_ONLY","organization":"org-lab","source":"engine","fallback":false,"quicObservedSessions":1,"providers":[{"id":"quic","state":"unavailable","l2":true,"l3":true},{"id":"ikev2","state":"unsupported","l2":false,"l3":false},{"id":"openvpn","state":"unsupported","l2":false,"l3":false},{"id":"sstp","state":"unsupported","l2":false,"l3":false},{"id":"wireguard","state":"unsupported","l2":false,"l3":false}]}""";
-string planningBody = System.Text.Json.JsonSerializer.Serialize(new { version = 1, mode = "LAB_ONLY", organization = "org-lab", source = "engine", policyRevision = "3", policySha256 = new string('a', 64), ownershipSnapshot = "unavailable", candidate = "unavailable", fallback = false });
+var planningExpiry = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+string planningBody = System.Text.Json.JsonSerializer.Serialize(new { version = 1, mode = "LAB_ONLY", organization = "org-lab", source = "engine", policyRevision = "3", policyExpiresAt = planningExpiry, policySha256 = new string('a', 64), ownershipSnapshot = "unavailable", candidate = "unavailable", fallback = false });
 
 var engineStatus = "200 OK";
 var enrollmentCalls = 0;
@@ -317,11 +318,16 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             using var response = await linkedClient.SendAsync(evidenceRequest);
             var evidence = await response.Content.ReadFromJsonAsync<ProviderPlanningEvidence>();
             Check(response.StatusCode == HttpStatusCode.OK && response.Headers.CacheControl?.NoStore == true && evidence?.Organization == "org-lab" && evidence.PolicyRevision == "3" && evidence.OwnershipSnapshot == "unavailable" && evidence.Candidate == "unavailable" && evidence.Fallback == false, "métadonnées moteur doublé sans candidat");
+            var expiration = DateTimeOffset.FromUnixTimeSeconds(long.Parse(planningExpiry, System.Globalization.CultureInfo.InvariantCulture));
+            Check(evidence!.IsCurrent(expiration.AddSeconds(-1)) && !evidence.IsCurrent(expiration), "preuve refusée à l'instant exact d'expiration");
         }
         var originalPlanningBody = planningBody;
         foreach (var bad in new[] {
             originalPlanningBody.Replace("org-lab", "org-other"),
             originalPlanningBody.Replace("\"policyRevision\":\"3\"", "\"policyRevision\":\"03\""),
+            originalPlanningBody.Replace("\"policyExpiresAt\":\"" + planningExpiry + "\"", "\"policyExpiresAt\":\"1\""),
+            originalPlanningBody.Replace("\"policyExpiresAt\":\"" + planningExpiry + "\"", "\"policyExpiresAt\":\"0" + planningExpiry + "\""),
+            originalPlanningBody.Replace("\"policyExpiresAt\":\"" + planningExpiry + "\",", ""),
             originalPlanningBody.Replace("\"policySha256\":\"" + new string('a', 64), "\"policySha256\":\"" + new string('Z', 64)),
             originalPlanningBody.Replace("\"candidate\":\"unavailable\"", "\"candidate\":\"ready\""),
             originalPlanningBody.Replace("\"ownershipSnapshot\":\"unavailable\"", "\"ownershipSnapshot\":\"complete\""),
@@ -333,6 +339,16 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         }
         planningBody = originalPlanningBody;
         Check(await engine.ReadProviderPlanningEvidence("org-lab", default) is null, "jeton de contrôle requis pour le pont");
+        // The policy expires after the engine response is parsed but before the API returns it.
+        var expirationAudit = path + ".planning-expiry";
+        var boundary = DateTimeOffset.FromUnixTimeSeconds(long.Parse(planningExpiry, System.Globalization.CultureInfo.InvariantCulture));
+        var expiryApi = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", expirationAudit, 0, enginePort, engineToken, controlToken), new BoundaryClock(boundary));
+        try {
+            await expiryApi.StartAsync();
+            using var expiryClient = new HttpClient { BaseAddress = new Uri(expiryApi.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+            expiryClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            Check((await expiryClient.GetAsync(planningEvidencePath)).StatusCode == HttpStatusCode.ServiceUnavailable, "expiration entre lecture moteur et réponse API refusée");
+        } finally { await expiryApi.StopAsync(); await expiryApi.DisposeAsync(); File.Delete(expirationAudit); }
         const string effectiveSessionsPath = "/api/v1/engine/effective-sessions";
         Check(await L3(null, effectiveSessionsPath) == HttpStatusCode.Unauthorized, "sessions effectives refusées sans identité");
         Check(await L3(auditor, effectiveSessionsPath) == HttpStatusCode.Forbidden, "sessions effectives réservées à l'administrateur");
@@ -819,4 +835,10 @@ sealed class MutableClock : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
     public override DateTimeOffset GetUtcNow() => Now;
+}
+
+sealed class BoundaryClock(DateTimeOffset boundary) : TimeProvider
+{
+    private int calls;
+    public override DateTimeOffset GetUtcNow() => Interlocked.Increment(ref calls) == 1 ? boundary.AddSeconds(-1) : boundary;
 }

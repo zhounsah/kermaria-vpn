@@ -320,7 +320,7 @@ public static class ControlApi
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
         if (machine is not null) app.Lifetime.ApplicationStopped.Register(machine.Dispose);
-        var engine = new EngineStatusClient(settings);
+        var engine = new EngineStatusClient(settings, clock);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
         var state = new LabState(settings.AuditPath);
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
@@ -421,7 +421,7 @@ public static class ControlApi
             if (!state.Audit(principal, action, "", "intent", correlation)) return Results.StatusCode(503);
             var evidence = await engine.ReadProviderPlanningEvidence(principal.Organization, c.RequestAborted);
             if (!state.Audit(principal, action, "", evidence is null ? "unavailable" : "observed", correlation)) return Results.StatusCode(503);
-            return evidence is null ? Results.StatusCode(503) : Results.Ok(evidence);
+            return evidence is null || !evidence.IsCurrent((clock ?? TimeProvider.System).GetUtcNow()) ? Results.StatusCode(503) : Results.Ok(evidence);
         });
         app.MapGet("/api/v1/engine/effective-l3", async (HttpContext c) =>
         {
@@ -753,14 +753,19 @@ public sealed record EngineSnapshot(int Version, string Mode, string Organizatio
 public sealed record EngineProvider(string Id, string State, bool? L2, bool? L3);
 public sealed record ProviderInventory(int Version, string Mode, string Organization, string Source, bool? Fallback, int? QuicObservedSessions, EngineProvider[] Providers);
 public sealed record ProviderPlanningEvidence(int Version, string Mode, string Organization, string Source,
-    string PolicyRevision, string PolicySha256, string OwnershipSnapshot, string Candidate, bool? Fallback);
+    string PolicyRevision, string PolicySha256, string OwnershipSnapshot, string Candidate, bool? Fallback, string PolicyExpiresAt)
+{
+    public bool IsCurrent(DateTimeOffset now) => ulong.TryParse(PolicyExpiresAt, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var expires) &&
+        expires.ToString(System.Globalization.CultureInfo.InvariantCulture) == PolicyExpiresAt && now.ToUnixTimeSeconds() >= 0 && (ulong)now.ToUnixTimeSeconds() < expires;
+}
 
 public sealed class EngineStatusClient : IDisposable
 {
     private readonly LabSettings settings;
+    private readonly TimeProvider clock;
     private readonly HttpClient client = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
-    public EngineStatusClient(LabSettings settings) => this.settings = settings;
+    public EngineStatusClient(LabSettings settings, TimeProvider? clock = null) { this.settings = settings; this.clock = clock ?? TimeProvider.System; }
     public void Dispose() => client.Dispose();
     public async Task<ProviderPlanningEvidence?> ReadProviderPlanningEvidence(string organization, CancellationToken cancellation)
     {
@@ -782,12 +787,12 @@ public sealed class EngineStatusClient : IDisposable
             using var json = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 3 });
             if (json.RootElement.ValueKind != JsonValueKind.Object) return null;
             var names = json.RootElement.EnumerateObject().Select(p => p.Name).ToArray();
-            if (names.Length != 9 || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) return null;
+            if (names.Length != 10 || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length) return null;
             var value = json.Deserialize<ProviderPlanningEvidence>(JsonOptions);
             if (value is null || value.Version != 1 || value.Mode != "LAB_ONLY" || value.Organization != organization || value.Source != "engine" ||
                 !ulong.TryParse(value.PolicyRevision, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var revision) ||
                 revision == 0 || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.PolicyRevision ||
-                !ValidThumbprint(value.PolicySha256) || value.OwnershipSnapshot != "unavailable" || value.Candidate != "unavailable" || value.Fallback != false) return null;
+                !ValidThumbprint(value.PolicySha256) || value.OwnershipSnapshot != "unavailable" || value.Candidate != "unavailable" || value.Fallback != false || !value.IsCurrent(clock.GetUtcNow())) return null;
             return value;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }

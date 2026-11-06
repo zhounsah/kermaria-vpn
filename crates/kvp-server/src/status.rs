@@ -207,6 +207,7 @@ async fn provider_planning_evidence(
     Ok(Json(serde_json::json!({
         "version":1, "mode":"LAB_ONLY", "organization":query.organization,
         "source":"engine", "policyRevision":engine.policy.revision.to_string(),
+        "policyExpiresAt":engine.policy.expires_at.to_string(),
         "policySha256":kvp_policy::fingerprint(&engine.policy_document),
         "ownershipSnapshot":"unavailable", "candidate":"unavailable", "fallback":false
     })))
@@ -1195,6 +1196,7 @@ mod tests {
             serde_json::from_str(evidence.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(evidence["organization"], "org-a");
         assert_eq!(evidence["policyRevision"], "1");
+        assert_eq!(evidence["policyExpiresAt"], u64::MAX.to_string());
         assert_eq!(
             evidence["policySha256"],
             kvp_policy::fingerprint(&engine.lock().unwrap().policy_document)
