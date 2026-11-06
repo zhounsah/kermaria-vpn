@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | G1 — source et paquet | Build WDK de la source exacte, InfVerif, CAT et signature de test sur cible isolée ; hashes serveur/client | Le code pilote `572a00b` a un build DATA_TRIAL Debug/Release exact, puis un SYS de même hash a été observé installé dans QUAL. Les commits NDIS ultérieurs consultés portent sur tests et preuves. Paquets serveur/client Core V0.1 absents ; chaîne de signature et qualification production non établies. |
 | G2 — admission pilote | PnP/SCM, KVL1, SID de service, TX_PULL/RX_PUSH, lien NDIS, Pause/Halt, drainage et Driver Verifier sur le même SYS | DATA_TRIAL PnP OK dans QUAL ; carte `Disconnected`, service ancien mode, aucune admission ni donnée native qualifiée. |
-| G3 — identité et administration | PKI reproductible, signatures indépendantes, publication moteur, profil machine, Web → moteur → SCM → WPF | Contrats et bancs partiels ; chaîne native complète non prouvée. |
+| G3 — identité et administration | PKI reproductible, signatures indépendantes, publication moteur, profil machine, Web → moteur → SCM → WPF | Outil LAB_ONLY CSR/CA/CRL/politique intégré, 14 tests locaux dont validation réelle `kvp-policy` ; clés et pins autorisés, import VM et chaîne native complète non prouvés. |
 | G4 — réseau | ARP/ICMP bidirectionnels entre deux VM Windows isolées, sans chemin direct | Non testé pour Kermaria QUIC/NDIS. |
 | G5 — exploitation | Installation vierge, diagnostic, révocation, arrêt, reprise, rollback et état réseau restauré | Non qualifié de bout en bout. |
 
