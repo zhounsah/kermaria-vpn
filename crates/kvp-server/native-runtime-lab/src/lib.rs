@@ -2,7 +2,10 @@
 //! Aucun tunnel, script, profil libre ou libération HOLD. Le mTLS Kermaria reste
 //! celui du moteur QUIC ; cette tranche n'atteste pas un mTLS OpenVPN produit.
 #[cfg(target_os = "linux")]
+mod network_baseline;
+#[cfg(target_os = "linux")]
 mod linux {
+    use super::network_baseline::NetworkBaseline;
     use base64::{engine::general_purpose::STANDARD, Engine};
     use kvp_openvpn::supervisor::{HeldBackend, LabConfig};
     use kvp_server::provider_runtime::HeldBackend as Backend;
@@ -37,6 +40,9 @@ mod linux {
 
     pub struct NativeHeld {
         backend: Option<HeldBackend>,
+        pid: u32,
+        baseline: NetworkBaseline,
+        cleanup_uncertain: bool,
         // Drop order: backend before directory, including failed construction.
         _private: tempfile::TempDir,
     }
@@ -72,26 +78,7 @@ mod linux {
                     return Err(denied());
                 }
                 stage = "namespace";
-                let own = fs::metadata("/proc/self/ns/net")?;
-                let host = fs::metadata("/proc/1/ns/net")?;
-                if (own.dev(), own.ino()) == (host.dev(), host.ino()) {
-                    return Err(denied());
-                }
-                // No shell, network, package install or host mutation.
-                stage = "links";
-                let links = std::process::Command::new("/usr/sbin/ip")
-                    .args(["-j", "link", "show"])
-                    .env_clear()
-                    .env("LC_ALL", "C")
-                    .output()?;
-                let links: serde_json::Value =
-                    serde_json::from_slice(&links.stdout).map_err(|_| denied())?;
-                if !links
-                    .as_array()
-                    .is_some_and(|links| links.len() == 1 && links[0]["ifname"] == "lo")
-                {
-                    return Err(denied());
-                }
+                let baseline = NetworkBaseline::capture()?;
                 stage = "private_storage";
                 let parent = OpenOptions::new()
                     .read(true)
@@ -176,6 +163,7 @@ mod linux {
                 drop(file);
                 fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700))?;
                 stage = "backend_launch";
+                baseline.verify()?;
                 let backend = HeldBackend::launch(&LabConfig {
                     executable: &executable,
                     config_file: &config,
@@ -183,10 +171,17 @@ mod linux {
                     startup_timeout: Duration::from_secs(2),
                     idle_timeout: Duration::from_secs(5),
                 })?;
-                Ok(Self {
+                let pid = backend.pid().ok_or_else(denied)?;
+                let mut held = Self {
                     backend: Some(backend),
+                    pid,
+                    baseline,
+                    cleanup_uncertain: false,
                     _private: directory,
-                })
+                };
+                // Une construction refusée conserve l'arrêt ciblé via Drop.
+                held.observe_held()?;
+                Ok(held)
             })();
             result.inspect_err(|error: &io::Error| {
                 eprintln!(
@@ -201,17 +196,35 @@ mod linux {
     }
     impl Backend for NativeHeld {
         fn observe_held(&mut self) -> io::Result<u32> {
-            let backend = self.backend.as_mut().ok_or_else(denied)?;
-            backend.observe()?;
-            backend.pid().ok_or_else(denied)
-        }
-        fn stop(&mut self) -> io::Result<()> {
-            if let Some(backend) = self.backend.take() {
-                let pid = backend.pid().ok_or_else(denied)?;
-                backend.stop()?;
-                if Path::new(&format!("/proc/{pid}")).exists() {
+            let result = (|| {
+                if self.cleanup_uncertain {
                     return Err(denied());
                 }
+                self.baseline.verify()?;
+                let backend = self.backend.as_mut().ok_or_else(denied)?;
+                backend.observe()?;
+                if backend.pid() != Some(self.pid) {
+                    return Err(denied());
+                }
+                self.baseline.verify()?;
+                Ok(self.pid)
+            })();
+            if result.is_err() {
+                self.cleanup_uncertain = true;
+            }
+            result
+        }
+        fn stop(&mut self) -> io::Result<()> {
+            // Même après dérive/erreur, toujours tenter de récolter notre enfant.
+            // Aucun objet réseau tiers n'est supprimé pour restaurer le baseline.
+            self.cleanup_uncertain |= self.baseline.verify().is_err();
+            if let Some(backend) = self.backend.take() {
+                self.cleanup_uncertain |= backend.stop().is_err();
+            }
+            self.cleanup_uncertain |= Path::new(&format!("/proc/{}", self.pid)).exists();
+            self.cleanup_uncertain |= self.baseline.verify().is_err();
+            if self.cleanup_uncertain {
+                return Err(denied());
             }
             Ok(())
         }

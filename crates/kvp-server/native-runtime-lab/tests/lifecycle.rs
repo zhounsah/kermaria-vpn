@@ -122,16 +122,22 @@ fn backend(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mtls_policy_and_lifecycle_with_explicit_backend_double() {
-    exercise(false).await;
+    exercise(false, false).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires qualified OpenVPN 2.7.8, root private namespace and explicit LAB_ONLY opt-in"]
 async fn native_openvpn_held_mtls_revocation_and_teardown() {
-    exercise(true).await;
+    exercise(true, false).await;
 }
 
-async fn exercise(native: bool) {
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires qualified OpenVPN, root in fresh private namespaces and LAB_ONLY opt-in"]
+async fn native_openvpn_network_drift_quarantines_engine() {
+    exercise(true, true).await;
+}
+
+async fn exercise(native: bool, drift: bool) {
     let tmpdir = std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into());
     let dir = tempfile::tempdir_in(if native { "/tmp" } else { &tmpdir }).unwrap();
     let ca_key = KeyPair::generate().unwrap();
@@ -183,6 +189,7 @@ async fn exercise(native: bool) {
         "hold-panic",
         "hold-stop",
         "hold-observe",
+        "hold-cancel",
     ] {
         document["provider_grants"].as_array_mut().unwrap().push(json!({
             "organization_id":"org-a", "certificate_sha256":hash, "hub_id":"hub-a", "port_id":1,
@@ -333,6 +340,23 @@ async fn exercise(native: bool) {
     }
     let stops = Arc::new(AtomicUsize::new(0));
     let rt = runtime.clone();
+    let req = request("hold-cancel", 10);
+    let cancelled = tokio::task::spawn_blocking(move || {
+        rt.supervise_held::<Double>(
+            &"b".repeat(32),
+            req,
+            Duration::from_secs(1),
+            || panic!("cancelled factory invoked"),
+            || true,
+        )
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(cancelled.phase, RuntimePhase::Stopped);
+    assert_eq!(cancelled.stop_reason, Some(StopReason::Requested));
+    assert!(cancelled.backend_pid.is_none());
+    let rt = runtime.clone();
     let req = request("hold-expire", 2);
     let parent = dir.path().to_owned();
     let count = stops.clone();
@@ -402,12 +426,16 @@ async fn exercise(native: bool) {
             let count = stops.clone();
             let identity = material.clone();
             let result = tokio::task::spawn_blocking(move || {
+                let mut polls = 0;
                 rt.supervise_held(
                     &"b".repeat(32),
                     req,
                     Duration::from_millis(100),
                     || backend(false, &parent, count, fail_stop, fail_observe, &identity),
-                    || id == "hold-stop",
+                    || {
+                        polls += 1;
+                        id == "hold-stop" && polls > 1
+                    },
                 )
             })
             .await
@@ -482,6 +510,57 @@ async fn exercise(native: bool) {
     assert_eq!(held["correlationId"], "0123456789abcdef0123456789abcdef");
     assert_eq!(held["activation"], "unavailable");
     let pid = held["backendPid"].as_u64().unwrap();
+    if drift {
+        // Objet étranger créé par l'injecteur dans ce seul namespace jetable.
+        // L'adaptateur doit l'observer et le conserver, jamais le supprimer.
+        assert!(std::process::Command::new("/usr/sbin/ip")
+            .args([
+                "route",
+                "add",
+                "blackhole",
+                "198.18.0.77/32",
+                "table",
+                "4242"
+            ])
+            .status()
+            .unwrap()
+            .success());
+        let quarantined = handle.await.unwrap().unwrap();
+        assert_eq!(quarantined.phase, RuntimePhase::Quarantine);
+        assert_eq!(
+            quarantined.stop_reason,
+            Some(StopReason::CleanupUnconfirmed)
+        );
+        assert_eq!(quarantined.activation, "unavailable");
+        assert!(!Path::new(&format!("/proc/{pid}")).exists());
+        let routes = std::process::Command::new("/usr/sbin/ip")
+            .args(["-j", "route", "show", "table", "4242"])
+            .output()
+            .unwrap();
+        assert!(routes.status.success());
+        let routes: Value = serde_json::from_slice(&routes.stdout).unwrap();
+        assert!(routes
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["type"] == "blackhole"
+                && matches!(r["dst"].as_str(), Some("198.18.0.77" | "198.18.0.77/32"))));
+        let (_, status) = get(addr, runtime_path, &"b".repeat(32)).await;
+        assert!(status["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["providerId"] == "hold-revoke"
+                && r["phase"] == "quarantine"
+                && r["stopReason"] == "cleanup_unconfirmed"
+                && r["backendPid"].is_null()));
+        client.close();
+        status_task.abort();
+        server_task.abort();
+        let _ = status_task.await;
+        let _ = server_task.await;
+        return;
+    }
     document["revision"] = 3.into();
     document["provider_grants"] = json!([]);
     document["revoked_subjects"] = json!([hash]);

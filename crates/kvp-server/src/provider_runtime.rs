@@ -182,6 +182,11 @@ impl ProviderRuntime {
             backend: None,
             finished: false,
         };
+        // Un arrêt déjà demandé ne doit créer aucun processus, même en HOLD.
+        // Le callback précède la dernière revalidation de l'autorité.
+        if stop_requested() {
+            return run.finish(StopReason::Requested);
+        }
         // Revalidate after fsync before creating the process; a callback cannot
         // run at all on a stale revision, dead worker or mismatched generation.
         if started.elapsed() >= budget || !self.current(&authority, &request, &mut last_time) {
