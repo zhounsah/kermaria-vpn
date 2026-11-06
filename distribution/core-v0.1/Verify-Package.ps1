@@ -26,6 +26,6 @@ foreach ($item in Get-ChildItem -LiteralPath $root -Force -Recurse) {
         if ($relative -ne 'manifest.json' -and -not $seen.Contains($relative)) { throw "Fichier non déclaré : $relative" }
     }
 }
-$required = if ($manifest.package -eq 'serveur') { @('moteur/kvp-server-lab.exe','moteur/kvp-crl-host-lab.exe','api/Kermaria.ControlApi.exe','web/index.html') } else { @('agent/Kermaria.Agent.exe','wpf/Kermaria.Client.exe','cli/Kermaria.PilotCli.Lab.exe') }
+$required = if ($manifest.package -eq 'serveur') { @('moteur/kvp-server-lab.exe','moteur/kvp-crl-host-lab.exe','tools/run_encrypted_server.py','api/Kermaria.ControlApi.exe','web/index.html') } else { @('agent/Kermaria.Agent.exe','wpf/Kermaria.Client.exe','cli/Kermaria.PilotCli.Lab.exe') }
 foreach ($path in $required) { if (-not $seen.Contains($path)) { throw "Composant obligatoire absent : $path" } }
 Write-Host "Intégrité vérifiée : $($manifest.package) ($($seen.Count) fichiers), source $($manifest.source_commit). Signature et fonctionnement non vérifiés."

@@ -8,6 +8,52 @@ use kvp_transport_quic::{
 use rustls::pki_types::{
     CertificateDer, CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer,
 };
+use std::io::{IsTerminal, Read};
+
+fn optional_env_for_key() -> Result<bool, Box<dyn std::error::Error>> {
+    match std::env::var("KVPN_LAB_SERVER_KEY_STDIN") {
+        Ok(value) if value == "LAB_ONLY" => Ok(true),
+        Err(std::env::VarError::NotPresent) => Ok(false),
+        _ => Err("LAB_ONLY : configuration de clé stdin invalide".into()),
+    }
+}
+
+// The Core launcher may supply one decrypted key through a pipe. No cleartext
+// key file or secret command-line argument is needed for two listeners sharing
+// the same server certificate. Old explicit file inputs remain supported.
+fn load_server_key<R: Read>(
+    path: &str,
+    input: &mut R,
+) -> Result<PrivateKeyDer<'static>, Box<dyn std::error::Error>> {
+    let bytes = if path == "-" {
+        let mut bytes = Vec::new();
+        input.take(16_385).read_to_end(&mut bytes)?;
+        if bytes.is_empty() || bytes.len() > 16_384 {
+            return Err("LAB_ONLY : clé PKCS#8 sur stdin absente ou trop volumineuse".into());
+        }
+        bytes
+    } else {
+        std::fs::read(path)?
+    };
+    Ok(PrivateKeyDer::from(PrivatePkcs8KeyDer::from(bytes)))
+}
+
+#[cfg(test)]
+mod key_input_tests {
+    use super::load_server_key;
+    use std::io::Cursor;
+
+    #[test]
+    fn piped_key_is_bounded_and_not_taken_from_a_file() {
+        let secret = [0x30, 0x03, 0x01, 0x02, 0x03];
+        let mut input = Cursor::new(secret);
+        let key = load_server_key("-", &mut input).expect("piped key");
+        assert_eq!(key.secret_der(), secret);
+        assert!(load_server_key("-", &mut Cursor::new(Vec::<u8>::new())).is_err());
+        assert!(load_server_key("-", &mut Cursor::new(vec![0u8; 16_385])).is_err());
+        assert!(load_server_key("nonexistent-key.der", &mut Cursor::new(secret)).is_err());
+    }
+}
 
 #[tokio::main]
 async fn main() {
@@ -29,7 +75,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             && args[10] == "--second-server-cert"
             && args[12] == "--second-server-key")
     {
-        return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519 [--second-listen ADRESSE [--second-server-cert DER --second-server-key DER]]".into());
+        return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER|'-' CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519 [--second-listen ADRESSE [--second-server-cert DER --second-server-key DER]]".into());
+    }
+    let stdin_mode = optional_env_for_key()?;
+    if (args[3] == "-") != stdin_mode || (args.len() == 14 && args[13] == "-") {
+        return Err(
+            "LAB_ONLY : mode de clé stdin absent, incohérent ou utilisé pour deux clés".into(),
+        );
+    }
+    if stdin_mode && std::io::stdin().is_terminal() {
+        return Err("LAB_ONLY : une conduite binaire est requise pour la clé serveur".into());
     }
     let optional_env = |name| match std::env::var(name) {
         Ok(value) => Ok(Some(value)),
@@ -70,14 +125,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .transpose()?;
     let address_arg = args[1].parse()?;
     let chain = vec![CertificateDer::from(std::fs::read(&args[2])?)];
-    let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(std::fs::read(&args[3])?));
+    let key = load_server_key(&args[3], &mut std::io::stdin().lock())?;
     let ca = CertificateDer::from(std::fs::read(&args[4])?);
     let mut addresses = vec![(address_arg, chain.clone(), key.clone_key())];
     if args.len() >= 10 {
         let (second_chain, second_key) = if args.len() == 14 {
             (
                 vec![CertificateDer::from(std::fs::read(&args[11])?)],
-                PrivateKeyDer::from(PrivatePkcs8KeyDer::from(std::fs::read(&args[13])?)),
+                load_server_key(&args[13], &mut std::io::empty())?,
             )
         } else {
             (chain.clone(), key.clone_key())

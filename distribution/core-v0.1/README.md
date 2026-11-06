@@ -6,6 +6,8 @@ Le serveur contient le moteur `kvp-server-lab.exe`, l'API ASP.NET et les fichier
 
 ## Prérequis de construction
 
+Le paquet serveur inclut également `kvp-crl-host-lab.exe` et `tools/run_encrypted_server.py` ; le paquet client inclut `Kermaria.PilotCli.Lab.exe`. Le lanceur exige Python 3 et `cryptography` sur la VM serveur lorsqu'une clé serveur chiffrée est utilisée. Le manifeste du paquet couvre aussi ce script.
+
 Windows x64, Git avec `git.exe`, `tar.exe`, Rust et Cargo pour Windows avec une chaîne de compilation et l'éditeur de liens compatibles, SDK .NET 10, Node.js 24 ou plus et npm. Les dépendances doivent être accessibles : Cargo utilise `Cargo.lock` avec `--locked`, npm utilise `package-lock.json` avec `npm ci` et .NET effectue sa restauration habituelle. Les versions effectives figurent dans chaque manifeste. Pour la chaîne GNU llvm-mingw déjà documentée dans `docs/BUILD_WINDOWS.md`, ajouter son dossier `bin` au PATH et définir `CC=clang`, `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=clang` et `RUSTFLAGS=-C link-self-contained=yes` dans le processus de construction. Les builds peuvent accéder aux registres de dépendances ; employer un environnement de construction autorisé et exempt de variables ou fichiers secrets. La procédure ne crée pas de certificats et ne copie aucune configuration, clé, jeton, journal ni pilote dans les paquets. Elle n'effectue pas de scan exhaustif des dépendances ou des binaires à la recherche de secrets.
 
 ## Construire
@@ -34,6 +36,14 @@ Les versions des outils sont enregistrées mais ne sont pas imposées à la rév
 Les projets .NET sont publiés pour `win-x64` avec runtime partagé : les runtimes .NET 10, .NET Desktop 10 et ASP.NET Core 10 compatibles doivent être présents sur la machine cible. Leur présence, le lancement de ces composants et les paramètres d'exploitation restent à vérifier dans un laboratoire isolé. Les instructions API et moteur de la source figée donnent les paramètres LAB_ONLY ; les secrets doivent être provisionnés séparément par une voie autorisée. Ne pas ajouter de secrets au paquet.
 
 ## Copier ou retirer les composants dans une VM LAB_ONLY
+
+Après émission légitime d'une identité serveur dont le SAN contient les deux adresses privées, le lanceur permet d'utiliser une **clé RSA 3072 PKCS#8 chiffrée** sans écrire sa version déchiffrée sur disque. Il vérifie les empreintes fournies pour le certificat, la CA et le fichier chiffré, leur correspondance cryptographique, la validité du certificat, deux écoutes sur des segments `198.18.0.0/15` distincts et la présence de la CRL client. Il lit le mot de passe sans écho et transmet le DER seulement au stdin du moteur. Les variables `KVPN_LAB_POLICY_*`, `KVPN_LAB_REQUIRE_CLIENT_CRL=LAB_ONLY` et `KVPN_LAB_CLIENT_CRL` doivent être provisionnées sur la VM par la procédure LAB autorisée. Le binaire accepte encore le chemin historique d'une clé DER en fichier ; ce chemin n'est pas celui du lanceur chiffré.
+
+```powershell
+python .\tools\run_encrypted_server.py --scope LAB_ONLY --server-exe .\moteur\kvp-server-lab.exe --listen-a 198.18.10.1:4433 --listen-b 198.18.20.1:4433 --server-cert '<serveur.der>' --server-cert-sha256 '<SHA256_SERVEUR_APPROUVE>' --encrypted-key '<serveur-encrypted.pem>' --encrypted-key-sha256 '<SHA256_PEM_APPROUVE>' --client-ca '<ca.der>' --client-ca-sha256 '<SHA256_CA_APPROUVE>' --policy '<policy.json>' --signature '<policy.sig>' --signer-public '<policy-public.bin>'
+```
+
+Le script ne crée pas de CA ou de certificat. Le mode `--loopback-test` et l'entrée de mot de passe redirigée servent uniquement aux bancs locaux. Le démarrage à deux écoutes avec clé fournie par stdin a été testé localement avec une PKI éphémère ; ni le lanceur complet ni le service sur VM ne sont qualifiés par cet essai.
 
 Les nouveaux paquets enregistrent le service client avec `--service-lab-pilot` ; son démarrage exige un manifeste machine v2 et ne retombe pas sur les anciennes variables SCM. Le marqueur d'installation conserve ce mode pour le retrait et sa restauration. Les installations historiques en schéma 1 avec `--service-lab` restent reconnues pour leur désinstallation.
 
