@@ -1,4 +1,5 @@
 import json
+import ipaddress
 import contextlib
 import io
 import os
@@ -53,6 +54,57 @@ class EnrollmentTests(unittest.TestCase):
         self.assertEqual([ExtendedKeyUsageOID.CLIENT_AUTH], list(cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value))
         self.assertEqual("http://198.18.10.1/ca.crl", cert.extensions.get_extension_for_class(x509.CRLDistributionPoints).value[0].full_name[0].value)
         self.ca.public_key().verify(cert.signature, cert.tbs_certificate_bytes, ec.ECDSA(cert.signature_hash_algorithm))
+
+    def test_issue_supports_both_private_crl_segments(self):
+        urls = ["http://198.18.10.1:18080/lab.crl", "http://198.18.20.1:18080/lab.crl"]
+        cert = self.make_client(url=urls)
+        points = cert.extensions.get_extension_for_class(x509.CRLDistributionPoints).value
+        self.assertEqual(urls, [name.value for name in points[0].full_name])
+        for invalid in ([], [urls[0], urls[0]], [*urls, "http://198.18.30.1/lab.crl"],
+                        [urls[0], "http://192.168.1.1/lab.crl"]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.make_client(url=invalid)
+
+    def test_two_server_csr_certificates_bind_private_underlays(self):
+        name = "kvp-p10-server.lab.invalid"
+        ips = ["198.18.10.1", "198.18.20.1"]
+        def csr_for(key):
+            return (x509.CertificateSigningRequestBuilder()
+                    .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
+                    .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+                    .add_extension(x509.SubjectAlternativeName([x509.DNSName(name),
+                        *[x509.IPAddress(ipaddress.ip_address(value)) for value in ips]]), False)
+                    .sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM))
+        issued = []
+        for segment, url in (("a", "http://198.18.10.1:18080/lab.crl"),
+                             ("b", "http://198.18.20.1:18080/lab.crl")):
+            with self.subTest(segment=segment):
+                key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+                csr = csr_for(key)
+                cert = e.issue_server(csr, e.digest(csr), name, ips, self.ca, self.key, self.ca_hash,
+                                      self.crl, url, 8, self.now)
+                self.ca.public_key().verify(cert.signature, cert.tbs_certificate_bytes,
+                                            ec.ECDSA(cert.signature_hash_algorithm))
+                self.assertEqual(e.public_bytes(key.public_key()), e.public_bytes(cert.public_key()))
+                self.assertEqual([ExtendedKeyUsageOID.SERVER_AUTH],
+                                 list(cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value))
+                san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+                self.assertEqual([name], san.get_values_for_type(x509.DNSName))
+                self.assertEqual([ipaddress.ip_address(value) for value in ips], san.get_values_for_type(x509.IPAddress))
+                point = cert.extensions.get_extension_for_class(x509.CRLDistributionPoints).value[0]
+                self.assertEqual([url], [entry.value for entry in point.full_name])
+                issued.append(e.digest(cert.public_bytes(serialization.Encoding.DER)))
+        self.assertNotEqual(*issued)
+        csr = csr_for(rsa.generate_private_key(public_exponent=65537, key_size=3072))
+        for changed in ({"expected_csr": "0"*64}, {"server_name": "prod.example"},
+                        {"server_ips": ["198.18.10.1", "192.168.1.1"]},
+                        {"url": ["http://198.18.10.1/lab.crl", "http://198.18.20.1/lab.crl"]}):
+            args = dict(csr_bytes=csr, expected_csr=e.digest(csr), server_name=name, server_ips=ips,
+                        ca=self.ca, key=self.key, expected_ca=self.ca_hash, crl=self.crl,
+                        url="http://198.18.10.1:18080/lab.crl", hours=8, now=self.now)
+            args.update(changed)
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                e.issue_server(**args)
 
     def test_issuance_refuses_unapproved_inputs(self):
         for change in ({"expected_csr": "0"*64}, {"profile": "other"}, {"org": "other"}, {"expected_ca": "0"*64},
@@ -206,6 +258,21 @@ if (args[0] == "csr") {
                 self.assertNotIn("passphrase", stdout.getvalue() + stderr.getvalue())
             crl = root / "crl.der"
             call("crl", *ca_options, "--initial", "--output", crl)
+            server_name = "kvp-p10-server.lab.invalid"
+            server_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+            server_csr = (x509.CertificateSigningRequestBuilder()
+                          .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, server_name)]))
+                          .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+                          .add_extension(x509.SubjectAlternativeName([x509.DNSName(server_name),
+                              x509.IPAddress(ipaddress.ip_address("198.18.10.1")),
+                              x509.IPAddress(ipaddress.ip_address("198.18.20.1"))]), False)
+                          .sign(server_key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM))
+            server_csr_path, server_cert_path = root / "server.csr", root / "server.der"
+            server_csr_path.write_bytes(server_csr)
+            call("issue-server", *ca_options, "--csr", server_csr_path, "--csr-sha256", e.digest(server_csr),
+                 "--server-name", server_name, "--server-ip", "198.18.10.1", "--server-ip", "198.18.20.1",
+                 "--crl", crl, "--crl-url", "http://198.18.10.1:18080/lab.crl", "--output", server_cert_path)
+            self.assertEqual(server_name, x509.load_der_x509_certificate(server_cert_path.read_bytes()).subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value)
             call("issue", *ca_options, "--csr", csr_path, "--csr-sha256", e.digest(self.csr), "--organization", "org-lab",
                  "--profile", "client-1", "--crl", crl, "--crl-url", "http://198.18.10.1/ca.crl", "--output", cert_path)
             first = root / "first"

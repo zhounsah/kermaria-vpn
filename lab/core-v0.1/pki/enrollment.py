@@ -99,6 +99,14 @@ def lab_crl_url(url):
     return url
 
 
+def lab_crl_urls(urls):
+    if isinstance(urls, str):
+        urls = [urls]
+    if not isinstance(urls, list) or not 1 <= len(urls) <= 2 or len(set(urls)) != len(urls):
+        raise ValueError("une ou deux URL CRL LAB_ONLY distinctes requises")
+    return [lab_crl_url(url) for url in urls]
+
+
 def verify_crl(crl, ca, now):
     if crl.issuer != ca.subject or not crl.last_update_utc <= now < crl.next_update_utc:
         raise ValueError("CRL invalide ou expirée")
@@ -152,7 +160,7 @@ def issue(csr_bytes, expected_csr, org, profile, ca, key, expected_ca, crl, url,
     extensions = list(csr.extensions)
     if len(extensions) != 1 or extensions[0].oid != x509.ExtensionOID.EXTENDED_KEY_USAGE or list(extensions[0].value) != [ExtendedKeyUsageOID.CLIENT_AUTH]:
         raise ValueError("extensions CSR inattendues")
-    lab_crl_url(url)
+    urls = lab_crl_urls(url)
     if not 1 <= hours <= 24:
         raise ValueError("durée client comprise entre 1 et 24 heures requise")
     expiry = min(now + timedelta(hours=hours), ca.not_valid_after_utc)
@@ -169,9 +177,61 @@ def issue(csr_bytes, expected_csr, org, profile, ca, key, expected_ca, crl, url,
             .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), False)
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), False)
             .add_extension(x509.CRLDistributionPoints([x509.DistributionPoint(
-                full_name=[x509.UniformResourceIdentifier(url)], relative_name=None, reasons=None, crl_issuer=None)]), False)
+                full_name=[x509.UniformResourceIdentifier(u) for u in urls], relative_name=None, reasons=None, crl_issuer=None)]), False)
             .sign(key, hashes.SHA256()))
     return cert
+
+
+def issue_server(csr_bytes, expected_csr, server_name, server_ips, ca, key, expected_ca, crl, url, hours, now):
+    ca_check(ca, key, expected_ca, now)
+    verify_crl(crl, ca, now)
+    if digest(csr_bytes) != pin(expected_csr) or not re.fullmatch(
+            rb"-----BEGIN CERTIFICATE REQUEST-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE REQUEST-----\s*", csr_bytes):
+        raise ValueError("CSR serveur public différent ou non canonique")
+    if not isinstance(server_name, str) or not re.fullmatch(r"[a-z0-9.-]{1,52}\.lab\.invalid", server_name, re.ASCII) or ".." in server_name or server_name.startswith("-"):
+        raise ValueError("nom serveur LAB_ONLY invalide")
+    if not isinstance(server_ips, list) or not 1 <= len(server_ips) <= 2 or len(set(server_ips)) != len(server_ips):
+        raise ValueError("une ou deux IP serveur distinctes requises")
+    addresses = [ipaddress.ip_address(value) for value in server_ips]
+    if any(not isinstance(addr, ipaddress.IPv4Address) or addr not in ipaddress.ip_network("198.18.0.0/15") for addr in addresses):
+        raise ValueError("IP serveur hors underlay LAB_ONLY")
+    urls = lab_crl_urls(url)
+    if len(urls) != 1 or not 1 <= hours <= 24:
+        raise ValueError("une URL CRL par certificat serveur et durée de 1 à 24 heures requises")
+    csr = x509.load_pem_x509_csr(csr_bytes)
+    if not csr.is_signature_valid or csr.signature_algorithm_oid != SignatureAlgorithmOID.RSA_WITH_SHA256:
+        raise ValueError("signature CSR serveur invalide")
+    public = csr.public_key()
+    if not isinstance(public, rsa.RSAPublicKey) or public.key_size != 3072:
+        raise ValueError("clé serveur RSA 3072 requise")
+    attributes = list(csr.subject)
+    if len(attributes) != 1 or attributes[0].oid != NameOID.COMMON_NAME or attributes[0].value != server_name:
+        raise ValueError("sujet serveur différent du nom autorisé")
+    extensions = list(csr.extensions)
+    if {ext.oid for ext in extensions} != {x509.ExtensionOID.EXTENDED_KEY_USAGE, x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME} or len(extensions) != 2:
+        raise ValueError("extensions CSR serveur inattendues")
+    eku = csr.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+    san = csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    if list(eku) != [ExtendedKeyUsageOID.SERVER_AUTH] or san.get_values_for_type(x509.DNSName) != [server_name] or san.get_values_for_type(x509.IPAddress) != addresses or len(san) != len(addresses) + 1:
+        raise ValueError("EKU ou SAN serveur non autorisé")
+    expiry = min(now + timedelta(hours=hours), ca.not_valid_after_utc)
+    if expiry < now + timedelta(minutes=30):
+        raise ValueError("CA trop proche de son expiration")
+    serial = x509.random_serial_number()
+    if crl.get_revoked_certificate_by_serial_number(serial) is not None:
+        raise ValueError("collision de numéro de certificat")
+    return (x509.CertificateBuilder().subject_name(csr.subject).issuer_name(ca.subject).public_key(public)
+            .serial_number(serial).not_valid_before(max(now - timedelta(minutes=1), ca.not_valid_before_utc)).not_valid_after(expiry)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), True)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(server_name),
+                *[x509.IPAddress(addr) for addr in addresses]]), False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), False)
+            .add_extension(x509.CRLDistributionPoints([x509.DistributionPoint(
+                full_name=[x509.UniformResourceIdentifier(urls[0])], relative_name=None, reasons=None, crl_issuer=None)]), False)
+            .sign(key, hashes.SHA256()))
 
 
 def verify_policy(document, signature, public, expected):
@@ -260,13 +320,19 @@ def main():
     p = argparse.ArgumentParser(description="Émission et signature LAB_ONLY sous contrôle opérateur")
     p.add_argument("--scope", required=True, choices=["LAB_ONLY"])
     sub = p.add_subparsers(dest="command", required=True)
-    for command in ("issue", "crl"):
+    for command in ("issue", "issue-server", "crl"):
         c = sub.add_parser(command)
         for option in ("ca-cert", "ca-key", "ca-sha256", "output"):
             c.add_argument("--" + option, required=True)
         if command == "issue":
-            for option in ("csr", "csr-sha256", "organization", "profile", "crl", "crl-url"):
+            for option in ("csr", "csr-sha256", "organization", "profile", "crl"):
                 c.add_argument("--" + option, required=True)
+            c.add_argument("--crl-url", action="append", required=True)
+            c.add_argument("--hours", type=int, default=8)
+        elif command == "issue-server":
+            for option in ("csr", "csr-sha256", "server-name", "crl", "crl-url"):
+                c.add_argument("--" + option, required=True)
+            c.add_argument("--server-ip", action="append", required=True)
             c.add_argument("--hours", type=int, default=8)
         else:
             group = c.add_mutually_exclusive_group(required=True)
@@ -298,13 +364,17 @@ def main():
     a = p.parse_args()
     try:
         now = now_utc()
-        if a.command in ("issue", "crl"):
+        if a.command in ("issue", "issue-server", "crl"):
             ca = x509.load_der_x509_certificate(read(a.ca_cert))
             key = load_secret(a.ca_key, getpass.getpass("Mot de passe de la clé CA : ").encode())
             ca_check(ca, key, a.ca_sha256, now)
-            if a.command == "issue":
-                cert = issue(read(a.csr), a.csr_sha256, a.organization, a.profile, ca, key, a.ca_sha256,
-                             x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
+            if a.command in ("issue", "issue-server"):
+                if a.command == "issue":
+                    cert = issue(read(a.csr), a.csr_sha256, a.organization, a.profile, ca, key, a.ca_sha256,
+                                 x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
+                else:
+                    cert = issue_server(read(a.csr), a.csr_sha256, a.server_name, a.server_ip, ca, key, a.ca_sha256,
+                                        x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
                 data = cert.public_bytes(serialization.Encoding.DER)
                 output(a.output, data)
                 print("Certificat DER public SHA-256 :", digest(data), "série :", format(cert.serial_number, "x"))
