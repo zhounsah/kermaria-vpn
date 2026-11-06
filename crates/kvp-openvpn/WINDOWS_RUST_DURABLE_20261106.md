@@ -27,6 +27,25 @@ Chaque rôle possède une ligne TLS 1.3 et AES-GCM correspondant aux anciens
 motifs, et une initialisation sans `With Errors`. L'éviction du cache reste
 une hypothèse, pas une cause historique revendiquée.
 
+**Cause démontrée de disparition du marqueur dans les relevés :** le banc
+PowerShell historique filtre les sorties avec
+`^LAB_ONLY [a-z_]+=[a-zA-Z0-9_= .]+$`. La clé initiale `tls13` contient des
+chiffres et ne correspond jamais à `[a-z_]+`. Une ligne combinée réellement
+émise est donc éliminée par la collecte. Les clés numériques dans les valeurs
+étaient déjà acceptées ; l'erreur porte sur le premier nom d'attribut.
+Le filtre corrigé accepte `[a-z][a-z0-9_]*` et conserve les contraintes sur
+les valeurs. Le test PowerShell lit les deux filtres réels dans l'AST du banc,
+reproduit le rejet historique du marqueur et vérifie sa conservation ainsi
+que le rejet de texte libre/chemins.
+
+Le premier essai de cette reprise, `native-positive-01.json`, a maintenu les
+mêmes processus durant environ 50/54 secondes, avec ICMP 3/3 chaque sens aux
+deux relevés, arrêt code 0, rejeu refusé et baselines restaurés. Ses diagnostics
+enregistrent les trois indicateurs vrais ensemble ; son ancien filtre élimine
+encore la ligne combinée. Le fichier est conservé intact, sans ajout
+rétroactif de marqueur. Cette preuve explique une absence dans l'export ;
+elle n'explique pas à elle seule le timeout historique à 30 secondes de 07.
+
 Le nouveau collecteur privé active `state on` et `log on` avant HOLD release,
 sur le même canal authentifié/PID détenu. Il démultiplexe notifications et
 réponses, conserve le tampon entre commandes, lie les preuves horodatées à

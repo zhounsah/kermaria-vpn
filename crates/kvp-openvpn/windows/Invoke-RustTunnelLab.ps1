@@ -190,7 +190,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                         $exit=$controller.ExitCode
                         $exitUtc=$controller.ExitTime.ToUniversalTime().ToString('o')
                         $runtimeMilliseconds=[Math]::Round(($controller.ExitTime-$controller.StartTime).TotalMilliseconds)
-                        $markers=@(($out.GetAwaiter().GetResult()+"`n"+$err.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z_]+=[a-zA-Z0-9_= .]+$'})
+                        $markers=@(($out.GetAwaiter().GetResult()+"`n"+$err.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z][a-z0-9_]*=[a-zA-Z0-9_= .]+$'})
                         $controller.Dispose()
                     }
                     if(@(Get-Process openvpn -ErrorAction SilentlyContinue).Count){throw 'Backend remains; cleanup refused'}
@@ -202,7 +202,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                         $ao=$again.StandardOutput.ReadToEndAsync();$ae=$again.StandardError.ReadToEndAsync()
                         if(-not $again.WaitForExit(5000)){throw 'Replay process deadline exceeded'}
                         $replayExit=$again.ExitCode
-                        $replayMarkers=@(($ao.GetAwaiter().GetResult()+"`n"+$ae.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z_]+=[a-zA-Z0-9_= .]+$'})
+                        $replayMarkers=@(($ao.GetAwaiter().GetResult()+"`n"+$ae.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z][a-z0-9_]*=[a-zA-Z0-9_= .]+$'})
                         $again.Dispose()
                         if($replayExit -ne 1 -or $replayMarkers -notcontains 'LAB_ONLY rust_tunnel=failed error=AlreadyExists' -or @(Get-Process openvpn -ErrorAction SilentlyContinue).Count){throw 'Consumed grant replay was not refused'}
                     }

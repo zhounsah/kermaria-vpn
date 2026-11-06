@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 READY = "LAB_ONLY tls13=true aes256gcm=true backend_state_observed=true product_connected=false"
 
 
-def verify(name, expiry=False):
+def verify(name, expiry=False, legacy_filter=False):
     record = json.loads((ROOT / name).read_text(encoding="utf-8-sig"))
     assert record["Failure"] is None
     assert record["ProductConnected"] is False
@@ -66,7 +66,11 @@ def verify(name, expiry=False):
         assert end["BaselineRestored"] is True and end["Before"] == end["After"]
         assert end["OpenVpnRemaining"] == 0 and end["SecureBoot"] is True
         assert end["PrivateKeyRemaining"] is False and end["IssuerKeyRemaining"] is False
-        assert READY in end["Markers"]
+        if legacy_filter:
+            assert READY not in end["Markers"]
+            assert any("state_connected=true" in line and "tls13=true" in line and "aes256gcm=true" in line for line in end["Markers"] if line.startswith("LAB_ONLY observation=true "))
+        else:
+            assert READY in end["Markers"]
         assert "LAB_ONLY stopped=true reaped=true product_connected=false" in end["Markers"]
         assert {"Tls13", "Aes256Gcm", "Initialization", "TapOpened", "Subnet"} <= set(end["RuntimeDiagnostics"])
         if expiry:
@@ -81,7 +85,7 @@ def verify(name, expiry=False):
             assert end["StopRequestedUtc"] is not None
             assert end["ExitCode"] == 0
             assert end["ReplayExitCode"] == 1
-            assert end["ReplayMarkers"] == ["LAB_ONLY rust_tunnel=failed error=AlreadyExists"]
+            assert end["ReplayMarkers"] == ["LAB_ONLY stage=tunnel_grant_verified", "LAB_ONLY rust_tunnel=failed error=AlreadyExists"]
     assert grants["server"]["own_cert_sha256"] == grants["wpf"]["peer_cert_sha256"]
     assert grants["wpf"]["own_cert_sha256"] == grants["server"]["peer_cert_sha256"]
     assert grants["server"]["nonce"] != grants["wpf"]["nonce"]
@@ -89,5 +93,5 @@ def verify(name, expiry=False):
 
 
 if __name__ == "__main__":
-    results = [verify("native-positive-01.json"), verify("native-expiry-01.json", expiry=True)]
+    results = [verify("native-positive-01.json", legacy_filter=True), verify("native-positive-02.json"), verify("native-expiry-01.json", expiry=True)]
     print(json.dumps({"scope": "LAB_ONLY Windows DEV; records consistency, not independent OS attestation", "results": results}, indent=2))

@@ -1,0 +1,45 @@
+{
+  "ObservedUtc": "2026-11-06T11:21:33.3180091Z",
+  "Host": "RDC-07",
+  "SourceRevision": "385cff8dc6fb798fec0d0805fac946d67f313b22",
+  "Rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "Cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+  "RustFlags": "-C link-self-contained=yes",
+  "ReleaseStrip": "symbols",
+  "Checks": [
+    {
+      "Command": "cargo test --locked --offline --manifest-path crates/kvp-openvpn/Cargo.toml --all-features --quiet",
+      "ExitCode": 0,
+      "Passed": 87,
+      "Ignored": 2,
+      "ProofScope": "Windows host tests, not VM tunnel"
+    },
+    {
+      "Command": "cargo fmt --manifest-path crates/kvp-openvpn/Cargo.toml -- --check",
+      "ExitCode": 0
+    },
+    {
+      "Command": "cargo clippy --locked --offline --manifest-path crates/kvp-openvpn/Cargo.toml --all-targets --all-features -- -D warnings",
+      "ExitCode": 0
+    },
+    {
+      "Command": "cargo build --locked --offline --manifest-path crates/kvp-openvpn/Cargo.toml --release --features lab-probe --bin kvp-openvpn-windows-tunnel-lab --bin kvp-openvpn-tunnel-grant-lab",
+      "ExitCode": 0
+    },
+    {
+      "Command": "PowerShell Language.Parser.ParseFile Invoke-RustTunnelLab.ps1",
+      "ExitCode": 0,
+      "Errors": 0
+    }
+  ],
+  "Binaries": [
+    {
+      "File": "kvp-openvpn-windows-tunnel-lab.exe",
+      "Sha256": "DCE614743CDB80A0F072F40086EC917C132C62C92786119D7253C369552AB173"
+    },
+    {
+      "File": "kvp-openvpn-tunnel-grant-lab.exe",
+      "Sha256": "5B1B8B5E7F6C47ECA3CF7376495C5FFF151EFE3628377CDF4024B9954C45C62B"
+    }
+  ]
+}
