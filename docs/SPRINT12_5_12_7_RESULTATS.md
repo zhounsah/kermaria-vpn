@@ -4,13 +4,11 @@
 
 ## Périmètre et provenance
 
-Le point de départ demandé pour le chantier RRAS et le contrat OpenVPN était `749ac13`. La mission nocturne mentionne aussi le point de départ historique `4dca818` sur la branche pilote `lab/p10-realdata-trial-01`. Le worktree documentaire distinct `codex/s12-7-results-overnight` a été créé depuis `21703a941e0a7874398f0a31707dd63f9ea92e3f`. Le **HEAD pilote examiné est `8e5244377ba70803de3d3c86e76db990c9494e1b`**, arbre propre au contrôle. Les commits documentaires `cabd935`/`869c334` y sont intégrés sous `a871dc9`/`50ca6d6`, puis `56595c2`/`3e44e3a` sous `3bf24fc`/`8e52443`. Les commits de code plus récents ont été examinés dans le dépôt mais ne sont pas parents de cette branche documentaire ; ce complément doit être intégré séparément sur le pilote.
+Le point de départ demandé pour le chantier RRAS et le contrat OpenVPN était `749ac13`. La mission nocturne mentionne aussi le point de départ historique `4dca818` sur la branche pilote `lab/p10-realdata-trial-01`. Le worktree documentaire distinct `codex/s12-7-results-overnight` a été créé depuis `21703a941e0a7874398f0a31707dd63f9ea92e3f`. Le **HEAD pilote examiné est `0be6dd892bb4af5e6b93082419ff46969e4f5dc7`**, arbre propre au contrôle. Les commits documentaires `cabd935`/`869c334` y sont intégrés sous `a871dc9`/`50ca6d6`, puis `56595c2`/`3e44e3a` sous `3bf24fc`/`8e52443`. Les commits de code plus récents ont été examinés dans le dépôt mais ne sont pas parents de cette branche documentaire ; ce complément doit être intégré séparément sur le pilote.
 
 Ce bilan s'appuie sur le code et les rapports présents à ce HEAD ainsi que sur les résultats RRAS rapportés dans la conversation de développement. Il ne suppose pas que des branches extérieures ont été intégrées et ne déduit pas une exécution de la présence d'un test. Les anciens rapports 12.1–12.4 décrivent leur propre date et leur propre commit ; leurs mentions d'absence de journal Always On ou de verrou HA sont historiques, complétées ci-dessous.
 
-Le bilan initial était arrêté à `e4da784`. Cet addendum final provisoire du 6 novembre inclut le journal WireGuard `a05f818`, le contrat IPC `2741e0d`, le collecteur TCP `dde2bf8` et les résultats communiqués, en conservant la révision et l'environnement propres à chaque essai. Le complément DPAPI WireGuard n'est pas intégré à ce HEAD et n'est pas évalué ici.
-
-Au contrôle immédiatement avant le commit documentaire, le pilote était propre et avait avancé à `0be6dd892bb4af5e6b93082419ff46969e4f5dc7`, après `a6f4b27` et `0be6dd8` relatifs au stockage Windows WireGuard. Ces commits postérieurs à `8e52443` et leurs tests ne sont pas analysés dans cet addendum ; leur état doit être réévalué dans la suite.
+Le bilan initial était arrêté à `e4da784`. Cet addendum final provisoire du 6 novembre inclut le journal WireGuard `a05f818`, le contrat IPC `2741e0d`, le collecteur TCP `dde2bf8` et le prototype de stockage Windows `a6f4b27`/`0be6dd8`, en conservant la révision et l'environnement propres à chaque essai.
 
 ## Matrice des protocoles
 
@@ -51,6 +49,8 @@ Restent une source d'identité de certificat attestée, la PKI/révocation, une 
 `4f7c431` ajoute séparément la vérification d'un grant LAB_ONLY signé : un résultat `Candidate` ne configure aucun pair et dépend d'une autorité de politique courante et d'anti-rejeu durable. Le journal local ajouté ensuite reste tributaire d'un ancrage externe non fourni. La validation de possession et de révocation du certificat, la confiance dans la clé de signature et l'application des ACL restent externes. Le chemin historique `verify_binding` reste fermé en l'absence de liaison de clé dans la politique v2.
 
 `a05f818` ajoute un journal anti-rejeu LAB_ONLY authentifié et verrouillé, partiel : il exige un fichier initialisé et une clé fournie par l'appelant, et compare ses révisions tout en déléguant l'actualité de la politique et l'ancrage à une interface externe. Cet ancrage indépendant, durable et résistant aux restaurations n'est pas implémenté ; les ACL et la protection des chemins sont des prérequis non vérifiés par ce module. Un fichier local seul ne détecte pas la restauration d'un ancien snapshot valide. Aucun pair, tunnel ou droit réseau n'est créé par ce journal.
+
+`a6f4b27` et `0be6dd8` intègrent les travaux d'origine `77e2684` et `066e408` : prototype isolé de protection DPAPI machine et d'inspection ACL Windows sur handle, avec correctif de test d'ACL temporaire. Ces primitives ne prouvent pas la sûreté des composants parents du chemin ni l'absence de remplacement concurrent. Le garde `require_machine_storage` refuse toujours ; **`FileGuard::open` échoue donc systématiquement sous Windows**, avant ouverture du journal. Aucun ancrage externe n'est livré et le chemin complet n'est pas qualifié ; ces tests ne constituent pas un stockage WireGuard utilisable.
 
 ### Prévol RRAS natif du 6 novembre 2026 — NO-GO
 
@@ -118,6 +118,8 @@ Ces résultats sont ceux déjà rapportés pour les révisions indiquées. Les r
 | Contrats/core/HA intégrés sur `a05f818` | **31 tests Rust**, résultat réussi rapporté après le premier bilan. | Contrats et bancs locaux ; ne démontrent ni consensus distribué ni trafic. |
 | Catalogue WPF sur `64ea3f0` | Test ciblé WPF et build séquentiel réussis. Une première build concurrente a échoué sur une collision de `MainWindow.g.cs` ; la relance seule a réussi. | Test avec service double et build ; ni disponibilité des providers ni VPN natif. |
 | WireGuard sur `a05f818` | L'agent rapporte **17 tests WSL** réussis ; ils n'ont pas été relancés sur le pilote. | Tests de laboratoire, ne qualifiant ni Windows ni backend réel ; ancrage indépendant non livré. |
+| Stockage WireGuard `a6f4b27`/`0be6dd8` | L'agent rapporte **3 tests Windows natifs isolés** sur son prototype ; résultat non relancé dans ce worktree documentaire. | Primitives DPAPI/inspection ACL et refus, sans qualification du chemin complet ; `FileGuard::open` reste fermé sous Windows. |
+| Relance WireGuard WSL sur le pilote | Tentative communiquée bloquée **avant tests** : le cache Cargo par défaut ne contient pas `libc`. L'agent vérifie quel cache utiliser. | Aucun résultat de test n'est attribué à cette relance ; les 17 tests WSL de l'agent restent une preuve distincte. |
 | Contrat candidat IPC `2741e0d` | Test ciblé passé sur le pilote, résultat communiqué pour cet addendum. | Fixtures et refus ; contrat non branché, aucun inventaire IPC réel. |
 | OpenVPN intégré `dde2bf8` | **13 tests OpenVPN** réussis sur le pilote, résultat communiqué pour cet addendum. | Le collecteur interroge réellement la table TCP Windows dans le test local avec faux processus ; aucun serveur OpenVPN, canal management authentifié ou tunnel n'est validé. |
 | Autres suites non détaillées | Code et tests présents ; aucune sortie supplémentaire propre au HEAD examiné n'est établie ici. | À relancer et archiver par révision ; la présence d'un test ne démontre pas sa réussite ni un fonctionnement natif. |
@@ -126,7 +128,7 @@ Le résultat SCM local historique ne vaut pas observation de session. Les tests 
 
 ## Conditions de reprise
 
-1. Vérifier à nouveau le HEAD pilote courant avant d'intégrer ce bilan après revue ; conserver les worktrees d'origine et les preuves par révision. Les résultats rapportés à `21703a9`, `a03ef01`, `64ea3f0` ou `e4da784` ne sont pas automatiquement attribuables à `a05f818`.
+1. Vérifier à nouveau le HEAD pilote courant avant d'intégrer ce bilan après revue ; conserver les worktrees d'origine et les preuves par révision. Les résultats rapportés à des HEAD antérieurs ne sont pas automatiquement attribuables à `0be6dd8`.
 2. Exécuter les suites ciblées manquantes sur le HEAD intégré, sans présenter un test de modèle comme une recette native ; traiter explicitement les échecs ou dépendances absentes.
 3. Établir des sources authentifiées d'identité et de révocation, une politique courante anti-rejeu, des liaisons indépendantes organisation/session/protocole et l'imposition effective route/ACL ; concevoir la propriété et le nettoyage sûrs des ressources.
 4. Pour une recette native, identifier des VM DEV isolées, des outils et une voie PKI autorisés, un plan de retour arrière et des critères de trafic et de refus. Ne pas modifier HOME.BZH production ni contourner les refus ; aucun GO n'est acquis par ce document.
