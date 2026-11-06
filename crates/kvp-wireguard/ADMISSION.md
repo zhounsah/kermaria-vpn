@@ -1,5 +1,52 @@
 # Admission WireGuard bornée — contrat pour le moteur
 
+## Amendement de revue — temps réellement écoulé, 6 novembre 2026
+
+Base de l'amendement : `35773103de315dd6ac23238b2acb0f5867f59150`, même worktree
+et branche `codex/wg-engine-admission-20261106`, sans modification du pilote.
+La relecture post-callback du lot ci-dessous réutilisait le timestamp d'entrée
+et replaçait l'origine du délai monotone après le callback. Le résultat pouvait
+donc sortir alors qu'une nouvelle échéance était déjà dépassée.
+
+La borne temporelle de sortie est désormais `now + ceil(temps monotone écoulé
+depuis l'entrée)`. Elle alimente `verify_provider_selection`, `check_live` et
+`check_evidence`. L'arrondi supérieur tient compte de la précision en secondes
+de `now` et peut refuser précocement. Une addition impossible ou un recul de
+l'horloge monotone ferme le bail. Le timestamp d'entrée doit toujours être
+fraîchement fourni par l'horloge de confiance du moteur ; cette projection ne
+fournit pas une nouvelle autorité de temps ou de révocation.
+
+L'échéance monotone raccourcie conserve son origine **avant** l'opération :
+`started + (expires_at - now)`, bornée aussi par le délai déjà détenu. Aucune
+durée de callback n'est recréditée. Un dernier contrôle de temps écoulé inclut
+les lectures post-opération du registre et de l'autorité avant publication.
+Toute erreur laisse le bail invalidé définitivement. La signature publique,
+les prérequis d'admission et le contrat de nettoyage/fencing restent inchangés.
+
+Régression reproduite sur le code précédent, muni du nouveau test : callback
+de **10 secondes réelles**, bail ramené à `now + 5`, échec attendu observé :
+`expired shortened lease published Ok(42)` ; **0 réussi, 1 échec**, code 101.
+Deux autres cas vérifient l'absence de report du délai après un callback de
+1,1 seconde et le refus d'une preuve de sortie datée avec l'ancien timestamp.
+Les politiques et l'autorité de ces tests sont des fixtures/doubles explicites ;
+le temps monotone et les attentes sont réels. Aucun VPN natif n'est lancé.
+
+Vérifications corrigées sous WSL Rust/Cargo 1.93.1, cache préexistant,
+`--locked --offline` :
+
+| Commande | Résultat observé |
+| --- | --- |
+| `cargo test --manifest-path crates/kvp-wireguard/Cargo.toml --locked --offline` | **Code 0 : 78 tests exécutés réussis + 1 doctest négatif réussi**, cinq opt-in natifs ignorés. Les **17 tests admission** incluent les trois nouvelles régressions ; le cas 10 s / 5 s réussit après son échec reproduit avant correction |
+| `cargo fmt --manifest-path crates/kvp-wireguard/Cargo.toml --check` | **Code 0** |
+| `cargo clippy --manifest-path crates/kvp-wireguard/Cargo.toml --locked --offline --lib --test admission -- -D warnings` | **Code 0**, aucun avertissement |
+
+Les sorties de test sont `54 passed` unitaires, `17 passed` admission,
+`6 passed` proof, `1 passed` provider binding et `1 passed` doctest, sans échec.
+Les artefacts de cette reprise sont dans le répertoire dédié
+`BuildRuns/wg-engine-admission-20261106/target-wg-amend`, et `TMPDIR` est recréé
+explicitement dans `/dev/shm` à chaque invocation. Aucun test serveur, VM ou
+WireGuard natif n'a été relancé pour cet amendement local à la crate.
+
 ## Actualisation — revalidation après opération, 6 novembre 2026
 
 Base pilote vérifiée : `81ac6bc3b2fb8790a817fd5009eaa19f35c79133`.

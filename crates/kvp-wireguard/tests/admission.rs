@@ -544,3 +544,85 @@ fn shortened_authority_after_callback_never_renews_original_lease() {
         Err(AdmissionError::ExpiredOrClockRollback)
     );
 }
+
+#[test]
+fn callback_elapsed_time_cannot_revive_a_shortened_authority_deadline() {
+    // Real monotonic elapsed time, explicit fake authority; no native VPN.
+    let mut f = Fixture::new();
+    let p = f.verify();
+    let req = request(&p.provider_grants()[0]);
+    let mut a = FakeAuthority::new(&p);
+    let state = a.state.clone();
+    let mut lease = admit(&p, &req, &peer(), 20, &f.store, &mut a).unwrap();
+    let started = std::time::Instant::now();
+    let result = lease.with_authorization(&p, &f.store, 21, |_| {
+        // New expiry is five seconds from the pre-callback timestamp.
+        state.borrow_mut().until = 26;
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        42
+    });
+    assert!(started.elapsed() >= std::time::Duration::from_secs(10));
+    assert!(
+        result.is_err(),
+        "expired shortened lease published {result:?}"
+    );
+    state.borrow_mut().until = 90;
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 32, |_| ()),
+        Err(AdmissionError::Revoked)
+    );
+}
+
+#[test]
+fn shortened_deadline_keeps_entry_anchor_after_a_slow_callback() {
+    let mut f = Fixture::new();
+    let p = f.verify();
+    let req = request(&p.provider_grants()[0]);
+    let mut a = FakeAuthority::new(&p);
+    let state = a.state.clone();
+    let mut lease = admit(&p, &req, &peer(), 20, &f.store, &mut a).unwrap();
+    let started = std::time::Instant::now();
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 21, |_| {
+            state.borrow_mut().until = 25; // Four seconds from entry.
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+            42
+        }),
+        Ok(42)
+    );
+    assert_eq!(lease.expires_at(), 25);
+    // Past the true four-second bound, but before callback completion + 4s.
+    std::thread::sleep(std::time::Duration::from_millis(4200).saturating_sub(started.elapsed()));
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 21, |_| 99),
+        Err(AdmissionError::ExpiredOrClockRollback)
+    );
+    state.borrow_mut().until = 90;
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 26, |_| ()),
+        Err(AdmissionError::Revoked)
+    );
+}
+
+#[test]
+fn post_callback_evidence_cannot_reuse_the_entry_timestamp() {
+    let mut f = Fixture::new();
+    let p = f.verify();
+    let req = request(&p.provider_grants()[0]);
+    let mut a = FakeAuthority::new(&p);
+    let state = a.state.clone();
+    let mut lease = admit(&p, &req, &peer(), 20, &f.store, &mut a).unwrap();
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 21, |_| {
+            state.borrow_mut().checked_at = Some(21);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            42
+        }),
+        Err(AdmissionError::InvalidEvidence)
+    );
+    state.borrow_mut().checked_at = None;
+    assert_eq!(
+        lease.with_authorization(&p, &f.store, 22, |_| ()),
+        Err(AdmissionError::Revoked)
+    );
+}

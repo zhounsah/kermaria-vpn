@@ -168,6 +168,19 @@ fn check_evidence(e: AuthorityEvidence, now: u64) -> Result<(), AdmissionError> 
     }
 }
 
+// Project the trusted entry timestamp forward using actual monotonic elapsed
+// time. Round UP because the timestamp has whole-second precision: a fractional
+// elapsed second must not let evidence survive an integer expiry boundary.
+// This may refuse early; it never treats the pre-callback timestamp as current.
+fn elapsed_now(now: u64, started: Instant) -> Result<u64, AdmissionError> {
+    let elapsed = Instant::now()
+        .checked_duration_since(started)
+        .ok_or(AdmissionError::ExpiredOrClockRollback)?;
+    now.checked_add(elapsed.as_secs())
+        .and_then(|value| value.checked_add(u64::from(elapsed.subsec_nanos() != 0)))
+        .ok_or(AdmissionError::ExpiredOrClockRollback)
+}
+
 /// Issue only after exact signed binding, registry and independent live checks.
 /// A LAB registry alone does not implement AdmissionAuthority. `now` must come
 /// from the trusted engine clock. Neither checked_at nor now proves clock trust.
@@ -226,7 +239,7 @@ impl<A: AdmissionAuthority> AdmissionLease<'_, A> {
         RevocationHandle(self.revoked.clone())
     }
 
-    /// Recheck all gates before a synchronous engine operation. The callback
+    /// Recheck all gates before and after a synchronous engine operation. The callback
     /// receives only the exact signed selection, while the authority remains
     /// borrowed. No cached plan or callback return value conveys a new lease.
     /// The caller must enforce this gate for EVERY sensitive operation and bound
@@ -234,6 +247,9 @@ impl<A: AdmissionAuthority> AdmissionLease<'_, A> {
     /// Any gate error or panic permanently closes this lease; no renewal is
     /// implicit. An error after the callback does not undo native side effects:
     /// the engine must tear them down under the retained owning reservation.
+    /// Post-operation time is conservatively projected from trusted entry `now`
+    /// and monotonic elapsed time, rounded up to seconds. The caller must sample
+    /// `now` at entry; this does not replace its trusted clock or revocation source.
     pub fn with_authorization<T>(
         &mut self,
         policy: &VerifiedPolicy,
@@ -307,29 +323,35 @@ impl<A: AdmissionAuthority> AdmissionLease<'_, A> {
         // the local cancellation handle. Never publish its result until the
         // independent authority and signed selection have BOTH been rechecked.
         // This detects loss; it does not undo native effects or fence a datapath.
-        let completed = Instant::now();
+        let after_now = elapsed_now(now, started)?;
+        if after_now >= self.expires_at {
+            return Err(AdmissionError::ExpiredOrClockRollback);
+        }
         verify_provider_selection(
             policy,
             &request,
             &self.scope.peer,
-            now,
+            after_now,
             store,
             self.authority,
         )
         .map_err(|_| AdmissionError::BindingDenied)?;
-        let after = self.authority.check_live(&self.scope, now)?;
-        check_evidence(after, now)?;
+        let after = self.authority.check_live(&self.scope, after_now)?;
+        check_evidence(after, after_now)?;
         if after.session_id != self.evidence.session_id || after.epoch != self.evidence.epoch {
             return Err(AdmissionError::InvalidEvidence);
         }
         self.expires_at = self.expires_at.min(after.valid_until);
         self.deadline = self
             .deadline
-            .min(completed + Duration::from_secs(self.expires_at - now));
+            // Both policy and authority expiry refer to the ORIGINAL time
+            // anchor; callback/verification time must never be added back.
+            .min(started + Duration::from_secs(self.expires_at - now));
         if self.revoked.load(Ordering::Acquire) {
             return Err(AdmissionError::Revoked);
         }
-        if Instant::now() >= self.deadline {
+        // Include time spent in the post-operation registry/authority checks.
+        if elapsed_now(now, started)? >= self.expires_at || Instant::now() >= self.deadline {
             return Err(AdmissionError::ExpiredOrClockRollback);
         }
         self.last_now = now;
