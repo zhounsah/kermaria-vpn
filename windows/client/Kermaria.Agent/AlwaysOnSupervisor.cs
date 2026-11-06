@@ -100,64 +100,88 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
     private long highestRevision;
     private byte[]? lastPolicyHash;
     private bool managed;
+    private bool unavailableReported;
 
     internal async Task<TimeSpan?> StepAsync(CancellationToken stop)
     {
         if (blocked) return null;
+        string stage = "policy";
         try
         {
+            stop.ThrowIfCancellationRequested();
             var envelope = await platform.ReadPolicyAsync(stop).ConfigureAwait(false);
             if (envelope is null)
-                return managed ? await BlockAsync("policy_unavailable", stop).ConfigureAwait(false) : TimeSpan.FromSeconds(30);
+            {
+                if (managed) return await BlockAsync("policy_unavailable", stop).ConfigureAwait(false);
+                if (!unavailableReported) { Audit("policy_unavailable"); unavailableReported = true; }
+                return TimeSpan.FromSeconds(30);
+            }
+            unavailableReported = false;
             var policy = AlwaysOnPolicyVerifier.Verify(envelope, DateTimeOffset.UtcNow);
             var hash = SHA256.HashData(envelope.Document);
+            stage = "revision";
             if (policy.Revision < highestRevision || (policy.Revision == highestRevision && lastPolicyHash is not null &&
                 !CryptographicOperations.FixedTimeEquals(hash, lastPolicyHash))) throw new InvalidDataException("Révision incohérente");
             journal.Accept(policy.Revision, hash, SHA256.HashData(envelope.TrustedSpki));
             highestRevision = policy.Revision;
             lastPolicyHash = hash;
+            stage = "identity";
             var identity = await platform.ReadIdentityAsync(stop).ConfigureAwait(false);
             if (identity is null || identity.Mode != policy.Mode || identity.Id != policy.Identity)
                 return await BlockAsync("identity", stop).ConfigureAwait(false);
+            stage = "session";
             var state = await platform.ReadSessionAsync(policy, stop).ConfigureAwait(false);
-            if (state is AlwaysOnSession.Quarantine or AlwaysOnSession.Unknown)
+            if (state is not (AlwaysOnSession.Disconnected or AlwaysOnSession.Connecting or AlwaysOnSession.Connected))
                 return await BlockAsync("session_unconfirmed", stop).ConfigureAwait(false);
+            stage = "challenge";
             if (!await challenge.VerifyAsync(policy, envelope.TrustedSpki, stop).ConfigureAwait(false))
                 return await BlockAsync("challenge", stop).ConfigureAwait(false);
+            stop.ThrowIfCancellationRequested();
             if (policy.Expires <= DateTimeOffset.UtcNow)
                 return await BlockAsync("expired", stop).ConfigureAwait(false);
             if (state == AlwaysOnSession.Disconnected)
             {
                 managed = true; // set before the request: the result may be uncertain
+                stage = "connect";
                 await platform.RequestConnectAsync(policy, stop).ConfigureAwait(false);
             }
             else if (state == AlwaysOnSession.Connected)
                 backoff.ResetAfterVerifiedConnected();
             return TimeSpan.FromSeconds(5);
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-        catch (HttpRequestException) { return await TransientAsync(stop).ConfigureAwait(false); }
-        catch (TimeoutException) { return await TransientAsync(stop).ConfigureAwait(false); }
-        catch (TaskCanceledException) { return await TransientAsync(stop).ConfigureAwait(false); }
-        catch (Exception) { return await BlockAsync("policy_or_platform", stop).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { Audit("service_stopping"); throw; }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException)
+        {
+            if (stage is not ("challenge" or "connect")) return await BlockAsync(StageReason(stage), stop).ConfigureAwait(false);
+            Audit("transport_unavailable");
+            return await TransientAsync(stop).ConfigureAwait(false);
+        }
+        catch (Exception) { return await BlockAsync(StageReason(stage), stop).ConfigureAwait(false); }
     }
     private async Task<TimeSpan?> TransientAsync(CancellationToken stop)
     {
         try { if (managed) await platform.DisconnectAndReconcileAsync(stop).ConfigureAwait(false); managed = false; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-        catch { blocked = true; try { audit("cleanup_unconfirmed"); } catch { } return null; }
+        catch { blocked = true; Audit("cleanup_unconfirmed"); return null; }
         return backoff.Next(ReconnectFailure.TransportUnavailable);
     }
     private async Task<TimeSpan?> BlockAsync(string reason, CancellationToken stop)
     {
         blocked = true;
-        try { audit(reason); } catch { }
+        Audit(reason);
         // The platform must throw if revocation, route or DNS cleanup is uncertain.
         try { if (managed) await platform.DisconnectAndReconcileAsync(stop).ConfigureAwait(false); managed = false; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
-        catch { try { audit("cleanup_unconfirmed"); } catch { } }
+        catch { Audit("cleanup_unconfirmed"); }
         return null;
     }
+    // The service wraps these fixed reason codes in its structured LAB_ONLY event;
+    // never pass policy, identity, endpoint, exception messages or secrets here.
+    private void Audit(string reason) { try { audit(reason); } catch { } }
+    private static string StageReason(string stage) => stage switch {
+        "policy" => "policy_unconfirmed", "revision" => "revision_unconfirmed", "identity" => "identity_unconfirmed",
+        "session" => "session_unconfirmed", "challenge" => "challenge_unconfirmed", _ => "connect_unconfirmed"
+    };
     internal async Task RunAsync(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)

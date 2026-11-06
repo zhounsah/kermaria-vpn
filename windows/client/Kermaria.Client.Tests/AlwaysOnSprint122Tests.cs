@@ -18,18 +18,19 @@ internal static class AlwaysOnSprint122Tests
         internal AlwaysOnIdentity? Identity = new("machine", "machine-1");
         internal AlwaysOnSession Session = AlwaysOnSession.Disconnected;
         internal int Connects, Cleanups;
-        internal bool CleanupFails;
+        internal bool CleanupFails, SessionFails;
         public Task<SignedAlwaysOnPolicy?> ReadPolicyAsync(CancellationToken stop) => Task.FromResult(Policy);
         public Task<AlwaysOnIdentity?> ReadIdentityAsync(CancellationToken stop) => Task.FromResult(Identity);
-        public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => Task.FromResult(Session);
+        public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => SessionFails ? throw new TimeoutException("sensitive-test-data") : Task.FromResult(Session);
         public Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop) { Connects++; return Task.CompletedTask; }
         public Task DisconnectAndReconcileAsync(CancellationToken stop) { Cleanups++; if (CleanupFails) throw new IOException(); return Task.CompletedTask; }
     }
     private sealed class Challenge : IAlwaysOnChallenge
     {
         internal bool Result = true, Offline;
+        internal Action? OnVerify;
         public Task<bool> VerifyAsync(AlwaysOnPolicy policy, byte[] trustedSpki, CancellationToken stop)
-        { if (Offline) throw new HttpRequestException(); return Task.FromResult(Result); }
+        { if (Offline) throw new HttpRequestException(); OnVerify?.Invoke(); return Task.FromResult(Result); }
     }
     private sealed class ChallengeHandler(ECDsa key, string endpoint, bool bad = false) : HttpMessageHandler
     {
@@ -57,6 +58,39 @@ internal static class AlwaysOnSprint122Tests
         void Reject(SignedAlwaysOnPolicy p)
         { try { AlwaysOnPolicyVerifier.Verify(p, now); } catch (Exception e) when (e is InvalidDataException or CryptographicException or JsonException) { return; } throw new Exception("Politique invalide acceptée"); }
         var good = Sign(policy);
+        var audit = new List<string>();
+        var missing = new Platform();
+        var missingSupervisor = new AlwaysOnSupervisor(missing, new Challenge(), audit.Add, new VolatileJournal());
+        Check(await missingSupervisor.StepAsync(default) == TimeSpan.FromSeconds(30));
+        Check(await missingSupervisor.StepAsync(default) == TimeSpan.FromSeconds(30));
+        Check(audit.SequenceEqual(new[] { "policy_unavailable" }) && missing.Connects == 0);
+        // A fresh supervisor must observe and audit unavailability again after restart.
+        var restarted = new AlwaysOnSupervisor(missing, new Challenge(), audit.Add, new VolatileJournal());
+        Check(await restarted.StepAsync(default) == TimeSpan.FromSeconds(30));
+        Check(audit.SequenceEqual(new[] { "policy_unavailable", "policy_unavailable" }) && missing.Connects == 0);
+        audit.Clear();
+        var badPolicy = new Platform { Policy = good with { Signature = new byte[64] } };
+        var invalidPolicy = new AlwaysOnSupervisor(badPolicy, new Challenge(), audit.Add, new VolatileJournal());
+        Check(await invalidPolicy.StepAsync(default) is null && badPolicy.Connects == 0);
+        Check(audit.SequenceEqual(new[] { "policy_unconfirmed" }));
+        audit.Clear();
+        var unknown = new Platform { Policy = good, Session = (AlwaysOnSession)999 };
+        Check(await new AlwaysOnSupervisor(unknown, new Challenge(), audit.Add, new VolatileJournal()).StepAsync(default) is null);
+        Check(unknown.Connects == 0 && audit.SequenceEqual(new[] { "session_unconfirmed" }));
+        audit.Clear();
+        unknown = new Platform { Policy = good, SessionFails = true };
+        var uncertain = new AlwaysOnSupervisor(unknown, new Challenge(), audit.Add, new VolatileJournal());
+        Check(await uncertain.StepAsync(default) is null && await uncertain.StepAsync(default) is null);
+        Check(unknown.Connects == 0 && audit.SequenceEqual(new[] { "session_unconfirmed" }));
+        audit.Clear();
+        using (var stopping = new CancellationTokenSource())
+        {
+            var stoppedPlatform = new Platform { Policy = good };
+            var stoppedChallenge = new Challenge { OnVerify = stopping.Cancel };
+            try { await new AlwaysOnSupervisor(stoppedPlatform, stoppedChallenge, audit.Add, new VolatileJournal()).StepAsync(stopping.Token); throw new Exception("Arrêt ignoré"); }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
+            Check(stoppedPlatform.Connects == 0 && audit.SequenceEqual(new[] { "service_stopping" }));
+        }
         Check(AlwaysOnPolicyVerifier.Verify(good, now) == policy);
         var corrupt = good.Document.ToArray(); corrupt[^2] ^= 1;
         Reject(good with { Document = corrupt });
@@ -134,8 +168,10 @@ internal static class AlwaysOnSprint122Tests
             Check(await svc.StepAsync(default) != null);
             // Restart rejects lower revision and same revision with changed bytes.
             p = new Platform { Policy = good };
-            svc = new AlwaysOnSupervisor(p, new Challenge(), _ => { }, journal);
+            audit.Clear();
+            svc = new AlwaysOnSupervisor(p, new Challenge(), audit.Add, journal);
             Check(await svc.StepAsync(default) is null && p.Connects == 0);
+            Check(audit.SequenceEqual(new[] { "revision_unconfirmed" }));
             p = new Platform { Policy = Sign(policy with { Revision = 3, ProfileId = "changed" }) };
             svc = new AlwaysOnSupervisor(p, new Challenge(), _ => { }, journal);
             Check(await svc.StepAsync(default) is null && p.Connects == 0);
