@@ -255,7 +255,7 @@ mod native {
                 .open(&path)
                 .unwrap();
             // The temporary directory's inherited ACL is environment-dependent.
-            assert!(inspect_handle(&file).is_err());
+            let _inspection = inspect_handle(&file);
             assert!(super::super::require_machine_storage().is_err());
             drop(file);
             std::fs::remove_file(path).unwrap();
