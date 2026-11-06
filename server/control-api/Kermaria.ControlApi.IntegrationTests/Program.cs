@@ -45,6 +45,46 @@ static HttpRequestMessage Plan(string? token, string key, object body)
     return request;
 }
 
+static void CheckProviderPlanContract()
+{
+    var actor = new Principal("admin", "admin", "org-lab");
+    var target = new SessionTarget("hub-a", 3, new string('a', 32));
+    var certificate = new string('b', 64);
+    var sessions = new EffectiveSessions("LAB_ONLY", "org-lab", "42", [new("hub-a", 3, target.Generation, "connected", certificate)]);
+    var doc = System.Text.Encoding.UTF8.GetBytes("fixture only");
+    var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(doc));
+    System.Text.Json.JsonElement Element(string value) => System.Text.Json.JsonDocument.Parse(value).RootElement.Clone();
+    var grant = new EffectiveL3Grant("LAB_ONLY", "org-lab", "hub-a", 3, certificate, "42", target.Generation, hash,
+        Convert.ToBase64String(doc), Convert.ToBase64String(new byte[64]),
+        [Element("""{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}""")],
+        [Element("""{"suffix":"internal.example","servers":["10.2.0.53"]}""")]);
+    var intent = new ProviderPlanInput("wg-lab", "wireguard", "L3", ["10.2.0.0/24"], ["internal.example"]);
+    var key = Guid.NewGuid(); var reasonHash = new string('c', 64);
+    InternalProviderPlan? Prepare(Principal a, ProviderPlanInput i, SessionTarget? t, EffectiveSessions? s, EffectiveL3Grant? g) => ProviderPlanContract.Prepare(a, i, t, s, g, key, reasonHash);
+    var result = Prepare(actor, intent, target, sessions, grant);
+    Check(result is not null && result.PolicyRevision == 42 && result.Routes[0].NextHop == "10.1.0.1" && result.Dns[0].Servers[0] == "10.2.0.53", "contrat : contexte explicite conservé");
+    var wire = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+    using (var json = System.Text.Json.JsonDocument.Parse(wire)) {
+        Check(json.RootElement.GetProperty("routes")[0].GetProperty("next_hop").GetString() == "10.1.0.1" && json.RootElement.GetProperty("policyRevision").GetUInt64() == 42 && json.RootElement.GetProperty("layer").GetString() == "l3", "contrat JSON moteur exact");
+    }
+    Check(Prepare(actor with { Role = "auditor" }, intent, target, sessions, grant) is null, "RBAC fermé");
+    Check(Prepare(actor, intent, null, sessions, grant) is null && Prepare(actor, intent, target, null, grant) is null && Prepare(actor, intent, target, sessions, null) is null, "aucun contexte déduit");
+    Check(Prepare(actor with { Organization = "org-other" }, intent, target, sessions, grant) is null, "organisation liée");
+    Check(Prepare(actor, intent, target with { Generation = new string('d', 32) }, sessions, grant) is null, "génération liée");
+    Check(Prepare(actor, intent, target, sessions with { Revision = "43" }, grant) is null, "révision liée");
+    Check(Prepare(actor, intent, target, sessions, grant with { CertificateSha256 = new string('d', 64) }) is null, "certificat lié");
+    Check(Prepare(actor, intent, target, sessions with { Sessions = [sessions.Sessions[0], sessions.Sessions[0]] }, grant) is null, "session ambiguë refusée");
+    Check(Prepare(actor, intent with { Routes = [] }, target, sessions, grant) is null && Prepare(actor, intent with { DnsSuffixes = ["other.example"] }, target, sessions, grant) is null, "droits non inventés");
+    foreach (var protocol in new[] { "wireguard", "openvpn", "ikev2", "sstp" })
+        Check(Prepare(actor, intent with { Protocol = protocol, Layer = "L2" }, target, sessions, grant) is null, "L2 refusé pour fournisseur L3");
+    Check(Prepare(actor, intent, target, sessions, grant with { PolicySha256 = new string('d', 64) }) is null, "empreinte document liée");
+    Check(Prepare(actor, intent, target, sessions, grant with { Routes = [Element("""{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1","extra":true}""")] }) is null, "route inattendue refusée");
+    Check(Prepare(actor, intent, target, sessions, grant with { Dns = [Element("""{"suffix":"internal.example","servers":[]}""")] }) is null, "DNS incomplet refusé");
+    Check(ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, Guid.Empty, reasonHash) is null && ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, key, "invalid") is null, "clé et motif haché requis");
+}
+
+CheckProviderPlanContract();
+
 
 
 var admin = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
