@@ -59,6 +59,9 @@ static void CheckProviderPlanContract()
         [Element("""{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}""")],
         [Element("""{"suffix":"internal.example","servers":["10.2.0.53"]}""")]);
     var intent = new ProviderPlanInput("wg-lab", "wireguard", "L3", ["10.2.0.0/24"], ["internal.example"]);
+    var legacy = System.Text.Json.JsonSerializer.Serialize(new { Organization = actor.Organization, input = new { intent.ProviderId, intent.Protocol, intent.Layer, intent.Routes, intent.DnsSuffixes }, reasonHash = "HASH" });
+    var current = System.Text.Json.JsonSerializer.Serialize(new { Organization = actor.Organization, input = intent, reasonHash = "HASH" });
+    Check(legacy == current, "empreinte de requête historique sans cible préservée");
     var key = Guid.NewGuid(); var reasonHash = new string('c', 64);
     InternalProviderPlan? Prepare(Principal a, ProviderPlanInput i, SessionTarget? t, EffectiveSessions? s, EffectiveL3Grant? g) => ProviderPlanContract.Prepare(a, i, t, s, g, key, reasonHash);
     var result = Prepare(actor, intent, target, sessions, grant);
@@ -82,6 +85,8 @@ static void CheckProviderPlanContract()
     Check(Prepare(actor, intent, target, sessions, grant with { Dns = [Element("""{"suffix":"internal.example","servers":[]}""")] }) is null, "DNS incomplet refusé");
     Check(ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, Guid.Empty, reasonHash) is null && ProviderPlanContract.Prepare(actor, intent, target, sessions, grant, key, "invalid") is null, "clé et motif haché requis");
 }
+
+if (args.Contains("--real-engine-plan")) { await RealEnginePlanTests.RunAsync(); return; }
 
 CheckProviderPlanContract();
 
@@ -173,11 +178,15 @@ catch (InvalidOperationException e) when (e.Message.StartsWith("LAB_ONLY", Strin
 var engineToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 var controlToken = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 var planKey = Guid.NewGuid().ToString("D");
+var targetedPlanKey = Guid.NewGuid().ToString("D");
 var connectKey = "11111111-2222-4333-8444-555555555555";
 var planInput = new { providerId = "quic", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() };
 var engineRequests = 0;
 var enginePosts = 0;
 var planningReads = 0;
+var providerPlanPosts = 0;
+var fakePlanCandidate = false;
+var fakePlanMalformed503 = false;
 
 var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
 
@@ -220,6 +229,8 @@ var l3Digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
 bool badL3Digest = false;
 bool oversizedL3 = false;
 bool duplicateEffective = false;
+bool duplicateEffectiveProperty = false;
+bool duplicateL3Property = false;
 
 using var engineStop = new CancellationTokenSource();
 
@@ -264,6 +275,15 @@ var engineTask = Task.Run(async () =>
             var isTargets = request == "GET /internal/v1/session-targets?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffective = request == "GET /internal/v1/effective-sessions?organization=org-lab HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEffectiveL3 = request == $"GET /internal/v1/effective-l3?organization=org-lab&hubId=hub-a&portId=1&certificateSha256={thumb}&revision=3&generation={targetGeneration} HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            var isProviderPlan = request == "POST /internal/v1/providers/plan HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
+            if (isProviderPlan) {
+                var length = int.Parse(headers.Single(h => h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).Split(':')[1].Trim());
+                var incoming = new char[length]; await reader.ReadBlockAsync(incoming, 0, length);
+                using var parsed = System.Text.Json.JsonDocument.Parse(new string(incoming));
+                var root = parsed.RootElement;
+                Check(root.GetProperty("organization").GetString() == "org-lab" && root.GetProperty("hubId").GetString() == "hub-a" && root.GetProperty("generation").GetString() == targetGeneration && root.GetProperty("layer").GetString() == "l3" && root.GetProperty("reasonHash").GetString()!.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f'), "plan interne lié à la session et au motif haché");
+                Interlocked.Increment(ref providerPlanPosts);
+            }
             var isDisconnect = request == "POST /internal/v1/sessions/disconnect HTTP/1.1" && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             var isEnrollment = (request == "POST /internal/v1/enrollments HTTP/1.1" || request == "POST /internal/v1/enrollments/apply HTTP/1.1") && headers.Any(h => h == "Authorization: Bearer " + controlToken);
             if (isEnrollment) {
@@ -280,10 +300,13 @@ var engineTask = Task.Run(async () =>
                 Check(new string(incoming).Contains("1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "génération transmise au moteur");
             }
             var body = authorized ? engineBody : providerAuthorized ? providerBody : planningAuthorized ? planningBody : isTargets ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", sessions = new[] { new { hubId = "hub-a", portId = 1, generation = targetGeneration } } }) : isEffective ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = effectiveOrganization, revision = effectiveRevision, sessions = new[] { new { hubId = "hub-a", portId = 1, generation = effectiveGeneration, state = "connected", certificateThumbprint = effectiveThumbprint } } }) : isEffectiveL3 ? System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", hubId = "hub-a", portId = 1, certificateSha256 = thumb, revision = "3", generation = targetGeneration, policySha256 = badL3Digest ? new string('0', 64) : l3Digest, policyDocumentBase64 = Convert.ToBase64String(l3Document), policySignatureBase64 = Convert.ToBase64String(new byte[64]), routes = Array.Empty<object>(), dns = Array.Empty<object>() }) : isDisconnect ? """{"mode":"LAB_ONLY","organization":"org-lab","id":"hub-a","result":"disconnected"}""" : isEnrollment ? enrollmentBody : "";
-            var status = authorized || providerAuthorized || planningAuthorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
+            if (isProviderPlan) body = fakePlanCandidate || fakePlanMalformed503 ? """{"mode":"LAB_ONLY","organization":"org-other","result":"candidate","fallback":true}""" : "";
+            var status = isProviderPlan ? (fakePlanCandidate ? "200 OK" : "503 Service Unavailable") : authorized || providerAuthorized || planningAuthorized ? engineStatus : isEnrollment ? enrollmentStatus : isTargets || isEffective || isEffectiveL3 || isDisconnect ? "200 OK" : "401 Unauthorized";
 
             if (isEffective && duplicateEffective)
                 body = System.Text.Json.JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = "org-lab", revision = "3", sessions = Enumerable.Repeat(new { hubId = "hub-a", portId = 1, generation = targetGeneration, state = "connected", certificateThumbprint = thumb }, 2).ToArray() });
+            if (isEffective && duplicateEffectiveProperty) body = body.Replace("\"organization\":\"org-lab\"", "\"organization\":\"org-lab\",\"Organization\":\"org-other\"");
+            if (isEffectiveL3 && duplicateL3Property) body = body.Replace("\"generation\":", "\"Generation\":\"" + new string('b', 32) + "\",\"generation\":");
             if (isEffectiveL3 && oversizedL3) body = new string('x', 270000);
             var bytes = System.Text.Encoding.UTF8.GetBytes(body);
 
@@ -461,6 +484,34 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         }
         Check((await linkedClient.SendAsync(Connect(null, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Unauthorized, "connexion sans identité refusée");
         Check((await linkedClient.SendAsync(Connect(auditor, Guid.NewGuid().ToString("D"), planInput))).StatusCode == HttpStatusCode.Forbidden, "connexion interdite à l'auditeur");
+        var targetedPlan = new { providerId = "quic", protocol = "quic", layer = "L3", routes = Array.Empty<string>(), dnsSuffixes = Array.Empty<string>(), target = new { hubId = "hub-a", portId = 1, generation = targetGeneration } };
+        var postsBeforeTarget = Volatile.Read(ref providerPlanPosts);
+        Check((await linkedClient.SendAsync(Plan(admin, targetedPlanKey, targetedPlan))).StatusCode == HttpStatusCode.ServiceUnavailable, "plan avec contexte transmis au moteur double");
+        Check(Volatile.Read(ref providerPlanPosts) == postsBeforeTarget + 1, "POST interne effectivement envoyé");
+        fakePlanCandidate = true;
+        var fakeCandidate = await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), targetedPlan));
+        Check(fakeCandidate.StatusCode == HttpStatusCode.ServiceUnavailable && !(await fakeCandidate.Content.ReadAsStringAsync()).Contains("candidate"), "candidat incohérent interdit");
+        fakePlanCandidate = false;
+        fakePlanMalformed503 = true;
+        Check((await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), targetedPlan))).StatusCode == HttpStatusCode.ServiceUnavailable, "réponse 503 incohérente échoue fermée");
+        fakePlanMalformed503 = false;
+        using (var inconsistentReader = new StreamReader(new FileStream(engineAudit, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) {
+            Check((await inconsistentReader.ReadToEndAsync()).Contains("engine_response_untrusted"), "réponse incohérente auditée");
+        }
+        var beforeAmbiguous = Volatile.Read(ref providerPlanPosts);
+        duplicateEffectiveProperty = true;
+        Check((await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), targetedPlan))).StatusCode == HttpStatusCode.ServiceUnavailable, "session JSON ambiguë refusée");
+        duplicateEffectiveProperty = false; duplicateL3Property = true;
+        Check((await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), targetedPlan))).StatusCode == HttpStatusCode.ServiceUnavailable, "droits JSON ambigus refusés");
+        duplicateL3Property = false;
+        Check(Volatile.Read(ref providerPlanPosts) == beforeAmbiguous, "aucun POST après réponse ambiguë");
+        var beforeBadTarget = Volatile.Read(ref providerPlanPosts);
+        var wrongTarget = new { targetedPlan.providerId, targetedPlan.protocol, targetedPlan.layer, targetedPlan.routes, targetedPlan.dnsSuffixes, target = new { hubId = "hub-a", portId = 1, generation = new string('b', 32) } };
+        Check((await linkedClient.SendAsync(Plan(admin, Guid.NewGuid().ToString("D"), wrongTarget))).StatusCode == HttpStatusCode.ServiceUnavailable && Volatile.Read(ref providerPlanPosts) == beforeBadTarget, "génération divergente ne transmet rien");
+        using (var duplicateTarget = Plan(admin, Guid.NewGuid().ToString("D"), targetedPlan)) {
+            duplicateTarget.Content = new StringContent("""{"providerId":"quic","protocol":"quic","layer":"L3","routes":[],"dnsSuffixes":[],"target":{"hubId":"hub-a","portId":1,"generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Generation":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}""", System.Text.Encoding.UTF8, "application/json");
+            Check((await linkedClient.SendAsync(duplicateTarget)).StatusCode == HttpStatusCode.BadRequest, "cible ambiguë refusée");
+        }
         var requestCountBeforePlan = Volatile.Read(ref engineRequests);
         var unavailableConnect = await linkedClient.SendAsync(Connect(admin, connectKey, planInput));
         var connectBody = await unavailableConnect.Content.ReadAsStringAsync();
@@ -685,6 +736,10 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
             Check((await restartedClient.SendAsync(changedConnect)).StatusCode == HttpStatusCode.Conflict, "rejeu connexion divergent refusé après redémarrage");
         }
         Check((await restartedClient.SendAsync(Plan(admin, connectKey, planInput))).StatusCode == HttpStatusCode.Conflict, "collision entre actions après redémarrage");
+        var restartTarget = new { providerId = "quic", protocol = "quic", layer = "L3", routes = Array.Empty<string>(), dnsSuffixes = Array.Empty<string>(), target = new { hubId = "hub-a", portId = 1, generation = targetGeneration } };
+        var restartChanged = new { restartTarget.providerId, restartTarget.protocol, restartTarget.layer, restartTarget.routes, restartTarget.dnsSuffixes, target = new { hubId = "hub-a", portId = 1, generation = new string('b', 32) } };
+        Check((await restartedClient.SendAsync(Plan(admin, targetedPlanKey, restartTarget))).StatusCode == HttpStatusCode.ServiceUnavailable, "plan ciblé identique après redémarrage");
+        Check((await restartedClient.SendAsync(Plan(admin, targetedPlanKey, restartChanged))).StatusCode == HttpStatusCode.Conflict, "cible modifiée après redémarrage refusée");
         Check((await restartedClient.SendAsync(Plan(admin, planKey, planInput))).StatusCode == HttpStatusCode.ServiceUnavailable, "rejeu identique après redémarrage");
         Check((await restartedClient.SendAsync(Plan(admin, planKey, new { providerId = "other", protocol = "quic", layer = "L3", routes = new[] { "10.1.0.0/16" }, dnsSuffixes = Array.Empty<string>() }))).StatusCode == HttpStatusCode.Conflict, "rejeu divergent refusé après redémarrage");
     } finally {

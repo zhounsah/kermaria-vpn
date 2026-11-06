@@ -75,7 +75,7 @@ public sealed record EnrollmentInput(string HubId, uint PortId, ushort VlanId, s
 public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, [property: JsonRequired] ulong Revision);
 public sealed record EnrollmentEntry(string ClientId, string HubId, uint PortId, string State, ulong Revision, DateTimeOffset UpdatedAt, string? CertificateThumbprint = null);
 public sealed record DisconnectInput(string HubId, uint PortId, string Generation);
-public sealed record ProviderPlanInput(string ProviderId, string Protocol, string Layer, string[] Routes, string[] DnsSuffixes);
+public sealed record ProviderPlanInput(string ProviderId, string Protocol, string Layer, string[] Routes, string[] DnsSuffixes, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SessionTarget? Target = null);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
     Guid? Key = null, string? Fingerprint = null, Hub? Hub = null, EnrollmentEntry? Enrollment = null);
@@ -521,8 +521,8 @@ public static class ControlApi
         app.MapPost("/api/v1/enrollments", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine, false)));
         app.MapPost("/api/v1/enrollments/confirm", (Func<HttpContext, Task<IResult>>)(c => Enroll(c, state, engine, true)));
         app.MapPost("/api/v1/engine/sessions/disconnect", (Func<HttpContext, Task<IResult>>)(c => DisconnectEngineSession(c, state, engine)));
-        app.MapPost("/api/v1/engine/providers/plan", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state, false)));
-        app.MapPost("/api/v1/engine/providers/connect", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state, true)));
+        app.MapPost("/api/v1/engine/providers/plan", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state, engine, false)));
+        app.MapPost("/api/v1/engine/providers/connect", (Func<HttpContext, Task<IResult>>)(c => PlanProvider(c, state, engine, true)));
         app.MapPost("/api/v1/engine/hubs", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, false)));
         app.MapPost("/api/v1/engine/hubs/delete", (Func<HttpContext, Task<IResult>>)(c => ChangeEngineHub(c, state, engine, true)));
         app.MapPost("/api/v1/hubs", (Func<HttpContext, Task<IResult>>)(c => CreateHub(c, state)));
@@ -604,7 +604,7 @@ public static class ControlApi
         return result is null ? Results.StatusCode(status) : Results.Json(result, statusCode: status);
     }
 
-    private static async Task<IResult> PlanProvider(HttpContext c, LabState state, bool connect)
+    private static async Task<IResult> PlanProvider(HttpContext c, LabState state, EngineStatusClient engine, bool connect)
     {
         var principal = (Principal)c.Items["principal"]!;
         var correlation = (string)c.Items["correlation"]!;
@@ -626,8 +626,15 @@ public static class ControlApi
             if (json.RootElement.ValueKind != JsonValueKind.Object) return Results.BadRequest();
             string[] fields = ["providerId", "protocol", "layer", "routes", "dnsSuffixes"];
             var names = json.RootElement.EnumerateObject().Select(p => p.Name).ToArray();
-            if (names.Length != fields.Length || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != fields.Length ||
-                fields.Any(f => !names.Contains(f, StringComparer.Ordinal))) return Results.BadRequest();
+            if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length || fields.Any(f => !names.Contains(f, StringComparer.Ordinal)) ||
+                names.Any(n => !fields.Contains(n, StringComparer.Ordinal) && n != "target") || names.Length is < 5 or > 6) return Results.BadRequest();
+            if (json.RootElement.TryGetProperty("target", out var target)) {
+                if (connect || target.ValueKind != JsonValueKind.Object) return Results.BadRequest();
+                string[] targetFields = ["hubId", "portId", "generation"];
+                var targetNames = target.EnumerateObject().Select(p => p.Name).ToArray();
+                if (targetNames.Length != targetFields.Length || targetNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() != targetFields.Length ||
+                    targetFields.Any(f => !targetNames.Contains(f, StringComparer.Ordinal))) return Results.BadRequest();
+            }
             input = json.Deserialize<ProviderPlanInput>(new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 4 });
         }
         catch (JsonException) { return Results.BadRequest(); }
@@ -637,6 +644,7 @@ public static class ControlApi
             input.Routes is null || input.DnsSuffixes is null || input.Routes.Length > 64 || input.DnsSuffixes.Length > 64 ||
             input.Routes.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 64 || x.Any(char.IsControl)) ||
             input.DnsSuffixes.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 253 || x.Any(char.IsControl)) ||
+            (input.Target is not null && (!LabSettings.ValidId(input.Target.HubId ?? "") || input.Target.PortId == 0 || !EngineStatusClient.ValidGeneration(input.Target.Generation))) ||
             c.Request.Headers["Idempotency-Key"].Count != 1 || !Guid.TryParseExact(c.Request.Headers["Idempotency-Key"].ToString(), "D", out var key) || key == Guid.Empty ||
             c.Request.Headers["X-Action-Reason"].Count != 1 || reason.Length is < 3 or > 200)
             return Results.BadRequest();
@@ -644,9 +652,17 @@ public static class ControlApi
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { principal.Organization, input, reasonHash })));
         var status = state.BeginProviderPlan(principal, key, fingerprint, input.ProviderId!, correlation, action);
         if (status != 200) return Results.StatusCode(status);
-        // Neither a complete ownership view nor verified effective grants are available.
-        // Planning and connection requests must not reach an activation backend.
-        if (!state.Audit(principal, action, input.ProviderId!, "unavailable", correlation)) return Results.StatusCode(503);
+        var outcome = "unavailable";
+        if (!connect && input.Target is { } selected) {
+            var sessions = await engine.ReadEffectiveSessions(principal.Organization, c.RequestAborted);
+            var session = sessions?.Sessions.SingleOrDefault(s => s.HubId == selected.HubId && s.PortId == selected.PortId && s.Generation == selected.Generation);
+            if (session is not null) {
+                var (_, grant) = await engine.ReadEffectiveL3(principal.Organization, selected.HubId!, selected.PortId, session.CertificateThumbprint!, sessions!.Revision, selected.Generation, c.RequestAborted);
+                var request = ProviderPlanContract.Prepare(principal, input, selected, sessions, grant, key, reasonHash.ToLowerInvariant());
+                if (request is not null) outcome = await engine.RequestProviderPlan(request, c.RequestAborted);
+            }
+        }
+        if (!state.Audit(principal, action, input.ProviderId!, outcome, correlation)) return Results.StatusCode(503);
         return Results.Json(new { mode = "LAB_ONLY", organization = principal.Organization, result = "unavailable", reason = connect ? "provider_activation_unavailable" : "planner_or_verified_inputs_unavailable", fallback = false }, statusCode: 503);
     }
 
@@ -766,6 +782,12 @@ public sealed class EngineStatusClient : IDisposable
     private readonly TimeProvider clock;
     private readonly HttpClient client = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
+    private static bool Unambiguous(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == element.EnumerateObject().Count() && element.EnumerateObject().All(p => Unambiguous(p.Value)),
+        JsonValueKind.Array => element.EnumerateArray().All(Unambiguous),
+        _ => true
+    };
     public EngineStatusClient(LabSettings settings, TimeProvider? clock = null) { this.settings = settings; this.clock = clock ?? TimeProvider.System; }
     public void Dispose() => client.Dispose();
     public async Task<ProviderPlanningEvidence?> ReadProviderPlanningEvidence(string organization, CancellationToken cancellation)
@@ -856,6 +878,24 @@ public sealed class EngineStatusClient : IDisposable
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
     }
+    // Until the loopback engine endpoint has independently authenticated server
+    // identity and ownership can be verified, no 200 response becomes a candidate.
+    public async Task<string> RequestProviderPlan(InternalProviderPlan plan, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.ControlToken.Length == 0 || plan.Organization != settings.Organization || !LabSettings.ValidId(plan.Organization)) return "engine_unavailable";
+        try {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{settings.EnginePort}/internal/v1/providers/plan");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.ControlToken);
+            request.Content = new StringContent(JsonSerializer.Serialize(plan, new JsonSerializerOptions(JsonSerializerDefaults.Web)), Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (response.StatusCode != HttpStatusCode.ServiceUnavailable || response.Content.Headers.ContentLength is > 0) return "engine_response_untrusted";
+            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token);
+            var probe = new byte[1];
+            return await body.ReadAsync(probe, deadline.Token) == 0 ? "engine_refused_unavailable" : "engine_response_untrusted";
+        } catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException) { return "engine_unavailable"; }
+    }
+
     public async Task<(int Status, EnrollmentResult? Result)> Enroll(string organization, EnrollmentInput input, string reasonHash, Guid key, bool confirm, CancellationToken cancellation)
     {
         if (settings.EnginePort is null || settings.ControlToken.Length == 0) return (503, null);
@@ -905,7 +945,9 @@ public sealed class EngineStatusClient : IDisposable
                 buffer.Write(chunk, 0, count);
             }
             if (buffer.Length == 0) return (503, null);
-            var value = JsonSerializer.Deserialize<EffectiveL3Grant>(buffer.ToArray(), JsonOptions);
+            using var parsed = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 8 });
+            if (!Unambiguous(parsed.RootElement)) return (503, null);
+            var value = parsed.RootElement.Deserialize<EffectiveL3Grant>(JsonOptions);
             if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.HubId != hubId ||
                 value.PortId != portId || value.CertificateSha256 != certificateSha256 || value.Revision != revision ||
                 value.Generation != generation || !ValidThumbprint(value.PolicySha256) ||
@@ -934,7 +976,9 @@ public sealed class EngineStatusClient : IDisposable
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is not > 0 or > 65536) return null;
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 65536) return null;
-            var value = JsonSerializer.Deserialize<EffectiveSessions>(bytes, JsonOptions);
+            using var parsed = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
+            if (!Unambiguous(parsed.RootElement)) return null;
+            var value = parsed.RootElement.Deserialize<EffectiveSessions>(JsonOptions);
             if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || !ulong.TryParse(value.Revision, out var revision) || revision == 0 || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.Revision || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(s => s is null || !LabSettings.ValidId(s.HubId ?? "") || s.PortId == 0 || !ValidGeneration(s.Generation) || s.State != "connected" || !ValidThumbprint(s.CertificateThumbprint)) || value.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != value.Sessions.Length) return null;
             return value;
         } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
