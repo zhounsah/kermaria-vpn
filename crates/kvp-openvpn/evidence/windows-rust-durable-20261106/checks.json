@@ -30,6 +30,11 @@
       "Command": "PowerShell Language.Parser.ParseFile Invoke-RustTunnelLab.ps1",
       "ExitCode": 0,
       "Errors": 0
+    },
+    {
+      "Command": "windows/Test-RustTunnelEvidenceFilter.ps1",
+      "ExitCode": 0,
+      "Scope": "AST of both runner filters, actual combined marker and malformed output"
     }
   ],
   "Binaries": [
@@ -41,5 +46,6 @@
       "File": "kvp-openvpn-tunnel-grant-lab.exe",
       "Sha256": "5B1B8B5E7F6C47ECA3CF7376495C5FFF151EFE3628377CDF4024B9954C45C62B"
     }
-  ]
+  ],
+  "BinaryRustSourceUnchangedAt": "0ce7e660f122d78e01ac41184413911f57d40bc4"
 }

@@ -1,5 +1,11 @@
 # OpenVPN TUN/L3 — contrôle management expérimental
 
+> **Reprise Rust Windows maintenue sous bail, 6 novembre 2026 :** collecte
+> management horodatée avant libération HOLD et filtre de preuve `tls13`
+> corrigé. Rapport, prévol, résultats natifs et limites dans
+> [le bilan local](WINDOWS_RUST_DURABLE_20261106.md). Les campagnes historiques
+> ci-dessous gardent leur périmètre propre ; aucune admission produit ajoutée.
+
 > **Rust Windows Community HOLD natif DEV :** un lanceur distinct `lab-probe`
 > réutilise le prévol, épingle les quatre DLL importées du payload Community,
 > crée le vrai enfant suspendu dans son Job et authentifie le canal management.

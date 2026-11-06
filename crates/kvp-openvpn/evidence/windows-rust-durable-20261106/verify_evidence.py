@@ -75,6 +75,8 @@ def verify(name, expiry=False, legacy_filter=False):
         assert {"Tls13", "Aes256Gcm", "Initialization", "TapOpened", "Subnet"} <= set(end["RuntimeDiagnostics"])
         if expiry:
             assert end["StopRequestedUtc"] is None
+            exit_epoch = datetime.fromisoformat(end["ExitedUtc"].replace("Z", "+00:00")).timestamp()
+            assert grant["expires"] <= exit_epoch <= grant["expires"] + 6
             assert end["ExitCode"] == 1
             assert "LAB_ONLY signed_lease_expired=true" in end["Markers"]
             post = next(p for p in record["Expiry"] if p["Side"] == side)
@@ -94,4 +96,7 @@ def verify(name, expiry=False, legacy_filter=False):
 
 if __name__ == "__main__":
     results = [verify("native-positive-01.json", legacy_filter=True), verify("native-positive-02.json"), verify("native-expiry-01.json", expiry=True)]
+    checks = json.loads((ROOT / "checks.json").read_text(encoding="utf-8-sig"))
+    hashes = {item["File"]: item["Sha256"] for item in checks["Binaries"]}
+    assert all(item["binary_hashes"] == hashes for item in results)
     print(json.dumps({"scope": "LAB_ONLY Windows DEV; records consistency, not independent OS attestation", "results": results}, indent=2))

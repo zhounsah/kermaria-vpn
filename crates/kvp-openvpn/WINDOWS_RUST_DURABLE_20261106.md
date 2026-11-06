@@ -7,6 +7,10 @@ Worktree distinct :
 Ce document tient lieu d'état local ; les documents globaux du pilote restent
 hors du périmètre d'écriture demandé.
 
+**État final : prototype compilé, testé localement et qualifié natif LAB_ONLY
+pour maintien au-delà de 45 s, arrêt demandé et expiration du bail court.
+Le marqueur combiné est acquis sur les deux VM. Produit toujours NO-GO.**
+
 ## Diagnostic et correction
 
 L'ancien `poll` relit jusqu'à 100 logs en cache, cherche TLS/AES par
@@ -130,6 +134,37 @@ des snapshots natifs avec mêmes PID de contrôleur/backend, TLS 1.3/AES-GCM,
 TUN L3, ICMP et routes exactes, puis retour aux baselines. Une commande
 PowerShell terminée avec code zéro ne suffit pas. L'arrêt normal, l'expiration
 et la révocation par une autorité produit restent des propriétés distinctes.
+
+## Résultats natifs acquis
+
+Code Rust figé dans `385cff8dc6fb798fec0d0805fac946d67f313b22` ; collecte
+corrigée dans `0ce7e660f122d78e01ac41184413911f57d40bc4`, sans changement
+des sources Rust. Les mêmes deux SHA-256 EXE sont vérifiés dans les trois
+essais. Contrôleur :
+`DCE614743CDB80A0F072F40086EC917C132C62C92786119D7253C369552AB173`.
+Émetteur fixture :
+`5B1B8B5E7F6C47ECA3CF7376495C5FFF151EFE3628377CDF4024B9954C45C62B`.
+
+| Essai | Observation native | Fermeture et retour |
+|---|---|---|
+| Positive 01 | Même contrôleur/backend, ICMP 3/3 par sens à 20/45 s ; trois indicateurs vrais dans diagnostics ; ancien filtre élimine la ligne combinée | Stop demandé, codes 0, durées WPF 49,626 s / serveur 53,856 s ; rejeu refusé, baselines identiques |
+| LeaseExpiry 01 | Marqueur combiné présent par rôle ; ICMP 3/3 par sens à 20/45 s ; mêmes PID et trois routes TUN exactes | Aucun stop envoyé ; `signed_lease_expired=true`, codes 1/TimedOut attendus ; zéro backend, adresse TUN ou réponse ICMP après fermeture ; baselines identiques |
+| Positive 02 | Marqueur combiné présent par rôle ; ICMP 3/3 par sens à 20/45 s ; mêmes PID, TAP Up et routes exactes | Stop demandé, codes 0, durées WPF 49,443 s / serveur 53,380 s ; vrai rejeu refusé `AlreadyExists`, baselines identiques |
+
+L'expiration signée vaut epoch `1793964300` (11:25:00 UTC). Les processus
+terminent à 11:25:00,1402428 UTC côté serveur et 11:25:00,2745286 UTC côté
+WPF. Leur durée totale vaut respectivement 64,279 et 63,889 secondes,
+incluant le temps de qualification. Ces temps Windows observés ne sont pas
+une garantie temps réel. Les codes 1/TimedOut de ce scénario représentent
+le refus fermé attendu à expiration, après un tunnel qualifié.
+
+Les trois relevés conservent `ProductConnected=false`, un prévol complet
+avant les nouvelles mutations, Secure Boot actif, aucune nouvelle clé TLS
+ou d'émetteur restante et zéro OpenVPN après arrêt. Les comparaisons couvrent
+les champs de baseline effectivement collectés, pas tout l'état de l'OS.
+Les clés publiques/ancre et signatures fixture ne prouvent pas une autorité
+Kermaria produit ni la provenance indépendante des snapshots OS.
+Voir [les preuves et leur vérificateur](evidence/windows-rust-durable-20261106/README.md).
 
 ## Reproduction locale
 
