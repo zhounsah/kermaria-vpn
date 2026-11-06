@@ -15,3 +15,64 @@ Les identifiants acceptent 1 à 64 caractères ASCII alphanumériques, `_` ou `-
 Les empreintes et la signature attestent de la cohérence interne ; **le manifeste n'authentifie pas son émetteur** : un tiers peut remplacer l'ensemble et signer avec sa propre clé. Pour établir une origine, obtenir une empreinte de clé de confiance par un canal indépendant et appliquer une procédure d'autorisation distincte. La création d'une fixture ne prouve aucune autorisation d'enrôlement.
 
 Cette fixture est volontairement inutilisable comme identité VPN : les clés privées TLS et celle de signature ne sont pas disponibles après génération. Le runtime peut placer de la mémoire dans un fichier d'échange ou un dump ; l'outil ne garantit pas son effacement sécurisé. Aucun CSR, certificat d'identité persistant, renouvellement, CRL ni signature de politique opérationnelle ne sont fournis. Le serveur consomme une politique JSON v2 exacte, une signature Ed25519 brute et une clé publique brute, ainsi que des certificats DER et une clé serveur PKCS#8 DER ; voir `crates/kvp-server/README.md`. La compatibilité de ces fixtures avec le validateur Rust n'a pas été exécutée. Le générateur historique `lab/linux/generer-identites-lab.py` écrit des clés de laboratoire sur disque ; ses garanties de stockage dépendent de la plateforme. Une voie autorisée de CSR et de provisionnement avec clés protégées reste à intégrer et qualifier, ainsi que le journal anti-rejeu Windows et la révocation de sessions. Aucun GO LAB pour le VPN ne découle de cet outil.
+
+## Émission à partir d'un CSR machine
+
+`enrollment.py` est une seconde voie, distincte de la fixture ci-dessus. Elle consomme le CSR public produit par `MachineEnrollmentLab.RequestCsr`, émet un certificat client DER et prépare une politique signée. L'émetteur et la clé machine du client sont distincts : la clé client reste sur le poste qui a créé le CSR. Le code `MachineEnrollmentLab` est présent au commit `ec4a82e771cc630e9ac51a995222e522b2207460` sur une autre branche ; **il n'est pas présent dans la base `47346a8` de ce worktree**. Son intégration est un prérequis indépendant.
+
+L'outil exige une CA racine EC P-256 existante avec usages de signature des certificats et des CRL, son certificat public DER et sa clé PKCS#8 **chiffrée** locale ; il exige séparément une clé Ed25519 PKCS#8 chiffrée existante. Il refuse une clé sous un dépôt Git, une clé non chiffrée ou absente et une empreinte de CA ou de signataire différente de celle fournie. Les mots de passe sont saisis à l'invite, sans argument ni variable d'environnement. Les clés sont déchiffrées en mémoire pendant l'opération : cette variante ne prend pas en charge une clé CA Windows non exportable ou un HSM. L'opérateur doit protéger les fichiers, leurs ACL, la sauvegarde, le poste émetteur et le fichier d'échange ; ces protections ne sont pas vérifiées par le script. Ne pas utiliser de clé de production.
+
+L'opérateur autorisé vérifie indépendamment l'identité du demandeur, l'organisation, le profil, l'empreinte **des octets PEM exacts du CSR**, l'empreinte DER de la CA et l'empreinte SHA-256 des **32 octets bruts** de la clé publique Ed25519. Les empreintes indiquées sur la ligne de commande constituent ses entrées d'approbation ; l'outil ne fournit pas de registre d'autorisation, de séparation des rôles, ni de signature de cette approbation. Une demande présentée par le client ne s'autorise pas elle-même. Le CSR doit contenir exactement le sujet `CN=profil, O=organisation`, une clé RSA 3072, une signature RSA/SHA-256 et le seul EKU client TLS. Le sujet est repris depuis le CSR pour préserver son encodage DER. Le certificat contient une extension CRL Distribution Points explicite et expire au maximum après 24 heures et avant l'expiration de la CA.
+
+La CRL et la politique révoquée sont deux contrôles distincts. Le client utilise `X509RevocationMode.Online` : un serveur HTTP de CRL déjà autorisé doit être accessible depuis chaque client sur le réseau isolé. L'outil accepte uniquement `localhost` ou une adresse IPv4 `198.18.0.0/15`, sans identifiants ni paramètres d'URL. Il ne démarre aucun serveur HTTP et ne prouve pas son accessibilité. L'exemple ci-dessous suppose un unique segment où `http://198.18.10.1/ca.crl` est accessible ; une topologie à plusieurs segments doit prévoir une distribution CRL adaptée avant l'essai. L'URL HTTP et la CRL sont publiques, la CRL est signée par la CA. Utiliser une horloge correcte et remplacer la CRL avant son échéance, au plus tard 12 heures après sa création.
+
+### Séquence à exécuter ultérieurement par les opérateurs autorisés
+
+Ces commandes décrivent le protocole ; elles n'ont pas été exécutées sur VM. Les fichiers sous `$issuer` sont déjà provisionnés localement et protégés. Les répertoires `$out`, `$out\v1` et `$out\v2` existent et les fichiers de sortie n'existent pas. Reporter les valeurs approuvées ; ne pas utiliser les exemples d'empreintes comme valeurs réelles.
+
+```powershell
+$pki = 'lab/core-v0.1/pki/enrollment.py'
+$issuer = 'C:\LAB_ONLY\issuer'
+$out = 'C:\LAB_ONLY\public'
+$caPin = '<SHA256_CERTIFICAT_CA_DER_APPROUVE>'
+$signerPin = '<SHA256_CLE_ED25519_BRUTE_APPROUVEE>'
+$csrPin = '<SHA256_CSR_PEM_APPROUVE>'
+
+# Initialisation unique de la CRL ; ensuite toujours fournir la dernière CRL publiée.
+python $pki --scope LAB_ONLY crl --ca-cert "$issuer\ca.der" --ca-key "$issuer\ca-key-encrypted.pem" --ca-sha256 $caPin --initial --output "$out\crl-1.der"
+
+# Publier les octets de crl-1.der sous l'URL CRL autorisée avant l'installation client.
+# csr.pem provient de --enrollment-csr sur le poste cible après validation du demandeur.
+python $pki --scope LAB_ONLY issue --ca-cert "$issuer\ca.der" --ca-key "$issuer\ca-key-encrypted.pem" --ca-sha256 $caPin --csr "$out\csr.pem" --csr-sha256 $csrPin --organization org-lab --profile client-1 --crl "$out\crl-1.der" --crl-url http://198.18.10.1/ca.crl --hours 8 --output "$out\client.der"
+
+# Le certificat public DER peut ensuite être transféré vers le client par le canal autorisé.
+# L'agent de la branche d'enrôlement offre :
+# Kermaria.Agent.exe --enrollment-install client-1 C:\LAB_ONLY\client.der --organization org-lab
+
+python $pki --scope LAB_ONLY prepare-policy --certificate "$out\client.der" --organization org-lab --hub hub-lab --port 1 --vlan 10 --mac 020000000001 --hours 8 --output "$out\v1\policy.json"
+$policyPin = (Get-FileHash -Algorithm SHA256 "$out\v1\policy.json").Hash
+python $pki --scope LAB_ONLY sign-policy --document "$out\v1\policy.json" --document-sha256 $policyPin --key "$issuer\policy-key-encrypted.pem" --signer-sha256 $signerPin --initial --output-signature "$out\v1\policy.sig" --output-public "$out\v1\policy-public.bin"
+python $pki --scope LAB_ONLY verify-policy --document "$out\v1\policy.json" --signature "$out\v1\policy.sig" --public "$out\v1\policy-public.bin" --signer-sha256 $signerPin
+```
+
+L'approbateur doit examiner la politique et son empreinte avant de lancer la signature ; le calcul d'empreinte seul ne vaut pas approbation. La politique initiale crée un seul binding, aucune règle de transfert et donc aucune communication entre ports. MAC, VLAN, port et hub doivent correspondre aux valeurs explicitement autorisées et aux observations réelles du client. Pour plusieurs clients, préparer une politique v2 JSON complète, faire examiner ses bindings et ACL, puis la signer avec `--previous-dir` et une révision strictement supérieure. L'outil valide un sous-ensemble sans routeur ; il ne remplace pas le validateur Rust ni les contrôles d'autorisation du serveur.
+
+Avant publication, transférer **par un canal distinct authentifié** le pin `$signerPin` au serveur, vérifier le SHA-256 de `policy-public.bin`, puis configurer ce fichier brut comme clé de confiance du serveur. La clé présente dans le paquet ne s'authentifie pas elle-même. Transférer aussi le certificat CA public et la politique `policy.json` avec sa signature brute `policy.sig` ; le serveur attend ces octets exacts. Utiliser un répertoire de staging distinct et la procédure de publication du serveur, protéger les fichiers et son journal anti-rejeu, puis confirmer que la révision a effectivement été acceptée. La publication n'est pas effectuée par l'outil ; une signature valide ne prouve ni son application ni une admission QUIC.
+
+### Révocation et expiration
+
+Pour révoquer le client, créer d'abord les deux objets publics ci-dessous. La CRL conserve les numéros révoqués de la CRL précédente. La politique conserve les empreintes déjà révoquées et incrémente la révision :
+
+```powershell
+python $pki --scope LAB_ONLY crl --ca-cert "$issuer\ca.der" --ca-key "$issuer\ca-key-encrypted.pem" --ca-sha256 $caPin --previous-crl "$out\crl-1.der" --revoke-cert "$out\client.der" --output "$out\crl-2.der"
+python $pki --scope LAB_ONLY prepare-revocation --previous-dir "$out\v1" --signer-sha256 $signerPin --certificate "$out\client.der" --output "$out\v2\policy.json"
+$policyPin2 = (Get-FileHash -Algorithm SHA256 "$out\v2\policy.json").Hash
+python $pki --scope LAB_ONLY sign-policy --document "$out\v2\policy.json" --document-sha256 $policyPin2 --key "$issuer\policy-key-encrypted.pem" --signer-sha256 $signerPin --previous-dir "$out\v1" --output-signature "$out\v2\policy.sig" --output-public "$out\v2\policy-public.bin"
+python $pki --scope LAB_ONLY verify-policy --document "$out\v2\policy.json" --signature "$out\v2\policy.sig" --public "$out\v2\policy-public.bin" --signer-sha256 $signerPin
+```
+
+Publier la nouvelle CRL à la même URL et la nouvelle politique côté serveur, vérifier leur prise en compte, puis tester le refus de reconnexion et la fermeture des sessions déjà établies. Les caches CRL Windows, les délais et l'application effective ne sont pas qualifiés ici. Pour renouveler une CRL sans nouvelle révocation, reprendre la dernière CRL avec `--previous-crl` sans `--revoke-cert`. Conserver hors de portée des modifications non autorisées les empreintes de la dernière CRL et de la dernière politique effectivement publiées : le script vérifie leur signature et leur contenu, mais ne détecte pas le remplacement par un ancien fichier encore valide ni l'utilisation abusive de `--initial`. Préserver aussi le journal anti-rejeu du serveur ; aucune garantie de stockage durable n'est acquise ici. À expiration du certificat ou de la politique, une nouvelle émission ou révision autorisée est nécessaire ; ne pas contourner les contrôles de chaîne ou de révocation.
+
+### Preuves et limites
+
+Les tests locaux créent des secrets temporaires, un CSR et une CA de test : ils vérifient émission, signatures, pins, refus, renouvellement CRL, révocation de politique et absence d'écrasement. Un test .NET 10 reproduit la construction `CertificateRequest` de `CreateCsr` et vérifie l'égalité binaire du sujet émis. Ce n'est pas un appel réel à `RequestCsr` : celui-ci exige notamment le miniport et la clé machine Windows. Un test facultatif `KVPN_TEST_RUST=1` soumet les deux révisions au vrai `kvp-policy` ; sa tentative locale a échoué à la compilation de `ring`, car `gcc.exe` est absent de la chaîne Rust GNU. L'import de certificat, la vérification CRL Windows en ligne, l'application de la politique par le moteur Rust, l'admission mTLS et la fermeture d'une session révoquée restent **non testés**. Aucun test réseau réel ni opération de VM n'a été exécuté. Aucun GO LAB ou production n'en découle.
