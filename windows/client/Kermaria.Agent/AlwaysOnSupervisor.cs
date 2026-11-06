@@ -175,8 +175,10 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
                 if (current is null) return await BlockAsync("policy_unavailable", stop).ConfigureAwait(false);
                 var currentSnapshot = CopyEnvelope(current);
                 var currentMaterial = await trust.VerifySourceAsync(CopyEnvelope(currentSnapshot), stop).ConfigureAwait(false);
+                // Accepting this policy may durably advance the independent floor.
                 if (currentMaterial?.KeySha256 is null || currentMaterial.KeySha256.Length != 32 ||
-                    currentMaterial.RevisionFloor != material.RevisionFloor ||
+                    currentMaterial.RevisionFloor < material.RevisionFloor ||
+                    currentMaterial.RevisionFloor > policy.Revision ||
                     !CryptographicOperations.FixedTimeEquals(currentMaterial.KeySha256, keyHash) ||
                     !CryptographicOperations.FixedTimeEquals(currentSnapshot.Document, snapshot.Document) ||
                     !CryptographicOperations.FixedTimeEquals(currentSnapshot.Signature, snapshot.Signature) ||

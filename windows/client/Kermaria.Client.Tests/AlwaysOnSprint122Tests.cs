@@ -14,18 +14,22 @@ internal static class AlwaysOnSprint122Tests
     // durable external anti-rollback anchor.
     private sealed class Trust(byte[] pin) : IAlwaysOnTrustAuthority
     {
-        internal bool SourceAvailable = true, HandlesVerified = true, AncestorsVerified = true, AnchorAvailable = true, Strict;
+        internal bool SourceAvailable = true, HandlesVerified = true, AncestorsVerified = true, AnchorAvailable = true, Strict, AdvanceFloor;
         internal long Floor = 1, Highest;
+        internal int AcceptCalls;
+        internal void ChangeAcceptedDocument() => lastDocument = new byte[32];
         internal byte[] Pin = pin.ToArray();
         private byte[]? lastDocument, lastKey;
         public Task<AlwaysOnTrustMaterial?> VerifySourceAsync(SignedAlwaysOnPolicy snapshot, CancellationToken stop)
             => Task.FromResult<AlwaysOnTrustMaterial?>(SourceAvailable && HandlesVerified && AncestorsVerified ? new(Pin.ToArray(), Floor) : null);
         public Task<bool> AcceptRevisionAsync(long revision, byte[] documentHash, byte[] keyHash, CancellationToken stop)
         {
+            AcceptCalls++;
             if (!AnchorAvailable || revision < Floor || (Strict && (revision < Highest ||
                 (revision == Highest && lastDocument is not null && (!lastDocument.SequenceEqual(documentHash) || !lastKey!.SequenceEqual(keyHash))))))
                 return Task.FromResult(false);
             if (Strict && revision > Highest) { Highest = revision; lastDocument = documentHash.ToArray(); lastKey = keyHash.ToArray(); }
+            if (AdvanceFloor) Floor = revision;
             return Task.FromResult(true);
         }
     }
@@ -187,6 +191,27 @@ internal static class AlwaysOnSprint122Tests
         var alteredSource = new Platform { Policy = snapshotMutable };
         change = new Challenge { OnVerify = () => snapshotMutable.Document[0] ^= 1 };
         Check(await Supervisor(alteredSource, change).StepAsync(default) is null && alteredSource.Connects == 0);
+        // A durable authority legitimately advances its floor when accepting
+        // the first revision; the second source read must allow that advance.
+        var advancing = new Trust(SHA256.HashData(good.TrustedSpki)) { Floor = 2, Strict = true, AdvanceFloor = true };
+        var advancingPlatform = new Platform { Policy = Sign(policy with { Revision = 3 }) };
+        Check(await new AlwaysOnSupervisor(advancingPlatform, new Challenge(), _ => { }, new VolatileJournal(), advancing).StepAsync(default) != null &&
+            advancingPlatform.Connects == 1 && advancing.Floor == 3 && advancing.AcceptCalls == 2);
+        var regressing = new Trust(SHA256.HashData(good.TrustedSpki)) { Floor = 2, Strict = true, AdvanceFloor = true };
+        var regressingPlatform = new Platform { Policy = Sign(policy with { Revision = 3 }) };
+        change = new Challenge { OnVerify = () => regressing.Floor = 1 };
+        Check(await new AlwaysOnSupervisor(regressingPlatform, change, _ => { }, new VolatileJournal(), regressing).StepAsync(default) is null &&
+            regressingPlatform.Connects == 0 && regressing.AcceptCalls == 1);
+        var concurrentAdvance = new Trust(SHA256.HashData(good.TrustedSpki)) { Floor = 2, Strict = true, AdvanceFloor = true };
+        var concurrentAdvancePlatform = new Platform { Policy = Sign(policy with { Revision = 3 }) };
+        change = new Challenge { OnVerify = () => concurrentAdvance.Floor = 4 };
+        Check(await new AlwaysOnSupervisor(concurrentAdvancePlatform, change, _ => { }, new VolatileJournal(), concurrentAdvance).StepAsync(default) is null &&
+            concurrentAdvancePlatform.Connects == 0 && concurrentAdvance.AcceptCalls == 1);
+        var concurrentHash = new Trust(SHA256.HashData(good.TrustedSpki)) { Floor = 2, Strict = true, AdvanceFloor = true };
+        var concurrentHashPlatform = new Platform { Policy = Sign(policy with { Revision = 3 }) };
+        change = new Challenge { OnVerify = concurrentHash.ChangeAcceptedDocument };
+        Check(await new AlwaysOnSupervisor(concurrentHashPlatform, change, _ => { }, new VolatileJournal(), concurrentHash).StepAsync(default) is null &&
+            concurrentHashPlatform.Connects == 0 && concurrentHash.AcceptCalls == 2);
         var durableDouble = new Trust(SHA256.HashData(good.TrustedSpki)) { Strict = true };
         var anchored = new Platform { Policy = Sign(policy with { Revision = 3 }) };
         Check(await new AlwaysOnSupervisor(anchored, new Challenge(), _ => { }, new VolatileJournal(), durableDouble).StepAsync(default) != null && anchored.Connects == 1);
