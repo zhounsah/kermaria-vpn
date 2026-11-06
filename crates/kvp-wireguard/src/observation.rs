@@ -15,6 +15,7 @@ pub enum ObserveError {
     InvalidInterface,
     Unavailable,
     InvalidOutput,
+    Inconsistent,
 }
 
 /// This is a peer's last reported handshake, not a live connectivity state.
@@ -46,6 +47,21 @@ pub fn observe(
     }
     let data = source.latest_handshakes(interface)?;
     parse(&data)
+}
+/// Compare two independent bounded reads and refuse a changed or incomplete
+/// view. Equal reads do not establish atomicity, ownership, provenance, or
+/// continued validity: changes may occur before, between, or after the reads.
+/// An error in either read remains an error, never an empty observation.
+pub fn observe_consistent(
+    source: &mut impl HandshakeSource,
+    interface: &str,
+) -> Result<Snapshot, ObserveError> {
+    let first = observe(source, interface)?;
+    let second = observe(source, interface)?;
+    if first != second {
+        return Err(ObserveError::Inconsistent);
+    }
+    Ok(second)
 }
 fn valid_interface(interface: &str) -> bool {
     valid_id(interface)
@@ -217,5 +233,85 @@ mod tests {
         assert!(
             WgHandshakeSource::new(std::env::current_dir().unwrap().join("wrong.exe")).is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod consistency_tests {
+    use super::*;
+    use std::collections::VecDeque;
+    struct Sequential {
+        values: VecDeque<Result<Vec<u8>, ObserveError>>,
+        calls: usize,
+    }
+    impl HandshakeSource for Sequential {
+        fn latest_handshakes(&mut self, _: &str) -> Result<Vec<u8>, ObserveError> {
+            self.calls += 1;
+            self.values.pop_front().expect("unexpected observation")
+        }
+    }
+    fn response(entries: &[(u8, u64)]) -> Vec<u8> {
+        entries
+            .iter()
+            .map(|(key, time)| format!("{}\t{}\n", STANDARD.encode([*key; 32]), time))
+            .collect::<String>()
+            .into_bytes()
+    }
+    fn source(values: Vec<Result<Vec<u8>, ObserveError>>) -> Sequential {
+        Sequential {
+            values: values.into(),
+            calls: 0,
+        }
+    }
+    #[test]
+    fn same_peers_in_different_order_are_consistent() {
+        let mut s = source(vec![
+            Ok(response(&[(1, 5), (2, 0)])),
+            Ok(response(&[(2, 0), (1, 5)])),
+        ]);
+        let snapshot = observe_consistent(&mut s, "lab-wg").unwrap();
+        assert_eq!(snapshot.peers.len(), 2);
+        assert_eq!(s.calls, 2);
+    }
+    #[test]
+    fn changed_peers_or_timestamp_are_inconsistent() {
+        for (first, second) in [
+            (response(&[(1, 5)]), response(&[])),
+            (response(&[]), response(&[(1, 5)])),
+            (response(&[(1, 5)]), response(&[(1, 6)])),
+            (response(&[(1, 5)]), response(&[(2, 5)])),
+        ] {
+            let mut s = source(vec![Ok(first), Ok(second)]);
+            assert_eq!(
+                observe_consistent(&mut s, "lab-wg"),
+                Err(ObserveError::Inconsistent)
+            );
+            assert_eq!(s.calls, 2);
+        }
+    }
+    #[test]
+    fn errors_and_truncated_second_read_fail_closed() {
+        let mut s = source(vec![Err(ObserveError::Unavailable)]);
+        assert_eq!(
+            observe_consistent(&mut s, "lab-wg"),
+            Err(ObserveError::Unavailable)
+        );
+        assert_eq!(s.calls, 1);
+        let mut s = source(vec![Ok(response(&[])), Err(ObserveError::Unavailable)]);
+        assert_eq!(
+            observe_consistent(&mut s, "lab-wg"),
+            Err(ObserveError::Unavailable)
+        );
+        let mut s = source(vec![Ok(response(&[])), Ok(b"truncated".to_vec())]);
+        assert_eq!(
+            observe_consistent(&mut s, "lab-wg"),
+            Err(ObserveError::InvalidOutput)
+        );
+        let mut s = source(vec![]);
+        assert_eq!(
+            observe_consistent(&mut s, "all"),
+            Err(ObserveError::InvalidInterface)
+        );
+        assert_eq!(s.calls, 0);
     }
 }
