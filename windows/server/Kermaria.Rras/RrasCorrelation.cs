@@ -10,7 +10,8 @@ public sealed record RrasReportedIdentity(string UserName, string LogonDomain)
 public enum RrasSessionMatch
 {
     InvalidRequest, Unavailable, SessionMissing, IdentityMissing, IdentityMismatch,
-    UnknownProtocol, DormantOrQuarantined, Ikev2Reported
+    UnknownProtocol, DormantOrQuarantined, Ikev2Reported,
+    QuarantineStateUnknown, ReadDeadline, SnapshotChanged
 }
 
 /// <summary>
@@ -37,6 +38,7 @@ public static class RrasSessionCorrelation
                 // Validate the entire page, including entries after a match.
                 if (++captured > count || item is null || item.SessionId == Guid.Empty || !seen.Add(item.SessionId) ||
                     item.Protocol != ProjectionDecoder.Classify(item.RawProjectionType, item.RawFlags) ||
+                    item.RawQuarantineState is null or > 3 ||
                     (item.Identity is not null && !ValidIdentity(item.Identity))) return RrasSessionMatch.Unavailable;
                 if (item.SessionId == sessionId) match = item;
             }
@@ -49,7 +51,9 @@ public static class RrasSessionCorrelation
                 !string.Equals(match.Identity.LogonDomain, expectedIdentity.LogonDomain, StringComparison.Ordinal))
                 return RrasSessionMatch.IdentityMismatch;
             if (match.Protocol != RrasProjectionProtocol.Ikev2) return RrasSessionMatch.UnknownProtocol;
-            if ((match.RawFlags & 0x28) != 0) return RrasSessionMatch.DormantOrQuarantined;
+            if ((match.RawFlags & 0x28) != 0 || match.RawQuarantineState is 1 or 2) return RrasSessionMatch.DormantOrQuarantined;
+            // NOT_CAPABLE (3) is documented as unknown, not normal/unquarantined.
+            if (match.RawQuarantineState != 0) return RrasSessionMatch.QuarantineStateUnknown;
             return RrasSessionMatch.Ikev2Reported;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)

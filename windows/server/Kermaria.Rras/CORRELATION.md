@@ -1,5 +1,9 @@
 # Corrélation diagnostique IKEv2 / identité RRAS
 
+> Consolidation du 6 novembre sur base `81ac6bc3` : état NAP conservé et
+> lecture corrélée locale bornée. Les vérifications historiques ci-dessous
+> restent attachées à leur worktree. Résultats nouveaux en fin de document.
+
 Lot indépendant 12.4, base pilote `7a178e52b1785676ea19f0990d3c1bde5ddad269`,
 branche `codex/s12-rras-native-observation`. État : code compilé et fixtures
 réussies ; aucune lecture native d'un serveur RRAS ni qualification de session.
@@ -48,8 +52,9 @@ constitue un instantané atomique du serveur.
   mal formée, collection changeante/incomplète, erreur ou résultat excessif
   rendent la corrélation `Unavailable`.
 - PPP ou preuve insuffisante produit `UnknownProtocol`. Les bits documentés
-  dormant/quarantaine produisent `DormantOrQuarantined` pour IKEv2. Leur absence
-  ne prouve pas que la session est utilisable ; `rasQuarState`, les routes et
+  dormant/quarantaine, ainsi que `rasQuarState` quarantaine/probation, produisent
+  `DormantOrQuarantined` pour IKEv2. Leur absence
+  ne prouve pas que la session est utilisable ; les routes et
   le trafic ne sont pas évalués ici.
 - `Ikev2Reported` signifie uniquement que le tuple demandé et la projection
   IKEv2 concordent dans les données fournies. Il ne signifie jamais
@@ -103,3 +108,63 @@ un serveur réel. Aucun service, session, profil, certificat, VM, route, ACL ou
 paramètre d'hôte n'a été créé ou modifié. Aucun accès HOME.BZH, aucune tentative
 Hyper-V ou CA ; phase 10E suspendue. Qualification native IKEv2/SSTP : **non
 acquise**.
+
+## Consolidation 12.4 — état NAP et lecture corrélée, base `81ac6bc3`
+
+L'ancien décodeur ne conservait pas `RAS_CONNECTION_EX.rasQuarState`. Sans le
+bit `0x08`, la corrélation pouvait rendre `Ikev2Reported` malgré un état NAP
+quarantaine ou probation. Le champ est désormais extrait du **même** objet
+natif que GUID, utilisateur/domaine et projection. `RawQuarantineState` est
+nullable : une page ancienne ou fabriquée sans ce champ est refusée, sans
+repli implicite vers `NORMAL=0`. Une valeur hors 0–3 invalide toute la page.
+
+La corrélation écarte `QUARANTINE=1` et `PROBATION=2` même sans drapeau, et
+rend `QuarantineStateUnknown` pour `NOT_CAPABLE=3`. Microsoft décrit ce
+dernier état comme inconnu dans [RAS_QUARANTINE_STATE](https://learn.microsoft.com/en-us/windows/win32/api/mprapi/ne-mprapi-ras_quarantine_state).
+Le bit dormant et le bit quarantaine restent bloquants même avec état NAP
+normal. Aucun état ne démontre un accès de données ou une identité Kermaria.
+
+`WindowsRrasSessionCorrelator.ReadAndMatch` joint le lecteur natif local
+`WindowsRrasProjectionReader` à la corrélation diagnostique. La construction
+publique n'accepte ni lecteur injecté, ni nom de serveur distant. Il copie
+chaque page une seule fois avant validation, puis, après une première
+correspondance positive, relit et revalide une seconde page complète.
+Le GUID, l'identité, la projection, les flags et l'état NAP de la cible
+doivent rester identiques. Une cible disparue, une erreur, une page incohérente,
+un état dégradé ou une modification observable refuse le résultat positif.
+
+La durée monotone totale des deux captures doit être strictement inférieure
+au budget explicite (1 ms–5 s). Un dépassement ou une régression d'horloge
+rend `ReadDeadline`. Les appels synchrones `MprAdmin*` ne sont pas interrompus :
+un résultat tardif est refusé **après leur retour**. Ces captures détectent
+des changements observés ; elles ne garantissent ni atomicité, ni absence
+d'ABA, ni validité après retour. Une même lecture ne doit pas être mémorisée
+comme autorisation. `AdmissionEnabled=false` pour tous les résultats.
+
+Le chemin n'appelle aucun provisioning, suppression de quarantaine, changement
+de service, route, ACL, certificat ou paramètre RRAS. Aucun pont vers
+`RrasAdapter.Evaluate`, moteur, API ou `Connected` n'est ajouté.
+
+Vérifications exécutées dans `codex/windows-sstp-rras-20261106`, SDK .NET
+`10.0.403`, Release :
+
+| Vérification | Résultat observé | Limite |
+| --- | --- | --- |
+| `dotnet run --project windows/server/Kermaria.Rras/Tests/Kermaria.Rras.SnapshotTests.csproj -c Release -p:PlatformTarget=x64` | Code 0 ; banc snapshot, **64 contrôles de corrélation**, **26 contrôles du nouveau lecteur** | Structures fabriquées, horloge et lecteurs doubles |
+| `dotnet run --project windows/server/Kermaria.Rras.Tests/Kermaria.Rras.Tests.csproj -c Release` | Code 0 ; **52 contrôles**, **4 groupes** et fixtures de structures x86/x64 | Option `--local-scm` non utilisée ; aucun RRAS réel |
+| `dotnet build windows/server/Kermaria.Rras/Kermaria.Rras.csproj -c Release -p:PlatformTarget=x86 --no-restore` | Code 0, zéro avertissement/erreur | Compilation x86, aucune exécution x86 ou qualification ABI native |
+| Builds Release x64 du banc et du module | Code 0, zéro avertissement/erreur | Compilation locale uniquement |
+
+Les cas nouveaux couvrent état NAP natif fabriqué 0/1/2/3, état manquant ou
+inconnu même après la cible, deux captures concordantes, disparition, identité
+modifiée, PPP, flags modifiés, quarantaine/probation, pages incomplètes ou
+dupliquées, échec du lecteur, budget atteint après la première ou seconde
+capture et horloge régressive. Une collection changeant à la deuxième
+énumération est copiée exactement une fois par capture.
+
+**Aucune lecture RRAS native n'a été effectuée dans cette passe**, aucun
+préflight VM n'a été ouvert et aucun serveur n'a été modifié. Le constructeur
+natif est compilé, son comportement contre une session RRAS active reste à
+qualifier dans une VM DEV entièrement préflightée. Identité/certificat,
+organisation, politique signée courante, révocation et application L3 restent
+externes et non prouvés. **IKEv2/SSTP natifs et produit NO-GO ; 10E suspendue.**

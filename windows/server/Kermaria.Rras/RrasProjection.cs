@@ -13,6 +13,8 @@ public sealed record ReportedRrasProjection(RrasProjectionProtocol Protocol, byt
     // All fields come from the SAME RAS_CONNECTION_EX, never a join by name/port.
     public Guid SessionId { get; init; }
     public RrasReportedIdentity? Identity { get; init; }
+    // Nullable so a missing field in an old/caller snapshot never becomes NORMAL (0).
+    public uint? RawQuarantineState { get; init; }
 }
 public sealed record ProjectionSnapshot(SessionReadStatus Status, IReadOnlyList<ReportedRrasProjection> Sessions, uint? ErrorCode);
 
@@ -87,7 +89,8 @@ internal static class ProjectionDecoder
         handles.Add(handle); guids.Add(item.guid);
         sessions.Add(new(protocol, tag, flags) {
             SessionId = item.guid,
-            Identity = user.Length != 0 && domain.Length != 0 ? new(user, domain) : null
+            Identity = user.Length != 0 && domain.Length != 0 ? new(user, domain) : null,
+            RawQuarantineState = (uint)item.rasQuarState
         });
         return true;
     }

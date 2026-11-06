@@ -26,6 +26,25 @@ internal static class CorrelationTests
         ProjectionSnapshot Page(params ReportedRrasProjection[] items) => new(SessionReadStatus.Available, items, null);
         RrasSessionMatch Match(ProjectionSnapshot? page) => RrasSessionCorrelation.Match(page, id, identity);
         Check(Match(Page(session)) == RrasSessionMatch.Ikev2Reported, "exact correlation");
+        Check(session.RawQuarantineState == 0, "quarantine state must come from the native structure");
+        foreach (uint state in new uint[] { 1, 2 })
+        {
+            native.rasQuarState = (RAS_QUARANTINE_STATE)state; decoded.Clear();
+            Check(ProjectionDecoder.TryAdd(native, new(), new(), decoded) && decoded[0].RawQuarantineState == state &&
+                Match(Page(decoded[0])) == RrasSessionMatch.DormantOrQuarantined,
+                "native quarantine/probation must refuse even without flag 0x08");
+        }
+        native.rasQuarState = (RAS_QUARANTINE_STATE)3; decoded.Clear();
+        Check(ProjectionDecoder.TryAdd(native, new(), new(), decoded) &&
+            Match(Page(decoded[0])) == RrasSessionMatch.QuarantineStateUnknown, "NOT_CAPABLE is unknown, not normal");
+        native.rasQuarState = 0;
+        Check(Match(Page(session with { RawQuarantineState = null })) == RrasSessionMatch.Unavailable,
+            "legacy/missing quarantine state must not default to normal");
+        foreach (uint state in new uint[] { 4, uint.MaxValue })
+            Check(Match(Page(session with { RawQuarantineState = state })) == RrasSessionMatch.Unavailable,
+                "unknown quarantine enumeration fails closed");
+        Check(Match(Page(session, session with { SessionId = Guid.NewGuid(), RawQuarantineState = null })) ==
+            RrasSessionMatch.Unavailable, "invalid state after the matched session must invalidate the whole page");
         Check(!session.ToString().Contains(identity.UserName, StringComparison.Ordinal) &&
               !session.ToString().Contains(identity.LogonDomain, StringComparison.Ordinal), "diagnostic string redacted");
         Check(Match(Page()) == RrasSessionMatch.SessionMissing, "missing session");
