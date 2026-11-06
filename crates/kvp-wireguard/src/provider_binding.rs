@@ -57,6 +57,59 @@ pub fn verify_provider_binding(
     })
 }
 
+/// A LAB candidate holding a mutable borrow of the local RAII key lease. It
+/// cannot outlive the file lock; this still is not a peer-admission capability.
+pub struct LeasedProviderBinding<'a, A: crate::lab_key_registry::RegistryAnchor> {
+    candidate: ProviderBindingCandidate,
+    lease: &'a mut crate::lab_key_registry::LabKeyLease<A>,
+    invalidated: bool,
+}
+impl<A: crate::lab_key_registry::RegistryAnchor> LeasedProviderBinding<'_, A> {
+    pub fn candidate(&self) -> &ProviderBindingCandidate {
+        &self.candidate
+    }
+    pub fn local_epoch(&self) -> u64 {
+        self.lease.epoch()
+    }
+    /// Recheck trusted time, policy, full binding, anchor and local lease. An
+    /// error permanently invalidates this candidate, including clock rollback.
+    pub fn revalidate(
+        &mut self,
+        policy: &VerifiedPolicy,
+        request: &ProviderRequest<'_>,
+        peer: &Peer,
+        now: u64,
+        store: &RevisionStore,
+    ) -> Result<(), ProviderBindingError> {
+        if self.invalidated {
+            return Err(ProviderBindingError::Denied);
+        }
+        let result = verify_provider_binding(policy, request, peer, now, store, self.lease);
+        if result.as_ref() != Ok(&self.candidate) {
+            self.invalidated = true;
+            return Err(ProviderBindingError::Denied);
+        }
+        Ok(())
+    }
+}
+/// Verify under an owning local lease and retain the borrow for its lifetime.
+/// Anchor, signed-policy currentness, possession and datapath remain external.
+pub fn verify_provider_binding_leased<'a, A: crate::lab_key_registry::RegistryAnchor>(
+    policy: &VerifiedPolicy,
+    request: &ProviderRequest<'_>,
+    peer: &Peer,
+    now: u64,
+    store: &RevisionStore,
+    lease: &'a mut crate::lab_key_registry::LabKeyLease<A>,
+) -> Result<LeasedProviderBinding<'a, A>, ProviderBindingError> {
+    let candidate = verify_provider_binding(policy, request, peer, now, store, lease)?;
+    Ok(LeasedProviderBinding {
+        candidate,
+        lease,
+        invalidated: false,
+    })
+}
+
 /// A public `wg show latest-handshakes` snapshot can be forged or stale and has
 /// no verifier challenge, certificate binding, policy epoch, or trusted ownership
 /// attestation. Even a recent timestamp cannot establish possession for admission.

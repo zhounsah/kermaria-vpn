@@ -10,10 +10,53 @@ use kvp_wireguard::{
     Peer, Prefix,
 };
 use ring::{
-    rand::SystemRandom,
+    rand::{SecureRandom, SystemRandom},
     signature::{Ed25519KeyPair, KeyPair},
 };
 use serde_json::json;
+
+#[cfg(unix)]
+#[derive(Clone)]
+struct LabAnchor(std::rc::Rc<std::cell::RefCell<([u8; 32], u64, String)>>);
+#[cfg(unix)]
+impl kvp_wireguard::lab_key_registry::RegistryAnchor for LabAnchor {
+    fn verify_head(
+        &mut self,
+        head: &[u8; 32],
+    ) -> Result<(), kvp_wireguard::lab_key_registry::RegistryError> {
+        if self.0.borrow().0 == *head {
+            Ok(())
+        } else {
+            Err(kvp_wireguard::lab_key_registry::RegistryError)
+        }
+    }
+    fn verify_policy(
+        &mut self,
+        org: &str,
+        revision: u64,
+        hash: &str,
+    ) -> Result<(), kvp_wireguard::lab_key_registry::RegistryError> {
+        let state = self.0.borrow();
+        if org == "org-a" && state.1 == revision && state.2 == hash {
+            Ok(())
+        } else {
+            Err(kvp_wireguard::lab_key_registry::RegistryError)
+        }
+    }
+    fn advance(
+        &mut self,
+        before: &[u8; 32],
+        after: &[u8; 32],
+        org: &str,
+        revision: u64,
+        hash: &str,
+    ) -> Result<(), kvp_wireguard::lab_key_registry::RegistryError> {
+        self.verify_head(before)?;
+        self.verify_policy(org, revision, hash)?;
+        self.0.borrow_mut().0 = *after;
+        Ok(())
+    }
+}
 
 struct Registry {
     permitted: bool,
@@ -69,6 +112,57 @@ fn signed_policy_candidate_stays_closed_for_handshake_and_policy_change() {
     };
     let route = Prefix::new("10.2.0.0".parse().unwrap(), 24).unwrap();
     let peer = Peer::propose("org-a", [3; 32], vec![route], "org-a", &[route]).unwrap();
+    #[cfg(unix)]
+    let lab_record;
+    // Real local file/RAII lease with a fake independent anchor, never an
+    // admission. The PKCS8 and HMAC fixture secrets are generated in memory.
+    #[cfg(unix)]
+    {
+        use kvp_wireguard::lab_key_registry::{initialize_new_lab, LabRegistry};
+        use kvp_wireguard::provider_binding::verify_provider_binding_leased;
+        let path = tmp.path().join("key-registry");
+        let mut secret = [0u8; 32];
+        SystemRandom::new().fill(&mut secret).unwrap();
+        let head = initialize_new_lab(&path, &secret).unwrap();
+        let anchor = LabAnchor(std::rc::Rc::new(std::cell::RefCell::new((
+            head,
+            2,
+            kvp_policy::fingerprint(policy.document()),
+        ))));
+        let mut local = LabRegistry::open(&path, &secret, anchor.clone()).unwrap();
+        local.install_verified(&policy, &store, 20).unwrap();
+        let mut lease = local.into_lease().unwrap();
+        let mut leased =
+            verify_provider_binding_leased(&policy, &request, &peer, 20, &store, &mut lease)
+                .unwrap();
+        assert_eq!(leased.local_epoch(), 1);
+        assert_eq!(leased.candidate().policy_revision, 2);
+        assert!(leased
+            .revalidate(&policy, &request, &peer, 20, &store)
+            .is_ok());
+        assert_eq!(
+            leased.revalidate(&policy, &request, &peer, 100, &store),
+            Err(ProviderBindingError::Denied)
+        );
+        assert_eq!(
+            leased.revalidate(&policy, &request, &peer, 20, &store),
+            Err(ProviderBindingError::Denied)
+        );
+        let snapshot = Snapshot {
+            peers: vec![PeerHandshake {
+                public_key: [3; 32],
+                last_handshake_unix: Some(20),
+            }],
+        };
+        assert_eq!(
+            attest_handshake_possession(leased.candidate(), &snapshot),
+            Err(ProviderBindingError::HandshakePossessionUnavailable)
+        );
+        drop(leased);
+        drop(lease);
+        assert!(LabRegistry::open(&path, &secret, anchor.clone()).is_ok());
+        lab_record = (path, secret, anchor);
+    }
     let mut registry = Registry { permitted: true };
     let candidate =
         verify_provider_binding(&policy, &request, &peer, 20, &store, &mut registry).unwrap();
@@ -105,7 +199,7 @@ fn signed_policy_candidate_stays_closed_for_handshake_and_policy_change() {
     doc["router"]["client_networks"] = json!([]);
     doc["revoked_subjects"] = json!([fingerprint(&cert)]);
     let new_bytes = serde_json::to_vec(&doc).unwrap();
-    VerifiedPolicy::verify_and_commit(
+    let revoked_policy = VerifiedPolicy::verify_and_commit(
         &new_bytes,
         signer.sign(&new_bytes).as_ref(),
         signer.public_key().as_ref(),
@@ -118,4 +212,22 @@ fn signed_policy_candidate_stays_closed_for_handshake_and_policy_change() {
         verify_provider_binding(&policy, &request, &peer, 20, &store, &mut registry),
         Err(ProviderBindingError::Denied)
     );
+    #[cfg(unix)]
+    {
+        use kvp_wireguard::lab_key_registry::LabRegistry;
+        let (path, secret, anchor) = lab_record;
+        {
+            let mut current = anchor.0.borrow_mut();
+            current.1 = 3;
+            current.2 = kvp_policy::fingerprint(revoked_policy.document());
+        }
+        let mut local = LabRegistry::open(&path, &secret, anchor).unwrap();
+        assert!(local.install_verified(&policy, &store, 20).is_err());
+        local.install_verified(&revoked_policy, &store, 20).unwrap();
+        let mut lease = local.into_lease().unwrap();
+        assert_eq!(
+            verify_provider_binding(&policy, &request, &peer, 20, &store, &mut lease),
+            Err(ProviderBindingError::Denied)
+        );
+    }
 }

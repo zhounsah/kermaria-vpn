@@ -1352,6 +1352,21 @@ impl VerifiedPolicy {
             .find(|b| b.hub_id == hub && b.certificate_der == certificate)
             .ok_or(Error::Denied)
     }
+    /// Checks the signed policy against the held revision journal and trusted
+    /// time. This is not an independent rollback anchor or an authorization.
+    pub fn check_current(&self, now: u64, store: &RevisionStore) -> Result<(), Error> {
+        if store.poisoned
+            || store.scope != self.0.organization_id
+            || store.revision != self.0.revision
+            || store.hash != fingerprint(&self.1)
+        {
+            return Err(Error::Replay);
+        }
+        if now < self.0.issued_at || now >= self.0.expires_at {
+            return Err(Error::Time);
+        }
+        Ok(())
+    }
     /// Authorizes exactly one complete signed selection against the current
     /// journal state. The caller must hold the same protected store and supply
     /// trustworthy time; this does not authenticate a live session or peer. A caller

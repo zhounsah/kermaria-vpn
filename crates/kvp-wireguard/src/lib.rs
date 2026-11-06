@@ -4,6 +4,7 @@
 //! live possession or admission. A proposal must not be sent to a real backend.
 //! No private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
+pub mod lab_key_registry;
 #[cfg(target_os = "linux")]
 pub mod linux_observer;
 pub mod machine_storage;
