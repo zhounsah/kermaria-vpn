@@ -1,14 +1,18 @@
 //! LAB_ONLY: structural WireGuard peer proposal and restricted backend boundary.
 //!
 //! Signed provider grants can bind WireGuard public keys, but cannot establish
-//! live possession or admission. A proposal must not be sent to a real backend.
-//! No private keys are accepted. Backend revocation requires external ownership.
+//! live possession or admission. Product Backend configuration remains closed.
+//! The separate Linux LAB pair can check signed selectors against its generated
+//! keys in fresh namespaces; it never authenticates a Kermaria session.
+//! No caller private keys are accepted. Backend revocation requires external ownership.
 pub mod backend;
 pub mod lab_key_registry;
 #[cfg(target_os = "linux")]
 pub mod linux_lab_adapter;
 #[cfg(target_os = "linux")]
 pub mod linux_observer;
+#[cfg(target_os = "linux")]
+pub mod linux_policy_lab;
 pub mod machine_storage;
 pub mod observation;
 mod process;

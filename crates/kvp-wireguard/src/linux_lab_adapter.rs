@@ -25,7 +25,7 @@ const DEADLINE: Duration = Duration::from_secs(5);
 const LIMIT: usize = 65_536;
 const IFACES: [&str; 2] = ["kvpwa", "kvpwb"];
 const VETHS: [&str; 2] = ["kvpva", "kvpvb"];
-const ADDRESSES: [&str; 2] = ["10.254.68.1/32", "10.254.68.2/32"];
+pub(crate) const ADDRESSES: [&str; 2] = ["10.254.68.1/32", "10.254.68.2/32"];
 const DESTINATIONS: [&str; 2] = ["10.254.68.2", "10.254.68.1"];
 const ENDPOINTS: [&str; 2] = ["198.18.20.2:51822", "198.18.20.1:51821"];
 const PORTS: [&str; 2] = ["51821", "51822"];
@@ -36,6 +36,7 @@ pub enum Stage {
     Preflight,
     Namespace,
     Keys,
+    PolicyBinding,
     Underlay,
     Interface,
     Ownership,
@@ -119,6 +120,27 @@ pub struct LinuxLabPair {
     quarantined: bool,
     process_uncertain: bool,
     closed: bool,
+}
+
+/// Fresh anonymous namespaces and generated keys, before any WireGuard device,
+/// underlay, address, route or UDP listener exists. Private keys stay in memfd.
+pub struct PreparedLinuxLabPair {
+    pub(crate) pair: LinuxLabPair,
+    pub(crate) keys: [LabKey; 2],
+}
+pub(crate) struct LabKey {
+    private: File,
+    public: String,
+    raw: [u8; 32],
+}
+impl PreparedLinuxLabPair {
+    /// Public keys in device order; no private key is exported.
+    pub fn public_keys(&self) -> [[u8; 32]; 2] {
+        [self.keys[0].raw, self.keys[1].raw]
+    }
+    pub fn close(self) -> Result<TeardownEvidence, LabError> {
+        self.pair.close()
+    }
 }
 
 fn memfile(name: &std::ffi::CStr) -> Result<File, LabError> {
@@ -244,6 +266,16 @@ fn public_key(data: &[u8]) -> Result<String, LabError> {
 }
 
 impl LinuxLabPair {
+    pub fn prepare(
+        path: &Path,
+        expected: &[u8; 32],
+        opt_in: &str,
+    ) -> Result<PreparedLinuxLabPair, LabError> {
+        require_opt_in(opt_in)?;
+        let wg = protected_binary(path, expected).map_err(|_| error(Stage::Preflight))?;
+        Self::prepare_inner(wg, opt_in, None)
+    }
+
     pub fn start(path: &Path, expected: &[u8; 32], opt_in: &str) -> Result<Self, LabError> {
         require_opt_in(opt_in)?;
         let wg = protected_binary(path, expected).map_err(|_| error(Stage::Preflight))?;
@@ -253,6 +285,20 @@ impl LinuxLabPair {
     /// Alternative for filesystems without trustworthy Unix path permissions:
     /// only a sealed, root-owned regular memfd matching the trusted hash passes.
     pub fn start_sealed(mut wg: File, expected: &[u8; 32], opt_in: &str) -> Result<Self, LabError> {
+        Self::validate_sealed(&mut wg, expected, opt_in)?;
+        Self::start_inner(wg, opt_in, None)
+    }
+
+    pub fn prepare_sealed(
+        mut wg: File,
+        expected: &[u8; 32],
+        opt_in: &str,
+    ) -> Result<PreparedLinuxLabPair, LabError> {
+        Self::validate_sealed(&mut wg, expected, opt_in)?;
+        Self::prepare_inner(wg, opt_in, None)
+    }
+
+    fn validate_sealed(wg: &mut File, expected: &[u8; 32], opt_in: &str) -> Result<(), LabError> {
         require_opt_in(opt_in)?;
         let required =
             libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE;
@@ -269,17 +315,30 @@ impl LinuxLabPair {
         wg.seek(SeekFrom::Start(0))
             .map_err(|_| error(Stage::Preflight))?;
         let mut image = Vec::new();
-        Read::by_ref(&mut wg)
+        Read::by_ref(wg)
             .take(2_000_001)
             .read_to_end(&mut image)
             .map_err(|_| error(Stage::Preflight))?;
         if !image.starts_with(b"\x7fELF") || digest(&SHA256, &image).as_ref() != expected {
             return Err(error(Stage::Preflight));
         }
-        Self::start_inner(wg, opt_in, None)
+        Ok(())
     }
 
     fn start_inner(wg: File, opt_in: &str, fail_at: Option<Stage>) -> Result<Self, LabError> {
+        let PreparedLinuxLabPair { mut pair, keys } = Self::prepare_inner(wg, opt_in, fail_at)?;
+        if let Err(mut failure) = pair.configure(keys, fail_at) {
+            failure.rollback = pair.cleanup();
+            return Err(failure);
+        }
+        Ok(pair)
+    }
+
+    fn prepare_inner(
+        wg: File,
+        opt_in: &str,
+        fail_at: Option<Stage>,
+    ) -> Result<PreparedLinuxLabPair, LabError> {
         require_opt_in(opt_in)?;
         if unsafe { libc::geteuid() } != 0 || !Path::new("/sys/module/wireguard").is_dir() {
             return Err(error(Stage::Preflight));
@@ -301,11 +360,13 @@ impl LinuxLabPair {
             process_uncertain: false,
             closed: false,
         };
-        if let Err(mut failure) = pair.setup(fail_at) {
-            failure.rollback = pair.cleanup();
-            return Err(failure);
+        match pair.setup_keys(fail_at) {
+            Ok(keys) => Ok(PreparedLinuxLabPair { pair, keys }),
+            Err(mut failure) => {
+                failure.rollback = pair.cleanup();
+                Err(failure)
+            }
         }
-        Ok(pair)
     }
 
     fn run(
@@ -330,7 +391,7 @@ impl LinuxLabPair {
             Ok(())
         }
     }
-    fn setup(&mut self, fail_at: Option<Stage>) -> Result<(), LabError> {
+    fn setup_keys(&mut self, fail_at: Option<Stage>) -> Result<[LabKey; 2], LabError> {
         let host_label = std::fs::read_link("/proc/thread-self/ns/net")
             .map_err(|_| error(Stage::Namespace))?
             .to_string_lossy()
@@ -376,6 +437,45 @@ impl LinuxLabPair {
         let (a_private, a_public) = self.generate_key(0)?;
         let (b_private, b_public) = self.generate_key(1)?;
         Self::checkpoint(fail_at, Stage::Keys)?;
+        let make_key = |private, public: String| {
+            let raw = STANDARD
+                .decode(&public)
+                .map_err(|_| error(Stage::Keys))?
+                .try_into()
+                .map_err(|_| error(Stage::Keys))?;
+            Ok(LabKey {
+                private,
+                public,
+                raw,
+            })
+        };
+        Ok([
+            make_key(a_private, a_public)?,
+            make_key(b_private, b_public)?,
+        ])
+    }
+
+    pub(crate) fn configure(
+        &mut self,
+        keys: [LabKey; 2],
+        fail_at: Option<Stage>,
+    ) -> Result<(), LabError> {
+        self.configure_checked(keys, fail_at, &mut || Ok(()))
+    }
+
+    pub(crate) fn configure_checked(
+        &mut self,
+        keys: [LabKey; 2],
+        fail_at: Option<Stage>,
+        check: &mut impl FnMut() -> Result<(), LabError>,
+    ) -> Result<(), LabError> {
+        // Preparation can remain pending while an external issuer signs keys.
+        // Refuse any change during that gap before creating native resources.
+        self.check_prepared()?;
+        let [a, b] = keys;
+        let (a_private, a_public) = (a.private, a.public);
+        let (b_private, b_public) = (b.private, b.public);
+        check()?;
         self.run(
             2,
             false,
@@ -406,6 +506,7 @@ impl LinuxLabPair {
         }
         // ip opens the target path after exec, so use the parent's pinned FD.
         for (i, veth) in VETHS.iter().enumerate() {
+            check()?;
             let target = format!(
                 "/proc/{}/fd/{}",
                 std::process::id(),
@@ -421,6 +522,7 @@ impl LinuxLabPair {
         }
         Self::checkpoint(fail_at, Stage::Underlay)?;
         for (i, veth) in VETHS.iter().enumerate() {
+            check()?;
             let address = if i == 0 {
                 "198.18.20.1/30"
             } else {
@@ -432,12 +534,14 @@ impl LinuxLabPair {
                 &["address", "add", address, "dev", veth],
                 Stage::Underlay,
             )?;
+            check()?;
             self.run(i, false, &["link", "set", veth, "up"], Stage::Underlay)?;
         }
         for (i, private, local, peer) in [
             (0, a_private, a_public.clone(), b_public.clone()),
             (1, b_private, b_public, a_public),
         ] {
+            check()?;
             self.run(
                 i,
                 false,
@@ -463,6 +567,7 @@ impl LinuxLabPair {
                 public_key: String::new(),
                 peer: peer.clone(),
             });
+            check()?;
             let mut cmd = command(
                 &self.wg,
                 Some(&self.namespaces[i].handle),
@@ -487,18 +592,21 @@ impl LinuxLabPair {
             }
             self.owned[i].as_mut().unwrap().public_key = local;
             self.check_owner(i)?;
+            check()?;
             self.run(
                 i,
                 false,
                 &["address", "add", ADDRESSES[i], "dev", IFACES[i]],
                 Stage::Interface,
             )?;
+            check()?;
             self.run(
                 i,
                 false,
                 &["link", "set", IFACES[i], "up"],
                 Stage::Interface,
             )?;
+            check()?;
             self.run(
                 i,
                 false,
@@ -509,6 +617,25 @@ impl LinuxLabPair {
         }
         self.check_owner(0)?;
         self.check_owner(1)?;
+        Ok(())
+    }
+
+    fn check_prepared(&mut self) -> Result<(), LabError> {
+        let intact = !self.closed
+            && !self.quarantined
+            && !self.process_uncertain
+            && self.namespaces.len() == 3
+            && self.owned.iter().all(Option::is_none)
+            && self.veth_owned.is_empty()
+            && self.namespaces.iter().all(|n| {
+                snapshot(&self.ip, &self.ss, Some(&n.handle))
+                    .is_ok_and(|s| Some(&s) == n.baseline.as_ref())
+            })
+            && snapshot(&self.ip, &self.ss, None).is_ok_and(|s| s == self.host);
+        if !intact {
+            self.quarantined = true;
+            return Err(error(Stage::Ownership));
+        }
         Ok(())
     }
 
@@ -648,12 +775,19 @@ impl LinuxLabPair {
     /// Real kernel traffic and peer-correlated observations, not Kermaria identity
     /// or possession attestation. A failed operation quarantines this instance.
     pub fn exercise(&mut self) -> Result<TrafficEvidence, LabError> {
+        self.exercise_checked(&mut || Ok(()))
+    }
+    pub(crate) fn exercise_checked(
+        &mut self,
+        check: &mut impl FnMut() -> Result<(), LabError>,
+    ) -> Result<TrafficEvidence, LabError> {
         if self.closed || self.quarantined {
             return Err(error(Stage::Ownership));
         }
         let result = (|| {
             for (i, destination) in DESTINATIONS.iter().enumerate() {
                 self.check_owner(i)?;
+                check()?;
                 let output = read(
                     &self.ping,
                     Some(&self.namespaces[i].handle),
@@ -675,6 +809,7 @@ impl LinuxLabPair {
                 }
                 check_ping(&output?)?;
                 self.check_owner(i)?;
+                check()?;
             }
             for (i, interface) in IFACES.iter().enumerate() {
                 let peer = self.owned[i]
@@ -694,7 +829,10 @@ impl LinuxLabPair {
                 bidirectional_icmp: true,
             })
         })();
-        if result.is_err() {
+        if result
+            .as_ref()
+            .is_err_and(|e| e.stage != Stage::PolicyBinding)
+        {
             self.quarantined = true;
         }
         result
@@ -711,7 +849,7 @@ impl LinuxLabPair {
             })
         }
     }
-    fn cleanup(&mut self) -> TeardownEvidence {
+    pub(crate) fn cleanup(&mut self) -> TeardownEvidence {
         if self.closed {
             return TeardownEvidence::default();
         }

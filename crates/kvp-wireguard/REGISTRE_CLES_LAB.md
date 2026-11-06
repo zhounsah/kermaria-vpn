@@ -1,5 +1,10 @@
 # Registre local de clés WireGuard — LAB_ONLY
 
+Le [parcours natif signé du banc Linux](POLITIQUE_LAB_NATIVE.md) peut désormais
+emprunter ce bail jusqu'au démontage pour vérifier ses deux clés générées et
+ses sélections exactes avant configuration isolée. Ce parcours demeure séparé
+de l'admission produit et ne prouve pas une session Kermaria.
+
 Ce prototype n'ouvre aucun peer, tunnel ni admission. `LabRegistry` importe l'ensemble des clés d'une organisation uniquement depuis une `VerifiedPolicy` signée, non expirée et courante dans le `RevisionStore` fourni. Les grants WireGuard historiques sans clé ne sont pas importés. Une affectation est liée aux 32 octets de clé publique, à l'organisation, à l'empreinte du certificat, au hub/port, au provider, au hash et à la révision de la politique. La politique est validée par `kvp-policy` avant cet import ; ses routes et DNS restent couverts par son hash et son grant signé.
 
 Le fichier préprovisionné contient un journal append-only borné, chaîné et authentifié avec HMAC-SHA256 de `ring`. Un `flock` exclusif non bloquant est tenu sur le descripteur jusqu'à destruction du registre ou du `LabKeyLease` propriétaire ; un garde RAII créé dès l'acquisition demande explicitement `LOCK_UN` avant fermeture, y compris si la validation ultérieure échoue. Un échec de déverrouillage ne devient jamais une admission. `verify_provider_binding_leased` renvoie un candidat empruntant ce bail ; son epoch est le numéro local de séquence, sans signification indépendante de l'ancre. Sa méthode `revalidate` recontrôle le binding et invalide définitivement le candidat au premier échec. Une révision ancienne, une équivocation, une clé nulle, une réaffectation à une autre identité ou organisation et une clé devenue inactive sont refusées. Une clé retirée reste réservée sous forme de tombstone : ce prototype ne fournit aucune procédure de réutilisation.
