@@ -4,6 +4,22 @@ Pour la préparation explicite de deux bindings et les limites de reprise de la 
 
 Cet outil construit en mémoire une autorité EC P-256, un certificat serveur et deux certificats clients valides une heure, ainsi qu'une politique v2 Ed25519 signée avec deux ports et deux ACL directionnelles. Il écrit un seul manifeste JSON contenant uniquement les certificats DER, les octets exacts de politique, la signature et la clé publique de signature, encodés en base64 avec leurs empreintes SHA-256. Les clés privées ne sont pas sérialisées ; elles disparaissent à la fin du processus. Chaque exécution crée de nouvelles clés, numéros de série et dates : la procédure est reproductible, les octets ne sont pas déterministes.
 
+### Manifeste machine v2 après émission légitime
+
+`build_machine_manifest.py` assemble un manifeste public utilisable par `Kermaria.Agent.exe --import-pilot-manifest`. Il ne crée aucune CA, clé ou identité. Son entrée JSON contient exactement `Version: 2`, `Revision` positive, `Organization` et `Profiles` (1 à 8). Chaque profil contient `Id`, `DisplayName`, `AuthorizedSids` (SID individuels), `Settings`, `ClientCertificateDerPath` et `ClientCertificateSha256`. `Settings` contient les onze champs du profil machine sauf `ROOT_SHA256` et `CLIENT_SHA256`, calculés depuis les DER. Le certificat CA public et son empreinte approuvée sont des arguments distincts. Exemple de structure, à remplacer par des valeurs LAB observées :
+
+```json
+{"Version":2,"Revision":1,"Organization":"org-lab","Profiles":[{"Id":"client-1","DisplayName":"Client 1","AuthorizedSids":["S-1-5-21-1-2-3-1001"],"Settings":{"LOCAL_IP":"198.18.10.2","REMOTE_IP":"198.18.10.1","REMOTE_PORT":"4433","LUID":"1","INSTANCE_ID":"11111111111111111111111111111111","MAC":"020000000001","ORGANIZATION":"org-lab","HUB":"hub-lab","PORT":"1","VLAN":"10","SERVER_NAME":"kvp-p10-server.lab.invalid"},"ClientCertificateDerPath":"C:\\LAB_ONLY\\client-1.der","ClientCertificateSha256":"<SHA256_DER_CLIENT>"}]}
+```
+
+```powershell
+python lab/core-v0.1/pki/build_machine_manifest.py --source '<demande-publique.json>' --ca-der '<ca-publique.der>' --ca-sha256 '<SHA256_CA_APPROUVE>' --output '<manifeste-v2-neuf.json>'
+Kermaria.Agent.exe --import-pilot-manifest '<manifeste-v2-neuf.json>' --organization org-lab
+Kermaria.Agent.exe --validate-pilot-profiles "$env:ProgramData\KermariaVpnLab\profiles.json"
+```
+
+L'import élevé contrôle le contenu puis publie dans le répertoire machine à ACL fiables ; la validation relit ce fichier publié. Vérifier séparément les SID, adresses, LUID, instance PnP, MAC, port, VLAN, révision et provenance des empreintes avant l'import. Le script refuse une sortie préexistante et vérifie la signature du certificat client par la CA EC, son identité et son EKU TLS client. Il ne vérifie pas l'enrôlement natif, la CRL en ligne, l'admission QUIC ni le miniport. Pour deux VM, créer un manifeste distinct par VM avec la même organisation et les profils effectivement présents sur chacune. `Prepare-PilotProfile-LAB.ps1` ne prépare que l'ancien format v1 et ne sert pas à ce parcours Core V0.1.
+
 Prérequis : Python 3 avec `cryptography` (testé localement avec 50.0.2). Depuis la racine du worktree, choisir un chemin de sortie inexistant dont le parent existe :
 
 ```powershell

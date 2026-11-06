@@ -25,7 +25,7 @@ Dernière [intégration du 6 novembre](CORE_V0_1_INTEGRATION_20261106.md) : test
 
 **GO LAB Core V0.1** exige G1 à G5 sur les artefacts exacts. Les essais Linux L2, les tests .NET/Rust sur doubles, le pilote PnP/IPC fermé et le trafic OpenVPN natif DEV ne satisfont pas G4. **GO production** exige ensuite signature et certification du pilote par cible, Secure Boot/HVCI, Windows Server 2025, sécurité et exploitation qualifiées ; aucun de ces prérequis n'est inféré du GO LAB.
 
-Les [scripts de distribution](../distribution/core-v0.1/README.md) permettent maintenant de copier et retirer les composants sur une VM Hyper-V `KVP-*` identifiée par son UUID SMBIOS et un manifeste vérifié. Le test local couvre les refus et le rollback borné, sans exécuter d'installation en VM. Le paquet client crée un service manuel `--service-lab` sans le démarrer ; le paquet serveur copie les binaires sans installer de service moteur. Ces opérations ne provisionnent ni pilote, ni PKI, ni profil et ne satisfont donc pas G5.
+Les [scripts de distribution](../distribution/core-v0.1/README.md) permettent maintenant de copier et retirer les composants sur une VM Hyper-V `KVP-*` identifiée par son UUID SMBIOS et un manifeste vérifié. Le test local couvre les refus et le rollback borné, sans exécuter d'installation en VM. Le paquet client crée un service manuel `--service-lab-pilot` sans le démarrer ; le paquet serveur copie les binaires moteur et CRL sans installer de service. Le CLI pilote est inclus côté client. La [préparation du manifeste machine v2](../lab/core-v0.1/pki/README.md) utilise les seuls certificats publics après émission légitime. Ces opérations ne provisionnent ni pilote, ni PKI, ni profil sur VM et ne satisfont donc pas G5.
 
 ## Modules futurs conservés
 

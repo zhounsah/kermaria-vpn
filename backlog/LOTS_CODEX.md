@@ -2,6 +2,8 @@
 
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
+> **Core V0.1, dernier incrément :** correctifs port client, admission QUIC concurrente et paquet SCM/CLI/CRL intégrés ; génération de manifeste machine v2 public ajoutée et 21/21 tests PKI locaux réussis, dont le validateur Rust. La CA persistante reste absente après un refus Codex préalable à l'exécution, sans règle détaillée exposée. Critère suivant unique : autorisation officielle de l'émission CA LAB_ONLY, puis enrôlement natif, déploiement et preuve Windows A/B corrélée. Aucun GO LAB ni nouvelle connexion.
+
 Le [contrat Core V0.1](../docs/CORE_V0_1.md) remplace l'ordre des lots historiques : terminer le pilote NDIS, la PKI/politique, la chaîne Web → Rust → SCM → WPF, le trafic Ethernet Windows A/B, puis les paquets et le rollback. Les travaux 12.2 à 12.7 restent conservés mais sont non bloquants et fermés au produit tant que non qualifiés. Ne pas lancer de nouveau protocole avant le GO LAB Core V0.1.
 
 > **Dernière intégration Core V0.1 :** correctif `status_plan_tests` Windows, 16/16 tests serveur sur le pilote, build Release serveur/CRL ; 19/19 tests PKI locaux avec validateur Rust, initialiseur LAB chiffré livré en code. La création effective de CA reste suspendue après le refus Codex antérieur ; aucun contournement ni nouvelle tentative. L'agent Core exige un enrôlement machine absent des VM, tandis que les variables `--service-lab` historiques ne suffisent pas. Prochain critère décisif : une émission LAB autorisée puis CSR et profil machine attestés sur les deux VM, avant un nouvel essai natif unique et corrélé. **Aucun nouveau `Connected` ni ping Core ; GO LAB non acquis.**
