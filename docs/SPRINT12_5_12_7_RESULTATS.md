@@ -1,6 +1,6 @@
 # Sprints 12.5 à 12.7 — bilan intermédiaire du 6 novembre 2026
 
-**Dernière intégration contrôlée : `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. L'addendum SSTP en fin de document consigne les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
+**Dernière intégration contrôlée : `c92ac24` (RRAS/IKEv2), après `9776578` (SSTP).** Les paragraphes historiques ci-dessous restent attachés à leurs commits. Les addenda en fin de document consignent les tests relancés sur le pilote. L'admission des nouveaux providers reste fermée.
 
 **Décision : progrès de code et d'inventaire, mais 12.5, 12.6 et 12.7 ne sont pas terminés. NO-GO pour une admission ou une interopérabilité native de ces nouveaux providers.** Le résultat `Candidate`, une présence de pair, un service actif ou un compteur ne démontrent pas une connexion VPN utilisable. La phase 10E reste suspendue.
 
@@ -301,6 +301,12 @@ Le résultat SCM local historique ne vaut pas observation de session. Les tests 
 **Essais Windows natifs en lecture seule.** `--native` (8), `--route-native` (8) et `--dial-native` (3) terminent chacun avec code 0, soit **19 tests natifs de lecture/refus**. Ils interrogent des propriétés RAS, la table IPv4 et les erreurs sur handle nul ; le garde natif refuse `Start` avant toute allocation ou tentative. Ils ne lancent aucun dial ni hangup et ne démontrent aucun tunnel SSTP. La table IPv4 contenait 75 entrées lors de cette exécution, sans attribution à une session Kermaria.
 
 **Frontière encore fermée.** `WindowsSstpLifecycle.ConnectAsync` retourne toujours `ActivationDisabled`, `LaunchEnabled=false` et `Connection=Unknown`. Aucun producteur de capacité native, autorité signée SSTP liée au principal/PBK/EAP, identité EAP non interactive qualifiée, garantie d'exclusivité interprocessus, fournisseur de preuve session/PPP/interface/routes ou récupération après crash n'est livré. L'accès Hyper-V aux VM DEV ayant été refusé, il n'a pas été réessayé. Aucune mutation HOME.BZH ; phase 10E suspendue. Sprint 12.6 progresse en code compilé, **NO-GO SSTP natif et produit**.
+
+## Addendum — corrélation RRAS/IKEv2 intégrée au pilote `c92ac24`
+
+Le lecteur RRAS conserve maintenant le GUID et le couple utilisateur/domaine du **même** `RAS_CONNECTION_EX` que le discriminant de projection IKEv2. `RrasSessionCorrelation.Match` exige une page complète, un GUID unique et exact, une identité exacte et des valeurs de protocole cohérentes. PPP, qui peut recouvrir SSTP, reste `UnknownProtocol`; les états dormant/quarantaine sont écartés. `Ikev2Reported` n'est qu'une correspondance diagnostique dans les données fournies, sans preuve de certificat, de principal Kermaria, d'autorisation, de route ou de trafic. [Contrat et limites](../windows/server/Kermaria.Rras/CORRELATION.md).
+
+Sur le pilote, la compilation Release du banc snapshot termine avec code 0, zéro avertissement et zéro erreur. Le banc snapshot rend code 0 avec **56 nouveaux contrôles de fixtures** ; le banc adaptateur rend code 0 avec **52 contrôles sur doubles et 4 groupes de tests**, dont des structures x86/x64 fabriquées. **Aucune lecture native d'un serveur RRAS actif** n'a été effectuée ; la qualification native IKEv2/SSTP reste non acquise. Aucun accès aux VM ou à HOME.BZH, phase 10E suspendue.
 
 ## Conditions de reprise
 
