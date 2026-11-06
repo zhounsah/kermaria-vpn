@@ -19,10 +19,22 @@ public sealed class RrasSessionSource(IRrasSessionReader reader)
         try
         {
             var result = reader.Read();
-            if (result is null || result.Status != SessionReadStatus.Available || result.ErrorCode is not null || result.Sessions is null ||
-                result.Sessions.Count > 4096 || result.Sessions.Any(x => !Connection0Decoder.ValidSession(x)))
+            if (result is null || result.Status != SessionReadStatus.Available || result.ErrorCode is not null || result.Sessions is null)
                 return new(SessionReadStatus.Unavailable, Array.Empty<ReportedRrasSession>(), result?.ErrorCode);
-            return new(SessionReadStatus.Available, Array.AsReadOnly(result.Sessions.ToArray()), null);
+            int count = result.Sessions.Count;
+            if (count is < 0 or > 4096) return new(SessionReadStatus.Unavailable, Array.Empty<ReportedRrasSession>(), null);
+            // Validate exactly the elements that will be published. Readers can
+            // change during enumeration; never enumerate a second time to copy.
+            var captured = new List<ReportedRrasSession>(count);
+            foreach (var item in result.Sessions)
+            {
+                if (captured.Count >= count || !Connection0Decoder.ValidSession(item))
+                    return new(SessionReadStatus.Unavailable, Array.Empty<ReportedRrasSession>(), null);
+                captured.Add(item);
+            }
+            if (captured.Count != count || result.Sessions.Count != count)
+                return new(SessionReadStatus.Unavailable, Array.Empty<ReportedRrasSession>(), null);
+            return new(SessionReadStatus.Available, captured.AsReadOnly(), null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
