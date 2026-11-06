@@ -294,7 +294,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                         }finally{$probe.Dispose()}
                     }
                     $after=Snapshot
-                    [pscustomobject]@{Side=$side;ExitCode=$exit;StopRequestedUtc=$stopRequestedUtc;ExitedUtc=$exitUtc;ControllerRuntimeMilliseconds=$runtimeMilliseconds;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;PostStop=$postStop;BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
+                    [pscustomobject]@{Side=$side;ExitCode=$exit;StopRequestedUtc=$stopRequestedUtc;ExitedUtc=$exitUtc;ControllerRuntimeMilliseconds=$runtimeMilliseconds;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;PostStop=$postStop;ActiveMarkerRemaining=(Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'KvpOpenVpnPolicyState/active'));BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
                 }
             }catch{[pscustomobject]@{Side=$side;CleanupFailed=$true;ErrorId=$_.FullyQualifiedErrorId;Line=$_.InvocationInfo.ScriptLineNumber}}
         })

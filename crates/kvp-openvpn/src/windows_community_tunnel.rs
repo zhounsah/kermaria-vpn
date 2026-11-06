@@ -236,18 +236,20 @@ fn run_selected(
         // Aucun historique relu : le processus neuf est encore en HOLD. Les
         // notifications couvrent toute la première session et ses transitions.
         channel.command(Command::StateOn, startup, || {
+            lease(&grant, deadline)?;
             admission_check(&mut admission, startup)?;
             authority::now()
         })?;
         channel.command(Command::LogOn, startup, || {
+            lease(&grant, deadline)?;
             admission_check(&mut admission, startup)?;
             authority::now()
         })?;
         lease(&grant, deadline)?;
         admission_check(&mut admission, startup)?;
         let released = authority::now()?;
-        channel.evidence.release(released)?;
         channel.command(Command::Release, startup, || {
+            lease(&grant, deadline)?;
             admission_check(&mut admission, startup)?;
             authority::now()
         })?;

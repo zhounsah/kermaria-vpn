@@ -1,0 +1,30 @@
+[
+  {
+    "Side": "server",
+    "RunId": "policy-v2-chrono-03",
+    "ReleaseCommandLogCount": 1,
+    "StateCommandLogCount": 75,
+    "ManagementCommandCount": 80
+  },
+  {
+    "Side": "server",
+    "RunId": "v2-positive-diag-06",
+    "ReleaseCommandLogCount": 1,
+    "StateCommandLogCount": 2,
+    "ManagementCommandCount": 8
+  },
+  {
+    "Side": "wpf",
+    "RunId": "policy-v2-chrono-03",
+    "ReleaseCommandLogCount": 1,
+    "StateCommandLogCount": 1,
+    "ManagementCommandCount": 7
+  },
+  {
+    "Side": "wpf",
+    "RunId": "v2-positive-diag-06",
+    "ReleaseCommandLogCount": 1,
+    "StateCommandLogCount": 69,
+    "ManagementCommandCount": 74
+  }
+]

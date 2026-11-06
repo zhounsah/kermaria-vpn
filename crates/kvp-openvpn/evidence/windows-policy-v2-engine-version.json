@@ -1,0 +1,6 @@
+{
+  "VersionLine": "OpenVPN 2.7.8 [git:v2.7.8/dc1f569087135894] Windows [SSL (OpenSSL)] [LZO] [LZ4] [PKCS11] [AEAD] [DCO] built on Oct 22 2026",
+  "ExitCode": 0,
+  "Sha256": "02D1F147E58DE4E12735D9D4614A40D69A87A4874928B962AA235264FA364EA1",
+  "SignatureStatus": "Valid"
+}

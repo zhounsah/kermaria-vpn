@@ -18,16 +18,22 @@ foreach($side in 'server','wpf'){
     $vmId=if($side -eq 'server'){'c31f4734-7a60-4851-8925-a4c70175a0e1'}else{'f3449f28-bf6d-44e1-9041-d376dcfae087'}
     $checkpointId=if($side -eq 'server'){'90cdfe00-15ff-4113-8615-d5c66b6ace3b'}else{'7d15dee1-446c-4d1e-9fd6-4eea5ba3e05d'}
     Require ($pre[0].VmId -eq $vmId -and $pre[0].CheckpointId -eq $checkpointId -and [Math]::Abs($pre[0].ClockOffsetSeconds) -le 5) 'Identité, checkpoint ou horloge non corrélés'
+    $switchIds=@($pre[0].PrivateSwitches | Sort-Object)
+    $expectedSwitchIds=if($side -eq 'server'){@('b1d46dbf-e293-474a-a455-07abfa885d3d','f0e42b40-096d-4807-aa63-e3dc077f5a96')}else{@('f0e42b40-096d-4807-aa63-e3dc077f5a96')}
+    Require (($switchIds -join ',') -ceq ($expectedSwitchIds -join ',')) 'Topologie privée inattendue'
     $t=@($r.Teardown | Where-Object Side -eq $side)
     Require ($t.Count -eq 1 -and -not $t[0].CleanupFailed) 'Retour en échec'
     $t=$t[0]
     Require ($t.BaselineRestored -eq $true -and $t.OpenVpnRemaining -eq 0) 'Baseline ou backend résiduel'
+    Require ($null -ne $t.Before -and $t.Before -ceq $t.After) 'Snapshots baseline différents'
     Require ($t.PrivateKeyRemaining -eq $false -and $t.IssuerKeyRemaining -eq $false) 'Clé éphémère restante'
     Require ($t.SecureBoot -eq $true) 'Secure Boot final absent'
     if($r.Scenario -in @('Positive','Revoke','InvalidRefresh','LeaseExpiry')){
         Require (@($t.Markers | Where-Object {$_ -eq 'LAB_ONLY admission=kermaria_policy_v2 control_session_verified=false product_connected=false'}).Count -eq 1) 'Chemin v2 non démontré'
         Require ($t.Markers -contains 'LAB_ONLY tls13=true aes256gcm=true backend_state_observed=true product_connected=false') 'Handshake/état combinés absents'
         Require ($t.Markers -contains 'LAB_ONLY stopped=true reaped=true product_connected=false') 'Récolte non démontrée'
+        Require ($t.ActiveMarkerRemaining -eq $false) 'Propriétaire actif restant ou non relevé'
+        foreach($diagnostic in 'Tls13','Aes256Gcm','Initialization'){Require ($t.RuntimeDiagnostics -contains $diagnostic) 'Journal natif de négociation incomplet'}
         Require ($null -ne $t.PostStop -and $t.PostStop.ExitCode -ne 0 -and $t.PostStop.Replies -eq 0 -and $t.PostStop.TunnelRoutes -eq 0) 'Trafic ou route après arrêt'
         $samples=@($r.Native | Where-Object Side -eq $side)
         Require ($samples.Count -ge 1) 'Échantillon natif absent'
@@ -60,6 +66,7 @@ foreach($side in 'server','wpf'){
     }elseif($r.Scenario -in @('Revoke','InvalidRefresh')){
         $v=@($r.Revocation | Where-Object Side -eq $side)
         Require ($v.Count -eq 1 -and $v[0].ExitCode -eq 1 -and $v[0].OpenVpnRemaining -eq 0 -and @($v[0].TunnelAddresses).Count -eq 0) 'Arrêt sur actualisation non démontré'
+        Require ($v[0].ElapsedMilliseconds -ge 0 -and $v[0].ElapsedMilliseconds -le 12000) 'Délai de révocation hors borne'
         Require ($t.Markers -contains 'LAB_ONLY rust_tunnel=failed error=PermissionDenied') 'Refus fermé de politique absent'
     }elseif($r.Scenario -eq 'LeaseExpiry'){
         Require ($t.ExitCode -eq 1 -and $t.Markers -contains 'LAB_ONLY signed_lease_expired=true') 'Expiration non démontrée'
