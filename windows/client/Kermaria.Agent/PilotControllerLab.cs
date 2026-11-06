@@ -19,6 +19,7 @@ internal sealed class PilotControllerLab
     private readonly NetworkChangeManager? network;
     private readonly Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy;
     private readonly Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy;
+    private readonly bool requireAcceptedProof;
     private readonly Dictionary<(string, Guid), (string fingerprint, string result, string? error)> commands = new();
     private string state = "Disconnected";
     private string? errorCode;
@@ -32,9 +33,11 @@ internal sealed class PilotControllerLab
     internal PilotControllerLab(IReadOnlyList<PilotProfile> profiles, Action<string> audit,
         Func<LabServiceSettings, Action<string>, CancellationToken, Task>? run = null, Func<PilotProfile, string>? readiness = null,
         NetworkChangeManager? network = null, Func<PilotProfile, Guid, NetworkChangeSet?>? networkPolicy = null,
-        Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy = null)
+        Func<PilotProfile, Guid, AcceptedSessionLab, NetworkChangeSet?>? effectiveNetworkPolicy = null,
+        bool requireAcceptedProof = false)
     { this.profiles = profiles; this.audit = audit; this.run = run ?? ((settings, report, token) => LabServiceSession.RunOnceAsync(settings, report, token)); this.readiness = readiness ?? PilotProfilesLab.Readiness;
-      this.network = network; this.networkPolicy = networkPolicy; this.effectiveNetworkPolicy = effectiveNetworkPolicy; }
+      this.network = network; this.networkPolicy = networkPolicy; this.effectiveNetworkPolicy = effectiveNetworkPolicy;
+      this.requireAcceptedProof = requireAcceptedProof; }
 
     internal IReadOnlyList<PilotProfile> ProfilesSnapshot() { lock (gate) return profiles; }
     internal bool ReplaceProfiles(IReadOnlyList<PilotProfile> replacement)
@@ -158,7 +161,7 @@ internal sealed class PilotControllerLab
             }
             if (message.StartsWith("readiness stage=acknowledged ", StringComparison.Ordinal) && state == "Connecting")
             {
-                if (current?.L3Required == true) return; // diagnostic text is not an authenticated session identity
+                if (requireAcceptedProof || current?.L3Required == true) return; // diagnostic text is not an authenticated session identity
                 try
                 {
                     var changes = current is not null ? networkPolicy?.Invoke(current, id) : null;
@@ -188,7 +191,8 @@ internal sealed class PilotControllerLab
         Guid id;
         lock (gate)
         {
-            if (state != "Connecting" || current is null || !ReferenceEquals(current.Settings, settings) || !current.L3Required || sessionId is null) return;
+            if (state != "Connecting" || current is null || !ReferenceEquals(current.Settings, settings) ||
+                (!current.L3Required && !requireAcceptedProof) || sessionId is null) return;
             profile = current;
             id = sessionId.Value;
         }
@@ -203,16 +207,20 @@ internal sealed class PilotControllerLab
                 throw new EffectivePolicyUnavailableException();
             // The mTLS request may block: allow disconnect and service stop to
             // cancel the session while it is in flight, then recheck ownership.
-            var changes = effectiveNetworkPolicy?.Invoke(profile, id, accepted)
-                ?? throw new EffectivePolicyUnavailableException();
+            var changes = profile.L3Required
+                ? effectiveNetworkPolicy?.Invoke(profile, id, accepted) ?? throw new EffectivePolicyUnavailableException()
+                : null;
             lock (gate)
             {
                 if (state != "Connecting" || stopping || sessionId != id || !ReferenceEquals(current, profile) || cancellation?.IsCancellationRequested != false) return;
                 if (accepted.ExpiresAtUnixSeconds <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                     throw new EffectivePolicyUnavailableException();
-                if (network is null || changes.ProfileId != profile.Id || changes.SessionGeneration != id)
-                    throw new InvalidDataException("Politique réseau incompatible avec la session");
-                network.ApplyConnected(changes);
+                if (changes is not null)
+                {
+                    if (network is null || changes.ProfileId != profile.Id || changes.SessionGeneration != id)
+                        throw new InvalidDataException("Politique réseau incompatible avec la session");
+                    network.ApplyConnected(changes);
+                }
                 State("Connected");
             }
         }

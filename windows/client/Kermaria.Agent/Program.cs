@@ -141,7 +141,8 @@ static class Scm
                     await LabServiceSession.RunOnceAsync(settings, report, token, accepted => controller.ObserveAccepted(settings, accepted)).ConfigureAwait(false);
                 }
                 controller = new PilotControllerLab(profiles, WriteEvent, run: RunChecked, readiness: Ready, network: network,
-                    effectiveNetworkPolicy: machinePilot ? EffectiveL3ClientLab.Fetch : null);
+                    effectiveNetworkPolicy: machinePilot ? EffectiveL3ClientLab.Fetch : null,
+                    requireAcceptedProof: machinePilot);
                 void Refresh()
                 {
                     try
