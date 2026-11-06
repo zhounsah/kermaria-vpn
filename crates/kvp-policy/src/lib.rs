@@ -36,6 +36,82 @@ pub struct Policy {
     pub router: Option<RouterConfig>,
 }
 
+/// Explicit signed provider selection. Routes and DNS are exact subsets of the
+/// existing, fully validated client-network grant for the same identity.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderGrant {
+    pub organization_id: String,
+    pub certificate_sha256: String,
+    pub hub_id: String,
+    pub port_id: u32,
+    pub provider_id: String,
+    pub protocol: ProviderProtocol,
+    pub layer: ProviderLayer,
+    pub routes: Vec<ClientRoute>,
+    pub dns: Vec<ClientDns>,
+    pub policy_revision: u64,
+    pub policy_expires_at: u64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderProtocol {
+    Quic,
+    Wireguard,
+    Openvpn,
+    Ikev2,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderLayer {
+    L3,
+    L2,
+}
+
+// Separate wire representation preserves existing Policy struct literals and
+// rejects duplicate/unknown JSON fields through serde's struct visitor.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SignedPolicyDocument {
+    version: u16,
+    lab_only: bool,
+    organization_id: String,
+    revision: u64,
+    issued_at: u64,
+    expires_at: u64,
+    max_sessions: usize,
+    queue_capacity: usize,
+    bindings: Vec<Binding>,
+    rules: Vec<Rule>,
+    revoked_subjects: Vec<String>,
+    #[serde(default)]
+    router: Option<RouterConfig>,
+    #[serde(default)]
+    provider_grants: Vec<ProviderGrant>,
+}
+impl SignedPolicyDocument {
+    fn split(self) -> (Policy, Vec<ProviderGrant>) {
+        (
+            Policy {
+                version: self.version,
+                lab_only: self.lab_only,
+                organization_id: self.organization_id,
+                revision: self.revision,
+                issued_at: self.issued_at,
+                expires_at: self.expires_at,
+                max_sessions: self.max_sessions,
+                queue_capacity: self.queue_capacity,
+                bindings: self.bindings,
+                rules: self.rules,
+                revoked_subjects: self.revoked_subjects,
+                router: self.router,
+            },
+            self.provider_grants,
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouterConfig {
@@ -55,14 +131,14 @@ pub struct ClientNetwork {
     pub dns: Vec<ClientDns>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ClientRoute {
     pub prefix: String,
     pub next_hop: std::net::Ipv4Addr,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ClientDns {
     pub suffix: String,
@@ -136,7 +212,9 @@ pub struct EnrollmentProposal<'a> {
 /// starts with the requested VLAN and no ACL; existing hubs must match their VLAN.
 /// The caller must independently check that an empty administrative hub exists.
 /// This function
-/// does not sign, publish, persist an identity, or commit a revision.
+/// does not sign, publish, persist an identity, or commit a revision. Provider
+/// grants are not carried by Policy: a separately signed proposal must explicitly
+/// reissue grants tied to its new revision and expiration.
 pub fn propose_enrollment(
     effective: &VerifiedPolicy,
     input: &EnrollmentProposal<'_>,
@@ -479,6 +557,7 @@ mod enrollment_proposal_tests {
             },
             Vec::new(),
             Vec::new(),
+            Vec::new(),
         )
     }
 
@@ -771,6 +850,75 @@ fn validate_client_networks(p: &Policy, router: &RouterConfig) -> Result<(), Err
     Ok(())
 }
 
+/// Full selector: no default provider, protocol, layer, route or DNS is inferred.
+pub struct ProviderRequest<'a> {
+    pub organization_id: &'a str,
+    pub certificate_der: &'a [u8],
+    pub hub_id: &'a str,
+    pub port_id: u32,
+    pub provider_id: &'a str,
+    pub protocol: ProviderProtocol,
+    pub layer: ProviderLayer,
+    pub routes: &'a [ClientRoute],
+    pub dns: &'a [ClientDns],
+}
+
+fn validate_provider_grants(p: &Policy, grants: &[ProviderGrant]) -> Result<(), Error> {
+    if grants.len() > 256 {
+        return Err(Error::Invalid);
+    }
+    let mut selectors = BTreeSet::new();
+    for g in grants {
+        if g.organization_id != p.organization_id
+            || !valid_id(&g.provider_id)
+            || !valid_id(&g.hub_id)
+            || g.port_id == 0
+            || !is_hex_digest(&g.certificate_sha256)
+            || g.policy_revision != p.revision
+            || g.policy_expires_at != p.expires_at
+            || (g.layer == ProviderLayer::L2 && g.protocol != ProviderProtocol::Quic)
+            || !selectors.insert((&g.hub_id, g.port_id, &g.certificate_sha256, &g.provider_id))
+            || g.routes.is_empty()
+            || g.routes.len() > 32
+            || g.dns.len() > 16
+        {
+            return Err(Error::Invalid);
+        }
+        let client = p
+            .router
+            .as_ref()
+            .and_then(|r| {
+                r.client_networks.iter().find(|c| {
+                    c.hub_id == g.hub_id
+                        && c.port_id == g.port_id
+                        && c.certificate_sha256 == g.certificate_sha256
+                })
+            })
+            .ok_or(Error::Invalid)?;
+        let mut route_names = BTreeSet::new();
+        for route in &g.routes {
+            if !route_names.insert(&route.prefix) || !client.routes.contains(route) {
+                return Err(Error::Invalid);
+            }
+        }
+        let mut suffixes = BTreeSet::new();
+        for dns in &g.dns {
+            if !suffixes.insert(&dns.suffix)
+                || !client.dns.contains(dns)
+                || dns.servers.iter().any(|server| {
+                    !g.routes.iter().any(|route| {
+                        private_prefix(&route.prefix)
+                            .is_some_and(|(net, bits)| contains(net, bits, *server))
+                    })
+                })
+            {
+                return Err(Error::Invalid);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// LAB_ONLY : fichier local et répertoire protégés par les ACL appropriées.
 /// Le journal ne détecte pas la suppression, la restauration ou un ancien
 /// préfixe authentique sans ancrage externe ; les chemins et points de
@@ -977,7 +1125,7 @@ impl RevisionStore {
 }
 
 #[derive(Clone)]
-pub struct VerifiedPolicy(Policy, Vec<u8>, Vec<u8>);
+pub struct VerifiedPolicy(Policy, Vec<u8>, Vec<u8>, Vec<ProviderGrant>);
 impl VerifiedPolicy {
     pub fn verify_and_commit(
         document: &[u8],
@@ -1019,11 +1167,14 @@ impl VerifiedPolicy {
                     .is_ok()
             })
             .ok_or(Error::Signature)?;
-        let p: Policy = serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+        let signed: SignedPolicyDocument =
+            serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
+        let (p, provider_grants) = signed.split();
         if p.version != 2
             || !p.lab_only
             || !valid_id(&p.organization_id)
             || p.organization_id != expected_org
+            || store.scope != p.organization_id
             || p.revision == 0
             || p.issued_at >= p.expires_at
             || p.max_sessions == 0
@@ -1123,9 +1274,15 @@ impl VerifiedPolicy {
         if let Some(router) = &p.router {
             validate_client_networks(&p, router)?;
         }
+        validate_provider_grants(&p, &provider_grants)?;
         prepare(&p)?;
         store.commit(p.revision, document, signer)?;
-        Ok(Self(p, document.to_vec(), signature.to_vec()))
+        Ok(Self(
+            p,
+            document.to_vec(),
+            signature.to_vec(),
+            provider_grants,
+        ))
     }
     pub fn authorize(
         &self,
@@ -1147,6 +1304,52 @@ impl VerifiedPolicy {
             .iter()
             .find(|b| b.hub_id == hub && b.certificate_der == certificate)
             .ok_or(Error::Denied)
+    }
+    /// Authorizes exactly one complete signed selection against the current
+    /// journal state. The caller must hold the same protected store and supply
+    /// trustworthy time; this does not authenticate a live session or peer. A caller
+    /// must recheck after any policy update and before each sensitive operation.
+    /// The store has no independent protection against full snapshot rollback.
+    pub fn authorize_provider(
+        &self,
+        request: &ProviderRequest<'_>,
+        now: u64,
+        store: &RevisionStore,
+    ) -> Result<&ProviderGrant, Error> {
+        if store.poisoned
+            || store.scope != self.0.organization_id
+            || store.revision != self.0.revision
+            || store.hash != fingerprint(&self.1)
+        {
+            return Err(Error::Replay);
+        }
+        let binding = self.authorize(
+            request.organization_id,
+            request.hub_id,
+            request.certificate_der,
+            now,
+        )?;
+        if binding.port_id != request.port_id {
+            return Err(Error::Denied);
+        }
+        let certificate_sha256 = fingerprint(request.certificate_der);
+        self.3
+            .iter()
+            .find(|g| {
+                g.organization_id == request.organization_id
+                    && g.hub_id == request.hub_id
+                    && g.port_id == request.port_id
+                    && g.certificate_sha256 == certificate_sha256
+                    && g.provider_id == request.provider_id
+                    && g.protocol == request.protocol
+                    && g.layer == request.layer
+                    && g.routes == request.routes
+                    && g.dns == request.dns
+            })
+            .ok_or(Error::Denied)
+    }
+    pub fn provider_grants(&self) -> &[ProviderGrant] {
+        &self.3
     }
     pub fn policy(&self) -> &Policy {
         &self.0
