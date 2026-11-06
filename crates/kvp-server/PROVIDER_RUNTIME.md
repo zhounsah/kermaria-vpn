@@ -1,5 +1,11 @@
 # Cycle provider sous autorité moteur — LAB_ONLY, 6 novembre 2026
 
+> Incrément depuis le pilote `932b2de` : [baseline natif et refus persistant de
+> nettoyage](SPRINT12_7_ENGINE_RESULTATS_20261106.md). Le contrôleur tient compte
+> d'un arrêt demandé avant la fabrique ; l'adaptateur compare le namespace privé
+> avant/après observation et arrêt. Une incertitude reste en quarantaine, même
+> après restauration du baseline par le banc. HOLD et plan 503 restent fermés.
+
 Base : `b977b3ef0042045e9159803106b246eedfe101a8`, branche
 `codex/s12-server-provider-runtime`. Ce lot ne modifie ni le pilote ni
 `kvp-openvpn`, `kvp-policy` ou le verrou Cargo racine. Le responsable du pilote
