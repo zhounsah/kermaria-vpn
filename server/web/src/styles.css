@@ -4,3 +4,11 @@
 .enrollment-form{display:grid;gap:12px;padding:0 23px 23px;max-width:800px}.enrollment-form label{display:grid;gap:5px;font-size:13px;color:#405676;font-weight:600}.enrollment-form input,.enrollment-form textarea{font:inherit;border:1px solid #c4d8e8;border-radius:5px;padding:8px;color:#16294f}.enrollment-form textarea{min-height:100px;resize:vertical}.enrollment-form button{justify-self:start}.panel:has(.enrollment-form)>p{margin:0 23px 12px;font-size:14px;color:#405676}
 .panel-note{margin:0;padding:8px 23px 16px;color:#536985;font-size:13px;line-height:1.5}
 .policy-grant{padding:16px 23px;border-top:1px solid #dce8f2;color:#354361;font-size:13px}.policy-grant h3{margin:0 0 10px;color:#142754}.policy-grant h4{margin:14px 0 5px}.policy-grant p{margin:5px 0}.policy-grant code{overflow-wrap:anywhere}.policy-grant ul{margin:4px 0 10px;padding-left:22px}
+
+.plan-form fieldset{border:0;display:grid;gap:14px;padding:0 23px 23px;min-width:0}
+.plan-form label{display:grid;gap:5px;font-size:13px;color:#405676;font-weight:600;min-width:0}
+.plan-form input:not([type=checkbox]),.plan-form select{width:100%;max-width:620px;font:inherit;border:1px solid #c4d8e8;border-radius:5px;padding:9px;color:#16294f;background:#fff}
+.plan-form .policy-grant{padding:12px 15px;margin:0;border:1px solid #dce9f2;border-radius:6px;overflow-wrap:anywhere}
+.plan-form .policy-grant h3{font-size:14px;margin:12px 0 8px}.plan-form .policy-grant p{margin:5px 0}
+.plan-form .plan-option{display:flex;align-items:flex-start;gap:8px;margin:8px 0;line-height:1.5}.plan-form .plan-option input{flex:none;margin-top:3px}
+.plan-form button{justify-self:start}.plan-form+ [role=status]{padding:0 23px 18px}

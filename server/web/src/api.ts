@@ -4,7 +4,7 @@ type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
 export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
 export type ProviderInventory = { version: 1; mode: "LAB_ONLY"; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
-export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[] };
+export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; target?: SessionTarget };
 export type ConnectContext = { csrf: string; organization: string; capabilities: Capabilities; inventory: ProviderInventory | null };
 export type ConnectFields = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; reason: string };
 
@@ -155,7 +155,7 @@ export async function listEffectiveSessions(organization: string): Promise<Effec
   const response = await fetch("/api/v1/engine/effective-sessions", { cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : "unavailable");
   const value = await response.json() as EffectiveSessionList & { mode?: string; organization?: string };
-  if (value.mode !== "LAB_ONLY" || value.organization !== organization || !/^[1-9][0-9]{0,19}$/.test(value.revision) ||
+  if (value.mode !== "LAB_ONLY" || value.organization !== organization || typeof value.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.revision) || BigInt(value.revision) > 18446744073709551615n ||
       !Array.isArray(value.sessions) || value.sessions.length > 256 || value.sessions.some(s => !s ||
         !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId < 1 || s.portId > 4294967295 ||
         !/^[0-9a-f]{32}$/.test(s.generation) || s.state !== "connected" ||
@@ -172,14 +172,38 @@ export async function readEffectiveL3(organization: string, revision: string, se
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
   const value = await response.json() as { mode?: string; organization?: string; hubId?: string; portId?: number;
     certificateSha256?: string; revision?: string; generation?: string; policySha256?: string;
+    policyDocumentBase64?: string; policySignatureBase64?: string;
     routes?: { prefix: string; next_hop: string }[]; dns?: { suffix: string; servers: string[] }[] };
-  const ipv4 = (address: string) => /^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/.test(address) && address.split(".").every(part => Number(part) <= 255);
+  const ipv4 = (address: string) => typeof address === "string" && /^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/.test(address) && address.split(".").every(part => Number(part) <= 255);
+  const privatePrefix = (prefix: string) => {
+    if (typeof prefix !== "string" || !/^[0-9.]+\/(?:[1-9]|[12][0-9]|3[0-2])$/.test(prefix)) return false;
+    const [address, length] = prefix.split("/");
+    if (!ipv4(address)) return false;
+    const octets = address.split(".").map(Number), bits = Number(length);
+    const value = (((octets[0] << 24) | (octets[1] << 16) | (octets[2] << 8) | octets[3]) >>> 0);
+    const mask = (0xffffffff << (32 - bits)) >>> 0;
+    return ((value & mask) >>> 0) === value && ((octets[0] === 10 && bits >= 8) || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31 && bits >= 12) || (octets[0] === 192 && octets[1] === 168 && bits >= 16));
+  };
+  const validSuffix = (s: string) => typeof s === "string" && s.length <= 253 && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(s) && s.split(".").every(label => label.length <= 63 && !label.startsWith("-") && !label.endsWith("-"));
   if (value.mode !== "LAB_ONLY" || value.organization !== organization || value.hubId !== session.hubId ||
       value.portId !== session.portId || value.certificateSha256 !== session.certificateThumbprint ||
       value.revision !== revision || value.generation !== session.generation || !/^[0-9a-f]{64}$/.test(value.policySha256 ?? "") ||
-      !Array.isArray(value.routes) || value.routes.length > 64 || !Array.isArray(value.dns) || value.dns.length > 32 ||
-      value.routes.some(r => !r || !/^\S+\/(?:[1-9]|[12][0-9]|3[0-2])$/.test(r.prefix) || !ipv4(r.prefix.split("/")[0]) || !ipv4(r.next_hop)) ||
-      value.dns.some(d => !d || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d.suffix) || !Array.isArray(d.servers) || d.servers.length < 1 || d.servers.length > 4 || d.servers.some(s => !ipv4(s)))) throw new Error("unexpected");
+      !Array.isArray(value.routes) || value.routes.length > 32 || !Array.isArray(value.dns) || value.dns.length > 16 ||
+      value.routes.some(r => !r || !privatePrefix(r.prefix) || !ipv4(r.next_hop)) ||
+      value.dns.some(d => !d || !validSuffix(d.suffix) || !Array.isArray(d.servers) || d.servers.length < 1 || d.servers.length > 16 || d.servers.some(s => !ipv4(s)))) throw new Error("unexpected");
+  if (new Set(value.routes.map(r => r.prefix)).size !== value.routes.length || new Set(value.dns.map(d => d.suffix)).size !== value.dns.length || value.dns.some(d => new Set(d.servers).size !== d.servers.length)) throw new Error("unexpected");
+  // The digest binds the displayed rights to the exact policy bytes returned by
+  // the API. Signature trust remains the engine's responsibility.
+  const decode = (encoded: unknown, limit: number) => {
+    if (typeof encoded !== "string" || encoded.length === 0 || encoded.length > limit || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) throw new Error("unexpected");
+    const binary = atob(encoded);
+    if (btoa(binary) !== encoded) throw new Error("unexpected");
+    return Uint8Array.from(binary, c => c.charCodeAt(0));
+  };
+  const document = decode(value.policyDocumentBase64, 200000);
+  if (document.length === 0 || document.length > 131072 || decode(value.policySignatureBase64, 128).length !== 64) throw new Error("unexpected");
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", document)), b => b.toString(16).padStart(2, "0")).join("");
+  if (hash !== value.policySha256) throw new Error("unexpected");
   return { revision, policySha256: value.policySha256!, routes: value.routes.map(r => ({ prefix: r.prefix, nextHop: r.next_hop })), dns: value.dns };
 }
 export async function sessionTargets(_token: string, organization: string): Promise<SessionTarget[]> {
@@ -243,4 +267,38 @@ export function publicManifest(organization:string, input:Enrollment, revision:n
       !/^[0-9a-fA-F]{32}$/.test(o.instanceId) || !/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(o.serverName) ||
       !Number.isSafeInteger(revision) || revision<1 || !/^[0-9A-F]{64}$/.test(rootHash)) invalid();
   return {Version:2, Revision:revision, Organization:organization, Profiles:[{Id:o.profileId, DisplayName:o.displayName.trim(), AuthorizedSids:[o.sid], Settings:{LOCAL_IP:o.localIp, REMOTE_IP:o.remoteIp, REMOTE_PORT:o.remotePort, LUID:o.luid, INSTANCE_ID:o.instanceId.toUpperCase(), MAC:input.mac.replaceAll(":", "").toUpperCase(), ORGANIZATION:organization, HUB:input.hubId, PORT:String(input.portId), VLAN:String(input.vlanId), SERVER_NAME:o.serverName, ROOT_SHA256:rootHash, CLIENT_SHA256:input.certificateThumbprint.toUpperCase()}, CertificateDerBase64:input.certificateDerBase64, CaDerBase64:o.ca, ...(o.l3Required ? {L3Required:true} : {})}]};
+}
+
+export type PlanSelection = { session: EffectiveSession; revision: string; grant: EffectiveL3Summary };
+export type PlanFields = { providerId: string; protocol: string; routes: string[]; dnsSuffixes: string[]; reason: string };
+export type PlanContext = { csrf: string; organization: string; capabilities: Capabilities; inventory: ProviderInventory | null; isCurrent: () => boolean };
+const sameSession = (a: EffectiveSession, b: EffectiveSession) => a.hubId === b.hubId && a.portId === b.portId && a.generation === b.generation && a.state === b.state && !!a.certificateThumbprint && a.certificateThumbprint === b.certificateThumbprint;
+const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === a.length && new Set(b).size === b.length && a.every(x => b.includes(x));
+const sameGrant = (a: EffectiveL3Summary, b: EffectiveL3Summary) => a.revision === b.revision && a.policySha256 === b.policySha256 && JSON.stringify(a.routes) === JSON.stringify(b.routes) && JSON.stringify(a.dns) === JSON.stringify(b.dns);
+
+/** La relecture réduit les courses ; l'API et le moteur restent seuls décisionnaires. */
+export class ProviderPlanAttempt {
+  private previous: { csrf: string; signature: string; key: string } | null = null;
+  private busy = false;
+  async submit(context: PlanContext, selection: PlanSelection, fields: PlanFields): Promise<"unavailable"> {
+    if (this.busy) throw new Error("busy");
+    const { csrf, organization, capabilities, inventory } = context;
+    if (!context.isCurrent() || !csrf || capabilities?.mode !== "LAB_ONLY" || capabilities.organization !== organization || capabilities.role !== "admin" || !canUse(capabilities, "engine.provider.plan") || !validProviderInventory(inventory, organization)) throw new Error("forbidden");
+    const provider = inventory.providers.find(p => p.id === fields.protocol);
+    const reason = fields.reason.trim();
+    if (!provider || provider.state === "unsupported" || !provider.l3 || !/^[A-Za-z0-9_-]{1,64}$/.test(fields.providerId) || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid_request");
+    if (!selection?.grant || selection.grant.revision !== selection.revision || !/^[0-9a-f]{64}$/.test(selection.grant.policySha256) || selection.grant.routes.length === 0 || !sameSet(fields.routes, selection.grant.routes.map(r => r.prefix)) || !sameSet(fields.dnsSuffixes, selection.grant.dns.map(d => d.suffix))) throw new Error("invalid_grant");
+    this.busy = true;
+    try {
+      const latest = await listEffectiveSessions(organization);
+      const session = latest.sessions.find(s => sameSession(s, selection.session));
+      if (!session || latest.revision !== selection.revision) throw new Error("stale");
+      const grant = await readEffectiveL3(organization, latest.revision, session);
+      if (!grant || !sameGrant(grant, selection.grant) || !context.isCurrent()) throw new Error("stale");
+      const input: ProviderPlanRequest = { providerId: fields.providerId, protocol: provider.id, layer: "L3", routes: fields.routes, dnsSuffixes: fields.dnsSuffixes, target: { hubId: session.hubId, portId: session.portId, generation: session.generation } };
+      const signature = JSON.stringify([organization, input, reason, grant.revision, grant.policySha256, session.certificateThumbprint]);
+      if (!this.previous || this.previous.csrf !== csrf || this.previous.signature !== signature) this.previous = { csrf, signature, key: crypto.randomUUID() };
+      return await requestProviderPlan(csrf, organization, input, reason, this.previous.key);
+    } finally { this.busy = false; }
+  }
 }

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan, requestProviderConnect } from "../src/api.ts";
-import { ProviderConnectAttempt, providerConnectInput } from "../src/api.ts";
+import { ProviderConnectAttempt, providerConnectInput, ProviderPlanAttempt } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -335,14 +336,84 @@ test("lecture Web des sessions et droits L3 effectifs liés au moteur", async t 
   listing.sessions[0] = {...session, certificateThumbprint:null};
   await assert.rejects(listEffectiveSessions("org-lab"), /unexpected/);
   listing.sessions[0] = session;
+  const document = Buffer.from('{"version":2,"lab_only":true}');
+  const policySha256 = createHash("sha256").update(document).digest("hex");
   const grant = {mode:"LAB_ONLY", organization:"org-lab", hubId:"hub-a", portId:1,
     certificateSha256:session.certificateThumbprint, revision:"3", generation:session.generation,
-    policySha256:"c".repeat(64), routes:[{prefix:"10.20.1.0/24",next_hop:"10.1.0.1"}], dns:[]};
+    policySha256, policyDocumentBase64:document.toString("base64"), policySignatureBase64:Buffer.alloc(64).toString("base64"), routes:[{prefix:"10.20.1.0/24",next_hop:"10.1.0.1"}], dns:[]};
   globalThis.fetch = async (url, options) => { observedUrl = url; assert.equal(options.cache,"no-store"); return json(grant); };
-  assert.deepEqual(await readEffectiveL3("org-lab","3",session), {revision:"3",policySha256:"c".repeat(64),routes:[{prefix:"10.20.1.0/24",nextHop:"10.1.0.1"}],dns:[]});
+  assert.deepEqual(await readEffectiveL3("org-lab","3",session), {revision:"3",policySha256,routes:[{prefix:"10.20.1.0/24",nextHop:"10.1.0.1"}],dns:[]});
   assert.match(observedUrl,/\/engine\/effective-l3\?hubId=hub-a&portId=1&certificateSha256=/);
   grant.generation = "d".repeat(32);
   await assert.rejects(readEffectiveL3("org-lab","3",session), /unexpected/);
   globalThis.fetch = async () => new Response("",{status:403});
   assert.equal(await readEffectiveL3("org-lab","3",session),null);
+});
+
+test("planification : cible relue, idempotence et refus fermés", async t => {
+  const old = globalThis.fetch; t.after(() => { globalThis.fetch = old; });
+  const session = {hubId:"hub-a",portId:1,generation:"a".repeat(32),certificateThumbprint:"b".repeat(64),state:"connected"};
+  const doc = Buffer.from('{"version":2,"lab_only":true}');
+  const policySha256 = createHash("sha256").update(doc).digest("hex");
+  const listing = {mode:"LAB_ONLY",organization:"org-lab",revision:"3",sessions:[session]};
+  const grant = {mode:"LAB_ONLY",organization:"org-lab",hubId:"hub-a",portId:1,certificateSha256:session.certificateThumbprint,revision:"3",generation:session.generation,policySha256,policyDocumentBase64:doc.toString("base64"),policySignatureBase64:Buffer.alloc(64).toString("base64"),routes:[{prefix:"10.20.1.0/24",next_hop:"10.1.0.1"}],dns:[{suffix:"internal.example",servers:["10.20.1.53"]}]};
+  const summary = {revision:"3",policySha256,routes:[{prefix:"10.20.1.0/24",nextHop:"10.1.0.1"}],dns:[{suffix:"internal.example",servers:["10.20.1.53"]}]};
+  const context = {csrf:"csrf",organization:"org-lab",capabilities:{...capabilities,role:"admin",permissions:["engine.provider.plan"]},inventory:structuredClone(inventory),isCurrent:()=>true};
+  const selection = {session,revision:"3",grant:summary};
+  const fields = {providerId:"provider-a",protocol:"quic",routes:["10.20.1.0/24"],dnsSuffixes:["internal.example"],reason:"essai lab"};
+  let currentList=structuredClone(listing), currentGrant=structuredClone(grant), posts=[];
+  globalThis.fetch = async (url, options) => {
+    if (url === "/api/v1/engine/effective-sessions") return json(currentList);
+    if (String(url).startsWith("/api/v1/engine/effective-l3?")) return currentGrant === null ? new Response("",{status:403}) : json(currentGrant);
+    if (url === "/api/v1/engine/providers/plan") { posts.push(options); return new Response(JSON.stringify({mode:"LAB_ONLY",organization:"org-lab",result:"unavailable",reason:"planner_or_verified_inputs_unavailable",fallback:false}),{status:503}); }
+    throw new Error("unexpected fetch");
+  };
+  const attempt=new ProviderPlanAttempt();
+  for (const invalid of [ {...fields,routes:[]}, {...fields,routes:["10.30.0.0/16"]}, {...fields,dnsSuffixes:[]}, {...fields,protocol:"wireguard"} ]) await assert.rejects(attempt.submit(context,selection,invalid));
+  await assert.rejects(attempt.submit({...context,inventory:{...inventory,fallback:true}},selection,fields));
+  await assert.rejects(attempt.submit({...context,capabilities:{...context.capabilities,role:"auditor"}},selection,fields));
+  assert.equal(posts.length,0);
+  assert.equal(await attempt.submit(context,selection,fields),"unavailable");
+  assert.equal(await attempt.submit(context,selection,fields),"unavailable");
+  assert.equal(posts[0].headers["Idempotency-Key"],posts[1].headers["Idempotency-Key"]);
+  assert.deepEqual(JSON.parse(posts[0].body),{providerId:"provider-a",protocol:"quic",layer:"L3",routes:fields.routes,dnsSuffixes:fields.dnsSuffixes,target:{hubId:"hub-a",portId:1,generation:session.generation}});
+  assert.equal(posts[0].headers["X-KVPN-CSRF"],"csrf");
+  assert.equal(await attempt.submit(context,selection,{...fields,reason:"autre motif"}),"unavailable");
+  assert.notEqual(posts[1].headers["Idempotency-Key"],posts[2].headers["Idempotency-Key"]);
+  for (const change of [
+    () => {currentList.sessions[0].generation="d".repeat(32);},
+    () => {currentList.revision="4";},
+    () => {currentList.organization="org-other";},
+    () => {currentGrant=null;},
+    () => {currentGrant.generation="d".repeat(32);},
+    () => {currentGrant.organization="org-other";},
+    () => {currentGrant.certificateSha256="c".repeat(64);},
+    () => {currentGrant.revision="4";},
+    () => {currentGrant.policySha256="0".repeat(64);},
+    () => {currentGrant.routes[0].next_hop="10.1.0.2";},
+    () => {currentGrant.routes.push({...currentGrant.routes[0]});},
+    () => {currentGrant.policySignatureBase64="";},
+  ]) {
+    currentList=structuredClone(listing); currentGrant=structuredClone(grant); change();
+    await assert.rejects(attempt.submit(context,selection,fields));
+  }
+  assert.equal(posts.length,3);
+  currentList=structuredClone(listing); currentGrant=structuredClone(grant);
+  await assert.rejects(attempt.submit({...context,isCurrent:()=>false},selection,fields));
+  assert.equal(posts.length,3);
+  let releaseGrant, enteredGrant;
+  const entered = new Promise(resolve => { enteredGrant = resolve; });
+  const gate = new Promise(resolve => { releaseGrant = resolve; });
+  const immediateFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).startsWith("/api/v1/engine/effective-l3?")) { enteredGrant(); await gate; }
+    return immediateFetch(url, options);
+  };
+  let current = true;
+  const pending = attempt.submit({...context,isCurrent:()=>current},selection,fields);
+  await entered;
+  current = false;
+  releaseGrant();
+  await assert.rejects(pending);
+  assert.equal(posts.length,3);
 });

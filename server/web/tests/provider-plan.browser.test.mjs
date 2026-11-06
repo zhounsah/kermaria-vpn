@@ -1,0 +1,74 @@
+// LAB_ONLY : routes HTTP simulées ; aucun moteur ni connexion natifs.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { createServer } from "vite";
+
+test("Diagnostics : session explicite, droits L3 et plan indisponible", { skip: !process.env.KVP_PLAYWRIGHT_MODULE, timeout: 45000 }, async t => {
+  const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
+  const server = await createServer({ server:{host:"127.0.0.1",port:0},logLevel:"silent" });
+  await server.listen(); t.after(() => server.close());
+  const browser = await chromium.launch({headless:true,...(process.env.KVP_BROWSER_EXE ? {executablePath:process.env.KVP_BROWSER_EXE} : {})}); t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:1440,height:900}}); page.setDefaultTimeout(5000);
+  const errors=[]; page.on("pageerror", e => errors.push(e.message));
+  const posts=[]; let mode="empty"; let generation="a".repeat(32); let role="admin";
+  const doc=Buffer.from('{"version":2,"lab_only":true}');
+  const digest=createHash("sha256").update(doc).digest("hex");
+  const inventory={version:1,mode:"LAB_ONLY",organization:"org-lab",source:"engine",fallback:false,quicObservedSessions:1,providers:[{id:"quic",state:"unavailable",l2:true,l3:true}, ...["ikev2","openvpn","sstp","wireguard"].map(id=>({id,state:"unsupported",l2:false,l3:false}))]};
+  await page.route("**/api/v1/**", async route => {
+    const url=new URL(route.request().url()); let body; let status=200;
+    switch(url.pathname) {
+      case "/api/v1/admin-session": body={mode:"LAB_ONLY",csrf:"a".repeat(43),expiresAt:"2099-01-01T00:00:00Z"}; break;
+      case "/api/v1/health": body={mode:"LAB_ONLY",engineState:"available"}; break;
+      case "/api/v1/hubs": body={organization:"org-lab",hubs:[]}; break;
+      case "/api/v1/audit": body={entries:[]}; break;
+      case "/api/v1/capabilities": body={mode:"LAB_ONLY",organization:"org-lab",role,permissions:role==="admin"?["engine.provider.plan"]:[],engineReadConfigured:true,engineControlConfigured:false}; break;
+      case "/api/v1/engine/status": body={version:2,mode:"LAB_ONLY",organization:"org-lab",engineState:"available",hubs:[],sessions:[]}; break;
+      case "/api/v1/engine/providers": body=inventory; break;
+      case "/api/v1/engine/effective-sessions": body={mode:"LAB_ONLY",organization:"org-lab",revision:"3",sessions:mode==="empty"?[]:[{hubId:"hub-a",portId:1,generation,certificateThumbprint:"b".repeat(64),state:"connected"}]}; break;
+      case "/api/v1/engine/effective-l3": body={mode:"LAB_ONLY",organization:"org-lab",hubId:"hub-a",portId:1,certificateSha256:"b".repeat(64),revision:"3",generation:url.searchParams.get("generation"),policySha256:mode==="bad-hash"?"0".repeat(64):digest,policyDocumentBase64:doc.toString("base64"),policySignatureBase64:Buffer.alloc(64).toString("base64"),routes:[{prefix:"10.20.1.0/24",next_hop:"10.1.0.1"}],dns:[{suffix:"internal.example",servers:["10.20.1.53"]}]}; break;
+      case "/api/v1/engine/providers/plan": posts.push({headers:route.request().headers(),body:route.request().postDataJSON()});status=503;body={mode:"LAB_ONLY",organization:"org-lab",result:"unavailable",reason:"planner_or_verified_inputs_unavailable",fallback:false};break;
+      default: status=404; body={};
+    }
+    await route.fulfill({status,contentType:"application/json",body:JSON.stringify(body)});
+  });
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`);
+  await page.getByRole("button",{name:"Diagnostics",exact:true}).click();
+  const panel=page.locator("section").filter({has:page.getByRole("heading",{name:"Planification consultative"})});
+  await panel.getByText("Aucune session authentifiée observée.").waitFor();
+  assert.equal(await panel.getByRole("button",{name:"Demander une planification"}).isDisabled(),true);
+  mode="valid";
+  await page.getByRole("button",{name:/Actualiser/}).first().click();
+  await panel.getByLabel("Session authentifiée").locator("option").nth(1).waitFor({state:"attached"});
+  await panel.getByLabel("Session authentifiée").selectOption(`hub-a/1/${generation}`);
+  await panel.getByText("10.20.1.0/24",{exact:false}).first().waitFor();
+  assert.equal(await panel.getByRole("button",{name:"Demander une planification"}).isDisabled(),true);
+  await panel.getByLabel(/10\.20\.1\.0\/24/).check();
+  await panel.getByLabel(/internal\.example/).check();
+  await panel.getByLabel("Identifiant du provider").fill("provider-a");
+  await panel.getByLabel("Protocole").selectOption("quic");
+  assert.equal(await panel.locator('option[value="wireguard"]').evaluate(o=>o.disabled),true);
+  await panel.getByLabel("Motif").fill("essai lab");
+  await panel.getByRole("button",{name:"Demander une planification"}).click();
+  await panel.getByText(/Planification indisponible \(503\)/).waitFor();
+  assert.deepEqual(posts[0].body,{providerId:"provider-a",protocol:"quic",layer:"L3",routes:["10.20.1.0/24"],dnsSuffixes:["internal.example"],target:{hubId:"hub-a",portId:1,generation}});
+  assert.equal(posts[0].headers["x-kvpn-csrf"],"a".repeat(43));
+  if (process.env.KVP_PLAN_SCREENSHOT) await page.screenshot({path:process.env.KVP_PLAN_SCREENSHOT,fullPage:true});
+  await panel.getByRole("button",{name:"Demander une planification"}).click();
+  await page.waitForTimeout(150);
+  assert.equal(posts.length,2); assert.equal(posts[0].headers["idempotency-key"],posts[1].headers["idempotency-key"]);
+  generation="d".repeat(32);
+  await panel.getByRole("button",{name:"Demander une planification"}).click();
+  await panel.getByRole("alert").waitFor(); assert.equal(posts.length,2);
+  mode="bad-hash";
+  await page.getByRole("button",{name:/Actualiser/}).first().click();
+  await panel.getByLabel("Session authentifiée").locator("option").nth(1).waitFor({state:"attached"});
+  await panel.getByLabel("Session authentifiée").selectOption(`hub-a/1/${generation}`);
+  await panel.getByRole("alert").waitFor(); assert.equal(posts.length,2);
+  role="auditor";
+  await page.getByRole("button",{name:/Actualiser/}).first().click();
+  await page.waitForTimeout(150);
+  assert.equal(await page.getByRole("heading",{name:"Planification consultative"}).count(),0);
+  assert.deepEqual(errors,[]);
+});

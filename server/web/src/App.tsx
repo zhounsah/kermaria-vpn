@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
 import { ProviderConnectForm } from "./ProviderConnectForm";
+import { ProviderPlanForm } from "./ProviderPlanForm";
 import { ProviderConnectAttempt } from "./api";
 
-import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, requestProviderPlan, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
+import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
 
 
 
@@ -119,28 +120,12 @@ export default function App() {
   const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
   const [deleteForm, setDeleteForm] = useState(false);
   const operationKey = useRef("");
-  const planKey = useRef(crypto.randomUUID());
-  const [planResult, setPlanResult] = useState<"" | "unavailable" | "error">("");
-  const [planBusy, setPlanBusy] = useState(false);
 
   const modalRef = useRef<HTMLElement>(null);
 
   const t = dictionaries[language];
 
   const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : key === "invalid_acl" ? "Saisissez des ACL valides ou choisissez le premier port isolé." : t.unavailable;
-
-  async function submitProviderPlan(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!data || planBusy || !canUse(data.capabilities, "engine.provider.plan")) return;
-    const values = new FormData(event.currentTarget);
-    const list = (key: string) => String(values.get(key) ?? "").split(",").map(value => value.trim()).filter(Boolean);
-    setPlanBusy(true); setPlanResult("");
-    try {
-      const result = await requestProviderPlan(token, data.organization, { providerId:String(values.get("providerId") ?? ""), protocol:String(values.get("protocol") ?? ""), layer:String(values.get("layer") ?? ""), routes:list("routes"), dnsSuffixes:list("dnsSuffixes") }, String(values.get("reason") ?? ""), planKey.current);
-      setPlanResult(result);
-    } catch { setPlanResult("error"); }
-    finally { setPlanBusy(false); }
-  }
 
   useEffect(() => { let active = true; void restoreAdminSession().then(csrf => { if (active) void refresh(csrf); }).catch(() => {}); return () => { active = false; }; }, []);
 
@@ -300,7 +285,7 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
   }
-  async function disconnect() { try { await logoutAdmin(token); setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); setPlanResult(""); planKey.current = crypto.randomUUID(); } catch { setError("unavailable"); } }
+  async function disconnect() { try { await logoutAdmin(token); setToken(""); setTokenInput(""); setData(null); setError(""); setNotice(""); setEnrollmentNotice(""); setPendingEnrollment(null); setConfirmedRevision(null); setShowForm(false); setSessionTarget(null); } catch { setError("unavailable"); } }
   async function login() { const secret = tokenInput; setTokenInput(""); setBusy(true); setError(""); try { const csrf = await loginAdmin(secret); await refresh(csrf); } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); setBusy(false); } }
 
   const heading = page === "dashboard" ? t.title : t[page];
@@ -374,18 +359,7 @@ export default function App() {
           </Panel>}
 
           {page === "diagnostics" && token && canUse(data?.capabilities, "engine.provider.plan") && <Panel title={t.planTitle} icon={<ShieldCheck size={21}/>}>
-            <p className="panel-note">{t.planHint}</p>
-            <form onSubmit={event => void submitProviderPlan(event)} onChange={() => { planKey.current = crypto.randomUUID(); setPlanResult(""); }}>
-              <fieldset disabled={planBusy}>
-              <label>{t.planProvider}<input name="providerId" required maxLength={64}/></label>
-              <label>{t.planProtocol}<select name="protocol" required defaultValue=""><option value="" disabled>—</option>{["quic", "ikev2", "openvpn", "sstp", "wireguard"].map(protocol => <option key={protocol} value={protocol}>{protocol.toUpperCase()}</option>)}</select></label>
-              <label>{t.planLayer}<select name="layer" required defaultValue=""><option value="" disabled>—</option><option value="L2">L2</option><option value="L3">L3</option></select></label>
-              <label>{t.planRoutes}<input name="routes" maxLength={4096}/></label><label>{t.planDns}<input name="dnsSuffixes" maxLength={4096}/></label>
-              <label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label>
-              <button className="secondary" disabled={planBusy}>{t.planSubmit}</button>
-              </fieldset>
-            </form>
-            {planResult && <p role="status">{planResult === "unavailable" ? t.planUnavailable : t.planError}</p>}
+            {data && <ProviderPlanForm language={language} csrf={token} organization={data.organization} capabilities={data.capabilities} inventory={data.providers} disabled={busy} />}
           </Panel>}
 
           {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={busy || !canUse(data?.capabilities, "simulate.hub.create")} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
