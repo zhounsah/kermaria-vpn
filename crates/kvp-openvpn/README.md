@@ -127,3 +127,20 @@ Les tests de supervision utilisent un binaire fictif activé par la feature
 --features test-backend --offline`. Ne jamais utiliser ce binaire comme serveur.
 
 Protocole : https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt
+
+## Lecture de la version management
+
+`version_probe::query` émet la seule commande `version` et lit une réponse
+bornée, sans changement de configuration ni autorisation. Les messages `INFO`
+et `HOLD` sont ignorés ; un événement `CLIENT` ou toute autre ligne inattendue
+arrête la lecture afin de ne pas ignorer une demande d'admission. Les doublons,
+réponses tronquées et caractères de contrôle sont refusés. L'appelant doit
+prévoir des délais de lecture et d'écriture et arrêter le backend en cas d'erreur.
+La réponse est déclarative : elle ne prouve pas l'identité du binaire, une
+version maintenue, l'authenticité du canal ni l'interopérabilité. Cette fonction
+n'est pas raccordée aux superviseurs. Les tests utilisent exclusivement des
+réponses fictives inspirées du format documenté, sans binaire OpenVPN.
+
+Le projet officiel publie les sources Community sous GPLv2 et fournit une
+signature GnuPG : https://openvpn.net/community-docs/sig/. La commande `version`
+et sa réponse sont décrites dans https://github.com/OpenVPN/openvpn/blob/master/doc/management-notes.txt.
