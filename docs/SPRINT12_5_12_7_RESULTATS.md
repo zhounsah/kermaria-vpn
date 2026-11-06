@@ -385,6 +385,12 @@ Sur le **HEAD pilote intégré**, `cargo test --manifest-path crates/kvp-openvpn
 
 **Frontière fermée :** `supervise()` retourne toujours `Unsupported`, même avec une image signée et épinglée. Aucun vrai processus Community n'a été lancé par le code Rust Windows ; aucun HOLD, TUN, handshake, trafic ou `Connected` Kermaria n'en résulte. Le tunnel Windows natif du banc opérateur reste une preuve distincte. Les VM DEV, la production HOME.BZH et la phase 10E n'ont pas été touchées par ce lot.
 
+## Addendum — bail d'admission WireGuard, pilote `a407f3c`
+
+Le commit `cfa13b7` a été relu et intégré comme `a407f3c`. Le module [`admission`](../crates/kvp-wireguard/ADMISSION.md) vérifie la sélection signée exacte et introduit un bail non clonable de 30 secondes maximum, revalidé avant chaque opération. `authorize_provider` continue de refuser WireGuard : l'autorité globale, la session mTLS et la preuve native de possession de clé n'ont pas d'implémentation produit. Aucun pair OS ni état `Connected` n'est activé par ce commit.
+
+Sur le pilote, la suite `kvp-wireguard` lancée sous WSL avec le cache Cargo local et `--locked --offline` termine code 0 : **74 tests réussis**, cinq essais opt-in ignorés, dont les 12 nouveaux tests d'admission et un doctest de durée de vie. Le premier essai hors ligne avec le cache WSL par défaut a échoué avant compilation (`libc` absent) ; il ne constitue pas un échec du code. Il s'agit de tests de politique et d'autorité simulée, sans nouvelle preuve de tunnel natif. Sprint 12.6 produit toujours NO-GO.
+
 ## Conditions de reprise
 
 1. Vérifier à nouveau le HEAD pilote courant à chaque reprise ; conserver les worktrees d'origine et les preuves par révision. Les résultats sont rattachés aux révisions indiquées.
