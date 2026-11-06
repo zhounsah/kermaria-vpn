@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Activity, Boxes, CircleAlert, ClipboardList, CloudOff, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Monitor, Plus, RefreshCw, Server, Settings, ShieldCheck, X } from "lucide-react";
+import { ProviderConnectForm } from "./ProviderConnectForm";
+import { ProviderConnectAttempt } from "./api";
 
 import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, requestProviderPlan, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
 
@@ -84,6 +86,7 @@ function Panel({ title, icon, actions, children }: { title: string; icon: ReactN
 export default function App() {
 
   const [language, setLanguage] = useState<Lang>("fr");
+  const providerConnectAttempt = useRef(new ProviderConnectAttempt());
 
   const [page, setPage] = useState<Page>("dashboard");
 
@@ -364,6 +367,10 @@ export default function App() {
 
           {page === "diagnostics" && token && <Panel title={t.providers} icon={<Server size={21}/>}>
             {!data?.providers ? <div className="empty">{t.providerUnavailable}</div> : <><p className="panel-note">{t.providerHint}</p><p>{t.quicObserved} : {data.providers.quicObservedSessions}</p><div className="table-wrap"><table><thead><tr><th>Protocole</th><th>{t.status}</th><th>L2</th><th>L3</th></tr></thead><tbody>{data.providers.providers.map(provider => <tr key={provider.id}><td>{provider.id.toUpperCase()}</td><td>{provider.state === "unsupported" ? t.unsupported : t.readinessUnknown}</td><td>{provider.l2 ? t.yes : t.no}</td><td>{provider.l3 ? t.yes : t.no}</td></tr>)}</tbody></table></div></>}
+          </Panel>}
+
+          {page === "diagnostics" && token && <Panel title={language === "fr" ? "Connexion fournisseur" : "Provider connection"} icon={<ShieldCheck size={21}/>}>
+            {data ? <ProviderConnectForm language={language} csrf={token} organization={data.organization} capabilities={data.capabilities} inventory={data.providers} disabled={busy} attempt={providerConnectAttempt.current} /> : <div className="empty">{t.providerUnavailable}</div>}
           </Panel>}
 
           {page === "diagnostics" && token && canUse(data?.capabilities, "engine.provider.plan") && <Panel title={t.planTitle} icon={<ShieldCheck size={21}/>}>

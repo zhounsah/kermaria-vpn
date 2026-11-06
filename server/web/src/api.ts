@@ -5,6 +5,44 @@ type AuditList = { entries: string[] };
 export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
 export type ProviderInventory = { version: 1; mode: "LAB_ONLY"; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
 export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[] };
+export type ConnectContext = { csrf: string; organization: string; capabilities: Capabilities; inventory: ProviderInventory | null };
+export type ConnectFields = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; reason: string };
+
+/** Le contrôle client ne remplace ni l'autorisation serveur ni la politique signée. */
+export function providerConnectInput(context: ConnectContext, fields: ConnectFields): { input: ProviderPlanRequest; reason: string } {
+  const { csrf, organization, capabilities, inventory } = context;
+  if (!csrf || !/^[A-Za-z0-9_-]{1,64}$/.test(organization) || capabilities?.mode !== "LAB_ONLY" || capabilities.organization !== organization || capabilities.role !== "admin" || !canUse(capabilities, "engine.provider.connect") || !validProviderInventory(inventory, organization)) throw new Error("forbidden");
+  const provider = inventory.providers.find(p => p.id === fields.protocol);
+  if (!provider || provider.state === "unsupported" || !["L2", "L3"].includes(fields.layer) || (fields.layer === "L2" && (fields.protocol !== "quic" || !provider.l2)) || (fields.layer === "L3" && !provider.l3)) throw new Error("invalid_provider");
+  const validItems = (items: string[], max: number) => Array.isArray(items) && items.length <= 64 && items.every(item => typeof item === "string" && item.trim().length > 0 && item.length <= max && !/[\x00-\x1f\x7f]/.test(item));
+  const reason = fields.reason.trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(fields.providerId) || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason) || !validItems(fields.routes, 64) || !validItems(fields.dnsSuffixes, 253)) throw new Error("invalid_request");
+  return { input: { providerId: fields.providerId, protocol: provider.id, layer: fields.layer, routes: fields.routes, dnsSuffixes: fields.dnsSuffixes }, reason };
+}
+
+/** Une même intention conserve sa clé, y compris après une réponse indisponible. */
+export class ProviderConnectAttempt {
+  private previous: { csrf: string; signature: string; key: string } | null = null;
+  private busy = false;
+
+  async submit(context: ConnectContext, fields: ConnectFields): Promise<"unavailable"> {
+    if (this.busy) throw new Error("busy");
+    const { input, reason } = providerConnectInput(context, fields);
+    const signature = JSON.stringify([context.organization, input, reason]);
+    if (!this.previous || this.previous.csrf !== context.csrf || this.previous.signature !== signature) {
+      this.previous = { csrf: context.csrf, signature, key: crypto.randomUUID() };
+    }
+    this.busy = true;
+    try { return await requestProviderConnect(context.csrf, context.organization, input, reason, this.previous.key); }
+    finally { this.busy = false; }
+  }
+}
+export function validProviderInventory(value: ProviderInventory | null, organization: string): value is ProviderInventory {
+  if (!value || value.version !== 1 || value.mode !== "LAB_ONLY" || value.organization !== organization || value.source !== "engine" || value.fallback !== false || !Number.isInteger(value.quicObservedSessions) || value.quicObservedSessions < 0 || value.quicObservedSessions > 256 || !Array.isArray(value.providers) || value.providers.length !== 5) return false;
+  const byId = new Map(value.providers.map(p => [p?.id, p]));
+  const quic = byId.get("quic");
+  return byId.size === 5 && !!quic && quic.state === "unavailable" && quic.l2 === true && quic.l3 === true && ["ikev2", "openvpn", "sstp", "wireguard"].every(id => { const p = byId.get(id); return !!p && p.state === "unsupported" && p.l2 === false && p.l3 === false; });
+}
 export async function requestProviderPlan(csrf: string, organization: string, input: ProviderPlanRequest, reason: string, key: string): Promise<"unavailable"> {
   return providerRequest("plan", csrf, organization, input, reason, key);
 }
@@ -52,10 +90,7 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
     const [response, inventoryResponse] = await Promise.all(["/api/v1/engine/status", "/api/v1/engine/providers"].map(url => fetch(url, { headers, cache: "no-store" })));
     if (inventoryResponse.ok) {
       const inventory = await inventoryResponse.json() as ProviderInventory;
-      if (!inventory || inventory.version !== 1 || inventory.mode !== "LAB_ONLY" || inventory.organization !== hubs.organization || inventory.source !== "engine" || inventory.fallback !== false || !Number.isInteger(inventory.quicObservedSessions) || inventory.quicObservedSessions < 0 || inventory.quicObservedSessions > 256 || !Array.isArray(inventory.providers) || inventory.providers.length !== 5) throw new Error("unexpected");
-      const byId = new Map(inventory.providers.map(p => [p?.id, p]));
-      const quic = byId.get("quic");
-      if (byId.size !== 5 || !quic || quic.state !== "unavailable" || quic.l2 !== true || quic.l3 !== true || ["ikev2", "openvpn", "sstp", "wireguard"].some(id => { const p = byId.get(id); return !p || p.state !== "unsupported" || p.l2 !== false || p.l3 !== false; })) throw new Error("unexpected");
+      if (!validProviderInventory(inventory, hubs.organization)) throw new Error("unexpected");
       providers = inventory;
     } else if (inventoryResponse.status !== 503) throw new Error(inventoryResponse.status === 401 ? "unauthorized" : "unavailable");
     if (response.ok) {

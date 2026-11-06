@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan, requestProviderConnect } from "../src/api.ts";
+import { ProviderConnectAttempt, providerConnectInput } from "../src/api.ts";
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
@@ -21,6 +22,53 @@ test("liste isolée, observation du port et moteur indisponible", async t => {
 const capabilities = {mode:"LAB_ONLY", organization:"org-lab", role:"auditor", permissions:["observe"], engineReadConfigured:true, engineControlConfigured:false};
 const inventory = {version:1,mode:"LAB_ONLY",organization:"org-lab",source:"engine",fallback:false,quicObservedSessions:1,providers:[{id:"quic",state:"unavailable",l2:true,l3:true}, ...["ikev2","openvpn","sstp","wireguard"].map(id => ({id,state:"unsupported",l2:false,l3:false}))]};
 const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
+
+test("contrôle connexion : inventaire et droits obligatoires, aucun fournisseur non pris en charge", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  let calls = 0; globalThis.fetch = async () => { calls++; throw new Error("unexpected fetch"); };
+  const context = {csrf:"csrf",organization:"org-lab",capabilities:{...capabilities,role:"admin",permissions:["engine.provider.connect"]},inventory:structuredClone(inventory)};
+  const fields = {providerId:"gw-a",protocol:"quic",layer:"L3",routes:[],dnsSuffixes:[],reason:"essai"};
+  const attempt = new ProviderConnectAttempt();
+  for (const changed of [
+    {...context,csrf:""}, {...context,inventory:null}, {...context,organization:"org-other"},
+    {...context,capabilities:{...context.capabilities,role:"auditor"}},
+    {...context,capabilities:{...context.capabilities,permissions:[]}},
+    {...context,inventory:{...inventory,fallback:true}},
+    {...context,inventory:{...inventory,providers:[...inventory.providers.slice(0,4),inventory.providers[0]]}},
+    {...context,inventory:{...inventory,providers:inventory.providers.map(p => p.id === "openvpn" ? {...p,state:"unavailable",l3:true} : p)}}
+  ]) await assert.rejects(attempt.submit(changed,fields), /forbidden/);
+  for (const protocol of ["ikev2","openvpn","sstp","wireguard","unknown",""]) {
+    for (const layer of ["L2","L3"]) await assert.rejects(attempt.submit(context,{...fields,protocol,layer}), /invalid_provider/);
+  }
+  for (const changed of [{...fields,providerId:""},{...fields,reason:"  "},{...fields,reason:"test\ninterdit"},{...fields,layer:"L4"}]) await assert.rejects(attempt.submit(context,changed));
+  assert.equal(calls,0);
+  assert.equal(providerConnectInput(context,{...fields,layer:"L2"}).input.layer,"L2");
+});
+
+test("contrôle connexion : 503 honnête, idempotence et interaction concurrente", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const context = {csrf:"csrf",organization:"org-lab",capabilities:{...capabilities,role:"admin",permissions:["engine.provider.connect"]},inventory:structuredClone(inventory)};
+  const fields = {providerId:"gw-a",protocol:"quic",layer:"L3",routes:["10.1.0.0/16"],dnsSuffixes:[],reason:"essai"};
+  const calls = []; let release;
+  globalThis.fetch = async (url, options) => {
+    calls.push({url,options});
+    if (calls.length === 1) await new Promise(resolve => { release = resolve; });
+    return new Response(JSON.stringify({mode:"LAB_ONLY",organization:"org-lab",result:"unavailable",reason:"provider_activation_unavailable",fallback:false}),{status:503});
+  };
+  const attempt = new ProviderConnectAttempt();
+  const first = attempt.submit(context,fields);
+  await assert.rejects(attempt.submit(context,fields),/busy/);
+  release(); assert.equal(await first,"unavailable");
+  assert.equal(await attempt.submit(context,fields),"unavailable");
+  assert.equal(calls[0].url,"/api/v1/engine/providers/connect");
+  assert.equal(calls[0].options.headers["X-Action-Reason"],"essai");
+  assert.deepEqual(JSON.parse(calls[0].options.body),{providerId:"gw-a",protocol:"quic",layer:"L3",routes:["10.1.0.0/16"],dnsSuffixes:[]});
+  assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
+  await attempt.submit(context,{...fields,reason:"autre motif"});
+  assert.notEqual(calls[1].options.headers["Idempotency-Key"],calls[2].options.headers["Idempotency-Key"]);
+  await attempt.submit({...context,csrf:"new-csrf"},{...fields,reason:"autre motif"});
+  assert.notEqual(calls[2].options.headers["Idempotency-Key"],calls[3].options.headers["Idempotency-Key"]);
+});
 
 test("planification : refus réel lié à l'organisation, sans faux candidat", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
