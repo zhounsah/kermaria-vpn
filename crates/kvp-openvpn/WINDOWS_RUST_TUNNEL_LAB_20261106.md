@@ -1,5 +1,9 @@
 # Tunnel Community Windows sous Rust — LAB_ONLY, 6 novembre 2026
 
+La reprise du contrôleur maintenu sous bail est documentée séparément dans
+[le rapport durable](WINDOWS_RUST_DURABLE_20261106.md). Les résultats ci-dessous
+restent ceux de la campagne historique ; ils ne sont pas réétiquetés.
+
 **GO limité : HOLD libéré par Rust sous grant Ed25519, vrai TLS 1.3/TUN/L3,
 ICMP 3/3 dans chaque sens et teardown natif. NO-GO produit et supervision
 durable : le marqueur Rust combinant `state` et logs TLS n'est pas acquis.**
@@ -202,6 +206,7 @@ cargo build --manifest-path crates/kvp-openvpn/Cargo.toml --locked --offline `
 & crates/kvp-openvpn/windows/Invoke-RustTunnelLab.ps1 -Scope LAB_ONLY `
   -WpfCredential $wpfCredential -ServerCredential $serverCredential `
   -BinaryDirectory crates/kvp-openvpn/target/release -RunId nouvel-id-unique `
+  -SourceRevision $sourceRevision `
   -Scenario Positive
 ```
 

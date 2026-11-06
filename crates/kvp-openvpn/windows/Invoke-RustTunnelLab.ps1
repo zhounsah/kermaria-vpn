@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][pscredential]$WpfCredential,
     [Parameter(Mandatory)][pscredential]$ServerCredential,
     [Parameter(Mandatory)][string]$BinaryDirectory,
+    [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$SourceRevision,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{1,24}$')][string]$RunId,
     [ValidateSet('Positive','BadSignature','Replay','LeaseExpiry')][string]$Scenario='Positive'
 )
@@ -14,10 +15,10 @@ foreach($name in 'kvp-openvpn-windows-tunnel-lab.exe','kvp-openvpn-tunnel-grant-
     $path=Join-Path $BinaryDirectory $name
     $payload[$name]=@{Bytes=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $path)));Hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
 }
-Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredential,$ServerCredential,$payload,$RunId,$Scenario -ScriptBlock {
-    param($wc,$sc,$payload,$runId,$scenario)
+Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredential,$ServerCredential,$payload,$RunId,$Scenario,$SourceRevision -ScriptBlock {
+    param($wc,$sc,$payload,$runId,$scenario,$sourceRevision)
     $ErrorActionPreference='Stop'
-    $sessions=@{};$prepared=@{};$result=[ordered]@{RunId=$runId;Scenario=$scenario;ObservedUtc=[datetime]::UtcNow.ToString('o');ProductConnected=$false;ExternalBackups='NotVerified';Preflight=@();Native=@();Teardown=@();Failure=$null}
+    $sessions=@{};$prepared=@{};$result=[ordered]@{RunId=$runId;Scenario=$scenario;SourceRevision=$sourceRevision;ObservedUtc=[datetime]::UtcNow.ToString('o');ProductConnected=$false;ExternalBackups='NotVerified';CheckpointRestoreTested=$false;Rollback='Owned processes stopped; exact firewall filters checked; TAP baseline compared; no automatic checkpoint restore';Preflight=@();Native=@();Teardown=@();Failure=$null}
     try {
         foreach($side in 'server','wpf'){
             $vm=Get-VM -Name $(if($side -eq 'server'){'KVP-P10-SERVER'}else{'KVP-P10-WPF-NATIVE-20261105'})
@@ -28,7 +29,8 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
             foreach($nic in $nics){if((Get-VMSwitch -Id $nic.SwitchId).SwitchType -ne 'Private'){throw 'Private switch required'}}
             if('f0e42b40-096d-4807-aa63-e3dc077f5a96' -notin @($nics | ForEach-Object {[string]$_.SwitchId})){throw 'Private wire mismatch'}
             $checkpoint=Get-VMSnapshot -VM $vm -Name KVP-OPENVPN-PRETUNNEL-20261106
-            if(-not $checkpoint){throw 'Rollback checkpoint absent'}
+            $checkpointId=if($side -eq 'server'){'90cdfe00-15ff-4113-8615-d5c66b6ace3b'}else{'7d15dee1-446c-4d1e-9fd6-4eea5ba3e05d'}
+            if(@($checkpoint).Count -ne 1 -or [string]$checkpoint.Id -ne $checkpointId){throw 'Exact rollback checkpoint absent'}
             $credential=if($side -eq 'server'){$sc}else{$wc}
             $sessions[$side]=New-PSSession -VMId $vm.Id -Credential $credential
             $guest=Invoke-Command -Session $sessions[$side] -ArgumentList $side -ScriptBlock {
@@ -58,7 +60,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                 $script:before=Snapshot
                 $script:oldDhcp=@{};foreach($family in 'IPv4','IPv6'){$script:oldDhcp[$family]=[string](Get-NetIPInterface -InterfaceIndex $tap.ifIndex -AddressFamily $family).Dhcp}
                 $bl=try{@(Get-CimInstance -Namespace root/cimv2/security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | Select-Object DriveLetter,ProtectionStatus,ConversionStatus)}catch{[pscustomobject]@{Unavailable=$true;ErrorId=$_.FullyQualifiedErrorId}}
-                [pscustomobject]@{Computer=$env:COMPUTERNAME;SecureBoot=Confirm-SecureBootUEFI;BitLocker=$bl;TapGuid=[string]$tap.InterfaceGuid;TapIndex=$tap.ifIndex;Utc=[datetime]::UtcNow.ToString('o');BaselineSha256=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($before)))).Replace('-','')}
+                [pscustomobject]@{Computer=$env:COMPUTERNAME;SecureBoot=Confirm-SecureBootUEFI;BitLocker=$bl;BitLockerCommands=@(Get-Command Get-BitLockerVolume,manage-bde.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name);TapGuid=[string]$tap.InterfaceGuid;TapIndex=$tap.ifIndex;Utc=[datetime]::UtcNow.ToString('o');BaselineSha256=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($before)))).Replace('-','')}
             }
             $delta=([datetime]::UtcNow-[datetime]::Parse($guest.Utc).ToUniversalTime()).TotalSeconds
             if([Math]::Abs($delta) -gt 5){throw 'Guest clock offset outside bounded LAB issuance window'}
@@ -116,7 +118,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
             $records=@{}
             foreach($p in $server,$wpf){
                 $nonce=[byte[]]::new(32);$rng=[Security.Cryptography.RandomNumberGenerator]::Create();try{$rng.GetBytes($nonce)}finally{$rng.Dispose()}
-                $grant=[ordered]@{scope='KVP_OPENVPN_WINDOWS_TUNNEL_LAB_V1';organization='LAB_ONLY';permission='fixed-private-p2p-no-forwarding';role=$p.Role;vm_id=$(if($p.Role -eq 1){'c31f4734-7a60-4851-8925-a4c70175a0e1'}else{'f3449f28-bf6d-44e1-9041-d376dcfae087'});guest=$(if($p.Role -eq 1){'WIN-A23GHFAEL9P'}else{'KVP-P10-WPF-05'});tap_guid=$(if($p.Role -eq 1){'a0bbd388-0265-45b2-a8da-2b2713cb8e20'}else{'83da4e99-0737-40ee-82a6-44f0dcbe4f7f'});image_sha256='02d1f147e58de4e12735d9d4614a40d69a87a4874928b962aa235264fa364ea1';config_sha256=$p.ConfigHash;own_cert_sha256=$p.OwnHash;peer_cert_sha256=$p.PeerHash;issued=($now-5);expires=($now+$(if($scenario -eq 'LeaseExpiry'){10}else{80}));nonce=([BitConverter]::ToString($nonce)).Replace('-','').ToLowerInvariant();dns=@()}
+                $grant=[ordered]@{scope='KVP_OPENVPN_WINDOWS_TUNNEL_LAB_V1';organization='LAB_ONLY';permission='fixed-private-p2p-no-forwarding';role=$p.Role;vm_id=$(if($p.Role -eq 1){'c31f4734-7a60-4851-8925-a4c70175a0e1'}else{'f3449f28-bf6d-44e1-9041-d376dcfae087'});guest=$(if($p.Role -eq 1){'WIN-A23GHFAEL9P'}else{'KVP-P10-WPF-05'});tap_guid=$(if($p.Role -eq 1){'a0bbd388-0265-45b2-a8da-2b2713cb8e20'}else{'83da4e99-0737-40ee-82a6-44f0dcbe4f7f'});image_sha256='02d1f147e58de4e12735d9d4614a40d69a87a4874928b962aa235264fa364ea1';config_sha256=$p.ConfigHash;own_cert_sha256=$p.OwnHash;peer_cert_sha256=$p.PeerHash;issued=($now-5);expires=($now+$(if($scenario -eq 'LeaseExpiry'){65}else{80}));nonce=([BitConverter]::ToString($nonce)).Replace('-','').ToLowerInvariant();dns=@()}
                 $text=$grant | ConvertTo-Json -Compress -Depth 4;$file=Join-Path $root "$($p.Side)-grant.json"
                 [IO.File]::WriteAllText($file,$text,[Text.UTF8Encoding]::new($false))
                 & (Join-Path $root 'kvp-openvpn-tunnel-grant-lab.exe') LAB_ONLY sign $root $file
@@ -148,17 +150,32 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                 [pscustomobject]@{Side=$side;ControllerPid=$controller.Id;Expires=$record.Expires}
             } | Out-Null
         }
-        if($scenario -in @('BadSignature','Replay')){Start-Sleep -Seconds 3}else{Start-Sleep -Seconds 25}
-        $result.Native=@(foreach($side in 'server','wpf'){
-            Invoke-Command -Session $sessions[$side] -ArgumentList $scenario -ScriptBlock {
-                param($scenario)
+        $activeWatch=[Diagnostics.Stopwatch]::StartNew()
+        $sampleTimes=if($scenario -in @('BadSignature','Replay')){@(3)}else{@(20,45)}
+        foreach($sampleAt in $sampleTimes){
+          while($activeWatch.Elapsed.TotalSeconds -lt $sampleAt){Start-Sleep -Milliseconds 200}
+          $result.Native+=@(foreach($side in 'server','wpf'){
+            Invoke-Command -Session $sessions[$side] -ArgumentList $scenario,$sampleAt -ScriptBlock {
+                param($scenario,$sampleAt)
                 $ErrorActionPreference='Stop'
                 $si=[Diagnostics.ProcessStartInfo]::new();$si.FileName="$env:SystemRoot\System32\PING.EXE";$si.Arguments="-4 -n 3 -w 1000 -S $ip $otherIp";$si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardOutput=$true;$si.RedirectStandardError=$true
                 $p=[Diagnostics.Process]::Start($si);try{if(-not $p.WaitForExit(10000)){$p.Kill();throw 'Ping timeout'};$ping=$p.StandardOutput.ReadToEnd();$code=$p.ExitCode}finally{$p.Dispose()}
-                [pscustomobject]@{Side=$side;Utc=[datetime]::UtcNow.ToString('o');ControllerExited=$controller.HasExited;PingSource=$ip;PingTarget=$otherIp;PingExit=$code;PingReplies=[regex]::Matches($ping,'TTL=').Count;Tap=@(Get-NetAdapter -InterfaceIndex $tap.ifIndex | Select-Object InterfaceGuid,ifIndex,Status);Addresses=@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Select-Object IPAddress,PrefixLength);Routes=@(Get-NetRoute | Where-Object DestinationPrefix -like '10.253.125.*' | Select-Object InterfaceIndex,DestinationPrefix,NextHop);OpenVpn=@(Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | Select-Object ProcessId,ParentProcessId)}
+                [pscustomobject]@{Side=$side;SampleAfterSeconds=$sampleAt;Utc=[datetime]::UtcNow.ToString('o');ControllerPid=$controller.Id;ControllerStartUtc=$controller.StartTime.ToUniversalTime().ToString('o');ControllerRuntimeMilliseconds=[Math]::Round(([datetime]::UtcNow-$controller.StartTime.ToUniversalTime()).TotalMilliseconds);ControllerExited=$controller.HasExited;PingSource=$ip;PingTarget=$otherIp;PingExit=$code;PingReplies=[regex]::Matches($ping,'TTL=').Count;Tap=@(Get-NetAdapter -InterfaceIndex $tap.ifIndex | Select-Object InterfaceGuid,ifIndex,Status);Addresses=@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Select-Object IPAddress,PrefixLength);Routes=@(Get-NetRoute | Where-Object DestinationPrefix -like '10.253.125.*' | Select-Object InterfaceIndex,DestinationPrefix,NextHop);OpenVpn=@(Get-CimInstance Win32_Process -Filter "Name='openvpn.exe'" | Select-Object ProcessId,ParentProcessId)}
             }
-        })
-        # Le bail court a déjà expiré avant cette collecte ; aucun délai supplémentaire.
+          })
+        }
+        if($scenario -eq 'LeaseExpiry'){
+            # Aucune commande stop : attendre le contrôleur lui-même et observer le retrait.
+            $result.Expiry=@(foreach($side in 'server','wpf'){
+                Invoke-Command -Session $sessions[$side] -ScriptBlock {
+                    $remaining=[Math]::Max(1,($grantExpires-[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+6)*1000)
+                    if(-not $controller.WaitForExit([int][Math]::Min(55000,$remaining))){throw 'Lease failed to stop controller'}
+                    $si=[Diagnostics.ProcessStartInfo]::new();$si.FileName="$env:SystemRoot\System32\PING.EXE";$si.Arguments="-4 -n 1 -w 1000 -S $ip $otherIp";$si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardOutput=$true;$si.RedirectStandardError=$true
+                    $p=[Diagnostics.Process]::Start($si);try{if(-not $p.WaitForExit(5000)){$p.Kill();throw 'Post-expiry ping timeout'};$ping=$p.StandardOutput.ReadToEnd();$code=$p.ExitCode}finally{$p.Dispose()}
+                    [pscustomobject]@{Side=$side;Utc=[datetime]::UtcNow.ToString('o');GrantExpires=$grantExpires;ExitedWithoutStop=$controller.HasExited;ExitCode=$controller.ExitCode;PingReplies=[regex]::Matches($ping,'TTL=').Count;PingExit=$code;OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;TunnelAddresses=@(Get-NetIPAddress -InterfaceIndex $tap.ifIndex | Where-Object IPAddress -like '10.253.125.*' | Select-Object IPAddress,PrefixLength)}
+                }
+            })
+        }
     }catch{$result.Failure=[pscustomobject]@{Category=[string]$_.CategoryInfo.Category;ErrorId=$_.FullyQualifiedErrorId;Line=$_.InvocationInfo.ScriptLineNumber;Type=$_.Exception.GetType().FullName}}
     finally {
         $result.Teardown=@(foreach($side in 'wpf','server'){
@@ -166,11 +183,13 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
             try{
                 Invoke-Command -Session $sessions[$side] -ScriptBlock {
                     $ErrorActionPreference='Stop'
-                    $markers=@();$exit=$null;$replayExit=$null;$replayMarkers=@()
+                    $markers=@();$exit=$null;$replayExit=$null;$replayMarkers=@();$stopRequestedUtc=$null;$exitUtc=$null;$runtimeMilliseconds=$null
                     if($controller){
-                        if(-not $controller.HasExited){$controller.StandardInput.WriteLine('stop');$controller.StandardInput.Flush()}
+                        if(-not $controller.HasExited){$stopRequestedUtc=[datetime]::UtcNow.ToString('o');$controller.StandardInput.WriteLine('stop');$controller.StandardInput.Flush()}
                         if(-not $controller.WaitForExit(12000)){throw 'Rust stop failed; no cleanup with live owner'}
                         $exit=$controller.ExitCode
+                        $exitUtc=$controller.ExitTime.ToUniversalTime().ToString('o')
+                        $runtimeMilliseconds=[Math]::Round(($controller.ExitTime-$controller.StartTime).TotalMilliseconds)
                         $markers=@(($out.GetAwaiter().GetResult()+"`n"+$err.GetAwaiter().GetResult()) -split "`r?`n" | Where-Object {$_ -match '^LAB_ONLY [a-z_]+=[a-zA-Z0-9_= .]+$'})
                         $controller.Dispose()
                     }
@@ -218,7 +237,7 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
                         foreach($name in $patterns.Keys){if($text -match $patterns[$name]){$diagnostics+=$name}}
                     }
                     $after=Snapshot
-                    [pscustomobject]@{Side=$side;ExitCode=$exit;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
+                    [pscustomobject]@{Side=$side;ExitCode=$exit;StopRequestedUtc=$stopRequestedUtc;ExitedUtc=$exitUtc;ControllerRuntimeMilliseconds=$runtimeMilliseconds;Markers=$markers;RuntimeDiagnostics=$diagnostics;ReplayExitCode=$replayExit;ReplayMarkers=$replayMarkers;BaselineRestored=($before -ceq $after);OpenVpnRemaining=@(Get-Process openvpn -ErrorAction SilentlyContinue).Count;PrivateKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'leaf.key')));IssuerKeyRemaining=($root -and (Test-Path -LiteralPath (Join-Path $root 'issuer.pk8')));SecureBoot=Confirm-SecureBootUEFI;Before=$before;After=$after}
                 }
             }catch{[pscustomobject]@{Side=$side;CleanupFailed=$true;ErrorId=$_.FullyQualifiedErrorId;Line=$_.InvocationInfo.ScriptLineNumber}}
         })

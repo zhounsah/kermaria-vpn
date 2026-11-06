@@ -4,6 +4,10 @@ use crate::windows_tunnel_grant::{self as authority, Grant};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{fs::OpenOptions, path::PathBuf, sync::mpsc};
 
+#[path = "windows_tunnel_observation.rs"]
+mod observation;
+use observation::{Channel, Command};
+
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetComputerNameW(buffer: *mut u16, size: *mut u32) -> i32;
@@ -47,102 +51,48 @@ fn cert_hash(bytes: &[u8]) -> io::Result<String> {
 }
 
 fn lease(grant: &Grant, deadline: Instant) -> io::Result<()> {
-    if authority::now()? >= grant.expires || Instant::now() >= deadline {
-        eprintln!("LAB_ONLY signed_lease_expired=true");
+    let now = authority::now()?;
+    if lease_elapsed(grant.expires, now, deadline, Instant::now()) {
         return Err(io::ErrorKind::TimedOut.into());
     }
     check_deadline(deadline)?;
-    grant.validate(authority::now()?)
-}
-
-// Toutes les réponses sont bornées par une même échéance. Seuls des booléens sortent.
-// Les journaux Windows peuvent contenir des diagnostics localisés en UTF-8 ou ACP.
-// Ils ne portent aucune commande/identité : décodage avec remplacement, jamais exporté.
-// Les réponses de contrôle continuent à passer par le décodeur ASCII strict `line`.
-fn log_line(stream: &mut TcpStream, deadline: Instant) -> io::Result<String> {
-    let mut bytes = Vec::new();
-    loop {
-        check_deadline(deadline)?;
-        stream.set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))?;
-        let mut byte = [0];
-        stream.read_exact(&mut byte)?;
-        if byte[0] == b'\n' {
-            break;
-        }
-        if bytes.len() == 4096 || (byte[0] < 0x20 && byte[0] != b'\r') || byte[0] == 0x7f {
-            return Err(invalid());
-        }
-        bytes.push(byte[0]);
-    }
-    if bytes.last() == Some(&b'\r') {
-        bytes.pop();
-    }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    grant.validate(now)
 }
 
 fn poll(
-    stream: &mut TcpStream,
+    channel: &mut Channel,
     child: &Process,
-    role: u8,
+    grant: &Grant,
+    lease_deadline: Instant,
     deadline: Instant,
-) -> io::Result<(bool, bool, bool)> {
-    observe_peer(stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
-    stream.set_write_timeout(Some(
-        deadline
-            .saturating_duration_since(Instant::now())
-            .max(Duration::from_millis(1)),
-    ))?;
-    stream.write_all(b"log 100\n")?;
-    let mut tls = false;
-    let mut aes = false;
-    let mut end = false;
-    for _ in 0..128 {
-        let frame = log_line(stream, deadline)?;
-        if frame == "END" {
-            end = true;
-            break;
-        }
-        if frame.starts_with('>')
-            || frame.contains("TLS Error")
-            || frame.contains("VERIFY ERROR")
-            || frame.contains("certificate hash verification failed")
-            || frame.contains("Exiting due to fatal error")
-        {
-            return Err(invalid());
-        }
-        tls |= frame.contains("Control Channel: TLSv1.3");
-        aes |= frame.contains("Data Channel:") && frame.contains("AES-256-GCM");
-    }
-    if !end {
-        return Err(invalid());
-    }
-    stream.write_all(b"state\n")?;
-    let state = line(stream, deadline)?;
-    let ready = state_ready(&state, role)?;
-    if line(stream, deadline)? != "END" {
-        return Err(invalid());
-    }
+) -> io::Result<bool> {
+    observe_peer(channel.stream(), child.pid(), || {
+        child.identity(Path::new(IMAGE))
+    })?;
+    channel.command(Command::State, deadline, || {
+        lease(grant, lease_deadline)?;
+        authority::now()
+    })?;
+    lease(grant, lease_deadline)?;
     child.identity(Path::new(IMAGE))?;
-    Ok((ready, tls, aes))
+    Ok(channel.evidence.ready())
 }
 
-fn state_ready(state: &str, role: u8) -> io::Result<bool> {
-    let fields: Vec<_> = state.split(',').collect();
-    if !(3..=9).contains(&fields.len())
-        || fields[0].parse::<u64>().ok().is_none_or(|n| n == 0)
-        || matches!(fields[1], "RECONNECTING" | "EXITING")
+fn lease_elapsed(expires: u64, now: u64, deadline: Instant, instant: Instant) -> bool {
+    now >= expires || instant >= deadline
+}
+
+fn report_expiration<T>(result: io::Result<T>, expired: bool) -> io::Result<T> {
+    // Classer AVANT le délai coopératif de teardown : un timeout de collecte
+    // antérieur ne devient pas une expiration parce que l'arrêt prend du temps.
+    if expired
+        && result
+            .as_ref()
+            .is_err_and(|e| e.kind() == io::ErrorKind::TimedOut)
     {
-        return Err(invalid());
+        eprintln!("LAB_ONLY signed_lease_expired=true");
     }
-    // Certains états p2p ne renseignent pas l'adresse locale management. Aucun
-    // renseignement absent n'est remplacé par une preuve OS : celle-ci est au banc.
-    if fields
-        .get(3)
-        .is_some_and(|ip| !ip.is_empty() && *ip != format!("10.253.125.{role}"))
-    {
-        return Err(invalid());
-    }
-    Ok(fields[1] == "CONNECTED" && fields[2] == "SUCCESS")
+    result
 }
 
 fn stop_request(bytes: &[u8]) -> bool {
@@ -235,10 +185,15 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
         lease(&grant, deadline)?;
         authority::authenticate(&doc, &sig, &anchor, authority::now()?)?;
         observe_peer(&stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
-        stream.write_all(b"hold release\n")?;
-        if line(&mut stream, startup)? != "SUCCESS: hold release succeeded" {
-            return Err(invalid());
-        }
+        let mut channel = Channel::new(stream, grant.role)?;
+        // Aucun historique relu : le processus neuf est encore en HOLD. Les
+        // notifications couvrent toute la première session et ses transitions.
+        channel.command(Command::StateOn, startup, authority::now)?;
+        channel.command(Command::LogOn, startup, authority::now)?;
+        lease(&grant, deadline)?;
+        let released = authority::now()?;
+        channel.evidence.release(released)?;
+        channel.command(Command::Release, startup, authority::now)?;
         println!(
             "LAB_ONLY held_released_by_rust=true child_pid={} product_connected=false",
             child.pid()
@@ -256,30 +211,48 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
         });
         let handshake = (Instant::now() + Duration::from_secs(30)).min(deadline);
         let mut ready = false;
-        let mut tls_observed = false;
-        let mut aes_observed = false;
+        let mut last_diagnostic = String::new();
         loop {
             lease(&grant, deadline)?;
             match receive.recv_timeout(Duration::from_millis(200)) {
-                Ok(true) => break,
+                Ok(true) => {
+                    lease(&grant, deadline)?;
+                    break;
+                }
                 Ok(false) | Err(mpsc::RecvTimeoutError::Disconnected) => return Err(invalid()),
                 Err(mpsc::RecvTimeoutError::Timeout) => (),
             }
-            let (observed, tls, aes) = poll(
-                &mut stream,
+            let collected = poll(
+                &mut channel,
                 &child,
-                grant.role,
-                (Instant::now() + Duration::from_secs(2)).min(deadline),
-            )?;
-            // Le cache peut évincer le handshake avant la fin du DHCP Windows.
-            // Preuves cumulées du même processus/canal ; toute reconnexion refuse.
-            tls_observed |= tls;
-            aes_observed |= aes;
+                &grant,
+                deadline,
+                (Instant::now() + Duration::from_secs(2))
+                    .min(deadline)
+                    .min(if ready { deadline } else { handshake }),
+            );
+            let diagnostic = channel.evidence.diagnostic();
+            if diagnostic != last_diagnostic {
+                eprintln!(
+                    "LAB_ONLY observation=true {diagnostic} release_epoch={released} child_pid={}",
+                    child.pid()
+                );
+                last_diagnostic = diagnostic;
+            }
+            let observed = collected.inspect_err(|error| {
+                // Les erreurs de ce module portent seulement une catégorie fixe.
+                eprintln!(
+                    "LAB_ONLY observation_failed=true kind={:?} reason={}",
+                    error.kind(),
+                    observation::failure_reason(error)
+                );
+            })?;
             if ready && !observed {
                 return Err(invalid());
             }
-            if observed && tls_observed && aes_observed && !ready {
+            if observed && !ready {
                 child.modules(Path::new(IMAGE), &native::system_directory()?, LIBRARIES)?;
+                lease(&grant, deadline)?;
                 ready = true;
                 println!("LAB_ONLY tls13=true aes256gcm=true backend_state_observed=true product_connected=false");
                 io::stdout().flush()?;
@@ -289,14 +262,22 @@ pub fn run(lab_only: &str, root: &Path, anchor_path: &Path) -> io::Result<()> {
             }
         }
         // Fermeture gracieuse demandée au processus détenu, puis Job vérifié quoi qu'il arrive.
-        stream.write_all(b"signal SIGTERM\n")?;
+        channel
+            .stream()
+            .set_write_timeout(Some(Duration::from_millis(200)))?;
+        let mut stop_stream = channel.stream();
+        stop_stream.write_all(b"signal SIGTERM\n")?;
         let stop = Instant::now() + Duration::from_secs(3);
         while child.live().is_ok() && Instant::now() < stop {
             std::thread::sleep(Duration::from_millis(20));
         }
-        let _ = stream.shutdown(Shutdown::Both);
+        let _ = channel.stream().shutdown(Shutdown::Both);
         Ok(())
     })();
+    let expired = Instant::now() >= deadline
+        || authority::now()
+            .is_ok_and(|now| lease_elapsed(grant.expires, now, deadline, Instant::now()));
+    let result = report_expiration(result, expired);
     // Une erreur de collecte ou de bail demande aussi la fermeture native TAP.
     // Au plus trois secondes coopératives, puis destruction du Job sans repli.
     if let Some(mut stream) = authenticated_stop {
@@ -334,24 +315,26 @@ mod tests {
         assert!(cert_hash(b"private data").is_err());
     }
     #[test]
-    fn localized_log_text_is_bounded_and_never_used_as_control_metadata() {
-        fn receive(bytes: &[u8]) -> io::Result<String> {
-            let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
-            let mut sender = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-            sender.write_all(bytes).unwrap();
-            sender.shutdown(Shutdown::Write).unwrap();
-            let (mut stream, _) = listener.accept().unwrap();
-            log_line(&mut stream, Instant::now() + Duration::from_secs(1))
-        }
-        assert!(
-            receive(b"123,I,GetBestInterfaceEx: \xc9l\xe9ment introuvable\r\n")
-                .unwrap()
-                .contains("GetBestInterfaceEx")
+    fn signed_expiration_classification_uses_both_clocks_at_the_boundary() {
+        let instant = Instant::now();
+        let deadline = instant + Duration::from_secs(5);
+        assert!(!lease_elapsed(105, 104, deadline, instant));
+        assert!(lease_elapsed(105, 105, deadline, instant));
+        assert!(lease_elapsed(105, 100, deadline, deadline));
+        assert_eq!(
+            report_expiration::<()>(Err(io::ErrorKind::TimedOut.into()), true)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::TimedOut
         );
-        assert!(receive("123,I,Élément introuvable\n".as_bytes()).is_ok());
-        assert!(receive(b"123,I,invalid\x00control\n").is_err());
-        assert!(receive(&[b'x'; 4097]).is_err());
-        assert!(receive(b"truncated").is_err());
+        // Une erreur de protocole reste une erreur de protocole à l'échéance.
+        assert_eq!(
+            report_expiration::<()>(Err(io::ErrorKind::InvalidData.into()), true)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(report_expiration(Ok(()), true).is_ok());
     }
     #[test]
     fn native_windows_control_accepts_only_stop_or_eof() {
@@ -361,13 +344,5 @@ mod tests {
         for bytes in [b"start\n".as_slice(), b"stop", b"stop\r", b"stop\nX", b"\n"] {
             assert!(!stop_request(bytes));
         }
-    }
-    #[test]
-    fn backend_state_does_not_invent_a_missing_os_address() {
-        assert!(state_ready("1793962000,CONNECTED,SUCCESS,,198.18.20.4,31285", 1).unwrap());
-        assert!(state_ready("1793962000,CONNECTED,SUCCESS,10.253.125.1", 1).unwrap());
-        assert!(state_ready("1793962000,CONNECTED,SUCCESS,10.253.125.2", 1).is_err());
-        assert!(state_ready("1793962000,RECONNECTING,SUCCESS,", 1).is_err());
-        assert!(!state_ready("1793962000,WAIT,,,", 1).unwrap());
     }
 }
