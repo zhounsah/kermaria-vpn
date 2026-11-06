@@ -29,6 +29,7 @@ mod provider_authority;
 pub mod provider_runtime;
 mod router;
 mod status;
+pub mod wireguard_binding;
 pub use control::ControlConfig;
 pub use status::{StatusConfig, StatusService};
 
@@ -420,6 +421,16 @@ fn valid_listener_addresses(addresses: &[std::net::SocketAddr], isolated: bool) 
 }
 
 impl Server {
+    /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
+    /// modification OS. Aucune nouvelle route HTTP n'est exposée.
+    pub fn wireguard_binding_monitor(
+        &self,
+        token: &str,
+        target: wireguard_binding::WireGuardBindingTarget,
+    ) -> Result<wireguard_binding::WireGuardBindingMonitor, wireguard_binding::BindingError> {
+        wireguard_binding::WireGuardBindingMonitor::new(self.state.clone(), token, target)
+    }
+
     /// Vue de supervision en lecture seule, liée à une seule organisation du labo.
     /// Contrôleur opt-in : aucun démarrage implicite, aucune admission positive.
     pub fn provider_runtime(&self) -> provider_runtime::ProviderRuntime {

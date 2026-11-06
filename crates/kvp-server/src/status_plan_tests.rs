@@ -250,6 +250,109 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         .await,
     );
     let generation = sessions["sessions"][0]["generation"].as_str().unwrap();
+    // WG consultation uses the REAL admitted mTLS session and real signed
+    // policy/journal, never the planning Double installed on the other status.
+    use crate::wireguard_binding::{BindingError, WireGuardBindingMonitor, WireGuardBindingTarget};
+    let wg_target = WireGuardBindingTarget {
+        organization: "org-a".into(),
+        hub_id: "hub-a".into(),
+        port_id: 1,
+        generation: generation.into(),
+        policy_revision: 2,
+        policy_sha256: kvp_policy::fingerprint(&bytes),
+        provider_id: "wg-lab".into(),
+        public_key: [3; 32],
+        routes: vec![kvp_policy::ClientRoute {
+            prefix: "10.2.0.0/24".into(),
+            next_hop: "10.1.0.1".parse().unwrap(),
+        }],
+        dns: vec![kvp_policy::ClientDns {
+            suffix: "internal.example".into(),
+            servers: vec!["10.2.0.53".parse().unwrap()],
+        }],
+    };
+    let monitor = |target| WireGuardBindingMonitor::new(engine.clone(), &"b".repeat(32), target);
+    for token in ["", &"a".repeat(32), &"b".repeat(31)] {
+        assert!(matches!(
+            WireGuardBindingMonitor::new(engine.clone(), token, wg_target.clone()),
+            Err(BindingError::Denied)
+        ));
+    }
+    for mutation in 0..13 {
+        let mut wrong = wg_target.clone();
+        match mutation {
+            0 => wrong.organization = "org-b".into(),
+            1 => wrong.hub_id = "hub-b".into(),
+            2 => wrong.port_id = 2,
+            3 => wrong.generation = "00".repeat(16),
+            4 => wrong.policy_revision = 1,
+            5 => wrong.policy_sha256 = "0".repeat(64),
+            6 => wrong.provider_id = "quic-lab".into(),
+            7 => wrong.public_key = [4; 32],
+            8 => wrong.routes.clear(),
+            9 => wrong.routes[0].next_hop = "10.1.0.9".parse().unwrap(),
+            10 => wrong.dns.clear(),
+            11 => wrong.generation = "AB".repeat(16),
+            _ => wrong.public_key = [0; 32],
+        }
+        assert!(monitor(wrong).is_err(), "WG target mutation {mutation}");
+    }
+    let before_binding = std::fs::read(dir.path().join("control")).unwrap();
+    let mut wg_monitor = monitor(wg_target.clone()).unwrap();
+    let binding = wg_monitor.observe().unwrap();
+    assert_eq!(
+        binding.grant().wireguard_public_key.as_deref(),
+        document["provider_grants"][1]["wireguard_public_key"].as_str()
+    );
+    assert_eq!(binding.grant().certificate_sha256, hash);
+    assert_eq!(
+        binding
+            .generation()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>(),
+        generation
+    );
+    assert!(binding.checked_at() < binding.expires_at());
+    assert_eq!(
+        std::fs::read(dir.path().join("control")).unwrap(),
+        before_binding
+    );
+    // Explicit state faults: the transport fixture above remains real, these
+    // mutations do not pretend to be network events or certificate issuance.
+    for change_generation in [false, true] {
+        let mut guarded = monitor(wg_target.clone()).unwrap();
+        let original = {
+            let mut state = engine.lock().unwrap();
+            let session = state
+                .sessions
+                .get_mut(&("org-a".into(), "hub-a".into(), 1))
+                .unwrap();
+            let original = session.generation;
+            if change_generation {
+                session.generation = [99; 16];
+            } else {
+                session.admitted = false;
+            }
+            original
+        };
+        assert!(matches!(guarded.observe(), Err(BindingError::Denied)));
+        {
+            let mut state = engine.lock().unwrap();
+            let session = state
+                .sessions
+                .get_mut(&("org-a".into(), "hub-a".into(), 1))
+                .unwrap();
+            session.generation = original;
+            session.admitted = true;
+        }
+        assert!(matches!(guarded.observe(), Err(BindingError::Invalidated)));
+    }
+    let mut rotated = monitor(wg_target.clone()).unwrap();
+    engine.lock().unwrap().control.as_mut().unwrap().token = "c".repeat(32);
+    assert!(matches!(rotated.observe(), Err(BindingError::Denied)));
+    engine.lock().unwrap().control.as_mut().unwrap().token = "b".repeat(32);
+    assert!(matches!(rotated.observe(), Err(BindingError::Invalidated)));
     let response = http(default_addr, "GET", authority_path, &"b".repeat(32), "").await;
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     let observed = body(&response);
@@ -431,6 +534,11 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         session.certificate_sha256 = Some([99; 32]);
         saved
     };
+    // Fault injection in native engine state is explicitly not a new TLS fact.
+    assert!(matches!(
+        wg_monitor.observe(),
+        Err(BindingError::Unavailable)
+    ));
     assert!(
         http(addr, "POST", path, &"b".repeat(32), &request.to_string())
             .await
@@ -450,6 +558,12 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         .get_mut(&("org-a".into(), "hub-a".into(), 1))
         .unwrap()
         .certificate_sha256 = saved_hash;
+    assert!(matches!(
+        wg_monitor.observe(),
+        Err(BindingError::Invalidated)
+    ));
+    // A new consultation can recover; an invalidated instance cannot.
+    assert!(monitor(wg_target.clone()).unwrap().observe().is_ok());
     assert!(
         http(default_addr, "GET", authority_path, &"b".repeat(32), "")
             .await
@@ -463,6 +577,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         hub.detach_port(1).unwrap();
         port
     };
+    assert!(monitor(wg_target.clone()).is_err());
     assert!(
         http(default_addr, "GET", authority_path, &"b".repeat(32), "")
             .await
@@ -567,6 +682,7 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
     );
 
     let expires = crate::unix_now().unwrap() + 15;
+    let mut stale_wg_monitor = monitor(wg_target.clone()).unwrap();
     document["expires_at"] = expires.into();
     document["revision"] = 3.into();
     document["provider_grants"] = json!([]);
@@ -588,6 +704,9 @@ async fn signed_grant_live_session_and_lab_owner_are_required_for_plan() {
         )
         .unwrap();
     }
+    // Journal advancement fences the old binding BEFORE policy reload.
+    assert!(stale_wg_monitor.observe().is_err());
+    assert!(monitor(wg_target.clone()).is_err());
     assert!(
         http(default_addr, "GET", authority_path, &"b".repeat(32), "")
             .await
