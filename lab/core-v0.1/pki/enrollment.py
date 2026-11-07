@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Émetteur hors ligne LAB_ONLY : entrées autorisées, secrets locaux chiffrés."""
 import argparse
+import base64
 import getpass
 import hashlib
 import ipaddress
@@ -255,13 +256,19 @@ def issue_server(csr_bytes, expected_csr, server_name, server_ips, ca, key, expe
             .sign(key, hashes.SHA256()))
 
 
-def issue_updater(csr_bytes, expected_csr, role, identity, ca, key, expected_ca, crl, url, hours, now):
-    ca_check(ca, key, expected_ca, now)
-    verify_crl(crl, ca, now)
+def validate_updater_csr(csr_bytes, expected_csr, role, identity):
+    """Vérifie uniquement le CSR public, sans CA ni émission."""
     if digest(csr_bytes) != pin(expected_csr):
         raise ValueError("CSR différent de celui autorisé")
-    csr = x509.load_der_x509_csr(csr_bytes)
-    if csr.public_bytes(serialization.Encoding.DER) != csr_bytes or not csr.is_signature_valid or csr.signature_algorithm_oid != SignatureAlgorithmOID.ECDSA_WITH_SHA256:
+    if csr_bytes.startswith(b"-----BEGIN"):
+        match = re.fullmatch(rb"-----BEGIN (CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST)-----\r?\n([A-Za-z0-9+/=\r\n]+)-----END \1-----(?:\r?\n)?", csr_bytes)
+        if not match:
+            raise ValueError("un seul CSR PEM requis")
+        der = base64.b64decode(re.sub(rb"[\r\n]", b"", match.group(2)), validate=True)
+    else:
+        der = csr_bytes
+    csr = x509.load_der_x509_csr(der)
+    if csr.public_bytes(serialization.Encoding.DER) != der or not csr.is_signature_valid or csr.signature_algorithm_oid != SignatureAlgorithmOID.ECDSA_WITH_SHA256:
         raise ValueError("CSR DER ou signature invalide")
     public = csr.public_key()
     if not isinstance(public, ec.EllipticCurvePublicKey) or not isinstance(public.curve, ec.SECP256R1):
@@ -276,7 +283,7 @@ def issue_updater(csr_bytes, expected_csr, role, identity, ca, key, expected_ca,
         san = x509.UniformResourceIdentifier(identity)
         usage = ExtendedKeyUsageOID.CLIENT_AUTH
     elif role == 'server':
-        if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', identity, re.ASCII):
+        if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_. -]{1,64}', identity, re.ASCII) or identity != identity.strip():
             raise ValueError("CN serveur invalide")
         subject = identity
         san = x509.IPAddress(ipaddress.ip_address('198.18.30.1'))
@@ -287,10 +294,37 @@ def issue_updater(csr_bytes, expected_csr, role, identity, ca, key, expected_ca,
     if len(attributes) != 1 or attributes[0].oid != NameOID.COMMON_NAME or attributes[0].value != subject:
         raise ValueError("sujet CSR non autorisé")
     extensions = list(csr.extensions)
-    if len(extensions) != 2 or {e.oid for e in extensions} != {x509.ExtensionOID.EXTENDED_KEY_USAGE, x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME}:
+    base = {x509.ExtensionOID.EXTENDED_KEY_USAGE, x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME}
+    windows = {x509.ExtensionOID.KEY_USAGE, x509.ExtensionOID.SUBJECT_KEY_IDENTIFIER}
+    oids = {extension.oid for extension in extensions}
+    if not (oids == base or (role == "server" and oids == base | windows)):
         raise ValueError("extensions CSR inattendues")
+    if any(extension.critical for extension in extensions if extension.oid in base):
+        raise ValueError("SAN et EKU doivent être non critiques")
     if list(csr.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value) != [usage] or list(csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value) != [san]:
         raise ValueError("EKU ou SAN non autorisé")
+    if oids == base | windows:
+        ku = csr.extensions.get_extension_for_class(x509.KeyUsage)
+        expected_ku = x509.KeyUsage(True, False, False, False, False, False, False, False, False)
+        ski = csr.extensions.get_extension_for_class(x509.SubjectKeyIdentifier)
+        if not ku.critical or ku.value != expected_ku or ski.critical or ski.value != x509.SubjectKeyIdentifier.from_public_key(public):
+            raise ValueError("KU ou SKI non autorisé")
+    return csr, san, usage
+
+
+def updater_identity(a):
+    if a.role == "client" and a.organization == "org-lab" and a.client_id and a.server_cn is None:
+        return f"urn:kermaria:update:LAB_ONLY:{a.organization}:{a.client_id}"
+    if a.role == "server" and a.server_cn and a.organization is None and a.client_id is None:
+        return a.server_cn
+    raise ValueError("identité et rôle updater incompatibles")
+
+
+def issue_updater(csr_bytes, expected_csr, role, identity, ca, key, expected_ca, crl, url, hours, now):
+    ca_check(ca, key, expected_ca, now)
+    verify_crl(crl, ca, now)
+    csr, san, usage = validate_updater_csr(csr_bytes, expected_csr, role, identity)
+    public = csr.public_key()
     urls = lab_crl_urls(url)
     if type(hours) is not int or not 1 <= hours <= 24:
         raise ValueError("durée comprise entre 1 et 24 heures requise")
@@ -427,6 +461,12 @@ def main():
             group.add_argument("--previous-crl")
             group.add_argument("--initial", action="store_true")
             c.add_argument("--revoke-cert", action="append", default=[])
+    check = sub.add_parser("validate-updater", help="valider un CSR public sans émettre")
+    for option in ("csr", "csr-sha256", "role"):
+        check.add_argument("--" + option, required=True)
+    check.add_argument("--organization")
+    check.add_argument("--client-id")
+    check.add_argument("--server-cn")
     s = sub.add_parser("sign-policy")
     for option in ("document", "document-sha256", "key", "signer-sha256", "output-signature", "output-public"):
         s.add_argument("--" + option, required=True)
@@ -452,7 +492,11 @@ def main():
     a = p.parse_args()
     try:
         now = now_utc()
-        if a.command in ("issue", "issue-server", "issue-updater", "crl"):
+        if a.command == "validate-updater":
+            csr_bytes = read(a.csr)
+            validate_updater_csr(csr_bytes, a.csr_sha256, a.role, updater_identity(a))
+            print("CSR updater valide ; aucune émission. SHA-256 octets d'entrée :", digest(csr_bytes))
+        elif a.command in ("issue", "issue-server", "issue-updater", "crl"):
             ca = x509.load_der_x509_certificate(read(a.ca_cert))
             key = load_secret(a.ca_key, secret_password(a.password_stdin))
             ca_check(ca, key, a.ca_sha256, now)
@@ -464,13 +508,7 @@ def main():
                     cert = issue_server(read(a.csr), a.csr_sha256, a.server_name, a.server_ip, ca, key, a.ca_sha256,
                                         x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
                 else:
-                    if a.role == "client" and a.organization == "org-lab" and a.client_id and a.server_cn is None:
-                        identity = f"urn:kermaria:update:LAB_ONLY:{a.organization}:{a.client_id}"
-                    elif a.role == "server" and a.server_cn and a.organization is None and a.client_id is None:
-                        identity = a.server_cn
-                    else:
-                        raise ValueError("identité et rôle updater incompatibles")
-                    cert = issue_updater(read(a.csr), a.csr_sha256, a.role, identity, ca, key, a.ca_sha256,
+                    cert = issue_updater(read(a.csr), a.csr_sha256, a.role, updater_identity(a), ca, key, a.ca_sha256,
                                          x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
                 data = cert.public_bytes(serialization.Encoding.DER)
                 output(a.output, data)

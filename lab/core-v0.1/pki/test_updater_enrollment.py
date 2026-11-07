@@ -9,7 +9,7 @@ from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID, ObjectIdentifier
 
 import enrollment as e
 import init_authority
@@ -63,6 +63,62 @@ class UpdaterTests(unittest.TestCase):
                                  list(x509.load_der_x509_csr(csr).extensions.get_extension_for_class(x509.ExtendedKeyUsage).value))
                 self.assertLessEqual(cert.not_valid_after_utc, self.now+timedelta(hours=8))
 
+    def windows_csr(self, *, bad_ku=False, ku_critical=True, bad_ski=False,
+                    ski_critical=False, unknown=False, encoding=serialization.Encoding.PEM):
+        key = ec.generate_private_key(ec.SECP256R1())
+        builder = (x509.CertificateSigningRequestBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Kermaria Update DEV LAB_ONLY")]))
+            .add_extension(x509.KeyUsage(True, bad_ku, False, False, False, False, False, False, False), ku_critical)
+            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("198.18.30.1"))]), False)
+            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
+            .add_extension(x509.SubjectKeyIdentifier(b"wrong") if bad_ski else
+                           x509.SubjectKeyIdentifier.from_public_key(key.public_key()), ski_critical))
+        for oid in ("1.3.6.1.4.1.311.13.2.3", "1.3.6.1.4.1.311.21.20", "1.3.6.1.4.1.311.13.2.2"):
+            builder = builder.add_attribute(ObjectIdentifier(oid), b"fixture-windows-ephemere")
+        if unknown:
+            builder = builder.add_extension(x509.UnrecognizedExtension(ObjectIdentifier("1.2.3.4.5"), b"\x05\x00"), False)
+        return builder.sign(key, hashes.SHA256()).public_bytes(encoding)
+
+    def test_windows_like_pem_and_der_parser_and_cert_extensions(self):
+        for encoding in (serialization.Encoding.PEM, serialization.Encoding.DER):
+            csr = self.windows_csr(encoding=encoding)
+            parsed, san, usage = e.validate_updater_csr(csr, e.digest(csr), "server", "Kermaria Update DEV LAB_ONLY")
+            self.assertEqual(usage, ExtendedKeyUsageOID.SERVER_AUTH)
+            self.assertEqual(len(list(parsed.attributes)), 4)
+            self.assertEqual(san.value, ipaddress.ip_address("198.18.30.1"))
+            cert = self.issue(csr, "server", identity="Kermaria Update DEV LAB_ONLY")
+            self.assertEqual({extension.oid for extension in cert.extensions}, {
+                x509.ExtensionOID.BASIC_CONSTRAINTS, x509.ExtensionOID.KEY_USAGE,
+                x509.ExtensionOID.EXTENDED_KEY_USAGE, x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME,
+                x509.ExtensionOID.SUBJECT_KEY_IDENTIFIER, x509.ExtensionOID.AUTHORITY_KEY_IDENTIFIER,
+                x509.ExtensionOID.CRL_DISTRIBUTION_POINTS})
+            self.assertEqual(cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value,
+                             x509.SubjectKeyIdentifier.from_public_key(parsed.public_key()))
+
+    def test_windows_csr_parser_rejects_variants_and_raw_pin_mismatch(self):
+        for kwargs in ({"bad_ku": True}, {"ku_critical": False}, {"bad_ski": True},
+                       {"ski_critical": True}, {"unknown": True}):
+            csr = self.windows_csr(**kwargs)
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                e.validate_updater_csr(csr, e.digest(csr), "server", "Kermaria Update DEV LAB_ONLY")
+        csr = self.windows_csr()
+        for bad in (csr + csr, csr + b"extra", b"extra" + csr):
+            with self.assertRaises(ValueError):
+                e.validate_updater_csr(bad, e.digest(bad), "server", "Kermaria Update DEV LAB_ONLY")
+        with self.assertRaises(ValueError):
+            e.validate_updater_csr(csr, "0"*64, "server", "Kermaria Update DEV LAB_ONLY")
+        with self.assertRaises(ValueError):
+            e.validate_updater_csr(csr, e.digest(csr), "server", "Kermaria Update DEV lab_only")
+        parsed = x509.load_pem_x509_csr(csr)
+        der_pin = e.digest(parsed.public_bytes(serialization.Encoding.DER))
+        with self.assertRaises(ValueError):
+            e.validate_updater_csr(csr, der_pin, "server", "Kermaria Update DEV LAB_ONLY")
+        windows_pem = csr.replace(b"CERTIFICATE REQUEST", b"NEW CERTIFICATE REQUEST")
+        e.validate_updater_csr(windows_pem, e.digest(windows_pem), "server", "Kermaria Update DEV LAB_ONLY")
+        mismatched = windows_pem.replace(b"END NEW CERTIFICATE REQUEST", b"END CERTIFICATE REQUEST")
+        with self.assertRaises(ValueError):
+            e.validate_updater_csr(mismatched, e.digest(mismatched), "server", "Kermaria Update DEV LAB_ONLY")
+
     def test_refusals(self):
         good = self.csr()
         altered = bytearray(good); altered[-1] ^= 1
@@ -112,10 +168,11 @@ class UpdaterTests(unittest.TestCase):
                 serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(password)))
             (root/"crl.der").write_bytes(self.crl.public_bytes(serialization.Encoding.DER))
             for role in ("client", "server"):
-                csr = self.csr(role)
+                csr = (self.csr(role) if role == "client" else self.windows_csr().replace(
+                    b"CERTIFICATE REQUEST", b"NEW CERTIFICATE REQUEST"))
                 (root/"request.der").write_bytes(csr)
                 identity = (["--organization", "org-lab", "--client-id", self.identity.split(":")[-1]]
-                            if role == "client" else ["--server-cn", "update-server"])
+                            if role == "client" else ["--server-cn", "Kermaria Update DEV LAB_ONLY"])
                 command = [sys.executable, str(Path(e.__file__)), "--scope", "LAB_ONLY", "--password-stdin",
                            "issue-updater", "--ca-cert", str(root/"ca.der"), "--ca-key", str(root/"ca-key.pem"),
                            "--ca-sha256", self.ca_pin, "--csr", str(root/"request.der"),
@@ -124,7 +181,8 @@ class UpdaterTests(unittest.TestCase):
                            "--output", str(root/(role+".der"))]
                 result = subprocess.run(command, input=password+b"\n", capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr.decode())
+                expected_identity = self.identity if role == "client" else "Kermaria Update DEV LAB_ONLY"
                 self.assertEqual(x509.load_der_x509_certificate((root/(role+".der")).read_bytes()).subject,
-                                 x509.load_der_x509_csr(csr).subject)
+                                 e.validate_updater_csr(csr, e.digest(csr), role, expected_identity)[0].subject)
                 repeated = subprocess.run(command, input=password+b"\n", capture_output=True)
                 self.assertNotEqual(repeated.returncode, 0)
