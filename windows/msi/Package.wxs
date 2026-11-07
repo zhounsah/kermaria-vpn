@@ -1,0 +1,34 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Kermaria VPN LAB_ONLY" Manufacturer="Kermaria" Version="0.1.2" UpgradeCode="C31B33D4-78D9-4AAB-9850-59D24D32BE28" Scope="perMachine" Language="1036">
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente de Kermaria VPN est déjà installée." />
+    <MediaTemplate EmbedCab="yes" />
+    <Property Id="LEGACYSERVICE"><RegistrySearch Id="FindLegacyService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnLabAgent" Name="ImagePath" Type="raw" /></Property>
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT LEGACYSERVICE" Message="Un service Kermaria existant exige une migration manuelle et une sauvegarde." />
+    <Binary Id="Preflight.exe" SourceFile="$(var.Preflight)" />
+    <CustomAction Id="CheckPrerequisites" BinaryRef="Preflight.exe" ExeCommand="" Execute="immediate" Return="check" />
+    <CustomAction Id="CheckRemoval" BinaryRef="Preflight.exe" ExeCommand="--remove" Execute="immediate" Return="check" />
+    <CustomAction Id="ConfigureServiceSid" BinaryRef="Preflight.exe" ExeCommand="--configure-sid" Execute="deferred" Impersonate="no" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="CheckPrerequisites" Before="InstallValidate" Condition="REMOVE &lt;&gt; &quot;ALL&quot;" />
+      <Custom Action="CheckRemoval" Before="InstallValidate" Condition="REMOVE = &quot;ALL&quot;" />
+      <Custom Action="ConfigureServiceSid" After="InstallServices" Condition="REMOVE &lt;&gt; &quot;ALL&quot;" />
+    </InstallExecuteSequence>
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Kermaria VPN LAB_ONLY">
+      <Directory Id="AGENTDIR" Name="agent" />
+      <Directory Id="CLIDIR" Name="cli" />
+      <Directory Id="WPFDIR" Name="wpf" />
+    </Directory></StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="ProgramMenuKermaria" Name="Kermaria VPN LAB_ONLY" /></StandardDirectory>
+    <Feature Id="Main" Title="Kermaria VPN LAB_ONLY"><ComponentGroupRef Id="Payload" /><ComponentRef Id="AgentService" /><ComponentRef Id="Shortcut" /></Feature>
+    <Component Id="AgentService" Directory="AGENTDIR" Guid="C54D68C6-BDCA-480E-A5C4-B43CF356317A">
+      <File Id="AgentExe" Source="$(var.AgentExe)" KeyPath="yes" />
+      <ServiceInstall Id="InstallAgent" Name="KermariaVpnLabAgent" DisplayName="Kermaria VPN Agent LAB_ONLY" Type="ownProcess" Start="demand" ErrorControl="normal" Account="LocalSystem" Arguments="--service-lab-pilot" />
+      <ServiceControl Id="ControlAgent" Name="KermariaVpnLabAgent" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+    <Component Id="Shortcut" Directory="ProgramMenuKermaria" Guid="5BD1BF7E-4CBF-4949-BD05-10E99B9352C2">
+      <Shortcut Id="WpfShortcut" Name="Kermaria VPN LAB_ONLY" Target="[WPFDIR]Kermaria.Client.exe" WorkingDirectory="WPFDIR" />
+      <RemoveFolder Id="RemoveShortcutDir" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnLabMsi" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>
