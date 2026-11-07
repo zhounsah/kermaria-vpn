@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -39,17 +40,23 @@ public static class UpdateAdminApiTests
         var journalPlan = new UpdateRollout("org-lab", package.Version, ["client-a"], now, 1, 30);
         var signedOrder = UpdateAuthority.CreateDeployment(journalCatalog, journalPlan, "client-a", 0, package.Sequence, deploymentId,
             new Uri("https://updates.example/package.msi"), now, now.AddMinutes(30), catalogKey);
-        var binding = new MachineOrderBinding("org-lab", "client-a", new string('a', 64), deploymentId.ToString("D"), package.Sequence, package.Version);
+        using var clientKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var clientRequest = new CertificateRequest("CN=Update Fixture", clientKey, HashAlgorithmName.SHA256);
+        var san = new SubjectAlternativeNameBuilder(); san.AddUri(new Uri("urn:kermaria:update:LAB_ONLY:org-lab:client-a"));
+        clientRequest.CertificateExtensions.Add(san.Build());
+        clientRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") }, false));
+        using var clientCert = clientRequest.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(2));
+        var binding = new MachineOrderBinding("org-lab", "client-a", Convert.ToHexStringLower(SHA256.HashData(clientCert.RawData)), deploymentId.ToString("D"), package.Sequence, package.Version);
         journal.RecordIssued(binding, signedOrder, now);
         var result = new UpdateMachineResult(binding.DeploymentId, package.Sequence, eventId.ToString("D"), "failed", package.Version);
         var resultBytes = JsonSerializer.SerializeToUtf8Bytes(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         journal.RecordResult("org-lab", "client-a", binding.CertificateSha256, resultBytes, eventId.ToString("D"), now);
-        // Enrôlement historique local de fixture, sans admission mTLS réelle.
-        using (var enrollmentState = new LabState(Path.Combine(dir, "audit.jsonl")))
+        // Enrôlement updater de fixture, sans admission mTLS réelle.
+        using (var enrollmentState = new LabState(Path.Combine(dir, "audit.jsonl"), validateUpdateClientCertificate: _ => true))
         {
             var principal = new Principal("lab-admin", "admin", "org-lab"); var enrollmentId = Guid.NewGuid();
-            Check(enrollmentState.BeginEnrollment(principal, enrollmentId, "fixture", "client-a", "fixture", "hub-a", 1, binding.CertificateSha256) == 200, "Fixture d'enrôlement impossible");
-            Check(enrollmentState.ObserveEnrollment(principal, enrollmentId, new EnrollmentResult("LAB_ONLY", "org-lab", "client-a", "applied", 1), "fixture"), "Fixture non appliquée");
+            enrollmentState.UpdateEnrollments.Request(principal, Guid.NewGuid(), "reason", "client-a", enrollmentId, clientRequest.CreateSigningRequest(), now);
+            enrollmentState.UpdateEnrollments.Approve(principal, Guid.NewGuid(), "reason", enrollmentId, clientCert.RawData, now);
         }
         var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store, machineJournal: journal, webRoot: staticDir);
         var disabled = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit-disabled.jsonl"), 0));

@@ -16,7 +16,7 @@ export function UpdaterEnrollmentPanel({csrf, organization, canManage}: {csrf: s
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [clientId, setClientId] = useState("");
-  const [requestId, setRequestId] = useState("");
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [csr, setCsr] = useState("");
   const [certificate, setCertificate] = useState("");
   const [selected, setSelected] = useState("");
@@ -41,7 +41,10 @@ export function UpdaterEnrollmentPanel({csrf, organization, canManage}: {csrf: s
   }
   function submitRequest(event: FormEvent) {
     event.preventDefault();
-    void run(() => api.enrollmentMutation("request", requestId.trim(), {clientId: clientId.trim(), csrDerBase64: csr.trim()}, reason.trim()));
+    void run(async () => {
+      await api.enrollmentMutation("request", requestId, {clientId: clientId.trim(), csrDerBase64: csr.trim()}, reason.trim());
+      setRequestId(crypto.randomUUID()); setCsr("");
+    });
   }
   const chosen = entries?.find(e => e.requestId === selected);
   return <section className="panel" aria-labelledby="updater-enrollment-title">
@@ -52,8 +55,8 @@ export function UpdaterEnrollmentPanel({csrf, organization, canManage}: {csrf: s
     {!canManage ? <p>Les opérations d’enrôlement sont réservées aux administrateurs.</p> : <>
       <form className="enrollment-form" onSubmit={submitRequest}>
         <h3>Soumettre une demande CSR</h3>
-        <label>Identifiant du client<input value={clientId} onChange={e => setClientId(e.currentTarget.value)} maxLength={128} required /></label>
-        <label>Identifiant de la demande<input value={requestId} onChange={e => setRequestId(e.currentTarget.value)} maxLength={128} required /></label>
+        <label>Identifiant du client<input value={clientId} onChange={e => setClientId(e.currentTarget.value)} maxLength={64} required /></label>
+        <label>Identifiant de la demande<input value={requestId} readOnly /></label>
         <label>CSR publique DER encodée en Base64<textarea value={csr} onChange={e => setCsr(e.currentTarget.value)} maxLength={350000} required /></label>
         <label>Motif de l’action<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
         <button className="primary" disabled={busy}>Soumettre la demande</button>

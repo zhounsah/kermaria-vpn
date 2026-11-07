@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 // LAB_ONLY : a protected machine file, not environment variables or command-line secrets.
 internal sealed record ControlApiServiceConfig(string Schema, string Mode, string Organization, int Port,
     string AdminToken, string AuditorToken, string WebOrigin, int? EnginePort, string EngineToken,
-    string ControlToken, bool EnableUpdateStore, MachineEndpointSettings? Machine)
+    string ControlToken, bool EnableUpdateStore, MachineEndpointSettings? Machine, string UpdateEnrollmentRootSha256 = "")
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -18,6 +18,7 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
     internal static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "DEV", "ControlApi");
     internal static string AuditDirectory => Path.Combine(DirectoryPath, "audit");
     internal static string AuditPath => Path.Combine(AuditDirectory, "api-audit.jsonl");
+    internal static string UpdateEnrollmentPath => AuditPath + ".update-enrollments.jsonl";
 
     internal static ControlApiServiceConfig Load() => Load(DirectoryPath, UpdateStorageProtection.CheckDirectory, CheckSecretFile);
 
@@ -58,7 +59,7 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
         return config;
     }
 
-    internal LabSettings Settings(string auditPath) => new(AdminToken, AuditorToken, Organization, auditPath, Port, EnginePort, EngineToken, ControlToken, WebOrigin, Machine);
+    internal LabSettings Settings(string auditPath) => new(AdminToken, AuditorToken, Organization, auditPath, Port, EnginePort, EngineToken, ControlToken, WebOrigin, Machine, UpdateEnrollmentRootSha256);
 
     internal static void RequireLocalSystem()
     {
@@ -71,8 +72,12 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
     internal static void CheckAudit(string path)
     {
         UpdateStorageProtection.CheckDirectory(AuditDirectory);
-        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(AuditPath), StringComparison.OrdinalIgnoreCase))
+        var full = Path.GetFullPath(path);
+        if (!string.Equals(full, Path.GetFullPath(AuditPath), StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(full, Path.GetFullPath(UpdateEnrollmentPath), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Chemin d'audit incorrect.");
-        UpdateStorageProtection.CheckFile(path);
+        if (File.Exists(path)) UpdateStorageProtection.CheckFile(path);
+        else if (!string.Equals(full, Path.GetFullPath(UpdateEnrollmentPath), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Journal d'audit absent.");
     }
 }

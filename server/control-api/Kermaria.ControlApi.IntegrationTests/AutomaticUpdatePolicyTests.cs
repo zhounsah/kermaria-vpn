@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -26,17 +27,24 @@ public static class AutomaticUpdatePolicyTests
         var package = new UpdatePackage("0.2.0", 4, Convert.ToHexStringLower(digest), content.Length,
             Convert.ToBase64String(packageKey.SignHash(digest, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
         var catalog = new UpdateCatalog("org-lab", 1, now.AddHours(2), [package]);
-        var actor = new Principal("admin", "admin", "org-lab"); var cert = new string('a', 64);
+        var actor = new Principal("admin", "admin", "org-lab");
+        using var clientKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=Update Fixture", clientKey, HashAlgorithmName.SHA256);
+        var san = new SubjectAlternativeNameBuilder(); san.AddUri(new Uri("urn:kermaria:update:LAB_ONLY:org-lab:client-a"));
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") }, false));
+        using var clientCert = request.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(2));
+        var cert = Convert.ToHexStringLower(SHA256.HashData(clientCert.RawData));
         var origin = new Uri("https://198.18.10.1:5443/");
         Action<string> dirGuard = path => { if (!Directory.Exists(path)) throw new InvalidDataException(); };
         Action<string> fileGuard = path => { if (!File.Exists(path)) throw new InvalidDataException(); };
         Action<string, FileStream, string> authenticode = (_, _, _) => { };
         var policy = new AutomaticUpdatePolicy(true, 1, package.Version, ["client-a"], now.AddMinutes(5));
         try {
-            using var state = new LabState(Path.Combine(dir, "audit.jsonl"));
+            using var state = new LabState(Path.Combine(dir, "audit.jsonl"), validateUpdateClientCertificate: _ => true);
             var enrollment = Guid.NewGuid();
-            Check(state.BeginEnrollment(actor, enrollment, "fixture", "client-a", "fixture", "hub-a", 1, cert) == 200, "Enrôlement absent");
-            Check(state.ObserveEnrollment(actor, enrollment, new EnrollmentResult("LAB_ONLY", "org-lab", "client-a", "applied", 1), "fixture"), "Enrôlement non appliqué");
+            state.UpdateEnrollments.Request(actor, Guid.NewGuid(), "reason", "client-a", enrollment, request.CreateSigningRequest(), now);
+            state.UpdateEnrollments.Approve(actor, Guid.NewGuid(), "reason", enrollment, clientCert.RawData, now);
             using var inventory = new MachineInventoryStore(dir, true, dirGuard, fileGuard);
             SignedUpdateCatalog? first;
             using (var store = new UpdateStore(dir, key, packageKey, true, dirGuard, fileGuard, new string('c', 64), authenticode))

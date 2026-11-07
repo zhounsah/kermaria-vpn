@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -34,7 +35,7 @@ public static class MachineUpdateDeliveryTests
         var catalog = new UpdateCatalog("org-lab", 1, now.AddHours(2), [package]);
         var plan = new UpdateRollout("org-lab", package.Version, ["client-a", "client-b"], now.AddMinutes(-1), 1, 30);
         var actor = new Principal("lab-admin", "admin", "org-lab");
-        var thumbA = new string('a', 64); var thumbB = new string('b', 64);
+        string thumbA; string thumbB;
         var origin = new Uri("https://198.18.10.1:5443/");
         Action<string> checkDir = p => { if (!Directory.Exists(p)) throw new InvalidDataException("Dossier absent."); };
         Action<string> checkFile = p => { if (!File.Exists(p)) throw new InvalidDataException("Fichier absent."); };
@@ -49,14 +50,21 @@ public static class MachineUpdateDeliveryTests
         }
         try
         {
-            using var state = new LabState(Path.Combine(dir, "audit.jsonl"));
-            void Enroll(string client, string thumb)
+            using var state = new LabState(Path.Combine(dir, "audit.jsonl"), validateUpdateClientCertificate: _ => true);
+            string Enroll(string client)
             {
+                using var clientKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                var request = new CertificateRequest("CN=Update Fixture", clientKey, HashAlgorithmName.SHA256);
+                var san = new SubjectAlternativeNameBuilder(); san.AddUri(new Uri($"urn:kermaria:update:LAB_ONLY:org-lab:{client}"));
+                request.CertificateExtensions.Add(san.Build());
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") }, false));
+                using var cert = request.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(2));
                 var id = Guid.NewGuid();
-                Check(state.BeginEnrollment(actor, id, "fixture", client, "fixture", "hub-a", 1, thumb) == 200, "Enrôlement de fixture refusé.");
-                Check(state.ObserveEnrollment(actor, id, new EnrollmentResult("LAB_ONLY", "org-lab", client, "applied", 1), "fixture"), "Enrôlement de fixture non appliqué.");
+                state.UpdateEnrollments.Request(actor, Guid.NewGuid(), "reason", client, id, request.CreateSigningRequest(), now);
+                state.UpdateEnrollments.Approve(actor, Guid.NewGuid(), "reason", id, cert.RawData, now);
+                return Convert.ToHexStringLower(SHA256.HashData(cert.RawData));
             }
-            Enroll("client-a", thumbA); Enroll("client-b", thumbB);
+            thumbA = Enroll("client-a"); thumbB = Enroll("client-b");
             SignedUpdateCatalog? first, retry, renewedRetry;
             using (var store = new UpdateStore(dir, catalogKey, packageKey, true, checkDir, checkFile,
                 new string('c', 64), authenticodeDouble))

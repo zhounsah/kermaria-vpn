@@ -23,7 +23,7 @@ static class Enrollment
     }
     static string Identity(string org, string id)
     {
-        static bool Valid(string s) => s.Length is >= 1 and <= 128 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+        static bool Valid(string s) => s.Length is >= 1 and <= 64 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
         if (!Valid(org) || !Valid(id)) throw new ArgumentException("Identifiants invalides");
         return $"urn:kermaria:update:LAB_ONLY:{org}:{id}";
     }
@@ -103,7 +103,7 @@ static class Enrollment
         var eku = list.Where(x => x.Oid?.Value == "2.5.29.37").ToArray();
         if (eku.Length != 1) throw new InvalidDataException("EKU client unique requis");
         var usages = new X509EnhancedKeyUsageExtension(eku[0], eku[0].Critical).EnhancedKeyUsages.Cast<Oid>().Select(o => o.Value).ToArray();
-        if (!usages.Contains(ClientAuth) || usages.Contains(CodeSigning)) throw new InvalidDataException("EKU client absent ou signature de code interdite");
+        if (usages.Length != 1 || usages[0] != ClientAuth) throw new InvalidDataException("EKU Client Authentication unique requis");
         var sans = list.Where(x => x.Oid?.Value == "2.5.29.17").ToArray();
         if (sans.Length != 1) throw new InvalidDataException("SAN unique requis");
         var reader = new AsnReader(sans[0].RawData, AsnEncodingRules.DER); var seq = reader.ReadSequence(); var uris = new List<string>();

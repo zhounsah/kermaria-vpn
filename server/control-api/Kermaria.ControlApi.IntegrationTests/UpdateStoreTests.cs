@@ -28,6 +28,14 @@ public static class UpdateStoreTests
         Directory.CreateDirectory(dir);
         try
         {
+            var gateDirectory = Path.Combine(dir, "release-gate"); Directory.CreateDirectory(gateDirectory);
+            using (var gate = new UpdateStore(gateDirectory, catalogKey, packageKey, true))
+            {
+                var forbidden = package with { Version = "0.1.8" };
+                Reject(() => gate.StoreCatalog(actor, Guid.NewGuid(),
+                    UpdateAuthority.Sign(new("org-lab", 1, now.AddHours(1), [forbidden]), catalogKey, now), now),
+                    "Artefact 0.1.8 étranger accepté");
+            }
             var candidatePath = Environment.GetEnvironmentVariable("KVP_TEST_MSI_PATH");
             var expectedCandidateHash = Environment.GetEnvironmentVariable("KVP_TEST_MSI_SHA256");
             if (!string.IsNullOrEmpty(candidatePath) && !string.IsNullOrEmpty(expectedCandidateHash)) {

@@ -42,6 +42,11 @@ public static class ControlApiServiceTests
             Bad("Champ inconnu accepté", x => x["unsafe"] = true);
             Bad("Paramètre absent accepté", x => x.Remove("enableUpdateStore"));
             Bad("Origine distante acceptée", x => x["webOrigin"] = "https://example.com");
+            Bad("Racine d'enrôlement mal formée acceptée", x => x["updateEnrollmentRootSha256"] = "invalid");
+            var rootOnly = (JsonObject)cfg.DeepClone(); rootOnly["updateEnrollmentRootSha256"] = new string('a', 64);
+            Write(rootOnly);
+            Check(ControlApiServiceConfig.Load(dir, checkDirectory, checkFile).Settings(Path.Combine(dir, "audit")).UpdateEnrollmentRootSha256 == new string('a', 64),
+                "Ancre d'enrôlement sans moteur ni listener refusée");
             Write(cfg);
             File.WriteAllText(path, cfg.ToJsonString().Replace("\"mode\":\"LAB_ONLY\"", "\"mode\":\"LAB_ONLY\",\"mode\":\"LAB_ONLY\""));
             Reject(() => ControlApiServiceConfig.Load(dir, checkDirectory, checkFile), "Doublon accepté");
@@ -57,7 +62,7 @@ public static class ControlApiServiceTests
                 Reject(() => ControlApiServiceConfig.CheckSecretAcl(acl), "Lecture publique des jetons acceptée");
             }
             int checks = 0;
-            using (var audit = new LabState(Path.Combine(dir, "audit.jsonl"), _ => { if (++checks > 2) throw new InvalidDataException(); }))
+            using (var audit = new LabState(Path.Combine(dir, "audit.jsonl"), _ => { if (++checks > 4) throw new InvalidDataException(); }))
                 Check(!audit.Audit(new Principal("admin", "admin", "org-lab"), "test", "", "attempt", "test"), "Audit accepte une protection perdue");
         }
         finally { Directory.Delete(dir, true); }

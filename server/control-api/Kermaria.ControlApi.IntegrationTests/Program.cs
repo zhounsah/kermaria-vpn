@@ -14,6 +14,8 @@ ProviderAuthorityTests.Run();
 UpdateAuthorityTests.Run();
 UpdateSigningTests.Run();
 UpdateMachineIdentityTests.Run();
+UpdateEnrollmentTests.Run();
+await UpdateEnrollmentApiTests.RunAsync();
 UpdateMachinePolicyTests.Run();
 UpdatePublicationPreflightTests.Run();
 UpdateMachineResultTests.Run();

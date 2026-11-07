@@ -44,9 +44,9 @@ export class UpdateRequests {
     return text ? JSON.parse(text) : null;
   }
   async enrollmentMutation(action: "request" | "approve" | "revoke", requestId: string, input: { clientId: string; csrDerBase64: string } | { certificateDerBase64: string } | null, reason: string) {
-    if (!requestId || requestId.length > 128 || /[\x00-\x20\x7f/]/.test(requestId) || reason.trim() !== reason || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId) || reason.trim() !== reason || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid");
     let body: string;
-    if (action === "request" && input && "clientId" in input && /^[A-Za-z0-9_.-]{1,128}$/.test(input.clientId) && validDerBase64(input.csrDerBase64)) body = JSON.stringify({clientId: input.clientId, requestId, csrDerBase64: input.csrDerBase64});
+    if (action === "request" && input && "clientId" in input && /^[A-Za-z0-9_-]{1,64}$/.test(input.clientId) && validDerBase64(input.csrDerBase64)) body = JSON.stringify({clientId: input.clientId, requestId, csrDerBase64: input.csrDerBase64});
     else if (action === "approve" && input && "certificateDerBase64" in input && validDerBase64(input.certificateDerBase64)) body = JSON.stringify({certificateDerBase64: input.certificateDerBase64});
     else if (action === "revoke" && input === null) body = "{}";
     else throw new Error("invalid");
@@ -122,6 +122,6 @@ export async function listUpdaterEnrollments(): Promise<UpdaterEnrollment[]> {
   const value: unknown = await response.json();
   if (!value || typeof value !== "object" || !("enrollments" in value) || !Array.isArray(value.enrollments) || value.enrollments.length > 10000) throw new Error("unexpected");
   const entries = value.enrollments as UpdaterEnrollment[];
-  if (entries.some(e => !e || typeof e.clientId !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(e.clientId) || typeof e.requestId !== "string" || !e.requestId || e.requestId.length > 128 || /[\x00-\x20\x7f/]/.test(e.requestId) || !["pending", "approved", "revoked"].includes(e.status)) || new Set(entries.map(e => e.requestId)).size !== entries.length) throw new Error("unexpected");
+  if (entries.some(e => !e || typeof e.clientId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || typeof e.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(e.requestId) || !["pending", "approved", "revoked"].includes(e.status)) || new Set(entries.map(e => e.requestId)).size !== entries.length) throw new Error("unexpected");
   return entries.map(({clientId, requestId, status}) => ({clientId, requestId, status}));
 }

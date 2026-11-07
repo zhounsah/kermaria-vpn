@@ -213,7 +213,7 @@ public sealed class UpdateStore : IDisposable
     // Lock order: enrollment state, update store, machine journal. Journal commit precedes the HTTP response.
     internal SignedUpdateCatalog? PollAuthorized(LabState state, UpdateMachineJournal journal, IUpdateOrderSigner signer,
         string organization, string clientId, string certificateSha256, Uri origin, DateTimeOffset now, MachineInventoryStore? inventory = null)
-        => state.WithEnrollments(organization, enrollments =>
+        => state.UpdateEnrollments.WithApproved(organization, enrollments =>
         {
             lock (sync)
             {
@@ -232,7 +232,7 @@ public sealed class UpdateStore : IDisposable
                 }
                 if (plans.Length > 1) throw new InvalidDataException("Plans ciblés ambigus.");
                 var rollout = plans.Length == 1 ? plans[0].Rollout! : automatic!;
-                UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy);
+                UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy, now);
                 var package = PublishedPackage(organization, catalog, rollout.Version);
                 var packageUri = MachineUpdateDelivery.PackageUri(origin, catalog.Revision, package);
                 using var verified = OpenVerifiedPackage(package);
@@ -277,7 +277,7 @@ public sealed class UpdateStore : IDisposable
 
     internal FileStream OpenAuthorizedPackage(LabState state, UpdateMachineJournal journal, string organization,
         string clientId, string certificateSha256, Uri origin, long revision, string version, string sha256, DateTimeOffset now, MachineInventoryStore? inventory = null)
-        => state.WithEnrollments(organization, enrollments =>
+        => state.UpdateEnrollments.WithApproved(organization, enrollments =>
         {
             lock (sync)
             {
@@ -288,7 +288,7 @@ public sealed class UpdateStore : IDisposable
                 if (plans.Length > 1) throw new InvalidDataException("Plan de téléchargement ambigu.");
                 var rollout = plans.Length == 1 ? plans[0].Rollout! : AutomaticPlan(organization, clientId, certificateSha256, catalog, inventory, now);
                 if (rollout is null || rollout.Version != version) throw new InvalidDataException("Autorisation de téléchargement absente.");
-                UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy);
+                UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy, now);
                 var package = PublishedPackage(organization, catalog, version);
                 if (package.Sha256 != sha256) throw new InvalidDataException("Paquet demandé incorrect.");
                 var expectedUri = MachineUpdateDelivery.PackageUri(origin, revision, package);
@@ -328,7 +328,7 @@ public sealed class UpdateStore : IDisposable
 
     internal bool StoreAutomaticPolicy(Principal actor, Guid key, AutomaticUpdatePolicy automatic, LabState state, TimeProvider clock, string? reasonHash)
     {
-        return state.WithEnrollments(actor.Organization, enrollments =>
+        return state.UpdateEnrollments.WithApproved(actor.Organization, enrollments =>
         {
             lock (sync)
             {
@@ -351,7 +351,7 @@ public sealed class UpdateStore : IDisposable
                     UpdateMachinePolicy policy;
                     try { policy = UpdateMachinePolicyContract.Verify(machine.Envelope, catalogKey, actor.Organization, now); }
                     catch (InvalidDataException) { throw new PublicationPolicyUnavailableException(); }
-                    UpdatePublicationPreflight.CheckTargets(new(actor.Organization, automatic.Version, automatic.Clients, now, 1, 1), enrollments, policy);
+                    UpdatePublicationPreflight.CheckTargets(new(actor.Organization, automatic.Version, automatic.Clients, now, 1, 1), enrollments, policy, now);
                     var package = PublishedPackage(actor.Organization, catalog, automatic.Version);
                     using var verified = OpenVerifiedPackage(package);
                 }
@@ -378,11 +378,11 @@ public sealed class UpdateStore : IDisposable
     }
 
     private (UpdateCatalog Catalog, UpdateMachinePolicy Policy) MachineContext(string organization, string clientId,
-        string certificateSha256, EnrollmentEntry[] enrollments, DateTimeOffset now)
+        string certificateSha256, UpdateEnrollmentEntry[] enrollments, DateTimeOffset now)
     {
         CheckReady();
-        var matches = enrollments.Where(e => e.ClientId == clientId && e.CertificateThumbprint == certificateSha256 && e.State == "applied").ToArray();
-        if (matches.Length != 1 || enrollments.Count(e => e.ClientId == clientId || e.CertificateThumbprint == certificateSha256) != 1)
+        var matches = enrollments.Where(e => e.ClientId == clientId && e.CertificateSha256 == certificateSha256 && e.State == "approved" && e.NotAfter > now).ToArray();
+        if (matches.Length != 1 || enrollments.Count(e => e.State == "approved" && (e.ClientId == clientId || e.CertificateSha256 == certificateSha256)) != 1)
             throw new MachineAuthorizationDeniedException();
         if (!machinePolicies.TryGetValue(organization, out var item)) throw new InvalidDataException("Politique machine absente.");
         var policy = UpdateMachinePolicyContract.Verify(item.Envelope, catalogKey, organization, now);
@@ -484,7 +484,7 @@ public sealed class UpdateStore : IDisposable
     internal bool StoreAuthorizedRollout(Principal actor, Guid key, UpdateRollout rollout, LabState state, TimeProvider clock, long expectedRevision, string? reasonHash, UpdateMachineJournal? journal = null)
     {
         if (actor is null || rollout is null || actor.Organization != rollout.Organization) throw new InvalidDataException("Organisation invalide.");
-        return state.WithEnrollments(actor.Organization, enrollments =>
+        return state.UpdateEnrollments.WithApproved(actor.Organization, enrollments =>
         {
             lock (sync)
             {
@@ -496,7 +496,7 @@ public sealed class UpdateStore : IDisposable
                     UpdateMachinePolicy current;
                     try { current = UpdateMachinePolicyContract.Verify(policy.Envelope, catalogKey, actor.Organization, time); }
                     catch (InvalidDataException) { throw new PublicationPolicyUnavailableException(); }
-                    UpdatePublicationPreflight.CheckTargets(rollout, enrollments, current);
+                    UpdatePublicationPreflight.CheckTargets(rollout, enrollments, current, time);
                     var (catalog, _) = Current(actor.Organization, time);
                     if (catalog.Revision != expectedRevision || !catalog.Packages.Any(p => p.Version == rollout.Version && !p.Revoked))
                         throw new InvalidDataException("Catalogue périmé ou paquet révoqué.");
@@ -691,6 +691,9 @@ public sealed class UpdateStore : IDisposable
     {
         var previousMaximum = highestPackageSequence.GetValueOrDefault(catalog.Organization);
         foreach (var package in catalog.Packages) {
+            // RC2 LAB_ONLY release admission: 0.1.8 is immutable and only the final signed MSI is authorized.
+            if (package.Version == "0.1.8" && package.Sha256 != "eed33c02339d84972d11c90dfd67b3dadc46a775f6c9bbac91a4ae2525ee6dbd")
+                throw new InvalidDataException("MSI 0.1.8 non autorisé.");
             if (packageHistory.TryGetValue((catalog.Organization, package.Version), out var previous)) {
                 if (package.Sequence != previous.Sequence || package.Sha256 != previous.Sha256 || package.Size != previous.Size ||
                     package.Signature != previous.Signature || (previous.Revoked && !package.Revoked))

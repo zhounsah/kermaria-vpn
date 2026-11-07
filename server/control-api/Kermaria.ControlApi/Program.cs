@@ -58,7 +58,7 @@ using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null)
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "")
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -70,7 +70,8 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
         Environment.GetEnvironmentVariable("KVPN_LAB_ENGINE_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_TOKEN") ?? "",
         Environment.GetEnvironmentVariable("KVPN_LAB_WEB_ORIGIN") ?? "",
-        MachineEndpointSettings.FromEnvironment());
+        MachineEndpointSettings.FromEnvironment(),
+        Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_ENROLLMENT_CA_SHA256") ?? "");
 
     public void Validate()
     {
@@ -79,7 +80,10 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             (EnginePort is not null && (EnginePort is < 1 or > 65535 || EngineToken.Length < 32 || EngineToken == AdminToken || EngineToken == AuditorToken)) ||
             (EnginePort is null && EngineToken.Length != 0) ||
             (ControlToken.Length != 0 && (EnginePort is null || ControlToken.Length < 32 || ControlToken == EngineToken || ControlToken == AdminToken || ControlToken == AuditorToken)) ||
-            (WebOrigin.Length != 0 && !ValidWebOrigin(WebOrigin)))
+            (WebOrigin.Length != 0 && !ValidWebOrigin(WebOrigin)) ||
+            UpdateEnrollmentRootSha256 is null ||
+            (UpdateEnrollmentRootSha256.Length != 0 && !EngineStatusClient.ValidThumbprint(UpdateEnrollmentRootSha256)) ||
+            (Machine is not null && UpdateEnrollmentRootSha256.Length != 0 && Machine.RootCertificateSha256 != UpdateEnrollmentRootSha256))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
     }
@@ -134,6 +138,7 @@ public sealed record MutationRecord(string Actor, string Organization, string Fi
 
 public sealed class LabState : IDisposable
 {
+    public UpdateEnrollmentStore UpdateEnrollments { get; }
     private readonly object sync = new();
     private readonly Dictionary<string, Hub> hubs = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, MutationRecord> mutations = new();
@@ -144,7 +149,7 @@ public sealed class LabState : IDisposable
     private readonly string journalPath;
     private readonly Action<string>? auditGuard;
     private bool poisoned;
-    public LabState(string auditPath, Action<string>? auditGuard = null)
+    public LabState(string auditPath, Action<string>? auditGuard = null, Func<X509Certificate2, bool>? validateUpdateClientCertificate = null)
     {
         journalPath = auditPath; this.auditGuard = auditGuard;
         auditGuard?.Invoke(auditPath);
@@ -183,10 +188,11 @@ public sealed class LabState : IDisposable
                 mutations.Add(key, new(item.Actor, item.Organization, item.Fingerprint, item.Hub));
             }
             journal.Seek(0, SeekOrigin.End);
+            UpdateEnrollments = new UpdateEnrollmentStore(auditPath + ".update-enrollments.jsonl", validateUpdateClientCertificate, auditGuard);
         }
         catch { journal.Dispose(); throw; }
     }
-    public void Dispose() => journal.Dispose();
+    public void Dispose() { UpdateEnrollments.Dispose(); journal.Dispose(); }
 
     public Hub[] Hubs(string organization)
     {
@@ -378,6 +384,8 @@ public static class ControlApi
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
+        var rootHash = settings.UpdateEnrollmentRootSha256.Length != 0 ? settings.UpdateEnrollmentRootSha256 : settings.Machine?.RootCertificateSha256;
+        var enrollmentRoot = rootHash is null ? null : MachineEndpoint.LoadTrustedRoot(rootHash);
         var builder = windowsService
             ? WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory })
             : WebApplication.CreateBuilder(args);
@@ -406,9 +414,11 @@ public static class ControlApi
         if (machine is not null) app.Lifetime.ApplicationStopped.Register(machine.Dispose);
         var engine = new EngineStatusClient(settings, clock);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
-        var state = new LabState(settings.AuditPath, auditGuard);
+        var state = new LabState(settings.AuditPath, auditGuard, enrollmentRoot is null ? null :
+            certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"));
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
+        if (enrollmentRoot is not null) app.Lifetime.ApplicationStopped.Register(enrollmentRoot.Dispose);
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -483,6 +493,7 @@ public static class ControlApi
         });
 
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
+        UpdateEnrollmentEndpoints.Map(app, state, clock ?? TimeProvider.System);
         app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
         // Des droits calculés côté serveur, sans les confondre avec la disponibilité réelle du moteur.
         app.MapGet("/api/v1/capabilities", (HttpContext c) =>

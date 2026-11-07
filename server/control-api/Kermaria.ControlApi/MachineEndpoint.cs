@@ -46,13 +46,22 @@ public sealed class MachineEndpoint : IDisposable
     private MachineEndpoint(MachineEndpointSettings settings, X509Certificate2 server, X509Certificate2 root)
     { this.settings = settings; this.server = server; this.root = root; addresses = settings.ParseAddresses(); }
 
-    private static X509Certificate2 LoadCertificate(StoreName name, string sha256)
+    internal static X509Certificate2 LoadCertificate(StoreName name, string sha256)
     {
         using var store = new X509Store(name, StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
         var matches = store.Certificates.Cast<X509Certificate2>().Where(c => Convert.ToHexStringLower(SHA256.HashData(c.RawData)) == sha256).ToArray();
         if (matches.Length != 1) throw new InvalidOperationException("Certificat machine absent ou ambigu.");
         return matches[0];
+    }
+
+    internal static X509Certificate2 LoadTrustedRoot(string sha256)
+    {
+        var certificate = LoadCertificate(StoreName.Root, sha256);
+        if (!certificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(e => e.CertificateAuthority) ||
+            certificate.NotBefore.ToUniversalTime() > DateTime.UtcNow || certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
+        { certificate.Dispose(); throw new InvalidOperationException("Racine LAB_ONLY absente ou invalide."); }
+        return certificate;
     }
 
     public static MachineEndpoint Load(MachineEndpointSettings settings)
@@ -86,6 +95,9 @@ public sealed class MachineEndpoint : IDisposable
         }
         catch (Exception ex) when (ex is CryptographicException or ArgumentException) { return false; }
     }
+
+    public bool ValidateUpdateEnrollmentCertificate(X509Certificate2 certificate) =>
+        ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2");
 
     private static X509ChainPolicy CreateChainPolicy(X509Certificate2 root, string eku)
     {
@@ -263,7 +275,10 @@ public sealed class MachineEndpoint : IDisposable
         try {
             var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
             if (store is not null && certificate is not null)
-                envelope = store.ReadAuthorizedCatalog(organization, client, Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), DateTimeOffset.UtcNow);
+                envelope = audit.UpdateEnrollments.WithApproved(organization, entries => {
+                    if (UpdateMachineIdentity.Resolve(certificate, entries, DateTimeOffset.UtcNow) != client) throw new MachineAuthorizationDeniedException();
+                    return store.ReadAuthorizedCatalog(organization, client, Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), DateTimeOffset.UtcNow);
+                });
         } catch (MachineAuthorizationDeniedException) {
             context.Response.StatusCode = audit.Audit(actor, "machine.update.catalog", client, "denied", correlation) ? 403 : 503; return;
         } catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { }
@@ -278,7 +293,7 @@ public sealed class MachineEndpoint : IDisposable
             context.Request.Headers.ContainsKey("Origin") || context.Request.Query.Count != 0) return null;
         var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
         return certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2")
-            ? UpdateMachineIdentity.Resolve(certificate, audit.Enrollments(organization)) : null;
+            ? UpdateMachineIdentity.Resolve(certificate, audit.UpdateEnrollments.Read(organization), DateTimeOffset.UtcNow) : null;
     }
 
     private async Task HandleInventory(HttpContext context, string organization, LabState audit, string correlation, MachineInventoryStore? inventory, TimeProvider clock)
@@ -302,9 +317,13 @@ public sealed class MachineEndpoint : IDisposable
                 var cert = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
                 if (cert is null) throw new InvalidDataException("Certificat absent.");
                 try {
-                    var created = inventory.Record(organization, client, Convert.ToHexStringLower(SHA256.HashData(cert.RawData)), key, report, clock.GetUtcNow());
+                    var created = audit.UpdateEnrollments.WithApproved(organization, entries => {
+                        if (UpdateMachineIdentity.Resolve(cert, entries, clock.GetUtcNow()) != client) throw new MachineAuthorizationDeniedException();
+                        return inventory.Record(organization, client, Convert.ToHexStringLower(SHA256.HashData(cert.RawData)), key, report, clock.GetUtcNow());
+                    });
                     outcome = created ? "recorded" : "replay"; status = 200;
-                } catch (MachineInventoryConflictException) { outcome = "conflict"; status = 409; }
+                } catch (MachineAuthorizationDeniedException) { outcome = "denied"; status = 403; }
+                catch (MachineInventoryConflictException) { outcome = "conflict"; status = 409; }
                 catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or System.Security.SecurityException) { outcome = "unavailable"; status = 503; }
             }
         } catch (InvalidDataException) { outcome = "invalid"; status = 400; }
@@ -338,7 +357,13 @@ public sealed class MachineEndpoint : IDisposable
                 var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
                 if (certificate is null) throw new InvalidDataException("Certificat absent.");
                 var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
-                try { var created = store.RecordAuthorizedResult(journal, organization, client, thumb, bytes, key, DateTimeOffset.UtcNow); result = created ? "recorded" : "replay"; status = 200; }
+                try {
+                    var created = audit.UpdateEnrollments.WithApproved(organization, entries => {
+                        if (UpdateMachineIdentity.Resolve(certificate, entries, DateTimeOffset.UtcNow) != client) throw new MachineAuthorizationDeniedException();
+                        return store.RecordAuthorizedResult(journal, organization, client, thumb, bytes, key, DateTimeOffset.UtcNow);
+                    });
+                    result = created ? "recorded" : "replay"; status = 200;
+                }
                 catch (MachineAuthorizationDeniedException) { result = "denied"; status = 403; }
                 catch (MachineResultConflictException) { result = "refused"; status = 409; }
                 catch (InvalidDataException) { result = "unavailable"; status = 503; }
