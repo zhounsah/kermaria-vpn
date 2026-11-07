@@ -28,6 +28,27 @@ public static class UpdateStoreTests
         Directory.CreateDirectory(dir);
         try
         {
+            var candidatePath = Environment.GetEnvironmentVariable("KVP_TEST_MSI_PATH");
+            var expectedCandidateHash = Environment.GetEnvironmentVariable("KVP_TEST_MSI_SHA256");
+            if (!string.IsNullOrEmpty(candidatePath) && !string.IsNullOrEmpty(expectedCandidateHash)) {
+                var candidateDir = Path.Combine(dir, "candidate"); Directory.CreateDirectory(candidateDir);
+                using var candidateFile = File.OpenRead(candidatePath);
+                var candidateDigest = SHA256.HashData(candidateFile);
+                Check(Convert.ToHexStringLower(candidateDigest) == expectedCandidateHash, "Empreinte MSI différente");
+                var candidatePackage = new UpdatePackage("0.1.2", 1, expectedCandidateHash, candidateFile.Length,
+                    Convert.ToBase64String(packageKey.SignHash(candidateDigest, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
+                var candidateCatalog = UpdateAuthority.Sign(new UpdateCatalog("org-lab", 1, now.AddHours(1), [candidatePackage]), catalogKey, now);
+                using (var candidateStore = new UpdateStore(candidateDir, catalogKey, packageKey, true)) {
+                    Check(candidateStore.StoreCatalog(actor, Guid.NewGuid(), candidateCatalog, now), "Catalogue du MSI non stocké");
+                    candidateFile.Position = 0;
+                    Check(candidateStore.StorePackage(actor, Guid.NewGuid(), "0.1.2", candidateFile, now), "MSI non stocké");
+                    var statusJson = System.Text.Json.JsonSerializer.Serialize(candidateStore.Status("org-lab", now));
+                    Check(statusJson.Contains("quarantined"), "MSI non quarantainé");
+                }
+                using (var candidateReopened = new UpdateStore(candidateDir, catalogKey, packageKey))
+                    Check(candidateReopened.Audit("org-lab").Length == 2, "MSI non relu après redémarrage");
+                Console.WriteLine("MSI fourni : catalogue ECDSA de test stocké, paquet en quarantaine et reprise locale vérifiés.");
+            }
             try { using var missing = new UpdateStore(dir, catalogKey, packageKey); throw new Exception("Initialisation implicite acceptée"); }
             catch (FileNotFoundException) { }
             using (var store = new UpdateStore(dir, catalogKey, packageKey, initialize: true))
