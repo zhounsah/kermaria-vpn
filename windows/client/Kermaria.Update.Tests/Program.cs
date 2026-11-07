@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Kermaria.Update;
 
 await ApplyTests.RunAsync();
+UpdateCatalogTests.Run();
 using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var now = DateTimeOffset.UtcNow;
