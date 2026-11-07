@@ -6,6 +6,19 @@ public static class UpdateAuthorityTests
     public static void Run() {
         static void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
         static void Reject(Action action, string why) { try { action(); } catch (InvalidDataException) { return; } throw new InvalidOperationException(why); }
+        var candidatePath = Environment.GetEnvironmentVariable("KVP_TEST_MSI_PATH");
+        var candidateHash = Environment.GetEnvironmentVariable("KVP_TEST_MSI_SHA256");
+        if (!string.IsNullOrEmpty(candidatePath) && !string.IsNullOrEmpty(candidateHash)) {
+            using var candidateKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var file = File.OpenRead(candidatePath);
+            var digest = SHA256.HashData(file);
+            Check(Convert.ToHexStringLower(digest) == candidateHash, "empreinte MSI inattendue");
+            var candidate = new UpdatePackage("0.1.0-rc.2", 1, candidateHash, file.Length,
+                Convert.ToBase64String(candidateKey.SignHash(digest, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
+            file.Position = 0;
+            UpdateAuthority.VerifyPackage(file, candidate, candidateKey);
+            Console.WriteLine("MSI fourni : empreinte et signature ECDSA de test vérifiées ; Authenticode non qualifié.");
+        }
         using var catalogKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var packageKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var wrongKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
