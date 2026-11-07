@@ -1,6 +1,7 @@
 using Kermaria.Update;
 
-// Explicit native diagnostic for the isolated RC2 clone. It never invokes MSI.
+// Explicit native SCM diagnostic for the isolated RC2 clone. It never invokes MSI.
+// The production miniport gate is separate and requires the updater's LocalSystem context.
 internal static class NativeAgentMaintenanceProbe
 {
     private sealed class ControlledFailure : Exception;
@@ -19,7 +20,6 @@ internal static class NativeAgentMaintenanceProbe
             UpdateHandoff.Pending(staging) || new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null ||
             WindowsInstallerInventory.Installed().Version != new Version(0, 1, 5) || LabMaintenance.ReadAgentStartType() != 3)
             throw new InvalidDataException("Prévol de la sonde SCM non satisfait");
-        LabMaintenance.RequireDisconnectedMiniport();
 
         ApplyMutex.Run(() =>
         {
@@ -62,13 +62,11 @@ internal static class NativeAgentMaintenanceProbe
         if (LabMaintenance.ReadAgentStartType() != 4 || !File.Exists(marker))
             throw new InvalidDataException("Maintenance SCM non confirmée");
         ProtectedDirectory.CheckFile(marker);
-        LabMaintenance.RequireDisconnectedMiniport();
     }
 
     private static void RequireRestored(string marker)
     {
         if (LabMaintenance.ReadAgentStartType() != 3 || File.Exists(marker))
             throw new InvalidDataException("Mode SCM initial non restauré");
-        LabMaintenance.RequireDisconnectedMiniport();
     }
 }
