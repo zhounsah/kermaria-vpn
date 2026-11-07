@@ -62,10 +62,113 @@ foreach (var bad in new[] { content[..^1], content.Concat(new byte[] { 1 }).ToAr
     try { await PackageDigest.VerifyAsync(new MemoryStream(bad), descriptor, key, CancellationToken.None); throw new Exception("Paquet altéré accepté"); }
     catch (InvalidDataException) { }
 }
+if (!ProductVersion.TryParse("0.1.0-rc.1", out var rc1) || !ProductVersion.TryParse("0.1.0-rc.2", out var rc2) ||
+    !ProductVersion.TryParse("0.1.0", out var release) || rc1.CompareTo(rc2) >= 0 || rc2.CompareTo(release) >= 0)
+    throw new Exception("Ordre des versions produit invalide");
+foreach (var badVersion in new[] { "0.1", "0.01.0", "0.1.0-rc.0", "0.1.0-rc.01", "0.1.0+build", "0.1.0-beta.1", "0.1.0.1" })
+    if (ProductVersion.TryParse(badVersion, out _)) throw new Exception("Version ambiguë acceptée : " + badVersion);
+
+var testDirectory = Path.Combine(Path.GetTempPath(), "kvp-update-test-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(testDirectory);
+try
+{
+    // The injected checks are test doubles. Production uses Windows ACL checks.
+    Action<string> checkDir = path => { if (!Directory.Exists(path)) throw new InvalidDataException(); };
+    Action<string> checkFile = path => { if (!File.Exists(path)) throw new InvalidDataException(); };
+    var binding = ReplayJournal.Binding("client-1", origin, key.ExportSubjectPublicKeyInfo());
+    using (var initial = new ReplayJournal(testDirectory, binding, checkDir, checkFile, true))
+    {
+        try { using var duplicate = new ReplayJournal(testDirectory, binding, checkDir, checkFile, false); throw new Exception("Verrou concurrent accepté"); }
+        catch (IOException) { }
+        initial.Reserve(7, payload["deploymentId"]!.GetValue<string>(), Signed(payload));
+    }
+    using (var restarted = new ReplayJournal(testDirectory, binding, checkDir, checkFile, false))
+    {
+        if (restarted.Read().Sequence != 7) throw new Exception("Séquence perdue au redémarrage");
+        Reject("rejeu inférieur", () => restarted.Reserve(6, payload["deploymentId"]!.GetValue<string>(), Signed(payload)));
+        Reject("même séquence contenu différent", () => restarted.Reserve(7, payload["deploymentId"]!.GetValue<string>(), Encoding.UTF8.GetBytes("autre")));
+    }
+    Reject("liaison différente", () => { using var wrong = new ReplayJournal(testDirectory, new string('F', 64), checkDir, checkFile, false); });
+    File.WriteAllText(Path.Combine(testDirectory, "update-replay.v1"), "endommagé");
+    Reject("journal corrompu", () => { using var corrupt = new ReplayJournal(testDirectory, binding, checkDir, checkFile, false); });
+    File.Delete(Path.Combine(testDirectory, "update-replay.v1"));
+    Reject("journal absent", () => { using var missing = new ReplayJournal(testDirectory, binding, checkDir, checkFile, false); });
+
+    using var journal = new ReplayJournal(testDirectory, binding, checkDir, checkFile, true);
+    var request = (JsonObject)payload.DeepClone();
+    request["package"] = new JsonObject { ["url"] = descriptor.Url, ["size"] = descriptor.Size, ["sha256"] = descriptor.Sha256, ["signature"] = descriptor.Signature };
+    request["version"] = "0.1.0-rc.2";
+    var envelope = Signed(request);
+    int checks = 0;
+    using var coordinator = new UpdateCoordinator(new HttpClient(new PollHandler(envelope, content)), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => checks++);
+    using (var prepared = await coordinator.PollAsync(CancellationToken.None))
+        if (prepared.Deployment.Version != "0.1.0-rc.2" || checks != 1) throw new Exception("Orchestration incomplète");
+    using (var resumed = await coordinator.PollAsync(CancellationToken.None)) { }
+    if (checks != 2 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0) throw new Exception("Reprise ou suppression invalide");
+    using (var truncated = new UpdateCoordinator(new HttpClient(new PollHandler(envelope, content[..^1])), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => throw new Exception("Authenticode appelé sur paquet tronqué")))
+    {
+        try { using var unexpected = await truncated.PollAsync(CancellationToken.None); throw new Exception("Paquet tronqué accepté"); }
+        catch (InvalidDataException) { }
+    }
+    using (var rejected = new UpdateCoordinator(new HttpClient(new PollHandler(envelope, content)), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => throw new InvalidDataException("Signature refusée")))
+    {
+        try { using var unexpected = await rejected.PollAsync(CancellationToken.None); throw new Exception("Signature rejetée acceptée"); }
+        catch (InvalidDataException) { }
+    }
+    using (var interrupted = new UpdateCoordinator(new HttpClient(new InterruptedHandler(envelope, content)), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => throw new Exception("Authenticode appelé après coupure")))
+    {
+        try { using var unexpected = await interrupted.PollAsync(CancellationToken.None); throw new Exception("Coupure acceptée"); }
+        catch (IOException) { }
+    }
+    if (journal.Read().Sequence != 7 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
+        throw new Exception("Reprise après échec invalide");
+    using (var resumed = await coordinator.PollAsync(CancellationToken.None)) { }
+    if (OperatingSystem.IsWindows())
+    {
+        string unsignedPath = Path.Combine(testDirectory, "unsigned.msi");
+        using var unsigned = new FileStream(unsignedPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+        unsigned.Write(content); unsigned.Flush(true);
+        Reject("Authenticode absent", () => Authenticode.Verify(unsignedPath, unsigned));
+    }
+}
+finally { Directory.Delete(testDirectory, true); }
 Console.WriteLine("Vérifications locales des métadonnées et limite HTTP : OK");
 
 sealed class FakeHandler(byte[] bytes) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+}
+
+sealed class PollHandler(byte[] envelope, byte[] package) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(request.RequestUri!.AbsolutePath == "/poll" ? envelope : package) });
+}
+
+sealed class InterruptedHandler(byte[] envelope, byte[] package) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = request.RequestUri!.AbsolutePath == "/poll"
+            ? new ByteArrayContent(envelope) : new InterruptedContent(package) });
+}
+sealed class InterruptedContent(byte[] content) : HttpContent
+{
+    protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new NotSupportedException();
+    protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new InterruptedStream(content));
+}
+sealed class InterruptedStream(byte[] content) : MemoryStream(content)
+{
+    private bool first = true;
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (!first) throw new IOException("Coupure simulée");
+        first = false;
+        return base.ReadAsync(buffer[..Math.Min(3, buffer.Length)], cancellationToken);
+    }
 }

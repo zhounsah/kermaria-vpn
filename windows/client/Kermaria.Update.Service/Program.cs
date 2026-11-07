@@ -1,0 +1,63 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation SCM --service requise");
+Scm.Run();
+
+// Independent SCM process. The update pipeline is deliberately not activated until
+// configuration, durable identity, version policy and service integration are qualified.
+static class Scm
+{
+    const string Name = "KermariaVpnUpdate";
+    const uint OwnProcess = 0x10, Stopped = 1, StartPending = 2, StopPending = 3, Running = 4;
+    static readonly ManualResetEventSlim Stop = new(false);
+    static readonly ServiceMain MainDelegate = ServiceMainCallback;
+    static readonly Handler HandlerDelegate = Control;
+    static IntPtr handle;
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Entry { public string? name; public ServiceMain? callback; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Status { public uint type, state, accepted, win32Exit, serviceExit, checkpoint, waitHint; }
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate void ServiceMain(uint argc, IntPtr argv);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint Handler(uint control, uint eventType, IntPtr eventData, IntPtr context);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool StartServiceCtrlDispatcher(Entry[] table);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr RegisterServiceCtrlHandlerEx(string name, Handler callback, IntPtr context);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetServiceStatus(IntPtr handle, ref Status status);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr RegisterEventSource(string? server, string source);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern bool ReportEvent(IntPtr source, ushort type, ushort category, uint id, IntPtr sid, ushort count, uint size, string[] strings, IntPtr data);
+    [DllImport("advapi32.dll")] static extern bool DeregisterEventSource(IntPtr source);
+
+    public static void Run()
+    {
+        if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() }))
+            throw new Win32Exception();
+    }
+    static void Set(uint state, uint error = 0)
+    {
+        var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0,
+            win32Exit = error, waitHint = state is StartPending or StopPending ? 10000u : 0 };
+        if (!SetServiceStatus(handle, ref status)) throw new Win32Exception();
+    }
+    static void Log(string state)
+    {
+        var source = RegisterEventSource(null, "Application");
+        if (source == IntPtr.Zero) return;
+        try { ReportEvent(source, 4, 0, 0, IntPtr.Zero, 1, 0, new[] { JsonSerializer.Serialize(new { service = Name, update_state = state }) }, IntPtr.Zero); }
+        finally { DeregisterEventSource(source); }
+    }
+    static uint Control(uint control, uint eventType, IntPtr eventData, IntPtr context)
+    {
+        if (control is 1 or 5) { try { Set(StopPending); Stop.Set(); } catch { return 1; } }
+        return 0;
+    }
+    static void ServiceMainCallback(uint argc, IntPtr argv)
+    {
+        handle = RegisterServiceCtrlHandlerEx(Name, HandlerDelegate, IntPtr.Zero);
+        if (handle == IntPtr.Zero) return;
+        uint error = 0;
+        try { Set(StartPending); Log("unavailable_not_configured"); Set(Running); Stop.Wait(); }
+        catch { error = 1064; }
+        finally { try { Set(Stopped, error); } catch { } }
+    }
+}

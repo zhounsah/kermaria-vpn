@@ -45,7 +45,7 @@ public static class UpdateMetadata
         var deployment = JsonSerializer.Deserialize<Deployment>(payload, JsonOptions) ?? throw new InvalidDataException("Payload absent");
         if (deployment.Schema != "kermaria-update-deployment-v1" || deployment.ClientId != clientId ||
             !Guid.TryParseExact(deployment.DeploymentId, "D", out _) || deployment.Sequence <= lastSequence ||
-            !Version.TryParse(deployment.Version, out var version) || version.Major < 0 || version.Minor < 0 ||
+            !ProductVersion.TryParse(deployment.Version, out _) ||
             deployment.Revoked || deployment.NotBefore >= deployment.ExpiresAt || now < deployment.NotBefore || now >= deployment.ExpiresAt ||
             deployment.Package is null || deployment.Package.Size is <= 0 or > MaxPackageBytes ||
             deployment.Package.Sha256 is null || deployment.Package.Sha256.Length != 64 ||
