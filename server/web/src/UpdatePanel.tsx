@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 export type UpdateClient = { id: string; state: string; version: string | null };
 export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked" };
 export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
-export type UpdateSnapshot = { releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean };
+export type UpdateSnapshot = { releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
 export type UpdateActions = {
   publish: (catalog: File, msi: File, version: string, reason: string) => Promise<void>;
   schedule: (version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) => Promise<void>;
@@ -64,6 +64,7 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
       <button className="primary" type="submit" disabled={!canManage || busy || !clients.length}>Planifier</button>
     </form>
+    <h3>Intentions enregistrées</h3><div className="table-wrap"><table><thead><tr><th>Identifiant</th><th>Version</th><th>État</th><th>Cibles</th></tr></thead><tbody>{snapshot.rollouts.length ? snapshot.rollouts.map(r => <tr key={r.rolloutId}><td>{r.rolloutId}</td><td>{r.version}</td><td>Planifiée</td><td>Vérification indisponible</td></tr>) : <tr><td colSpan={4}>Aucune intention enregistrée.</td></tr>}</tbody></table></div>
     <h3>Résultats signalés</h3>{!snapshot.resultsAvailable && <p>Résultats des postes indisponibles.</p>}<div className="table-wrap"><table><thead><tr><th>Poste</th><th>Version</th><th>État observé</th><th>Date</th></tr></thead><tbody>{snapshot.results.length ? snapshot.results.map((r, index) => <tr key={`${r.clientId}-${r.version}-${index}`}><td>{r.clientId}</td><td>{r.version}</td><td>{r.state}</td><td>{r.at ? new Date(r.at).toLocaleString("fr-FR") : "Non connue"}</td></tr>) : <tr><td colSpan={4}>{snapshot.resultsAvailable ? "Aucun résultat signalé." : "Indisponible"}</td></tr>}</tbody></table></div>
   </section>;
 }

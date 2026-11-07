@@ -1,6 +1,6 @@
 # Préparation du catalogue de mises à jour — RC2 LAB_ONLY
 
-État : **prototype local non raccordé**. Aucune publication ni installation ne peut être déclenchée par cette contribution. La console existante et l'API d'administration ne proposent pas encore les opérations de mise à jour. Ce travail ne fournit pas une RC2 qualifiée.
+État : **intégration locale partielle**, pas de RC2 qualifiée. L'API administrative fournit des routes authentifiées de stockage de catalogue, de paquet en quarantaine et d'intention planifiée lorsque le stockage est injecté. Le programme standard ne l'injecte pas encore et renvoie 503. La console utilise ces routes ; elle affiche la quarantaine, les cibles non vérifiées et les résultats indisponibles. Aucune distribution ou installation n'est activée.
 
 ## Contrat préparatoire
 
@@ -15,7 +15,7 @@ Le contrôle de révision prend une borne fournie par l'appelant. Il ne garantit
 ## Travail restant avant activation
 
 - Compléter le protocole commun avec le service Windows, les racines de confiance, la rotation et la révocation des clés ainsi que la validation Authenticode et des propriétés MSI.
-- Ajouter un stockage transactionnel durable pour paquets, catalogues, séquences, ordres, résultats et audit, avec idempotence et reprise après interruption.
+- Raccorder au démarrage le stockage local existant avec une configuration et des clés protégées ; compléter les ordres et résultats durables, ainsi que la reprise après interruption.
 - Relier des opérations d'administration authentifiées et autorisées, auditables et protégées contre le rejeu à la console Web ; vérifier l'appartenance des cibles et le contrôle d'accès par organisation.
 - Fournir un point d'accès machine mTLS indépendant des sessions VPN et relier le service client à la distribution, aux résultats authentifiés et à la gestion des coupures.
 - Traiter l'installation exclusive, la session VPN active, les contrôles de santé et le retour arrière ; qualifier l'ensemble sur les VM DEV explicitement identifiées.
@@ -23,3 +23,5 @@ Le contrôle de révision prend une borne fournie par l'appelant. Il ne garantit
 ## Vérifications
 
 `dotnet run --project server/control-api/Kermaria.ControlApi.IntegrationTests -c Release` inclut les tests du contrat : clés incorrectes, altération, troncature, expiration, révocation, organisation, révision, ciblage et lots. La suite inclut aussi les tests HTTP préexistants de l'API. `dotnet build server/control-api/Kermaria.ControlApi/Kermaria.ControlApi.csproj -c Release -warnaserror` compile l'API. Aucun test de distribution réseau, installation MSI ou VM n'est revendiqué.
+
+La route `/machine/v1/updates/poll` vérifie le certificat client par mTLS et son association unique à un enrôlement appliqué. Elle journalise la tentative et répond actuellement 503 pour une identité reconnue ; aucune connexion mTLS réelle n'a été testée pour cette route. Le test navigateur de la nouvelle page n'a pas pu démarrer : lancement Chromium `spawn UNKNOWN`.

@@ -139,6 +139,11 @@ public sealed class MachineEndpoint : IDisposable
 
     public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation)
     {
+        if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/poll" && HttpMethods.IsGet(context.Request.Method))
+        {
+            await HandleUpdatePoll(context, organization, audit, correlation);
+            return;
+        }
         if (!context.Request.IsHttps || context.Request.Path != "/machine/v1/effective-l3" || !HttpMethods.IsGet(context.Request.Method))
         { context.Response.StatusCode = 404; return; }
         var actor = new Principal("machine", "machine", organization);
@@ -148,6 +153,25 @@ public sealed class MachineEndpoint : IDisposable
         { context.Response.StatusCode = 503; return; }
         context.Response.StatusCode = result.Status;
         if (result.Result is not null) await context.Response.WriteAsJsonAsync(result.Result, context.RequestAborted);
+    }
+
+    // Les ordres restent indisponibles tant que les paquets sont en quarantaine et que le
+    // catalogue n'est pas vérifié côté client. Cette route n'utilise aucune session navigateur.
+    private async Task HandleUpdatePoll(HttpContext context, string organization, LabState audit, string correlation)
+    {
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.update.poll", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        string? client = null;
+        if (!context.Request.Headers.ContainsKey("Authorization") && !context.Request.Headers.ContainsKey("Cookie") &&
+            !context.Request.Headers.ContainsKey("Origin") && context.Request.Query.Count == 0)
+        {
+            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+            if (certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2"))
+                client = UpdateMachineIdentity.Resolve(certificate, audit.Enrollments(organization));
+        }
+        var outcome = client is null ? "denied" : "unavailable";
+        if (!audit.Audit(actor, "machine.update.poll", client ?? "", outcome, correlation)) { context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = client is null ? 403 : 503;
     }
 
     private async Task<(int Status, EffectiveL3Grant? Result)> Read(HttpContext context, string organization, EngineStatusClient engine)
