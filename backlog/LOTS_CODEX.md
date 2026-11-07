@@ -6,6 +6,8 @@
 
 > **WPF natif :** la révision MSI `d201499` a réellement ouvert sa fenêtre depuis le raccourci sur la clone isolée, avec « Service indisponible » et champs « Non disponible », sans clic Connect. La correction de taille initiale a été intégrée au nouveau MSI signé `e8690f5` et a été vérifiée visuellement sur la clone sans maximisation. [Ouverture](../windows/client/Kermaria.Client/QUALIFICATION_WPF_RC2_20261107.md) et [taille initiale](../windows/client/Kermaria.Client/QUALIFICATION_WPF_TAILLE_INITIALE_e8690f5.md).
 
+> **Démarrage updater :** après redémarrage invité de la clone isolée avec le MSI `e8690f5`, `KermariaVpnUpdate` est resté `Running/Auto` au moins 1 min 42 s ; agent `Stopped/Manual`, aucun helper ni configuration update. Aucune mise à jour réseau n'est ainsi démontrée. [Preuve](../docs/RC2_REPRISE_20261107.md).
+
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
 > **Gel RC1 du 7 novembre :** correction IPC des listes v2 volumineuses ; packaging `v0.1.0-rc.1` à deux paquets liés, scripts DEV inclus, garde de version PnP et tests mTLS/CRL locaux rétablis. Aucun nouveau protocole ni pilote modifié. La qualification Windows A/B attend des identités LAB_ONLY persistantes émises par une voie autorisée ; la RC1 construite n'est pas un GO LAB.
