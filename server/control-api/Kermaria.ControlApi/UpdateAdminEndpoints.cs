@@ -118,6 +118,26 @@ public static class UpdateAdminEndpoints
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException) { return Finish(c, audit, actor!, "update.package.approval", "unavailable", Results.StatusCode(503)); }
         });
 
+        app.MapPost("/api/v1/updates/packages/{version}/publish", async (HttpContext c, string version) =>
+        {
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, "update.package.publish");
+            if (failure is not null) return failure;
+            try
+            {
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, "update.package.publish", "invalid_content_type", Results.StatusCode(415));
+                var input = await ReadJson<UpdateApprovalRequest>(c, 8192);
+                if (input.CatalogRevision <= 0) return Finish(c, audit, actor!, "update.package.publish", "invalid_request", Results.BadRequest());
+                bool created = store!.PublishPackage(actor!, key, version, input.CatalogRevision, clock, reasonHash);
+                var response = new { version, catalogRevision = input.CatalogRevision, status = "publication_recorded", packageStatus = "quarantined", delivery = "unavailable" };
+                return Finish(c, audit, actor!, "update.package.publish", created ? "recorded" : "replay", Results.Json(response, statusCode: created ? 201 : 200));
+            }
+            catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, "update.package.publish", "invalid_request", Results.BadRequest()); }
+            catch (PackagePublicationUnavailableException) { return Finish(c, audit, actor!, "update.package.publish", "unavailable", Results.StatusCode(503)); }
+            catch (PackagePublicationConflictException) { return Finish(c, audit, actor!, "update.package.publish", "conflict", Results.Conflict()); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, "update.package.publish", "unavailable", Results.StatusCode(503)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException) { return Finish(c, audit, actor!, "update.package.publish", "unavailable", Results.StatusCode(503)); }
+        });
+
         app.MapPost("/api/v1/updates/rollouts", async (HttpContext c) =>
         {
             var (actor, key, reasonHash, failure) = Begin(c, store, audit, "update.rollout.store");

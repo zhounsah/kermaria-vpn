@@ -1,6 +1,14 @@
 # Préparation de l'émission de mises à jour
 
-**Livraison fermée.** Cette tranche limite la création des plans et prépare la sélection d'une clé d'ordre. Elle n'ajoute pas de commande de publication, ne signe ni ne remet d'ordre depuis l'API et n'ouvre pas le téléchargement machine. Les paquets restent en quarantaine. Aucun MSI n'est exécuté.
+**Livraison fermée.** L'API peut enregistrer une décision administrative de publication après approbation et nouvelle vérification ; cette décision ne signe ni ne remet d'ordre et n'ouvre pas le téléchargement machine. Les paquets restent en quarantaine. Aucun MSI n'est exécuté.
+
+## Décision administrative de publication
+
+`POST /api/v1/updates/packages/{version}/publish` accepte `{"catalogRevision":1}` avec les mêmes contrôles de principal admin, CSRF, motif, `Idempotency-Key` et audit que les autres mutations. Le catalogue doit être courant et non expiré, le paquet non révoqué et stocké, et une approbation Authenticode antérieure doit lier exactement organisation, révision, version, SHA-256 et pin courant. Le fichier est ouvert sans partage en écriture ou suppression ; sa taille et sa signature ECDSA sont vérifiées, Authenticode et le pin sont revérifiés, puis l'intégrité est recontrôlée. Le catalogue est revérifié juste avant le remplacement durable de l'état.
+
+Une preuve absente, une chaîne indisponible, une révocation ou un catalogue périmé donnent `503` ; un conflit de clé ou de motif donne `409`. La réponse `201`, ou `200` pour un rejeu identique, porte `status: publication_recorded`, `packageStatus: quarantined` et `delivery: unavailable`. Même un rejeu doit repasser la vérification Authenticode courante : une chaîne devenue invalide produit `503`. La décision et son audit interne sont enregistrés ensemble dans l'instantané du stockage, liés à l'organisation, à la révision, au hash et au pin. Le statut de consultation `publication: recorded_historical` indique uniquement une décision historique, pas la validité actuelle de la chaîne ; le paquet reste en quarantaine.
+
+L'audit HTTP d'intention précède le commit et celui du résultat suit le commit. Si le dernier échoue, la réponse peut être `503` alors que la décision est durable ; reprendre avec la même clé et le même motif après réparation de l'audit. Une ancienne version du binaire ne connaît pas l'événement `publication` et ne doit pas ouvrir cet état sans procédure de migration. Les contrôles de révocation dépendent de l'horloge et des sources de révocation Windows ; un changement après la vérification ne peut pas être exclu, d'où une nouvelle vérification obligatoire avant toute future remise.
 
 ## Plans administratifs
 
@@ -16,7 +24,7 @@ Le pin de ce certificat n'est pas encore chargé depuis la configuration protég
 
 ## Restant avant émission ou téléchargement
 
-- Ajouter la publication explicite admin et son événement durable idempotent, avec configuration protégée du certificat d'ordre et audit ; vérifier l'approbation Authenticode courante et le pin serveur.
+- Raccorder la configuration protégée du certificat d'ordre et son audit à la future émission ; la décision de publication enregistrée ne fournit aucune autorisation de remise à elle seule.
 - Sous des verrous à ordre défini, revalider cible et révocation, signer l'ordre puis l'enregistrer dans `UpdateMachineJournal` avant toute remise. Un rejeu doit retrouver **les mêmes octets signés** sans générer un nouvel ordre ; la reprise après panne et les cas de perte de réponse restent à tester.
 - Définir une liaison vérifiable avec la révision exacte du catalogue directement vérifié par le client, puis une route de téléchargement mTLS ciblée. Avant et pendant la remise, recontrôler catalogue, politique machine, enregistrement d'ordre, intégrité, Authenticode et pin ; définir le comportement en cas de révocation concurrente. Ne pas servir un fichier après perte de propriété ou de preuve.
 - Qualifier le signataire CNG et sa non-exportabilité dans une VM DEV, avec vraie identité machine, serveur, catalogue et paquet signé. Aucun test local ne prouve une connexion mTLS, une chaîne Authenticode réelle, une émission ni une installation.

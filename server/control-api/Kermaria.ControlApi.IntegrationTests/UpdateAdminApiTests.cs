@@ -120,6 +120,10 @@ public static class UpdateAdminApiTests
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 Check(body.RootElement.GetProperty("status").GetString() == "quarantined", "Paquet non quarantainé");
             }
+            using (var noApproval = Mutation("/api/v1/updates/packages/0.1.2/publish", admin, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1 })))
+            using (var noApprovalResponse = await http.SendAsync(noApproval)) Check(noApprovalResponse.StatusCode == HttpStatusCode.ServiceUnavailable, "Publication sans approbation acceptée");
+            using (var denied = Mutation("/api/v1/updates/packages/0.1.2/publish", auditor, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1 })))
+            using (var response = await http.SendAsync(denied)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Publication auditeur acceptée");
             using (var request = Mutation("/api/v1/updates/packages/0.1.2/approval", auditor, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1 })))
             using (var response = await http.SendAsync(request)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Approbation auditeur acceptée");
             var approvalId = Guid.NewGuid();
@@ -132,6 +136,22 @@ public static class UpdateAdminApiTests
                 Check(body.RootElement.GetProperty("packageStatus").GetString() == "quarantined", "Quarantaine levée à tort");
             }
             Check(approvalChecks == 1, "Vérification du double répétée ou absente");
+            var publicationId = Guid.NewGuid();
+            for (int i = 0; i < 2; i++)
+            {
+                using var request = Mutation("/api/v1/updates/packages/0.1.2/publish", admin, publicationId, JsonContent.Create(new { catalogRevision = 1 }));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Publication ou rejeu HTTP invalide");
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(body.RootElement.GetProperty("delivery").GetString() == "unavailable" && body.RootElement.GetProperty("packageStatus").GetString() == "quarantined", "Délivrance fictive");
+            }
+            Check(approvalChecks == 3, "Publication non revérifiée");
+            using (var conflictPublish = Mutation("/api/v1/updates/packages/0.1.2/publish", admin, publicationId, JsonContent.Create(new { catalogRevision = 1 })))
+            {
+                conflictPublish.Headers.Remove("X-Action-Reason"); conflictPublish.Headers.Add("X-Action-Reason", "autre motif");
+                using var conflictResponse = await http.SendAsync(conflictPublish);
+                Check(conflictResponse.StatusCode == HttpStatusCode.Conflict, "Motif de publication différent accepté");
+            }
             var replayBytes = new ByteArrayContent(content); replayBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             using (var replay = Mutation("/api/v1/updates/packages/0.1.2?catalogRevision=1", admin, packageId, replayBytes))
             using (var response = await http.SendAsync(replay)) Check(response.StatusCode == HttpStatusCode.OK, "Rejeu paquet HTTP");
@@ -158,6 +178,12 @@ public static class UpdateAdminApiTests
                     using var deniedResponse = await http.SendAsync(deniedApproval);
                     Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden, "Approbation sans CSRF acceptée");
                 }
+                using (var deniedPublish = new HttpRequestMessage(HttpMethod.Post, "/api/v1/updates/packages/0.1.2/publish") { Content = JsonContent.Create(new { catalogRevision = 1 }) })
+                {
+                    deniedPublish.Headers.Add("Cookie", cookie); deniedPublish.Headers.Add("Origin", origin); deniedPublish.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D")); deniedPublish.Headers.Add("X-Action-Reason", "test local");
+                    using var deniedResponse = await http.SendAsync(deniedPublish);
+                    Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden, "Publication sans CSRF acceptée");
+                }
                 var planId = Guid.NewGuid();
                 for (int i = 0; i < 2; i++)
                 {
@@ -180,7 +206,7 @@ public static class UpdateAdminApiTests
             using var auditStream = new FileStream(Path.Combine(dir, "audit.jsonl"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var auditReader = new StreamReader(auditStream);
             var audit = await auditReader.ReadToEndAsync();
-            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.package.approval") && audit.Contains("update.rollout.store") &&
+            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.package.approval") && audit.Contains("update.package.publish") && audit.Contains("update.rollout.store") &&
                 audit.Contains("admin.session.csrf") && !audit.Contains(admin) && !audit.Contains("test local"), "Audit incomplet ou secret exposé");
         }
         finally

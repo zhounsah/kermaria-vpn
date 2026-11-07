@@ -22,6 +22,8 @@ Réponse `{"organization":"org-lab","revision":5,"status":"stored"}`. La signatu
 
 Réponse `{"version":"0.1.2","catalogRevision":5,"sha256":"<HEX_SHA256>","status":"quarantined"}`. L'[approbation Authenticode](APPROBATION_AUTHENTICODE_LAB.md) enregistre une preuve historique et maintient la quarantaine. Une signature ECDSA du hash ne remplace pas Authenticode.
 
+`POST /api/v1/updates/packages/{version}/publish`, avec `{"catalogRevision":5}`, enregistre une décision administrative après approbation et nouvelle vérification Authenticode. La réponse indique `publication_recorded`, `quarantined` et `delivery: unavailable` ; aucune remise n'est activée. Contrôles et reprise sont détaillés dans [PREPARATION_EMISSION_UPDATE.md](PREPARATION_EMISSION_UPDATE.md).
+
 ## Plan
 
 `POST /api/v1/updates/rollouts`, `application/json` :

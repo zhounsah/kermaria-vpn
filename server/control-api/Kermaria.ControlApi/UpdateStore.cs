@@ -5,6 +5,8 @@ using System.Text.Json.Serialization;
 // Local preparation store only. It is deliberately not wired to any HTTP endpoint.
 public sealed class MachineAuthorizationDeniedException : Exception;
 public sealed class PublicationPolicyUnavailableException : Exception;
+public sealed class PackagePublicationUnavailableException : Exception;
+public sealed class PackagePublicationConflictException : Exception;
 
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
     string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null);
@@ -99,6 +101,58 @@ public sealed class UpdateStore : IDisposable
             file.Position = 0; UpdateAuthority.VerifyPackage(file, package, packageKey);
             var fingerprint = Fingerprint("approval", new { version, catalogRevision = revision, signerSha256, packageSha256 = package.Sha256 }, reasonHash);
             Commit(new(now, actor.Name, actor.Organization, "approval", key, fingerprint, null, version, revision, null, reasonHash, signerSha256, package.Sha256));
+            return true;
+        }
+    }
+
+    public bool PublishPackage(Principal actor, Guid key, string version, long revision, TimeProvider clock, string? reasonHash = null)
+    {
+        lock (sync)
+        {
+            CheckActor(actor, key); reasonHash = CheckReasonHash(reasonHash);
+            if (signerSha256 is null) throw new PackagePublicationUnavailableException();
+            var replay = operations.TryGetValue(key, out var existing);
+            if (replay && (existing!.Operation != "publication" || existing.Actor != actor.Name || existing.Organization != actor.Organization ||
+                existing.Version != version || existing.CatalogRevision != revision || existing.PackageSha256 is null))
+                throw new PackagePublicationConflictException();
+            if (replay && existing!.SignerSha256 != signerSha256) throw new PackagePublicationUnavailableException();
+            if (replay &&
+                existing!.Fingerprint != Fingerprint("publication", new { version, catalogRevision = revision, signerSha256, packageSha256 = existing.PackageSha256 }, reasonHash))
+                throw new PackagePublicationConflictException();
+
+            UpdatePackage CurrentPackage()
+            {
+                try
+                {
+                    var (catalog, _) = Current(actor.Organization, clock.GetUtcNow());
+                    if (catalog.Revision != revision) throw new PackagePublicationUnavailableException();
+                    var package = catalog.Packages.SingleOrDefault(p => p.Version == version && !p.Revoked);
+                    if (package is null || !packages.Contains(PackageIdentity(actor.Organization, revision, version)) ||
+                        !events.Any(e => e.Operation == "approval" && e.Organization == actor.Organization && e.CatalogRevision == revision &&
+                            e.Version == version && e.SignerSha256 == signerSha256 && e.PackageSha256 == package.Sha256))
+                        throw new PackagePublicationUnavailableException();
+                    return package;
+                }
+                catch (InvalidDataException) { throw new PackagePublicationUnavailableException(); }
+            }
+
+            var candidate = CurrentPackage();
+            if (replay && existing!.PackageSha256 != candidate.Sha256) throw new PackagePublicationUnavailableException();
+            CheckDirectory(); string path = PackagePath(candidate.Sha256); CheckFileIfPresent(path);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            try
+            {
+                UpdateAuthority.VerifyPackage(file, candidate, packageKey); file.Position = 0;
+                verifyAuthenticode(path, file, signerSha256);
+                file.Position = 0; UpdateAuthority.VerifyPackage(file, candidate, packageKey);
+            }
+            catch (Exception error) when (error is InvalidDataException or CryptographicException or PlatformNotSupportedException)
+            { throw new PackagePublicationUnavailableException(); }
+            if (CurrentPackage().Sha256 != candidate.Sha256) throw new PackagePublicationUnavailableException();
+            if (replay) return false;
+            var fingerprint = Fingerprint("publication", new { version, catalogRevision = revision, signerSha256, packageSha256 = candidate.Sha256 }, reasonHash);
+            Commit(new(clock.GetUtcNow(), actor.Name, actor.Organization, "publication", key, fingerprint, null, version, revision, null, reasonHash, signerSha256, candidate.Sha256),
+                () => { if (CurrentPackage().Sha256 != candidate.Sha256) throw new PackagePublicationUnavailableException(); });
             return true;
         }
     }
@@ -299,7 +353,8 @@ public sealed class UpdateStore : IDisposable
             var catalog = item.Catalog;
             var available = catalog.Packages.Where(p => packages.Contains(PackageIdentity(organization, catalog.Revision, p.Version)))
                 .Select(p => new { version = p.Version, sha256 = p.Sha256, status = p.Revoked ? "revoked" : "quarantined",
-                    authenticodeApproval = signerSha256 is not null && events.Any(e => e.Operation == "approval" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable" }).ToArray();
+                    authenticodeApproval = signerSha256 is not null && events.Any(e => e.Operation == "approval" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable",
+                    publication = signerSha256 is not null && !p.Revoked && catalog.ExpiresAt > now && events.Any(e => e.Operation == "publication" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.PackageSha256 == p.Sha256 && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable" }).ToArray();
             var plans = events.Where(e => e.Organization == organization && e.Operation == "rollout")
                 .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision, status = "planned", targetVerification = "unavailable" }).ToArray();
             return new { catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
@@ -333,7 +388,7 @@ public sealed class UpdateStore : IDisposable
     {
         if (e is null || e.Actor is null || e.Organization is null || !LabSettings.ValidId(e.Actor) || !LabSettings.ValidId(e.Organization) || e.Key == Guid.Empty ||
             e.Fingerprint is null || e.Fingerprint.Length != 64 || e.ReasonHash is null || e.ReasonHash != CheckReasonHash(e.ReasonHash) || operations.ContainsKey(e.Key)) throw new InvalidDataException("Audit incohérent.");
-        if (e.Operation != "approval" && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
+        if (e.Operation is not ("approval" or "publication") && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {
             if (e.Fingerprint != Fingerprint("catalog", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
@@ -365,6 +420,18 @@ public sealed class UpdateStore : IDisposable
             if (catalog.Revision != approvalRevision || e.PackageSha256 != package.Sha256 || !packages.Contains(PackageIdentity(e.Organization, approvalRevision, e.Version)) ||
                 e.Fingerprint != Fingerprint("approval", new { version = e.Version, catalogRevision = approvalRevision, signerSha256 = e.SignerSha256, packageSha256 = e.PackageSha256 }, e.ReasonHash))
                 throw new InvalidDataException("Approbation incohérente.");
+            VerifyStoredPackage(package);
+        }
+        else if (e.Operation == "publication" && e.Catalog is null && e.Version is not null && e.CatalogRevision is long publicationRevision && e.Rollout is null && ValidSigner(e.SignerSha256))
+        {
+            var (catalog, _) = Current(e.Organization, e.At);
+            var package = catalog.Packages.SingleOrDefault(p => p.Version == e.Version && !p.Revoked) ?? throw new InvalidDataException("Paquet absent.");
+            if (catalog.Revision != publicationRevision || e.PackageSha256 != package.Sha256 ||
+                !packages.Contains(PackageIdentity(e.Organization, publicationRevision, e.Version)) ||
+                !operations.Values.Any(a => a.Operation == "approval" && a.Organization == e.Organization && a.CatalogRevision == publicationRevision &&
+                    a.Version == e.Version && a.PackageSha256 == e.PackageSha256 && a.SignerSha256 == e.SignerSha256) ||
+                e.Fingerprint != Fingerprint("publication", new { version = e.Version, catalogRevision = publicationRevision, signerSha256 = e.SignerSha256, packageSha256 = e.PackageSha256 }, e.ReasonHash))
+                throw new InvalidDataException("Publication incohérente.");
             VerifyStoredPackage(package);
         }
         else if (e.Operation == "rollout" && e.Catalog is null && e.Version is null && e.CatalogRevision is long planRevision && e.Rollout is not null)
