@@ -82,13 +82,18 @@ internal sealed class WindowsMsiInstaller : IMsiInstaller
 {
     public async Task<int> InstallAsync(string path, CancellationToken token)
     {
+        var start = CreateStartInfo(path);
+        using var process = Process.Start(start) ?? throw new IOException("Windows Installer indisponible");
+        await process.WaitForExitAsync(token);
+        return process.ExitCode;
+    }
+    internal static ProcessStartInfo CreateStartInfo(string path)
+    {
         if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal))
             throw new InvalidDataException("Chemin MSI invalide");
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var start = new ProcessStartInfo(Path.Combine(system, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add("/i"); start.ArgumentList.Add(path); start.ArgumentList.Add("/qn"); start.ArgumentList.Add("/norestart");
-        using var process = Process.Start(start) ?? throw new IOException("Windows Installer indisponible");
-        await process.WaitForExitAsync(token);
-        return process.ExitCode;
+        return start;
     }
 }

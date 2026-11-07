@@ -26,7 +26,7 @@ internal sealed class ApplyJournal : IApplyJournal
         if (record is null || !Guid.TryParseExact(record.DeploymentId, "D", out _) ||
             !ProductVersion.TryParse(record.Version, out _) || record.PackageSha256 is null ||
             record.PackageSha256.Length != 64 || !record.PackageSha256.All(Uri.IsHexDigit) ||
-            record.Phase is not ("launching" or "installer_returned" or "reboot_required" or "installer_failed" or "healthy" or "health_unverified") ||
+            record.Phase is not ("launching" or "installer_returned" or "reboot_required" or "installer_failed" or "healthy" or "health_unverified" or "version_observed") ||
             (record.Phase == "launching" ? record.ExitCode is not null : record.ExitCode is null))
             throw new InvalidDataException("État de mise à jour invalide");
         return record;

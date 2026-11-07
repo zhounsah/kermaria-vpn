@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace Kermaria.Update;
 
 // A single polling transaction. It prepares and checks, but has no installer entry point.
-public sealed class UpdateCoordinator : IDisposable
+public sealed partial class UpdateCoordinator : IDisposable
 {
     private readonly HttpClient http;
     private readonly ReplayJournal journal;
@@ -80,7 +80,7 @@ public sealed class UpdateCoordinator : IDisposable
             verifyAuthenticode(path, file);
             // Expiration or a change of the signed order cannot be ignored after a long download.
             _ = UpdateMetadata.Verify(envelope, metadataKey, clientId, floor, DateTimeOffset.UtcNow, origin);
-            return new PreparedUpdate(deployment, path, file);
+            return new PreparedUpdate(deployment, path, file, envelope);
         }
         catch
         {
@@ -97,9 +97,29 @@ public sealed class PreparedUpdate : IDisposable
 {
     private readonly string path;
     private readonly FileStream file;
+    private readonly byte[] envelope;
     private bool disposed;
-    internal PreparedUpdate(Deployment deployment, string path, FileStream file) { Deployment = deployment; this.path = path; this.file = file; }
+    internal PreparedUpdate(Deployment deployment, string path, FileStream file, byte[] envelope) { Deployment = deployment; this.path = path; this.file = file; this.envelope = envelope; }
     public Deployment Deployment { get; }
+    // Explicit offline handoff, never called by the polling service. The directory must already be protected.
+    public void StageLab(string directory)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY") != "LAB_ONLY")
+            throw new InvalidDataException("Mode LAB_ONLY requis");
+        string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update", "ApplyLab");
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Répertoire LAB_ONLY incorrect");
+        ProtectedDirectory.Check(directory);
+        string package = Path.Combine(directory, "package.msi"), order = Path.Combine(directory, "order.json");
+        if (File.Exists(package) || File.Exists(order)) throw new InvalidDataException("Dépôt de transaction déjà occupé");
+        using (var output = new FileStream(package, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+        { file.Position = 0; file.CopyTo(output); output.Flush(true); }
+        ProtectedDirectory.CheckFile(package);
+        using (var output = new FileStream(order, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+        { output.Write(envelope); output.Flush(true); }
+        ProtectedDirectory.CheckFile(order);
+    }
     public void Dispose()
     {
         if (disposed) return;

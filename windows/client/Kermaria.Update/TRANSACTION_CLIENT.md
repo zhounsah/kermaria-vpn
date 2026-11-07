@@ -1,6 +1,6 @@
 # Mise à jour cliente : transaction expérimentale
 
-État au 7 novembre 2026 : **installation automatique indisponible**. Le service existant vérifie le téléchargement et le détruit après inspection. Les nouveaux composants sont internes, sans point d'entrée de production, et ne sont pas intégrés au MSI. Aucun helper opérationnel n'est livré. La compilation et les tests sur doubles ne démontrent aucune installation, reprise système ni connexion réseau.
+État au 7 novembre 2026 : **installation automatique indisponible**. Un helper autonome invocable pour la clone LAB_ONLY est décrit dans `../Kermaria.Update.ApplyLab/README.md` ; il n'est pas intégré au MSI ni appelé par le service de polling. La compilation et les tests sur doubles ne démontrent aucune installation, reprise système ni connexion réseau.
 
 Le moteur `ApplyTransaction` pose un état `launching` avant l'appel à l'installateur et refuse toute transaction lorsque le journal contient déjà un résultat. Il redemande les preuves juste avant l'appel, conserve le code de retour et distingue échec, redémarrage requis, santé vérifiée et santé non vérifiée. Une interruption après `launching` reste ambiguë : aucune relance automatique ni rollback n'est autorisé. Les codes 3010 et 1641 exigent une réconciliation après redémarrage ; ce mécanisme n'est pas encore implémenté. Aucun effacement ou acquittement du résultat n'est fourni.
 
