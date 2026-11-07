@@ -27,7 +27,7 @@ export class UpdateRequestError extends Error {
   constructor(status: number) { super("refused"); this.status = status; }
 }
 
-export type UpdateStatus = { automaticPolicy?: unknown; catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[]; clientResults: { status: string } };
+export type UpdateStatus = { automaticPolicy?: unknown; catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: "planned" | "closed"; targetVerification: string; groupId?: string | null; groupRevision?: number | null }[]; clientResults: { status: string } };
 
 
 export class UpdateRequests {
@@ -78,6 +78,13 @@ export class UpdateRequests {
     const result = await this.post("/api/v1/updates/group-rollouts", body, "application/json", reason,
       this.keyFor("group-rollout:" + JSON.stringify([this.organization, body, reason])));
     if (result.catalogRevision !== revision || result.groupId !== groupId || result.groupRevision !== groupRevision || result.status !== "planned") throw new Error("unexpected");
+  }
+  async closeGroupRollout(rolloutId: string, reason: string) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rolloutId) ||
+      reason.trim() !== reason || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid");
+    const result = await this.post(`/api/v1/updates/group-rollouts/${encodeURIComponent(rolloutId)}/close`, "{}", "application/json", reason,
+      this.keyFor("group-rollout.close:" + JSON.stringify([this.organization, rolloutId, reason])));
+    if (result.rolloutId?.toLowerCase() !== rolloutId.toLowerCase() || result.status !== "closed") throw new Error("unexpected");
   }
   async publish(catalog: File, msi: File, version: string, reason: string) {
     if (catalog.size > 256 * 1024 || !isMsiVersion(version)) throw new Error("invalid");

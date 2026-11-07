@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { UpdateRequests } from "./updateApi";
-import type { UpdateRelease } from "./UpdatePanel";
+import type { UpdateRelease, UpdateSnapshot } from "./UpdatePanel";
 
 type Groups = { schema: string; organization: string; revision: number; expiresAt: string; groups: { id: string; clients: string[] }[] };
 
-export function UpdateGroupPanel({ csrf, organization, canManage, revision, releases }: { csrf: string; organization: string; canManage: boolean; revision: number | null; releases: UpdateRelease[] }) {
+export function UpdateGroupPanel({ csrf, organization, canManage, revision, releases, rollouts, refreshStatus }: { csrf: string; organization: string; canManage: boolean; revision: number | null; releases: UpdateRelease[]; rollouts: UpdateSnapshot["rollouts"]; refreshStatus: () => Promise<void> }) {
   const [policy, setPolicy] = useState<File | null>(null), [groups, setGroups] = useState<Groups | null>(null);
   const [group, setGroup] = useState(""), [version, setVersion] = useState(""), [when, setWhen] = useState(""), [reason, setReason] = useState("");
   const [batch, setBatch] = useState(1), [interval, setInterval] = useState(60), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export function UpdateGroupPanel({ csrf, organization, canManage, revision, rele
   async function run(action: () => Promise<void>) {
     if (busy || !canManage || reason.trim().length < 3) return;
     setBusy(true); setMessage("");
-    try { await action(); await refresh(); setMessage("Action enregistrée. La livraison et l’installation restent à vérifier."); }
+    try { await action(); await Promise.all([refresh(), refreshStatus()]); setMessage("Action enregistrée. La livraison et l’installation restent à vérifier."); }
     catch { setMessage("Action refusée ou groupes indisponibles."); }
     finally { setBusy(false); }
   }
@@ -53,5 +53,10 @@ export function UpdateGroupPanel({ csrf, organization, canManage, revision, rele
       <label>Intervalle entre lots (minutes)<input type="number" min="1" max="10080" value={interval} onChange={e => setInterval(e.currentTarget.valueAsNumber)} required /></label>
       <button type="submit" disabled={!canManage || busy || !revision || !groups || !group || !version}>Planifier le groupe</button>
     </form>
+    <h3>Plans de groupe</h3>
+    {rollouts.filter(r => r.groupId != null).length === 0 ? <p>Aucun plan de groupe enregistré.</p> :
+      <div className="table-wrap"><table><thead><tr><th>Plan</th><th>Groupe</th><th>Version</th><th>État</th><th>Action</th></tr></thead><tbody>
+        {rollouts.filter(r => r.groupId != null).map(r => <tr key={r.rolloutId}><td><code>{r.rolloutId}</code></td><td>{r.groupId} · rév. {r.groupRevision}</td><td>{r.version}</td><td>{r.status === "closed" ? "Clôturé" : "Planifié"}</td><td><button type="button" disabled={!canManage || busy || r.status !== "planned" || reason.trim().length < 3} onClick={() => void run(() => requests.closeGroupRollout(r.rolloutId, reason.trim()))}>Clôturer</button></td></tr>)}
+      </tbody></table></div>}
   </section>;
 }

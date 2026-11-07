@@ -3,6 +3,18 @@ import assert from "node:assert/strict";
 import { UpdateRequests, UpdateRequestError, isMsiVersion, readAutomaticPolicy } from "../src/updateApi.ts";
 
 const json = (value, status=200) => new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
+test("clôture de groupe : CSRF, reprise et refus serveur", async t => {
+  const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[];
+  const id="797e8910-d832-42ad-908d-bfbf5d8ba405";
+  globalThis.fetch=async (url,options) => { calls.push({url,options}); return json({rolloutId:id,status:"closed"},201); };
+  const api=new UpdateRequests("csrf-token","org-lab");
+  await api.closeGroupRollout(id,"motif test"); await api.closeGroupRollout(id,"motif test");
+  assert.equal(calls[0].url,`/api/v1/updates/group-rollouts/${id}/close`);
+  assert.equal(calls[0].options.headers["X-KVPN-CSRF"],"csrf-token");
+  assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
+  globalThis.fetch=async ()=>json({},409);
+  await assert.rejects(api.closeGroupRollout(id,"autre motif"),/refused/);
+});
 test("groupes : portée, CSRF et reprise idempotente", async t => {
   const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[];
   globalThis.fetch=async (url,options) => { calls.push({url,options}); return url.endsWith("group-policy")
