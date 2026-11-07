@@ -8,6 +8,8 @@
 
 > **Démarrage updater :** après redémarrage invité de la clone isolée avec le MSI `e8690f5`, `KermariaVpnUpdate` est resté `Running/Auto` au moins 1 min 42 s ; agent `Stopped/Manual`, aucun helper ni configuration update. Aucune mise à jour réseau n'est ainsi démontrée. [Preuve](../docs/RC2_REPRISE_20261107.md).
 
+> **Récupération updater :** après interruption contrôlée du seul processus sur la même clone sans réseau ni configuration update, SCM a enregistré l'événement `7031` et le service est revenu `Running/Auto` sous un nouveau PID après sa temporisation de 60 s. La reprise d'une installation interrompue demeure à qualifier. [Preuve](../docs/RC2_REPRISE_20261107.md).
+
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
 > **Gel RC1 du 7 novembre :** correction IPC des listes v2 volumineuses ; packaging `v0.1.0-rc.1` à deux paquets liés, scripts DEV inclus, garde de version PnP et tests mTLS/CRL locaux rétablis. Aucun nouveau protocole ni pilote modifié. La qualification Windows A/B attend des identités LAB_ONLY persistantes émises par une voie autorisée ; la RC1 construite n'est pas un GO LAB.
