@@ -18,6 +18,12 @@ public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
 
 public sealed class UpdateStore : IDisposable
 {
+#if KVP_GROUP_ROLLBACK
+    internal const bool DefaultGroupRollback = true;
+#else
+    internal const bool DefaultGroupRollback = false;
+#endif
+    private readonly bool groupRollback;
     private const int MaxEvents = 4096, MaxStateBytes = 16 * 1024 * 1024;
     private readonly object sync = new();
     private readonly string directory, statePath;
@@ -48,8 +54,9 @@ public sealed class UpdateStore : IDisposable
         : this(path, catalogKey, packageKey, initialize, null, null, authenticodeSignerSha256) { }
 
     internal UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize, Action<string>? directoryGuard, Action<string>? fileGuard,
-        string? authenticodeSignerSha256 = null, Action<string, FileStream, string>? authenticodeVerifier = null)
+        string? authenticodeSignerSha256 = null, Action<string, FileStream, string>? authenticodeVerifier = null, bool? groupRollback = null)
     {
+        this.groupRollback = groupRollback ?? DefaultGroupRollback;
         if (authenticodeSignerSha256 is not null && !ValidSigner(authenticodeSignerSha256)) throw new InvalidDataException("Pin du signataire invalide.");
         signerSha256 = authenticodeSignerSha256; verifyAuthenticode = authenticodeVerifier ?? UpdatePackageAuthenticode.Verify;
         if (!Path.IsPathFullyQualified(path) || (OperatingSystem.IsWindows() &&
@@ -238,6 +245,7 @@ public sealed class UpdateStore : IDisposable
     private DateTimeOffset CheckGroup(UpdateStoreEvent plan, UpdateEnrollmentEntry[] enrollments, DateTimeOffset now)
     {
         if (plan.Group is null) return DateTimeOffset.MaxValue;
+        if (groupRollback) throw new InvalidDataException("Livraison de groupe suspendue en repli.");
         if (!groupPolicies.TryGetValue(plan.Organization, out var groups) || groups.Policy.Revision < plan.Group.Revision ||
             !machinePolicies.TryGetValue(plan.Organization, out var machine)) throw new InvalidDataException("Groupe périmé ou absent.");
         // Every later signed revision must preserve this exact membership. A removed group or
@@ -550,6 +558,7 @@ public sealed class UpdateStore : IDisposable
     internal bool StoreAuthorizedGroupRollout(Principal actor, Guid key, string version, string groupId, long groupRevision,
         DateTimeOffset notBefore, int batchSize, int intervalMinutes, LabState state, TimeProvider clock, long catalogRevision, string? reasonHash, UpdateMachineJournal? journal = null)
     {
+        if (groupRollback) throw new PublicationPolicyUnavailableException();
         return state.UpdateEnrollments.WithApproved(actor.Organization, enrollments => {
             lock (sync) {
                 CheckActor(actor, key);

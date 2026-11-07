@@ -44,7 +44,7 @@ public static class GroupDeliveryTests
             var a = Enroll("client-a"); var b = Enroll("client-b");
             var groups = new UpdateGroupPolicy("kermaria-update-groups-v1", "org-a", 1, now.AddMinutes(12), [new("pilotes", ["client-a", "client-b"])]);
             var policy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-a", 1, now.AddMinutes(12), [new("client-a", a), new("client-b", b)]);
-            var groupIdempotency = Guid.NewGuid(); var planId = Guid.NewGuid();
+            var groupIdempotency = Guid.NewGuid(); var planId = Guid.NewGuid(); var nextId = Guid.NewGuid();
             Action<string, FileStream, string> authenticode = (_, _, _) => { };
             using (var store = new UpdateStore(dir, catalogKey, packageKey, true, null, null, new string('c', 64), authenticode))
             using (var journal = new UpdateMachineJournal(dir, catalogKey, true, _ => { }, _ => { })) {
@@ -80,7 +80,6 @@ public static class GroupDeliveryTests
                 Reject(() => store.CloseGroupRollout(actor, closeKey, Guid.NewGuid(), now), "Collision d'idempotence acceptée");
                 Reject(() => delivery.Poll(state, "org-a", "client-a", a, origin, now), "Ancien ordre remis après clôture");
                 Reject(() => delivery.OpenPackage(state, "org-a", "client-a", a, origin, 1, package.Version, package.Sha256, now).Dispose(), "Ancien paquet servi après clôture");
-                var nextId = Guid.NewGuid();
                 Check(Plan(nextId, "pilotes", 3), "Nouveau plan du groupe refusé après clôture");
                 Check(delivery.Poll(state, "org-a", "client-b", b, origin, now) is not null, "Nouveau plan sans ordre");
                 var issuedA = journal.Read("org-a").Single(e => e.Kind == "issued" && e.Binding.ClientId == "client-a").Binding;
@@ -91,11 +90,23 @@ public static class GroupDeliveryTests
                 Check(delivery.Poll(state, "org-a", "client-a", a, origin, now) is null, "Ancien plan réactivé après rétablissement du groupe");
                 Reject(() => Plan(Guid.NewGuid(), "pilotes", 4), "Nouveau plan avec ordre en attente accepté");
             }
+            using (var fallback = new UpdateStore(dir, catalogKey, packageKey, false, null, null, new string('c', 64), authenticode, groupRollback: true))
+            using (var journal = new UpdateMachineJournal(dir, catalogKey, false, _ => { }, _ => { })) {
+                var delivery = new MachineUpdateDelivery(fallback, journal, _ => new Signer(catalogKey));
+                try { delivery.Poll(state, "org-a", "client-b", b, origin, now); throw new Exception("Poll de groupe admis en repli"); }
+                catch (InvalidDataException e) when (e.Message == "Livraison de groupe suspendue en repli.") { }
+                try { delivery.OpenPackage(state, "org-a", "client-b", b, origin, 1, package.Version, package.Sha256, now).Dispose(); throw new Exception("Téléchargement de groupe admis en repli"); }
+                catch (InvalidDataException e) when (e.Message == "Livraison de groupe suspendue en repli.") { }
+                Reject(() => fallback.StoreAuthorizedGroupRollout(actor, Guid.NewGuid(), package.Version, "pilotes", 4, now, 1, 1, state, TimeProvider.System, 1, null, journal), "Plan de groupe admis en repli");
+                Check(fallback.CloseGroupRollout(actor, Guid.NewGuid(), nextId, now), "Clôture en repli refusée");
+                Check(journal.Read("org-a").Any(e => e.Kind == "result" && e.Binding.ClientId == "client-a"), "Résultat perdu en repli");
+            }
             using (var reopened = new UpdateStore(dir, catalogKey, packageKey, false, null, null, new string('c', 64), authenticode))
             using (var journal = new UpdateMachineJournal(dir, catalogKey, false, _ => { }, _ => { })) {
                 Check(reopened.ReadGroupPolicy("org-a", now).Revision == 4, "Révision non persistée");
                 Check(reopened.Audit("org-a").Single(e => e.Operation == "rollout" && e.Key == planId).Group == new UpdateGroupBinding("pilotes", 1) &&
-                    reopened.Audit("org-a").Single(e => e.Operation == "group-rollout.close").ClosedRolloutId == planId,
+                    reopened.Audit("org-a").Any(e => e.Operation == "group-rollout.close" && e.ClosedRolloutId == planId) &&
+                    reopened.Audit("org-a").Any(e => e.Operation == "group-rollout.close" && e.ClosedRolloutId == nextId),
                     "Plan ou clôture non persisté");
                 var delivery = new MachineUpdateDelivery(reopened, journal, _ => new Signer(catalogKey));
                 Check(delivery.Poll(state, "org-a", "client-a", a, origin, now) is null, "Ancien groupe admis après reprise");
