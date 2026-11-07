@@ -10,6 +10,8 @@
 
 > **Récupération updater :** après interruption contrôlée du seul processus sur la même clone sans réseau ni configuration update, SCM a enregistré l'événement `7031` et le service est revenu `Running/Auto` sous un nouveau PID après sa temporisation de 60 s. La reprise d'une installation interrompue demeure à qualifier. [Preuve](../docs/RC2_REPRISE_20261107.md).
 
+> **Blocage de reprise d'ordre :** un ordre serveur signé expire en dix minutes au plus ; une fois sa séquence inscrite au journal, le serveur refuse sa remise après expiration et ne réémet pas à la même séquence. Un client hors ligne au-delà de cette durée peut rester sans mise à jour. Concevoir et tester une clôture auditée et un nouvel ordre à séquence supérieure, y compris si l'ancien ordre avait déjà été réservé côté client, avant de qualifier le déploiement différé. [Contrat](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md).
+
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
 > **Gel RC1 du 7 novembre :** correction IPC des listes v2 volumineuses ; packaging `v0.1.0-rc.1` à deux paquets liés, scripts DEV inclus, garde de version PnP et tests mTLS/CRL locaux rétablis. Aucun nouveau protocole ni pilote modifié. La qualification Windows A/B attend des identités LAB_ONLY persistantes émises par une voie autorisée ; la RC1 construite n'est pas un GO LAB.
