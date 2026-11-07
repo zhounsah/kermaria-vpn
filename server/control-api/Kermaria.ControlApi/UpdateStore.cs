@@ -20,6 +20,8 @@ public sealed class UpdateStore : IDisposable
     private List<UpdateStoreEvent> events = [];
     private readonly Dictionary<string, (UpdateCatalog Catalog, SignedUpdateCatalog Envelope)> catalogs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (UpdateMachinePolicy Policy, SignedUpdateCatalog Envelope)> machinePolicies = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Organization, string Version), UpdatePackage> packageHistory = new();
+    private readonly Dictionary<string, long> highestPackageSequence = new(StringComparer.Ordinal);
     private readonly HashSet<string> packages = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, UpdateStoreEvent> operations = new();
     private bool poisoned, disposed;
@@ -78,6 +80,7 @@ public sealed class UpdateStore : IDisposable
             var catalog = UpdateAuthority.Verify(envelope, catalogKey, actor.Organization, 1, now);
             if (catalogs.TryGetValue(actor.Organization, out var old) && catalog.Revision <= old.Catalog.Revision)
                 throw new InvalidDataException("Révision de catalogue non croissante.");
+            ValidateEvolution(catalog, false);
             Commit(new(now, actor.Name, actor.Organization, "catalog", key, fingerprint, envelope, null, null, null, reasonHash));
             return true;
         }
@@ -270,6 +273,7 @@ public sealed class UpdateStore : IDisposable
             if (e.Fingerprint != Fingerprint("catalog", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
             var catalog = UpdateAuthority.Verify(e.Catalog, catalogKey, e.Organization, 1, e.At);
             if (catalogs.TryGetValue(e.Organization, out var old) && catalog.Revision <= old.Catalog.Revision) throw new InvalidDataException("Révision non croissante.");
+            ValidateEvolution(catalog, true);
             catalogs[e.Organization] = (catalog, e.Catalog);
         }
         else if (e.Operation == "machine-policy" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
@@ -297,6 +301,24 @@ public sealed class UpdateStore : IDisposable
         }
         else throw new InvalidDataException("Opération d'audit inconnue.");
         operations.Add(e.Key, e);
+    }
+
+    // Une version déjà vue ne peut pas changer de contenu, de séquence ou revenir de révocation.
+    private void ValidateEvolution(UpdateCatalog catalog, bool apply)
+    {
+        var previousMaximum = highestPackageSequence.GetValueOrDefault(catalog.Organization);
+        foreach (var package in catalog.Packages) {
+            if (packageHistory.TryGetValue((catalog.Organization, package.Version), out var previous)) {
+                if (package.Sequence != previous.Sequence || package.Sha256 != previous.Sha256 || package.Size != previous.Size ||
+                    package.Signature != previous.Signature || (previous.Revoked && !package.Revoked))
+                    throw new InvalidDataException("Version modifiée ou réactivation interdite.");
+            } else if (package.Sequence <= previousMaximum) throw new InvalidDataException("Séquence de version non croissante.");
+        }
+        if (!apply) return;
+        foreach (var package in catalog.Packages) {
+            packageHistory[(catalog.Organization, package.Version)] = package;
+            highestPackageSequence[catalog.Organization] = Math.Max(highestPackageSequence.GetValueOrDefault(catalog.Organization), package.Sequence);
+        }
     }
 
     private static void ValidateRollout(string organization, UpdateRollout rollout, UpdateCatalog catalog)

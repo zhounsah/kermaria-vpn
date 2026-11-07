@@ -58,15 +58,22 @@ public static class UpdateStoreTests
                 plan.Clients[0] = "modified";
                 Check(store.Audit("org-lab")[2].Rollout!.Clients[0] == "client-a", "Mutation externe du plan");
                 Check(store.Audit("org-other").Length == 0, "Audit inter-organisation");
+                var changed = UpdateAuthority.Sign(catalog with { Revision = 2, Packages = [package with { Sha256 = new string('b', 64) }] }, catalogKey, now);
+                Reject(() => store.StoreCatalog(actor, Guid.NewGuid(), changed, now), "Réécriture d'une version acceptée");
+                var lower = UpdateAuthority.Sign(catalog with { Revision = 2, Packages = [package with { Version = "0.1.3", Sequence = 1 }] }, catalogKey, now);
+                Reject(() => store.StoreCatalog(actor, Guid.NewGuid(), lower, now), "Séquence rétrograde acceptée");
                 var revoked = UpdateAuthority.Sign(catalog with { Revision = 2, Packages = [package with { Revoked = true }] }, catalogKey, now);
                 Check(store.StoreCatalog(actor, Guid.NewGuid(), revoked, now), "Catalogue de révocation non stocké");
                 Reject(() => store.StorePackage(actor, Guid.NewGuid(), package.Version, new MemoryStream(content), now), "Paquet révoqué accepté");
+                var unrevoked = UpdateAuthority.Sign(catalog with { Revision = 3 }, catalogKey, now);
+                Reject(() => store.StoreCatalog(actor, Guid.NewGuid(), unrevoked, now), "Réactivation d'une version révoquée acceptée");
                 Reject(() => store.StoreRollout(actor, Guid.NewGuid(), plan, now), "Plan pour paquet révoqué accepté");
             }
             plan.Clients[0] = "client-a";
             using (var reopened = new UpdateStore(dir, catalogKey, packageKey))
             {
                 Check(reopened.Audit("org-lab").Length == 4, "État perdu au redémarrage");
+                Reject(() => reopened.StoreCatalog(actor, Guid.NewGuid(), UpdateAuthority.Sign(catalog with { Revision = 3 }, catalogKey, now), now), "Révocation perdue après redémarrage");
                 Check(!reopened.StoreRollout(actor, planId, plan, now.AddDays(1)), "Plan non idempotent après redémarrage");
                 Check(!reopened.StorePackage(actor, packageId, package.Version, new MemoryStream(content), now.AddDays(1)), "Paquet non idempotent après redémarrage");
             }

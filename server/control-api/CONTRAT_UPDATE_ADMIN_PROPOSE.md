@@ -44,6 +44,8 @@ Sans catalogue : `catalogRevision: null` et tableaux vides. Les résultats clien
 
 ## Blocages avant raccordement réel
 
+Le stockage refuse qu'une version déjà enregistrée change de séquence, d'empreinte, de taille ou de signature ; une version révoquée ne peut pas être réactivée et toute nouvelle version doit recevoir une séquence supérieure aux précédentes. Ces contrôles sont reconstruits au redémarrage.
+
 Le stockage local `UpdateStore` conserve l'enveloppe du catalogue et lie chaque paquet à son organisation, sa révision et sa version ; il vérifie également son contenu contre l'empreinte et la signature ECDSA du catalogue. Il suppose un répertoire local protégé par l'opérateur : ACL, racines de confiance et récupération après restauration restent à qualifier avant exposition. L'objet `Principal` fourni au stockage n'est pas une authentification ; les routes utilisent le principal du middleware existant. Le motif est normalisé par `Trim`, haché et inclus dans l'empreinte d'idempotence : la même clé avec un autre motif est un conflit.
 
 La validation Authenticode serveur, la qualification du pin client, l'autorité de signature LAB_ONLY séparée, la vérification **directe du catalogue signé par le client** et leur liaison commune au paquet restent à achever. L'ordre signé du client transporte un hash ; cela ne prouve pas que le client ait vérifié lui-même le catalogue. Le listener machine comporte les routes décrites ci-dessous. Le journal durable existe et la réception s'y raccorde ; la création et la délivrance d'ordres ne sont pas raccordées. Le rollback n'est pas qualifié. Aucun GO n'est acquis.
