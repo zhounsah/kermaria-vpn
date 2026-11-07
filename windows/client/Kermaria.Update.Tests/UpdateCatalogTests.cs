@@ -16,12 +16,13 @@ internal static class UpdateCatalogTests
         void Reject(Action action) { try { action(); throw new Exception("Catalogue invalide accepté"); } catch (InvalidDataException) { } }
         var envelope = Sign(root);
         var catalog = UpdateCatalog.Verify(envelope, key, "org-lab", now);
-        var order = new Deployment("kermaria-update-deployment-v1", "client", Guid.NewGuid().ToString("D"), 1, "0.1.2", now.AddMinutes(-1), now.AddMinutes(10), false, new Package("https://example.test/p", 42, new string('a', 64), "signed"));
+        var order = new Deployment("kermaria-update-deployment-v1", "client", Guid.NewGuid().ToString("D"), 4, "0.1.2", now.AddMinutes(-1), now.AddMinutes(10), false, new Package("https://example.test/p", 42, new string('a', 64), "signed"));
         UpdateCatalog.RequirePackage(catalog, order, now);
         Reject(() => UpdateCatalog.Verify(envelope, wrong, "org-lab", now));
         Reject(() => UpdateCatalog.Verify(envelope, key, "other", now));
         Reject(() => UpdateCatalog.Verify(envelope, key, "org-lab", now.AddHours(2)));
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { Package = order.Package with { Sha256 = new string('b',64) } }, now));
+        Reject(() => UpdateCatalog.RequirePackage(catalog, order with { Sequence = 5 }, now));
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { Package = order.Package with { Signature = "other" } }, now));
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { Version = "0.1.3" }, now));
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { ExpiresAt = now.AddHours(2) }, now));

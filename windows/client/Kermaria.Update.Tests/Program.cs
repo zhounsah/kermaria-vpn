@@ -222,7 +222,7 @@ try
     var pipeline = new PipelineConfiguration("kermaria-update-pipeline-v1", "LAB_ONLY", "org-lab", encodedKey);
     File.WriteAllText(Path.Combine(testDirectory, "update-catalog.v1"), "KVP-CATALOG-1\n" + pipeline.Binding() + "\n0\n\n");
     var catalogPayload = new JsonObject { ["organization"] = "org-lab", ["revision"] = 1, ["expiresAt"] = now.AddHours(1).ToString("O"),
-        ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 2, ["size"] = descriptor.Size,
+        ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 7, ["size"] = descriptor.Size,
             ["sha256"] = descriptor.Sha256.ToLowerInvariant(), ["signature"] = descriptor.Signature, ["revoked"] = false }) };
     var catalogEnvelope = Sign(catalogPayload.ToJsonString(), key);
     var catalogHandler = new CatalogPollHandler(catalogEnvelope, envelope, content);
