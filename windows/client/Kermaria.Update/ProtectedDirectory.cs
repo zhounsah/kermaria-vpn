@@ -12,22 +12,22 @@ internal static class ProtectedDirectory
         FileSystemRights.WriteExtendedAttributes | FileSystemRights.WriteAttributes | FileSystemRights.Delete |
         FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
     [SupportedOSPlatform("windows")]
-    private static bool Trusted(SecurityIdentifier sid, bool ancestor) =>
+    private static bool Trusted(SecurityIdentifier sid) =>
         sid.IsWellKnown(WellKnownSidType.LocalSystemSid) || sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) ||
-        (ancestor && sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
+        sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"; // TrustedInstaller owns Windows Installer payloads.
 
     [SupportedOSPlatform("windows")]
     private static void CheckAcl(FileSystemSecurity acl, bool ancestor)
     {
         if (new RawSecurityDescriptor(acl.GetSecurityDescriptorBinaryForm(), 0).DiscretionaryAcl is null)
             throw new InvalidDataException("DACL absente");
-        if (acl.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !Trusted(owner, ancestor))
+        if (acl.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !Trusted(owner))
             throw new InvalidDataException("Propriétaire non fiable");
         var sensitive = ancestor ? FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
             FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership : Writes;
         foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             if ((rule.PropagationFlags & PropagationFlags.InheritOnly) == 0 && rule.AccessControlType == AccessControlType.Allow &&
-                (rule.FileSystemRights & sensitive) != 0 && !Trusted((SecurityIdentifier)rule.IdentityReference, ancestor))
+                (rule.FileSystemRights & sensitive) != 0 && !Trusted((SecurityIdentifier)rule.IdentityReference))
                 throw new InvalidDataException("ACL non fiable");
     }
 
