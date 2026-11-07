@@ -10,7 +10,8 @@ public sealed class PackagePublicationConflictException : Exception;
 
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
     string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null, AutomaticUpdatePolicy? AutomaticPolicy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpdateGroupBinding? Group = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpdateGroupBinding? Group = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ClosedRolloutId = null);
 public sealed record UpdateGroupBinding(string Id, long Revision);
 public sealed record AutomaticUpdatePolicy(bool Enabled, long CatalogRevision, string Version, string[] Clients, DateTimeOffset ExpiresAt);
 public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
@@ -34,6 +35,7 @@ public sealed class UpdateStore : IDisposable
     private readonly Dictionary<string, long> highestPackageSequence = new(StringComparer.Ordinal);
     private readonly HashSet<string> packages = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, UpdateStoreEvent> operations = new();
+    private readonly HashSet<Guid> closedGroupRollouts = [];
     private bool poisoned, disposed;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -217,6 +219,22 @@ public sealed class UpdateStore : IDisposable
         }
     }
 
+    public bool CloseGroupRollout(Principal actor, Guid key, Guid rolloutId, DateTimeOffset now, string? reasonHash = null)
+    {
+        lock (sync) {
+            CheckActor(actor, key); reasonHash = CheckReasonHash(reasonHash);
+            if (rolloutId == Guid.Empty) throw new InvalidDataException("Plan invalide.");
+            var fingerprint = Fingerprint("group-rollout.close", new { rolloutId }, reasonHash);
+            if (Replay(actor, key, "group-rollout.close", fingerprint)) return false;
+            if (!operations.TryGetValue(rolloutId, out var plan) || plan.Operation != "rollout" || plan.Organization != actor.Organization ||
+                plan.Group is null || closedGroupRollouts.Contains(rolloutId)) throw new InvalidDataException("Plan de groupe absent ou déjà clôturé.");
+            Commit(new(now, actor.Name, actor.Organization, "group-rollout.close", key, fingerprint, null, null, null, null, reasonHash, ClosedRolloutId: rolloutId));
+            return true;
+        }
+    }
+
+    private bool ActiveRollout(UpdateStoreEvent e) => e.Operation == "rollout" && !closedGroupRollouts.Contains(e.Key);
+
     private DateTimeOffset CheckGroup(UpdateStoreEvent plan, UpdateEnrollmentEntry[] enrollments, DateTimeOffset now)
     {
         if (plan.Group is null) return DateTimeOffset.MaxValue;
@@ -264,7 +282,7 @@ public sealed class UpdateStore : IDisposable
             lock (sync)
             {
                 var (catalog, policy) = MachineContext(organization, clientId, certificateSha256, enrollments, now);
-                var plans = events.Where(e => e.Operation == "rollout" && e.Organization == organization &&
+                var plans = events.Where(e => ActiveRollout(e) && e.Organization == organization &&
                     e.CatalogRevision == catalog.Revision && e.Rollout!.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
                 var history = journal.Read(organization);
                 var automatic = plans.Length == 0 ? AutomaticPlan(organization, clientId, certificateSha256, catalog, inventory, now) : null;
@@ -330,7 +348,7 @@ public sealed class UpdateStore : IDisposable
             {
                 var (catalog, policy) = MachineContext(organization, clientId, certificateSha256, enrollments, now);
                 if (catalog.Revision != revision) throw new InvalidDataException("Révision de téléchargement périmée.");
-                var plans = events.Where(e => e.Operation == "rollout" && e.Organization == organization &&
+                var plans = events.Where(e => ActiveRollout(e) && e.Organization == organization &&
                     e.CatalogRevision == revision && e.Rollout!.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
                 if (plans.Length > 1) throw new InvalidDataException("Plan de téléchargement ambigu.");
                 var rollout = plans.Length == 1 ? plans[0].Rollout! : AutomaticPlan(organization, clientId, certificateSha256, catalog, inventory, now);
@@ -553,6 +571,16 @@ public sealed class UpdateStore : IDisposable
             lock (sync)
             {
                 CheckActor(actor, key);
+                if (group is not null && closedGroupRollouts.Count != 0) {
+                    if (journal is null) throw new PublicationPolicyUnavailableException();
+                    var history = journal.Read(actor.Organization);
+                    if (history.Any(e => e.Kind == "issued" && rollout.Clients.Contains(e.Binding.ClientId, StringComparer.Ordinal) &&
+                        closedGroupRollouts.Any(id => operations[id].Organization == actor.Organization &&
+                            operations[id].Rollout!.Clients.Contains(e.Binding.ClientId, StringComparer.Ordinal)) &&
+                        !history.Any(r => r.Kind == "result" && r.Binding.DeploymentId == e.Binding.DeploymentId &&
+                            UpdateMachineResultContract.Parse(Convert.FromBase64String(r.ResultBase64!), r.EventId!).State is "installed" or "rollback_succeeded" or "rollback_failed")))
+                        throw new InvalidDataException("Ordre antérieur sans résultat terminal.");
+                }
                 if (!machinePolicies.TryGetValue(actor.Organization, out var policy)) throw new PublicationPolicyUnavailableException();
                 void CheckFresh()
                 {
@@ -646,7 +674,8 @@ public sealed class UpdateStore : IDisposable
                     authenticodeApproval = signerSha256 is not null && events.Any(e => e.Operation == "approval" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable",
                     publication = signerSha256 is not null && !p.Revoked && catalog.ExpiresAt > now && events.Any(e => e.Operation == "publication" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.PackageSha256 == p.Sha256 && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable" }).ToArray();
             var plans = events.Where(e => e.Organization == organization && e.Operation == "rollout")
-                .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision, status = "planned", targetVerification = "unavailable" }).ToArray();
+                .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision,
+                    status = closedGroupRollouts.Contains(e.Key) ? "closed" : "planned", targetVerification = "unavailable", groupId = e.Group?.Id, groupRevision = e.Group?.Revision }).ToArray();
             var automaticPolicy = events.LastOrDefault(e => e.Organization == organization && e.Operation == "automatic-policy")?.AutomaticPolicy;
             return new { automaticPolicy, catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
         }
@@ -681,6 +710,7 @@ public sealed class UpdateStore : IDisposable
             e.Fingerprint is null || e.Fingerprint.Length != 64 || e.ReasonHash is null || e.ReasonHash != CheckReasonHash(e.ReasonHash) || operations.ContainsKey(e.Key)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation != "automatic-policy" && e.AutomaticPolicy is not null) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation != "rollout" && e.Group is not null) throw new InvalidDataException("Audit incohérent.");
+        if (e.Operation != "group-rollout.close" && e.ClosedRolloutId is not null) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation is not ("approval" or "publication") && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {
@@ -747,6 +777,13 @@ public sealed class UpdateStore : IDisposable
                 if (!operations.Values.Any(x => x.Operation == "publication" && x.Organization == e.Organization && x.CatalogRevision == catalog.Revision && x.Version == package.Version && x.PackageSha256 == package.Sha256))
                     throw new InvalidDataException("Publication automatique absente.");
             }
+        }
+        else if (e.Operation == "group-rollout.close" && e.Catalog is null && e.Version is null && e.CatalogRevision is null && e.Rollout is null && e.ClosedRolloutId is Guid rolloutId)
+        {
+            if (rolloutId == Guid.Empty || !operations.TryGetValue(rolloutId, out var plan) || plan.Organization != e.Organization ||
+                plan.Operation != "rollout" || plan.Group is null || !closedGroupRollouts.Add(rolloutId) ||
+                e.Fingerprint != Fingerprint("group-rollout.close", new { rolloutId }, e.ReasonHash))
+                throw new InvalidDataException("Clôture de groupe incohérente.");
         }
         else if (e.Operation == "rollout" && e.Catalog is null && e.Version is null && e.CatalogRevision is long planRevision && e.Rollout is not null)
         {

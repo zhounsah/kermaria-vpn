@@ -256,6 +256,22 @@ public static class UpdateAdminApiTests
                 using var response = await http.SendAsync(request);
                 Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Plan de groupe ou rejeu HTTP invalide");
             }
+            using (var deniedClose = Mutation($"/api/v1/updates/group-rollouts/{groupPlanId:D}/close", auditor, Guid.NewGuid(), JsonContent.Create(new { })))
+            using (var response = await http.SendAsync(deniedClose)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Clôture par auditeur acceptée");
+            var closeKey = Guid.NewGuid();
+            for (int i = 0; i < 2; i++) {
+                using var request = Mutation($"/api/v1/updates/group-rollouts/{groupPlanId:D}/close", admin, closeKey, JsonContent.Create(new { }));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Clôture ou rejeu HTTP invalide");
+            }
+            using (var wrong = Mutation($"/api/v1/updates/group-rollouts/{Guid.NewGuid():D}/close", admin, Guid.NewGuid(), JsonContent.Create(new { })))
+            using (var response = await http.SendAsync(wrong)) Check(response.StatusCode == HttpStatusCode.Conflict, "Plan absent clôturé");
+            using (var statusRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/updates/status")) {
+                statusRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+                using var response = await http.SendAsync(statusRequest);
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(body.RootElement.GetProperty("rollouts").EnumerateArray().Any(e => e.GetProperty("rolloutId").GetGuid() == groupPlanId && e.GetProperty("status").GetString() == "closed"), "Clôture absente du statut");
+            }
             using (var denied = Mutation("/api/v1/updates/group-rollouts", auditor, Guid.NewGuid(), JsonContent.Create(groupPlan)))
             using (var response = await http.SendAsync(denied)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Plan de groupe par auditeur accepté");
             using var auditStream = new FileStream(Path.Combine(dir, "audit.jsonl"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);

@@ -21,6 +21,18 @@ public static class UpdateAdminEndpoints
 
     public static void Map(WebApplication app, UpdateStore? store, LabState audit, TimeProvider clock, UpdateMachineJournal? journal = null, MachineInventoryStore? inventory = null)
     {
+        app.MapPost("/api/v1/updates/group-rollouts/{rolloutId}/close", (HttpContext c, string rolloutId) => {
+            const string action = "update.group-rollout.close";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            if (!Guid.TryParseExact(rolloutId, "D", out var id) || id == Guid.Empty)
+                return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest());
+            try {
+                var created = store!.CloseGroupRollout(actor!, key, id, clock.GetUtcNow(), reasonHash);
+                return Finish(c, audit, actor!, action, created ? "closed" : "replay", Results.Json(new { rolloutId = id, status = "closed" }, statusCode: created ? 201 : 200));
+            } catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
         app.MapGet("/api/v1/updates/groups", (HttpContext c) => {
             var actor = (Principal)c.Items["principal"]!;
             if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
