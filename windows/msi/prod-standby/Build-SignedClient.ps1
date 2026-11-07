@@ -23,7 +23,7 @@ $payloadWxs = Join-Path $output 'Payload.wxs'
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $name = 'Kermaria-VPN-Client-PROD-STANDBY-0.1.1.msi'
 $msi = Join-Path $output $name
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $PSScriptRoot 'PassiveWizard.wxs') $payloadWxs -ext WixToolset.UI.wixext -culture fr-FR -arch x64 -d 'MsiVersion=0.1.1' -o $msi
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $PSScriptRoot 'PassiveWizard.wxs') $payloadWxs -ext WixToolset.UI.wixext -loc (Join-Path $PSScriptRoot 'fr-FR.wxl') -culture fr-FR -arch x64 -d 'MsiVersion=0.1.1' -d "UiAssetDirectory=$(Join-Path $PSScriptRoot 'assets')" -o $msi
 if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
 $certificate = Get-Item -LiteralPath $CertificatePath -ErrorAction Stop
 $signed = Set-AuthenticodeSignature -LiteralPath $msi -Certificate $certificate -HashAlgorithm SHA256
