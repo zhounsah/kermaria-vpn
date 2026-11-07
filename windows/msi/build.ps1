@@ -1,11 +1,25 @@
-param([Parameter(Mandatory)][string]$OutputDirectory, [Parameter(Mandatory)][string]$WixExe)
+param(
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [Parameter(Mandatory)][string]$WixExe,
+    [string]$MsiVersion = '0.1.2'
+)
 $ErrorActionPreference = 'Stop'
+$canonicalVersion = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+if ($MsiVersion -cnotmatch $canonicalVersion) { throw 'Version MSI MAJOR.MINOR.PATCH canonique requise.' }
+$versionParts = $MsiVersion.Split('.')
+$limits = @(255, 255, 65535)
+for ($index = 0; $index -lt 3; $index++) {
+    $number = 0
+    if (-not [int]::TryParse($versionParts[$index], [ref]$number) -or $number -gt $limits[$index]) {
+        throw 'Version MSI hors limites Windows Installer.'
+    }
+}
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (@(& git -C $root status --porcelain).Count -ne 0 -or $LASTEXITCODE -ne 0) { throw 'Construire depuis un worktree propre.' }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path $output) { throw 'Choisir un répertoire de build neuf.' }
 $productVersion = 'v0.1.0-rc.2'
-$msiVersion = '0.1.2'
+$msiVersion = $MsiVersion
 $msiName = "Kermaria-VPN-LAB-$productVersion-MSI-$msiVersion.msi"
 New-Item -ItemType Directory -Path $output | Out-Null
 function Publish([string]$project, [string]$destination) {
