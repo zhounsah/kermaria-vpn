@@ -62,6 +62,23 @@ export class UpdateRequests {
       this.keyFor("machine-policy:" + JSON.stringify([this.organization, text, reason])));
     if (result.mode !== "LAB_ONLY" || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
   }
+  async publishGroups(policy: File, reason: string) {
+    if (policy.size > 256 * 1024) throw new Error("invalid");
+    const body = await policy.text();
+    const envelope = JSON.parse(body) as { payload?: string; signature?: string };
+    if (!envelope || typeof envelope.payload !== "string" || typeof envelope.signature !== "string") throw new Error("invalid");
+    const result = await this.post("/api/v1/updates/group-policy", body, "application/json", reason,
+      this.keyFor("group-policy:" + JSON.stringify([this.organization, body, reason])));
+    if (result.mode !== "LAB_ONLY" || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
+  }
+  async scheduleGroup(revision: number, version: string, groupId: string, groupRevision: number, notBefore: string, batchSize: number, intervalMinutes: number, reason: string) {
+    if (!Number.isSafeInteger(revision) || revision < 1 || !Number.isSafeInteger(groupRevision) || groupRevision < 1 ||
+      !isMsiVersion(version) || !/^[A-Za-z0-9_-]{1,64}$/.test(groupId)) throw new Error("invalid");
+    const body = JSON.stringify({ catalogRevision: revision, version, groupId, groupRevision, notBefore, batchSize, intervalMinutes });
+    const result = await this.post("/api/v1/updates/group-rollouts", body, "application/json", reason,
+      this.keyFor("group-rollout:" + JSON.stringify([this.organization, body, reason])));
+    if (result.catalogRevision !== revision || result.groupId !== groupId || result.groupRevision !== groupRevision || result.status !== "planned") throw new Error("unexpected");
+  }
   async publish(catalog: File, msi: File, version: string, reason: string) {
     if (catalog.size > 256 * 1024 || !isMsiVersion(version)) throw new Error("invalid");
     const text = await catalog.text();

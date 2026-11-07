@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import { UpdateRequests, UpdateRequestError, isMsiVersion, readAutomaticPolicy } from "../src/updateApi.ts";
 
 const json = (value, status=200) => new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
+test("groupes : portée, CSRF et reprise idempotente", async t => {
+  const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[];
+  globalThis.fetch=async (url,options) => { calls.push({url,options}); return url.endsWith("group-policy")
+    ? json({mode:"LAB_ONLY",organization:"org-lab",status:"stored"},201)
+    : json({catalogRevision:5,groupId:"pilot",groupRevision:2,status:"planned"},201); };
+  const api=new UpdateRequests("csrf-token","org-lab");
+  const file=new File([JSON.stringify({payload:"fixture",signature:"fixture"})],"groups.json");
+  await api.publishGroups(file,"motif test"); await api.publishGroups(file,"motif test");
+  await api.scheduleGroup(5,"0.1.2","pilot",2,"2026-11-08T12:00:00Z",1,30,"motif test");
+  await api.scheduleGroup(5,"0.1.2","pilot",2,"2026-11-08T12:00:00Z",1,30,"motif test");
+  assert.equal(calls[0].options.headers["X-KVPN-CSRF"],"csrf-token");
+  assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
+  assert.equal(calls[2].options.headers["Idempotency-Key"],calls[3].options.headers["Idempotency-Key"]);
+  assert.deepEqual(JSON.parse(calls[2].options.body),{catalogRevision:5,version:"0.1.2",groupId:"pilot",groupRevision:2,notBefore:"2026-11-08T12:00:00Z",batchSize:1,intervalMinutes:30});
+  globalThis.fetch=async ()=>json({mode:"LAB_ONLY",organization:"org-other",status:"stored"},201);
+  await assert.rejects(api.publishGroups(file,"autre motif"),/unexpected/);
+});
 test("publication : CSRF, quarantaine et reprise idempotente", async t => {
   const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[]; let packageAttempts=0;
   globalThis.fetch=async (url, options) => {
