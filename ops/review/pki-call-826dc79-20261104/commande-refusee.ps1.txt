@@ -1,0 +1,46 @@
+$ErrorActionPreference='Stop'
+$root = Join-Path $env:LOCALAPPDATA 'KermariaVPN\Phase10PolicySigning'
+$caId='s11ca'+[guid]::NewGuid().ToString('N').Substring(0,10)
+$runId='s11issue'+[guid]::NewGuid().ToString('N').Substring(0,10)
+$caPath=Join-Path $root $caId
+$runPath=Join-Path $root $runId
+$csrDir=Join-Path $env:TEMP ('kvp-csr-'+[guid]::NewGuid().ToString('N'))
+$script=(Resolve-Path 'lab/interop/tests/Phase10-PolicySigning-LAB.ps1').Path
+try {
+  New-Item -ItemType Directory -Path $csrDir | Out-Null
+  & $script -Action MachineCaInit -RunId $caId
+  if ($LASTEXITCODE -ne 0) { throw 'MachineCaInit failed' }
+  @'
+import sys
+from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization, hashes
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+root=Path(sys.argv[1])
+for letter,profile in [('A','qual-lab'),('B','c2-lab')]:
+ key=rsa.generate_private_key(public_exponent=65537,key_size=3072)
+ subject=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,profile),x509.NameAttribute(NameOID.ORGANIZATION_NAME,'lab-org')])
+ csr=x509.CertificateSigningRequestBuilder().subject_name(subject).add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]),False).sign(key,hashes.SHA256())
+ (root/(letter+'.csr.pem')).write_bytes(csr.public_bytes(serialization.Encoding.PEM))
+'@ | python - $csrDir
+  if ($LASTEXITCODE -ne 0) { throw 'CSR generation failed' }
+  & $script -Action MachineCsrIssue -RunId $runId -AuthorityRunId $caId -CsrA (Join-Path $csrDir 'A.csr.pem') -CsrB (Join-Path $csrDir 'B.csr.pem') -MacA '02:00:00:00:00:01' -MacB '02:00:00:00:00:02'
+  if ($LASTEXITCODE -ne 0) { throw 'MachineCsrIssue failed' }
+  if (-not (Test-Path -LiteralPath (Join-Path $runPath 'clientA.der')) -or (Test-Path -LiteralPath (Join-Path $runPath 'clientA.key.der'))) { throw 'Fixture public-only contract failed' }
+  'PASS protected two-stage PowerShell authority and public-only issuance'
+} finally {
+  $resolvedRoot=[IO.Path]::GetFullPath($root).TrimEnd('\')
+  $resolvedTemp=[IO.Path]::GetFullPath($env:TEMP).TrimEnd('\')
+  foreach ($target in @($runPath,$caPath,$csrDir)) {
+    $resolved=[IO.Path]::GetFullPath($target)
+    $parent=[IO.Path]::GetDirectoryName($resolved).TrimEnd('\')
+    if ($parent -ne $resolvedRoot -and $parent -ne $resolvedTemp) { throw 'Cleanup target outside designated test parent' }
+    if (Test-Path -LiteralPath $resolved) {
+      $items=@(Get-ChildItem -LiteralPath $resolved -Force)
+      if (@($items | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }).Count) { throw 'Unexpected cleanup item' }
+      foreach ($item in $items) { Remove-Item -LiteralPath $item.FullName -Force }
+      Remove-Item -LiteralPath $resolved -Force
+    }
+  }
+}

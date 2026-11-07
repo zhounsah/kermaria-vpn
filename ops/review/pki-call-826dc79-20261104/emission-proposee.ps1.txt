@@ -1,0 +1,30 @@
+# PROPOSITION POUR REVUE, NON EXECUTEE. Ni ce fichier ni ses étapes ne lèvent le refus historique.
+# Point de départ : racine du worktree RC2 avec les fichiers de source épinglés dans source-manifest.json.
+# Cible de préparation uniquement : poste DEV de l'opérateur PKI officiellement habilité.
+# Les clés machine client/serveur ne sont jamais demandées ni exportées.
+
+# A. Initialisation persistante après décision explicite, dans un répertoire inexistant.
+# CA P-256 48h et CRL initiale 12h ; pas de clé de politique VPN Ed25519 ; aucun nettoyage.
+.\lab\core-v0.1\pki\Initialize-LabAuthority.ps1 -Scope LAB_ONLY -RunId 'rc2-update-mtls-review-20261107' -Purpose UpdateMtls
+
+# B. L'approbateur fournit ensuite le pin DER CA par un canal indépendant.
+# Le pin ne doit pas être approuvé par simple copie de la sortie de A.
+$run = 'rc2-update-mtls-review-20261107'
+$pin = '<SHA256_DER_CA_APPROUVE_INDEPENDAMMENT>'
+if ($pin -notmatch '^[0-9a-fA-F]{64}$') { throw 'Pin de racine officiellement approuvé requis' }
+$issuer = Join-Path $env:LOCALAPPDATA "KermariaVPN\Phase10PolicySigning\$run"
+$public = Join-Path $env:LOCALAPPDATA 'KermariaVPN\BuildRuns\rc2-updater-csr-20261107'
+# URL proposée uniquement. Une publication LAB_ONLY accessible et autorisée doit être confirmée.
+# Aucun serveur HTTP, pare-feu ou listener n'est démarré par ces commandes.
+$crlUrl = 'http://198.18.30.1:18080/rc2-lab.crl'
+
+# C. Signature exclusive du CSR client existant ; produit un certificat public DER, valable 8h au plus.
+.\lab\core-v0.1\pki\Invoke-LabEnrollment.ps1 -Scope LAB_ONLY -RunId $run -Operation issue-updater -ExpectedPublicPin $pin -EnrollmentArguments @('--csr',"$public\clone-a7dc1752.csr.der",'--csr-sha256','ac9b3601f1cae3cd8518a4d60238630988196a4b3c18390dd8e10cc94c9a1aa0','--role','client','--organization','org-lab','--client-id','a7dc1752-04e2-4854-9e35-e293e7ba4345','--crl',"$issuer\crl.der",'--crl-url',$crlUrl,'--hours','8','--output',"$public\issued-client.der")
+
+# D. Signature du CSR serveur PEM Windows existant, avec son empreinte brute inchangée.
+.\lab\core-v0.1\pki\Invoke-LabEnrollment.ps1 -Scope LAB_ONLY -RunId $run -Operation issue-updater -ExpectedPublicPin $pin -EnrollmentArguments @('--csr',"$public\server-198.18.30.1.req",'--csr-sha256','9bfe758a425a793a96feb4294217d1039dce231244b061c2da34827855e80191','--role','server','--server-cn','Kermaria Update DEV LAB_ONLY','--crl',"$issuer\crl.der",'--crl-url',$crlUrl,'--hours','8','--output',"$public\issued-server.der")
+
+# Le secret d'enveloppe reste sous DPAPI ; le wrapper le transmet en mémoire sur stdin redirigé.
+# Aucun mot de passe dans les arguments. Les sorties doivent être absentes, sinon l'outil refuse.
+# Aucune signature de politique VPN, identité de production, publication MSI ou mutation VM ici.
+# Vérifier certificats/chaînes/pins et publication CRL avant le transfert public autorisé et l'installation.

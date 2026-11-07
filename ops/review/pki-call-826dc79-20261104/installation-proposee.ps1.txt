@@ -1,0 +1,37 @@
+# TEXTE DE REVUE UNIQUEMENT. Aucune de ces commandes n'a été exécutée.
+# Les fichiers CER publics et le pin de racine doivent venir de la voie officiellement acceptée.
+# Les chemins ci-dessous sont des destinations proposées, pas des fichiers déjà émis.
+
+# Sur chacune des DEUX VM DEV uniquement, session élevée autorisée :
+$ErrorActionPreference = 'Stop'
+$rootCertificate = 'C:\LAB_ONLY\KermariaVPN\RC2Admin\qualification\update-mtls-reviewed\ca.der'
+$approvedRootHash = '<SHA256_RACINE_CONFIRME_PAR_CANAL_INDEPENDANT>'
+if ($approvedRootHash -notmatch '^[0-9a-fA-F]{64}$') { throw 'Pin approuvé non fourni' }
+if ((Get-FileHash -LiteralPath $rootCertificate -Algorithm SHA256).Hash -ine $approvedRootHash) { throw 'Racine différente' }
+# Avant cette mutation, relever magasins et empreintes préexistants ; si déjà présente, examiner sans remplacer.
+# Import-Certificate n'est autorisé qu'après décision explicite portant sur cette racine et cette VM.
+Import-Certificate -FilePath $rootCertificate -CertStoreLocation 'Cert:\LocalMachine\Root'
+
+# Sur KVP-P10-SERVER, UUID c31f4734-7a60-4851-8925-a4c70175a0e1 uniquement :
+# Valider préalablement certificat serveur public, CSR épinglée, SAN IP198.18.30.1, EKU ServerAuth,
+# durée, signature, chaîne, CRL Online et même clé publique. Ne pas créer une nouvelle demande.
+certreq.exe -accept -machine 'C:\LAB_ONLY\KermariaVPN\RC2Admin\qualification\update-mtls-reviewed\server.der'
+if ($LASTEXITCODE -ne 0) { throw 'Acceptation du certificat serveur refusée' }
+
+# Sur le clone UUID a7dc1752-04e2-4854-9e35-e293e7ba4345 uniquement :
+$enrollment = 'C:\LAB_ONLY\KermariaVPN\RC2Admin\staging\812fd625\Enrollment.exe'
+# Vérifier le chemin réel du binaire déjà stagé et son SHA256 attendu avant invocation.
+$expectedEnrollmentHash = '1B8B48C5A1C2B43ECD5DB22C71975164065A5FD45A6F881FD308F704410A24AE'
+if ((Get-FileHash -LiteralPath $enrollment -Algorithm SHA256).Hash -cne $expectedEnrollmentHash) { throw 'Binaire enrôlement différent' }
+& $enrollment accept org-lab a7dc1752-04e2-4854-9e35-e293e7ba4345 KermariaUpdate-LAB-a7dc1752-04e2-4854-9e35-e293e7ba4345-20261107 'C:\LAB_ONLY\KermariaVPN\RC2Admin\staging\812fd625\machine-a7dc1752-04e2-4854-9e35-e293e7ba4345.csr.der' 'C:\LAB_ONLY\KermariaVPN\RC2Admin\qualification\update-mtls-reviewed\client.der' $approvedRootHash
+if ($LASTEXITCODE -ne 0) { throw 'Acceptation du certificat client refusée' }
+
+# Dans une exécution LocalSystem officiellement autorisée sur le clone, après acceptation seulement :
+if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -cne 'S-1-5-18') { throw 'Compte LocalSystem requis pour preuve de service' }
+$clientHash = '<SHA256_CERTIFICAT_CLIENT_EMIS_ET_VERIFIE>'
+if ($clientHash -notmatch '^[0-9a-fA-F]{64}$') { throw 'Certificat approuvé non fourni' }
+& $enrollment probe org-lab a7dc1752-04e2-4854-9e35-e293e7ba4345 $clientHash $approvedRootHash
+if ($LASTEXITCODE -ne 0) { throw 'Preuve LocalSystem ou chaîne/révocation refusée' }
+
+# Les blocs serveur/clone/LocalSystem sont trois contextes distincts, pas un script à lancer intégralement.
+# Aucune commande de suppression, activation listener, approbation enrôlement ou publication MSI ici.

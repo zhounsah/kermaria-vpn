@@ -1,0 +1,6 @@
+Script failed
+Wall time 0.0 seconds
+Output:
+
+Script error:
+exec_command failed: CreateProcess { message: "Rejected(\"`\\\"C:\\\\\\\\Program Files\\\\\\\\PowerShell\\\\\\\\7\\\\\\\\pwsh.exe\\\" -Command '$ErrorActionPreference='\\\"'Stop'\\n\\\"'$root = Join-Path $env:LOCALAPPDATA '\\\"'KermariaVPN\\\\\\\\Phase10PolicySigning'\\n\\\"'$caId='\\\"'s11ca'+[guid]::NewGuid().ToString('N').Substring(0,10)\\n\\\"'$runId='\\\"'s11issue'+[guid]::NewGuid().ToString('N').Substring(0,10)\\n\\\"'$caPath=Join-Path $roo…2410 chars truncated…iteralPath \\\"'$resolved) {\\n      $items=@(Get-ChildItem -LiteralPath $resolved -Force)\\n      if (@($items | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }).Count) { throw '\\\"'Unexpected cleanup item' }\\n      foreach (\\\"'$item in $items) { Remove-Item -LiteralPath $item.FullName -Force }\\n      Remove-Item -LiteralPath $resolved -Force\\n    }\\n  }\\n}'` rejected: blocked by policy\")" }

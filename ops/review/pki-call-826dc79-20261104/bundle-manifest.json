@@ -1,0 +1,61 @@
+{
+  "schema": "kermaria-execution-review-bundle-v1",
+  "status": "prepared_not_submitted_or_authorized",
+  "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 106,
+      "sha256": "94e034a009f254fe5db117bfa66c142f2ac02f942575def036fd830cb7b5fd16"
+    },
+    {
+      "path": "commande-refusee.ps1.txt",
+      "bytes": 2833,
+      "sha256": "81aa13abc8ab1d017fde71e4b1cd2b18bcc13faab6e5ad3bb56ad359fdcf08f4"
+    },
+    {
+      "path": "csr/clone-a7dc1752.csr.der",
+      "bytes": 374,
+      "sha256": "ac9b3601f1cae3cd8518a4d60238630988196a4b3c18390dd8e10cc94c9a1aa0"
+    },
+    {
+      "path": "csr/csr-manifest.json",
+      "bytes": 1226,
+      "sha256": "1f516b678e2d65e997722fbfc5a527f07955ec2ca87cc93540e9600092bb13dc"
+    },
+    {
+      "path": "csr/server-198.18.30.1.req",
+      "bytes": 828,
+      "sha256": "9bfe758a425a793a96feb4294217d1039dce231244b061c2da34827855e80191"
+    },
+    {
+      "path": "emission-proposee.ps1.txt",
+      "bytes": 2923,
+      "sha256": "208ba3902fca58f6662527a0000cc01e6a333bd8308e6e1dfaa67559eaf40713"
+    },
+    {
+      "path": "evenement.json",
+      "bytes": 848,
+      "sha256": "259790095f09199e45b7e04d7b6591b7e77ec18abfc02e5542b07c4c47047784"
+    },
+    {
+      "path": "installation-proposee.ps1.txt",
+      "bytes": 3224,
+      "sha256": "e9619a207068a33023e300831cccbe6016bd3a7f60c3290b970db4992767da93"
+    },
+    {
+      "path": "README.md",
+      "bytes": 9246,
+      "sha256": "ecabb09464b7aaad28d1d69871bd69221a3b0065a275bdccc93e13c1d8bb10d9"
+    },
+    {
+      "path": "refus-original.txt",
+      "bytes": 986,
+      "sha256": "75820cd43a62e4a0e5c46d3423640a81ce48d16e232118ecb9385fdc29170dd5"
+    },
+    {
+      "path": "source-manifest.json",
+      "bytes": 1075,
+      "sha256": "febab50d8304c378b8d7ed6939eb82e39cccedcd3a1f05425c6b55cf9cc989e4"
+    }
+  ]
+}

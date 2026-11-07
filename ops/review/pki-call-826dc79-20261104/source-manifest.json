@@ -1,0 +1,30 @@
+{
+  "status": "proposed_not_authorized",
+  "sourceCommit": "92343ddc85d9f75e0e6a70c43a911c64fc26f5c7",
+  "files": [
+    {
+      "path": "lab/core-v0.1/pki/Initialize-LabAuthority.ps1",
+      "sha256": "6d6ac724a3020141be63259a400eab584365f5d2bcdada77319128f9ce3cd1cd"
+    },
+    {
+      "path": "lab/core-v0.1/pki/Invoke-LabEnrollment.ps1",
+      "sha256": "7979b12072009bfe8e8c358a3ccecb5bc848319a980da46e77fd99545dc1289d"
+    },
+    {
+      "path": "lab/core-v0.1/pki/init_authority.py",
+      "sha256": "897e8fc030edc954d1c5d8dfa01e73d17c972c3621c1543f4014c5a9f203f2f7"
+    },
+    {
+      "path": "lab/core-v0.1/pki/enrollment.py",
+      "sha256": "71cb13f013e0dc11fbb918f5c8d9f44fc228d7573025beb932aa2998ac55e747"
+    },
+    {
+      "path": "lab/core-v0.1/pki/test_updater_enrollment.py",
+      "sha256": "044d81ebe6c72f525c6fef13530fbe8d320d068dd82d15dc75da1fe1f4ed66a6"
+    },
+    {
+      "path": "windows/client/update-enrollment/Program.cs",
+      "sha256": "c6661a670b1c9268825348a09b6448bc9ddaf33540cf3773e42547eab6815f8b"
+    }
+  ]
+}
