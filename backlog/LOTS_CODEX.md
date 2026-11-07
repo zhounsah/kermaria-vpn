@@ -4,7 +4,7 @@
 
 > **Serveur DEV mis à niveau :** `b519737` inclut l'émission durable d'ordres signés et le téléchargement machine sous gardes de publication ; l'archive et les 344 fichiers ont été vérifiés dans la VM, avec retour au binaire précédent testé. Le listener machine reste fermé, sans identités mTLS ni paquet réel publié. [Contrat de remise](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md), [recette native](../server/control-api/DEV_SERVER_DEPLOYMENT_B519737_20261107.md).
 
-> **WPF natif :** la révision MSI `d201499` a réellement ouvert sa fenêtre depuis le raccourci sur la clone isolée, avec « Service indisponible » et champs « Non disponible », sans clic Connect. La correction de taille initiale a été intégrée au nouveau MSI signé `e8690f5` et attend encore sa vérification visuelle sur la clone. [Preuve et limites](../windows/client/Kermaria.Client/QUALIFICATION_WPF_RC2_20261107.md).
+> **WPF natif :** la révision MSI `d201499` a réellement ouvert sa fenêtre depuis le raccourci sur la clone isolée, avec « Service indisponible » et champs « Non disponible », sans clic Connect. La correction de taille initiale a été intégrée au nouveau MSI signé `e8690f5` et a été vérifiée visuellement sur la clone sans maximisation. [Ouverture](../windows/client/Kermaria.Client/QUALIFICATION_WPF_RC2_20261107.md) et [taille initiale](../windows/client/Kermaria.Client/QUALIFICATION_WPF_TAILLE_INITIALE_e8690f5.md).
 
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
