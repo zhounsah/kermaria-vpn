@@ -54,7 +54,7 @@ Après avoir provisionné le répertoire et la configuration protégés, un admi
 
 Après vérification de la configuration, du certificat et du journal, le service lance le polling en série. Il émet `configuration_or_identity_unavailable` si ses prérequis sont indisponibles, `poll_unavailable` en cas d'échec de consultation ou de vérification et `package_checked_not_installed` uniquement lorsque le paquet a passé les contrôles implémentés. Ces événements ne prouvent ni installation ni état VPN. En cas d'échec de démarrage des prérequis, une nouvelle tentative intervient après 60 secondes ; la consultation utilise l'intervalle configuré. Une même enveloppe déjà réservée peut entraîner un nouveau téléchargement à chaque consultation : aucun accusé ou état final serveur n'est encore implémenté.
 
-La réponse attendue est actuellement HTTP 200 avec un ordre signé individuel. Une réponse « aucune mise à jour », y compris HTTP 204, est signalée comme indisponible jusqu'à définition et test d'un contrat explicite côté serveur.
+La réponse d'ordre est HTTP `200` avec une enveloppe signée individuelle. Le client accepte désormais HTTP `204` du seul endpoint d'ordre comme absence explicite de mise à jour, après vérification du catalogue ; le service rapporte `no_update_available` et attend le prochain intervalle. Cette branche est testée localement, sans réponse `204` d'un serveur réel qualifiée.
 
 - Qualification réelle du processus SCM, de la configuration et du certificat mTLS ; enrôlement, rotation et révocation des clés de signature.
 - Qualification du journal et de son initialisation, gestion des restaurations, ancrage contre retour arrière privilégié, anti-rollback des versions et horloge fiable.

@@ -64,6 +64,7 @@ public static class UpdateWorker
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
+            catch (NoUpdateAvailableException) { report("no_update_available"); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
                 System.Text.Json.JsonException or CryptographicException or HttpRequestException or OperationCanceledException or
                 ArgumentException or System.Security.SecurityException or System.ComponentModel.Win32Exception)

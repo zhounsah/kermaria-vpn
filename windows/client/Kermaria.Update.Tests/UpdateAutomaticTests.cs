@@ -15,6 +15,15 @@ internal static class UpdateAutomaticTests
         }
         using (var stop = new CancellationTokenSource())
         {
+            int polls = 0, handoffs = 0; var events = new List<string>();
+            bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
+                _ => ++polls == 1 ? Task.FromException<Sample>(new NoUpdateAvailableException()) : Task.FromResult(new Sample(() => { })),
+                _ => handoffs++, TimeSpan.Zero, events.Add, (_, _) => Task.CompletedTask, stop.Token);
+            if (!handed || polls != 2 || handoffs != 1 || !events.SequenceEqual(new[] { "no_update_available", "handoff_started" }))
+                throw new Exception("Absence d'ordre confondue avec une panne ou un relais");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
             int polls = 0, reconciles = 0;
             bool handed = await UpdateWorker.RunAutomaticAsync(() => true, _ => { reconciles++; return Task.FromResult("handoff_pending_reconciliation"); },
                 _ => { polls++; return Task.FromResult(new Sample(() => { })); }, _ => throw new Exception("Relais inattendu"), TimeSpan.Zero, _ => { },

@@ -77,6 +77,13 @@ Mutation("champ obligatoire", x => x.Remove("revoked"));
 using var client = new HttpClient(new FakeHandler(new byte[UpdateMetadata.MaxEnvelopeBytes + 1]));
 try { await UpdateTransport.GetEnvelopeAsync(client, new Uri("https://updates.example/poll"), CancellationToken.None); throw new Exception("Réponse excessive acceptée"); }
 catch (InvalidDataException) { }
+using (var idle = new HttpClient(new StatusHandler(HttpStatusCode.NoContent)))
+{
+    try { await UpdateTransport.GetEnvelopeAsync(idle, new Uri("https://updates.example/poll"), CancellationToken.None); throw new Exception("Absence d'ordre ignorée"); }
+    catch (NoUpdateAvailableException) { }
+    try { await UpdateTransport.GetLimitedAsync(idle, new Uri("https://updates.example/machine/v1/updates/catalog"), UpdateCatalog.MaxBytes, CancellationToken.None); throw new Exception("Catalogue absent accepté"); }
+    catch (InvalidDataException) { }
+}
 var content = Encoding.UTF8.GetBytes("paquet de test");
 var hash = SHA256.HashData(content);
 var descriptor = new Package("https://updates.example/package.msi", content.Length, Convert.ToHexString(hash), Convert.ToBase64String(key.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
@@ -250,6 +257,12 @@ sealed class FakeHandler(byte[] bytes) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+}
+
+sealed class StatusHandler(HttpStatusCode status) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(new HttpResponseMessage(status));
 }
 
 sealed class CatalogPollHandler(byte[] catalog, byte[] envelope, byte[] package) : HttpMessageHandler
