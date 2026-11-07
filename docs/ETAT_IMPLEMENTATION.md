@@ -1,5 +1,7 @@
 # État d'implémentation — Core V0.1 et phase 10 en cours, 7 novembre 2026
 
+**Réinstallation silencieuse MSI 0.1.5 :** sur la copie désinstallée puis checkpointée, `msiexec /i` a rendu `0`. Un seul produit 0.1.5, deux services SCM avec SID `UNRESTRICTED`, cinq exécutables conformes, 782 fichiers protégés inchangés et miniport déconnecté ont été observés. L'updater `Stopped/Auto` après MSI a démarré séparément et est resté sous le même PID jusqu'à 07:58:41 ; la copie est arrêtée. Ce n'est ni un OS neuf, ni une mise à jour réseau. [Recette](RC2_REINSTALL_015_20261107.md).
+
 **Désinstallation native MSI 0.1.5 :** une copie isolée importée du checkpoint pré-réparation a désinstallé le produit avec code client `msiexec 0`, journal et événements Installer réussis. Produit, deux services et cinq exécutables absents après ; 782 fichiers protégés inchangés, miniport `0.0.1.4` déconnecté. La copie est arrêtée et l'export conservé ; le clone principal garde le produit 0.1.5 et son updater en marche. [Recette et limites](RC2_UNINSTALL_015_20261107.md).
 
 **Réparation native MSI 0.1.5 :** sur le clone isolé et après checkpoint, `msiexec /fa` a rendu le code client `0` avec journal et événements de réparation réussie. Le produit 0.1.5 est resté unique, cinq exécutables correspondent au manifeste et les 782 fichiers protégés gardent exactement chemins et SHA-256. L'updater a été relancé séparément ; aucune session VPN ni livraison automatique n'était présente. [Recette](RC2_REPAIR_015_20261107.md).
