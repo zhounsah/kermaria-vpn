@@ -1,5 +1,9 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Upgrade MSI 0.1.5 natif :** MSI LAB_ONLY signé SHA-256 `639370462BC978727255F7D5C44F590D548E2F6B037CAE0F45BFE72A12DF0BA9` installé sur le clone isolé depuis 0.1.4. Journal et événements Installer réussis, produit 0.1.5 unique, cinq exécutables conformes, 782 chemins et contenus protégés identiques à une copie du checkpoint pré-upgrade. Code de sortie client `msiexec` non capturé ; updater relancé séparément. Aucune mise à jour automatique ni GO VPN. [Recette](../docs/RC2_UPGRADE_015_20261107.md).
+
+> **Politique automatique en source :** `89a5bcb` ajoute l'API administrative et l'émission conditionnelle après vérification des versions, publications, enrôlements et inventaires MSI récents ; tests d'intégration locaux réussis. Console Web et serveur DEV non mis à jour, listener machine fermé ; aucune livraison native. [Contrat](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md).
+
 > **Migration serveur DEV :** `KVP-P10-SERVER` est désormais sur F:, après un nouvel export et un démarrage à froid vérifié sur copie isolée. La clé ECDSA machine et la console Web loopback fonctionnent dans la copie et dans l'originale après déplacement ; aucun reboot de l'originale. Les cinq VM DEV initialement candidates sur D: ont leurs fichiers Hyper-V actifs sur F:. La console installée reste à `508d822`, sans listener machine mTLS. [Rapport](../docs/RAPPORT_STOCKAGE_HYPERV_20261107.md).
 
 > **Migration WDK DEV :** `KVP-WDK-BUILD-LAB` est désormais sur F:, même ID et réseau privé. Une copie isolée importée depuis l'export a réussi un démarrage à froid, avec vTPM et clé de signature LAB utilisables ; l'originale répond aussi après déplacement. Pas de reboot de l'originale en présence d'une session console active. [Rapport](../docs/RAPPORT_STOCKAGE_HYPERV_20261107.md).

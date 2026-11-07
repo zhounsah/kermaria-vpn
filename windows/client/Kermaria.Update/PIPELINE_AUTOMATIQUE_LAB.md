@@ -1,6 +1,6 @@
 # Pipeline de mise à jour ciblée LAB_ONLY
 
-Le service client peut préparer un ordre ciblé et confier son installation à un helper indépendant. Cette capacité est expérimentale, activée seulement par configuration explicite `LAB_ONLY`. Le MSI client `0.1.4` de source `7f2e9d7` a été installé par upgrade manuelle sur une copie Windows isolée ; aucune configuration mTLS ni mise à jour automatique réelle n’y est présente. Le serveur de source `508d822` est déployé sur la VM DEV en écoute administrative loopback ; son listener machine reste désactivé et aucun catalogue, paquet ou plan n’y est présent. Le protocole d’ordre v2 et sa reprise passent les tests locaux sur fixtures ; aucun cycle réseau réel n’est démontré.
+Le service client peut préparer un ordre ciblé et confier son installation à un helper indépendant. Cette capacité est expérimentale, activée seulement par configuration explicite `LAB_ONLY`. Le MSI client `0.1.5` de source `c3ac2bd` a été installé par upgrade manuelle sur une copie Windows isolée ; aucune configuration mTLS ni mise à jour automatique réelle n’y est présente. Le serveur de source `508d822` est déployé sur la VM DEV en écoute administrative loopback ; son listener machine reste désactivé et aucun catalogue, paquet ou plan n’y est présent. La source serveur ultérieure `89a5bcb` ajoute une politique automatique explicite non déployée. Le protocole d’ordre v2 et sa reprise passent les tests locaux sur fixtures ; aucun cycle réseau réel n’est démontré.
 
 ## Configuration
 
