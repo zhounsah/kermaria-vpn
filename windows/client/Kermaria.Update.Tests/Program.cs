@@ -12,6 +12,12 @@ if (args is ["--native-agent-maintenance-lab"])
     return;
 }
 
+if (args is ["--native-system-maintenance-lab"])
+{
+    NativeAgentMaintenanceProbe.RunSystem();
+    return;
+}
+
 if (args is ["--native-recovery-tree-lab"])
 {
     if (Environment.GetEnvironmentVariable("KVPN_NATIVE_RECOVERY_PROBE") != "LAB_ONLY" ||
