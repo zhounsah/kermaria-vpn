@@ -2,6 +2,7 @@
   <Package Name="Kermaria VPN Client PROD_STANDBY" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128" Scope="perMachine" Language="1036">
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente du client passif est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
+    <UIRef Id="KermariaPassiveUI" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Kermaria VPN Client PROD_STANDBY" />
     </StandardDirectory>

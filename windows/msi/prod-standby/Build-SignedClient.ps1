@@ -21,9 +21,9 @@ if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'Signature des binaires éch
 $payloadWxs = Join-Path $output 'Payload.wxs'
 & python (Join-Path $PSScriptRoot 'payload.py') $payload $payloadWxs
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
-$name = 'Kermaria-VPN-Client-PROD-STANDBY-0.1.0.msi'
+$name = 'Kermaria-VPN-Client-PROD-STANDBY-0.1.1.msi'
 $msi = Join-Path $output $name
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') $payloadWxs -arch x64 -d 'MsiVersion=0.1.0' -o $msi
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $PSScriptRoot 'PassiveWizard.wxs') $payloadWxs -ext WixToolset.UI.wixext -culture fr-FR -arch x64 -d 'MsiVersion=0.1.1' -o $msi
 if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
 $certificate = Get-Item -LiteralPath $CertificatePath -ErrorAction Stop
 $signed = Set-AuthenticodeSignature -LiteralPath $msi -Certificate $certificate -HashAlgorithm SHA256
@@ -33,7 +33,8 @@ $files = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object Full
 })
 $manifest = [ordered]@{
     schema = 1; scope = 'PROD_STANDBY'; source_commit = (& git -C $root rev-parse HEAD)
-    product_version = '0.1.0'; architecture = 'win-x64'; self_contained = $true
+    product_version = '0.1.1'; architecture = 'win-x64'; self_contained = $true
+    installer_ui = 'KermariaPassiveUI'; installer_culture = 'fr-FR'
     driver_included = $false; service_included = $false; updater_included = $false
     executable = 'Kermaria.Client.ProdStandby.exe'; signer_thumbprint = $certificate.Thumbprint
     msi = $name; msi_sha256 = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash
