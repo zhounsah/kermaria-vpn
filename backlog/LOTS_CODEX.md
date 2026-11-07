@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Retour au checkpoint sur copie MSI :** la copie réinstallée 0.1.5 a été restaurée à son checkpoint post-désinstallation par ID exact. Windows a redémarré sans produit, services ou exécutables MSI ; témoins et 782 fichiers protégés concordent avec cet état, miniport inchangé. Copie arrêtée, clone principal intact. Ce n'est pas un rollback automatique après échec MSI. [Recette](../docs/RC2_ROLLBACK_COPY_015_20261107.md).
+
 > **Réinstallation silencieuse 0.1.5 native :** après désinstallation sur la copie isolée et checkpoint de l'état sans produit, `msiexec /i` a rendu `0` ; produit, deux services avec SID `UNRESTRICTED` et cinq exécutables rétablis, 782 fichiers protégés inchangés. Updater démarré séparément, copie arrêtée. OS historique, sans preuve d'installation sur Windows neuf ni d'update automatique. [Recette](../docs/RC2_REINSTALL_015_20261107.md).
 
 > **Désinstallation MSI 0.1.5 native :** sur une copie sans réseau importée d'un checkpoint 0.1.5, `msiexec /x` a rendu `0`. Produit, services et exécutables MSI absents ; 782 fichiers protégés inchangés et miniport `0.0.1.4` intact. Copie arrêtée, export conservé, clone principal toujours installé. Aucune session VPN ni update automatique démontrée. [Recette](../docs/RC2_UNINSTALL_015_20261107.md).
