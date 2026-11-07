@@ -100,10 +100,14 @@ Protect-File $auditPath
 $exe = Join-Path $release 'Kermaria.ControlApi.exe'
 $image = '"' + $exe + '" --service-lab'
 New-Service -Name $serviceName -DisplayName 'Kermaria VPN Control API LAB_ONLY' -BinaryPathName $image -StartupType Automatic | Out-Null
+$null = & sc.exe config $serviceName start= delayed-auto
+if ($LASTEXITCODE -ne 0) { throw 'Configuration du démarrage différé échouée.' }
 Start-Service -Name $serviceName -ErrorAction Stop
 Start-Sleep -Seconds 5
 $service = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
-if ($service.State -ne 'Running' -or $service.StartName -ne 'LocalSystem' -or $service.StartMode -ne 'Auto' -or $service.PathName -ne $image) {
+if ($service.State -ne 'Running' -or $service.StartName -ne 'LocalSystem' -or $service.StartMode -ne 'Auto' -or
+    (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName").DelayedAutoStart -ne 1 -or
+    $service.PathName -ne $image) {
     throw 'État ou identité SCM invalide.'
 }
 $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 5088 -ErrorAction Stop)

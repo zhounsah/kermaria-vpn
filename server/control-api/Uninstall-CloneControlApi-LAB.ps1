@@ -16,7 +16,6 @@ $service = Get-CimInstance Win32_Service -Filter "Name='$name'" -ErrorAction Sto
 if ($null -eq $service -or $service.PathName -ne $expectedImage -or $service.StartName -ne 'LocalSystem') {
     throw 'Service SCM non possédé par ce déploiement.'
 }
-$auditHash = if (Test-Path -LiteralPath $audit) { (Get-FileHash -LiteralPath $audit -Algorithm SHA256).Hash } else { $null }
 $auditLines = if (Test-Path -LiteralPath $audit) { @(Get-Content -LiteralPath $audit).Count } else { 0 }
 
 if ($service.State -ne 'Stopped') {
@@ -26,6 +25,7 @@ if ($service.State -ne 'Stopped') {
 if (Get-NetTCPConnection -State Listen -LocalPort 5088 -ErrorAction SilentlyContinue) {
     throw 'Écoute 5088 encore présente.'
 }
+$auditHash = if (Test-Path -LiteralPath $audit) { (Get-FileHash -LiteralPath $audit -Algorithm SHA256).Hash } else { $null }
 $null = & sc.exe delete $name
 if ($LASTEXITCODE -ne 0) { throw 'Suppression SCM échouée.' }
 for ($i = 0; $i -lt 20 -and (Get-Service -Name $name -ErrorAction SilentlyContinue); $i++) {

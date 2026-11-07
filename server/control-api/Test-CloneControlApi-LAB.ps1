@@ -19,7 +19,9 @@ function Assert-Service {
     $service = Get-CimInstance Win32_Service -Filter "Name='$name'"
     $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 5088 -ErrorAction Stop)
     if ($service.State -ne 'Running' -or $service.StartName -ne 'LocalSystem' -or
-        $service.StartMode -ne 'Auto' -or $listeners.Count -ne 1 -or
+        $service.StartMode -ne 'Auto' -or
+        (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$name").DelayedAutoStart -ne 1 -or
+        $listeners.Count -ne 1 -or
         $listeners[0].LocalAddress -ne '127.0.0.1' -or
         $listeners[0].OwningProcess -ne $service.ProcessId) {
         throw 'Service ou écoute locale inattendue.'
@@ -67,6 +69,7 @@ Stop-Service -Name $name -ErrorAction Stop
 if (Get-NetTCPConnection -State Listen -LocalPort 5088 -ErrorAction SilentlyContinue) {
     throw 'Écoute locale présente après arrêt.'
 }
+$auditHash = (Get-FileHash -LiteralPath $auditPath -Algorithm SHA256).Hash
 Start-Service -Name $name -ErrorAction Stop
 (Get-Service -Name $name).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
 Start-Sleep -Seconds 3
@@ -80,5 +83,5 @@ if ($healthAfter.apiState -ne 'available') { throw 'API indisponible après red�
     anonymousStatus = $unauthorized; apiState = $healthAfter.apiState
     engineState = $healthAfter.engineState; webStatus = $index.StatusCode
     assetStatus = $assetResponse.StatusCode; authenticatedSession = $true
-    auditLines = $audit.Count; auditSha256 = (Get-FileHash -LiteralPath $auditPath -Algorithm SHA256).Hash
+    auditLines = $audit.Count; auditSha256AtStop = $auditHash
 } | ConvertTo-Json -Compress
