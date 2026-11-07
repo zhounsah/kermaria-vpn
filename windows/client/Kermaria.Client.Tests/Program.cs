@@ -5,6 +5,13 @@ using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
 
+if (args.Contains("--initial-window-bounds"))
+{
+    InitialWindowBoundsTests.Run();
+    Console.WriteLine("Dimensions initiales WPF : OK (calculs locaux, sans interface native).");
+    return;
+}
+
 if (args.Contains("--core-v01-pilot-ui"))
 {
     await PilotUiTests.RunAsync();

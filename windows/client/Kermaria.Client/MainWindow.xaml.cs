@@ -34,6 +34,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (InitialWindowBounds.TryFit(SystemParameters.WorkArea, Width, Height, MinWidth, MinHeight, out var bounds))
+        {
+            MinWidth = bounds.MinWidth; MinHeight = bounds.MinHeight;
+            Width = bounds.Width; Height = bounds.Height;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = bounds.Left; Top = bounds.Top;
+        }
         initialized = true;
         DataContext = viewModel;
         viewModel.IsEnglish = preferences.Language == "en";
