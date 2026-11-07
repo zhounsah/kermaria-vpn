@@ -17,6 +17,7 @@ UpdateMachineIdentityTests.Run();
 UpdateEnrollmentTests.Run();
 await UpdateEnrollmentApiTests.RunAsync();
 UpdateMachinePolicyTests.Run();
+UpdateGroupPolicyTests.Run();
 UpdatePublicationPreflightTests.Run();
 UpdateMachineResultTests.Run();
 UpdateMachineJournalTests.Run();
