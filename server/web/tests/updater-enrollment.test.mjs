@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { UpdateRequests, UpdateRequestError, listUpdaterEnrollments } from "../src/updateApi.ts";
+const json = (body, status = 200) => new Response(JSON.stringify(body), {status});
+
+test("liste : seuls les états du contrat sont affichables", async t => {
+  const old = globalThis.fetch; t.after(() => globalThis.fetch = old);
+  const entries = ["pending", "approved", "revoked"].map((status, i) => ({clientId:`c${i}`,requestId:`r${i}`,status}));
+  globalThis.fetch = async (url, options) => { assert.equal(url, "/api/v1/updates/enrollments"); assert.equal(options.cache, "no-store"); return json({enrollments:entries}); };
+  assert.deepEqual(await listUpdaterEnrollments(), entries);
+  entries[0].status = "connected"; await assert.rejects(listUpdaterEnrollments(), /unexpected/);
+  globalThis.fetch = async () => json({}, 503); await assert.rejects(listUpdaterEnrollments(), e => e instanceof UpdateRequestError && e.status === 503);
+});
+
+test("mutations : contrat, CSRF, refus et reprise idempotente", async t => {
+  const old = globalThis.fetch; t.after(() => globalThis.fetch = old);
+  const calls = []; let status = 403;
+  globalThis.fetch = async (url, options) => { calls.push({url, options}); return json({}, status); };
+  const api = new UpdateRequests("csrf", "org");
+  const request = () => api.enrollmentMutation("request", "req-1", {clientId:"client-1",csrDerBase64:"AQID"}, "motif test");
+  for (const code of [403,409,503]) { status = code; await assert.rejects(request(), e => e instanceof UpdateRequestError && e.status === code); }
+  status = 201; await request();
+  const key = calls[0].options.headers["Idempotency-Key"];
+  assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  for (const call of calls) { assert.equal(call.url,"/api/v1/updates/enrollments/requests"); assert.equal(call.options.headers["X-KVPN-CSRF"],"csrf"); assert.equal(call.options.headers["X-Action-Reason"],"motif test"); assert.equal(call.options.headers["Idempotency-Key"],key); assert.deepEqual(JSON.parse(call.options.body),{clientId:"client-1",requestId:"req-1",csrDerBase64:"AQID"}); }
+  await api.enrollmentMutation("approve", "req-1", {certificateDerBase64:"BAUG"}, "motif test");
+  await api.enrollmentMutation("revoke", "req-1", null, "motif test");
+  assert.equal(calls[4].url,"/api/v1/updates/enrollments/req-1/approve"); assert.deepEqual(JSON.parse(calls[4].options.body),{certificateDerBase64:"BAUG"});
+  assert.equal(calls[5].url,"/api/v1/updates/enrollments/req-1/revoke"); assert.deepEqual(JSON.parse(calls[5].options.body),{});
+  assert.notEqual(calls[4].options.headers["Idempotency-Key"],key);
+  await assert.rejects(api.enrollmentMutation("approve", "req-1", {certificateDerBase64:"non base64"}, "motif test"), /invalid/);
+  assert.equal(calls.length,6);
+});
+
+test("approbation et révocation : les refus serveur restent des erreurs", async t => {
+  const old = globalThis.fetch; t.after(() => globalThis.fetch = old);
+  const api = new UpdateRequests("csrf", "org");
+  for (const action of ["approve", "revoke"]) {
+    for (const code of [403, 409, 503]) {
+      globalThis.fetch = async () => json({}, code);
+      await assert.rejects(api.enrollmentMutation(action, "req-1", action === "approve" ? {certificateDerBase64:"BAUG"} : null, "motif test"), e => e instanceof UpdateRequestError && e.status === code);
+    }
+  }
+});

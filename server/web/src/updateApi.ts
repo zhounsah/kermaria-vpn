@@ -38,8 +38,20 @@ export class UpdateRequests {
   private keyFor(operation: string) { let key = this.keys.get(operation); if (!key) { key = crypto.randomUUID(); this.keys.set(operation, key); } return key; }
   private async post(url: string, body: BodyInit, type: string, reason: string, key: string) {
     const response = await fetch(url, { method: "POST", headers: { "X-KVPN-CSRF": this.csrf, "Content-Type": type, "X-Action-Reason": reason, "Idempotency-Key": key }, body, cache: "no-store" });
-    if (response.status !== 200 && response.status !== 201) throw new UpdateRequestError(response.status);
-    return response.json();
+    if (response.status !== 200 && response.status !== 201 && response.status !== 204) throw new UpdateRequestError(response.status);
+    if (response.status === 204) return null;
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+  async enrollmentMutation(action: "request" | "approve" | "revoke", requestId: string, input: { clientId: string; csrDerBase64: string } | { certificateDerBase64: string } | null, reason: string) {
+    if (!requestId || requestId.length > 128 || /[\x00-\x20\x7f/]/.test(requestId) || reason.trim() !== reason || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid");
+    let body: string;
+    if (action === "request" && input && "clientId" in input && /^[A-Za-z0-9_.-]{1,128}$/.test(input.clientId) && validDerBase64(input.csrDerBase64)) body = JSON.stringify({clientId: input.clientId, requestId, csrDerBase64: input.csrDerBase64});
+    else if (action === "approve" && input && "certificateDerBase64" in input && validDerBase64(input.certificateDerBase64)) body = JSON.stringify({certificateDerBase64: input.certificateDerBase64});
+    else if (action === "revoke" && input === null) body = "{}";
+    else throw new Error("invalid");
+    const url = action === "request" ? "/api/v1/updates/enrollments/requests" : `/api/v1/updates/enrollments/${encodeURIComponent(requestId)}/${action}`;
+    await this.post(url, body, "application/json", reason, this.keyFor("updater-enrollment:" + JSON.stringify([this.organization, action, requestId, body, reason])));
   }
   async publishPolicy(policy: File, reason: string) {
     if (policy.size > 256 * 1024) throw new Error("invalid");
@@ -97,4 +109,19 @@ export class UpdateRequests {
     const result = await this.post("/api/v1/updates/rollouts", body, "application/json", reason, this.keyFor("rollout:" + body + ":" + reason));
     if (result.catalogRevision !== revision || result.status !== "planned" || result.targetVerification !== "unavailable") throw new Error("unexpected");
   }
+}
+
+export type UpdaterEnrollment = { clientId: string; requestId: string; status: "pending" | "approved" | "revoked" };
+export function validDerBase64(value: string): boolean {
+  if (!value || value.length > 350000 || value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false;
+  try { return btoa(atob(value)) === value; } catch { return false; }
+}
+export async function listUpdaterEnrollments(): Promise<UpdaterEnrollment[]> {
+  const response = await fetch("/api/v1/updates/enrollments", {cache: "no-store"});
+  if (!response.ok) throw new UpdateRequestError(response.status);
+  const value: unknown = await response.json();
+  if (!value || typeof value !== "object" || !("enrollments" in value) || !Array.isArray(value.enrollments) || value.enrollments.length > 10000) throw new Error("unexpected");
+  const entries = value.enrollments as UpdaterEnrollment[];
+  if (entries.some(e => !e || typeof e.clientId !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(e.clientId) || typeof e.requestId !== "string" || !e.requestId || e.requestId.length > 128 || /[\x00-\x20\x7f/]/.test(e.requestId) || !["pending", "approved", "revoked"].includes(e.status)) || new Set(entries.map(e => e.requestId)).size !== entries.length) throw new Error("unexpected");
+  return entries.map(({clientId, requestId, status}) => ({clientId, requestId, status}));
 }
