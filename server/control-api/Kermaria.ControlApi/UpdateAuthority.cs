@@ -10,7 +10,7 @@ public sealed record UpdateRollout(string Organization, string Version, string[]
 public static class UpdateAuthority
 {
     private const long MaxPackageBytes = 1024L * 1024 * 1024;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 8 };
     private static bool ValidVersion(string? value) => value is { Length: > 0 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-');
     private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static byte[] Decode(string? value, int max) {
@@ -22,6 +22,17 @@ public static class UpdateAuthority
         if (key.KeySize != 256 || key.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7") throw new InvalidDataException("Clé P-256 requise.");
     }
     private static bool ValidPackage(UpdatePackage? p) => p is not null && ValidVersion(p.Version) && p.Sequence > 0 && ValidHash(p.Sha256) && p.Size is > 0 and <= MaxPackageBytes && p.Signature is { Length: > 0 and <= 128 };
+    private static void NoDuplicates(JsonElement element) {
+        if (element.ValueKind == JsonValueKind.Object) {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject()) {
+                if (!names.Add(property.Name)) throw new InvalidDataException("Propriété JSON dupliquée.");
+                NoDuplicates(property.Value);
+            }
+        } else if (element.ValueKind == JsonValueKind.Array) {
+            foreach (var item in element.EnumerateArray()) NoDuplicates(item);
+        }
+    }
     public static SignedUpdateCatalog Sign(UpdateCatalog catalog, ECDsa signingKey, DateTimeOffset now) {
         RequireKey(signingKey); Validate(catalog, now);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(catalog, Json);
@@ -32,7 +43,7 @@ public static class UpdateAuthority
         var bytes = Decode(envelope.Payload, 180000); var signature = Decode(envelope.Signature, 128);
         if (signature.Length != 64 || !publicKey.VerifyData(bytes, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)) throw new InvalidDataException("Signature du catalogue invalide.");
         UpdateCatalog value;
-        try { value = JsonSerializer.Deserialize<UpdateCatalog>(bytes, Json) ?? throw new InvalidDataException("Catalogue vide."); }
+        try { using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 }); NoDuplicates(document.RootElement); value = JsonSerializer.Deserialize<UpdateCatalog>(bytes, Json) ?? throw new InvalidDataException("Catalogue vide."); }
         catch (JsonException e) { throw new InvalidDataException("Catalogue invalide.", e); }
         Validate(value, now);
         if (value.Organization != organization || value.Revision < minimumRevision) throw new InvalidDataException("Organisation ou révision invalide.");

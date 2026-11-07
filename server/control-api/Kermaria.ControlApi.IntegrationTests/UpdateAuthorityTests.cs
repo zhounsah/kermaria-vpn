@@ -26,6 +26,14 @@ public static class UpdateAuthorityTests
         Reject(() => UpdateAuthority.VerifyPackage(new MemoryStream(bytes), package, wrongKey), "mauvaise signature paquet");
         Reject(() => UpdateAuthority.VerifyPackage(new MemoryStream(bytes), package with { Revoked = true }, packageKey), "révocation");
         Reject(() => UpdateAuthority.Sign(catalog with { Packages = [package, package] }, catalogKey, now), "doublons");
+        SignedUpdateCatalog SignedText(string text) {
+            var raw = Encoding.UTF8.GetBytes(text);
+            return new(Convert.ToBase64String(raw), Convert.ToBase64String(catalogKey.SignData(raw, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
+        }
+        Reject(() => UpdateAuthority.Verify(SignedText("{\"organization\":\"org-lab\",\"organization\":\"org-lab\"}"), catalogKey, "org-lab", 1, now), "JSON signé à propriété dupliquée");
+        var incomplete = System.Text.Json.JsonSerializer.Serialize(new { organization = "org-lab", revision = 5, expiresAt = now.AddHours(1), packages = new[] { new { version = package.Version, sequence = 2, sha256 = package.Sha256, size = package.Size, signature = package.Signature } } });
+        Reject(() => UpdateAuthority.Verify(SignedText(incomplete), catalogKey, "org-lab", 1, now), "révocation absente");
+
         var rollout = new UpdateRollout("org-lab", package.Version, ["a", "b", "c"], now.AddMinutes(10), 2, 30);
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog, "a", 1, now), "calendrier");
         Check(UpdateAuthority.IsEligible(rollout, checkedCatalog, "b", 1, now.AddMinutes(10)), "premier lot");
