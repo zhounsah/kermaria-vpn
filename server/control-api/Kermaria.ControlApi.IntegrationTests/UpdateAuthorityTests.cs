@@ -13,18 +13,21 @@ public static class UpdateAuthorityTests
             using var file = File.OpenRead(candidatePath);
             var digest = SHA256.HashData(file);
             Check(Convert.ToHexStringLower(digest) == candidateHash, "empreinte MSI inattendue");
-            var candidate = new UpdatePackage("0.1.0-rc.2", 1, candidateHash, file.Length,
+            var candidate = new UpdatePackage("0.1.2", 1, candidateHash, file.Length,
                 Convert.ToBase64String(candidateKey.SignHash(digest, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
             file.Position = 0;
             UpdateAuthority.VerifyPackage(file, candidate, candidateKey);
             Console.WriteLine("MSI fourni : empreinte et signature ECDSA de test vérifiées ; Authenticode non qualifié.");
         }
+        Check(UpdateAuthority.ValidProductVersion("0.1.2") && UpdateAuthority.ValidProductVersion("255.255.65535"), "Version MSI canonique refusée");
+        foreach (var invalid in new[] { "0.1.0-rc.2", "0.1.2.0", "0.01.2", "256.1.2", "0.256.2", "0.1.65536", "-1.1.2" })
+            Check(!UpdateAuthority.ValidProductVersion(invalid), "Version MSI non canonique acceptée");
         using var catalogKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var packageKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var wrongKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var now = DateTimeOffset.UtcNow; var bytes = Encoding.UTF8.GetBytes("fixture: ceci n'est pas un MSI");
         var hash = SHA256.HashData(bytes);
-        var package = new UpdatePackage("0.1.0-rc2", 2, Convert.ToHexStringLower(hash), bytes.Length, Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
+        var package = new UpdatePackage("0.1.2", 2, Convert.ToHexStringLower(hash), bytes.Length, Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
         var catalog = new UpdateCatalog("org-lab", 5, now.AddHours(1), [package]);
         var signed = UpdateAuthority.Sign(catalog, catalogKey, now);
         var checkedCatalog = UpdateAuthority.Verify(signed, catalogKey, "org-lab", 5, now);
@@ -56,7 +59,7 @@ public static class UpdateAuthorityTests
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog, "other", 1, now.AddMinutes(11)), "cible étrangère");
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog with { Packages = [package with { Revoked = true }] }, "a", 1, now.AddMinutes(11)), "version révoquée");
         // Deux bibliothèques distinctes échangent des octets signés, sans serveur ni MSI réel.
-        var numericPackage = package with { Version = "0.1.0-rc.2" };
+        var numericPackage = package with { Version = "0.1.2" };
         var numericCatalog = catalog with { Packages = [numericPackage] };
         var verified = UpdateAuthority.Verify(UpdateAuthority.Sign(numericCatalog, catalogKey, now), catalogKey, "org-lab", 5, now);
         var numericRollout = rollout with { Version = numericPackage.Version, NotBefore = now };

@@ -1,3 +1,9 @@
+export function isMsiVersion(value: string): boolean {
+  if (!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value)) return false;
+  const [major, minor, build] = value.split(".").map(Number);
+  return major <= 255 && minor <= 255 && build <= 65535;
+}
+
 export type UpdateStatus = { catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked" }[]; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[]; clientResults: { status: string } };
 
 
@@ -13,7 +19,7 @@ export class UpdateRequests {
     return response.json();
   }
   async publish(catalog: File, msi: File, version: string, reason: string) {
-    if (catalog.size > 256 * 1024 || !/^[A-Za-z0-9.-]{1,64}$/.test(version)) throw new Error("invalid");
+    if (catalog.size > 256 * 1024 || !isMsiVersion(version)) throw new Error("invalid");
     const text = await catalog.text();
     const envelope = JSON.parse(text) as { payload?: string; signature?: string };
     if (!envelope || typeof envelope.payload !== "string" || typeof envelope.signature !== "string") throw new Error("invalid");
@@ -27,7 +33,7 @@ export class UpdateRequests {
     if (packageResult.version !== version || packageResult.catalogRevision !== payload.revision || packageResult.status !== "quarantined") throw new Error("unexpected");
   }
   async schedule(revision: number | null, version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) {
-    if (!revision) throw new Error("unavailable");
+    if (!revision || !isMsiVersion(version)) throw new Error("unavailable");
     const body = JSON.stringify({ catalogRevision: revision, version, clients, notBefore, batchSize, intervalMinutes });
     const result = await this.post("/api/v1/updates/rollouts", body, "application/json", reason, this.keyFor("rollout:" + body + ":" + reason));
     if (result.catalogRevision !== revision || result.status !== "planned" || result.targetVerification !== "unavailable") throw new Error("unexpected");

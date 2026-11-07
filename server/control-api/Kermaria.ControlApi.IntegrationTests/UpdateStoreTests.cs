@@ -17,7 +17,7 @@ public static class UpdateStoreTests
         var now = DateTimeOffset.UtcNow;
         var content = Encoding.UTF8.GetBytes("fixture locale - pas un MSI");
         var hash = SHA256.HashData(content);
-        var package = new UpdatePackage("0.1.0-rc.2", 2, Convert.ToHexStringLower(hash), content.Length,
+        var package = new UpdatePackage("0.1.2", 2, Convert.ToHexStringLower(hash), content.Length,
             Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
         var catalog = new UpdateCatalog("org-lab", 1, now.AddHours(2), [package]);
         var envelope = UpdateAuthority.Sign(catalog, catalogKey, now);

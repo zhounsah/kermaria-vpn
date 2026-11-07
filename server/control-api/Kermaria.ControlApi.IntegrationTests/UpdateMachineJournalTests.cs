@@ -15,7 +15,7 @@ public static class UpdateMachineJournalTests
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var wrongKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var now = DateTimeOffset.UtcNow; var id = Guid.NewGuid(); var eventId = Guid.NewGuid();
-        var binding = new MachineOrderBinding("org-lab", "client-a", new string('a', 64), id.ToString("D"), 7, "0.1.0-rc.2");
+        var binding = new MachineOrderBinding("org-lab", "client-a", new string('a', 64), id.ToString("D"), 7, "0.1.2");
         var package = new UpdatePackage(binding.Version, 2, new string('a', 64), 12, Convert.ToBase64String(new byte[64]), false);
         var catalog = new UpdateCatalog(binding.Organization, 1, now.AddHours(1), [package]);
         var plan = new UpdateRollout(binding.Organization, binding.Version, [binding.ClientId], now.AddMinutes(-1), 1, 1);
@@ -47,7 +47,7 @@ public static class UpdateMachineJournalTests
                 Reject(() => journal.RecordResult("org-other", binding.ClientId, binding.CertificateSha256, failed, eventId.ToString("D"), now), "Organisation différente");
                 var wrongSequence = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(failed).Replace("\"sequence\":7", "\"sequence\":8"));
                 Reject(() => journal.RecordResult(binding.Organization, binding.ClientId, binding.CertificateSha256, wrongSequence, eventId.ToString("D"), now), "Séquence différente");
-                var wrongVersion = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(failed).Replace("0.1.0-rc.2", "0.1.0"));
+                var wrongVersion = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(failed).Replace("0.1.2", "0.1.0"));
                 Reject(() => journal.RecordResult(binding.Organization, binding.ClientId, binding.CertificateSha256, wrongVersion, eventId.ToString("D"), now), "Version différente");
                 Check(journal.RecordResult(binding.Organization, binding.ClientId, binding.CertificateSha256, failed, eventId.ToString("D"), now), "Résultat non enregistré");
                 Check(!journal.RecordResult(binding.Organization, binding.ClientId, binding.CertificateSha256, failed, eventId.ToString("D"), now), "Rejeu résultat");

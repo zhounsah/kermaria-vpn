@@ -177,7 +177,7 @@ public sealed class UpdateMachineJournal : IDisposable
         if (b is null || !LabSettings.ValidId(b.Organization ?? "") || !LabSettings.ValidId(b.ClientId ?? "") ||
             b.CertificateSha256 is not { Length: 64 } || b.CertificateSha256.Any(c => c is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')) ||
             !Guid.TryParseExact(b.DeploymentId, "D", out var id) || id == Guid.Empty || b.DeploymentId != id.ToString("D") || b.Sequence <= 0 ||
-            b.Version is not { Length: > 0 and <= 64 } || b.Version.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-')))
+            !UpdateAuthority.ValidProductVersion(b.Version))
             throw new InvalidDataException("Liaison d'ordre invalide.");
     }
 

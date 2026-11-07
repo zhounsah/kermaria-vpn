@@ -18,7 +18,7 @@ public static class UpdateMachineResultContract
             if (!Guid.TryParseExact(value.DeploymentId, "D", out var deployment) || deployment == Guid.Empty ||
                 !Guid.TryParseExact(value.EventId, "D", out var eventId) || eventId == Guid.Empty || value.EventId != idempotencyKey ||
                 value.Sequence <= 0 || value.State is not ("installed" or "failed" or "rollback_succeeded" or "rollback_failed") ||
-                value.Version is not { Length: > 0 and <= 64 } || value.Version.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-')))
+                !UpdateAuthority.ValidProductVersion(value.Version))
                 throw new InvalidDataException("Résultat machine invalide.");
             return value;
         } catch (JsonException e) { throw new InvalidDataException("Résultat machine invalide.", e); }

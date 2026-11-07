@@ -11,20 +11,15 @@ public static class UpdateAuthority
 {
     private const long MaxPackageBytes = 1024L * 1024 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 8 };
-    private static bool ValidVersion(string? value) => value is { Length: > 0 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-');
-    // Format produit identique au client ; indépendant de la version MSI.
-    private static bool ValidProductVersion(string value) {
-        var parts = value.Split("-rc.", StringSplitOptions.None);
-        if (parts.Length is < 1 or > 2) return false;
-        var core = parts[0].Split('.');
-        static bool Number(string text, out int n) {
-            n = 0;
-            return text.Length > 0 && (text.Length == 1 || text[0] != '0') && text.All(char.IsAsciiDigit) &&
-                int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out n);
-        }
-        return core.Length == 3 && Number(core[0], out _) && Number(core[1], out _) && Number(core[2], out _) &&
-            (parts.Length == 1 || (Number(parts[1], out var rc) && rc > 0));
+    // ProductVersion MSI : trois entiers canoniques, sans suffixe de livraison.
+    public static bool ValidProductVersion(string? value) {
+        if (value is null || value.Length is < 5 or > 13) return false;
+        var parts = value.Split('.');
+        static bool Number(string text, int maximum) => text.Length > 0 && (text.Length == 1 || text[0] != '0') &&
+            text.All(char.IsAsciiDigit) && int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) && number <= maximum;
+        return parts.Length == 3 && Number(parts[0], 255) && Number(parts[1], 255) && Number(parts[2], 65535);
     }
+    private static bool ValidVersion(string? value) => ValidProductVersion(value);
     private static bool ValidHash(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static byte[] Decode(string? value, int max) {
         if (value is null || value.Length > max || value.Any(char.IsWhiteSpace)) throw new InvalidDataException("Encodage invalide.");

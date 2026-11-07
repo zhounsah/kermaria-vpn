@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listEnrollments } from "./api";
 import { UpdatePanel, type UpdateSnapshot } from "./UpdatePanel";
 
-import { UpdateRequests, type UpdateStatus } from "./updateApi";
+import { UpdateRequests, isMsiVersion, type UpdateStatus } from "./updateApi";
 
 // Le navigateur ne décide pas de la confiance ; le serveur valide signatures et droits.
 export function UpdateSection({ csrf, organization, canManage }: { csrf: string; organization: string; canManage: boolean }) {
@@ -16,11 +16,11 @@ export function UpdateSection({ csrf, organization, canManage }: { csrf: string;
     const [response, enrolled, resultResponse] = await Promise.all([fetch("/api/v1/updates/status", { cache: "no-store" }), listEnrollments(csrf, organization), fetch("/api/v1/updates/results", { cache: "no-store" })]);
     if (!response.ok) throw new Error("unavailable");
     const status = await response.json() as UpdateStatus;
-    if (!status || !(status.catalogRevision === null || Number.isSafeInteger(status.catalogRevision) && status.catalogRevision > 0) || (status.catalogRevision !== null && !["stored", "expired"].includes(status.catalogStatus ?? "")) || !Array.isArray(status.packages) || status.packages.length > 256 || !Array.isArray(status.rollouts) || status.rollouts.length > 4096 || status.rollouts.some(r => !r || !/^[0-9a-f-]{36}$/i.test(r.rolloutId) || !/^[A-Za-z0-9.-]{1,64}$/.test(r.version) || r.status !== "planned" || r.targetVerification !== "unavailable") || !status.clientResults || status.clientResults.status !== "unavailable" || status.packages.some(p => !p || !/^[A-Za-z0-9.-]{1,64}$/.test(p.version) || !/^[0-9a-f]{64}$/.test(p.sha256) || !["quarantined", "revoked"].includes(p.status))) throw new Error("unexpected");
+    if (!status || !(status.catalogRevision === null || Number.isSafeInteger(status.catalogRevision) && status.catalogRevision > 0) || (status.catalogRevision !== null && !["stored", "expired"].includes(status.catalogStatus ?? "")) || !Array.isArray(status.packages) || status.packages.length > 256 || !Array.isArray(status.rollouts) || status.rollouts.length > 4096 || status.rollouts.some(r => !r || !/^[0-9a-f-]{36}$/i.test(r.rolloutId) || !isMsiVersion(r.version) || r.status !== "planned" || r.targetVerification !== "unavailable") || !status.clientResults || status.clientResults.status !== "unavailable" || status.packages.some(p => !p || !isMsiVersion(p.version) || !/^[0-9a-f]{64}$/.test(p.sha256) || !["quarantined", "revoked"].includes(p.status))) throw new Error("unexpected");
     let results: UpdateSnapshot["results"] = []; let resultsAvailable = false;
     if (resultResponse.ok) {
       const value = await resultResponse.json() as { mode?: string; organization?: string; results?: UpdateSnapshot["results"] };
-      if (value.mode !== "LAB_ONLY" || value.organization !== organization || !Array.isArray(value.results) || value.results.length > 10000 || value.results.some(r => !r || !/^[A-Za-z0-9_-]{1,64}$/.test(r.clientId) || !/^[A-Za-z0-9.-]{1,64}$/.test(r.version) || !["installed", "failed", "rollback_succeeded", "rollback_failed"].includes(r.state) || !r.at || !Number.isFinite(Date.parse(r.at)))) throw new Error("unexpected");
+      if (value.mode !== "LAB_ONLY" || value.organization !== organization || !Array.isArray(value.results) || value.results.length > 10000 || value.results.some(r => !r || !/^[A-Za-z0-9_-]{1,64}$/.test(r.clientId) || !isMsiVersion(r.version) || !["installed", "failed", "rollback_succeeded", "rollback_failed"].includes(r.state) || !r.at || !Number.isFinite(Date.parse(r.at)))) throw new Error("unexpected");
       results = value.results; resultsAvailable = true;
     } else if (resultResponse.status !== 503) throw new Error("unavailable");
     const ids = new Map<string, number>();
