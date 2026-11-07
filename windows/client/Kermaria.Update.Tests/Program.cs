@@ -17,6 +17,13 @@ if (args is ["--native-helper-acl", var helperDirectory])
     Console.WriteLine("PASS_NATIVE_HELPER_ACL_AND_PROTOCOL");
     return;
 }
+if (args is ["--native-helper-snapshot", var sourceDirectory, var snapshotRoot])
+{
+    var snapshot = HelperSnapshot.Materialize(sourceDirectory, snapshotRoot, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
+    HelperSnapshot.Probe(snapshot);
+    Console.WriteLine("PASS_NATIVE_HELPER_SNAPSHOT " + Path.GetFileName(snapshot));
+    return;
+}
 
 await ApplyTests.RunAsync();
 UpdateCatalogTests.Run();
