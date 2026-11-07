@@ -36,6 +36,32 @@ Cette fixture est volontairement inutilisable comme identité VPN : les clés pr
 
 ## Émission à partir d'un CSR machine
 
+### Profil updater P-256 : proposition pour revue uniquement
+
+Le contrôle a rejeté avant création du processus, le 4 novembre 2026 à 20:18:18.729 UTC, la commande composite `call_826dc79af7e548669fde43a252ac1523` : initialisation CA, création de deux CSR RSA, émission et nettoyage. Le motif précis n'est pas indiqué. Le profil ci-dessous est une préparation de code distincte ; il ne lève pas ce refus et ne constitue pas une autorisation. **Aucune campagne réelle : attendre une autorisation explicite du contrôle pour la procédure et les cibles exactes, ainsi qu'un opérateur habilité.**
+
+`Initialize-LabAuthority.ps1 -Purpose UpdateMtls` prévoit CA P-256 et CRL initiale seulement, sans clé ni signataire Ed25519. L'ancien usage par défaut reste `Default`. La clé CA est chiffrée en PKCS#8 ; son secret d'enveloppe est protégé par DPAPI utilisateur. Les secrets passent en mémoire et sur stdin redirigé, jamais comme argument. L'initialisation refuse les destinations existantes et ne réalise aucun nettoyage. Toute erreur partielle nécessite un examen manuel. La CRL est valide au plus 12 heures ; son renouvellement et sa publication authentifiée sont à organiser, sans réinitialisation abusive.
+
+`issue-updater` accepte seulement des CSR DER P-256 signés ECDSA/SHA-256, épinglés sur leurs octets exacts, une CA épinglée et une CRL signée valide. Client : sujet exact `CN=Kermaria Update LAB_ONLY`, EKU ClientAuth seul, SAN URI unique `urn:kermaria:update:LAB_ONLY:org-lab:<uuid-canonique-minuscule>`. Serveur : sujet composé seulement du CN explicitement approuvé, EKU ServerAuth seul, SAN IP unique `198.18.30.1`. La clé privée machine ne quitte jamais son détenteur ; l'émetteur reçoit seulement le CSR. Les certificats sont limités à 24 heures et à la validité de la CA. Le format du CSR serveur effectif, notamment son sujet et ses extensions, reste à vérifier avant toute demande d'autorisation ; aucune compatibilité native n'est acquise.
+
+Les commandes suivantes sont **des propositions non exécutées**, à relire et compléter, sans les interpréter comme une autorisation. Les valeurs entre chevrons sont des valeurs publiques à remplacer après vérification indépendante ; les fichiers de sortie doivent être inexistants. Le dossier public doit exister et être protégé. La distribution HTTP de la CRL reste à concevoir et autoriser.
+
+```powershell
+.\lab\core-v0.1\pki\Initialize-LabAuthority.ps1 -Scope LAB_ONLY -RunId '<RUN_ID_UNIQUE>' -Purpose UpdateMtls
+
+$run = '<RUN_ID_UNIQUE>'
+$pin = '<SHA256_DER_CA_APPROUVE_INDEPENDAMMENT>'
+$issuer = Join-Path $env:LOCALAPPDATA "KermariaVPN\Phase10PolicySigning\$run"
+$out = '<DOSSIER_PUBLIC_EXISTANT>'
+$crlUrl = 'http://198.18.30.1/ca.crl'
+
+.\lab\core-v0.1\pki\Invoke-LabEnrollment.ps1 -Scope LAB_ONLY -RunId $run -Operation issue-updater -ExpectedPublicPin $pin -EnrollmentArguments @('--csr',"$out\client.csr.der",'--csr-sha256','<SHA256_CSR_CLIENT_APPROUVE>','--role','client','--organization','org-lab','--client-id','<UUID_CANONIQUE_APPROUVE>','--crl',"$issuer\crl.der",'--crl-url',$crlUrl,'--hours','8','--output',"$out\client.der")
+
+.\lab\core-v0.1\pki\Invoke-LabEnrollment.ps1 -Scope LAB_ONLY -RunId $run -Operation issue-updater -ExpectedPublicPin $pin -EnrollmentArguments @('--csr',"$out\server.csr.der",'--csr-sha256','<SHA256_CSR_SERVEUR_APPROUVE>','--role','server','--server-cn','<CN_SERVEUR_APPROUVE>','--crl',"$issuer\crl.der",'--crl-url',$crlUrl,'--hours','8','--output',"$out\server.der")
+```
+
+Ces commandes n'installent aucune confiance ni certificat, ne modifient aucune VM et ne démarrent aucun serveur CRL. Les tests utilisent uniquement des clés et CSR de test éphémères ; ils ne signent aucun CSR réel et ne prouvent ni chaîne Windows, révocation en ligne ni mTLS.
+
 ### Initialiser une autorité LAB persistante
 
 `Initialize-LabAuthority.ps1` crée une CA EC P-256 et une clé de politique Ed25519 indépendantes, valides 48 heures, dans un nouveau sous-dossier de `%LOCALAPPDATA%\KermariaVPN\Phase10PolicySigning`. Le wrapper refuse un identifiant déjà présent, retire l'héritage ACL, accorde seulement le contrôle total à l'utilisateur courant et à SYSTEM, puis protège une enveloppe aléatoire par DPAPI utilisateur. `init_authority.py` écrit deux clés PKCS#8 chiffrées, la CA publique DER, les 32 octets publics Ed25519 et les empreintes publiques. Une erreur laisse le dossier partiel intact pour inspection ; aucune clé ni état antérieur n'est supprimé. L'enveloppe DPAPI ne doit pas être copiée vers Git ou un autre hôte : l'émetteur devra être invoqué sous le même utilisateur Windows.

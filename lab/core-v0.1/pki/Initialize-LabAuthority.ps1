@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
-    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]{8,48}$')][string]$RunId
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]{8,48}$')][string]$RunId,
+    [ValidateSet('Default','UpdateMtls')][string]$Purpose = 'Default'
 )
 $ErrorActionPreference = 'Stop'
 $parent = Join-Path $env:LOCALAPPDATA 'KermariaVPN\Phase10PolicySigning'
@@ -48,6 +49,8 @@ $psi.ArgumentList.Add('--run-id')
 $psi.ArgumentList.Add($RunId)
 $psi.ArgumentList.Add('--output-dir')
 $psi.ArgumentList.Add($destination)
+$psi.ArgumentList.Add('--purpose')
+$psi.ArgumentList.Add($Purpose)
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
 $psi.RedirectStandardInput = $true
@@ -67,11 +70,12 @@ try {
     $ca = Join-Path $destination 'ca.der'
     $public = Join-Path $destination 'policy-public.bin'
     if ((Get-FileHash -LiteralPath $ca -Algorithm SHA256).Hash -ne $result.ca_sha256 -or
-        (Get-FileHash -LiteralPath $public -Algorithm SHA256).Hash -ne $result.policy_signer_sha256) {
+        ($Purpose -eq 'Default' -and (Get-FileHash -LiteralPath $public -Algorithm SHA256).Hash -ne $result.policy_signer_sha256) -or
+        ($Purpose -eq 'UpdateMtls' -and (Get-FileHash -LiteralPath (Join-Path $destination 'crl.der') -Algorithm SHA256).Hash -ne $result.crl_sha256)) {
         throw 'Empreintes publiques incohérentes ; dossier conservé pour inspection'
     }
     [pscustomobject]@{Scope=$Scope;RunId=$RunId;Directory=$destination;
-        CaSha256=$result.ca_sha256;PolicySignerSha256=$result.policy_signer_sha256;
+        CaSha256=$result.ca_sha256;PolicySignerSha256=$result.policy_signer_sha256;CrlSha256=$result.crl_sha256;Purpose=$Purpose;
         SecretStorage='DPAPI current user, outside Git';Status='LAB_ONLY_ISSUER_CREATED_NO_VM_CHANGE'}
 } finally {
     $process.Dispose()

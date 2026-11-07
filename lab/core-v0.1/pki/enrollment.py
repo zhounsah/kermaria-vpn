@@ -7,6 +7,7 @@ import ipaddress
 import json
 import re
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -254,6 +255,63 @@ def issue_server(csr_bytes, expected_csr, server_name, server_ips, ca, key, expe
             .sign(key, hashes.SHA256()))
 
 
+def issue_updater(csr_bytes, expected_csr, role, identity, ca, key, expected_ca, crl, url, hours, now):
+    ca_check(ca, key, expected_ca, now)
+    verify_crl(crl, ca, now)
+    if digest(csr_bytes) != pin(expected_csr):
+        raise ValueError("CSR différent de celui autorisé")
+    csr = x509.load_der_x509_csr(csr_bytes)
+    if csr.public_bytes(serialization.Encoding.DER) != csr_bytes or not csr.is_signature_valid or csr.signature_algorithm_oid != SignatureAlgorithmOID.ECDSA_WITH_SHA256:
+        raise ValueError("CSR DER ou signature invalide")
+    public = csr.public_key()
+    if not isinstance(public, ec.EllipticCurvePublicKey) or not isinstance(public.curve, ec.SECP256R1):
+        raise ValueError("clé CSR P-256 requise")
+    if role == 'client':
+        if not isinstance(identity, str) or not identity.startswith('urn:kermaria:update:LAB_ONLY:org-lab:'):
+            raise ValueError("identité updater non autorisée")
+        suffix = identity.removeprefix('urn:kermaria:update:LAB_ONLY:org-lab:')
+        if str(uuid.UUID(suffix)) != suffix:
+            raise ValueError("UUID canonique requis")
+        subject = 'Kermaria Update LAB_ONLY'
+        san = x509.UniformResourceIdentifier(identity)
+        usage = ExtendedKeyUsageOID.CLIENT_AUTH
+    elif role == 'server':
+        if not isinstance(identity, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', identity, re.ASCII):
+            raise ValueError("CN serveur invalide")
+        subject = identity
+        san = x509.IPAddress(ipaddress.ip_address('198.18.30.1'))
+        usage = ExtendedKeyUsageOID.SERVER_AUTH
+    else:
+        raise ValueError("rôle updater invalide")
+    attributes = list(csr.subject)
+    if len(attributes) != 1 or attributes[0].oid != NameOID.COMMON_NAME or attributes[0].value != subject:
+        raise ValueError("sujet CSR non autorisé")
+    extensions = list(csr.extensions)
+    if len(extensions) != 2 or {e.oid for e in extensions} != {x509.ExtensionOID.EXTENDED_KEY_USAGE, x509.ExtensionOID.SUBJECT_ALTERNATIVE_NAME}:
+        raise ValueError("extensions CSR inattendues")
+    if list(csr.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value) != [usage] or list(csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value) != [san]:
+        raise ValueError("EKU ou SAN non autorisé")
+    urls = lab_crl_urls(url)
+    if type(hours) is not int or not 1 <= hours <= 24:
+        raise ValueError("durée comprise entre 1 et 24 heures requise")
+    expiry = min(now + timedelta(hours=hours), ca.not_valid_after_utc)
+    if expiry < now + timedelta(minutes=30):
+        raise ValueError("CA trop proche de son expiration")
+    serial = x509.random_serial_number()
+    if crl.get_revoked_certificate_by_serial_number(serial) is not None:
+        raise ValueError("collision de numéro")
+    return (x509.CertificateBuilder().subject_name(csr.subject).issuer_name(ca.subject).public_key(public)
+            .serial_number(serial).not_valid_before(max(now - timedelta(minutes=1), ca.not_valid_before_utc)).not_valid_after(expiry)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), True)
+            .add_extension(x509.ExtendedKeyUsage([usage]), False)
+            .add_extension(x509.SubjectAlternativeName([san]), False)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(public), False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.public_key()), False)
+            .add_extension(x509.CRLDistributionPoints([x509.DistributionPoint(full_name=[x509.UniformResourceIdentifier(u) for u in urls], relative_name=None, reasons=None, crl_issuer=None)]), False)
+            .sign(key, hashes.SHA256()))
+
+
 def verify_policy(document, signature, public, expected):
     if len(public) != 32 or digest(public) != pin(expected):
         raise ValueError("signataire Ed25519 non épinglé")
@@ -341,7 +399,7 @@ def main():
     p.add_argument("--scope", required=True, choices=["LAB_ONLY"])
     p.add_argument("--password-stdin", action="store_true", help="lire un secret chiffrant depuis stdin redirigé, jamais depuis les arguments")
     sub = p.add_subparsers(dest="command", required=True)
-    for command in ("issue", "issue-server", "crl"):
+    for command in ("issue", "issue-server", "issue-updater", "crl"):
         c = sub.add_parser(command)
         for option in ("ca-cert", "ca-key", "ca-sha256", "output"):
             c.add_argument("--" + option, required=True)
@@ -355,6 +413,14 @@ def main():
                 c.add_argument("--" + option, required=True)
             c.add_argument("--crl-url", action="append", required=True)
             c.add_argument("--server-ip", action="append", required=True)
+            c.add_argument("--hours", type=int, default=8)
+        elif command == "issue-updater":
+            for option in ("csr", "csr-sha256", "role", "crl"):
+                c.add_argument("--" + option, required=True)
+            c.add_argument("--organization")
+            c.add_argument("--client-id")
+            c.add_argument("--server-cn")
+            c.add_argument("--crl-url", action="append", required=True)
             c.add_argument("--hours", type=int, default=8)
         else:
             group = c.add_mutually_exclusive_group(required=True)
@@ -386,17 +452,26 @@ def main():
     a = p.parse_args()
     try:
         now = now_utc()
-        if a.command in ("issue", "issue-server", "crl"):
+        if a.command in ("issue", "issue-server", "issue-updater", "crl"):
             ca = x509.load_der_x509_certificate(read(a.ca_cert))
             key = load_secret(a.ca_key, secret_password(a.password_stdin))
             ca_check(ca, key, a.ca_sha256, now)
-            if a.command in ("issue", "issue-server"):
+            if a.command in ("issue", "issue-server", "issue-updater"):
                 if a.command == "issue":
                     cert = issue(read(a.csr), a.csr_sha256, a.organization, a.profile, ca, key, a.ca_sha256,
                                  x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
-                else:
+                elif a.command == "issue-server":
                     cert = issue_server(read(a.csr), a.csr_sha256, a.server_name, a.server_ip, ca, key, a.ca_sha256,
                                         x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
+                else:
+                    if a.role == "client" and a.organization == "org-lab" and a.client_id and a.server_cn is None:
+                        identity = f"urn:kermaria:update:LAB_ONLY:{a.organization}:{a.client_id}"
+                    elif a.role == "server" and a.server_cn and a.organization is None and a.client_id is None:
+                        identity = a.server_cn
+                    else:
+                        raise ValueError("identité et rôle updater incompatibles")
+                    cert = issue_updater(read(a.csr), a.csr_sha256, a.role, identity, ca, key, a.ca_sha256,
+                                         x509.load_der_x509_crl(read(a.crl)), a.crl_url, a.hours, now)
                 data = cert.public_bytes(serialization.Encoding.DER)
                 output(a.output, data)
                 print("Certificat DER public SHA-256 :", digest(data), "série :", format(cert.serial_number, "x"))

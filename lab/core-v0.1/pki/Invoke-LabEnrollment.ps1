@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][ValidateSet('LAB_ONLY')][string]$Scope,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]{8,48}$')][string]$RunId,
-    [Parameter(Mandatory)][ValidateSet('crl','issue','issue-server','sign-policy')][string]$Operation,
+    [Parameter(Mandatory)][ValidateSet('crl','issue','issue-server','issue-updater','sign-policy')][string]$Operation,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedPublicPin,
     [Parameter(Mandatory)][string[]]$EnrollmentArguments
 )
@@ -36,7 +36,7 @@ $caPath = Join-Path $issuer 'ca.der'
 $caKeyPath = Join-Path $issuer 'ca-key-encrypted.pem'
 $signerPath = Join-Path $issuer 'policy-public.bin'
 $signerKeyPath = Join-Path $issuer 'policy-key-encrypted.pem'
-foreach ($path in @($manifestPath, $secretPath, $caPath, $caKeyPath, $signerPath, $signerKeyPath)) {
+foreach ($path in @($manifestPath, $secretPath, $caPath, $caKeyPath)) {
     $item = Get-Item -LiteralPath $path -ErrorAction Stop
     if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
         throw 'Fichier émetteur absent ou redirigé'
@@ -44,9 +44,18 @@ foreach ($path in @($manifestPath, $secretPath, $caPath, $caKeyPath, $signerPath
 }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json
 $caPin = (Get-FileHash -LiteralPath $caPath -Algorithm SHA256).Hash
-$signerPin = (Get-FileHash -LiteralPath $signerPath -Algorithm SHA256).Hash
+$signerPin = $null
+if ($manifest.purpose -eq 'UpdateMtls') {
+    if ($Operation -notin @('crl','issue-updater')) { throw 'Opération interdite pour UpdateMtls' }
+} else {
+    foreach ($path in @($signerPath, $signerKeyPath)) {
+        $item = Get-Item -LiteralPath $path -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Fichier signataire absent ou redirigé' }
+    }
+    $signerPin = (Get-FileHash -LiteralPath $signerPath -Algorithm SHA256).Hash
+}
 if ($manifest.scope -ne 'LAB_ONLY' -or $manifest.run_id -ne $RunId -or
-    $manifest.ca_sha256 -ne $caPin -or $manifest.policy_signer_sha256 -ne $signerPin) {
+    $manifest.ca_sha256 -ne $caPin -or ($manifest.purpose -ne 'UpdateMtls' -and $manifest.policy_signer_sha256 -ne $signerPin)) {
     throw 'Manifeste et empreintes publiques incohérents'
 }
 $pin = if ($Operation -eq 'sign-policy') { $signerPin } else { $caPin }
@@ -58,6 +67,7 @@ $allowed = switch ($Operation) {
     'crl' { @('--initial','--previous-crl','--revoke-cert','--output') }
     'issue' { @('--csr','--csr-sha256','--organization','--profile','--crl','--crl-url','--hours','--output') }
     'issue-server' { @('--csr','--csr-sha256','--server-name','--server-ip','--crl','--crl-url','--hours','--output') }
+    'issue-updater' { @('--csr','--csr-sha256','--role','--organization','--client-id','--server-cn','--crl','--crl-url','--hours','--output') }
     'sign-policy' { @('--document','--document-sha256','--previous-dir','--initial','--output-signature','--output-public') }
 }
 $repeatable = @('--revoke-cert','--crl-url','--server-ip')
