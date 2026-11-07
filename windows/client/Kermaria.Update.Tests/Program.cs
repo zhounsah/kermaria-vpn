@@ -37,8 +37,8 @@ var now = DateTimeOffset.UtcNow;
 var origin = new Uri("https://updates.example/");
 var payload = new JsonObject
 {
-    ["schema"] = "kermaria-update-deployment-v1", ["clientId"] = "client-1",
-    ["deploymentId"] = Guid.NewGuid().ToString("D"), ["sequence"] = 7, ["version"] = "1.2.3",
+    ["schema"] = "kermaria-update-deployment-v2", ["clientId"] = "client-1",
+    ["deploymentId"] = Guid.NewGuid().ToString("D"), ["sequence"] = 7, ["packageSequence"] = 4, ["version"] = "1.2.3",
     ["notBefore"] = now.AddMinutes(-1).ToString("O"), ["expiresAt"] = now.AddMinutes(10).ToString("O"),
     ["revoked"] = false,
     ["package"] = new JsonObject { ["url"] = "https://updates.example/package.msi", ["size"] = 42, ["sha256"] = new string('a', 64), ["signature"] = Convert.ToBase64String(new byte[64]) }
@@ -64,6 +64,14 @@ Reject("autre signataire", () => Verify(Sign(payload.ToJsonString(), otherKey)))
 Reject("rejeu", () => Verify(Signed(payload), 7));
 Reject("JSON dupliqué signé", () => Verify(Sign(payload.ToJsonString().Replace("\"sequence\":7", "\"sequence\":7,\"sequence\":8"), key)));
 Reject("enveloppe dupliquée", () => Verify(Encoding.UTF8.GetBytes("{\"payload\":\"AA==\",\"payload\":\"AA==\",\"signature\":\"AA==\"}")));
+Mutation("schéma v1", x => { x["schema"] = "kermaria-update-deployment-v1"; x.Remove("packageSequence"); });
+Mutation("séquence paquet absente", x => x.Remove("packageSequence"));
+Mutation("séquence paquet nulle", x => x["packageSequence"] = 0);
+Mutation("séquence paquet négative", x => x["packageSequence"] = -1);
+Mutation("séquence paquet supérieure à ordre", x => x["packageSequence"] = 8);
+var sameSequence = (JsonObject)payload.DeepClone(); sameSequence["packageSequence"] = 7; Verify(Signed(sameSequence));
+var alteredEnvelope = Signed(payload); alteredEnvelope[alteredEnvelope.Length / 2] ^= 1;
+Reject("enveloppe altérée", () => Verify(alteredEnvelope));
 Mutation("destinataire", x => x["clientId"] = "client-2");
 Mutation("révocation", x => x["revoked"] = true);
 Mutation("expiration", x => x["expiresAt"] = now.AddSeconds(-1).ToString("O"));
@@ -168,17 +176,19 @@ try
         if (events.Count != 0) throw new Exception("État fictif pendant l'arrêt");
     }
     var binding = ReplayJournal.Binding("client-1", origin, key.ExportSubjectPublicKeyInfo());
+    var reservedEnvelope = Signed(payload);
     using (var initial = new ReplayJournal(testDirectory, binding, checkDir, checkFile, true))
     {
         try { using var duplicate = new ReplayJournal(testDirectory, binding, checkDir, checkFile, false); throw new Exception("Verrou concurrent accepté"); }
         catch (IOException) { }
-        initial.Reserve(7, payload["deploymentId"]!.GetValue<string>(), Signed(payload));
+        initial.Reserve(7, payload["deploymentId"]!.GetValue<string>(), reservedEnvelope);
+        initial.Reserve(7, payload["deploymentId"]!.GetValue<string>(), reservedEnvelope);
     }
     using (var restarted = new ReplayJournal(testDirectory, binding, checkDir, checkFile, false))
     {
         if (restarted.Read().Sequence != 7) throw new Exception("Séquence perdue au redémarrage");
         Reject("rejeu inférieur", () => restarted.Reserve(6, payload["deploymentId"]!.GetValue<string>(), Signed(payload)));
-        Reject("même séquence contenu différent", () => restarted.Reserve(7, payload["deploymentId"]!.GetValue<string>(), Encoding.UTF8.GetBytes("autre")));
+        Reject("même séquence enveloppe signée différente", () => restarted.Reserve(7, payload["deploymentId"]!.GetValue<string>(), Signed(payload)));
     }
     Reject("liaison différente", () => { using var wrong = new ReplayJournal(testDirectory, new string('F', 64), checkDir, checkFile, false); });
     File.WriteAllText(Path.Combine(testDirectory, "update-replay.v1"), "endommagé");
@@ -222,7 +232,7 @@ try
     var pipeline = new PipelineConfiguration("kermaria-update-pipeline-v1", "LAB_ONLY", "org-lab", encodedKey);
     File.WriteAllText(Path.Combine(testDirectory, "update-catalog.v1"), "KVP-CATALOG-1\n" + pipeline.Binding() + "\n0\n\n");
     var catalogPayload = new JsonObject { ["organization"] = "org-lab", ["revision"] = 1, ["expiresAt"] = now.AddHours(1).ToString("O"),
-        ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 7, ["size"] = descriptor.Size,
+        ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 4, ["size"] = descriptor.Size,
             ["sha256"] = descriptor.Sha256.ToLowerInvariant(), ["signature"] = descriptor.Signature, ["revoked"] = false }) };
     var catalogEnvelope = Sign(catalogPayload.ToJsonString(), key);
     var catalogHandler = new CatalogPollHandler(catalogEnvelope, envelope, content);
@@ -233,6 +243,17 @@ try
         using var validated = await withCatalog.PollAsync(CancellationToken.None);
         if (catalogHandler.Downloads != 1) throw new Exception("Paquet autorisé non téléchargé");
     }
+    var retryRequest = (JsonObject)request.DeepClone(); retryRequest["sequence"] = 8;
+    var retryEnvelope = Signed(retryRequest);
+    var retryHandler = new CatalogPollHandler(catalogEnvelope, retryEnvelope, content);
+    using (var retry = new UpdateCoordinator(new HttpClient(retryHandler), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
+    {
+        retry.RequireCatalog(pipeline, key);
+        using var validated = await retry.PollAsync(CancellationToken.None);
+        if (validated.Deployment.Sequence != 8 || validated.Deployment.PackageSequence != 4 || retryHandler.Downloads != 1 || journal.Read().Sequence != 8)
+            throw new Exception("Nouvelle tentative du même paquet refusée");
+    }
     var idleHandler = new CatalogIdleHandler(catalogEnvelope);
     using (var idleCoordinator = new UpdateCoordinator(new HttpClient(idleHandler), journal, testDirectory, "client-1", origin,
         new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => throw new Exception("Authenticode sans ordre")))
@@ -240,11 +261,12 @@ try
         idleCoordinator.RequireCatalog(pipeline, key);
         try { using var ignored = await idleCoordinator.PollAsync(CancellationToken.None); throw new Exception("204 traité comme ordre"); }
         catch (NoUpdateAvailableException) { }
-        if (idleHandler.Downloads != 0 || journal.Read().Sequence != 7 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
+        if (idleHandler.Downloads != 0 || journal.Read().Sequence != 8 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
             throw new Exception("204 a modifié l'ordre ou téléchargé un paquet");
     }
     catalogPayload["revision"] = 2; catalogPayload["packages"]![0]!["revoked"] = true;
-    var revokedHandler = new CatalogPollHandler(Sign(catalogPayload.ToJsonString(), key), envelope, content);
+    retryRequest["sequence"] = 9;
+    var revokedHandler = new CatalogPollHandler(Sign(catalogPayload.ToJsonString(), key), Signed(retryRequest), content);
     using (var rejectedCatalog = new UpdateCoordinator(new HttpClient(revokedHandler), journal, testDirectory, "client-1", origin,
         new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
     {

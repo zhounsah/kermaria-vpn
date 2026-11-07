@@ -5,7 +5,7 @@ namespace Kermaria.Update;
 
 // This is a proposed wire format. It does not authorize installation.
 public sealed record Package(string Url, long Size, string Sha256, string Signature);
-public sealed record Deployment(string Schema, string ClientId, string DeploymentId, long Sequence,
+public sealed record Deployment(string Schema, string ClientId, string DeploymentId, long Sequence, long PackageSequence,
     string Version, DateTimeOffset NotBefore, DateTimeOffset ExpiresAt, bool Revoked, Package Package);
 
 public static class UpdateMetadata
@@ -43,8 +43,8 @@ public static class UpdateMetadata
         using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 8 });
         NoDuplicates(document.RootElement);
         var deployment = JsonSerializer.Deserialize<Deployment>(payload, JsonOptions) ?? throw new InvalidDataException("Payload absent");
-        if (deployment.Schema != "kermaria-update-deployment-v1" || deployment.ClientId != clientId ||
-            !Guid.TryParseExact(deployment.DeploymentId, "D", out _) || deployment.Sequence <= lastSequence ||
+        if (deployment.Schema != "kermaria-update-deployment-v2" || deployment.ClientId != clientId ||
+            !Guid.TryParseExact(deployment.DeploymentId, "D", out _) || deployment.Sequence <= lastSequence || deployment.PackageSequence <= 0 || deployment.Sequence < deployment.PackageSequence ||
             !ProductVersion.TryParse(deployment.Version, out _) ||
             deployment.Revoked || deployment.NotBefore >= deployment.ExpiresAt || now < deployment.NotBefore || now >= deployment.ExpiresAt ||
             deployment.Package is null || deployment.Package.Size is <= 0 or > MaxPackageBytes ||

@@ -45,7 +45,7 @@ internal static class UpdateCatalog
     {
         if (catalog.ExpiresAt <= now) throw new InvalidDataException("Catalogue expiré");
         var match = catalog.Packages.SingleOrDefault(p => p.Version == order.Version);
-        if (match is null || match.Revoked || match.Sequence != order.Sequence || match.Size != order.Package.Size ||
+        if (match is null || match.Revoked || match.Sequence != order.PackageSequence || match.Size != order.Package.Size ||
             !string.Equals(match.Sha256, order.Package.Sha256, StringComparison.OrdinalIgnoreCase) || match.Signature != order.Package.Signature ||
             order.ExpiresAt > catalog.ExpiresAt) throw new InvalidDataException("Ordre absent du catalogue ou révoqué");
     }

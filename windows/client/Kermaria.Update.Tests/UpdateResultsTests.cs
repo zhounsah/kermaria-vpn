@@ -13,7 +13,7 @@ internal static class UpdateResultsTests
         {
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var now = DateTimeOffset.UtcNow;
-            var order = new Deployment("kermaria-update-deployment-v1", "client-1", Guid.NewGuid().ToString("D"), 7, "0.1.2",
+            var order = new Deployment("kermaria-update-deployment-v2", "client-1", Guid.NewGuid().ToString("D"), 7, 4, "0.1.2",
                 now.AddMinutes(-10), now.AddMinutes(-5), false, new Package("https://updates.example/package.msi", 1, new string('A', 64), "abc"));
             byte[] payload = JsonSerializer.SerializeToUtf8Bytes(order, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             byte[] envelope = JsonSerializer.SerializeToUtf8Bytes(new { payload = Convert.ToBase64String(payload), signature = Convert.ToBase64String(key.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)) });
