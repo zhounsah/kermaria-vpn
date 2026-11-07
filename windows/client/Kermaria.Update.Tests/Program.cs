@@ -224,13 +224,24 @@ try
     var catalogPayload = new JsonObject { ["organization"] = "org-lab", ["revision"] = 1, ["expiresAt"] = now.AddHours(1).ToString("O"),
         ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 2, ["size"] = descriptor.Size,
             ["sha256"] = descriptor.Sha256.ToLowerInvariant(), ["signature"] = descriptor.Signature, ["revoked"] = false }) };
-    var catalogHandler = new CatalogPollHandler(Sign(catalogPayload.ToJsonString(), key), envelope, content);
+    var catalogEnvelope = Sign(catalogPayload.ToJsonString(), key);
+    var catalogHandler = new CatalogPollHandler(catalogEnvelope, envelope, content);
     using (var withCatalog = new UpdateCoordinator(new HttpClient(catalogHandler), journal, testDirectory, "client-1", origin,
         new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
     {
         withCatalog.RequireCatalog(pipeline, key);
         using var validated = await withCatalog.PollAsync(CancellationToken.None);
         if (catalogHandler.Downloads != 1) throw new Exception("Paquet autorisé non téléchargé");
+    }
+    var idleHandler = new CatalogIdleHandler(catalogEnvelope);
+    using (var idleCoordinator = new UpdateCoordinator(new HttpClient(idleHandler), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => throw new Exception("Authenticode sans ordre")))
+    {
+        idleCoordinator.RequireCatalog(pipeline, key);
+        try { using var ignored = await idleCoordinator.PollAsync(CancellationToken.None); throw new Exception("204 traité comme ordre"); }
+        catch (NoUpdateAvailableException) { }
+        if (idleHandler.Downloads != 0 || journal.Read().Sequence != 7 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
+            throw new Exception("204 a modifié l'ordre ou téléchargé un paquet");
     }
     catalogPayload["revision"] = 2; catalogPayload["packages"]![0]!["revoked"] = true;
     var revokedHandler = new CatalogPollHandler(Sign(catalogPayload.ToJsonString(), key), envelope, content);
@@ -273,6 +284,19 @@ sealed class CatalogPollHandler(byte[] catalog, byte[] envelope, byte[] package)
         string path = request.RequestUri!.AbsolutePath;
         if (path == "/package.msi") Downloads++;
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(path == "/machine/v1/updates/catalog" ? catalog : path == "/poll" ? envelope : package) });
+    }
+}
+
+sealed class CatalogIdleHandler(byte[] catalog) : HttpMessageHandler
+{
+    public int Downloads;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == "/machine/v1/updates/catalog") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(catalog) });
+        if (path == "/poll") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+        Downloads++;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
     }
 }
 
