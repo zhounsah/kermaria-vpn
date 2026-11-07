@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Kermaria VPN LAB_ONLY" Manufacturer="Kermaria" Version="0.1.2" UpgradeCode="C31B33D4-78D9-4AAB-9850-59D24D32BE28" Scope="perMachine" Language="1036">
+  <Package Name="Kermaria VPN LAB_ONLY" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="C31B33D4-78D9-4AAB-9850-59D24D32BE28" Scope="perMachine" Language="1036">
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente de Kermaria VPN est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="LEGACYSERVICE"><RegistrySearch Id="FindLegacyService" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\KermariaVpnLabAgent" Name="ImagePath" Type="raw" /></Property>

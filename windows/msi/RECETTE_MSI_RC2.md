@@ -12,7 +12,7 @@ La recette négative exécutable est `Test-AbsentMiniport.ps1`. Elle lance réel
 ```powershell
 powershell -NoProfile -File .\Test-AbsentMiniport.ps1 `
   -ExpectedGuestName KVP-RC2-MSI-01 -ExpectedGuestSmbiosUuid <uuid-smbios-invite> `
-  -MsiPath C:\LAB_ONLY\Kermaria-VPN-LAB-0.1.2.msi `
+  -MsiPath C:\LAB_ONLY\Kermaria-VPN-LAB-v0.1.0-rc.2-MSI-0.1.2.msi `
   -ExpectedMsiSha256 <sha256-exact> -EvidenceDirectory C:\LAB_ONLY\preuve-msi-absent-01
 ```
 

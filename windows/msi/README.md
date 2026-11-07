@@ -1,5 +1,7 @@
 # MSI client Kermaria VPN — prototype LAB_ONLY
 
+La version produit visée est **`v0.1.0-rc.2`**. La valeur numérique **`0.1.2`** est le `ProductVersion` Windows Installer utilisé pour les règles de mise à niveau. Le fichier `Kermaria-VPN-LAB-v0.1.0-rc.2-MSI-0.1.2.msi` et son manifeste portent ces deux identifiants. Il s'agit d'un candidat non qualifié : la recette et le client de mise à jour restent à terminer avant toute livraison RC2.
+
 Ce paquet MSI x64 construit avec WiX 5 installe le WPF, la CLI et l'agent SCM. Il ne contient aucun pilote ni identité et n'installe aucun miniport. Le service `KermariaVpnLabAgent` est manuel, sans redémarrage automatique et sans démarrage par le MSI ; il utilise `--service-lab-pilot`. L'import du manifeste machine v2, des identités et des autorisations reste une opération distincte. Les données sous `%ProgramData%\KermariaVpnLab` ne font pas partie des composants MSI et sont conservées.
 
 ## Portée et contrôles
@@ -19,17 +21,25 @@ dotnet tool install wix --version 5.0.2 --tool-path C:\LAB_ONLY\wix
 powershell -NoProfile -File windows\msi\build.ps1 -OutputDirectory C:\LAB_ONLY\msi-build-01 -WixExe C:\LAB_ONLY\wix\wix.exe
 ```
 
-Le script exige un worktree propre et publie les trois projets depuis les sources en `win-x64` autonome : chaque application embarque son runtime .NET, y compris Windows Desktop pour WPF. Il vérifie les fichiers de runtime et les `includedFrameworks` avant de construire le prévol, le MSI et son manifeste avec SHA-256 et commit Git. Aucun runtime .NET préinstallé n'est exigé. La validation du fonctionnement sur Windows 11 frais et des dépendances natives Windows reste à réaliser. Le MSI n'est pas signé et le manifeste n'est pas une signature ; il est réservé à l'examen et aux essais sur VM DEV autorisée. Il ne constitue pas une RC2 qualifiée.
+Le script exige un worktree propre et publie les trois projets depuis les sources en `win-x64` autonome : chaque application embarque son runtime .NET, y compris Windows Desktop pour WPF. Il vérifie les fichiers de runtime et les `includedFrameworks`, puis vérifie le `ProductVersion` dans le MSI construit avant d'écrire le manifeste avec SHA-256 et commit Git. Aucun runtime .NET préinstallé n'est exigé. La validation du fonctionnement sur Windows 11 frais et des dépendances natives Windows reste à réaliser. Le résultat de construction est non signé ; il ne constitue pas une RC2 qualifiée.
+
+Pour signer une copie avec un certificat de signature de code auto-signé **LAB_ONLY**, distinct de la CA VPN et présent dans `CurrentUser\My` avec sa clé privée non exportable, exécuter :
+
+```powershell
+powershell -NoProfile -File windows\msi\Sign-LabMsi.ps1 -BuildDirectory C:\LAB_ONLY\msi-build-01 -OutputDirectory C:\LAB_ONLY\msi-signed-01 -CertificateThumbprint <empreinte-sha1-publique>
+```
+
+Le script contrôle le SHA-256 source et le certificat, signe une copie, puis publie uniquement le certificat public, le SHA-256 du MSI signé et l'empreinte SHA-256 du certificat dans un manifeste distinct. La clé privée reste dans le magasin du compte de signature, hors du dépôt. Aucun certificat n'est ajouté aux magasins de confiance par ce script. L'état Authenticode local peut signaler une racine non approuvée ; la signature sans horodatage devient dépendante de la durée de validité du certificat. La vérification de confiance Authenticode dans la VM DEV et l'accord avec C sur l'ancre de confiance restent requis avant qualification. Le manifeste lui-même n'est pas signé.
 
 ## Recette à effectuer sur VM jetable autorisée
 
 Préparer un checkpoint vérifié et une sauvegarde des données et identités existantes ; confirmer réseau privé, miniport exact, service historique absent et espace. Sur cette VM uniquement :
 
 ```powershell
-msiexec /i Kermaria-VPN-LAB-0.1.2.msi /l*v install.log
-msiexec /i Kermaria-VPN-LAB-0.1.2.msi /qn /l*v silent.log
-msiexec /fa Kermaria-VPN-LAB-0.1.2.msi /qn /l*v repair.log
-msiexec /x Kermaria-VPN-LAB-0.1.2.msi /qn /l*v uninstall.log
+msiexec /i Kermaria-VPN-LAB-v0.1.0-rc.2-MSI-0.1.2.msi /l*v install.log
+msiexec /i Kermaria-VPN-LAB-v0.1.0-rc.2-MSI-0.1.2.msi /qn /l*v silent.log
+msiexec /fa Kermaria-VPN-LAB-v0.1.0-rc.2-MSI-0.1.2.msi /qn /l*v repair.log
+msiexec /x Kermaria-VPN-LAB-v0.1.0-rc.2-MSI-0.1.2.msi /qn /l*v uninstall.log
 ```
 
 Installer deux versions MSI ayant le même UpgradeCode et des versions Windows Installer croissantes pour l'essai de mise à niveau ; une réinstallation de la même version ne le remplace pas. Provoquer un échec contrôlé après `InstallServices` dans un paquet de test séparé et vérifier fichiers, SCM, SID et données avant/après le rollback. Tester aussi les refus miniport absent, ambigu et incompatible, collision historique et service actif ; vérifier lancement WPF, CLI, démarrage SCM avec manifeste valide et sauvegarde effective des identités. Les journaux ne doivent pas contenir de secrets. Ces essais n'ont pas été exécutés ici.
