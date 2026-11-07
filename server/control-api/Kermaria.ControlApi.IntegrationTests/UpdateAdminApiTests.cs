@@ -30,7 +30,9 @@ public static class UpdateAdminApiTests
         File.WriteAllText(Path.Combine(staticDir, "index.html"), "<html>console fixture</html>");
         Directory.CreateDirectory(Path.Combine(staticDir, "api", "v1", "updates"));
         File.WriteAllText(Path.Combine(staticDir, "api", "v1", "updates", "status"), "fixture à ne jamais servir");
-        using var store = new UpdateStore(dir, catalogKey, packageKey, true);
+        // Le vérificateur Authenticode est un double pour ce test HTTP ; aucune signature réelle n'est validée ici.
+        int approvalChecks = 0;
+        using var store = new UpdateStore(dir, catalogKey, packageKey, true, null, null, new string('a', 64), (_, _, _) => approvalChecks++);
         using var journal = new UpdateMachineJournal(dir, catalogKey, true, _ => { }, _ => { });
         var deploymentId = Guid.NewGuid(); var eventId = Guid.NewGuid();
         var journalCatalog = new UpdateCatalog("org-lab", 1, now.AddHours(2), [package]);
@@ -109,6 +111,18 @@ public static class UpdateAdminApiTests
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 Check(body.RootElement.GetProperty("status").GetString() == "quarantined", "Paquet non quarantainé");
             }
+            using (var request = Mutation("/api/v1/updates/packages/0.1.2/approval", auditor, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1 })))
+            using (var response = await http.SendAsync(request)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Approbation auditeur acceptée");
+            var approvalId = Guid.NewGuid();
+            for (int i = 0; i < 2; i++)
+            {
+                using var request = Mutation("/api/v1/updates/packages/0.1.2/approval", admin, approvalId, JsonContent.Create(new { catalogRevision = 1 }));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Approbation ou rejeu HTTP invalide");
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(body.RootElement.GetProperty("packageStatus").GetString() == "quarantined", "Quarantaine levée à tort");
+            }
+            Check(approvalChecks == 1, "Vérification du double répétée ou absente");
             var replayBytes = new ByteArrayContent(content); replayBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             using (var replay = Mutation("/api/v1/updates/packages/0.1.2?catalogRevision=1", admin, packageId, replayBytes))
             using (var response = await http.SendAsync(replay)) Check(response.StatusCode == HttpStatusCode.OK, "Rejeu paquet HTTP");
@@ -127,6 +141,12 @@ public static class UpdateAdminApiTests
                 var cookie = response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 var csrf = body.RootElement.GetProperty("csrf").GetString()!;
+                using (var deniedApproval = new HttpRequestMessage(HttpMethod.Post, "/api/v1/updates/packages/0.1.2/approval") { Content = JsonContent.Create(new { catalogRevision = 1 }) })
+                {
+                    deniedApproval.Headers.Add("Cookie", cookie); deniedApproval.Headers.Add("Origin", origin); deniedApproval.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D")); deniedApproval.Headers.Add("X-Action-Reason", "test local");
+                    using var deniedResponse = await http.SendAsync(deniedApproval);
+                    Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden, "Approbation sans CSRF acceptée");
+                }
                 var planId = Guid.NewGuid();
                 for (int i = 0; i < 2; i++)
                 {
@@ -149,7 +169,7 @@ public static class UpdateAdminApiTests
             using var auditStream = new FileStream(Path.Combine(dir, "audit.jsonl"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var auditReader = new StreamReader(auditStream);
             var audit = await auditReader.ReadToEndAsync();
-            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.rollout.store") &&
+            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.package.approval") && audit.Contains("update.rollout.store") &&
                 audit.Contains("admin.session.csrf") && !audit.Contains(admin) && !audit.Contains("test local"), "Audit incomplet ou secret exposé");
         }
         finally

@@ -44,6 +44,8 @@ public static class UpdateBootstrapTests
             Reject(() => { using var wrong = UpdateStoreBootstrap.Open(root, "org-lab", true, dir, file); }, "Mode invalide accepté");
             invalid = (JsonObject)config.DeepClone(); invalid["catalogPublicKey"] = "AA=="; Write(invalid);
             Reject(() => { using var wrong = UpdateStoreBootstrap.Open(root, "org-lab", true, dir, file); }, "Clé invalide acceptée");
+            invalid = (JsonObject)config.DeepClone(); invalid["authenticodeSignerSha256"] = new string('A', 64); Write(invalid);
+            Reject(() => { using var wrong = UpdateStoreBootstrap.Open(root, "org-lab", true, dir, file); }, "Pin non canonique accepté");
             Write(config);
             using (var initialized = UpdateStoreBootstrap.Open(root, "org-lab", true, dir, file))
             {

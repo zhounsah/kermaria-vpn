@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey);
+internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey, string? AuthenticodeSignerSha256 = null);
 
 public sealed class UpdateStoreBootstrap : IDisposable
 {
@@ -41,6 +41,8 @@ public sealed class UpdateStoreBootstrap : IDisposable
         var config = json.Deserialize<UpdateBootstrapConfig>(options) ?? throw new InvalidDataException("Configuration absente.");
         if (config.Schema != "kermaria-update-store-v1" || config.Mode != "LAB_ONLY" || !LabSettings.ValidId(organization) || config.Organization != organization)
             throw new InvalidDataException("Configuration LAB_ONLY ou organisation invalide.");
+        if (config.AuthenticodeSignerSha256 is not null && !UpdateStore.ValidSigner(config.AuthenticodeSignerSha256))
+            throw new InvalidDataException("Pin Authenticode invalide.");
         var catalogKey = ReadKey(config.CatalogPublicKey);
         ECDsa? packageKey = null;
         try
@@ -69,7 +71,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
                 if (bindingReader.ReadToEnd() != binding) throw new InvalidDataException("Configuration ou liaison modifiée.");
             }
             CheckContext(storePath);
-            var store = new UpdateStore(storePath, catalogKey, packageKey, initialize, CheckContext, checkFile);
+            var store = new UpdateStore(storePath, catalogKey, packageKey, initialize, CheckContext, checkFile, config.AuthenticodeSignerSha256);
             try {
                 var machineJournal = new UpdateMachineJournal(storePath, catalogKey, initialize, CheckContext, checkFile);
                 return new(store, machineJournal, catalogKey, packageKey);

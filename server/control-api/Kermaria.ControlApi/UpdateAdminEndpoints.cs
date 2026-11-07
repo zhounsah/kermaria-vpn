@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.Features;
 
 public sealed record UpdateRolloutRequest(long CatalogRevision, string Version, string[] Clients,
     DateTimeOffset NotBefore, int BatchSize, int IntervalMinutes);
+public sealed record UpdateApprovalRequest(long CatalogRevision);
 
 // The existing middleware authenticates and enforces browser CSRF before these handlers.
 public static class UpdateAdminEndpoints
@@ -97,6 +98,24 @@ public static class UpdateAdminEndpoints
             }
             catch (InvalidDataException) { return Finish(c, audit, actor!, "update.package.store", "refused", Results.Conflict()); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or BadHttpRequestException) { return Finish(c, audit, actor!, "update.package.store", "unavailable", Results.StatusCode(503)); }
+        });
+
+        app.MapPost("/api/v1/updates/packages/{version}/approval", async (HttpContext c, string version) =>
+        {
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, "update.package.approval");
+            if (failure is not null) return failure;
+            try
+            {
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, "update.package.approval", "invalid_content_type", Results.StatusCode(415));
+                var input = await ReadJson<UpdateApprovalRequest>(c, 8192);
+                if (input.CatalogRevision <= 0) return Finish(c, audit, actor!, "update.package.approval", "invalid_request", Results.BadRequest());
+                bool created = store!.ApprovePackage(actor!, key, version, input.CatalogRevision, clock.GetUtcNow(), reasonHash);
+                var result = new { version, catalogRevision = input.CatalogRevision, status = "approval_recorded_historical", packageStatus = "quarantined" };
+                return Finish(c, audit, actor!, "update.package.approval", created ? "recorded" : "replay", Results.Json(result, statusCode: created ? 201 : 200));
+            }
+            catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, "update.package.approval", "invalid_request", Results.BadRequest()); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, "update.package.approval", "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException) { return Finish(c, audit, actor!, "update.package.approval", "unavailable", Results.StatusCode(503)); }
         });
 
         app.MapPost("/api/v1/updates/rollouts", async (HttpContext c) =>

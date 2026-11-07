@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 public sealed class MachineAuthorizationDeniedException : Exception;
 
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
-    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash);
+    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null);
 public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
 
 public sealed class UpdateStore : IDisposable
@@ -16,6 +16,8 @@ public sealed class UpdateStore : IDisposable
     private readonly string directory, statePath;
     private readonly Action<string>? directoryGuard, fileGuard;
     private readonly ECDsa catalogKey, packageKey;
+    private readonly string? signerSha256;
+    private readonly Action<string, FileStream, string> verifyAuthenticode;
     private readonly FileStream storeLock;
     private List<UpdateStoreEvent> events = [];
     private readonly Dictionary<string, (UpdateCatalog Catalog, SignedUpdateCatalog Envelope)> catalogs = new(StringComparer.Ordinal);
@@ -32,11 +34,14 @@ public sealed class UpdateStore : IDisposable
     };
 
     // Directory and its ancestors must be protected by the operator; never provision them here.
-    public UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize = false)
-        : this(path, catalogKey, packageKey, initialize, null, null) { }
+    public UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize = false, string? authenticodeSignerSha256 = null)
+        : this(path, catalogKey, packageKey, initialize, null, null, authenticodeSignerSha256) { }
 
-    internal UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize, Action<string>? directoryGuard, Action<string>? fileGuard)
+    internal UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize, Action<string>? directoryGuard, Action<string>? fileGuard,
+        string? authenticodeSignerSha256 = null, Action<string, FileStream, string>? authenticodeVerifier = null)
     {
+        if (authenticodeSignerSha256 is not null && !ValidSigner(authenticodeSignerSha256)) throw new InvalidDataException("Pin du signataire invalide.");
+        signerSha256 = authenticodeSignerSha256; verifyAuthenticode = authenticodeVerifier ?? UpdatePackageAuthenticode.Verify;
         if (!Path.IsPathFullyQualified(path) || (OperatingSystem.IsWindows() &&
             (path.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed)))
             throw new InvalidDataException("Chemin du stockage invalide.");
@@ -67,6 +72,34 @@ public sealed class UpdateStore : IDisposable
             events = state.Events.ToList();
         }
         catch { storeLock.Dispose(); throw; }
+    }
+
+    public bool ApprovePackage(Principal actor, Guid key, string version, long revision, DateTimeOffset now, string? reasonHash = null)
+    {
+        lock (sync)
+        {
+            CheckActor(actor, key); reasonHash = CheckReasonHash(reasonHash);
+            if (signerSha256 is null) throw new InvalidDataException("Pin du signataire absent.");
+            if (operations.TryGetValue(key, out var existing))
+            {
+                if (existing.CatalogRevision != revision || existing.Version != version || existing.SignerSha256 != signerSha256 || existing.PackageSha256 is null ||
+                    !Replay(actor, key, "approval", Fingerprint("approval", new { version, catalogRevision = revision, signerSha256, packageSha256 = existing.PackageSha256 }, reasonHash)))
+                    throw new InvalidDataException("Conflit d'idempotence.");
+                return false;
+            }
+            var (catalog, _) = Current(actor.Organization, now);
+            if (catalog.Revision != revision) throw new InvalidDataException("Révision périmée.");
+            var package = catalog.Packages.SingleOrDefault(p => p.Version == version && !p.Revoked) ?? throw new InvalidDataException("Paquet absent ou révoqué.");
+            if (!packages.Contains(PackageIdentity(actor.Organization, revision, version))) throw new InvalidDataException("Paquet non stocké.");
+            CheckDirectory(); string path = PackagePath(package.Sha256); CheckFileIfPresent(path);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            UpdateAuthority.VerifyPackage(file, package, packageKey); file.Position = 0;
+            verifyAuthenticode(path, file, signerSha256);
+            file.Position = 0; UpdateAuthority.VerifyPackage(file, package, packageKey);
+            var fingerprint = Fingerprint("approval", new { version, catalogRevision = revision, signerSha256, packageSha256 = package.Sha256 }, reasonHash);
+            Commit(new(now, actor.Name, actor.Organization, "approval", key, fingerprint, null, version, revision, null, reasonHash, signerSha256, package.Sha256));
+            return true;
+        }
     }
 
     public bool StoreCatalog(Principal actor, Guid key, SignedUpdateCatalog envelope, DateTimeOffset now, string? reasonHash = null)
@@ -235,7 +268,8 @@ public sealed class UpdateStore : IDisposable
             if (!catalogs.TryGetValue(organization, out var item)) return new { catalogRevision = (long?)null, packages = Array.Empty<object>(), rollouts = Array.Empty<object>(), clientResults = new { status = "unavailable" } };
             var catalog = item.Catalog;
             var available = catalog.Packages.Where(p => packages.Contains(PackageIdentity(organization, catalog.Revision, p.Version)))
-                .Select(p => new { version = p.Version, sha256 = p.Sha256, status = p.Revoked ? "revoked" : "quarantined" }).ToArray();
+                .Select(p => new { version = p.Version, sha256 = p.Sha256, status = p.Revoked ? "revoked" : "quarantined",
+                    authenticodeApproval = signerSha256 is not null && events.Any(e => e.Operation == "approval" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable" }).ToArray();
             var plans = events.Where(e => e.Organization == organization && e.Operation == "rollout")
                 .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision, status = "planned", targetVerification = "unavailable" }).ToArray();
             return new { catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
@@ -268,6 +302,7 @@ public sealed class UpdateStore : IDisposable
     {
         if (e is null || e.Actor is null || e.Organization is null || !LabSettings.ValidId(e.Actor) || !LabSettings.ValidId(e.Organization) || e.Key == Guid.Empty ||
             e.Fingerprint is null || e.Fingerprint.Length != 64 || e.ReasonHash is null || e.ReasonHash != CheckReasonHash(e.ReasonHash) || operations.ContainsKey(e.Key)) throw new InvalidDataException("Audit incohérent.");
+        if (e.Operation != "approval" && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {
             if (e.Fingerprint != Fingerprint("catalog", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
@@ -291,6 +326,15 @@ public sealed class UpdateStore : IDisposable
             if (e.Fingerprint != Fingerprint("package", new { version = e.Version, catalogRevision = revision, package.Sha256 }, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
             VerifyStoredPackage(package);
             packages.Add(PackageIdentity(e.Organization, revision, e.Version));
+        }
+        else if (e.Operation == "approval" && e.Catalog is null && e.Version is not null && e.CatalogRevision is long approvalRevision && e.Rollout is null && ValidSigner(e.SignerSha256))
+        {
+            var (catalog, _) = Current(e.Organization, e.At);
+            var package = catalog.Packages.SingleOrDefault(p => p.Version == e.Version && !p.Revoked) ?? throw new InvalidDataException("Paquet absent.");
+            if (catalog.Revision != approvalRevision || e.PackageSha256 != package.Sha256 || !packages.Contains(PackageIdentity(e.Organization, approvalRevision, e.Version)) ||
+                e.Fingerprint != Fingerprint("approval", new { version = e.Version, catalogRevision = approvalRevision, signerSha256 = e.SignerSha256, packageSha256 = e.PackageSha256 }, e.ReasonHash))
+                throw new InvalidDataException("Approbation incohérente.");
+            VerifyStoredPackage(package);
         }
         else if (e.Operation == "rollout" && e.Catalog is null && e.Version is null && e.CatalogRevision is long planRevision && e.Rollout is not null)
         {
@@ -351,6 +395,7 @@ public sealed class UpdateStore : IDisposable
         if (value.Length != 64 || !value.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F')) throw new InvalidDataException("Empreinte du motif invalide.");
         return value;
     }
+    internal static bool ValidSigner(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static string Fingerprint<T>(string action, T data, string reasonHash) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { action, data, reasonHash }, Json)));
     private static UpdateStoreEvent Clone(UpdateStoreEvent entry) => JsonSerializer.Deserialize<UpdateStoreEvent>(JsonSerializer.SerializeToUtf8Bytes(entry, Json), Json) ?? throw new InvalidDataException("Audit invalide.");
     private static string PackageIdentity(string org, long revision, string version) => $"{org}/{revision}/{version}";
