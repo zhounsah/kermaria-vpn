@@ -2,6 +2,8 @@
 
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
+> **Gel RC1 du 7 novembre :** correction IPC des listes v2 volumineuses ; packaging `v0.1.0-rc.1` à deux paquets liés, scripts DEV inclus, garde de version PnP et tests mTLS/CRL locaux rétablis. Aucun nouveau protocole ni pilote modifié. La qualification Windows A/B attend des identités LAB_ONLY persistantes émises par une voie autorisée ; la RC1 construite n'est pas un GO LAB.
+
 > **Incrément du 7 novembre :** relais à clé serveur chiffrée chargée en mémoire, CSR serveur à deux IP privées, deux URL CRL, alignement du diagnostic client sur l'enrôlement SCM, compatibilité manifeste v2 Python/.NET et paquet serveur/client vérifié au commit source `091d072`. Essai réel local du relais sur deux écouteurs loopback ; pas de nouvelle admission ou de trafic NDIS entre VM. Les identités LAB_ONLY persistantes et actuelles restent le prérequis externe avant un déploiement et une recette native. Les sprints multiprotocoles restent secondaires ; **GO LAB non acquis**.
 
 > **Core V0.1, dernier incrément :** correctifs port client, admission QUIC concurrente et paquet SCM/CLI/CRL intégrés ; génération de manifeste machine v2 public ajoutée et 21/21 tests PKI locaux réussis, dont le validateur Rust. La CA persistante reste absente après un refus Codex préalable à l'exécution, sans règle détaillée exposée. Critère suivant unique : autorisation officielle de l'émission CA LAB_ONLY, puis enrôlement natif, déploiement et preuve Windows A/B corrélée. Aucun GO LAB ni nouvelle connexion.
