@@ -30,7 +30,13 @@
     </Component>
     <Component Id="UpdateService" Directory="UPDATERDIR" Guid="552BAA42-04A7-4316-9E39-C4F065F2B625">
       <File Id="UpdaterExe" Source="$(var.UpdaterExe)" KeyPath="yes" />
-      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnUpdate" DisplayName="Kermaria VPN Update LAB_ONLY" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service" />
+      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnUpdate" DisplayName="Kermaria VPN Update LAB_ONLY" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service">
+        <ServiceConfigFailureActions OnInstall="yes" OnReinstall="yes" ResetPeriod="86400">
+          <Failure Action="restartService" Delay="60000" />
+          <Failure Action="restartService" Delay="60000" />
+          <Failure Action="none" Delay="0" />
+        </ServiceConfigFailureActions>
+      </ServiceInstall>
       <ServiceControl Id="ControlUpdater" Name="KermariaVpnUpdate" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
     <Component Id="Shortcut" Directory="ProgramMenuKermaria" Guid="5BD1BF7E-4CBF-4949-BD05-10E99B9352C2">
