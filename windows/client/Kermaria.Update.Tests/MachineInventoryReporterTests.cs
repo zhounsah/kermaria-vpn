@@ -34,6 +34,12 @@ internal static class MachineInventoryReporterTests
             }
             try { using var mismatch = new MachineInventoryReporter(root, new string('B', 64), _ => { }, _ => { }); throw new Exception("Autre identité acceptée"); }
             catch (InvalidDataException) { }
+            File.WriteAllText(Path.Combine(root, "machine-inventory.v1.json"),
+                System.Text.Json.JsonSerializer.Serialize(new { format = 1, binding, sequence = 5,
+                    eventId = Guid.NewGuid().ToString("D"), productVersion = (string?)null,
+                    productCode = first.Item1, acknowledged = false }));
+            try { using var malformed = new MachineInventoryReporter(root, binding, _ => { }, _ => { }); throw new Exception("Version nulle acceptée"); }
+            catch (InvalidDataException) { }
         } finally { Directory.Delete(root, true); }
     }
 

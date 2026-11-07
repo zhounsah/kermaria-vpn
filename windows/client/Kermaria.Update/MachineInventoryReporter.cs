@@ -68,7 +68,8 @@ public sealed class MachineInventoryReporter : IDisposable
         var value = document.Deserialize<InventoryState>(Json) ?? throw new InvalidDataException("Journal d'inventaire absent");
         if (value.Format != 1 || value.Binding != binding || value.Sequence < 0 ||
             (value.Sequence == 0 ? value.EventId != "" || value.ProductVersion != "" || value.ProductCode != "" || !value.Acknowledged :
-                !CanonicalId(value.EventId, "D") || !WindowsInstallerInventory.TryMsiVersion(value.ProductVersion, out _) || !CanonicalId(value.ProductCode, "B")))
+                !CanonicalId(value.EventId, "D") || value.ProductVersion is null ||
+                !WindowsInstallerInventory.TryMsiVersion(value.ProductVersion, out _) || !CanonicalId(value.ProductCode, "B")))
             throw new InvalidDataException("Journal d'inventaire incohérent");
         return value;
     }
