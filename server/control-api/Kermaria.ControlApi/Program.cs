@@ -6,6 +6,26 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
+if (args.Contains("--service-prod-standby", StringComparer.Ordinal))
+{
+    if (!args.SequenceEqual(["--service-prod-standby"]) || !WindowsServiceHelpers.IsWindowsService())
+        throw new InvalidOperationException("Mode PROD_STANDBY réservé au SCM.");
+    try
+    {
+        ControlApiServiceConfig.RequireLocalSystem();
+        var config = ProdStandbyConfig.Load();
+        if (!ProdStandbyAudit.TryWrite("service.launch", "accepted", "SYSTEM", Guid.NewGuid().ToString("N")))
+            throw new InvalidDataException("Audit de démarrage PROD_STANDBY indisponible.");
+        await ProdStandbyServer.Build(config, windowsService: true).RunAsync();
+    }
+    catch (Exception exception)
+    {
+        ProdStandbyAudit.TryRecordStartupFailure(exception);
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 // Diagnostic local explicite : vérifie le même contrôle que l'approbation serveur.
 if (args.Contains("--inspect-lab-signature", StringComparer.Ordinal))
 {
