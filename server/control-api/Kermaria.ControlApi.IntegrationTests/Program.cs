@@ -236,6 +236,7 @@ var machineConfig = new MachineEndpointSettings("LAB_ONLY", "198.18.10.1,198.18.
 machineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken));
 var rc2PrivateMachineConfig = machineConfig with { Addresses = "198.18.30.1" };
 rc2PrivateMachineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken));
+rc2PrivateMachineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0));
 Check(rc2PrivateMachineConfig.ParseAddresses().Single().ToString() == "198.18.30.1", "adresse du listener RC2 privé");
 foreach (var invalid in new[] {
     machineConfig with { Mode = "" }, machineConfig with { Addresses = "127.0.0.1" },

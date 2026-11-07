@@ -28,7 +28,9 @@ public sealed record MachineEndpointSettings(string Mode, string Addresses, int 
     }
     public void Validate(LabSettings lab)
     {
-        if (Mode != "LAB_ONLY" || Port is < 1 or > 65535 || lab.EnginePort is null || lab.ControlToken.Length == 0 ||
+        // Machine update delivery is independent of the VPN engine. The L3 route still
+        // requires engine configuration and returns unavailable without it.
+        if (Mode != "LAB_ONLY" || Port is < 1 or > 65535 ||
             !EngineStatusClient.ValidThumbprint(ServerCertificateSha256) || !EngineStatusClient.ValidThumbprint(RootCertificateSha256))
             throw new InvalidOperationException("Configuration mTLS machine LAB_ONLY incomplète ou invalide.");
         _ = ParseAddresses();
