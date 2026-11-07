@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-// Local preparation store only. It is deliberately not wired to any HTTP endpoint.
+// Durable LAB_ONLY authority used by admin mutations and the authenticated machine listener.
 public sealed class MachineAuthorizationDeniedException : Exception;
 public sealed class PublicationPolicyUnavailableException : Exception;
 public sealed class PackagePublicationUnavailableException : Exception;
@@ -22,6 +22,7 @@ public sealed class UpdateStore : IDisposable
     private readonly string? signerSha256;
     private readonly Action<string, FileStream, string> verifyAuthenticode;
     private readonly FileStream storeLock;
+    private byte[] stateHash = [];
     private List<UpdateStoreEvent> events = [];
     private readonly Dictionary<string, (UpdateCatalog Catalog, SignedUpdateCatalog Envelope)> catalogs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (UpdateMachinePolicy Policy, SignedUpdateCatalog Envelope)> machinePolicies = new(StringComparer.Ordinal);
@@ -73,6 +74,7 @@ public sealed class UpdateStore : IDisposable
             if (state.Format != 1 || state.Events is null || state.Events.Length > MaxEvents) throw new InvalidDataException("Format du stockage invalide.");
             foreach (var entry in state.Events) Apply(entry);
             events = state.Events.ToList();
+            input.Position = 0; stateHash = SHA256.HashData(input);
         }
         catch { storeLock.Dispose(); throw; }
     }
@@ -205,6 +207,122 @@ public sealed class UpdateStore : IDisposable
             if (!MachineAuthorized(organization, clientId, certificateSha256, now)) throw new MachineAuthorizationDeniedException();
             return Current(organization, now).Item2;
         }
+    }
+
+    // Lock order: enrollment state, update store, machine journal. Journal commit precedes the HTTP response.
+    internal SignedUpdateCatalog? PollAuthorized(LabState state, UpdateMachineJournal journal, IUpdateOrderSigner signer,
+        string organization, string clientId, string certificateSha256, Uri origin, DateTimeOffset now)
+        => state.WithEnrollments(organization, enrollments =>
+        {
+            lock (sync)
+            {
+                var (catalog, policy) = MachineContext(organization, clientId, certificateSha256, enrollments, now);
+                var plans = events.Where(e => e.Operation == "rollout" && e.Organization == organization &&
+                    e.CatalogRevision == catalog.Revision && e.Rollout!.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
+                var history = journal.Read(organization);
+                if (plans.Length == 0)
+                {
+                    if (history.Any(e => e.Kind == "issued" && e.Binding.ClientId == clientId &&
+                        !history.Any(r => r.Kind == "result" && r.Binding.DeploymentId == e.Binding.DeploymentId)))
+                        throw new InvalidDataException("Ordre actif sans plan courant.");
+                    return null;
+                }
+                if (plans.Length != 1) throw new InvalidDataException("Plans ciblés ambigus.");
+                var rollout = plans[0].Rollout!;
+                UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy);
+                var package = PublishedPackage(organization, catalog, rollout.Version);
+                var packageUri = MachineUpdateDelivery.PackageUri(origin, catalog.Revision, package);
+                using var verified = OpenVerifiedPackage(package);
+                var issued = history.Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId).ToArray();
+                var last = issued.Length == 0 ? 0 : issued.Max(e => e.Binding.Sequence);
+                if (last > package.Sequence) throw new InvalidDataException("Séquence de paquet inférieure à l'ordre historique.");
+                if (last == package.Sequence)
+                {
+                    var match = issued.SingleOrDefault(e => e.Binding.Sequence == last);
+                    if (match is null || match.Binding.CertificateSha256 != certificateSha256 || match.Binding.Version != package.Version ||
+                        match.Envelope is null || !MachineUpdateDelivery.OrderMatches(match.Envelope, match.Binding, package, packageUri, now))
+                        throw new InvalidDataException("Ordre émis non vérifiable.");
+                    if (history.Any(e => e.Kind == "result" && e.Binding.DeploymentId == match.Binding.DeploymentId)) return null;
+                    return match.Envelope;
+                }
+                if (!UpdateAuthority.IsEligible(rollout, catalog, clientId, last, now)) return null;
+                var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt }.Min();
+                if (expiry <= now) throw new InvalidDataException("Autorité d'ordre expirée.");
+                var id = Guid.NewGuid();
+                var envelope = signer.Sign(catalog, rollout, clientId, last, package.Sequence, id, packageUri, now, expiry);
+                var binding = new MachineOrderBinding(organization, clientId, certificateSha256, id.ToString("D"), package.Sequence, package.Version);
+                if (!MachineUpdateDelivery.OrderMatches(envelope, binding, package, packageUri, now)) throw new InvalidDataException("Ordre signé incohérent.");
+                journal.RecordIssued(binding, envelope, now);
+                return envelope;
+            }
+        });
+
+    internal FileStream OpenAuthorizedPackage(LabState state, UpdateMachineJournal journal, string organization,
+        string clientId, string certificateSha256, Uri origin, long revision, string version, string sha256, DateTimeOffset now)
+        => state.WithEnrollments(organization, enrollments =>
+        {
+            lock (sync)
+            {
+                var (catalog, policy) = MachineContext(organization, clientId, certificateSha256, enrollments, now);
+                if (catalog.Revision != revision) throw new InvalidDataException("Révision de téléchargement périmée.");
+                var plans = events.Where(e => e.Operation == "rollout" && e.Organization == organization &&
+                    e.CatalogRevision == revision && e.Rollout!.Version == version &&
+                    e.Rollout.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
+                if (plans.Length != 1) throw new InvalidDataException("Plan de téléchargement absent ou ambigu.");
+                UpdatePublicationPreflight.CheckTargets(plans[0].Rollout!, enrollments, policy);
+                var package = PublishedPackage(organization, catalog, version);
+                if (package.Sha256 != sha256) throw new InvalidDataException("Paquet demandé incorrect.");
+                var expectedUri = MachineUpdateDelivery.PackageUri(origin, revision, package);
+                var issued = journal.Read(organization).Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId &&
+                    e.Binding.CertificateSha256 == certificateSha256 && e.Binding.Sequence == package.Sequence &&
+                    e.Binding.Version == version && e.Envelope is not null &&
+                    MachineUpdateDelivery.OrderMatches(e.Envelope, e.Binding, package, expectedUri, now)).ToArray();
+                if (issued.Length != 1 || journal.Read(organization).Any(e => e.Kind == "result" &&
+                    e.Binding.DeploymentId == issued[0].Binding.DeploymentId)) throw new InvalidDataException("Ordre de téléchargement absent ou terminé.");
+                return OpenVerifiedPackage(package);
+            }
+        });
+
+    private (UpdateCatalog Catalog, UpdateMachinePolicy Policy) MachineContext(string organization, string clientId,
+        string certificateSha256, EnrollmentEntry[] enrollments, DateTimeOffset now)
+    {
+        CheckReady();
+        var matches = enrollments.Where(e => e.ClientId == clientId && e.CertificateThumbprint == certificateSha256 && e.State == "applied").ToArray();
+        if (matches.Length != 1 || enrollments.Count(e => e.ClientId == clientId || e.CertificateThumbprint == certificateSha256) != 1)
+            throw new MachineAuthorizationDeniedException();
+        if (!machinePolicies.TryGetValue(organization, out var item)) throw new InvalidDataException("Politique machine absente.");
+        var policy = UpdateMachinePolicyContract.Verify(item.Envelope, catalogKey, organization, now);
+        if (policy.Clients.Count(c => c.ClientId == clientId && c.CertificateSha256 == certificateSha256) != 1)
+            throw new MachineAuthorizationDeniedException();
+        return (Current(organization, now).Item1, policy);
+    }
+
+    private UpdatePackage PublishedPackage(string organization, UpdateCatalog catalog, string version)
+    {
+        if (signerSha256 is null) throw new InvalidDataException("Pin Authenticode absent.");
+        var package = catalog.Packages.SingleOrDefault(p => p.Version == version && !p.Revoked)
+            ?? throw new InvalidDataException("Paquet absent ou révoqué.");
+        if (!packages.Contains(PackageIdentity(organization, catalog.Revision, version)) ||
+            !events.Any(e => e.Operation == "approval" && e.Organization == organization && e.CatalogRevision == catalog.Revision &&
+                e.Version == version && e.PackageSha256 == package.Sha256 && e.SignerSha256 == signerSha256) ||
+            !events.Any(e => e.Operation == "publication" && e.Organization == organization && e.CatalogRevision == catalog.Revision &&
+                e.Version == version && e.PackageSha256 == package.Sha256 && e.SignerSha256 == signerSha256))
+            throw new InvalidDataException("Publication absente.");
+        return package;
+    }
+
+    private FileStream OpenVerifiedPackage(UpdatePackage package)
+    {
+        CheckDirectory(); string path = PackagePath(package.Sha256); CheckFileIfPresent(path);
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            UpdateAuthority.VerifyPackage(file, package, packageKey); file.Position = 0;
+            verifyAuthenticode(path, file, signerSha256!); file.Position = 0;
+            UpdateAuthority.VerifyPackage(file, package, packageKey); file.Position = 0;
+            return file;
+        }
+        catch { file.Dispose(); throw; }
     }
     public bool RecordAuthorizedResult(UpdateMachineJournal journal, string organization, string clientId, string certificateSha256, byte[] bytes, string key, DateTimeOffset now)
     {
@@ -378,7 +496,7 @@ public sealed class UpdateStore : IDisposable
             CheckDirectory(); CheckFileIfPresent(statePath);
             beforeCommit?.Invoke();
             File.Move(temporary, statePath, true);
-            Apply(entry); events.Add(entry);
+            stateHash = SHA256.HashData(bytes); Apply(entry); events.Add(entry);
         }
         catch { poisoned = true; throw; }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
@@ -522,6 +640,9 @@ public sealed class UpdateStore : IDisposable
         if (poisoned) throw new InvalidDataException("Stockage à rouvrir après échec.");
         CheckDirectory(); CheckFileIfPresent(statePath);
         if (!File.Exists(statePath)) throw new InvalidDataException("État du stockage absent.");
+        using var input = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(input), stateHash))
+            throw new InvalidDataException("État du stockage modifié hors processus.");
     }
     internal static void NoDuplicates(JsonElement element)
     {

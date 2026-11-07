@@ -3,15 +3,20 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey, string? AuthenticodeSignerSha256 = null);
+internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey, string? AuthenticodeSignerSha256 = null, string? OrderSignerCertificateSha256 = null);
 
 public sealed class UpdateStoreBootstrap : IDisposable
 {
     private readonly ECDsa catalogKey, packageKey;
+    private readonly string? orderSignerCertificateSha256;
     public UpdateStore Store { get; }
     public UpdateMachineJournal MachineJournal { get; }
-    private UpdateStoreBootstrap(UpdateStore store, UpdateMachineJournal machineJournal, ECDsa catalogKey, ECDsa packageKey)
-    { Store = store; MachineJournal = machineJournal; this.catalogKey = catalogKey; this.packageKey = packageKey; }
+    private UpdateStoreBootstrap(UpdateStore store, UpdateMachineJournal machineJournal, ECDsa catalogKey, ECDsa packageKey, string? orderSignerCertificateSha256)
+    { Store = store; MachineJournal = machineJournal; this.catalogKey = catalogKey; this.packageKey = packageKey; this.orderSignerCertificateSha256 = orderSignerCertificateSha256; }
+
+    internal MachineUpdateDelivery CreateDelivery() => new(Store, MachineJournal, now =>
+        orderSignerCertificateSha256 is null ? throw new InvalidDataException("Signataire d'ordre non configuré.") :
+        UpdateOrderSigner.Open(orderSignerCertificateSha256, catalogKey, now));
 
     public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
         => FromMode(settings, Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE"), initialize);
@@ -43,6 +48,8 @@ public sealed class UpdateStoreBootstrap : IDisposable
             throw new InvalidDataException("Configuration LAB_ONLY ou organisation invalide.");
         if (config.AuthenticodeSignerSha256 is not null && !UpdateStore.ValidSigner(config.AuthenticodeSignerSha256))
             throw new InvalidDataException("Pin Authenticode invalide.");
+        if (config.OrderSignerCertificateSha256 is not null && !UpdateStore.ValidSigner(config.OrderSignerCertificateSha256))
+            throw new InvalidDataException("Pin du signataire d'ordre invalide.");
         var catalogKey = ReadKey(config.CatalogPublicKey);
         ECDsa? packageKey = null;
         try
@@ -74,7 +81,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
             var store = new UpdateStore(storePath, catalogKey, packageKey, initialize, CheckContext, checkFile, config.AuthenticodeSignerSha256);
             try {
                 var machineJournal = new UpdateMachineJournal(storePath, catalogKey, initialize, CheckContext, checkFile);
-                return new(store, machineJournal, catalogKey, packageKey);
+                return new(store, machineJournal, catalogKey, packageKey, config.OrderSignerCertificateSha256);
             } catch { store.Dispose(); throw; }
         }
         catch { catalogKey.Dispose(); packageKey?.Dispose(); throw; }

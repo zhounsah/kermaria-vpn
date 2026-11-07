@@ -18,6 +18,7 @@ public sealed class UpdateMachineJournal : IDisposable
     private readonly string directory, statePath, keyHash;
     private readonly Action<string> checkDirectory, checkFile;
     private readonly FileStream journalLock;
+    private byte[] stateHash = [];
     private readonly ECDsa key;
     private readonly List<MachineJournalEvent> events = [];
     private readonly Dictionary<Guid, MachineJournalEvent> orders = [];
@@ -69,6 +70,7 @@ public sealed class UpdateMachineJournal : IDisposable
                 if (state.Format != 1 || state.KeySha256 != keyHash || state.Events is null || state.Events.Length > MaxEvents)
                     throw new InvalidDataException("Liaison de journal invalide.");
                 foreach (var entry in state.Events) { Apply(entry); events.Add(entry); }
+                input.Position = 0; stateHash = SHA256.HashData(input);
             }
             catch { journalLock.Dispose(); throw; }
         }
@@ -229,7 +231,7 @@ public sealed class UpdateMachineJournal : IDisposable
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             { file.Write(bytes); file.Flush(true); }
             checkFile(temp); checkDirectory(directory); checkFile(statePath);
-            File.Move(temp, statePath, true); Apply(entry); events.Add(entry);
+            File.Move(temp, statePath, true); stateHash = SHA256.HashData(bytes); Apply(entry); events.Add(entry);
         }
         catch { poisoned = true; throw; }
         finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -240,6 +242,9 @@ public sealed class UpdateMachineJournal : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         if (poisoned) throw new InvalidDataException("Journal à rouvrir.");
         checkDirectory(directory); checkFile(statePath);
+        using var input = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(input), stateHash))
+            throw new InvalidDataException("Journal machine modifié hors processus.");
     }
     public void Dispose() { lock (sync) { if (!disposed) { disposed = true; journalLock.Dispose(); key.Dispose(); } } }
 }

@@ -32,6 +32,7 @@ if (args.Contains("--service-lab", StringComparer.Ordinal))
         var serviceSettings = config.Settings(ControlApiServiceConfig.AuditPath);
         using var serviceUpdate = UpdateStoreBootstrap.FromMode(serviceSettings, config.EnableUpdateStore ? "LAB_ONLY" : null);
         await ControlApi.Build([], serviceSettings, updateStore: serviceUpdate?.Store, machineJournal: serviceUpdate?.MachineJournal,
+            machineUpdateDelivery: config.Machine is null ? null : serviceUpdate?.CreateDelivery(),
             windowsService: true, auditGuard: ControlApiServiceConfig.CheckAudit).RunAsync();
     }
     catch (Exception) { Environment.ExitCode = 1; }
@@ -47,7 +48,8 @@ if (args.Contains("--initialize-update-store", StringComparer.Ordinal))
     return;
 }
 using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
-await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal).RunAsync();
+await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal,
+    machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery()).RunAsync();
 
 public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null)
 {
@@ -365,7 +367,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -408,7 +410,7 @@ public static class ControlApi
             context.Items["correlation"] = correlation;
             if (machine is not null && machine.IsListener(context))
             {
-                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore);
+                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery);
                 return;
             }
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }

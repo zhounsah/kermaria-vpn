@@ -3,7 +3,13 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 // Local signing primitive only: no network registration or delivery is enabled here.
-internal sealed class UpdateOrderSigner : IDisposable
+internal interface IUpdateOrderSigner : IDisposable
+{
+    SignedUpdateCatalog Sign(UpdateCatalog catalog, UpdateRollout rollout, string client, long installedSequence,
+        long orderSequence, Guid deploymentId, Uri packageUri, DateTimeOffset now, DateTimeOffset expiresAt);
+}
+
+internal sealed class UpdateOrderSigner : IUpdateOrderSigner
 {
     private readonly X509Certificate2 certificate;
     private readonly ECDsa key;
@@ -53,7 +59,7 @@ internal sealed class UpdateOrderSigner : IDisposable
             throw new InvalidDataException("Clé publique d'ordre différente ou invalide.");
     }
 
-    internal SignedUpdateCatalog Sign(UpdateCatalog catalog, UpdateRollout rollout, string client, long installedSequence,
+    public SignedUpdateCatalog Sign(UpdateCatalog catalog, UpdateRollout rollout, string client, long installedSequence,
         long orderSequence, Guid deploymentId, Uri packageUri, DateTimeOffset now, DateTimeOffset expiresAt)
     {
         if (now < certificate.NotBefore.ToUniversalTime() || now >= certificate.NotAfter.ToUniversalTime())

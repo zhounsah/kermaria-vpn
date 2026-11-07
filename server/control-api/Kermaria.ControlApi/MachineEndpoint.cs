@@ -137,7 +137,7 @@ public sealed class MachineEndpoint : IDisposable
     public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
         context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
 
-    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null)
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null)
     {
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/catalog" && HttpMethods.IsGet(context.Request.Method))
         {
@@ -146,7 +146,12 @@ public sealed class MachineEndpoint : IDisposable
         }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/poll" && HttpMethods.IsGet(context.Request.Method))
         {
-            await HandleUpdatePoll(context, organization, audit, correlation);
+            await HandleUpdatePoll(context, organization, audit, correlation, delivery);
+            return;
+        }
+        if (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/machine/v1/updates/packages") && HttpMethods.IsGet(context.Request.Method))
+        {
+            await HandleUpdatePackage(context, organization, audit, correlation, delivery);
             return;
         }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/results" && HttpMethods.IsPost(context.Request.Method))
@@ -165,16 +170,79 @@ public sealed class MachineEndpoint : IDisposable
         if (result.Result is not null) await context.Response.WriteAsJsonAsync(result.Result, context.RequestAborted);
     }
 
-    // Les ordres restent indisponibles tant que les paquets sont en quarantaine et que le
-    // catalogue n'est pas vérifié côté client. Cette route n'utilise aucune session navigateur.
-    private async Task HandleUpdatePoll(HttpContext context, string organization, LabState audit, string correlation)
+    private static Uri PackageOrigin(HttpContext context)
+    {
+        var address = context.Connection.LocalIpAddress ?? throw new InvalidDataException("Adresse machine absente.");
+        return new UriBuilder(Uri.UriSchemeHttps, address.ToString(), context.Connection.LocalPort).Uri;
+    }
+
+    private async Task HandleUpdatePoll(HttpContext context, string organization, LabState audit, string correlation, MachineUpdateDelivery? delivery)
     {
         var actor = new Principal("machine", "machine", organization);
         if (!audit.Audit(actor, "machine.update.poll", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
         var client = await AuthenticateUpdateClient(context, organization, audit);
-        var outcome = client is null ? "denied" : "unavailable";
-        if (!audit.Audit(actor, "machine.update.poll", client ?? "", outcome, correlation)) { context.Response.StatusCode = 503; return; }
-        context.Response.StatusCode = client is null ? 403 : 503;
+        if (client is null) { context.Response.StatusCode = audit.Audit(actor, "machine.update.poll", "", "denied", correlation) ? 403 : 503; return; }
+        SignedUpdateCatalog? order = null;
+        var outcome = "unavailable"; var status = 503;
+        try
+        {
+            if (delivery is not null)
+            {
+                var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+                if (certificate is null) throw new MachineAuthorizationDeniedException();
+                order = delivery.Poll(audit, organization, client, Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)),
+                    PackageOrigin(context), DateTimeOffset.UtcNow);
+                outcome = order is null ? "idle" : "issued";
+                status = order is null ? 204 : 200;
+            }
+        }
+        catch (MachineAuthorizationDeniedException) { outcome = "denied"; status = 403; }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException or System.Security.SecurityException)
+        { outcome = "unavailable"; status = 503; }
+        if (!audit.Audit(actor, "machine.update.poll", client, outcome, correlation)) { context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = status;
+        if (order is not null) await context.Response.WriteAsJsonAsync(order, context.RequestAborted);
+    }
+
+    private async Task HandleUpdatePackage(HttpContext context, string organization, LabState audit, string correlation, MachineUpdateDelivery? delivery)
+    {
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.update.package", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        var client = await AuthenticateUpdateClient(context, organization, audit);
+        if (client is null) { context.Response.StatusCode = audit.Audit(actor, "machine.update.package", "", "denied", correlation) ? 403 : 503; return; }
+        FileStream? file = null; var outcome = "unavailable"; var status = 503;
+        try
+        {
+            var parts = context.Request.Path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries) ?? [];
+            if (parts.Length != 7 || parts[0] != "machine" || parts[1] != "v1" || parts[2] != "updates" || parts[3] != "packages" ||
+                !long.TryParse(parts[4], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var revision) ||
+                revision <= 0 || parts[4] != revision.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                !UpdateAuthority.ValidProductVersion(parts[5]) || !parts[6].EndsWith(".msi", StringComparison.Ordinal) ||
+                !UpdateStore.ValidSigner(parts[6][..^4])) throw new InvalidDataException("Chemin de paquet invalide.");
+            if (delivery is not null)
+            {
+                var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+                if (certificate is null) throw new MachineAuthorizationDeniedException();
+                file = delivery.OpenPackage(audit, organization, client, Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)),
+                    PackageOrigin(context), revision, parts[5], parts[6][..^4], DateTimeOffset.UtcNow);
+                outcome = "prepared"; status = 200;
+            }
+        }
+        catch (MachineAuthorizationDeniedException) { outcome = "denied"; status = 403; }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException or System.Security.SecurityException)
+        { outcome = "unavailable"; status = 503; }
+        if (!audit.Audit(actor, "machine.update.package", client, outcome, correlation)) { file?.Dispose(); context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = status;
+        if (file is not null)
+        {
+            await using (file)
+            {
+                context.Response.ContentType = "application/octet-stream";
+                context.Response.ContentLength = file.Length;
+                context.Response.Headers.CacheControl = "no-store";
+                await file.CopyToAsync(context.Response.Body, context.RequestAborted);
+            }
+        }
     }
 
     private async Task HandleUpdateCatalog(HttpContext context, string organization, LabState audit, string correlation, UpdateStore? store)
