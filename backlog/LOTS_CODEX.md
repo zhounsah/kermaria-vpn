@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Priorité RC2, 7 novembre 2026 :** terminer le service de mise à jour après vérification du catalogue signé, raccorder publication/ciblage/retour d'état à l'API et à la console Web DEV, puis reconstruire et qualifier le MSI complet sur VM DEV avec signature LAB_ONLY approuvée et retour arrière vérifié. Le MSI combiné compile et contient deux services, mais l'updater n'installe rien et aucun cycle natif n'est acquis. Trois VM DEV ont été migrées de D: à F: ; redémarrage à froid des originales encore à prouver. La VM MSI neuve est arrêtée après erreur Setup et refus `blocked by policy` de réappliquer l'image. La PKI et le tunnel Windows A/B restent un lot distinct. Voir [reprise RC2](../docs/RC2_REPRISE_20261107.md).
+
 ## Priorité active — Core V0.1 (6 novembre 2026)
 
 > **Gel RC1 du 7 novembre :** correction IPC des listes v2 volumineuses ; packaging `v0.1.0-rc.1` à deux paquets liés, scripts DEV inclus, garde de version PnP et tests mTLS/CRL locaux rétablis. Aucun nouveau protocole ni pilote modifié. La qualification Windows A/B attend des identités LAB_ONLY persistantes émises par une voie autorisée ; la RC1 construite n'est pas un GO LAB.
