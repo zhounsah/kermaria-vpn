@@ -7,6 +7,27 @@ from pathlib import Path
 
 from pypsrp.client import Client
 
+try:
+    from requests import exceptions as requests_exceptions
+except ImportError:
+    requests_exceptions = None
+
+
+def safe_error_class(exc: Exception) -> str:
+    # Exact type matching prevents arbitrary exception names from entering logs.
+    if requests_exceptions is not None:
+        for cls, label in ((requests_exceptions.ConnectTimeout, "RequestsConnectTimeout"),
+                           (requests_exceptions.ReadTimeout, "RequestsReadTimeout"),
+                           (requests_exceptions.Timeout, "RequestsTimeout"),
+                           (requests_exceptions.SSLError, "RequestsSSLError"),
+                           (requests_exceptions.ProxyError, "RequestsProxyError"),
+                           (requests_exceptions.ConnectionError, "RequestsConnectionError"),
+                           (requests_exceptions.HTTPError, "RequestsHTTPError")):
+            if type(exc) is cls:
+                return label
+    return next((cls.__name__ for cls in (TimeoutError, ConnectionError, OSError, ValueError)
+                 if isinstance(exc, cls)), "Other")
+
 
 def main() -> int:
     stage = "input"
@@ -35,8 +56,7 @@ def main() -> int:
         sys.stdout.write(json.dumps(result, separators=(",", ":")))
         return 0
     except Exception as exc:
-        error_class = next((cls.__name__ for cls in (TimeoutError, ConnectionError, OSError, ValueError)
-                            if isinstance(exc, cls)), "Other")
+        error_class = safe_error_class(exc)
         sys.stderr.write(json.dumps({"stage": stage, "error_class": error_class,
                                      "code": "worker_exception"}, separators=(",", ":")))
         return 1

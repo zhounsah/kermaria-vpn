@@ -8,7 +8,7 @@
  from pathlib import Path
  from typing import Any
  
-@@ -86,6 +87,27 @@
+@@ -86,6 +87,29 @@
          return None
  
  
@@ -20,7 +20,9 @@
 +def worker_diagnostic(raw: bytes) -> tuple[str, str, str]:
 +    # Never copy arbitrary worker stderr into an audit event.
 +    allowed_stages = {"input", "credential", "client_init", "remote_execute", "result"}
-+    allowed_classes = {"OSError", "ValueError", "TimeoutError", "ConnectionError", "Other"}
++    allowed_classes = {"OSError", "ValueError", "TimeoutError", "ConnectionError", "Other",
++                       "RequestsConnectionError", "RequestsConnectTimeout", "RequestsReadTimeout",
++                       "RequestsTimeout", "RequestsSSLError", "RequestsProxyError", "RequestsHTTPError"}
 +    allowed_codes = {"worker_exception"}
 +    try:
 +        data = json.loads(raw) if len(raw) <= 512 else None
@@ -36,7 +38,7 @@
  async def run_windows(host: str, command: str, port: int = 5986) -> dict[str, Any]:
      process = await asyncio.create_subprocess_exec(
          sys.executable, "-m", "admin_executor.winrm_worker",
-@@ -93,7 +115,7 @@
+@@ -93,7 +117,7 @@
          stderr=asyncio.subprocess.PIPE,
      )
      try:
@@ -45,7 +47,7 @@
              json.dumps({"host": host, "command": command, "port": port}).encode("utf-8")),
              timeout=EXECUTION_TIMEOUT)
      except TimeoutError:
-@@ -101,7 +123,7 @@
+@@ -101,7 +125,7 @@
          await process.wait()
          return {"exit_code": None, "timed_out": True, "stdout": "", "stderr": ""}
      if process.returncode != 0:
@@ -54,17 +56,16 @@
      result = json.loads(stdout)
      if not isinstance(result, dict):
          raise RuntimeError("Windows command result has an invalid shape")
-@@ -176,7 +198,8 @@
-                                "target": host, "shell": shell, "command_bytes": len(command.encode("utf-8"))}, separators=(",", ":")))
+@@ -177,6 +201,8 @@
          return JSONResponse({"error": "command_length_invalid"}, status_code=400)
      started = time.monotonic()
--    digest = hashlib.sha256(command.encode("utf-8")).hexdigest()[:20]
+     digest = hashlib.sha256(command.encode("utf-8")).hexdigest()[:20]
 +    correlation_id = uuid.uuid4().hex
 +    diagnostic = None
      outcome = "error"
      try:
          if transport == "windows":
-@@ -186,12 +209,21 @@
+@@ -186,12 +212,21 @@
              result = await run_linux(host, command)
          outcome = "ok"
          return JSONResponse({"target": host, "shell": shell, **result})
@@ -83,17 +84,39 @@
 +                             "correlation_id": correlation_id}, status_code=502)
      finally:
          audit.info(json.dumps({"event": "admin_command", "subject": subject, "target": host,
--                               "shell": shell, "command_sha256_prefix": digest,
+                                "shell": shell, "command_sha256_prefix": digest,
 -                               "outcome": outcome, "duration_ms": round((time.monotonic()-started)*1000)},
-+                               "shell": shell, "correlation_id": correlation_id,
-+                               "diagnostic": diagnostic, "outcome": outcome, "duration_ms": round((time.monotonic()-started)*1000)},
++                               "correlation_id": correlation_id, "diagnostic": diagnostic, "outcome": outcome, "duration_ms": round((time.monotonic()-started)*1000)},
                                separators=(",", ":")))
  
  
 --- a/admin_executor/winrm_worker.py
 +++ b/admin_executor/winrm_worker.py
-@@ -9,17 +9,22 @@
+@@ -7,19 +7,45 @@
  
+ from pypsrp.client import Client
+ 
++try:
++    from requests import exceptions as requests_exceptions
++except ImportError:
++    requests_exceptions = None
++
++
++def safe_error_class(exc: Exception) -> str:
++    # Exact type matching prevents arbitrary exception names from entering logs.
++    if requests_exceptions is not None:
++        for cls, label in ((requests_exceptions.ConnectTimeout, "RequestsConnectTimeout"),
++                           (requests_exceptions.ReadTimeout, "RequestsReadTimeout"),
++                           (requests_exceptions.Timeout, "RequestsTimeout"),
++                           (requests_exceptions.SSLError, "RequestsSSLError"),
++                           (requests_exceptions.ProxyError, "RequestsProxyError"),
++                           (requests_exceptions.ConnectionError, "RequestsConnectionError"),
++                           (requests_exceptions.HTTPError, "RequestsHTTPError")):
++            if type(exc) is cls:
++                return label
++    return next((cls.__name__ for cls in (TimeoutError, ConnectionError, OSError, ValueError)
++                 if isinstance(exc, cls)), "Other")
++
  
  def main() -> int:
 +    stage = "input"
@@ -115,14 +138,13 @@
          stdout = output if isinstance(output, str) else "\n".join(str(item) for item in output)
          errors = streams.error
          stderr = errors if isinstance(errors, str) else "\n".join(str(item) for item in errors)
-@@ -29,7 +34,11 @@
+@@ -29,7 +55,10 @@
                    "stderr_truncated": len(stderr) > 32768}
          sys.stdout.write(json.dumps(result, separators=(",", ":")))
          return 0
 -    except Exception:
 +    except Exception as exc:
-+        error_class = next((cls.__name__ for cls in (TimeoutError, ConnectionError, OSError, ValueError)
-+                            if isinstance(exc, cls)), "Other")
++        error_class = safe_error_class(exc)
 +        sys.stderr.write(json.dumps({"stage": stage, "error_class": error_class,
 +                                     "code": "worker_exception"}, separators=(",", ":")))
          return 1

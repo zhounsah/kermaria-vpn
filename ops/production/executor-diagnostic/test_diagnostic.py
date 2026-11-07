@@ -92,7 +92,8 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(response.json()["correlation_id"], event["correlation_id"])
         self.assertEqual(event["diagnostic"], {"stage": "remote_execute", "error_class": "OSError", "code": "worker_exception"})
         self.assertNotIn(SECRET, str(response.json()) + str(event))
-        self.assertNotIn("command_sha256_prefix", event)
+        import hashlib
+        self.assertEqual(event["command_sha256_prefix"], hashlib.sha256(SECRET.encode()).hexdigest()[:20])
 
     def test_worker_exception_outputs_only_fixed_fields(self):
         class Client:
@@ -111,6 +112,39 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(exit_code.exception.code, 1)
         self.assertEqual(json.loads(stderr.getvalue()), {"stage": "remote_execute", "error_class": "OSError", "code": "worker_exception"})
         self.assertNotIn(SECRET, stderr.getvalue())
+
+    def test_real_requests_exception_types_are_bounded(self):
+        # The locally available pip-vendored requests is used offline; production
+        # resolves its own requests installation, whose version is not pinned here.
+        from pip._vendor import requests
+        cases = [(requests.exceptions.ConnectTimeout, "RequestsConnectTimeout"),
+                 (requests.exceptions.ReadTimeout, "RequestsReadTimeout"),
+                 (requests.exceptions.Timeout, "RequestsTimeout"),
+                 (requests.exceptions.SSLError, "RequestsSSLError"),
+                 (requests.exceptions.ProxyError, "RequestsProxyError"),
+                 (requests.exceptions.ConnectionError, "RequestsConnectionError"),
+                 (requests.exceptions.HTTPError, "RequestsHTTPError")]
+        for exception_type, label in cases:
+            with self.subTest(label=label):
+                class Client:
+                    def __init__(self, *args, **kwargs): pass
+                    def __enter__(self): return self
+                    def __exit__(self, *args): pass
+                    def execute_ps(self, command): raise exception_type(SECRET)
+                fake = types.ModuleType("pypsrp.client")
+                fake.Client = Client
+                stdin = types.SimpleNamespace(buffer=io.BytesIO(json.dumps({"host": "fixture", "command": SECRET}).encode()))
+                stderr = io.StringIO()
+                with patch.dict(sys.modules, {"pypsrp": types.ModuleType("pypsrp"), "pypsrp.client": fake,
+                                             "requests": requests}), \
+                     patch.object(sys, "stdin", stdin), patch.object(sys, "stderr", stderr):
+                    with self.assertRaises(SystemExit):
+                        runpy.run_path(str(ROOT / "candidate/admin_executor/winrm_worker.py"), run_name="__main__")
+                payload = stderr.getvalue()
+                self.assertEqual(json.loads(payload)["error_class"], label)
+                self.assertEqual(self.server.worker_diagnostic(payload.encode()),
+                                 ("remote_execute", label, "worker_exception"))
+                self.assertNotIn(SECRET, payload)
 
     def test_unexpected_runner_exception_is_sanitized(self):
         from starlette.testclient import TestClient

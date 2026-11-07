@@ -95,7 +95,9 @@ class ExecutorDiagnostic(Exception):
 def worker_diagnostic(raw: bytes) -> tuple[str, str, str]:
     # Never copy arbitrary worker stderr into an audit event.
     allowed_stages = {"input", "credential", "client_init", "remote_execute", "result"}
-    allowed_classes = {"OSError", "ValueError", "TimeoutError", "ConnectionError", "Other"}
+    allowed_classes = {"OSError", "ValueError", "TimeoutError", "ConnectionError", "Other",
+                       "RequestsConnectionError", "RequestsConnectTimeout", "RequestsReadTimeout",
+                       "RequestsTimeout", "RequestsSSLError", "RequestsProxyError", "RequestsHTTPError"}
     allowed_codes = {"worker_exception"}
     try:
         data = json.loads(raw) if len(raw) <= 512 else None
@@ -198,6 +200,7 @@ async def execute(request: Request) -> JSONResponse:
                                "target": host, "shell": shell, "command_bytes": len(command.encode("utf-8"))}, separators=(",", ":")))
         return JSONResponse({"error": "command_length_invalid"}, status_code=400)
     started = time.monotonic()
+    digest = hashlib.sha256(command.encode("utf-8")).hexdigest()[:20]
     correlation_id = uuid.uuid4().hex
     diagnostic = None
     outcome = "error"
@@ -222,8 +225,8 @@ async def execute(request: Request) -> JSONResponse:
                              "correlation_id": correlation_id}, status_code=502)
     finally:
         audit.info(json.dumps({"event": "admin_command", "subject": subject, "target": host,
-                               "shell": shell, "correlation_id": correlation_id,
-                               "diagnostic": diagnostic, "outcome": outcome, "duration_ms": round((time.monotonic()-started)*1000)},
+                               "shell": shell, "command_sha256_prefix": digest,
+                               "correlation_id": correlation_id, "diagnostic": diagnostic, "outcome": outcome, "duration_ms": round((time.monotonic()-started)*1000)},
                               separators=(",", ":")))
 
 

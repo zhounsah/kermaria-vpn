@@ -34,7 +34,7 @@ def worker_diagnostic(raw: bytes) -> tuple[str, str, str]:
 async def run_windows(''')
 server = server.replace('stdout, _ = await asyncio.wait_for(process.communicate(', 'stdout, worker_stderr = await asyncio.wait_for(process.communicate(')
 server = server.replace('raise RuntimeError("Windows remote execution failed")', 'raise ExecutorDiagnostic(*worker_diagnostic(worker_stderr))')
-server = server.replace('    digest = hashlib.sha256(command.encode("utf-8")).hexdigest()[:20]\n', '    correlation_id = uuid.uuid4().hex\n    diagnostic = None\n')
+server = server.replace('    outcome = "error"\n    try:', '    correlation_id = uuid.uuid4().hex\n    diagnostic = None\n    outcome = "error"\n    try:')
 server = server.replace('    except Exception:\n        return JSONResponse({"error": "execution_failed", "target": host}, status_code=502)', '''    except Exception as exc:
         if isinstance(exc, ExecutorDiagnostic):
             stage, error_class, code = exc.stage, exc.error_class, exc.code
@@ -46,15 +46,38 @@ server = server.replace('    except Exception:\n        return JSONResponse({"er
         diagnostic = {"stage": stage, "error_class": error_class, "code": code}
         return JSONResponse({"error": "execution_failed", "target": host,
                              "correlation_id": correlation_id}, status_code=502)''')
-server = server.replace('"shell": shell, "command_sha256_prefix": digest,\n                               "outcome": outcome,', '"shell": shell, "correlation_id": correlation_id,\n                               "diagnostic": diagnostic, "outcome": outcome,')
-worker = original["winrm_worker.py"].replace('    try:\n        payload', '    stage = "input"\n    try:\n        payload')
+server = server.replace('"shell": shell, "command_sha256_prefix": digest,\n                               "outcome": outcome,', '"shell": shell, "command_sha256_prefix": digest,\n                               "correlation_id": correlation_id, "diagnostic": diagnostic, "outcome": outcome,')
+server = server.replace('allowed_classes = {"OSError", "ValueError", "TimeoutError", "ConnectionError", "Other"}', 'allowed_classes = {"OSError", "ValueError", "TimeoutError", "ConnectionError", "Other",\n                       "RequestsConnectionError", "RequestsConnectTimeout", "RequestsReadTimeout",\n                       "RequestsTimeout", "RequestsSSLError", "RequestsProxyError", "RequestsHTTPError"}')
+worker = original["winrm_worker.py"].replace('from pypsrp.client import Client\n', '''from pypsrp.client import Client
+
+try:
+    from requests import exceptions as requests_exceptions
+except ImportError:
+    requests_exceptions = None
+
+
+def safe_error_class(exc: Exception) -> str:
+    # Exact type matching prevents arbitrary exception names from entering logs.
+    if requests_exceptions is not None:
+        for cls, label in ((requests_exceptions.ConnectTimeout, "RequestsConnectTimeout"),
+                           (requests_exceptions.ReadTimeout, "RequestsReadTimeout"),
+                           (requests_exceptions.Timeout, "RequestsTimeout"),
+                           (requests_exceptions.SSLError, "RequestsSSLError"),
+                           (requests_exceptions.ProxyError, "RequestsProxyError"),
+                           (requests_exceptions.ConnectionError, "RequestsConnectionError"),
+                           (requests_exceptions.HTTPError, "RequestsHTTPError")):
+            if type(exc) is cls:
+                return label
+    return next((cls.__name__ for cls in (TimeoutError, ConnectionError, OSError, ValueError)
+                 if isinstance(exc, cls)), "Other")
+''')
+worker = worker.replace('    try:\n        payload', '    stage = "input"\n    try:\n        payload')
 worker = worker.replace('        cert = Path(', '        stage = "credential"\n        cert = Path(')
 worker = worker.replace('        with Client(', '        stage = "client_init"\n        with Client(')
 worker = worker.replace('            output, streams, had_errors = client.execute_ps(command)', '            stage = "remote_execute"\n            output, streams, had_errors = client.execute_ps(command)')
 worker = worker.replace('        stdout = output if', '        stage = "result"\n        stdout = output if')
 worker = worker.replace('    except Exception:\n        return 1', '''    except Exception as exc:
-        error_class = next((cls.__name__ for cls in (TimeoutError, ConnectionError, OSError, ValueError)
-                            if isinstance(exc, cls)), "Other")
+        error_class = safe_error_class(exc)
         sys.stderr.write(json.dumps({"stage": stage, "error_class": error_class,
                                      "code": "worker_exception"}, separators=(",", ":")))
         return 1''')
