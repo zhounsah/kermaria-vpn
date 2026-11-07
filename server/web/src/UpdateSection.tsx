@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listEnrollments } from "./api";
 import { UpdatePanel, type UpdateSnapshot } from "./UpdatePanel";
 
-import { UpdateRequests, isMsiVersion, type UpdateStatus } from "./updateApi";
+import { UpdateRequests, isMsiVersion, readAutomaticPolicy, type UpdateStatus } from "./updateApi";
 
 // Le navigateur ne décide pas de la confiance ; le serveur valide signatures et droits.
 export function UpdateSection({ csrf, organization, canManage }: { csrf: string; organization: string; canManage: boolean }) {
@@ -45,8 +45,8 @@ export function UpdateSection({ csrf, organization, canManage }: { csrf: string;
       return { id: e.clientId, state: e.clientSession === "connected" ? "connecté observé" : e.clientSession === "not_observed" ? "non observé" : "indisponible", version: reported?.productVersion ?? null, reportedAt: reported?.receivedAt ?? null };
     });
     if (current !== requestId.current) return;
-    setRevision(status.catalogRevision); setSnapshot({ catalogStatus: status.catalogRevision === null ? "absent" : status.catalogStatus === "stored" ? "stored" : "expired", releases: status.packages, clients, targetsAvailable: enrolled !== null, inventory, inventoryAvailable, results, resultsAvailable, rollouts: status.rollouts }); setError("");
+    setRevision(status.catalogRevision); setSnapshot({ automaticPolicy: readAutomaticPolicy(status.automaticPolicy), revision: status.catalogRevision, catalogStatus: status.catalogRevision === null ? "absent" : status.catalogStatus === "stored" ? "stored" : "expired", releases: status.packages, clients, targetsAvailable: enrolled !== null, inventory, inventoryAvailable, results, resultsAvailable, rollouts: status.rollouts }); setError("");
   }
   useEffect(() => { let active = true; requestClient.current = new UpdateRequests(csrf, organization); setSnapshot(null); void refresh().catch(() => { if (active) setError("Service de mises à jour indisponible."); }); return () => { active = false; requestId.current++; }; }, [csrf, organization]);
-  return error ? <section className="panel"><h2>Mises à jour</h2><p role="alert">{error}</p><button className="secondary" onClick={() => void refresh().catch(() => setError("Service de mises à jour indisponible."))}>Réessayer</button></section> : snapshot ? <UpdatePanel snapshot={snapshot} actions={{ publishDecision: (version, reason) => requestClient.current.publishDecision(revision, version, reason), approve: (version, reason) => requestClient.current.approve(revision, version, reason), publishPolicy: (...args) => requestClient.current.publishPolicy(...args), publish: (...args) => requestClient.current.publish(...args), schedule: (...args) => requestClient.current.schedule(revision, ...args), refresh }} canManage={canManage} /> : <section className="panel"><p>Chargement des mises à jour…</p></section>;
+  return error ? <section className="panel"><h2>Mises à jour</h2><p role="alert">{error}</p><button className="secondary" onClick={() => void refresh().catch(() => setError("Service de mises à jour indisponible."))}>Réessayer</button></section> : snapshot ? <UpdatePanel snapshot={snapshot} actions={{ automaticPolicy: (...args) => requestClient.current.automaticPolicy(...args), publishDecision: (version, reason) => requestClient.current.publishDecision(revision, version, reason), approve: (version, reason) => requestClient.current.approve(revision, version, reason), publishPolicy: (...args) => requestClient.current.publishPolicy(...args), publish: (...args) => requestClient.current.publish(...args), schedule: (...args) => requestClient.current.schedule(revision, ...args), refresh }} canManage={canManage} /> : <section className="panel"><p>Chargement des mises à jour…</p></section>;
 }

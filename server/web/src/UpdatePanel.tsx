@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from "react";
+import { AutomaticPolicyPanel } from "./AutomaticPolicyPanel";
+import type { AutomaticPolicy, AutomaticPolicyState } from "./updateApi";
 
 /** La console ne déduit jamais l'état d'installation à partir d'une demande acceptée. */
 export type UpdateClient = { id: string; state: string; version: string | null; reportedAt: string | null };
 export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" };
 export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
 export type InventoryReport = { clientId: string; productVersion: string; productCode: string; receivedAt: string; source: "machine_report" };
-export type UpdateSnapshot = { catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; targetsAvailable: boolean; inventory: InventoryReport[]; inventoryAvailable: boolean; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
+export type UpdateSnapshot = { automaticPolicy: AutomaticPolicyState; revision: number | null; catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; targetsAvailable: boolean; inventory: InventoryReport[]; inventoryAvailable: boolean; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
 export type UpdateActions = {
+  automaticPolicy: (policy: AutomaticPolicy, reason: string) => Promise<void>;
   publishPolicy: (policy: File, reason: string) => Promise<void>;
   approve: (version: string, reason: string) => Promise<void>;
   publishDecision: (version: string, reason: string) => Promise<void>;
@@ -72,6 +75,7 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
       <button className="primary" type="submit" disabled={!canManage || busy}>Publier</button>
     </form>
+    <AutomaticPolicyPanel state={snapshot.automaticPolicy} revision={snapshot.catalogStatus === "stored" ? snapshot.revision : null} releases={available} clients={snapshot.clients} targetsAvailable={snapshot.targetsAvailable} canManage={canManage} action={actions.automaticPolicy} refresh={actions.refresh} />
     <h3>Planifier une intention</h3><p>Seules les versions dont la vérification et la décision de publication sont enregistrées sont proposées. La planification ne prouve ni la remise de l'ordre ni l'installation.</p>{available.length === 0 && <p>Aucune version planifiable dans le catalogue courant.</p>}{!snapshot.targetsAvailable && <p>Liste des cibles indisponible ; planification suspendue.</p>}<form onSubmit={schedule}>
       <label>Version<select value={version} onChange={e => setVersion(e.currentTarget.value)} required><option value="">Sélectionner</option>{available.map(r => <option value={r.version} key={r.version}>{r.version}</option>)}</select></label>
       <fieldset><legend>Postes ciblés</legend>{snapshot.clients.length ? snapshot.clients.map(client => <label key={client.id}><input type="checkbox" checked={clients.includes(client.id)} onChange={e => { const checked = e.currentTarget.checked; setClients(old => checked ? [...old, client.id] : old.filter(id => id !== client.id)); }} />{client.id} · {client.version && client.reportedAt ? `version déclarée ${client.version} le ${new Date(client.reportedAt).toLocaleString("fr-FR")}` : "version inconnue"} · {client.state}</label>) : <p>{snapshot.targetsAvailable ? "Aucun poste disponible." : "Cibles indisponibles."}</p>}</fieldset>

@@ -12,3 +12,10 @@
 .plan-form .policy-grant h3{font-size:14px;margin:12px 0 8px}.plan-form .policy-grant p{margin:5px 0}
 .plan-form .plan-option{display:flex;align-items:flex-start;gap:8px;margin:8px 0;line-height:1.5}.plan-form .plan-option input{flex:none;margin-top:3px}
 .plan-form button{justify-self:start}.plan-form+ [role=status]{padding:0 23px 18px}
+
+.automatic-policy{margin:24px 0;padding:18px;border:1px solid #d5e6f5;border-radius:8px;background:#f8fbfe;overflow-wrap:anywhere}
+.automatic-policy h3{margin:0 0 10px}.automatic-policy p{line-height:1.5}.automatic-policy form{display:grid;gap:12px;max-width:620px;margin:16px 0}
+.automatic-policy form>label{display:grid;gap:5px;font-size:13px;color:#405676;font-weight:600}
+.automatic-policy input:not([type=checkbox]),.automatic-policy select{min-width:0;width:100%;font:inherit;border:1px solid #c4d8e8;border-radius:5px;padding:9px;background:#fff;color:#16294f}
+.automatic-policy fieldset{min-width:0;border:1px solid #c4d8e8;border-radius:5px;padding:10px}.automatic-policy fieldset label{display:flex;gap:8px;align-items:center;margin:6px 0}
+.automatic-policy form button{justify-self:start}.automatic-policy button{white-space:normal;text-align:center}

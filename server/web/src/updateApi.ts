@@ -4,7 +4,30 @@ export function isMsiVersion(value: string): boolean {
   return major <= 255 && minor <= 255 && build <= 65535;
 }
 
-export type UpdateStatus = { catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[]; clientResults: { status: string } };
+export type AutomaticPolicy = { enabled: boolean; catalogRevision: number; version: string; clients: string[]; expiresAt: string };
+export type AutomaticPolicyState = { kind: "unavailable" | "absent" } | { kind: "recorded"; policy: AutomaticPolicy };
+
+export function readAutomaticPolicy(value: unknown): AutomaticPolicyState {
+  if (value === undefined) return { kind: "unavailable" };
+  if (value === null) return { kind: "absent" };
+  if (typeof value !== "object" || Array.isArray(value)) return { kind: "unavailable" };
+  const p = value as Partial<AutomaticPolicy>;
+  if (typeof p.enabled !== "boolean" || !Number.isSafeInteger(p.catalogRevision) || typeof p.version !== "string" ||
+      !Array.isArray(p.clients) || typeof p.expiresAt !== "string" || !Number.isFinite(Date.parse(p.expiresAt))) return { kind: "unavailable" };
+  if (!p.enabled) return p.catalogRevision === 0 && p.version === "" && p.clients.length === 0 && Date.parse(p.expiresAt) === Date.parse("0001-01-01T00:00:00Z")
+    ? { kind: "recorded", policy: p as AutomaticPolicy } : { kind: "unavailable" };
+  if ((p.catalogRevision ?? 0) <= 0 || !isMsiVersion(p.version) || p.clients.length < 1 || p.clients.length > 1024 ||
+      p.clients.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) || new Set(p.clients).size !== p.clients.length)
+    return { kind: "unavailable" };
+  return { kind: "recorded", policy: p as AutomaticPolicy };
+}
+
+export class UpdateRequestError extends Error {
+  readonly status: number;
+  constructor(status: number) { super("refused"); this.status = status; }
+}
+
+export type UpdateStatus = { automaticPolicy?: unknown; catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[]; clientResults: { status: string } };
 
 
 export class UpdateRequests {
@@ -15,7 +38,7 @@ export class UpdateRequests {
   private keyFor(operation: string) { let key = this.keys.get(operation); if (!key) { key = crypto.randomUUID(); this.keys.set(operation, key); } return key; }
   private async post(url: string, body: BodyInit, type: string, reason: string, key: string) {
     const response = await fetch(url, { method: "POST", headers: { "X-KVPN-CSRF": this.csrf, "Content-Type": type, "X-Action-Reason": reason, "Idempotency-Key": key }, body, cache: "no-store" });
-    if (response.status !== 200 && response.status !== 201) throw new Error("refused");
+    if (response.status !== 200 && response.status !== 201) throw new UpdateRequestError(response.status);
     return response.json();
   }
   async publishPolicy(policy: File, reason: string) {
@@ -54,6 +77,19 @@ export class UpdateRequests {
     const result = await this.post(`/api/v1/updates/packages/${encodeURIComponent(version)}/approval`, body, "application/json", reason,
       this.keyFor("approval:" + JSON.stringify([this.organization, revision, version, reason])));
     if (result.version !== version || result.catalogRevision !== revision || result.status !== "approval_recorded_historical" || result.packageStatus !== "quarantined") throw new Error("unexpected");
+  }
+  async automaticPolicy(policy: AutomaticPolicy, reason: string) {
+    const read = readAutomaticPolicy(policy);
+    if (read.kind !== "recorded" || reason.trim() !== reason || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid");
+    if (policy.enabled) {
+      const expires = Date.parse(policy.expiresAt), now = Date.now();
+      if (expires <= now || expires > now + 30 * 24 * 60 * 60 * 1000) throw new Error("invalid");
+    }
+    const body = JSON.stringify(policy);
+    const operation = "automatic-policy:" + JSON.stringify([this.organization, body, reason]);
+    const result = await this.post("/api/v1/updates/automatic-policy", body, "application/json", reason, this.keyFor(operation));
+    if (result.mode !== "LAB_ONLY" || result.status !== "stored" || result.enabled !== policy.enabled) throw new Error("unexpected");
+    for (const key of this.keys.keys()) if (key.startsWith("automatic-policy:")) this.keys.delete(key);
   }
   async schedule(revision: number | null, version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) {
     if (!revision || !isMsiVersion(version)) throw new Error("unavailable");

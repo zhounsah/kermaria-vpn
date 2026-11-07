@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { UpdateRequests, isMsiVersion } from "../src/updateApi.ts";
+import { UpdateRequests, UpdateRequestError, isMsiVersion, readAutomaticPolicy } from "../src/updateApi.ts";
 
 const json = (value, status=200) => new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
 test("publication : CSRF, quarantaine et reprise idempotente", async t => {
@@ -63,4 +63,48 @@ test("publication explicite : idempotence sans preuve de remise", async t => {
   assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
   globalThis.fetch=async ()=>json({version:"0.1.2",catalogRevision:5,status:"publication_recorded",packageStatus:"quarantined",delivery:"available"},200);
   await assert.rejects(api.publishDecision(5,"0.1.2","motif test"),/unexpected/);
+});
+
+test("politique automatique : état absent, indisponible et validation stricte", () => {
+  assert.deepEqual(readAutomaticPolicy(undefined), {kind:"unavailable"});
+  assert.deepEqual(readAutomaticPolicy(null), {kind:"absent"});
+  const disabled = {enabled:false,catalogRevision:0,version:"",clients:[],expiresAt:"0001-01-01T00:00:00+00:00"};
+  assert.equal(readAutomaticPolicy(disabled).kind,"recorded");
+  const enabled = {enabled:true,catalogRevision:5,version:"0.1.2",clients:["client-a"],expiresAt:"2099-01-01T00:00:00Z"};
+  assert.equal(readAutomaticPolicy(enabled).kind,"recorded");
+  for (const value of [{...enabled,clients:[]},{...enabled,clients:["a","a"]},{...enabled,clients:["client.a"]},
+    {...enabled,version:"0.1.2.0"},{...enabled,catalogRevision:0},{...enabled,expiresAt:"invalide"},
+    {...disabled,clients:["client-a"]},true]) assert.equal(readAutomaticPolicy(value).kind,"unavailable");
+});
+
+test("politique automatique : refus, reprise idempotente et nouvelle décision", async t => {
+  const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[];
+  let attempt=0;
+  globalThis.fetch=async (url,options) => {
+    calls.push({url,options}); attempt++;
+    if (attempt===1) throw new TypeError("coupure");
+    if (attempt===2) return json({},503);
+    return json({mode:"LAB_ONLY",status:"stored",enabled:JSON.parse(options.body).enabled},201);
+  };
+  const api=new UpdateRequests("csrf-token","org-lab");
+  const policy={enabled:true,catalogRevision:5,version:"0.1.2",clients:["client-a"],expiresAt:new Date(Date.now()+3600000).toISOString()};
+  await assert.rejects(api.automaticPolicy(policy,"motif test"));
+  await assert.rejects(api.automaticPolicy(policy,"motif test"), error => error instanceof UpdateRequestError && error.status===503);
+  await api.automaticPolicy(policy,"motif test");
+  assert.equal(calls[0].url,"/api/v1/updates/automatic-policy");
+  assert.equal(calls[0].options.headers["X-KVPN-CSRF"],"csrf-token");
+  assert.equal(calls[0].options.headers["X-Action-Reason"],"motif test");
+  assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
+  assert.equal(calls[1].options.headers["Idempotency-Key"],calls[2].options.headers["Idempotency-Key"]);
+  assert.deepEqual(JSON.parse(calls[2].options.body),policy);
+  const disabled={enabled:false,catalogRevision:0,version:"",clients:[],expiresAt:"0001-01-01T00:00:00Z"};
+  await api.automaticPolicy(disabled,"motif test");
+  await api.automaticPolicy(policy,"motif test");
+  assert.notEqual(calls[2].options.headers["Idempotency-Key"],calls[4].options.headers["Idempotency-Key"]);
+  for (const invalid of [{...policy,clients:[]},{...policy,version:"0.1.02"},{...policy,expiresAt:new Date(Date.now()-1000).toISOString()}, {...policy,expiresAt:new Date(Date.now()+31*86400000).toISOString()}])
+    await assert.rejects(api.automaticPolicy(invalid,"motif test"),/invalid/);
+  await assert.rejects(api.automaticPolicy(policy,"  "),/invalid/);
+  assert.equal(calls.length,5);
+  globalThis.fetch=async ()=>json({mode:"LAB_ONLY",status:"stored",enabled:false},200);
+  await assert.rejects(api.automaticPolicy(policy,"motif test"),/unexpected/);
 });
