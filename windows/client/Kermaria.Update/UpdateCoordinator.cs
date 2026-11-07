@@ -15,6 +15,9 @@ public sealed partial class UpdateCoordinator : IDisposable
     private readonly Action<string> checkDirectory, checkFile;
     private readonly Action<string, FileStream> verifyAuthenticode;
     private readonly SemaphoreSlim gate = new(1, 1);
+    private PipelineConfiguration? pipeline;
+    private ECDsa? catalogKey;
+    internal void RequireCatalog(PipelineConfiguration config, ECDsa key) { pipeline = config; catalogKey = key; }
 
     public UpdateCoordinator(X509Certificate2 certificate, ReplayJournal journal, string directory, string clientId,
         Uri origin, Uri endpoint, ECDsa metadataKey, ECDsa packageKey, string codeSignerCertificateSha256)
@@ -48,11 +51,19 @@ public sealed partial class UpdateCoordinator : IDisposable
     private async Task<PreparedUpdate> PollCoreAsync(CancellationToken cancellationToken)
     {
         checkDirectory(directory);
+        VerifiedCatalog? catalog = null;
+        if (pipeline is not null)
+        {
+            var catalogBytes = await UpdateTransport.GetLimitedAsync(http, new Uri(origin, "/machine/v1/updates/catalog"), UpdateCatalog.MaxBytes, cancellationToken);
+            catalog = UpdateCatalog.Verify(catalogBytes, catalogKey!, pipeline.Organization, DateTimeOffset.UtcNow);
+            new CatalogJournal(directory, pipeline.Binding(), checkDirectory, checkFile).Reserve(catalog.Revision, catalogBytes);
+        }
         var envelope = await UpdateTransport.GetEnvelopeAsync(http, endpoint, cancellationToken);
         var state = journal.Read();
         // Verification admits the current sequence only so Reserve can check its exact digest.
         var floor = state.Sequence == 0 ? 0 : state.Sequence - 1;
         var deployment = UpdateMetadata.Verify(envelope, metadataKey, clientId, floor, DateTimeOffset.UtcNow, origin);
+        if (catalog is not null) UpdateCatalog.RequirePackage(catalog, deployment, DateTimeOffset.UtcNow);
         journal.Reserve(deployment.Sequence, deployment.DeploymentId, envelope);
         string path = Path.Combine(directory, ".update-package-" + Guid.NewGuid().ToString("N") + ".msi");
         FileStream? file = null;
@@ -80,6 +91,7 @@ public sealed partial class UpdateCoordinator : IDisposable
             verifyAuthenticode(path, file);
             // Expiration or a change of the signed order cannot be ignored after a long download.
             _ = UpdateMetadata.Verify(envelope, metadataKey, clientId, floor, DateTimeOffset.UtcNow, origin);
+            if (catalog is not null) UpdateCatalog.RequirePackage(catalog, deployment, DateTimeOffset.UtcNow);
             return new PreparedUpdate(deployment, path, file, envelope);
         }
         catch

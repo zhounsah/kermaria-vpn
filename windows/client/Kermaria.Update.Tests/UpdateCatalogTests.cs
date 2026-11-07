@@ -31,5 +31,20 @@ internal static class UpdateCatalogTests
         package["revoked"] = false;
         var duplicate = (JsonObject)package.DeepClone(); ((JsonArray)root["packages"]!).Add(duplicate);
         Reject(() => UpdateCatalog.Verify(Sign(root), key, "org-lab", now));
+        string directory = Path.Combine(Path.GetTempPath(), "kvp-catalog-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string binding = new string('B', 64), path = Path.Combine(directory, "update-catalog.v1");
+            File.WriteAllText(path, "KVP-CATALOG-1\n" + binding + "\n0\n\n");
+            var journal = new CatalogJournal(directory, binding, _ => { }, _ => { });
+            journal.Reserve(5, envelope); journal.Reserve(5, envelope);
+            Reject(() => journal.Reserve(4, envelope));
+            Reject(() => journal.Reserve(5, [1, 2, 3]));
+            new CatalogJournal(directory, binding, _ => { }, _ => { }).Reserve(6, [1, 2, 3]);
+            Reject(() => journal.Reserve(5, envelope));
+            File.WriteAllText(path, "corrupt"); Reject(() => journal.Reserve(7, envelope));
+        }
+        finally { Directory.Delete(directory, true); }
     }
 }

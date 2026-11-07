@@ -189,6 +189,29 @@ try
     if (journal.Read().Sequence != 7 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
         throw new Exception("Reprise après échec invalide");
     using (var resumed = await coordinator.PollAsync(CancellationToken.None)) { }
+    var pipeline = new PipelineConfiguration("kermaria-update-pipeline-v1", "LAB_ONLY", "org-lab", encodedKey);
+    File.WriteAllText(Path.Combine(testDirectory, "update-catalog.v1"), "KVP-CATALOG-1\n" + pipeline.Binding() + "\n0\n\n");
+    var catalogPayload = new JsonObject { ["organization"] = "org-lab", ["revision"] = 1, ["expiresAt"] = now.AddHours(1).ToString("O"),
+        ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 2, ["size"] = descriptor.Size,
+            ["sha256"] = descriptor.Sha256.ToLowerInvariant(), ["signature"] = descriptor.Signature, ["revoked"] = false }) };
+    var catalogHandler = new CatalogPollHandler(Sign(catalogPayload.ToJsonString(), key), envelope, content);
+    using (var withCatalog = new UpdateCoordinator(new HttpClient(catalogHandler), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
+    {
+        withCatalog.RequireCatalog(pipeline, key);
+        using var validated = await withCatalog.PollAsync(CancellationToken.None);
+        if (catalogHandler.Downloads != 1) throw new Exception("Paquet autorisé non téléchargé");
+    }
+    catalogPayload["revision"] = 2; catalogPayload["packages"]![0]!["revoked"] = true;
+    var revokedHandler = new CatalogPollHandler(Sign(catalogPayload.ToJsonString(), key), envelope, content);
+    using (var rejectedCatalog = new UpdateCoordinator(new HttpClient(revokedHandler), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
+    {
+        rejectedCatalog.RequireCatalog(pipeline, key);
+        try { using var ignored = await rejectedCatalog.PollAsync(CancellationToken.None); throw new Exception("Révocation catalogue ignorée"); }
+        catch (InvalidDataException) { }
+        if (revokedHandler.Downloads != 0) throw new Exception("Paquet révoqué téléchargé");
+    }
     if (OperatingSystem.IsWindows())
     {
         string unsignedPath = Path.Combine(testDirectory, "unsigned.msi");
@@ -204,6 +227,17 @@ sealed class FakeHandler(byte[] bytes) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
         Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+}
+
+sealed class CatalogPollHandler(byte[] catalog, byte[] envelope, byte[] package) : HttpMessageHandler
+{
+    public int Downloads;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        string path = request.RequestUri!.AbsolutePath;
+        if (path == "/package.msi") Downloads++;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(path == "/machine/v1/updates/catalog" ? catalog : path == "/poll" ? envelope : package) });
+    }
 }
 
 sealed class PollHandler(byte[] envelope, byte[] package) : HttpMessageHandler

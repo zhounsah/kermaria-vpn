@@ -4,6 +4,12 @@ using System.Text.Json;
 using Kermaria.Update;
 
 var machineDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
+if (args.SequenceEqual(new[] { "--initialize-catalog" }))
+{
+    var config = PipelineConfigurationBridge.InitializeCatalog(machineDirectory);
+    Console.WriteLine(config);
+    return;
+}
 if (args.SequenceEqual(new[] { "--initialize-journal" }))
 {
     var config = UpdateServiceConfiguration.Load(machineDirectory);
