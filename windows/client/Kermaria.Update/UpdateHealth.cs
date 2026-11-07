@@ -101,7 +101,9 @@ internal static class UpdateHealth
         foreach (string name in classes.GetSubKeyNames())
         {
             using var item = classes.OpenSubKey(name);
-            if (item?.GetValue("PnpInstanceID") is not string pnp || pnp.Length > 256 || pnp.Contains("..", StringComparison.Ordinal)) continue;
+            if (item is null) continue;
+            string? pnp = MiniportInstanceId.Read(item);
+            if (pnp is null) continue;
             using var device = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + pnp);
             if (device?.GetValue("HardwareID") is not string[] ids || !ids.Contains(@"ROOT\KERMARIAVPNLAB", StringComparer.OrdinalIgnoreCase)) continue;
             if (item.GetValue("NetCfgInstanceId") is not string text || !Guid.TryParse(text, out var id)) throw new InvalidDataException("Miniport sans identité");
