@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 
 ProviderAuthorityTests.Run();
+UpdateAuthorityTests.Run();
 
 
 
