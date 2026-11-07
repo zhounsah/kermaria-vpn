@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Réparation MSI 0.1.5 native :** le clone isolé a réparé silencieusement le MSI signé avec code client `0` capturé, après checkpoint. Produit 0.1.5 unique, cinq exécutables conformes et 782 fichiers protégés inchangés ; updater relancé séparément. Aucune mise à jour réseau, session VPN ou restauration de ce nouveau checkpoint n'est prouvée. [Recette](../docs/RC2_REPAIR_015_20261107.md).
+
 > **Upgrade MSI 0.1.5 natif :** MSI LAB_ONLY signé SHA-256 `639370462BC978727255F7D5C44F590D548E2F6B037CAE0F45BFE72A12DF0BA9` installé sur le clone isolé depuis 0.1.4. Journal et événements Installer réussis, produit 0.1.5 unique, cinq exécutables conformes, 782 chemins et contenus protégés identiques à une copie du checkpoint pré-upgrade. Code de sortie client `msiexec` non capturé ; updater relancé séparément puis `Running/Auto` après un boot du clone. Aucune mise à jour automatique ni GO VPN. [Recette](../docs/RC2_UPGRADE_015_20261107.md).
 
 > **Politique automatique en source :** `89a5bcb` ajoute l'API administrative et l'émission conditionnelle après vérification des versions, publications, enrôlements et inventaires MSI récents ; tests d'intégration locaux réussis. L'écran Web de `93e9c0c` gère la politique explicite ; build et 33 tests Web PASS, essai navigateur sur API simulée. La console et le serveur DEV installés ne sont pas mis à jour, listener machine fermé ; aucune livraison native. [Contrat](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md).
