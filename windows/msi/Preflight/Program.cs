@@ -7,16 +7,21 @@ if (args.SequenceEqual(new[] { "--configure-sid" })) return ServiceSid.Configure
 // Lecture seule, exécutée avant toute modification MSI. Tout résultat ambigu refuse.
 try
 {
-    using var serviceSearch = new ManagementObjectSearcher("SELECT State, PathName FROM Win32_Service WHERE Name = 'KermariaVpnLabAgent'");
+    using var serviceSearch = new ManagementObjectSearcher("SELECT Name, State, PathName FROM Win32_Service WHERE Name = 'KermariaVpnLabAgent' OR Name = 'KermariaVpnUpdate'");
     var services = serviceSearch.Get().Cast<ManagementObject>().ToArray();
-    if (services.Length > 1) return 16;
-    if (services.Length == 1)
+    if (services.Length > 2 || services.GroupBy(s => (string?)s["Name"], StringComparer.OrdinalIgnoreCase).Any(g => g.Count() != 1)) return 16;
+    using var marker = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Kermaria\VpnLabMsi");
+    foreach (var service in services)
     {
-        var expected = "\"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kermaria VPN LAB_ONLY", "agent", "Kermaria.Agent.exe") + "\" --service-lab-pilot";
-        using var marker = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Kermaria\VpnLabMsi");
-        if (!string.Equals((string?)services[0]["State"], "Stopped", StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals((string?)services[0]["PathName"], expected, StringComparison.OrdinalIgnoreCase) ||
-            marker?.GetValue("Shortcut") is not int value || value != 1) return 17;
+        var name = (string?)service["Name"];
+        var updater = string.Equals(name, "KermariaVpnUpdate", StringComparison.OrdinalIgnoreCase);
+        if (!updater && !string.Equals(name, "KermariaVpnLabAgent", StringComparison.OrdinalIgnoreCase)) return 16;
+        var expected = "\"" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "Kermaria VPN LAB_ONLY", updater ? "updater" : "agent",
+            updater ? "Kermaria.Update.Service.exe" : "Kermaria.Agent.exe") + (updater ? "\" --service" : "\" --service-lab-pilot");
+        if (!string.Equals((string?)service["State"], "Stopped", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals((string?)service["PathName"], expected, StringComparison.OrdinalIgnoreCase) ||
+            marker?.GetValue("Shortcut") is not int value || value != 1) return updater ? 19 : 17;
     }
     if (args.SequenceEqual(new[] { "--remove" })) return 0;
     if (args.Length != 0) return 18;
@@ -58,10 +63,14 @@ static class ServiceSid
         if (manager == IntPtr.Zero) return 21;
         try
         {
-            var service = OpenService(manager, "KermariaVpnLabAgent", 2);
-            if (service == IntPtr.Zero) return 22;
-            try { uint unrestricted = 1; return ChangeServiceConfig2(service, 5, ref unrestricted) ? 0 : 23; }
-            finally { CloseServiceHandle(service); }
+            foreach (var name in new[] { "KermariaVpnLabAgent", "KermariaVpnUpdate" })
+            {
+                var service = OpenService(manager, name, 2);
+                if (service == IntPtr.Zero) return name == "KermariaVpnUpdate" ? 24 : 22;
+                try { uint unrestricted = 1; if (!ChangeServiceConfig2(service, 5, ref unrestricted)) return name == "KermariaVpnUpdate" ? 25 : 23; }
+                finally { CloseServiceHandle(service); }
+            }
+            return 0;
         }
         finally { CloseServiceHandle(manager); }
     }

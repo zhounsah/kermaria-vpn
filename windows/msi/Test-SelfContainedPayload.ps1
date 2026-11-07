@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 foreach ($item in @(
     @{ dir='agent'; name='Kermaria.Agent'; desktop=$false },
     @{ dir='cli'; name='Kermaria.PilotCli.Lab'; desktop=$false },
-    @{ dir='wpf'; name='Kermaria.Client'; desktop=$true }
+    @{ dir='wpf'; name='Kermaria.Client'; desktop=$true },
+    @{ dir='updater'; name='Kermaria.Update.Service'; desktop=$false }
 )) {
     $dir = Join-Path $PayloadDirectory $item.dir
     foreach ($name in @("$($item.name).exe", "$($item.name).dll", "$($item.name).runtimeconfig.json", 'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll')) {

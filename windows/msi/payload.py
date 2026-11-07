@@ -12,12 +12,12 @@ def ident(text): return 'I' + hashlib.sha256(text.encode('utf-8')).hexdigest()[:
 wix = ET.Element(tag('Wix'))
 fragment = ET.SubElement(wix, tag('Fragment'))
 group = ET.SubElement(fragment, tag('ComponentGroup'), Id='Payload')
-for folder, directory in [('agent', 'AGENTDIR'), ('cli', 'CLIDIR'), ('wpf', 'WPFDIR')]:
+for folder, directory in [('agent', 'AGENTDIR'), ('cli', 'CLIDIR'), ('wpf', 'WPFDIR'), ('updater', 'UPDATERDIR')]:
     directory_ref = ET.SubElement(fragment, tag('DirectoryRef'), Id=directory)
     directories = {'.': (directory, directory_ref)}
     seen = set()
     for file in sorted((root / folder).rglob('*')):
-        if not file.is_file() or (folder == 'agent' and file == root / folder / 'Kermaria.Agent.exe'):
+        if not file.is_file() or (folder == 'agent' and file == root / folder / 'Kermaria.Agent.exe') or (folder == 'updater' and file == root / folder / 'Kermaria.Update.Service.exe'):
             continue
         relative = file.relative_to(root / folder)
         key = relative.as_posix().casefold()
