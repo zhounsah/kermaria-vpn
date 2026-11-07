@@ -82,9 +82,10 @@ public static class UpdateAuthority
             packageUri.UserInfo.Length != 0 || packageUri.Fragment.Length != 0 || !ValidProductVersion(rollout.Version))
             throw new InvalidDataException("Ordre de mise à jour invalide.");
         var package = catalog.Packages.Single(p => p.Version == rollout.Version);
+        if (orderSequence < package.Sequence) throw new InvalidDataException("Séquence d'ordre inférieure au paquet.");
         var payload = JsonSerializer.SerializeToUtf8Bytes(new {
-            schema = "kermaria-update-deployment-v1", clientId = client, deploymentId = deploymentId.ToString("D"),
-            sequence = orderSequence, version = package.Version, notBefore = now, expiresAt, revoked = false,
+            schema = "kermaria-update-deployment-v2", clientId = client, deploymentId = deploymentId.ToString("D"),
+            sequence = orderSequence, packageSequence = package.Sequence, version = package.Version, notBefore = now, expiresAt, revoked = false,
             package = new { url = packageUri.AbsoluteUri, size = package.Size, sha256 = package.Sha256, signature = package.Signature }
         }, Json);
         return new(Convert.ToBase64String(payload), Convert.ToBase64String(signingKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));

@@ -184,7 +184,7 @@ public sealed class UpdateMachineJournal : IDisposable
     }
 
     private sealed record OrderPackage(string Url, long Size, string Sha256, string Signature);
-    private sealed record Payload(string Schema, string ClientId, string DeploymentId, long Sequence, string Version,
+    private sealed record Payload(string Schema, string ClientId, string DeploymentId, long Sequence, long PackageSequence, string Version,
         DateTimeOffset NotBefore, DateTimeOffset ExpiresAt, bool Revoked, OrderPackage Package);
 
     private void VerifyEnvelope(MachineOrderBinding b, SignedUpdateCatalog envelope, DateTimeOffset at)
@@ -202,8 +202,9 @@ public sealed class UpdateMachineJournal : IDisposable
             using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 8 });
             UpdateStore.NoDuplicates(document.RootElement);
             var p = document.Deserialize<Payload>(Json) ?? throw new InvalidDataException("Ordre absent.");
-            if (p.Schema != "kermaria-update-deployment-v1" || p.ClientId != b.ClientId || p.DeploymentId != b.DeploymentId ||
-                p.Sequence != b.Sequence || p.Version != b.Version || p.Revoked || p.NotBefore > at || p.ExpiresAt <= at || p.NotBefore >= p.ExpiresAt ||
+            if (p.Schema != "kermaria-update-deployment-v2" || p.ClientId != b.ClientId || p.DeploymentId != b.DeploymentId ||
+                p.Sequence != b.Sequence || p.PackageSequence <= 0 || p.Sequence < p.PackageSequence ||
+                p.Version != b.Version || p.Revoked || p.NotBefore > at || p.ExpiresAt <= at || p.NotBefore >= p.ExpiresAt ||
                 p.Package is null || p.Package.Size is <= 0 or > 1073741824 ||
                 p.Package.Sha256 is not { Length: 64 } || p.Package.Sha256.Any(c => c is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')) ||
                 !Uri.TryCreate(p.Package.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 ||

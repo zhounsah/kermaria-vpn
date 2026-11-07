@@ -223,7 +223,8 @@ public sealed class UpdateStore : IDisposable
                 if (plans.Length == 0)
                 {
                     if (history.Any(e => e.Kind == "issued" && e.Binding.ClientId == clientId &&
-                        !history.Any(r => r.Kind == "result" && r.Binding.DeploymentId == e.Binding.DeploymentId)))
+                        !history.Any(r => r.Kind == "result" && r.Binding.ClientId == clientId &&
+                            r.Binding.Version == e.Binding.Version)))
                         throw new InvalidDataException("Ordre actif sans plan courant.");
                     return null;
                 }
@@ -235,22 +236,34 @@ public sealed class UpdateStore : IDisposable
                 using var verified = OpenVerifiedPackage(package);
                 var issued = history.Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId).ToArray();
                 var last = issued.Length == 0 ? 0 : issued.Max(e => e.Binding.Sequence);
-                if (last > package.Sequence) throw new InvalidDataException("Séquence de paquet inférieure à l'ordre historique.");
-                if (last == package.Sequence)
+                // A result for this immutable package closes every attempt, including a late result
+                // arriving after a replacement order was issued.
+                if (history.Any(e => e.Kind == "result" && e.Binding.ClientId == clientId &&
+                    e.Binding.Version == package.Version)) return null;
+                if (last > 0)
                 {
                     var match = issued.SingleOrDefault(e => e.Binding.Sequence == last);
-                    if (match is null || match.Binding.CertificateSha256 != certificateSha256 || match.Binding.Version != package.Version ||
-                        match.Envelope is null || !MachineUpdateDelivery.OrderMatches(match.Envelope, match.Binding, package, packageUri, now))
-                        throw new InvalidDataException("Ordre émis non vérifiable.");
-                    if (history.Any(e => e.Kind == "result" && e.Binding.DeploymentId == match.Binding.DeploymentId)) return null;
-                    return match.Envelope;
+                    if (match is null || match.Binding.CertificateSha256 != certificateSha256 || match.Envelope is null)
+                        throw new InvalidDataException("Ordre historique non vérifiable.");
+                    if (match.Binding.Version == package.Version)
+                    {
+                        if (!MachineUpdateDelivery.OrderMatches(match.Envelope, match.Binding, package, packageUri, match.At))
+                            throw new InvalidDataException("Ordre historique incohérent.");
+                        if (MachineUpdateDelivery.OrderMatches(match.Envelope, match.Binding, package, packageUri, now))
+                            return match.Envelope;
+                        // The immutable order expired. Its sequence remains reserved, so a new
+                        // deployment id and strictly higher attempt sequence are required.
+                    }
+                    else if (!history.Any(e => e.Kind == "result" && e.Binding.DeploymentId == match.Binding.DeploymentId))
+                        throw new InvalidDataException("Ordre précédent sans résultat.");
                 }
-                if (!UpdateAuthority.IsEligible(rollout, catalog, clientId, last, now)) return null;
+                if (!UpdateAuthority.IsEligible(rollout, catalog, clientId, 0, now)) return null;
                 var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt }.Min();
                 if (expiry <= now) throw new InvalidDataException("Autorité d'ordre expirée.");
                 var id = Guid.NewGuid();
-                var envelope = signer.Sign(catalog, rollout, clientId, last, package.Sequence, id, packageUri, now, expiry);
-                var binding = new MachineOrderBinding(organization, clientId, certificateSha256, id.ToString("D"), package.Sequence, package.Version);
+                var sequence = Math.Max(checked(last + 1), package.Sequence);
+                var envelope = signer.Sign(catalog, rollout, clientId, 0, sequence, id, packageUri, now, expiry);
+                var binding = new MachineOrderBinding(organization, clientId, certificateSha256, id.ToString("D"), sequence, package.Version);
                 if (!MachineUpdateDelivery.OrderMatches(envelope, binding, package, packageUri, now)) throw new InvalidDataException("Ordre signé incohérent.");
                 journal.RecordIssued(binding, envelope, now);
                 return envelope;
@@ -273,12 +286,16 @@ public sealed class UpdateStore : IDisposable
                 var package = PublishedPackage(organization, catalog, version);
                 if (package.Sha256 != sha256) throw new InvalidDataException("Paquet demandé incorrect.");
                 var expectedUri = MachineUpdateDelivery.PackageUri(origin, revision, package);
-                var issued = journal.Read(organization).Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId &&
-                    e.Binding.CertificateSha256 == certificateSha256 && e.Binding.Sequence == package.Sequence &&
+                var history = journal.Read(organization);
+                if (history.Any(e => e.Kind == "result" && e.Binding.ClientId == clientId && e.Binding.Version == version))
+                    throw new InvalidDataException("Résultat du paquet déjà enregistré.");
+                var latest = history.Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId)
+                    .OrderByDescending(e => e.Binding.Sequence).FirstOrDefault();
+                var issued = history.Where(e => e.Kind == "issued" && e == latest &&
+                    e.Binding.CertificateSha256 == certificateSha256 && e.Binding.Sequence >= package.Sequence &&
                     e.Binding.Version == version && e.Envelope is not null &&
                     MachineUpdateDelivery.OrderMatches(e.Envelope, e.Binding, package, expectedUri, now)).ToArray();
-                if (issued.Length != 1 || journal.Read(organization).Any(e => e.Kind == "result" &&
-                    e.Binding.DeploymentId == issued[0].Binding.DeploymentId)) throw new InvalidDataException("Ordre de téléchargement absent ou terminé.");
+                if (issued.Length != 1) throw new InvalidDataException("Ordre de téléchargement absent ou terminé.");
                 return OpenVerifiedPackage(package);
             }
         });

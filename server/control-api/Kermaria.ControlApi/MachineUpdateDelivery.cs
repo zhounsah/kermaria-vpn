@@ -44,6 +44,8 @@ public sealed class MachineUpdateDelivery
             return payload.GetProperty("clientId").GetString() == binding.ClientId &&
                 payload.GetProperty("deploymentId").GetString() == binding.DeploymentId &&
                 payload.GetProperty("sequence").GetInt64() == binding.Sequence &&
+                payload.GetProperty("packageSequence").GetInt64() == package.Sequence &&
+                binding.Sequence >= package.Sequence &&
                 payload.GetProperty("version").GetString() == package.Version &&
                 payload.GetProperty("expiresAt").GetDateTimeOffset() > now &&
                 payload.GetProperty("notBefore").GetDateTimeOffset() <= now &&

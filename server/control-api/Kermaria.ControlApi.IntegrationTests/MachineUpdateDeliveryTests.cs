@@ -57,7 +57,7 @@ public static class MachineUpdateDeliveryTests
                 Check(state.ObserveEnrollment(actor, id, new EnrollmentResult("LAB_ONLY", "org-lab", client, "applied", 1), "fixture"), "Enrôlement de fixture non appliqué.");
             }
             Enroll("client-a", thumbA); Enroll("client-b", thumbB);
-            SignedUpdateCatalog? first;
+            SignedUpdateCatalog? first, retry;
             using (var store = new UpdateStore(dir, catalogKey, packageKey, true, checkDir, checkFile,
                 new string('c', 64), authenticodeDouble))
             using (var journal = new UpdateMachineJournal(dir, catalogKey, true, checkDir, checkFile))
@@ -89,6 +89,19 @@ public static class MachineUpdateDeliveryTests
                 }
                 Reject(() => delivery.OpenPackage(state, "org-lab", "client-b", thumbB, origin, 1, package.Version, package.Sha256, now).Dispose(), "Autre cible servie.");
                 Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, new string('d', 64), now).Dispose(), "Empreinte étrangère servie.");
+                var afterOrderExpiry = now.AddMinutes(11);
+                retry = delivery.Poll(state, "org-lab", "client-a", thumbA, origin, afterOrderExpiry);
+                var retryIssued = journal.Read("org-lab").Where(e => e.Kind == "issued").OrderBy(e => e.Binding.Sequence).ToArray();
+                Check(retry is not null && retry != first && retryIssued.Length == 2 &&
+                    retryIssued[0].Binding.Sequence == package.Sequence && retryIssued[1].Binding.Sequence == package.Sequence + 1 &&
+                    retryIssued[0].Binding.DeploymentId != retryIssued[1].Binding.DeploymentId,
+                    "Ordre expiré non remplacé par une tentative durable et croissante.");
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, afterOrderExpiry) == retry,
+                    "Nouvelle tentative non remise à l'identique.");
+                using (var file = delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, afterOrderExpiry))
+                    Check(file.Length == content.Length, "Nouvelle tentative sans paquet.");
+                Check(delivery.Poll(state, "org-lab", "client-b", thumbB, origin, afterOrderExpiry) is null,
+                    "Client sans ordre préalable bloqué avant son lot planifié.");
                 var packagePath = Path.Combine(dir, "package-" + package.Sha256 + ".bin");
                 File.WriteAllBytes(packagePath, Encoding.UTF8.GetBytes("contenu altéré"));
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now), "Ordre remis avec paquet altéré.");
@@ -100,20 +113,21 @@ public static class MachineUpdateDeliveryTests
             using (var journal = new UpdateMachineJournal(dir, catalogKey, false, checkDir, checkFile))
             {
                 var delivery = new MachineUpdateDelivery(reopened, journal, _ => new FixtureSigner(catalogKey));
-                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now) == first &&
-                    journal.Read("org-lab").Count(e => e.Kind == "issued") == 1, "Ordre perdu ou doublé après reprise.");
+                var retryTime = now.AddMinutes(11);
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) == retry &&
+                    journal.Read("org-lab").Count(e => e.Kind == "issued") == 2, "Nouvelle tentative perdue ou doublée après reprise.");
                 var revoked = catalog with { Revision = 2, Packages = [package with { Revoked = true }] };
-                reopened.StoreCatalog(actor, Guid.NewGuid(), UpdateAuthority.Sign(revoked, catalogKey, now), now);
-                Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now), "Ordre actif remis après révocation.");
-                Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, now).Dispose(), "Paquet révoqué servi.");
-                var issued = journal.Read("org-lab").Single(e => e.Kind == "issued").Binding;
+                reopened.StoreCatalog(actor, Guid.NewGuid(), UpdateAuthority.Sign(revoked, catalogKey, retryTime), retryTime);
+                Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime), "Ordre actif remis après révocation.");
+                Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, retryTime).Dispose(), "Paquet révoqué servi.");
+                var issued = journal.Read("org-lab").Where(e => e.Kind == "issued").OrderByDescending(e => e.Binding.Sequence).First().Binding;
                 var resultId = Guid.NewGuid().ToString("D");
                 var result = JsonSerializer.SerializeToUtf8Bytes(new UpdateMachineResult(issued.DeploymentId, issued.Sequence,
                     resultId, "installed", issued.Version), new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                Check(reopened.RecordAuthorizedResult(journal, "org-lab", "client-a", thumbA, result, resultId, now), "Résultat non enregistré.");
-                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now) is null, "Ordre terminé remis.");
-                Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, now).Dispose(), "Paquet après résultat servi.");
-                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now) is null, "Ordre après révocation remis.");
+                Check(reopened.RecordAuthorizedResult(journal, "org-lab", "client-a", thumbA, result, resultId, retryTime), "Résultat non enregistré.");
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Ordre terminé remis.");
+                Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, retryTime).Dispose(), "Paquet après résultat servi.");
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Ordre après révocation remis.");
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now.AddMinutes(13)), "Politique expirée acceptée.");
                 var afterCatalogExpiry = now.AddHours(3);
                 var renewedPolicy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 2,
