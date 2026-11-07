@@ -6,12 +6,12 @@ La recette négative exécutable est `Test-AbsentMiniport.ps1`. Elle lance réel
 
 1. Cible exclusive : Hyper-V `KERMARIA-SRV-01.home.bzh`, VM `KVP-RC2-MSI-QUAL-01`, ID `0dd01d15-a487-40e0-956a-bd07318ab7d5`. Confirmer que l'installation de Windows 11 Pro est terminée, que la VM est jetable, que son accès invité administrateur est disponible et qu'aucune autre campagne ne l'utilise.
 2. Obtenir un checkpoint de retour récent et en vérifier la restaurabilité selon la procédure du laboratoire. Aucun checkpoint historique ou simple présence d'un checkpoint ne prouve ce retour. `Get-QualificationGate.ps1 -ExpectedCheckpointId <guid>` relit l'ID Hyper-V exact, l'état Running, les disques sous F:, les réseaux privés et le checkpoint exact. Il est en lecture seule. Enregistrer le JSON ; refuser si une vérification échoue. Il ne vérifie pas la restaurabilité.
-3. Dans **cette** VM, relever séparément le nom invité et `Win32_ComputerSystemProduct.UUID` depuis la session PowerShell Direct rattachée à l'ID Hyper-V ci-dessus. Le nom Hyper-V et le nom invité, de même que leurs UUID respectifs, ne sont pas interchangeables. Vérifier le système Windows, le MSI, son SHA-256 et la baseline. Transférer le MSI et le script par un canal autorisé ; ne pas copier d'identité ou secret dans les preuves.
+3. Dans **cette** VM, confirmer le nom invité `KVP-RC2-MSI-01` et relever `Win32_ComputerSystemProduct.UUID` depuis la session PowerShell Direct rattachée à l'ID Hyper-V ci-dessus. Le nom Hyper-V et le nom invité, de même que leurs UUID respectifs, ne sont pas interchangeables. Vérifier le système Windows, le MSI, son SHA-256 et la baseline. Transférer le MSI et le script par un canal autorisé ; ne pas copier d'identité ou secret dans les preuves. Le credential DPAPI indiqué par l'utilisateur réside sur SRV-01 : son utilisation dépend du compte Windows qui l'a chiffré ; ne pas afficher ni exporter son contenu.
 4. Dans une session élevée de cet invité, exécuter en remplaçant les valeurs obtenues :
 
 ```powershell
 powershell -NoProfile -File .\Test-AbsentMiniport.ps1 `
-  -ExpectedGuestName <nom-invite-KVP> -ExpectedGuestSmbiosUuid <uuid-smbios-invite> `
+  -ExpectedGuestName KVP-RC2-MSI-01 -ExpectedGuestSmbiosUuid <uuid-smbios-invite> `
   -MsiPath C:\LAB_ONLY\Kermaria-VPN-LAB-0.1.2.msi `
   -ExpectedMsiSha256 <sha256-exact> -EvidenceDirectory C:\LAB_ONLY\preuve-msi-absent-01
 ```

@@ -3,7 +3,7 @@
    vérifiés par l'opérateur AVANT l'exécution dans l'invité. #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$ExpectedGuestName,
+    [Parameter(Mandatory)][ValidateSet('KVP-RC2-MSI-01')][string]$ExpectedGuestName,
     [Parameter(Mandatory)][guid]$ExpectedGuestSmbiosUuid,
     [Parameter(Mandatory)][string]$MsiPath,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{64}$')][string]$ExpectedMsiSha256,
@@ -13,7 +13,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrateur élevé requis.' }
-if ($ExpectedGuestName -notmatch '^KVP-[A-Za-z0-9-]+$' -or $env:COMPUTERNAME -ine $ExpectedGuestName) { throw 'Nom invité KVP attendu non vérifié.' }
+if ($env:COMPUTERNAME -ine $ExpectedGuestName) { throw 'Nom invité de la VM MSI non vérifié.' }
 if ($ExpectedGuestSmbiosUuid -eq [guid]::Empty) { throw 'UUID SMBIOS nul interdit.' }
 $computer = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop
 $uuid = [guid](Get-CimInstance Win32_ComputerSystemProduct -ErrorAction Stop).UUID
