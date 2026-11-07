@@ -69,6 +69,14 @@ public static class AutomaticUpdatePolicyTests
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", new string('b', 64), origin, now), "Certificat étranger accepté");
                 first = delivery.Poll(state, "org-lab", "client-a", cert, origin, now);
                 Check(first is not null && delivery.Poll(state, "org-lab", "client-a", cert, origin, now) == first, "Ordre automatique non durable");
+                var wire = JsonSerializer.SerializeToUtf8Bytes(first, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                var clientOrder = Kermaria.Update.UpdateMetadata.Verify(wire, key, "client-a", 0, now, origin);
+                Check(clientOrder.Version == package.Version && clientOrder.PackageSequence == package.Sequence &&
+                    clientOrder.Package.Sha256 == package.Sha256, "Ordre automatique incompatible avec le client");
+                Kermaria.Update.PackageDigest.VerifyAsync(new MemoryStream(content), clientOrder.Package, packageKey,
+                    CancellationToken.None).GetAwaiter().GetResult();
+                Reject(() => Kermaria.Update.UpdateMetadata.Verify(wire, key, "client-b", 0, now, origin),
+                    "Client étranger accepte l'ordre automatique");
                 using (var order = JsonDocument.Parse(Convert.FromBase64String(first!.Payload)))
                     Check(order.RootElement.GetProperty("expiresAt").GetDateTimeOffset() <= policy.ExpiresAt, "Ordre dépasse la politique");
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", cert, origin, now.AddMinutes(6)), "Politique expirée acceptée");
