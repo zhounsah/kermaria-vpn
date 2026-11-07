@@ -1,0 +1,69 @@
+import { useState, type FormEvent } from "react";
+
+/** La console ne déduit jamais l'état d'installation à partir d'une demande acceptée. */
+export type UpdateClient = { id: string; state: string; version: string | null };
+export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked" };
+export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
+export type UpdateSnapshot = { releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean };
+export type UpdateActions = {
+  publish: (catalog: File, msi: File, version: string, reason: string) => Promise<void>;
+  schedule: (version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) => Promise<void>;
+  refresh: () => Promise<void>;
+};
+
+/** Composant relié par l'appelant à une API authentifiée ; aucun chiffre fictif. */
+export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: UpdateSnapshot; actions: UpdateActions; canManage: boolean }) {
+  const [catalog, setCatalog] = useState<File | null>(null);
+  const [msi, setMsi] = useState<File | null>(null);
+  const [version, setVersion] = useState("");
+  const [publicationVersion, setPublicationVersion] = useState("");
+  const [clients, setClients] = useState<string[]>([]);
+  const [when, setWhen] = useState("");
+  const [batch, setBatch] = useState(1);
+  const [interval, setInterval] = useState(60);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const available = snapshot.releases.filter(release => release.status !== "revoked");
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true); setMessage("");
+    try { await action(); await actions.refresh(); setMessage("Demande enregistrée. Consultez les résultats par poste."); }
+    catch { setMessage("Demande refusée ou état indisponible. Vérifiez le journal avant de réessayer."); }
+    finally { setBusy(false); }
+  }
+  function publish(event: FormEvent) {
+    event.preventDefault();
+    if (!canManage || !catalog || !msi || !publicationVersion || reason.trim().length < 3) return;
+    void run(() => actions.publish(catalog, msi, publicationVersion, reason.trim()));
+  }
+  function schedule(event: FormEvent) {
+    event.preventDefault();
+    const scheduled = Date.parse(when);
+    if (!canManage || !available.some(x => x.version === version) || !clients.length || clients.some(id => !snapshot.clients.some(x => x.id === id)) || !Number.isFinite(scheduled) || !Number.isInteger(batch) || batch < 1 || !Number.isInteger(interval) || interval < 1 || reason.trim().length < 3) return;
+    void run(() => actions.schedule(version, clients, new Date(scheduled).toISOString(), batch, interval, reason.trim()));
+  }
+  return <section className="panel" aria-labelledby="updates-title">
+    <div className="panel-heading"><h2 id="updates-title">Mises à jour</h2><button className="secondary" disabled={busy} onClick={() => { setBusy(true); setMessage(""); void actions.refresh().catch(() => setMessage("État indisponible.")).finally(() => setBusy(false)); }}>Actualiser</button></div>
+    {message && <p role="status">{message}</p>}
+    <h3>Versions enregistrées</h3>
+    <div className="table-wrap"><table><thead><tr><th>Version</th><th>SHA-256</th><th>État</th></tr></thead><tbody>{snapshot.releases.length ? snapshot.releases.map(r => <tr key={r.version}><td>{r.version}</td><td><code>{r.sha256}</code></td><td>{r.status === "revoked" ? "Révoquée" : "En quarantaine : signature Authenticode à qualifier"}</td></tr>) : <tr><td colSpan={3}>Aucune version enregistrée.</td></tr>}</tbody></table></div>
+    <h3>Publier une version</h3><form onSubmit={publish}>
+      <label>Catalogue signé<input type="file" accept="application/json,.json" onChange={e => setCatalog(e.currentTarget.files?.[0] ?? null)} required /></label>
+      <label>Version du paquet dans le catalogue<input value={publicationVersion} onChange={e => setPublicationVersion(e.currentTarget.value)} maxLength={64} required /></label>
+      <label>Paquet MSI<input type="file" accept=".msi" onChange={e => setMsi(e.currentTarget.files?.[0] ?? null)} required /></label>
+      <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
+      <button className="primary" type="submit" disabled={!canManage || busy}>Publier</button>
+    </form>
+    <h3>Planifier une intention</h3><p>Les paquets en quarantaine ne sont pas distribués.</p><form onSubmit={schedule}>
+      <label>Version<select value={version} onChange={e => setVersion(e.currentTarget.value)} required><option value="">Sélectionner</option>{available.map(r => <option value={r.version} key={r.version}>{r.version}</option>)}</select></label>
+      <fieldset><legend>Postes ciblés</legend>{snapshot.clients.length ? snapshot.clients.map(client => <label key={client.id}><input type="checkbox" checked={clients.includes(client.id)} onChange={e => { const checked = e.currentTarget.checked; setClients(old => checked ? [...old, client.id] : old.filter(id => id !== client.id)); }} />{client.id} · {client.version ?? "version inconnue"} · {client.state}</label>) : <p>Aucun poste disponible.</p>}</fieldset>
+      <label>Date et heure<input type="datetime-local" value={when} onChange={e => setWhen(e.currentTarget.value)} required /></label>
+      <label>Postes par lot<input type="number" min="1" max="10000" value={batch} onChange={e => setBatch(e.currentTarget.valueAsNumber)} required /></label>
+      <label>Intervalle entre lots (minutes)<input type="number" min="1" max="10080" value={interval} onChange={e => setInterval(e.currentTarget.valueAsNumber)} required /></label>
+      <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
+      <button className="primary" type="submit" disabled={!canManage || busy || !clients.length}>Planifier</button>
+    </form>
+    <h3>Résultats signalés</h3>{!snapshot.resultsAvailable && <p>Résultats des postes indisponibles.</p>}<div className="table-wrap"><table><thead><tr><th>Poste</th><th>Version</th><th>État observé</th><th>Date</th></tr></thead><tbody>{snapshot.results.length ? snapshot.results.map((r, index) => <tr key={`${r.clientId}-${r.version}-${index}`}><td>{r.clientId}</td><td>{r.version}</td><td>{r.state}</td><td>{r.at ? new Date(r.at).toLocaleString("fr-FR") : "Non connue"}</td></tr>) : <tr><td colSpan={4}>{snapshot.resultsAvailable ? "Aucun résultat signalé." : "Indisponible"}</td></tr>}</tbody></table></div>
+  </section>;
+}
