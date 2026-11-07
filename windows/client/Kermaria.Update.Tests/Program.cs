@@ -222,14 +222,29 @@ try
         try { using var unexpected = await rejected.PollAsync(CancellationToken.None); throw new Exception("Signature rejetée acceptée"); }
         catch (InvalidDataException) { }
     }
-    using (var interrupted = new UpdateCoordinator(new HttpClient(new InterruptedHandler(envelope, content)), journal, testDirectory, "client-1", origin,
+    var interruptedHandler = new InterruptedHandler(envelope, content);
+    using (var interrupted = new UpdateCoordinator(new HttpClient(interruptedHandler), journal, testDirectory, "client-1", origin,
         new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => throw new Exception("Authenticode appelé après coupure")))
     {
         try { using var unexpected = await interrupted.PollAsync(CancellationToken.None); throw new Exception("Coupure acceptée"); }
         catch (IOException) { }
     }
-    if (journal.Read().Sequence != 7 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
+    if (interruptedHandler.Downloads != 2 || journal.Read().Sequence != 7 || Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
         throw new Exception("Reprise après échec invalide");
+    var recoveredHandler = new RecoveringDownloadHandler(envelope, content);
+    using (var recovered = new UpdateCoordinator(new HttpClient(recoveredHandler), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
+    using (var prepared = await recovered.PollAsync(CancellationToken.None))
+        if (recoveredHandler.Downloads != 2 || prepared.Deployment.Sequence != 7)
+            throw new Exception("Reprise de téléchargement incomplète");
+    if (Directory.GetFiles(testDirectory, ".update-package-*").Length != 0)
+        throw new Exception("Fichier de téléchargement conservé");
+    var shortHandler = new ShortThenCompleteHandler(envelope, content);
+    using (var recovered = new UpdateCoordinator(new HttpClient(shortHandler), journal, testDirectory, "client-1", origin,
+        new Uri(origin, "/poll"), key, key, checkDir, checkFile, (_, _) => { }))
+    using (var prepared = await recovered.PollAsync(CancellationToken.None))
+        if (shortHandler.Downloads != 2 || prepared.Deployment.Sequence != 7)
+            throw new Exception("Flux court sans taille déclaré complet");
     using (var resumed = await coordinator.PollAsync(CancellationToken.None)) { }
     var pipeline = new PipelineConfiguration("kermaria-update-pipeline-v1", "LAB_ONLY", "org-lab", encodedKey);
     pipeline.Validate();
@@ -340,9 +355,44 @@ sealed class PollHandler(byte[] envelope, byte[] package) : HttpMessageHandler
 
 sealed class InterruptedHandler(byte[] envelope, byte[] package) : HttpMessageHandler
 {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = request.RequestUri!.AbsolutePath == "/poll"
-            ? new ByteArrayContent(envelope) : new InterruptedContent(package) });
+    public int Downloads;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var content = request.RequestUri!.AbsolutePath == "/poll"
+            ? (HttpContent)new ByteArrayContent(envelope) : new InterruptedContent(package);
+        if (request.RequestUri.AbsolutePath != "/poll") Downloads++;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+    }
+}
+sealed class RecoveringDownloadHandler(byte[] envelope, byte[] package) : HttpMessageHandler
+{
+    public int Downloads;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.RequestUri!.AbsolutePath == "/poll")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(envelope) });
+        Downloads++;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = Downloads == 1 ? new InterruptedContent(package) : new ByteArrayContent(package) });
+    }
+}
+sealed class ShortThenCompleteHandler(byte[] envelope, byte[] package) : HttpMessageHandler
+{
+    public int Downloads;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.RequestUri!.AbsolutePath == "/poll")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(envelope) });
+        Downloads++;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = Downloads == 1 ? new NoLengthContent(package[..^1]) : new ByteArrayContent(package) });
+    }
+}
+sealed class NoLengthContent(byte[] content) : HttpContent
+{
+    protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new NotSupportedException();
+    protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new MemoryStream(content));
 }
 sealed class InterruptedContent(byte[] content) : HttpContent
 {

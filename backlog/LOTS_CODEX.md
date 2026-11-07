@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Téléchargement client après coupure :** la source réessaie une fois un transfert interrompu ou incomplet, depuis l'octet zéro car l'endpoint machine ne fournit pas de plages HTTP. Elle revérifie l'ordre et le catalogue, puis l'intégrité et Authenticode avant tout relais. Tests locaux de coupure, flux court et épuisement des deux essais PASS ; ce correctif est postérieur au MSI `0.1.4` installé et n'a pas été qualifié sur réseau natif. [Pipeline](../windows/client/Kermaria.Update/PIPELINE_AUTOMATIQUE_LAB.md).
+
 > **Publication Web/API corrigée en source :** `delivery: not_asserted` exprime que la décision administrative ne prouve aucune remise ; la console indique les contrôles machine requis. Tests serveur, 31 tests Web et build PASS. Cette révision n'est pas déployée sur la VM serveur DEV ; listener mTLS toujours fermé. [Contrat](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md).
 
 > **Affichage inventaire en mode dégradé :** une panne de lecture des enrôlements ne masque plus les versions MSI déclarées, mais suspend la planification ; les versions proposées aux cibles portent leur date de réception. Build Web PASS, sans essai navigateur ni déploiement VM pour cette révision.

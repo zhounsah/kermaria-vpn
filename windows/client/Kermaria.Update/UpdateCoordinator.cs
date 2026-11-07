@@ -69,20 +69,38 @@ public sealed partial class UpdateCoordinator : IDisposable
         FileStream? file = null;
         try
         {
-            using var response = await http.GetAsync(new Uri(deployment.Package.Url), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (response.StatusCode != HttpStatusCode.OK ||
-                (response.Content.Headers.ContentLength is long length && length != deployment.Package.Size))
-                throw new InvalidDataException("Réponse du paquet refusée");
             file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 65536,
                 FileOptions.Asynchronous | FileOptions.WriteThrough);
             checkFile(path);
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-            byte[] buffer = new byte[65536]; long total = 0; int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) != 0)
+            // The machine endpoint serves full 200 responses only. Retry a broken transfer from byte zero;
+            // never append untrusted partial bytes or treat a short response as a complete MSI.
+            for (var attempt = 0; ; attempt++)
             {
-                total += read;
-                if (total > deployment.Package.Size) throw new InvalidDataException("Paquet trop volumineux");
-                await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                file.SetLength(0); file.Position = 0;
+                _ = UpdateMetadata.Verify(envelope, metadataKey, clientId, floor, DateTimeOffset.UtcNow, origin);
+                if (catalog is not null) UpdateCatalog.RequirePackage(catalog, deployment, DateTimeOffset.UtcNow);
+                try
+                {
+                    using var response = await http.GetAsync(new Uri(deployment.Package.Url), HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    if (response.StatusCode != HttpStatusCode.OK ||
+                        (response.Content.Headers.ContentLength is long length && length != deployment.Package.Size))
+                        throw new InvalidDataException("Réponse du paquet refusée");
+                    await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    byte[] buffer = new byte[65536]; long total = 0; int read;
+                    while ((read = await source.ReadAsync(buffer, cancellationToken)) != 0)
+                    {
+                        total += read;
+                        if (total > deployment.Package.Size) throw new InvalidDataException("Paquet trop volumineux");
+                        await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    }
+                    if (total != deployment.Package.Size) throw new IOException("Transfert du paquet incomplet");
+                    break;
+                }
+                catch (Exception error) when (attempt == 0 && !cancellationToken.IsCancellationRequested &&
+                    error is (IOException or HttpRequestException or OperationCanceledException))
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                }
             }
             file.Flush(true);
             file.Position = 0;
