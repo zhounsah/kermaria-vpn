@@ -6,6 +6,17 @@ internal static class UpdateAutomaticTests
     {
         using (var stop = new CancellationTokenSource())
         {
+            bool maintenanceReady = false; int polls = 0, handoffs = 0, waits = 0; var events = new List<string>();
+            bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
+                _ => { polls++; return Task.FromResult(new Sample(() => { })); }, _ => handoffs++, TimeSpan.Zero, events.Add,
+                (_, _) => { if (++waits == 1) maintenanceReady = true; return Task.CompletedTask; }, stop.Token,
+                () => { if (!maintenanceReady) throw new InvalidDataException("Maintenance indisponible"); });
+            if (!handed || polls != 1 || handoffs != 1 || waits != 1 ||
+                !events.SequenceEqual(new[] { "poll_or_handoff_unavailable", "handoff_started" }))
+                throw new Exception("Ordre consulté ou relais créé avant le prévol maintenance");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
             int polls = 0, handoffs = 0, disposed = 0; var events = new List<string>();
             bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
                 _ => ++polls == 1 ? Task.FromException<Sample>(new HttpRequestException()) : Task.FromResult(new Sample(() => disposed++)),

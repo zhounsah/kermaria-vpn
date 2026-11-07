@@ -18,6 +18,9 @@ internal static class UpdateHandoff
     {
         ApplyMutex.Run(() =>
         {
+            // Recheck before creating any durable handoff files; the helper checks again after SCM stops.
+            LabMaintenance.RequireStoppedAndDisabled();
+            LabMaintenance.RequireDisconnectedMiniport();
             ProtectedDirectory.Check(staging);
             if (Pending(staging) || new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null)
                 throw new InvalidDataException("Transaction précédente non résolue");

@@ -34,7 +34,8 @@ public static class UpdateWorker
                         return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token);
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
-                    prepared => UpdateHandoff.Start(prepared, staging), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop);
+                    prepared => UpdateHandoff.Start(prepared, staging), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
+                    () => { LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport(); });
                 if (handedOff) return; // ServiceMain reports Stopped; helper waits for it before opening journal.
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
@@ -50,7 +51,7 @@ public static class UpdateWorker
 
     internal static async Task<bool> RunAutomaticAsync<T>(Func<bool> pending, Func<CancellationToken, Task<string>> reconcile,
         Func<CancellationToken, Task<T>> poll, Action<T> handoff, TimeSpan interval, Action<string> report,
-        Func<TimeSpan, CancellationToken, Task> delay, CancellationToken stop) where T : IDisposable
+        Func<TimeSpan, CancellationToken, Task> delay, CancellationToken stop, Action? beforePoll = null) where T : IDisposable
     {
         while (!stop.IsCancellationRequested)
         {
@@ -59,6 +60,8 @@ public static class UpdateWorker
                 if (pending()) report(await reconcile(stop));
                 else
                 {
+                    // Refuse before reserving an order or downloading a package if maintenance is unavailable.
+                    beforePoll?.Invoke();
                     using var prepared = await poll(stop);
                     handoff(prepared); report("handoff_started"); return true;
                 }
