@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Update;
 
 internal sealed record MachineResult(string DeploymentId, long Sequence, string EventId, string State, string Version);
+internal enum InstallationHealth { Verified, VersionUnconfirmed, HealthUnverified }
 internal static class UpdateResults
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -16,10 +17,10 @@ internal static class UpdateResults
     {
         string staging = Path.Combine(directory, "ApplyLab");
         return await Task.Run(() => ApplyMutex.Run(() => ReportLockedAsync(staging, replay, clientId, origin, metadataKey, http,
-            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InstalledPackageMatches(staging, order), token)), token);
+            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order), token)), token);
     }
     internal static async Task<string> ReportLockedAsync(string staging, ReplayState replay, string clientId, Uri origin,
-        ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, bool> installed, CancellationToken token)
+        ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token)
     {
         checkDir(staging);
         if (TryArchive(staging, replay, clientId, origin, metadataKey, checkDir, checkFile)) return "result_archived";
@@ -45,9 +46,10 @@ internal static class UpdateResults
         {
             if (state.ExitCode != 0 || state.Phase is not ("installer_returned" or "health_unverified" or "version_observed" or "healthy"))
                 return "handoff_pending_reconciliation";
-            if (!installed(order))
-                return "installed_version_unconfirmed";
-            resultState = "installed"; // MSI version observed; does not claim service health.
+            var health = installed(order);
+            if (health == InstallationHealth.VersionUnconfirmed) return "installed_version_unconfirmed";
+            if (health != InstallationHealth.Verified) return "version_observed_health_unverified";
+            resultState = "installed"; // Installation checks passed; no VPN connection or traffic is implied.
         }
         string resultPath = Path.Combine(staging, "result.v1.json"), ackPath = Path.Combine(staging, "result-acked.v1");
         if (!File.Exists(resultPath))
@@ -78,6 +80,17 @@ internal static class UpdateResults
         checkFile(ackPath);
         return "result_acknowledged";
     }
+    private static InstallationHealth InspectHealth(string staging, Deployment order)
+    {
+        try
+        {
+            if (!InstalledPackageMatches(staging, order)) return InstallationHealth.VersionUnconfirmed;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or
+            System.Security.SecurityException or CryptographicException or System.ComponentModel.Win32Exception)
+        { return InstallationHealth.VersionUnconfirmed; }
+        return UpdateHealth.Observe(true) ? InstallationHealth.Verified : InstallationHealth.HealthUnverified;
+    }
     private static bool InstalledPackageMatches(string staging, Deployment order)
     {
         string path = Path.Combine(staging, "package.msi"); ProtectedDirectory.CheckFile(path);
@@ -86,7 +99,8 @@ internal static class UpdateResults
             throw new InvalidDataException("Paquet et résultat différents");
         var expected = WindowsInstallerInventory.Package(path); var installed = WindowsInstallerInventory.Installed();
         return WindowsInstallerInventory.TryMsiVersion(order.Version, out var signed) && expected.Version == signed &&
-            installed.Version == expected.Version && string.Equals(installed.ProductCode, expected.ProductCode, StringComparison.OrdinalIgnoreCase);
+            installed.Version == expected.Version && string.Equals(installed.ProductCode, expected.ProductCode, StringComparison.OrdinalIgnoreCase) &&
+            WindowsInstallerInventory.OwnsServiceExecutables(installed.ProductCode);
     }
     // Move the marker last. A crash leaves it in place and the move can be resumed.
     private static bool TryArchive(string staging, ReplayState replay, string clientId, Uri origin, ECDsa key,

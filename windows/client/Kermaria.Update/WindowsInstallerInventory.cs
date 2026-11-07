@@ -10,6 +10,7 @@ internal static class WindowsInstallerInventory
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiEnumRelatedProducts(string upgrade, uint reserved, uint index, StringBuilder product);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiGetProductInfo(string product, string property, StringBuilder value, ref uint length);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern int MsiQueryProductState(string product);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern int MsiGetComponentPath(string product, string component, StringBuilder path, ref uint length);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiOpenDatabase(string path, IntPtr persist, out uint database);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiDatabaseOpenView(uint database, string query, out uint view);
     [DllImport("msi.dll")] private static extern uint MsiViewExecute(uint view, uint record);
@@ -75,6 +76,19 @@ internal static class WindowsInstallerInventory
         if (p.Length != 3 || !p.All(s => s.Length > 0 && (s.Length == 1 || s[0] != '0') && s.All(char.IsAsciiDigit)) ||
             !int.TryParse(p[0], out int a) || !int.TryParse(p[1], out int b) || !int.TryParse(p[2], out int c) || a > 255 || b > 255 || c > 65535) return false;
         version = new Version(a, b, c); return true;
+    }
+    internal static bool OwnsServiceExecutables(string productCode)
+    {
+        if (!OperatingSystem.IsWindows() || !Guid.TryParseExact(productCode, "B", out _)) return false;
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kermaria VPN LAB_ONLY");
+        bool Owns(string component, string expected)
+        {
+            var path = new StringBuilder(1024); uint length = (uint)path.Capacity;
+            return MsiGetComponentPath(productCode, component, path, ref length) == 3 &&
+                string.Equals(path.ToString(), expected, StringComparison.OrdinalIgnoreCase) && File.Exists(expected);
+        }
+        return Owns("{C54D68C6-BDCA-480E-A5C4-B43CF356317A}", Path.Combine(root, "agent", "Kermaria.Agent.exe")) &&
+            Owns("{552BAA42-04A7-4316-9E39-C4F065F2B625}", Path.Combine(root, "updater", "Kermaria.Update.Service.exe"));
     }
     internal static void RequireUpgrade(string signedVersion, (string ProductCode, Version Version) installed,
         (string ProductCode, Version Version) candidate)
