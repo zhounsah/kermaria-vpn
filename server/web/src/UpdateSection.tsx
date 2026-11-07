@@ -13,7 +13,7 @@ export function UpdateSection({ csrf, organization, canManage }: { csrf: string;
   const requestId = useRef(0);
   async function refresh() {
     const current = ++requestId.current;
-    const [response, enrolled, resultResponse] = await Promise.all([fetch("/api/v1/updates/status", { cache: "no-store" }), listEnrollments(csrf, organization), fetch("/api/v1/updates/results", { cache: "no-store" })]);
+    const [response, enrolled, resultResponse, inventoryResponse] = await Promise.all([fetch("/api/v1/updates/status", { cache: "no-store" }), listEnrollments(csrf, organization), fetch("/api/v1/updates/results", { cache: "no-store" }), fetch("/api/v1/updates/inventory", { cache: "no-store" })]);
     if (!response.ok) throw new Error("unavailable");
     const status = await response.json() as UpdateStatus;
     if (!status || !(status.catalogRevision === null || Number.isSafeInteger(status.catalogRevision) && status.catalogRevision > 0) || (status.catalogRevision !== null && !["stored", "expired"].includes(status.catalogStatus ?? "")) || !Array.isArray(status.packages) || status.packages.length > 256 || !Array.isArray(status.rollouts) || status.rollouts.length > 4096 || status.rollouts.some(r => !r || !/^[0-9a-f-]{36}$/i.test(r.rolloutId) || !isMsiVersion(r.version) || r.status !== "planned" || r.targetVerification !== "unavailable") || !status.clientResults || status.clientResults.status !== "unavailable" || status.packages.some(p => !p || !isMsiVersion(p.version) || !/^[0-9a-f]{64}$/.test(p.sha256) || !["quarantined", "revoked"].includes(p.status) || !["recorded_historical", "unavailable"].includes(p.authenticodeApproval) || !["recorded_historical", "unavailable"].includes(p.publication))) throw new Error("unexpected");
@@ -23,11 +23,21 @@ export function UpdateSection({ csrf, organization, canManage }: { csrf: string;
       if (value.mode !== "LAB_ONLY" || value.organization !== organization || !Array.isArray(value.results) || value.results.length > 10000 || value.results.some(r => !r || !/^[A-Za-z0-9_-]{1,64}$/.test(r.clientId) || !isMsiVersion(r.version) || !["installed", "failed", "rollback_succeeded", "rollback_failed"].includes(r.state) || !r.at || !Number.isFinite(Date.parse(r.at)))) throw new Error("unexpected");
       results = value.results; resultsAvailable = true;
     } else if (resultResponse.status !== 503) throw new Error("unavailable");
+    let inventory: UpdateSnapshot["inventory"] = []; let inventoryAvailable = false;
+    if (inventoryResponse.ok) {
+      const value = await inventoryResponse.json() as { mode?: string; organization?: string; reports?: UpdateSnapshot["inventory"] };
+      if (value.mode !== "LAB_ONLY" || value.organization !== organization || !Array.isArray(value.reports) || value.reports.length > 10000 ||
+        new Set(value.reports.map(r => r?.clientId)).size !== value.reports.length ||
+        value.reports.some(r => !r || !/^[A-Za-z0-9_.-]{1,128}$/.test(r.clientId) || !isMsiVersion(r.productVersion) ||
+          !/^\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}$/.test(r.productCode) ||
+          !r.receivedAt || !Number.isFinite(Date.parse(r.receivedAt)) || r.source !== "machine_report")) throw new Error("unexpected");
+      inventory = value.reports; inventoryAvailable = true;
+    } else if (inventoryResponse.status !== 503) throw new Error("unavailable");
     const ids = new Map<string, number>();
     for (const entry of enrolled.enrollments) if (entry.lastConfirmedState === "applied") ids.set(entry.clientId, (ids.get(entry.clientId) ?? 0) + 1);
     const clients = enrolled.enrollments.filter(e => e.lastConfirmedState === "applied" && ids.get(e.clientId) === 1).map(e => ({ id: e.clientId, state: e.clientSession === "connected" ? "connecté observé" : e.clientSession === "not_observed" ? "non observé" : "indisponible", version: null }));
     if (current !== requestId.current) return;
-    setRevision(status.catalogRevision); setSnapshot({ catalogStatus: status.catalogRevision === null ? "absent" : status.catalogStatus === "stored" ? "stored" : "expired", releases: status.packages, clients, results, resultsAvailable, rollouts: status.rollouts }); setError("");
+    setRevision(status.catalogRevision); setSnapshot({ catalogStatus: status.catalogRevision === null ? "absent" : status.catalogStatus === "stored" ? "stored" : "expired", releases: status.packages, clients, inventory, inventoryAvailable, results, resultsAvailable, rollouts: status.rollouts }); setError("");
   }
   useEffect(() => { let active = true; requestClient.current = new UpdateRequests(csrf, organization); setSnapshot(null); void refresh().catch(() => { if (active) setError("Service de mises à jour indisponible."); }); return () => { active = false; requestId.current++; }; }, [csrf, organization]);
   return error ? <section className="panel"><h2>Mises à jour</h2><p role="alert">{error}</p><button className="secondary" onClick={() => void refresh().catch(() => setError("Service de mises à jour indisponible."))}>Réessayer</button></section> : snapshot ? <UpdatePanel snapshot={snapshot} actions={{ publishDecision: (version, reason) => requestClient.current.publishDecision(revision, version, reason), approve: (version, reason) => requestClient.current.approve(revision, version, reason), publishPolicy: (...args) => requestClient.current.publishPolicy(...args), publish: (...args) => requestClient.current.publish(...args), schedule: (...args) => requestClient.current.schedule(revision, ...args), refresh }} canManage={canManage} /> : <section className="panel"><p>Chargement des mises à jour…</p></section>;

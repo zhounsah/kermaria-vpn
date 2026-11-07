@@ -21,6 +21,12 @@ public static class UpdateWorker
                 var origin = new Uri(config.Origin);
                 var binding = ReplayJournal.Binding(config.ClientId, origin, metadataKey.ExportSubjectPublicKeyInfo());
                 using var journal = new ReplayJournal(directory, binding);
+                // Existing provisioned clients have no inventory journal. Their order pipeline remains usable.
+                using var inventory = File.Exists(Path.Combine(directory, "machine-inventory.v1.json"))
+                    ? new MachineInventoryReporter(directory,
+                        MachineInventoryReporter.Binding(config.ClientId, origin, config.ClientCertificateSha256),
+                        ProtectedDirectory.Check, ProtectedDirectory.CheckFile)
+                    : null;
                 using var coordinator = new UpdateCoordinator(certificate, journal, directory, config.ClientId,
                     origin, new Uri(config.Endpoint), metadataKey, packageKey, config.CodeSignerCertificateSha256);
                 coordinator.RequireCatalog(pipeline, catalogKey);
@@ -35,7 +41,12 @@ public static class UpdateWorker
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
                     prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
-                    () => { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); });
+                    () => { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); },
+                    inventory is null ? null : async token => {
+                        ValidateClientCertificate(certificate);
+                        using var inventoryHttp = UpdateTransport.Create(certificate);
+                        return await inventory.ReportAsync(inventoryHttp, origin, WindowsInstallerInventory.Installed(), token);
+                    });
                 if (handedOff) return; // ServiceMain reports Stopped; helper waits for it before opening journal.
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
@@ -51,10 +62,19 @@ public static class UpdateWorker
 
     internal static async Task<bool> RunAutomaticAsync<T>(Func<bool> pending, Func<CancellationToken, Task<string>> reconcile,
         Func<CancellationToken, Task<T>> poll, Action<T> handoff, TimeSpan interval, Action<string> report,
-        Func<TimeSpan, CancellationToken, Task> delay, CancellationToken stop, Action? beforePoll = null) where T : IDisposable
+        Func<TimeSpan, CancellationToken, Task> delay, CancellationToken stop, Action? beforePoll = null,
+        Func<CancellationToken, Task<string>>? inventory = null) where T : IDisposable
     {
         while (!stop.IsCancellationRequested)
         {
+            if (inventory is not null) {
+                try { report(await inventory(stop)); }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+                    System.Text.Json.JsonException or CryptographicException or HttpRequestException or OperationCanceledException or
+                    ArgumentException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+                { report("inventory_unavailable"); }
+            }
             try
             {
                 if (pending()) report(await reconcile(stop));

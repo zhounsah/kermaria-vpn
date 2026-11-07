@@ -44,6 +44,8 @@ public static class MachineInventoryTests
                     store.Record("org-a", "client-a", certA, concurrentKey, report with { Sequence = 3, ProductVersion = "0.1.5" }, now.AddSeconds(2)))));
                 Check(concurrent.Count(x => x) == 1, "Concurrence non idempotente");
                 Check(store.Read("org-a").Single().Report.ProductVersion == "0.1.5" && store.Read("org-b").Single().Report.ProductVersion == "0.1.3", "Filtrage ou version erronés");
+                using (var saved = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "machine-inventory.v1.json"))))
+                    Check(saved.RootElement.GetProperty("entries").GetArrayLength() == 2, "Anciens relevés conservés jusqu'à saturation");
                 var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-a", Path.Combine(dir, "audit.jsonl"), 0), inventory: store);
                 try {
                     await app.StartAsync();

@@ -18,7 +18,15 @@ if (args.SequenceEqual(new[] { "--initialize-journal" }))
     Console.WriteLine("Journal initialisé ; aucune consultation ni installation effectuée.");
     return;
 }
-if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation --service, --initialize-journal ou --initialize-catalog requise");
+if (args.SequenceEqual(new[] { "--initialize-inventory" }))
+{
+    var config = UpdateServiceConfiguration.Load(machineDirectory);
+    MachineInventoryReporter.Provision(machineDirectory,
+        MachineInventoryReporter.Binding(config.ClientId, new Uri(config.Origin), config.ClientCertificateSha256));
+    Console.WriteLine("Journal d'inventaire initialisé ; aucun relevé envoyé.");
+    return;
+}
+if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation --service, --initialize-journal, --initialize-catalog ou --initialize-inventory requise");
 Scm.Run();
 
 // SCM process. The separate LAB helper performs installation after this service exits.

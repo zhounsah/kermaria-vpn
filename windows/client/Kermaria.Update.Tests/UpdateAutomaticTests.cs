@@ -49,6 +49,17 @@ internal static class UpdateAutomaticTests
                 TimeSpan.Zero, _ => { }, (_, _) => { if (reconciles > 0) stop.Cancel(); return Task.CompletedTask; }, stop.Token);
             if (handed || handoffs != 1 || reconciles != 1) throw new Exception("Relais incertain répété");
         }
+        using (var stop = new CancellationTokenSource())
+        {
+            int inventories = 0, polls = 0; var events = new List<string>();
+            bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
+                _ => { polls++; return Task.FromResult(new Sample(() => { })); }, _ => { }, TimeSpan.Zero, events.Add,
+                (_, _) => { stop.Cancel(); return Task.CompletedTask; }, stop.Token,
+                () => throw new InvalidDataException("Maintenance indisponible"),
+                _ => { inventories++; return Task.FromResult("inventory_reported"); });
+            if (handed || inventories != 1 || polls != 0 || !events.SequenceEqual(["inventory_reported", "poll_or_handoff_unavailable"]))
+                throw new Exception("Inventaire bloqué par un prévol de maintenance");
+        }
     }
     private sealed class Sample(Action dispose) : IDisposable { public void Dispose() => dispose(); }
 }

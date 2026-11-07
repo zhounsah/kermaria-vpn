@@ -91,14 +91,18 @@ public sealed class MachineInventoryStore : IDisposable
                 return false;
             }
             ValidateNext(candidate);
-            if (entries.Count >= MaxEntries) throw new InvalidDataException("Inventaire saturé.");
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new MachineInventoryState(1, entries.Append(candidate).ToArray()), Json);
+            int previousIndex = entries.FindIndex(x => x.Organization == organization && x.ClientId == client);
+            if (previousIndex < 0 && entries.Count >= MaxEntries) throw new InvalidDataException("Inventaire saturé.");
+            var next = entries.ToArray();
+            if (previousIndex < 0) next = [.. next, candidate];
+            else next[previousIndex] = candidate;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new MachineInventoryState(1, next), Json);
             if (bytes.Length > MaxBytes) throw new InvalidDataException("Inventaire saturé.");
             var temp = Path.Combine(directory, ".machine-inventory-" + Guid.NewGuid().ToString("N"));
             try {
                 using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) { output.Write(bytes); output.Flush(true); }
                 checkFile(temp); checkDirectory(directory); checkFile(path);
-                File.Move(temp, path, true); hash = SHA256.HashData(bytes); entries.Add(candidate);
+                File.Move(temp, path, true); hash = SHA256.HashData(bytes); entries.Clear(); entries.AddRange(next);
             } catch { poisoned = true; throw; }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             return true;

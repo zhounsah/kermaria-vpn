@@ -1,10 +1,12 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
-> **Prévol updater corrigé en source :** `d8fa893` refuse polling et création du relais avant que l'agent soit `Stopped/Disabled` et le miniport `Down` ; build et tests locaux PASS. Non intégré au MSI `0.1.3` déjà installé. Le passage durable en maintenance et le relevé authentifié de la version MSI courante restent à implémenter. [Recette](../docs/RC2_AUTO_MAINTENANCE_GATE_20261107.md).
+> **Inventaire MSI RC2 en source, non déployé :** dernier relevé par poste sur le serveur, émission périodique mTLS depuis Windows Installer avec compteur durable, et affichage Web daté. Tests serveur/client et build Web locaux PASS. Le mode de maintenance agent v2 opt-in est codé, sans preuve SCM native. Les VM DEV conservent le MSI `0.1.3` et le Web antérieurs ; le listener machine, les identités et la publication demeurent absents. [État](../docs/ETAT_IMPLEMENTATION.md), [contrat](../server/control-api/INVENTAIRE_MSI_LAB.md).
+
+> **Prévol updater historique `d8fa893` :** il refusait polling et relais avant que l'agent soit `Stopped/Disabled` et le miniport `Down`. La source accepte désormais `Stopped/Manual` seulement avec la maintenance v2 explicite et journalisée. Aucun de ces changements n'est intégré au MSI `0.1.3` installé. [Recette](../docs/RC2_AUTO_MAINTENANCE_GATE_20261107.md).
 
 > **Downgrade refusé sur le clone :** le MSI signé `0.1.2` a rendu `1603` après détection de la version `0.1.3` installée ; produit, updater et sentinelles inchangés. Le protocole réseau anti-rollback reste à qualifier. [Recette native](../docs/RC2_UPGRADE_CANDIDATE_20261107.md).
 
-> **Précondition du helper automatique ouverte :** le MSI laisse l'agent `Stopped/Manual`, alors que le helper exige `Stopped/Disabled` pour installer. Aucun passage durable en maintenance avec restauration sûre n'est implémenté ; la pose automatique depuis l'état installé par défaut reste NO-GO. [Contrat et observation](../windows/client/Kermaria.Update/PIPELINE_AUTOMATIQUE_LAB.md).
+> **Précondition du helper automatique ouverte en qualification :** le MSI laisse l'agent `Stopped/Manual`, alors que le helper exige `Stopped/Disabled` pour installer. Le passage durable en maintenance et la restauration sont codés en opt-in, avec tests locaux, mais sans essai SCM natif ; la pose automatique depuis l'état installé par défaut reste NO-GO. [Contrat et observation](../windows/client/Kermaria.Update/PIPELINE_AUTOMATIQUE_LAB.md).
 
 > **Console Web source uniquement :** `7840b99` restreint la planification aux versions approuvées et publiées du catalogue courant ; build et 31 tests locaux PASS. Une commande de préparation de l'archive pour la VM DEV a été refusée avant exécution par `blocked by policy` et n'a pas été rejouée. La console native reste sur le Web de `508d822`. [Recette](../docs/RC2_ORDER_V2_NATIVE_20261107.md).
 

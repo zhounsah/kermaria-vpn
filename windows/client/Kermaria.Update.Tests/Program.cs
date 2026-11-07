@@ -29,6 +29,7 @@ await ApplyTests.RunAsync();
 UpdateCatalogTests.Run();
 await UpdateResultsTests.RunAsync();
 await UpdateAutomaticTests.RunAsync();
+await MachineInventoryReporterTests.RunAsync();
 HelperSnapshotTests.Run();
 AgentMaintenanceLeaseTests.Run();
 UpdateHealthTests.Run();
