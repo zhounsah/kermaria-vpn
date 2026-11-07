@@ -316,7 +316,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -329,6 +329,19 @@ public static class ControlApi
         });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
+        var staticRoot = webRoot ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        if (Directory.Exists(staticRoot)) {
+            var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.GetFullPath(staticRoot));
+            app.Lifetime.ApplicationStopped.Register(files.Dispose);
+            // La console est servie uniquement sur le listener local d'administration.
+            app.UseWhen(context => (machine is null || !machine.IsListener(context)) && !context.Request.Path.StartsWithSegments("/api") && !context.Request.Path.StartsWithSegments("/machine"), local => {
+                local.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+                local.UseStaticFiles(new StaticFileOptions { FileProvider = files, OnPrepareResponse = response => {
+                    response.Context.Response.Headers.CacheControl = "no-store";
+                    response.Context.Response.Headers.XContentTypeOptions = "nosniff";
+                } });
+            });
+        }
         if (machine is not null) app.Lifetime.ApplicationStopped.Register(machine.Dispose);
         var engine = new EngineStatusClient(settings, clock);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);

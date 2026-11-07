@@ -26,6 +26,10 @@ public static class UpdateAdminApiTests
         var package = new UpdatePackage("0.1.2", 3, Convert.ToHexStringLower(hash), content.Length,
             Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
         var envelope = UpdateAuthority.Sign(new("org-lab", 1, now.AddHours(2), [package]), catalogKey, now);
+        var staticDir = Path.Combine(dir, "web"); Directory.CreateDirectory(staticDir);
+        File.WriteAllText(Path.Combine(staticDir, "index.html"), "<html>console fixture</html>");
+        Directory.CreateDirectory(Path.Combine(staticDir, "api", "v1", "updates"));
+        File.WriteAllText(Path.Combine(staticDir, "api", "v1", "updates", "status"), "fixture à ne jamais servir");
         using var store = new UpdateStore(dir, catalogKey, packageKey, true);
         using var journal = new UpdateMachineJournal(dir, catalogKey, true, _ => { }, _ => { });
         var deploymentId = Guid.NewGuid(); var eventId = Guid.NewGuid();
@@ -38,7 +42,7 @@ public static class UpdateAdminApiTests
         var result = new UpdateMachineResult(binding.DeploymentId, 1, eventId.ToString("D"), "failed", package.Version);
         var resultBytes = JsonSerializer.SerializeToUtf8Bytes(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         journal.RecordResult("org-lab", "client-a", binding.CertificateSha256, resultBytes, eventId.ToString("D"), now);
-        var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store, machineJournal: journal);
+        var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store, machineJournal: journal, webRoot: staticDir);
         var disabled = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit-disabled.jsonl"), 0));
         try
         {
@@ -48,6 +52,9 @@ public static class UpdateAdminApiTests
             using var off = new HttpClient { BaseAddress = Address(disabled) };
             off.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
             using (var unavailable = await off.GetAsync("/api/v1/updates/status")) Check(unavailable.StatusCode == HttpStatusCode.ServiceUnavailable, "Stockage désactivé exposé");
+            using (var page = await http.GetAsync("/")) {
+                Check(page.StatusCode == HttpStatusCode.OK && (await page.Content.ReadAsStringAsync()).Contains("console fixture") && page.Headers.CacheControl?.NoStore == true, "Console statique locale indisponible");
+            }
             using (var anonymous = await http.GetAsync("/api/v1/updates/status")) Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Statut anonyme");
             using (var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/updates/results")) {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
