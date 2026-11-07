@@ -137,8 +137,13 @@ public sealed class MachineEndpoint : IDisposable
     public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
         context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
 
-    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null)
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null)
     {
+        if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/catalog" && HttpMethods.IsGet(context.Request.Method))
+        {
+            await HandleUpdateCatalog(context, organization, audit, correlation, updateStore);
+            return;
+        }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/poll" && HttpMethods.IsGet(context.Request.Method))
         {
             await HandleUpdatePoll(context, organization, audit, correlation);
@@ -170,6 +175,20 @@ public sealed class MachineEndpoint : IDisposable
         var outcome = client is null ? "denied" : "unavailable";
         if (!audit.Audit(actor, "machine.update.poll", client ?? "", outcome, correlation)) { context.Response.StatusCode = 503; return; }
         context.Response.StatusCode = client is null ? 403 : 503;
+    }
+
+    private async Task HandleUpdateCatalog(HttpContext context, string organization, LabState audit, string correlation, UpdateStore? store)
+    {
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.update.catalog", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        var client = await AuthenticateUpdateClient(context, organization, audit);
+        if (client is null) { context.Response.StatusCode = audit.Audit(actor, "machine.update.catalog", "", "denied", correlation) ? 403 : 503; return; }
+        SignedUpdateCatalog? envelope = null;
+        try { if (store is not null) envelope = store.ReadCurrentCatalog(organization, DateTimeOffset.UtcNow); }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { }
+        if (!audit.Audit(actor, "machine.update.catalog", client, envelope is null ? "unavailable" : "served", correlation)) { context.Response.StatusCode = 503; return; }
+        if (envelope is null) { context.Response.StatusCode = 503; return; }
+        await context.Response.WriteAsJsonAsync(envelope, context.RequestAborted);
     }
 
     private async Task<string?> AuthenticateUpdateClient(HttpContext context, string organization, LabState audit)

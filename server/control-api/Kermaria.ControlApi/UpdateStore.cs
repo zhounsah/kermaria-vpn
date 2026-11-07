@@ -163,6 +163,12 @@ public sealed class UpdateStore : IDisposable
         lock (sync) { CheckReady(); return events.Where(e => e.Organization == organization).Select(Clone).ToArray(); }
     }
 
+    // Retourne uniquement l'enveloppe courante authentifiée et non expirée de l'organisation.
+    public SignedUpdateCatalog ReadCurrentCatalog(string organization, DateTimeOffset now)
+    {
+        lock (sync) { CheckReady(); return Current(organization, now).Item2; }
+    }
+
     public UpdatePackage PackageForRequest(string organization, long revision, string version)
     {
         lock (sync)

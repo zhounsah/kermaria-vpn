@@ -343,7 +343,7 @@ public static class ControlApi
             context.Items["correlation"] = correlation;
             if (machine is not null && machine.IsListener(context))
             {
-                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal);
+                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore);
                 return;
             }
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }

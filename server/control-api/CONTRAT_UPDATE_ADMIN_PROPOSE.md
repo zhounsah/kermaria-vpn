@@ -52,7 +52,9 @@ Le stockage journalise les opérations acceptées dans la même transaction que 
 
 ## Contrat machine préparatoire
 
-Le listener machine existant exige TLS et certificat client, puis lie son empreinte à un unique enrôlement appliqué de l'organisation. Il refuse les cookies, jetons Bearer, origines navigateur et paramètres de requête. `GET /machine/v1/updates/poll` répond actuellement `503` après authentification : aucun ordre n'est délivré.
+Le listener machine existant exige TLS et certificat client, puis lie son empreinte à un unique enrôlement appliqué de l'organisation. Il refuse les cookies, jetons Bearer, origines navigateur et paramètres de requête. `GET /machine/v1/updates/catalog` retourne l’enveloppe JSON `payload`/`signature` du catalogue courant signé et non expiré, uniquement pour l’organisation du certificat ; il répond `403` si l’identité est refusée et `503` si le stockage ou le catalogue est indisponible. Le client doit vérifier lui-même signature, organisation, expiration, révision et association au paquet, et conserver sa protection anti-rejeu. Cette route n’a pas encore été qualifiée en mTLS réel.
+
+`GET /machine/v1/updates/poll` répond actuellement `503` après authentification : aucun ordre n'est délivré.
 
 `POST /machine/v1/updates/results` accepte uniquement `application/json` et un en-tête `Idempotency-Key` égal à `eventId`. Le corps est borné à 4096 octets, avec tous les champs obligatoires :
 

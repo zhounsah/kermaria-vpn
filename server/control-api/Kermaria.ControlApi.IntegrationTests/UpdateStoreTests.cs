@@ -38,6 +38,9 @@ public static class UpdateStoreTests
                 Reject(() => store.StoreCatalog(actor with { Organization = "org-other" }, Guid.NewGuid(), envelope, now), "Catalogue inter-organisation accepté");
                 Reject(() => store.StoreCatalog(actor, Guid.NewGuid(), envelope with { Payload = Convert.ToBase64String("{}"u8) }, now), "Catalogue altéré accepté");
                 Check(store.StoreCatalog(actor, catalogId, envelope, now), "Catalogue non stocké");
+                Check(store.ReadCurrentCatalog("org-lab", now) == envelope, "Enveloppe signée perdue");
+                Reject(() => store.ReadCurrentCatalog("org-other", now), "Catalogue inter-organisation accessible");
+                Reject(() => store.ReadCurrentCatalog("org-lab", now.AddHours(3)), "Catalogue expiré accessible");
                 Check(!store.StoreCatalog(actor, catalogId, envelope, now), "Rejeu catalogue non reconnu");
                 Reject(() => store.StoreCatalog(actor, catalogId, envelope with { Signature = "AA==" }, now), "Clé réutilisée avec contenu distinct");
                 Reject(() => store.StoreCatalog(actor, Guid.NewGuid(), envelope, now), "Révision répétée acceptée");
