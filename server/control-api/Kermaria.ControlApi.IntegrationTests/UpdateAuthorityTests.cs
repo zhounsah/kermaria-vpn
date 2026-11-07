@@ -34,6 +34,17 @@ public static class UpdateAuthorityTests
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog, "a", 2, now.AddMinutes(11)), "anti rollback");
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog, "other", 1, now.AddMinutes(11)), "cible étrangère");
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog with { Packages = [package with { Revoked = true }] }, "a", 1, now.AddMinutes(11)), "version révoquée");
+        // Deux bibliothèques distinctes échangent des octets signés, sans serveur ni MSI réel.
+        var numericPackage = package with { Version = "0.1.0.2" };
+        var numericCatalog = catalog with { Packages = [numericPackage] };
+        var verified = UpdateAuthority.Verify(UpdateAuthority.Sign(numericCatalog, catalogKey, now), catalogKey, "org-lab", 5, now);
+        var numericRollout = rollout with { Version = numericPackage.Version, NotBefore = now };
+        var order = UpdateAuthority.CreateDeployment(verified, numericRollout, "a", 1, 7, Guid.NewGuid(), new Uri("https://updates.example/package.msi"), now, now.AddMinutes(20), catalogKey);
+        var wire = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(order, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        var clientOrder = Kermaria.Update.UpdateMetadata.Verify(wire, catalogKey, "a", 6, now, new Uri("https://updates.example/"));
+        Kermaria.Update.PackageDigest.VerifyAsync(new MemoryStream(bytes), clientOrder.Package, packageKey, CancellationToken.None).GetAwaiter().GetResult();
+        Reject(() => Kermaria.Update.UpdateMetadata.Verify(wire, catalogKey, "b", 6, now, new Uri("https://updates.example/")), "ordre destiné à un autre poste");
+        Reject(() => UpdateAuthority.CreateDeployment(verified, numericRollout, "c", 1, 7, Guid.NewGuid(), new Uri("https://updates.example/package.msi"), now, now.AddMinutes(20), catalogKey), "lot pas encore ouvert");
         Console.WriteLine("UpdateAuthority : contrats et refus vérifiés (fixtures).");
     }
 }

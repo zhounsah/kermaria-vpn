@@ -52,6 +52,24 @@ public static class UpdateAuthority
         var digest = hash.GetHashAndReset();
         if (length != package.Size || !CryptographicOperations.FixedTimeEquals(digest, Convert.FromHexString(package.Sha256)) || !packageKey.VerifyHash(digest, signature, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)) throw new InvalidDataException("Intégrité ou signature du paquet invalide.");
     }
+    // Prépare uniquement une enveloppe : l'appelant doit authentifier et autoriser le poste,
+    // vérifier le catalogue, conserver l'état anti-rejeu et confirmer le paquet avant publication.
+    public static SignedUpdateCatalog CreateDeployment(UpdateCatalog catalog, UpdateRollout rollout, string client,
+        long installedSequence, long orderSequence, Guid deploymentId, Uri packageUri,
+        DateTimeOffset now, DateTimeOffset expiresAt, ECDsa signingKey) {
+        RequireKey(signingKey);
+        if (orderSequence <= 0 || deploymentId == Guid.Empty || !IsEligible(rollout, catalog, client, installedSequence, now) ||
+            expiresAt <= now || expiresAt > catalog.ExpiresAt || !packageUri.IsAbsoluteUri || packageUri.Scheme != Uri.UriSchemeHttps ||
+            packageUri.UserInfo.Length != 0 || packageUri.Fragment.Length != 0 || !Version.TryParse(rollout.Version, out _))
+            throw new InvalidDataException("Ordre de mise à jour invalide.");
+        var package = catalog.Packages.Single(p => p.Version == rollout.Version);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new {
+            schema = "kermaria-update-deployment-v1", clientId = client, deploymentId = deploymentId.ToString("D"),
+            sequence = orderSequence, version = package.Version, notBefore = now, expiresAt, revoked = false,
+            package = new { url = packageUri.AbsoluteUri, size = package.Size, sha256 = package.Sha256, signature = package.Signature }
+        }, Json);
+        return new(Convert.ToBase64String(payload), Convert.ToBase64String(signingKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
+    }
     // Ordre stable explicite ; ce calcul ne constitue pas une preuve de livraison ou d'installation.
     public static bool IsEligible(UpdateRollout rollout, UpdateCatalog catalog, string client, long installedSequence, DateTimeOffset now) {
         if (rollout is null || catalog is null || rollout.Organization != catalog.Organization || !LabSettings.ValidId(rollout.Organization ?? "") || !ValidVersion(rollout.Version) || rollout.Clients is null || rollout.Clients.Length is < 1 or > 10000 || rollout.Clients.Any(x => !LabSettings.ValidId(x ?? "")) || rollout.Clients.Distinct(StringComparer.Ordinal).Count() != rollout.Clients.Length || rollout.BatchSize is < 1 or > 10000 || rollout.IntervalMinutes is < 1 or > 10080 || installedSequence < 0 || catalog.ExpiresAt <= now) return false;

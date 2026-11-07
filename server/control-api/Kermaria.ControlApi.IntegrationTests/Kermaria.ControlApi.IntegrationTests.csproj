@@ -1,7 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\Kermaria.ControlApi\Kermaria.ControlApi.csproj" />
+    <ProjectReference Include="..\..\..\windows\client\Kermaria.Update\Kermaria.Update.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
