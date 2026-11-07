@@ -11,9 +11,13 @@ if (args.Contains("--inspect-lab-signature", StringComparer.Ordinal))
 {
     if (args.Length != 3 || args[0] != "--inspect-lab-signature" || Environment.GetEnvironmentVariable("KVPN_LAB_SIGNATURE_CHECK") != "LAB_ONLY" || !Path.IsPathFullyQualified(args[1]))
         throw new InvalidOperationException("Diagnostic de signature LAB_ONLY invalide.");
-    using var package = new FileStream(args[1], FileMode.Open, FileAccess.Read, FileShare.Read);
-    UpdatePackageAuthenticode.Verify(args[1], package, args[2]);
-    Console.WriteLine("Signature et pin LAB_ONLY valides.");
+    try {
+        using var package = new FileStream(args[1], FileMode.Open, FileAccess.Read, FileShare.Read);
+        UpdatePackageAuthenticode.Verify(args[1], package, args[2]);
+        Console.WriteLine("Signature et pin LAB_ONLY valides.");
+    } catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException) {
+        Console.Error.WriteLine("Signature ou pin LAB_ONLY refusé."); Environment.ExitCode = 1;
+    }
     return;
 }
 if (args.Contains("--service-lab", StringComparer.Ordinal))

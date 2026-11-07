@@ -19,3 +19,11 @@ L'arrêt du service a été suivi de la disparition de l'écoute sur 5088 ; le s
 ## Limites
 
 Aucun catalogue ni paquet n'a été publié sur la VM. Le stockage est fermé, le certificat de code LAB_ONLY et son pin ne sont pas qualifiés dans la VM serveur, les cibles ne sont pas vérifiées pour publication, et aucun ordre ou résultat client réel n'a été échangé. La console est donc déployée pour supervision et préparation ; la distribution et l'installation automatiques ne sont pas opérationnelles. Les commits postérieurs au commit publié ne sont pas présents dans cette installation.
+
+## Qualification Authenticode ciblée
+
+Le MSI intégré `1687caf3a07d8b34fb5806b06f0fa91755f449e52c78f5a472970ad2725fdc85` a été copié par PowerShell Direct dans `C:\LAB_ONLY\KermariaVPN\RC2Admin\qualification` et son empreinte vérifiée dans la VM. Avant confiance LAB_ONLY, Windows renvoyait `UnknownError` pour la chaîne non approuvée. Le certificat public de signature de code `a3f564ac1df733c5e34028893c20a2e70bb252535ee9d94e64573ad9606219a6`, distinct de la CA VPN et sans clé privée, a ensuite été ajouté uniquement aux magasins `LocalMachine\Root` et `LocalMachine\TrustedPublisher` de cette VM ; son absence préalable a été vérifiée.
+
+Après ajout, `Get-AuthenticodeSignature` indique `Valid` sur le MSI et sur une copie `.bin` de même empreinte. La construction de chaîne avec usage signature de code, révocation `Online` et exclusion de la racine réussit. Le vérificateur serveur du commit `15e8989` a accepté le bon pin et refusé un pin différent sur cette copie. Cette vérification a été exécutée comme diagnostic local ; le service SCM en cours exécute toujours `164bf36`. Le certificat de test étant auto-signé et racine de la chaîne, ces essais ne démontrent pas la révocation d'une autorité ni la disponibilité d'une CRL. Aucun MSI n'a été installé ni publié par cette opération.
+
+Retour arrière de confiance : après vérification qu'aucun autre essai n'utilise ce certificat, retirer uniquement ce certificat public correspondant au SHA-256 ci-dessus des deux magasins de **cette VM**, puis vérifier son absence et le retour à une chaîne non approuvée. Conserver les fichiers et journaux d'essai. Cette suppression n'a pas été exécutée ; les deux entrées de confiance LAB_ONLY sont actuellement présentes.
