@@ -40,6 +40,9 @@ public sealed class UpdateEnrollmentStore : IDisposable
                     !operations.TryAdd(ev.IdempotencyKey, ev) || operations.Count > 10000 ||
                     ev.Action is not ("request" or "approve" or "revoke")) throw new InvalidDataException("Journal d'enrôlement invalide.");
                 var prior = requests.GetValueOrDefault(ev.Entry.RequestId);
+                if (ev.Action == "request" && (KeyBoundToDifferentIdentity(ev.Entry.PublicKeySha256, ev.Organization, ev.Entry.ClientId) ||
+                    requests.Values.Any(e => e.Organization == ev.Organization && e.ClientId == ev.Entry.ClientId && e.State != "revoked")))
+                    throw new InvalidDataException("Identité machine ambiguë dans le journal.");
                 if (ev.Action == "request" ? prior is not null || ev.Entry.State != "requested" :
                     prior is null || prior.Organization != ev.Organization || prior.ClientId != ev.Entry.ClientId ||
                     prior.PublicKeySha256 != ev.Entry.PublicKeySha256 ||
@@ -89,7 +92,8 @@ public sealed class UpdateEnrollmentStore : IDisposable
         lock (sync)
         {
             if (Replay(key, actor, "request", fingerprint, reasonHash, out var replay)) return (false, replay);
-            if (requests.ContainsKey(requestId) || requests.Values.Any(e => e.Organization == actor.Organization && e.ClientId == clientId && e.State != "revoked"))
+            if (requests.ContainsKey(requestId) || KeyBoundToDifferentIdentity(publicKey, actor.Organization, clientId) ||
+                requests.Values.Any(e => e.Organization == actor.Organization && e.ClientId == clientId && e.State != "revoked"))
                 throw new InvalidDataException("Identité déjà demandée ou active.");
             var entry = new UpdateEnrollmentEntry(actor.Organization, clientId, requestId, "requested", publicKey, null, null, now);
             Commit(new(now, actor.Name, actor.Organization, "request", key, fingerprint, reasonHash, entry));
@@ -165,6 +169,9 @@ public sealed class UpdateEnrollmentStore : IDisposable
         { poisoned = true; throw new IOException("Journal d'enrôlement indisponible.", e); }
     }
     private void CheckReady() { if (poisoned) throw new IOException("Journal d'enrôlement indisponible."); }
+    // A key remains bound to its original organization and client even after revocation.
+    private bool KeyBoundToDifferentIdentity(string publicKey, string organization, string clientId) =>
+        requests.Values.Any(e => e.PublicKeySha256 == publicKey && (e.Organization != organization || e.ClientId != clientId));
     private static string Fingerprint<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     internal static bool HasExactIdentity(X509Certificate2 certificate, string organization, string clientId)

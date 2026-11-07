@@ -34,6 +34,9 @@ public static class UpdateEnrollmentTests
             using var clientKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var (csr, cert) = Identity("org-lab", "client-a", now, clientKey);
             var (foreignCsr, foreignCert) = Identity("org-other", "client-a", now);
+            var (sharedForeignCsr, _) = Identity("org-other", "client-a", now, clientKey);
+            var (sharedForeignOtherClientCsr, _) = Identity("org-other", "client-b", now, clientKey);
+            var (sharedClientCsr, _) = Identity("org-lab", "client-b", now, clientKey);
             var (codeSignCsr, codeSignCert) = Identity("org-lab", "client-a", now, clientKey, codeSigning: true);
             var (_, caCert) = Identity("org-lab", "client-a", now, clientKey, isCa: true);
             var requestId = Guid.NewGuid(); var requestKey = Guid.NewGuid(); var approvalKey = Guid.NewGuid();
@@ -46,6 +49,8 @@ public static class UpdateEnrollmentTests
                 Reject(() => store.Request(actor, Guid.NewGuid(), "reason", "client-a", Guid.NewGuid(), corrupted, now), "Preuve de possession invalide acceptée");
                 var requested = store.Request(actor, requestKey, "reason", "client-a", requestId, csr, now);
                 Check(requested.Created && requested.Entry.State == "requested", "Demande absente");
+                Reject(() => store.Request(other, Guid.NewGuid(), "reason", "client-a", Guid.NewGuid(), sharedForeignCsr, now), "Clé partagée entre organisations acceptée");
+                Reject(() => store.Request(actor, Guid.NewGuid(), "reason", "client-b", Guid.NewGuid(), sharedClientCsr, now), "Clé partagée entre clients acceptée");
                 Check(!store.Request(actor, requestKey, "reason", "client-a", requestId, csr, now).Created, "Rejeu de demande non idempotent");
                 Reject(() => store.Request(actor, requestKey, "different", "client-a", requestId, csr, now), "Collision d'idempotence acceptée");
                 Reject(() => store.Approve(other, Guid.NewGuid(), "reason", requestId, cert, now), "Organisation étrangère approuvée");
@@ -62,9 +67,22 @@ public static class UpdateEnrollmentTests
                 store.Revoke(actor, Guid.NewGuid(), "reason", requestId, now);
                 Check(UpdateMachineIdentity.Resolve(parsed, store.Read("org-lab"), now) is null, "Révocation ignorée");
                 Reject(() => store.Approve(actor, approvalKey, "reason", requestId, cert, now), "Rejeu d'approbation après révocation accepté");
+                Reject(() => store.Request(other, Guid.NewGuid(), "reason", "client-a", Guid.NewGuid(), sharedForeignCsr, now), "Clé révoquée réaffectée à une autre organisation");
             }
             using (var reopened = new UpdateEnrollmentStore(path, _ => true))
+            {
                 Check(reopened.Read("org-lab") is [{ State: "revoked" }] && reopened.Read("org-other").Length == 0, "Reprise ou isolation incorrecte");
+                Reject(() => reopened.Request(other, Guid.NewGuid(), "reason", "client-a", Guid.NewGuid(), sharedForeignCsr, now), "Liaison de clé perdue après redémarrage");
+                Check(reopened.Request(actor, Guid.NewGuid(), "reason", "client-a", Guid.NewGuid(), csr, now).Created, "Renouvellement de la même identité refusé");
+                Check(reopened.Request(other, Guid.NewGuid(), "reason", "client-a", Guid.NewGuid(), foreignCsr, now).Created, "Clé distincte d'une autre organisation refusée");
+            }
+            // Simulate a legacy journal with a key previously accepted for another organization.
+            var legacy = Path.Combine(root, "legacy.jsonl");
+            using (var independent = new UpdateEnrollmentStore(legacy, _ => true))
+                independent.Request(other, Guid.NewGuid(), "reason", "client-b", Guid.NewGuid(), sharedForeignOtherClientCsr, now);
+            var ambiguous = Path.Combine(root, "ambiguous.jsonl");
+            File.WriteAllText(ambiguous, File.ReadAllText(path) + File.ReadAllText(legacy));
+            Reject(() => { using var invalid = new UpdateEnrollmentStore(ambiguous, _ => true); }, "Journal historique ambigu accepté");
             using (var denied = new UpdateEnrollmentStore(Path.Combine(root, "denied.jsonl"), _ => false))
             {
                 var id = Guid.NewGuid(); denied.Request(actor, Guid.NewGuid(), "reason", "client-a", id, csr, now);
