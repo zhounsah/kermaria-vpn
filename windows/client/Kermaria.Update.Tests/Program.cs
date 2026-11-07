@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -75,6 +76,63 @@ try
     // The injected checks are test doubles. Production uses Windows ACL checks.
     Action<string> checkDir = path => { if (!Directory.Exists(path)) throw new InvalidDataException(); };
     Action<string> checkFile = path => { if (!File.Exists(path)) throw new InvalidDataException(); };
+    var configPath = Path.Combine(testDirectory, "update-config.json");
+    var encodedKey = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+    var configuration = new JsonObject
+    {
+        ["schema"] = "kermaria-update-config-v1", ["clientId"] = "client-1", ["origin"] = origin.ToString(),
+        ["endpoint"] = "https://updates.example/poll", ["clientCertificateSha256"] = new string('A', 64),
+        ["metadataPublicKey"] = encodedKey, ["packagePublicKey"] = encodedKey, ["pollIntervalSeconds"] = 60
+    };
+    void WriteConfig(JsonObject value) => File.WriteAllText(configPath, value.ToJsonString());
+    WriteConfig(configuration);
+    var loaded = UpdateServiceConfiguration.Load(testDirectory, checkDir, checkFile);
+    if (loaded.ClientId != "client-1" || loaded.PollIntervalSeconds != 60) throw new Exception("Configuration valide refusée");
+    void RejectConfig(string name, Action<JsonObject> mutate)
+    {
+        var candidate = (JsonObject)configuration.DeepClone(); mutate(candidate); WriteConfig(candidate);
+        Reject(name, () => UpdateServiceConfiguration.Load(testDirectory, checkDir, checkFile));
+    }
+    RejectConfig("origine HTTP", x => x["origin"] = "http://updates.example/");
+    RejectConfig("endpoint tiers", x => x["endpoint"] = "https://evil.example/poll");
+    RejectConfig("configuration inconnue", x => x["command"] = "install");
+    RejectConfig("intervalle nul", x => x["pollIntervalSeconds"] = 0);
+    RejectConfig("clé invalide", x => x["metadataPublicKey"] = "AA==");
+    RejectConfig("identité cliente absente", x => x.Remove("clientCertificateSha256"));
+    File.WriteAllText(configPath, configuration.ToJsonString().Replace("\"clientId\":\"client-1\"", "\"clientId\":\"client-1\",\"clientId\":\"other\""));
+    Reject("configuration dupliquée", () => UpdateServiceConfiguration.Load(testDirectory, checkDir, checkFile));
+    WriteConfig(configuration);
+    Reject("ACL de configuration refusée", () => UpdateServiceConfiguration.Load(testDirectory, checkDir, _ => throw new InvalidDataException()));
+    if (OperatingSystem.IsWindows())
+    {
+        using var certKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var noUsage = new CertificateRequest("CN=kvp-test", certKey, HashAlgorithmName.SHA256);
+        using var noUsageCert = noUsage.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1));
+        Reject("certificat sans usage client", () => UpdateWorker.ValidateClientCertificate(noUsageCert));
+        var untrusted = new CertificateRequest("CN=kvp-untrusted", certKey, HashAlgorithmName.SHA256);
+        var usages = new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") };
+        untrusted.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(usages, true));
+        using var untrustedCert = untrusted.CreateSelfSigned(now.AddMinutes(-1), now.AddDays(1));
+        Reject("certificat client non fiable", () => UpdateWorker.ValidateClientCertificate(untrustedCert));
+    }
+
+    using (var stop = new CancellationTokenSource())
+    {
+        var events = new List<string>(); int attempts = 0;
+        await UpdateWorker.RunPollingAsync(_ =>
+        {
+            attempts++;
+            return attempts == 1 ? Task.FromException(new HttpRequestException()) : Task.CompletedTask;
+        }, TimeSpan.FromSeconds(60), events.Add, (_, _) => { if (attempts == 2) stop.Cancel(); return Task.CompletedTask; }, stop.Token);
+        if (!events.SequenceEqual(new[] { "poll_unavailable", "package_checked_not_installed" })) throw new Exception("États du polling incorrects");
+    }
+    using (var stop = new CancellationTokenSource())
+    {
+        var events = new List<string>();
+        await UpdateWorker.RunPollingAsync(token => { stop.Cancel(); return Task.FromCanceled(token); }, TimeSpan.FromSeconds(60),
+            events.Add, (_, _) => throw new Exception("Attente après arrêt"), stop.Token);
+        if (events.Count != 0) throw new Exception("État fictif pendant l'arrêt");
+    }
     var binding = ReplayJournal.Binding("client-1", origin, key.ExportSubjectPublicKeyInfo());
     using (var initial = new ReplayJournal(testDirectory, binding, checkDir, checkFile, true))
     {

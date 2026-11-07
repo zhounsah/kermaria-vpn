@@ -1,6 +1,6 @@
 # Mise à jour cliente : fondations et contrat proposé
 
-État : bibliothèque expérimentale et processus SCM indépendant compilable. Le service reste inactif, n'appelle pas encore la bibliothèque et n'installe rien. Aucun endpoint n'est activé. Les tests sont locaux ; aucune communication avec un serveur ni installation Windows n'est démontrée. La mise à jour reste indisponible.
+État : bibliothèque expérimentale et processus SCM indépendant compilable. Le service peut consulter un endpoint explicitement configuré après provisionnement, mais n'installe rien. Aucun serveur existant n'est supposé. Les tests sont locaux ; aucune communication avec un serveur ni installation Windows n'est démontrée. L'installation automatique reste indisponible.
 
 ## Échange proposé
 
@@ -30,9 +30,25 @@ Les contrôles ACL réels, le succès Authenticode avec un MSI signé et les com
 
 ## Service et reste à réaliser avant activation
 
-Projet `../Kermaria.Update.Service/Kermaria.Update.Service.csproj`, exécutable `Kermaria.Update.Service.exe --service`, nom SCM `KermariaVpnUpdate`, cible `net10.0-windows`. Publier l'ensemble du répertoire avec .NET 10 Windows disponible ou en autonome ; le service journalise `unavailable_not_configured` et attend l'arrêt. Il n'est ni enregistré ni validé sous SCM. Le nom et le comportement sont une proposition d'intégration pour l'installateur, pas une validation de celui-ci.
+Projet `../Kermaria.Update.Service/Kermaria.Update.Service.csproj`, exécutable `Kermaria.Update.Service.exe --service`, nom SCM `KermariaVpnUpdate`, cible `net10.0-windows`. Publier l'ensemble du répertoire avec .NET 10 Windows disponible ou en autonome. Il n'est ni enregistré ni validé sous SCM. Le nom et le comportement sont une proposition d'intégration pour l'installateur, pas une validation de celui-ci.
 
-- Raccordement du processus SCM, configuration et enrôlement protégés, sélection de certificat et clés de confiance, rotation et révocation des clés.
+### Configuration machine explicite
+
+Le service lit uniquement `%ProgramData%\KermariaVPN\Update\update-config.json`. Le répertoire et le fichier doivent déjà exister sur un disque local et satisfaire les contrôles d'ACL et de propriétaires du code ; ils ne sont pas créés automatiquement. La configuration ne contient aucune clé privée. Exemple de structure, les valeurs entre chevrons sont à remplacer :
+
+```json
+{"schema":"kermaria-update-config-v1","clientId":"client-1","origin":"https://updates.example/","endpoint":"https://updates.example/poll","clientCertificateSha256":"<SHA256_CERTIFICAT_CLIENT_HEX>","metadataPublicKey":"<SPKI_P256_BASE64>","packagePublicKey":"<SPKI_P256_BASE64>","pollIntervalSeconds":300}
+```
+
+Les clés sont des SubjectPublicKeyInfo DER publics, encodés en Base64 canonique. L'empreinte SHA-256 désigne exactement un certificat avec clé privée dans `LocalMachine\My`, usage `clientAuth` explicite, chaîne de confiance Windows et contrôle de révocation en ligne. La clé privée doit être accessible au compte du service. L'endpoint doit être HTTPS et sur l'origine configurée, sans identifiant ni fragment ; l'intervalle va de 60 à 86400 secondes. Les champs inconnus, manquants et dupliqués sont refusés. Le client HTTPS n'accepte pas les redirections et conserve la validation TLS Windows.
+
+Après avoir provisionné le répertoire et la configuration protégés, un administrateur peut initialiser le journal une seule fois avec `Kermaria.Update.Service.exe --initialize-journal`. Cette commande refuse un journal existant ; elle ne doit pas servir à contourner une perte ou une restauration. Le service normal n'initialise jamais le journal. Un changement de configuration exige un redémarrage ; un changement d'identité, d'origine ou de clé de métadonnées exige une procédure explicite de migration du journal, non fournie ici.
+
+Après vérification de la configuration, du certificat et du journal, le service lance le polling en série. Il émet `configuration_or_identity_unavailable` si ses prérequis sont indisponibles, `poll_unavailable` en cas d'échec de consultation ou de vérification et `package_checked_not_installed` uniquement lorsque le paquet a passé les contrôles implémentés. Ces événements ne prouvent ni installation ni état VPN. En cas d'échec de démarrage des prérequis, une nouvelle tentative intervient après 60 secondes ; la consultation utilise l'intervalle configuré. Une même enveloppe déjà réservée peut entraîner un nouveau téléchargement à chaque consultation : aucun accusé ou état final serveur n'est encore implémenté.
+
+La réponse attendue est actuellement HTTP 200 avec un ordre signé individuel. Une réponse « aucune mise à jour », y compris HTTP 204, est signalée comme indisponible jusqu'à définition et test d'un contrat explicite côté serveur.
+
+- Qualification réelle du processus SCM, de la configuration et du certificat mTLS ; enrôlement, rotation et révocation des clés de signature.
 - Qualification du journal et de son initialisation, gestion des restaurations, ancrage contre retour arrière privilégié, anti-rollback des versions et horloge fiable.
 - Qualification du stockage et du téléchargement, gestion des fichiers résiduels et politique de signature et d'éditeur MSI, avec révocation vérifiée.
 - Politique de session VPN, installation MSI contrôlée et non concurrente, reprise après interruption, contrôles de santé, résultat persistant et remontée authentifiée avec rejeu idempotent ; rollback démontré.

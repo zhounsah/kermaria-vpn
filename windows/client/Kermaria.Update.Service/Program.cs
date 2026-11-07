@@ -1,17 +1,26 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Kermaria.Update;
 
-if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation SCM --service requise");
+var machineDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
+if (args.SequenceEqual(new[] { "--initialize-journal" }))
+{
+    var config = UpdateServiceConfiguration.Load(machineDirectory);
+    using var key = UpdateServiceConfiguration.ImportKey(config.MetadataPublicKey);
+    ReplayJournal.Provision(machineDirectory, ReplayJournal.Binding(config.ClientId, new Uri(config.Origin), key.ExportSubjectPublicKeyInfo()));
+    Console.WriteLine("Journal initialisé ; aucune consultation ni installation effectuée.");
+    return;
+}
+if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation --service ou --initialize-journal requise");
 Scm.Run();
 
-// Independent SCM process. The update pipeline is deliberately not activated until
-// configuration, durable identity, version policy and service integration are qualified.
+// Independent SCM process. It polls only with provisioned configuration and never installs.
 static class Scm
 {
     const string Name = "KermariaVpnUpdate";
     const uint OwnProcess = 0x10, Stopped = 1, StartPending = 2, StopPending = 3, Running = 4;
-    static readonly ManualResetEventSlim Stop = new(false);
+    static readonly CancellationTokenSource Stop = new();
     static readonly ServiceMain MainDelegate = ServiceMainCallback;
     static readonly Handler HandlerDelegate = Control;
     static IntPtr handle;
@@ -48,7 +57,7 @@ static class Scm
     }
     static uint Control(uint control, uint eventType, IntPtr eventData, IntPtr context)
     {
-        if (control is 1 or 5) { try { Set(StopPending); Stop.Set(); } catch { return 1; } }
+        if (control is 1 or 5) { try { Set(StopPending); Stop.Cancel(); } catch { return 1; } }
         return 0;
     }
     static void ServiceMainCallback(uint argc, IntPtr argv)
@@ -56,7 +65,13 @@ static class Scm
         handle = RegisterServiceCtrlHandlerEx(Name, HandlerDelegate, IntPtr.Zero);
         if (handle == IntPtr.Zero) return;
         uint error = 0;
-        try { Set(StartPending); Log("unavailable_not_configured"); Set(Running); Stop.Wait(); }
+        try
+        {
+            Set(StartPending);
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
+            Set(Running);
+            UpdateWorker.RunAsync(directory, Log, Stop.Token).GetAwaiter().GetResult();
+        }
         catch { error = 1064; }
         finally { try { Set(Stopped, error); } catch { } }
     }

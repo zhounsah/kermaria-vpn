@@ -61,7 +61,7 @@ public static class UpdateMetadata
     private static bool IsOrigin(Uri uri) => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps &&
         string.IsNullOrEmpty(uri.UserInfo) && uri.AbsolutePath == "/" && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
 
-    private static void NoDuplicates(JsonElement element)
+    internal static void NoDuplicates(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)
         {
