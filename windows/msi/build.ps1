@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Vérification des runtimes embarqués échoué
 if ($LASTEXITCODE -ne 0) { throw 'Publication du prévol échouée.' }
 & python (Join-Path $PSScriptRoot 'payload.py') $output
 if ($LASTEXITCODE -ne 0) { throw 'Génération de la charge utile échouée.' }
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $output 'Payload.wxs') -arch x64 -d "Preflight=$output\preflight\Preflight.exe" -d "AgentExe=$output\agent\Kermaria.Agent.exe" -d "UpdaterExe=$output\updater\Kermaria.Update.Service.exe" -d "MsiVersion=$msiVersion" -o (Join-Path $output $msiName)
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $output 'Payload.wxs') -ext WixToolset.Util.wixext -arch x64 -d "Preflight=$output\preflight\Preflight.exe" -d "AgentExe=$output\agent\Kermaria.Agent.exe" -d "UpdaterExe=$output\updater\Kermaria.Update.Service.exe" -d "MsiVersion=$msiVersion" -o (Join-Path $output $msiName)
 if ($LASTEXITCODE -ne 0) { throw 'Compilation WiX échouée.' }
 $msi = Join-Path $output $msiName
 $installer = New-Object -ComObject WindowsInstaller.Installer

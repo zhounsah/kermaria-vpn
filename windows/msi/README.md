@@ -18,6 +18,7 @@ Installer localement WiX 5.0.2 comme outil .NET, disposer du SDK .NET 10 et de P
 
 ```powershell
 dotnet tool install wix --version 5.0.2 --tool-path C:\LAB_ONLY\wix
+C:\LAB_ONLY\wix\wix.exe extension add WixToolset.Util.wixext/5.0.2
 powershell -NoProfile -File windows\msi\build.ps1 -OutputDirectory C:\LAB_ONLY\msi-build-01 -WixExe C:\LAB_ONLY\wix\wix.exe
 ```
 

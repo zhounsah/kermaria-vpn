@@ -1,4 +1,4 @@
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="Kermaria VPN LAB_ONLY" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="C31B33D4-78D9-4AAB-9850-59D24D32BE28" Scope="perMachine" Language="1036">
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente de Kermaria VPN est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
@@ -31,11 +31,7 @@
     <Component Id="UpdateService" Directory="UPDATERDIR" Guid="552BAA42-04A7-4316-9E39-C4F065F2B625">
       <File Id="UpdaterExe" Source="$(var.UpdaterExe)" KeyPath="yes" />
       <ServiceInstall Id="InstallUpdater" Name="KermariaVpnUpdate" DisplayName="Kermaria VPN Update LAB_ONLY" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service">
-        <ServiceConfigFailureActions OnInstall="yes" OnReinstall="yes" ResetPeriod="86400">
-          <Failure Action="restartService" Delay="60000" />
-          <Failure Action="restartService" Delay="60000" />
-          <Failure Action="none" Delay="0" />
-        </ServiceConfigFailureActions>
+        <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none" RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
       </ServiceInstall>
       <ServiceControl Id="ControlUpdater" Name="KermariaVpnUpdate" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
