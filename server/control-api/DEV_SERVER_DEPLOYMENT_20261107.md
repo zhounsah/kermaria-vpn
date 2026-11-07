@@ -1,5 +1,7 @@
 # Console DEV sur KVP-P10-SERVER — 7 novembre 2026
 
+> Ce rapport conserve la première installation et ses essais. La version actuellement déployée est `228eeaa` ; voir [la recette native de cette mise à niveau](DEV_SERVER_DEPLOYMENT_228EEAA_20261107.md).
+
 ## Déploiement observé
 
 La VM DEV `KVP-P10-SERVER`, UUID Hyper-V `c31f4734-7a60-4851-8925-a4c70175a0e1`, est en fonctionnement sur deux commutateurs privés et ne possède aucune route IPv4 par défaut. L'identité Windows invitée relevée est `WIN-A23GHFAEL9P`, UUID SMBIOS `9B9A23B5-64C5-49E3-A6F1-98AAF2501350`. Ces deux UUID désignent des objets différents. Avant installation, aucun service `Kermaria*`, aucune écoute sur 5088 ou 5173 et aucun répertoire cible n'ont été relevés.
