@@ -6,6 +6,18 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kermaria.Update;
 
+if (args is ["--native-helper-acl", var helperDirectory])
+{
+    ProtectedDirectory.Check(helperDirectory);
+    var manifest = Path.Combine(helperDirectory, HelperSnapshot.ManifestName);
+    ProtectedDirectory.CheckFile(manifest);
+    var id = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifest)));
+    HelperSnapshot.Verify(helperDirectory, id, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
+    HelperSnapshot.Probe(helperDirectory);
+    Console.WriteLine("PASS_NATIVE_HELPER_ACL_AND_PROTOCOL");
+    return;
+}
+
 await ApplyTests.RunAsync();
 UpdateCatalogTests.Run();
 await UpdateResultsTests.RunAsync();
