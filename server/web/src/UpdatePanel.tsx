@@ -2,11 +2,12 @@ import { useState, type FormEvent } from "react";
 
 /** La console ne déduit jamais l'état d'installation à partir d'une demande acceptée. */
 export type UpdateClient = { id: string; state: string; version: string | null };
-export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked" };
+export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable" };
 export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
 export type UpdateSnapshot = { catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
 export type UpdateActions = {
   publishPolicy: (policy: File, reason: string) => Promise<void>;
+  approve: (version: string, reason: string) => Promise<void>;
   publish: (catalog: File, msi: File, version: string, reason: string) => Promise<void>;
   schedule: (version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) => Promise<void>;
   refresh: () => Promise<void>;
@@ -53,9 +54,10 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
   return <section className="panel" aria-labelledby="updates-title">
     <div className="panel-heading"><h2 id="updates-title">Mises à jour</h2><button className="secondary" disabled={busy} onClick={() => { setBusy(true); setMessage(""); void actions.refresh().catch(() => setMessage("État indisponible.")).finally(() => setBusy(false)); }}>Actualiser</button></div>
     {message && <p role="status">{message}</p>}
+    <label>Motif pour les actions<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} /></label>
     <p>Catalogue : {snapshot.catalogStatus === "stored" ? "enregistré" : snapshot.catalogStatus === "expired" ? "expiré" : "absent"}.</p>
     <h3>Versions enregistrées</h3>
-    <div className="table-wrap"><table><thead><tr><th>Version</th><th>SHA-256</th><th>État</th></tr></thead><tbody>{snapshot.releases.length ? snapshot.releases.map(r => <tr key={r.version}><td>{r.version}</td><td><code>{r.sha256}</code></td><td>{r.status === "revoked" ? "Révoquée" : "En quarantaine : signature Authenticode à qualifier"}</td></tr>) : <tr><td colSpan={3}>Aucune version enregistrée.</td></tr>}</tbody></table></div>
+    <div className="table-wrap"><table><thead><tr><th>Version</th><th>SHA-256</th><th>État</th><th>Authenticode</th><th>Action</th></tr></thead><tbody>{snapshot.releases.length ? snapshot.releases.map(r => <tr key={r.version}><td>{r.version}</td><td><code>{r.sha256}</code></td><td>{r.status === "revoked" ? "Révoquée" : "En quarantaine"}</td><td>{r.authenticodeApproval === "recorded_historical" ? "Vérification historique enregistrée" : "Non vérifiée"}</td><td><button type="button" className="secondary" disabled={!canManage || busy || r.status === "revoked" || snapshot.catalogStatus !== "stored" || reason.trim().length < 3} onClick={() => void run(() => actions.approve(r.version, reason.trim()))}>Vérifier la signature</button></td></tr>) : <tr><td colSpan={5}>Aucune version enregistrée.</td></tr>}</tbody></table></div>
     <h3>Autoriser les machines</h3><p>Importer une politique signée de courte durée. Une nouvelle révision peut retirer des autorisations.</p><form onSubmit={publishPolicy}>
       <label>Politique machine signée<input type="file" accept="application/json,.json" onChange={e => setPolicy(e.currentTarget.files?.[0] ?? null)} required /></label>
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
