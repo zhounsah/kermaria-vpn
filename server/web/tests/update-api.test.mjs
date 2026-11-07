@@ -30,3 +30,15 @@ test("plan : ciblage explicite et refus d'une réponse qui prétend vérifier le
 });
 
 test("version MSI canonique", () => { assert.ok(isMsiVersion("0.1.2")); assert.ok(isMsiVersion("0.1.3")); for (const v of ["0.1.0-rc.2", "0.1.2.0", "0.01.2", "256.1.2", "0.1.65536"]) assert.equal(isMsiVersion(v), false); });
+
+test("politique signée : CSRF, rôle serveur et rejeu identique", async t => {
+  const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[];
+  globalThis.fetch=async (url,options) => {calls.push({url,options});return json({mode:"LAB_ONLY",organization:"org-lab",status:"stored"},201);};
+  const api=new UpdateRequests("csrf-token","org-lab");
+  const file=new File([JSON.stringify({payload:"fixture",signature:"fixture"})],"policy.json");
+  await api.publishPolicy(file,"motif test"); await api.publishPolicy(file,"motif test");
+  assert.equal(calls[0].url,"/api/v1/updates/machine-policy");
+  assert.equal(calls[0].options.headers["X-KVPN-CSRF"],"csrf-token");
+  assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
+  globalThis.fetch=async ()=>json({},403); await assert.rejects(api.publishPolicy(file,"autre motif"),/refused/);
+});

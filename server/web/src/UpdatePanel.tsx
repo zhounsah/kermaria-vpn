@@ -6,6 +6,7 @@ export type UpdateRelease = { version: string; sha256: string; status: "quaranti
 export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
 export type UpdateSnapshot = { catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
 export type UpdateActions = {
+  publishPolicy: (policy: File, reason: string) => Promise<void>;
   publish: (catalog: File, msi: File, version: string, reason: string) => Promise<void>;
   schedule: (version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) => Promise<void>;
   refresh: () => Promise<void>;
@@ -14,6 +15,7 @@ export type UpdateActions = {
 /** Composant relié par l'appelant à une API authentifiée ; aucun chiffre fictif. */
 export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: UpdateSnapshot; actions: UpdateActions; canManage: boolean }) {
   const [catalog, setCatalog] = useState<File | null>(null);
+  const [policy, setPolicy] = useState<File | null>(null);
   const [msi, setMsi] = useState<File | null>(null);
   const [version, setVersion] = useState("");
   const [publicationVersion, setPublicationVersion] = useState("");
@@ -32,6 +34,11 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
     catch { setMessage("Demande refusée ou état indisponible. Vérifiez le journal avant de réessayer."); }
     finally { setBusy(false); }
   }
+  function publishPolicy(event: FormEvent) {
+    event.preventDefault();
+    if (!canManage || !policy || reason.trim().length < 3) return;
+    void run(() => actions.publishPolicy(policy, reason.trim()));
+  }
   function publish(event: FormEvent) {
     event.preventDefault();
     if (!canManage || !catalog || !msi || !publicationVersion || reason.trim().length < 3) return;
@@ -49,6 +56,11 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
     <p>Catalogue : {snapshot.catalogStatus === "stored" ? "enregistré" : snapshot.catalogStatus === "expired" ? "expiré" : "absent"}.</p>
     <h3>Versions enregistrées</h3>
     <div className="table-wrap"><table><thead><tr><th>Version</th><th>SHA-256</th><th>État</th></tr></thead><tbody>{snapshot.releases.length ? snapshot.releases.map(r => <tr key={r.version}><td>{r.version}</td><td><code>{r.sha256}</code></td><td>{r.status === "revoked" ? "Révoquée" : "En quarantaine : signature Authenticode à qualifier"}</td></tr>) : <tr><td colSpan={3}>Aucune version enregistrée.</td></tr>}</tbody></table></div>
+    <h3>Autoriser les machines</h3><p>Importer une politique signée de courte durée. Une nouvelle révision peut retirer des autorisations.</p><form onSubmit={publishPolicy}>
+      <label>Politique machine signée<input type="file" accept="application/json,.json" onChange={e => setPolicy(e.currentTarget.files?.[0] ?? null)} required /></label>
+      <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
+      <button className="primary" type="submit" disabled={!canManage || busy}>Enregistrer la politique</button>
+    </form>
     <h3>Publier une version</h3><form onSubmit={publish}>
       <label>Catalogue signé<input type="file" accept="application/json,.json" onChange={e => setCatalog(e.currentTarget.files?.[0] ?? null)} required /></label>
       <label>Version du paquet dans le catalogue<input value={publicationVersion} onChange={e => setPublicationVersion(e.currentTarget.value)} maxLength={64} required /></label>

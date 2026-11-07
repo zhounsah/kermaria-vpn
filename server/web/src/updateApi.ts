@@ -18,6 +18,15 @@ export class UpdateRequests {
     if (response.status !== 200 && response.status !== 201) throw new Error("refused");
     return response.json();
   }
+  async publishPolicy(policy: File, reason: string) {
+    if (policy.size > 256 * 1024) throw new Error("invalid");
+    const text = await policy.text();
+    const envelope = JSON.parse(text) as { payload?: string; signature?: string };
+    if (!envelope || typeof envelope.payload !== "string" || typeof envelope.signature !== "string") throw new Error("invalid");
+    const result = await this.post("/api/v1/updates/machine-policy", text, "application/json", reason,
+      this.keyFor("machine-policy:" + JSON.stringify([this.organization, text, reason])));
+    if (result.mode !== "LAB_ONLY" || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
+  }
   async publish(catalog: File, msi: File, version: string, reason: string) {
     if (catalog.size > 256 * 1024 || !isMsiVersion(version)) throw new Error("invalid");
     const text = await catalog.text();
