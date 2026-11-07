@@ -183,6 +183,10 @@ public sealed class MachineEndpoint : IDisposable
         if (!audit.Audit(actor, "machine.update.catalog", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
         var client = await AuthenticateUpdateClient(context, organization, audit);
         if (client is null) { context.Response.StatusCode = audit.Audit(actor, "machine.update.catalog", "", "denied", correlation) ? 403 : 503; return; }
+        if (!UpdateMachineIdentity.CurrentAuthorizationAvailable()) {
+            _ = audit.Audit(actor, "machine.update.catalog", client, "authority_unavailable", correlation); context.Response.StatusCode = 503;
+            return;
+        }
         SignedUpdateCatalog? envelope = null;
         try { if (store is not null) envelope = store.ReadCurrentCatalog(organization, DateTimeOffset.UtcNow); }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { }
@@ -210,6 +214,10 @@ public sealed class MachineEndpoint : IDisposable
             context.Response.StatusCode = audit.Audit(actor, "machine.update.result", "", "denied", correlation) ? 403 : 503;
             return;
         }
+        if (!UpdateMachineIdentity.CurrentAuthorizationAvailable()) {
+            _ = audit.Audit(actor, "machine.update.result", client, "authority_unavailable", correlation);
+            context.Response.StatusCode = 503; return;
+        }
         var result = "unavailable"; var status = 503;
         try {
             if (!context.Request.HasJsonContentType() || context.Request.Headers["Idempotency-Key"].Count != 1 || context.Request.ContentLength > 4096)
@@ -227,7 +235,8 @@ public sealed class MachineEndpoint : IDisposable
                 if (certificate is null) throw new InvalidDataException("Certificat absent.");
                 var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
                 try { var created = journal.RecordResult(organization, client, thumb, bytes, key, DateTimeOffset.UtcNow); result = created ? "recorded" : "replay"; status = 200; }
-                catch (InvalidDataException) { result = "unavailable_or_refused"; status = 503; }
+                catch (MachineResultConflictException) { result = "refused"; status = 409; }
+                catch (InvalidDataException) { result = "unavailable"; status = 503; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { result = "unavailable"; status = 503; }
             }
         } catch (InvalidDataException) { result = "invalid"; status = 400; }

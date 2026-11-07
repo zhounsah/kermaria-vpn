@@ -9,7 +9,7 @@ public static class UpdateMachineJournalTests
         static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
         static void Reject(Action action, string message)
         {
-            try { action(); } catch (Exception e) when (e is InvalidDataException or IOException or CryptographicException or JsonException) { return; }
+            try { action(); } catch (Exception e) when (e is InvalidDataException or IOException or CryptographicException or JsonException or MachineResultConflictException) { return; }
             throw new Exception(message);
         }
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -36,7 +36,8 @@ public static class UpdateMachineJournalTests
             Reject(() => { using var missing = new UpdateMachineJournal(dir, key, false, checkDir, checkFile); }, "Initialisation implicite");
             using (var journal = new UpdateMachineJournal(dir, key, true, checkDir, checkFile))
             {
-                Reject(() => journal.RecordResult(binding.Organization, binding.ClientId, binding.CertificateSha256, failed, eventId.ToString("D"), now), "Résultat sans ordre");
+                try { journal.RecordResult(binding.Organization, binding.ClientId, binding.CertificateSha256, failed, eventId.ToString("D"), now); throw new Exception("Résultat sans ordre accepté"); }
+                catch (MachineResultConflictException) { }
                 Reject(() => journal.RecordIssued(binding, Sign(binding, wrongKey), now), "Mauvais signataire");
                 Check(journal.RecordIssued(binding, envelope, now), "Ordre non enregistré");
                 Check(!journal.RecordIssued(binding, envelope, now.AddDays(1)), "Rejeu historique non reconnu");

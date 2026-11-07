@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+public sealed class MachineResultConflictException(string message) : Exception(message);
+
 public sealed record MachineOrderBinding(string Organization, string ClientId, string CertificateSha256,
     string DeploymentId, long Sequence, string Version);
 public sealed record MachineJournalEvent(string Kind, DateTimeOffset At, MachineOrderBinding Binding,
@@ -100,15 +102,15 @@ public sealed class UpdateMachineJournal : IDisposable
             var result = UpdateMachineResultContract.Parse(resultBytes, idempotencyKey);
             var eventId = Guid.ParseExact(result.EventId, "D");
             var orderId = Guid.ParseExact(result.DeploymentId, "D");
-            if (!orders.TryGetValue(orderId, out var issued)) throw new InvalidDataException("Ordre inconnu.");
+            if (!orders.TryGetValue(orderId, out var issued)) throw new MachineResultConflictException("Ordre inconnu.");
             var binding = issued.Binding;
             if (binding.Organization != organization || binding.ClientId != clientId || binding.CertificateSha256 != certificateSha256 ||
                 binding.Sequence != result.Sequence || binding.Version != result.Version)
-                throw new InvalidDataException("Identité ou ordre incohérent.");
+                throw new MachineResultConflictException("Identité ou ordre incohérent.");
             string encoded = Convert.ToBase64String(resultBytes);
             if (results.TryGetValue(eventId, out var existing))
             {
-                if (existing.Binding != binding || existing.ResultBase64 != encoded) throw new InvalidDataException("Collision de résultat.");
+                if (existing.Binding != binding || existing.ResultBase64 != encoded) throw new MachineResultConflictException("Collision de résultat.");
                 return false;
             }
             ValidateTransition(orderId, result.State);
@@ -164,10 +166,10 @@ public sealed class UpdateMachineJournal : IDisposable
     {
         if (!terminalStates.TryGetValue(id, out var old))
         {
-            if (next is not ("installed" or "failed")) throw new InvalidDataException("Résultat initial invalide.");
+            if (next is not ("installed" or "failed")) throw new MachineResultConflictException("Résultat initial invalide.");
         }
         else if (old != "failed" || next is not ("rollback_succeeded" or "rollback_failed"))
-            throw new InvalidDataException("Transition de résultat invalide.");
+            throw new MachineResultConflictException("Transition de résultat invalide.");
     }
 
     private static void ValidateBinding(MachineOrderBinding b)

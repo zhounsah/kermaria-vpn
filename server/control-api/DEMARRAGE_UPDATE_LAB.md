@@ -28,3 +28,5 @@ Une interruption pendant la première initialisation peut laisser une liaison ou
 ## Vérifications et limites
 
 Les tests locaux utilisent des contrôles d'ACL simulés pour l'initialisation positive et testent le refus d'un répertoire utilisateur non protégé sur Windows. Ils ne prouvent pas un démarrage sous SCM, un provisionnement réel des ACL ou une activation en VM DEV. Le stockage conserve les paquets en quarantaine ; Authenticode, pin de signature, contrôle d'appartenance des cibles et validation directe du catalogue par le client restent nécessaires. Aucun état d'installation ou de connexion n'est inféré.
+
+Un stockage créé avant l’ajout du journal machine ne démarre pas automatiquement : son absence est aussi compatible avec une perte ou une suppression du journal. Ne pas recréer ce journal par simple absence. Une migration explicite exige une preuve externe de l’historique et une procédure de réconciliation avant activation ; elle n’est pas encore implémentée.
