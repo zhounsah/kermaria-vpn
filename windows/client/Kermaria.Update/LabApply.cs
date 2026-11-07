@@ -84,18 +84,31 @@ public static class LabApply
         var evidence = new Evidence(root, staging, packagePath, package, envelope, deployment, config, origin, metadataKey, packageKey, onlineCatalog);
         var request = new ApplyRecord(deployment.DeploymentId, deployment.Version, deployment.Package.Sha256, "prepared", null);
         var journal = new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
+        var pipeline = onlineCatalog ? PipelineConfiguration.Load(root) : null;
+        if (pipeline?.ManagedMaintenance == true)
+        {
+            // Validate the signed order, MSI and current catalog before changing SCM configuration.
+            await evidence.PreflightManagedAsync(request, CancellationToken.None);
+            LabMaintenance.RequireDisconnectedMiniport();
+        }
+        using var maintenance = pipeline?.ManagedMaintenance == true
+            ? AgentMaintenanceLease.Begin(staging, deployment.DeploymentId, LabMaintenance.ReadAgentStartType,
+                LabMaintenance.ChangeAgentStartType, ProtectedDirectory.Check, ProtectedDirectory.CheckFile)
+            : null;
         var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(), CancellationToken.None);
         return result.Phase;
     }
     private sealed class Evidence(string root, string staging, string path, FileStream file, byte[] envelope, Deployment deployment,
         UpdateServiceConfiguration config, Uri origin, ECDsa metadataKey, ECDsa packageKey, bool onlineCatalog) : IApplyEvidence
     {
-        public async Task RevalidateAsync(ApplyRecord record, CancellationToken token)
+        public Task RevalidateAsync(ApplyRecord record, CancellationToken token) => ValidateAsync(record, token, false);
+        internal Task PreflightManagedAsync(ApplyRecord record, CancellationToken token) => ValidateAsync(record, token, true);
+        private async Task ValidateAsync(ApplyRecord record, CancellationToken token, bool allowManual)
         {
             ProtectedDirectory.Check(root); ProtectedDirectory.Check(staging); ProtectedDirectory.CheckFile(path);
             var current = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
             if (current != deployment) throw new InvalidDataException("Ordre modifié");
-            LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport();
+            LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport();
             var installed = WindowsInstallerInventory.Installed(); var candidate = WindowsInstallerInventory.Package(path);
             // LAB contract: signed version denotes MSI ProductVersion, not the human RC label.
             WindowsInstallerInventory.RequireUpgrade(deployment.Version, installed, candidate);
@@ -103,7 +116,7 @@ public static class LabApply
             await PackageDigest.VerifyAsync(file, deployment.Package, packageKey, token);
             Authenticode.Verify(path, file, config.CodeSignerCertificateSha256);
             // Recheck after costly signature and hash checks, immediately before process creation.
-            LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport();
+            LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport();
             _ = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
             if (onlineCatalog)
             {
@@ -115,7 +128,7 @@ public static class LabApply
                 var catalog = UpdateCatalog.Verify(bytes, key, pipeline.Organization, DateTimeOffset.UtcNow);
                 new CatalogJournal(root, pipeline.Binding(), ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Reserve(catalog.Revision, bytes);
                 UpdateCatalog.RequirePackage(catalog, deployment, DateTimeOffset.UtcNow);
-                LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport();
+                LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport();
                 _ = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
             }
         }

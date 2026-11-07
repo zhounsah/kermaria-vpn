@@ -30,6 +30,7 @@ UpdateCatalogTests.Run();
 await UpdateResultsTests.RunAsync();
 await UpdateAutomaticTests.RunAsync();
 HelperSnapshotTests.Run();
+AgentMaintenanceLeaseTests.Run();
 UpdateHealthTests.Run();
 using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -230,6 +231,14 @@ try
         throw new Exception("Reprise après échec invalide");
     using (var resumed = await coordinator.PollAsync(CancellationToken.None)) { }
     var pipeline = new PipelineConfiguration("kermaria-update-pipeline-v1", "LAB_ONLY", "org-lab", encodedKey);
+    pipeline.Validate();
+    if (pipeline.ManagedMaintenance) throw new Exception("Maintenance activée sans consentement local explicite");
+    var managedPipeline = pipeline with { Schema = "kermaria-update-pipeline-v2", ManageAgentService = true };
+    managedPipeline.Validate();
+    if (!managedPipeline.ManagedMaintenance) throw new Exception("Maintenance explicite ignorée");
+    Reject("option de maintenance ajoutée au schéma v1", () => (pipeline with { ManageAgentService = true }).Validate());
+    Reject("schéma v2 sans maintenance explicite", () => (managedPipeline with { ManageAgentService = null }).Validate());
+    Reject("schéma v2 désactivé", () => (managedPipeline with { ManageAgentService = false }).Validate());
     File.WriteAllText(Path.Combine(testDirectory, "update-catalog.v1"), "KVP-CATALOG-1\n" + pipeline.Binding() + "\n0\n\n");
     var catalogPayload = new JsonObject { ["organization"] = "org-lab", ["revision"] = 1, ["expiresAt"] = now.AddHours(1).ToString("O"),
         ["packages"] = new JsonArray(new JsonObject { ["version"] = "0.1.0-rc.2", ["sequence"] = 4, ["size"] = descriptor.Size,

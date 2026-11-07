@@ -23,6 +23,8 @@ internal static class UpdateResults
         ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token)
     {
         checkDir(staging);
+        string maintenanceMarker = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
+        if (File.Exists(maintenanceMarker)) { checkFile(maintenanceMarker); return "maintenance_pending_manual_review"; }
         if (TryArchive(staging, replay, clientId, origin, metadataKey, checkDir, checkFile)) return "result_archived";
         var journal = new ApplyJournal(staging, checkDir, checkFile);
         var state = journal.Read();

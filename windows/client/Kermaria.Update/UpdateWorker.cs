@@ -34,8 +34,8 @@ public static class UpdateWorker
                         return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token);
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
-                    prepared => UpdateHandoff.Start(prepared, staging), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
-                    () => { LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport(); });
+                    prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
+                    () => { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); });
                 if (handedOff) return; // ServiceMain reports Stopped; helper waits for it before opening journal.
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }

@@ -5,8 +5,10 @@ using System.Text.Json.Serialization;
 
 namespace Kermaria.Update;
 
-internal sealed record PipelineConfiguration(string Schema, string Mode, string Organization, string CatalogPublicKey)
+internal sealed record PipelineConfiguration(string Schema, string Mode, string Organization, string CatalogPublicKey,
+    bool? ManageAgentService = null)
 {
+    internal bool ManagedMaintenance => Schema == "kermaria-update-pipeline-v2" && ManageAgentService == true;
     internal static PipelineConfiguration Load(string root)
     {
         ProtectedDirectory.Check(root);
@@ -16,11 +18,16 @@ internal sealed record PipelineConfiguration(string Schema, string Mode, string 
         using var doc = JsonDocument.Parse(input); UpdateMetadata.NoDuplicates(doc.RootElement);
         var config = doc.Deserialize<PipelineConfiguration>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
         { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw new InvalidDataException("Configuration absente");
-        if (config.Schema != "kermaria-update-pipeline-v1" || config.Mode != "LAB_ONLY" ||
-            config.Organization is null || config.Organization.Length is < 1 or > 128 ||
-            !config.Organization.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) throw new InvalidDataException("Configuration de pipeline refusée");
-        using var key = UpdateServiceConfiguration.ImportKey(config.CatalogPublicKey);
+        config.Validate();
         return config;
+    }
+    internal void Validate()
+    {
+        if (!((Schema == "kermaria-update-pipeline-v1" && ManageAgentService is null) ||
+              (Schema == "kermaria-update-pipeline-v2" && ManageAgentService == true)) || Mode != "LAB_ONLY" ||
+            Organization is null || Organization.Length is < 1 or > 128 ||
+            !Organization.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) throw new InvalidDataException("Configuration de pipeline refusée");
+        using var key = UpdateServiceConfiguration.ImportKey(CatalogPublicKey);
     }
     internal string Binding() => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("KVP-CATALOG-1\n" + Organization + "\n" + CatalogPublicKey)));
 }

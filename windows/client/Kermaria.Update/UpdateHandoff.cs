@@ -14,12 +14,12 @@ internal static class UpdateHandoff
         ProtectedDirectory.CheckFile(marker);
         return true;
     }
-    internal static void Start(PreparedUpdate update, string staging)
+    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance)
     {
         ApplyMutex.Run(() =>
         {
             // Recheck before creating any durable handoff files; the helper checks again after SCM stops.
-            LabMaintenance.RequireStoppedAndDisabled();
+            LabMaintenance.RequireStoppedForMaintenance(managedMaintenance);
             LabMaintenance.RequireDisconnectedMiniport();
             ProtectedDirectory.Check(staging);
             if (Pending(staging) || new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null)

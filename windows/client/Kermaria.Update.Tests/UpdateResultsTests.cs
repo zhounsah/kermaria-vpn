@@ -26,6 +26,11 @@ internal static class UpdateResultsTests
             var handler = new ResultHandler(); using var http = new HttpClient(handler);
             async Task<string> Send(Func<Deployment, InstallationHealth> installed) => await UpdateResults.ReportLockedAsync(staging, replay, "client-1", new Uri("https://updates.example/"), key, http,
                 _ => { }, _ => { }, installed, CancellationToken.None);
+            string maintenance = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
+            File.WriteAllText(maintenance, "maintenance_pending");
+            if (await Send(_ => throw new Exception("Santé interrogée avant restauration SCM")) != "maintenance_pending_manual_review" || handler.Bodies.Count != 0)
+                throw new Exception("Résultat envoyé avec maintenance non résolue");
+            File.Delete(maintenance);
             if (await Send(_ => InstallationHealth.VersionUnconfirmed) != "installed_version_unconfirmed" || handler.Bodies.Count != 0)
                 throw new Exception("Version non observée signalée installée");
             if (await Send(_ => InstallationHealth.HealthUnverified) != "version_observed_health_unverified" || handler.Bodies.Count != 0 || File.Exists(Path.Combine(staging, "result.v1.json")))
