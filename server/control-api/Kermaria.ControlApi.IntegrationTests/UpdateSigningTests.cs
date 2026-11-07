@@ -24,6 +24,7 @@ public static class UpdateSigningTests
         var orderBytes = JsonSerializer.SerializeToUtf8Bytes(deployment, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         var verifiedOrder = Kermaria.Update.UpdateMetadata.Verify(orderBytes, key, "client-1", 0, now, new Uri("https://updates.example/"));
         if (verifiedOrder.DeploymentId != deploymentId.ToString("D") || verifiedOrder.Version != package.Version ||
+            verifiedOrder.Sequence != 1 || verifiedOrder.PackageSequence != package.Sequence ||
             verifiedOrder.Package.Sha256 != package.Sha256 || verifiedOrder.Package.Size != package.Size ||
             verifiedOrder.Package.Signature != package.Signature)
             throw new Exception("Ordre serveur refusé ou déformé par le client");

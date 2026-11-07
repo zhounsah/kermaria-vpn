@@ -37,11 +37,11 @@ public static class UpdateAdminApiTests
         var deploymentId = Guid.NewGuid(); var eventId = Guid.NewGuid();
         var journalCatalog = new UpdateCatalog("org-lab", 1, now.AddHours(2), [package]);
         var journalPlan = new UpdateRollout("org-lab", package.Version, ["client-a"], now, 1, 30);
-        var signedOrder = UpdateAuthority.CreateDeployment(journalCatalog, journalPlan, "client-a", 0, 1, deploymentId,
+        var signedOrder = UpdateAuthority.CreateDeployment(journalCatalog, journalPlan, "client-a", 0, package.Sequence, deploymentId,
             new Uri("https://updates.example/package.msi"), now, now.AddMinutes(30), catalogKey);
-        var binding = new MachineOrderBinding("org-lab", "client-a", new string('a', 64), deploymentId.ToString("D"), 1, package.Version);
+        var binding = new MachineOrderBinding("org-lab", "client-a", new string('a', 64), deploymentId.ToString("D"), package.Sequence, package.Version);
         journal.RecordIssued(binding, signedOrder, now);
-        var result = new UpdateMachineResult(binding.DeploymentId, 1, eventId.ToString("D"), "failed", package.Version);
+        var result = new UpdateMachineResult(binding.DeploymentId, package.Sequence, eventId.ToString("D"), "failed", package.Version);
         var resultBytes = JsonSerializer.SerializeToUtf8Bytes(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         journal.RecordResult("org-lab", "client-a", binding.CertificateSha256, resultBytes, eventId.ToString("D"), now);
         // Enrôlement historique local de fixture, sans admission mTLS réelle.

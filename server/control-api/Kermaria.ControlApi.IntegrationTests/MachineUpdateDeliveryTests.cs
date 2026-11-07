@@ -120,12 +120,14 @@ public static class MachineUpdateDeliveryTests
                 reopened.StoreCatalog(actor, Guid.NewGuid(), UpdateAuthority.Sign(revoked, catalogKey, retryTime), retryTime);
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime), "Ordre actif remis après révocation.");
                 Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, retryTime).Dispose(), "Paquet révoqué servi.");
-                var issued = journal.Read("org-lab").Where(e => e.Kind == "issued").OrderByDescending(e => e.Binding.Sequence).First().Binding;
+                // The first attempt may have completed just before its result was delivered.
+                // A late result must close the replacement attempt for this same package.
+                var issued = journal.Read("org-lab").Where(e => e.Kind == "issued").OrderBy(e => e.Binding.Sequence).First().Binding;
                 var resultId = Guid.NewGuid().ToString("D");
                 var result = JsonSerializer.SerializeToUtf8Bytes(new UpdateMachineResult(issued.DeploymentId, issued.Sequence,
                     resultId, "installed", issued.Version), new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 Check(reopened.RecordAuthorizedResult(journal, "org-lab", "client-a", thumbA, result, resultId, retryTime), "Résultat non enregistré.");
-                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Ordre terminé remis.");
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Résultat tardif de l'ancien ordre non appliqué à la nouvelle tentative.");
                 Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, retryTime).Dispose(), "Paquet après résultat servi.");
                 Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Ordre après révocation remis.");
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now.AddMinutes(13)), "Politique expirée acceptée.");
