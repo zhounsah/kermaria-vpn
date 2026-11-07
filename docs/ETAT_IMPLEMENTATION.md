@@ -1,5 +1,7 @@
 # État d'implémentation — Core V0.1 et phase 10 en cours, 7 novembre 2026
 
+**Prévol automatique en source `d8fa893` :** l'updater vérifie désormais l'agent désactivé et le miniport Down avant polling/réservation ; le relais revérifie avant tout marqueur durable. Build .NET Release sans avertissement et suite locale PASS. Le MSI `0.1.3` installé n'intègre pas cette correction ; la transition de maintenance et l'inventaire périodique des versions restent ouverts. [Preuve et limites](RC2_AUTO_MAINTENANCE_GATE_20261107.md).
+
 **Refus de downgrade natif :** après checkpoint du clone, le MSI signé `0.1.2` a rendu `1603` face au produit `0.1.3` installé ; Windows Installer a détecté `WIX_DOWNGRADE_DETECTED`. `0.1.3`, l'updater et les deux sentinelles sont restés intacts, puis l'updater a été remis en marche. Cela ne valide pas l'anti-rollback d'un ordre réseau. [Recette](RC2_UPGRADE_CANDIDATE_20261107.md).
 
 **Correction Web locale `7840b99` :** le formulaire de planification n'offre désormais que les versions approuvées et publiées du catalogue courant et ne confond plus succès administratif et installation. Build Web et 31 tests locaux réussis. La préparation de l'archive pour la VM DEV a été refusée avant exécution par `blocked by policy` ; la release Web installée reste celle de `508d822`. [Preuve et limites](RC2_ORDER_V2_NATIVE_20261107.md).

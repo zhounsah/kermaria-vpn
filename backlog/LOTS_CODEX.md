@@ -1,5 +1,7 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+> **Prévol updater corrigé en source :** `d8fa893` refuse polling et création du relais avant que l'agent soit `Stopped/Disabled` et le miniport `Down` ; build et tests locaux PASS. Non intégré au MSI `0.1.3` déjà installé. Le passage durable en maintenance et le relevé authentifié de la version MSI courante restent à implémenter. [Recette](../docs/RC2_AUTO_MAINTENANCE_GATE_20261107.md).
+
 > **Downgrade refusé sur le clone :** le MSI signé `0.1.2` a rendu `1603` après détection de la version `0.1.3` installée ; produit, updater et sentinelles inchangés. Le protocole réseau anti-rollback reste à qualifier. [Recette native](../docs/RC2_UPGRADE_CANDIDATE_20261107.md).
 
 > **Précondition du helper automatique ouverte :** le MSI laisse l'agent `Stopped/Manual`, alors que le helper exige `Stopped/Disabled` pour installer. Aucun passage durable en maintenance avec restauration sûre n'est implémenté ; la pose automatique depuis l'état installé par défaut reste NO-GO. [Contrat et observation](../windows/client/Kermaria.Update/PIPELINE_AUTOMATIQUE_LAB.md).
