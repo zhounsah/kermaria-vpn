@@ -35,11 +35,26 @@ internal sealed class AgentMaintenanceLease : IDisposable
         var record = new AgentMaintenanceRecord(deploymentId, original);
         using (var output = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
         { JsonSerializer.Serialize(output, record, Json); output.Flush(true); }
-        checkFile(marker); checkDirectory(staging);
-        // If this fails, leave the marker for explicit review. Do not guess whether SCM changed.
-        if (original == 3) change(4);
-        if (read() != 4) throw new InvalidDataException("Maintenance SCM non confirmée");
-        return new(marker, record, read, change, checkDirectory, checkFile);
+        var lease = new AgentMaintenanceLease(marker, record, read, change, checkDirectory, checkFile);
+        try
+        {
+            checkFile(marker); checkDirectory(staging);
+            if (original == 3) change(4);
+            if (read() != 4) throw new InvalidDataException("Maintenance SCM non confirmée");
+            return lease;
+        }
+        catch
+        {
+            // A SCM call can change the start mode and then fail. Restore only when the
+            // protected marker and the observed service state still match this lease.
+            // An uncertain state keeps the marker and blocks another deployment.
+            try { lease.Dispose(); }
+            catch (Exception restoreError)
+            {
+                throw new InvalidDataException("Transition SCM incertaine ; maintenance à revoir", restoreError);
+            }
+            throw;
+        }
     }
 
     public void Dispose()

@@ -26,12 +26,42 @@ internal static class AgentMaintenanceLeaseTests
             if (mode != 4 || File.Exists(marker)) throw new Exception("Agent initialement désactivé non restauré");
 
             mode = 3;
+            try
+            {
+                using (AgentMaintenanceLease.Begin(root, id, () => mode, value => mode = value, _ => { }, _ => { }))
+                    throw new InvalidDataException("Échec MSI simulé");
+            }
+            catch (InvalidDataException error) when (error.Message == "Échec MSI simulé") { }
+            if (mode != 3 || File.Exists(marker)) throw new Exception("Mode initial non restauré après échec MSI");
+
+            mode = 3;
             try {
                 _ = AgentMaintenanceLease.Begin(root, id, () => mode, _ => throw new InvalidDataException("SCM indisponible"),
                     _ => { }, _ => { });
                 throw new Exception("Échec SCM accepté");
             } catch (InvalidDataException) { }
-            if (!File.Exists(marker)) throw new Exception("Échec SCM sans trace durable");
+            if (mode != 3 || File.Exists(marker)) throw new Exception("Échec SCM sans changement non nettoyé");
+
+            mode = 3;
+            try {
+                _ = AgentMaintenanceLease.Begin(root, id, () => mode, value => {
+                    mode = value;
+                    if (value == 4) throw new InvalidDataException("SCM a modifié puis échoué");
+                }, _ => { }, _ => { });
+                throw new Exception("Échec SCM après changement accepté");
+            } catch (InvalidDataException) { }
+            if (mode != 3 || File.Exists(marker)) throw new Exception("Transition partielle non restaurée");
+
+            mode = 3;
+            bool uncertain = false;
+            try {
+                _ = AgentMaintenanceLease.Begin(root, id, () => {
+                    if (uncertain) throw new InvalidDataException("Lecture SCM indisponible");
+                    return mode;
+                }, value => { mode = value; uncertain = true; }, _ => { }, _ => { });
+                throw new Exception("État SCM incertain accepté");
+            } catch (InvalidDataException) { }
+            if (mode != 4 || !File.Exists(marker)) throw new Exception("État incertain sans marqueur durable");
             try {
                 _ = AgentMaintenanceLease.Begin(root, Guid.NewGuid().ToString("D"), () => mode, value => mode = value,
                     _ => { }, _ => { });
