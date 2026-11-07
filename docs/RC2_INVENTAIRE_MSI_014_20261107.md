@@ -1,0 +1,19 @@
+# Candidate MSI `0.1.4` et inventaire RC2 — 7 novembre 2026
+
+## Source et artefact
+
+La branche `codex/rc2-integration-20261107` au commit `7f2e9d761eafb5103066a222c51a995644311a40` a produit un MSI WiX 5 LAB_ONLY `0.1.4` autonome, avec WPF, CLI, agent, updater et helper. Le MSI signé et son manifeste sont dans `BuildRuns/rc2-integration-20261107/delivery-014-signed-20261107`. Son SHA-256 est `8cfa9a9db67625bb707bd94945b502aaec4fc4958e574dd1f9e370032324f747`, taille 182 304 768 octets. Le manifeste du helper a SHA-256 `928e038d4df82d1a0bef17d1ffb93bec3a35b2368944cf6f96f4ee706959f268`. Le MSI annonce `ProductVersion=0.1.4`, `ProductCode={B3690B85-D62E-42CB-ABF0-A04FA6C2061D}`, et l'`UpgradeCode` de la famille `{C31B33D4-78D9-4AAB-9850-59D24D32BE28}`.
+
+La signature Authenticode utilise le certificat de code LAB_ONLY existant. Le poste de build rend `UnknownError` pour sa confiance ; l'invité de qualification rend `Valid` avec le signataire attendu. Il n'y a ni chaîne publique ni horodatage. Le manifeste n'est pas signé indépendamment.
+
+## Qualification native limitée
+
+La cible est uniquement `KVP-RC2-MSI-QUAL-CLONE-20261107`, UUID Hyper-V `a7dc1752-04e2-4854-9e35-e293e7ba4345`, sur `KERMARIA-SRV-01.home.bzh`. Les deux cartes n'étaient attachées à aucun commutateur, le disque était sous `F:\KermariaVPN\VM\...`, le volume F: était sain avec environ 3 912 Gio libres. Le checkpoint `PRE-RC2-UPGRADE-014-20261107`, ID `92dab7d3-3c1b-41f3-ace6-6aba38dea7e8`, a été créé avant l'installation ; aucun retour à ce checkpoint n'a été exécuté. Avant l'opération : produit `0.1.3` unique, agent `Stopped`, updater `Running`, miniport `Disconnected` et pilote PnP `0.0.1.4`, aucun `msiexec`, aucune configuration update ou journal d'inventaire.
+
+Le MSI, son manifeste et le certificat public ont été copiés sous `F:\KermariaVPN\Builds\RC2-UPGRADE-0.1.4-20261107` sur l'hôte puis `C:\LAB_ONLY\KVP-RC2-UPGRADE-014-20261107` dans l'invité. Le SHA-256 du MSI a concordé aux trois endroits. Authenticode est `Valid` dans l'invité. L'updater a été arrêté avant `msiexec /i ... /qn /norestart`, qui a rendu `0`. Le journal MSI est `C:\LAB_ONLY\KVP-RC2-UPGRADE-014-20261107\upgrade-013-to-014.log` dans l'invité. Après : un seul produit `0.1.4`, les cinq exécutables installés ont les SHA-256 du manifeste, le miniport reste `Disconnected`, l'agent `Stopped`, et les 782 fichiers sous les répertoires protégés inventoriés gardent exactement les mêmes chemins et empreintes SHA-256. Ce contrôle des fichiers n'établit pas la validité fonctionnelle d'une identité ou d'un profil VPN.
+
+La première lecture immédiatement après l'installation a trouvé l'updater `Stopped` malgré la tentative de relance dans la recette. Une relance séparée de `KermariaVpnUpdate` a ensuite réussi : `Running/Auto`, PID `6252` après cinq secondes puis encore à 06:23:38, environ une minute plus tard. Le produit `0.1.4` unique et l'agent arrêté étaient inchangés. Un processus `msiexec.exe /V` de Windows Installer était encore présent ; aucune installation concurrente n'a été déduite de ce seul processus de service. La cause de l'arrêt initial n'est pas établie : la relance automatique immédiate après upgrade reste non qualifiée.
+
+## État des fonctions RC2
+
+La source `0.1.4` inclut un relevé périodique du MSI installé, un compteur et une clé durables, ainsi qu'une transition SCM de maintenance en opt-in v2. La console/API source sait recevoir et afficher ces relevés. Le serveur DEV et sa console installés restent sur une révision antérieure ; son listener machine est désactivé. Le clone n'a pas `update-config.json`, journal de relevé, identité mTLS ni accès réseau. La collecte MSI authentifiée, le passage SCM en maintenance, la livraison d'ordre, l'installation automatique, le retour du résultat et la recette VPN Windows A/B ne sont donc **pas** démontrés. Aucun GO RC2 ou VPN n'est acquis.
