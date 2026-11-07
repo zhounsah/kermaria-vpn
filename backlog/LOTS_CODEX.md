@@ -1,6 +1,6 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
-> **Repli groupes en source :** variante compilable conservant le schéma et bloquant les livraisons de groupe ; transition sur fichiers de fixture testée localement. La bascule entre exécutables publiés et la compatibilité du journal DEV réel restent à démontrer avant déploiement ; `f7b11c06` ne sait toujours pas relire les événements de groupe. [Contrat](../server/control-api/GROUPES_UPDATER_LAB.md).
+> **Repli groupes qualifié localement :** DLL publiées normale et repli de `5ce566d8` alternées dans quatre processus sur les mêmes journaux de fixture ; refus et persistance vérifiés. Les deux DLL ont relu une copie du registre pending DEV sans la modifier. Bascule SCM, autres données et ACL DEV non vérifiées ; `f7b11c06` ne sait toujours pas relire les événements de groupe. [Contrat](../server/control-api/GROUPES_UPDATER_LAB.md).
 
 > **Signataire d'ordre DEV configuré :** après correction de la casse hexadécimale, le pin du certificat de métadonnées est enregistré dans `update-config.json` ; API `Running` sur 5088, contrôle anonyme `401`, listener 5443 fermé. Sauvegarde et retour arrière vérifiés. Les mentions ci-dessous du pin absent et de l'échec SCM décrivent les étapes intermédiaires. L'émission d'un ordre reste conditionnée aux identités mTLS, à l'enrôlement approuvé, à la politique signée et à la publication auditée.
 
