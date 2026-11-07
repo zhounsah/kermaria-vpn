@@ -6,6 +6,16 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
+// Diagnostic local explicite : vérifie le même contrôle que l'approbation serveur.
+if (args.Contains("--inspect-lab-signature", StringComparer.Ordinal))
+{
+    if (args.Length != 3 || args[0] != "--inspect-lab-signature" || Environment.GetEnvironmentVariable("KVPN_LAB_SIGNATURE_CHECK") != "LAB_ONLY" || !Path.IsPathFullyQualified(args[1]))
+        throw new InvalidOperationException("Diagnostic de signature LAB_ONLY invalide.");
+    using var package = new FileStream(args[1], FileMode.Open, FileAccess.Read, FileShare.Read);
+    UpdatePackageAuthenticode.Verify(args[1], package, args[2]);
+    Console.WriteLine("Signature et pin LAB_ONLY valides.");
+    return;
+}
 if (args.Contains("--service-lab", StringComparer.Ordinal))
 {
     if (!args.SequenceEqual(new[] { "--service-lab" }) || !WindowsServiceHelpers.IsWindowsService())

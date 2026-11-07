@@ -21,3 +21,5 @@ L'audit HTTP d'intention précède la mutation ; l'audit HTTP de résultat suit 
 ## Tests et limites
 
 Les tests locaux vérifient le refus Windows d'un fichier non signé, l'absence de pin, le refus RBAC et CSRF, la quarantaine, l'idempotence, le changement de pin et la reprise. Les tests de succès d'enregistrement et d'API utilisent un **double** du vérificateur Authenticode, avec des octets fictifs ; ils ne prouvent pas une signature ou une chaîne réelle. Il reste à qualifier un MSI signé et une chaîne LAB_ONLY authentique, y compris la reconnaissance Windows du fichier stocké avec l'extension `.bin`, un pin incorrect, la révocation et la disponibilité du chemin de chaîne, dans la VM DEV autorisée. Aucun déploiement n'est effectué.
+
+Un diagnostic local explicite utilise le même vérificateur natif : avec `KVPN_LAB_SIGNATURE_CHECK=LAB_ONLY`, lancer `Kermaria.ControlApi.exe --inspect-lab-signature <chemin-absolu> <sha256-certificat-public>`. Il ne publie ni n’installe le paquet et ne modifie pas la confiance Windows. Un résultat positif reste conditionné à la chaîne et à la révocation disponibles.
