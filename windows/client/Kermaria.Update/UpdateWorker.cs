@@ -20,7 +20,7 @@ public static class UpdateWorker
                 var binding = ReplayJournal.Binding(config.ClientId, origin, metadataKey.ExportSubjectPublicKeyInfo());
                 using var journal = new ReplayJournal(directory, binding);
                 using var coordinator = new UpdateCoordinator(certificate, journal, directory, config.ClientId,
-                    origin, new Uri(config.Endpoint), metadataKey, packageKey);
+                    origin, new Uri(config.Endpoint), metadataKey, packageKey, config.CodeSignerCertificateSha256);
                 await RunPollingAsync(async token =>
                 {
                     ValidateClientCertificate(certificate);

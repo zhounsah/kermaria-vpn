@@ -82,7 +82,7 @@ try
     {
         ["schema"] = "kermaria-update-config-v1", ["clientId"] = "client-1", ["origin"] = origin.ToString(),
         ["endpoint"] = "https://updates.example/poll", ["clientCertificateSha256"] = new string('A', 64),
-        ["metadataPublicKey"] = encodedKey, ["packagePublicKey"] = encodedKey, ["pollIntervalSeconds"] = 60
+        ["codeSignerCertificateSha256"] = new string('B', 64), ["metadataPublicKey"] = encodedKey, ["packagePublicKey"] = encodedKey, ["pollIntervalSeconds"] = 60
     };
     void WriteConfig(JsonObject value) => File.WriteAllText(configPath, value.ToJsonString());
     WriteConfig(configuration);
@@ -99,6 +99,8 @@ try
     RejectConfig("intervalle nul", x => x["pollIntervalSeconds"] = 0);
     RejectConfig("clé invalide", x => x["metadataPublicKey"] = "AA==");
     RejectConfig("identité cliente absente", x => x.Remove("clientCertificateSha256"));
+    RejectConfig("pin signataire absent", x => x.Remove("codeSignerCertificateSha256"));
+    RejectConfig("pin signataire invalide", x => x["codeSignerCertificateSha256"] = "invalid");
     File.WriteAllText(configPath, configuration.ToJsonString().Replace("\"clientId\":\"client-1\"", "\"clientId\":\"client-1\",\"clientId\":\"other\""));
     Reject("configuration dupliquée", () => UpdateServiceConfiguration.Load(testDirectory, checkDir, checkFile));
     WriteConfig(configuration);
@@ -190,7 +192,7 @@ try
         string unsignedPath = Path.Combine(testDirectory, "unsigned.msi");
         using var unsigned = new FileStream(unsignedPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
         unsigned.Write(content); unsigned.Flush(true);
-        Reject("Authenticode absent", () => Authenticode.Verify(unsignedPath, unsigned));
+        Reject("Authenticode absent", () => Authenticode.Verify(unsignedPath, unsigned, new string('B', 64)));
     }
 }
 finally { Directory.Delete(testDirectory, true); }

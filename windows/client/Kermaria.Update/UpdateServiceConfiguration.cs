@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Update;
 
 public sealed record UpdateServiceConfiguration(string Schema, string ClientId, string Origin, string Endpoint,
-    string ClientCertificateSha256, string MetadataPublicKey, string PackagePublicKey, int PollIntervalSeconds)
+    string ClientCertificateSha256, string CodeSignerCertificateSha256, string MetadataPublicKey, string PackagePublicKey, int PollIntervalSeconds)
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -35,6 +35,7 @@ public sealed record UpdateServiceConfiguration(string Schema, string ClientId, 
         if (Schema != "kermaria-update-config-v1" || ClientId is null || ClientId.Length is < 1 or > 128 ||
             !ClientId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ||
             ClientCertificateSha256 is null || ClientCertificateSha256.Length != 64 || !ClientCertificateSha256.All(Uri.IsHexDigit) ||
+            CodeSignerCertificateSha256 is null || CodeSignerCertificateSha256.Length != 64 || !CodeSignerCertificateSha256.All(Uri.IsHexDigit) ||
             PollIntervalSeconds is < 60 or > 86400 || !Uri.TryCreate(Origin, UriKind.Absolute, out var origin) ||
             origin.Scheme != Uri.UriSchemeHttps || origin.AbsolutePath != "/" || origin.UserInfo.Length != 0 || origin.Query.Length != 0 || origin.Fragment.Length != 0 ||
             !Uri.TryCreate(Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme != Uri.UriSchemeHttps ||

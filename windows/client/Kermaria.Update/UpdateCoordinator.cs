@@ -17,9 +17,9 @@ public sealed class UpdateCoordinator : IDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
 
     public UpdateCoordinator(X509Certificate2 certificate, ReplayJournal journal, string directory, string clientId,
-        Uri origin, Uri endpoint, ECDsa metadataKey, ECDsa packageKey)
+        Uri origin, Uri endpoint, ECDsa metadataKey, ECDsa packageKey, string codeSignerCertificateSha256)
         : this(UpdateTransport.Create(certificate), journal, directory, clientId, origin, endpoint, metadataKey, packageKey,
-            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, Authenticode.Verify) { }
+            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, (path, file) => Authenticode.Verify(path, file, codeSignerCertificateSha256)) { }
 
     internal UpdateCoordinator(HttpClient http, ReplayJournal journal, string directory, string clientId,
         Uri origin, Uri endpoint, ECDsa metadataKey, ECDsa packageKey, Action<string> checkDirectory,
