@@ -143,7 +143,7 @@ public static class UpdateAdminApiTests
                 using var response = await http.SendAsync(request);
                 Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Publication ou rejeu HTTP invalide");
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                Check(body.RootElement.GetProperty("delivery").GetString() == "unavailable" && body.RootElement.GetProperty("packageStatus").GetString() == "quarantined", "Délivrance fictive");
+                Check(body.RootElement.GetProperty("delivery").GetString() == "not_asserted" && body.RootElement.GetProperty("packageStatus").GetString() == "quarantined", "Délivrance fictive");
             }
             Check(approvalChecks == 3, "Publication non revérifiée");
             using (var conflictPublish = Mutation("/api/v1/updates/packages/0.1.2/publish", admin, publicationId, JsonContent.Create(new { catalogRevision = 1 })))

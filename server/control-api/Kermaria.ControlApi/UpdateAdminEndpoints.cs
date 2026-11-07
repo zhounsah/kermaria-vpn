@@ -142,7 +142,7 @@ public static class UpdateAdminEndpoints
                 var input = await ReadJson<UpdateApprovalRequest>(c, 8192);
                 if (input.CatalogRevision <= 0) return Finish(c, audit, actor!, "update.package.publish", "invalid_request", Results.BadRequest());
                 bool created = store!.PublishPackage(actor!, key, version, input.CatalogRevision, clock, reasonHash);
-                var response = new { version, catalogRevision = input.CatalogRevision, status = "publication_recorded", packageStatus = "quarantined", delivery = "unavailable" };
+                var response = new { version, catalogRevision = input.CatalogRevision, status = "publication_recorded", packageStatus = "quarantined", delivery = "not_asserted" };
                 return Finish(c, audit, actor!, "update.package.publish", created ? "recorded" : "replay", Results.Json(response, statusCode: created ? 201 : 200));
             }
             catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, "update.package.publish", "invalid_request", Results.BadRequest()); }

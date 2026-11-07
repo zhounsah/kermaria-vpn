@@ -46,7 +46,7 @@ export class UpdateRequests {
     const body = JSON.stringify({ catalogRevision: revision });
     const result = await this.post(`/api/v1/updates/packages/${encodeURIComponent(version)}/publish`, body, "application/json", reason,
       this.keyFor("publication:" + JSON.stringify([this.organization, revision, version, reason])));
-    if (result.version !== version || result.catalogRevision !== revision || result.status !== "publication_recorded" || result.packageStatus !== "quarantined" || result.delivery !== "unavailable") throw new Error("unexpected");
+    if (result.version !== version || result.catalogRevision !== revision || result.status !== "publication_recorded" || result.packageStatus !== "quarantined" || result.delivery !== "not_asserted") throw new Error("unexpected");
   }
   async approve(revision: number | null, version: string, reason: string) {
     if (!revision || !isMsiVersion(version)) throw new Error("unavailable");

@@ -1,6 +1,6 @@
 # Contrat proposé : administration des mises à jour
 
-**Routes administratives implémentées et testées localement, désactivées par défaut ; publication indisponible.** Le programme peut ouvrir un stockage uniquement après activation LAB_ONLY, initialisation explicite et contrôles décrits dans [DEMARRAGE_UPDATE_LAB.md](DEMARRAGE_UPDATE_LAB.md). Sans stockage les routes répondent `503` après authentification. Ce branchement est une capacité de laboratoire, pas une validation de déploiement.
+**Routes administratives implémentées et testées localement, désactivées par défaut.** Le programme peut ouvrir un stockage uniquement après activation LAB_ONLY, initialisation explicite et contrôles décrits dans [DEMARRAGE_UPDATE_LAB.md](DEMARRAGE_UPDATE_LAB.md). Sans stockage les routes répondent `503` après authentification. La remise machine est conditionnelle au listener mTLS, au signataire, à la politique, au catalogue, au plan et au paquet publié ; voir [le contrat actuel](MACHINE_UPDATE_DELIVERY_LAB.md). Ce branchement est une capacité de laboratoire, pas une validation de déploiement.
 
 Les mutations exigent une session admin authentifiée, le contrôle CSRF applicable, `Idempotency-Key: <UUID>` et `X-Action-Reason: <motif>`. L'organisation vient du principal authentifié. Réponses proposées : `201` création, `200` rejeu identique, `409` conflit ou révision périmée, `403` rôle refusé, `503` audit ou stockage indisponible ; entrée mal formée `400`. L'heure provient du serveur. Les détails de l'audit ne doivent contenir ni motif en clair ni secrets.
 
@@ -22,7 +22,7 @@ Réponse `{"organization":"org-lab","revision":5,"status":"stored"}`. La signatu
 
 Réponse `{"version":"0.1.2","catalogRevision":5,"sha256":"<HEX_SHA256>","status":"quarantined"}`. L'[approbation Authenticode](APPROBATION_AUTHENTICODE_LAB.md) enregistre une preuve historique et maintient la quarantaine. Une signature ECDSA du hash ne remplace pas Authenticode.
 
-`POST /api/v1/updates/packages/{version}/publish`, avec `{"catalogRevision":5}`, enregistre une décision administrative après approbation et nouvelle vérification Authenticode. La réponse indique `publication_recorded`, `quarantined` et `delivery: unavailable` ; aucune remise n'est activée. Contrôles et reprise sont détaillés dans [PREPARATION_EMISSION_UPDATE.md](PREPARATION_EMISSION_UPDATE.md).
+`POST /api/v1/updates/packages/{version}/publish`, avec `{"catalogRevision":5}`, enregistre une décision administrative après approbation et nouvelle vérification Authenticode. La réponse indique `publication_recorded`, `quarantined` et `delivery: not_asserted` : cet appel ne prouve aucune remise. Une machine ne peut recevoir le paquet qu'après les contrôles du [listener dédié](MACHINE_UPDATE_DELIVERY_LAB.md). Contrôles et reprise administratifs sont détaillés dans [PREPARATION_EMISSION_UPDATE.md](PREPARATION_EMISSION_UPDATE.md).
 
 ## Plan
 

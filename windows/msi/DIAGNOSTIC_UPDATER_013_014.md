@@ -2,6 +2,8 @@
 
 Analyse statique de la source RC2 `ca33a21` et de la recette locale `BuildRuns/rc2-integration-20261107/native-upgrade-014.ps1`. Aucune commande de ce document n'a été exécutée sur la VM dans le cadre de cette analyse.
 
+Après intégration, une lecture seule des événements de l'invité entre 06:19 et 06:23 a trouvé deux événements SCM `7045` à 06:21:08 pour l'installation des services Kermaria, puis des événements MsiInstaller `1042`, `1033` et `11707` à 06:21:12. Elle n'a pas trouvé de transition SCM `7036`, `7031` ou `7034` liée à l'updater dans cette fenêtre. Cette absence ne départage pas une relance sautée d'un démarrage suivi d'un arrêt. La recette n'a pas journalisé la valeur de sa condition `msiexec` au moment décisif.
+
 ## Faits et hypothèses
 
 - `Package.wxs` prévoit une mise à niveau majeure après `InstallInitialize`. Le prévol exige que les deux services existants soient arrêtés. Pour `KermariaVpnUpdate`, `ServiceInstall` définit `Start="auto"` ; `ServiceControl` prévoit l'arrêt et la suppression, sans action de démarrage. Le MSI ne demande donc pas de démarrage immédiat de l'updater. Le code `msiexec` 0 atteste la réussite de la transaction MSI, pas le fonctionnement ultérieur du service.
