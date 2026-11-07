@@ -36,11 +36,6 @@ try
     using var devices = new ManagementObjectSearcher("SELECT PNPDeviceID, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass = 'Net'");
     var matched = devices.Get().Cast<ManagementObject>().Where(x => string.Equals((string?)x["PNPDeviceID"], id, StringComparison.OrdinalIgnoreCase)).ToArray();
     if (matched.Length != 1 || Convert.ToUInt32(matched[0]["ConfigManagerErrorCode"]) != 0) return 14;
-    foreach (var framework in new[] { "Microsoft.WindowsDesktop.App", "Microsoft.NETCore.App" })
-    {
-        using var runtime = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\" + framework);
-        if (runtime is null || !runtime.GetSubKeyNames().Any(x => Version.TryParse(x, out var v) && v.Major == 10)) return 15;
-    }
     return 0;
 }
 catch { return 20; }

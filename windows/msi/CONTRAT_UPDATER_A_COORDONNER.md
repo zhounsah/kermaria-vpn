@@ -1,0 +1,7 @@
+# Intégration MSI du client de mise à jour
+
+Le client de mise à jour est requis et doit être indépendant de `KermariaVpnLabAgent`. Son projet et son contrat sont attendus de l'agent C ; aucun binaire fictif ni service de substitution n'est ajouté au MSI. Le manifeste indique `updater_included=false` tant que cette intégration manque.
+
+Avant intégration, établir avec C le chemin du projet, le nom du binaire publié, le nom SCM et ses arguments, le compte, le type de démarrage, les permissions, les fichiers de configuration, l'emplacement des données persistantes et les prérequis. La publication doit être autonome en `win-x64` ou inclure explicitement tous ses runtimes. Les chemins de configuration et d'identité doivent rester distincts des fichiers remplacés par MSI et préservés sur réparation, upgrade et désinstallation selon le contrat retenu.
+
+Dans le MSI, prévoir un répertoire et des composants propres à l'updater, une entrée SCM séparée et une gestion du démarrage et de l'arrêt adaptée à sa propre mise à niveau. Une procédure de remplacement par un service en cours d'exécution doit être démontrée ; ne pas supposer que le contrôle SCM standard règle les verrous de fichiers ou le rollback. Refuser les collisions avec un service historique dont la propriété ne peut être établie. Actualiser le manifeste et les essais des deux services après intégration. La vérification de signature, le contrôle du catalogue et l'application des ordres restent de la responsabilité du composant C et de son contrat de sécurité.

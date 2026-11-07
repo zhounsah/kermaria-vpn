@@ -4,7 +4,7 @@ Ce paquet MSI x64 construit avec WiX 5 installe le WPF, la CLI et l'agent SCM. I
 
 ## Portée et contrôles
 
-Le prévol exécuté par Windows Installer refuse les machines dont le nom ne commence pas par `KVP-`, les hôtes explicitement interdits, l'absence d'hyperviseur, un nombre de pilotes réseau nommés Kermaria différent de un, une version PnP autre que `0.0.1.4`, un périphérique absent ou en erreur et l'absence des runtimes x64 .NET 10 Core et Windows Desktop. Ces contrôles sont des garde-fous, pas une preuve qu'une VM est autorisée ni que le binaire pilote est le DATA_TRIAL attendu : vérifier le paquet, son empreinte et l'isolement de la VM avant tout essai. Les erreurs WMI et les états ambigus refusent l'installation. Le contrôle est aussi exécuté pour une réparation et une mise à niveau. Le retrait vérifie le service mais reste possible si le miniport manque.
+Le prévol exécuté par Windows Installer refuse les machines dont le nom ne commence pas par `KVP-`, les hôtes explicitement interdits, l'absence d'hyperviseur, un nombre de pilotes réseau nommés Kermaria différent de un, une version PnP autre que `0.0.1.4`, ou un périphérique absent ou en erreur. Ces contrôles sont des garde-fous, pas une preuve qu'une VM est autorisée ni que le binaire pilote est le DATA_TRIAL attendu : vérifier le paquet, son empreinte et l'isolement de la VM avant tout essai. Les erreurs WMI et les états ambigus refusent l'installation. Le contrôle est aussi exécuté pour une réparation et une mise à niveau. Le retrait vérifie le service mais reste possible si le miniport manque.
 
 Si le service existe déjà, le prévol exige qu'il soit arrêté, qu'il pointe exactement vers l'agent de ce MSI et que son marqueur HKLM soit présent. Une installation historique est donc refusée ; aucun mécanisme de migration ou de sauvegarde automatique n'est fourni. Le service doit être arrêté et sa session ainsi que la libération du miniport vérifiées par l'opérateur avant réparation, mise à niveau ou désinstallation. Un état SCM arrêté ne démontre pas la libération de toutes les ressources noyau. Aucun cycle en présence d'une session VPN active n'est qualifié.
 
@@ -19,11 +19,11 @@ dotnet tool install wix --version 5.0.2 --tool-path C:\LAB_ONLY\wix
 powershell -NoProfile -File windows\msi\build.ps1 -OutputDirectory C:\LAB_ONLY\msi-build-01 -WixExe C:\LAB_ONLY\wix\wix.exe
 ```
 
-Le script exige un worktree propre, publie les trois projets depuis les sources, construit un prévol autonome, puis compile le MSI et écrit `manifest.json` avec SHA-256 et commit Git. Le MSI n'est pas signé et le manifeste n'est pas une signature ; il est réservé à l'examen et aux essais sur VM DEV autorisée. Il ne constitue pas une RC2 qualifiée.
+Le script exige un worktree propre et publie les trois projets depuis les sources en `win-x64` autonome : chaque application embarque son runtime .NET, y compris Windows Desktop pour WPF. Il vérifie les fichiers de runtime et les `includedFrameworks` avant de construire le prévol, le MSI et son manifeste avec SHA-256 et commit Git. Aucun runtime .NET préinstallé n'est exigé. La validation du fonctionnement sur Windows 11 frais et des dépendances natives Windows reste à réaliser. Le MSI n'est pas signé et le manifeste n'est pas une signature ; il est réservé à l'examen et aux essais sur VM DEV autorisée. Il ne constitue pas une RC2 qualifiée.
 
 ## Recette à effectuer sur VM jetable autorisée
 
-Préparer un checkpoint vérifié et une sauvegarde des données et identités existantes ; confirmer réseau privé, miniport exact, service historique absent, runtimes et espace. Sur cette VM uniquement :
+Préparer un checkpoint vérifié et une sauvegarde des données et identités existantes ; confirmer réseau privé, miniport exact, service historique absent et espace. Sur cette VM uniquement :
 
 ```powershell
 msiexec /i Kermaria-VPN-LAB-0.1.2.msi /l*v install.log
