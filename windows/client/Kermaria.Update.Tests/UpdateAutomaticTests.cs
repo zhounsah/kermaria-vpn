@@ -1,0 +1,34 @@
+using Kermaria.Update;
+
+internal static class UpdateAutomaticTests
+{
+    internal static async Task RunAsync()
+    {
+        using (var stop = new CancellationTokenSource())
+        {
+            int polls = 0, handoffs = 0, disposed = 0; var events = new List<string>();
+            bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
+                _ => ++polls == 1 ? Task.FromException<Sample>(new HttpRequestException()) : Task.FromResult(new Sample(() => disposed++)),
+                _ => handoffs++, TimeSpan.Zero, events.Add, (_, _) => Task.CompletedTask, stop.Token);
+            if (!handed || polls != 2 || handoffs != 1 || disposed != 1 || !events.SequenceEqual(new[] { "poll_or_handoff_unavailable", "handoff_started" }))
+                throw new Exception("Reprise de polling ou relais incorrect");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            int polls = 0, reconciles = 0;
+            bool handed = await UpdateWorker.RunAutomaticAsync(() => true, _ => { reconciles++; return Task.FromResult("handoff_pending_reconciliation"); },
+                _ => { polls++; return Task.FromResult(new Sample(() => { })); }, _ => throw new Exception("Relais inattendu"), TimeSpan.Zero, _ => { },
+                (_, _) => { stop.Cancel(); return Task.CompletedTask; }, stop.Token);
+            if (handed || polls != 0 || reconciles != 1) throw new Exception("Transaction en attente ignorée");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            bool pending = false; int handoffs = 0, reconciles = 0;
+            bool handed = await UpdateWorker.RunAutomaticAsync(() => pending, _ => { reconciles++; return Task.FromResult("handoff_pending_reconciliation"); },
+                _ => Task.FromResult(new Sample(() => { })), _ => { handoffs++; pending = true; throw new IOException("lancement incertain"); },
+                TimeSpan.Zero, _ => { }, (_, _) => { if (reconciles > 0) stop.Cancel(); return Task.CompletedTask; }, stop.Token);
+            if (handed || handoffs != 1 || reconciles != 1) throw new Exception("Relais incertain répété");
+        }
+    }
+    private sealed class Sample(Action dispose) : IDisposable { public void Dispose() => dispose(); }
+}

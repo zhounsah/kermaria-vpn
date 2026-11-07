@@ -119,6 +119,12 @@ public sealed class PreparedUpdate : IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY") != "LAB_ONLY")
             throw new InvalidDataException("Mode LAB_ONLY requis");
+        StageLabCore(directory);
+    }
+    internal void StageLabCore(string directory)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update", "ApplyLab");
         if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Répertoire LAB_ONLY incorrect");

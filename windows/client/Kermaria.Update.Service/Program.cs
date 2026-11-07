@@ -18,10 +18,10 @@ if (args.SequenceEqual(new[] { "--initialize-journal" }))
     Console.WriteLine("Journal initialisé ; aucune consultation ni installation effectuée.");
     return;
 }
-if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation --service ou --initialize-journal requise");
+if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation --service, --initialize-journal ou --initialize-catalog requise");
 Scm.Run();
 
-// Independent SCM process. It polls only with provisioned configuration and never installs.
+// SCM process. The separate LAB helper performs installation after this service exits.
 static class Scm
 {
     const string Name = "KermariaVpnUpdate";

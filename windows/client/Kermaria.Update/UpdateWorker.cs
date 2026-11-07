@@ -13,19 +13,29 @@ public static class UpdateWorker
             try
             {
                 var config = UpdateServiceConfiguration.Load(directory);
+                var pipeline = PipelineConfiguration.Load(directory);
                 using var metadataKey = UpdateServiceConfiguration.ImportKey(config.MetadataPublicKey);
                 using var packageKey = UpdateServiceConfiguration.ImportKey(config.PackagePublicKey);
+                using var catalogKey = UpdateServiceConfiguration.ImportKey(pipeline.CatalogPublicKey);
                 using var certificate = OpenCertificate(config.ClientCertificateSha256);
                 var origin = new Uri(config.Origin);
                 var binding = ReplayJournal.Binding(config.ClientId, origin, metadataKey.ExportSubjectPublicKeyInfo());
                 using var journal = new ReplayJournal(directory, binding);
                 using var coordinator = new UpdateCoordinator(certificate, journal, directory, config.ClientId,
                     origin, new Uri(config.Endpoint), metadataKey, packageKey, config.CodeSignerCertificateSha256);
-                await RunPollingAsync(async token =>
-                {
-                    ValidateClientCertificate(certificate);
-                    using var prepared = await coordinator.PollAsync(token);
-                }, TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop);
+                coordinator.RequireCatalog(pipeline, catalogKey);
+                string staging = Path.Combine(directory, "ApplyLab");
+                var handedOff = await RunAutomaticAsync(
+                    () => UpdateHandoff.Pending(staging),
+                    async token =>
+                    {
+                        ValidateClientCertificate(certificate);
+                        using var resultHttp = UpdateTransport.Create(certificate);
+                        return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token);
+                    },
+                    async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
+                    prepared => UpdateHandoff.Start(prepared, staging), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop);
+                if (handedOff) return; // ServiceMain reports Stopped; helper waits for it before opening journal.
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
@@ -36,6 +46,32 @@ public static class UpdateWorker
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             }
         }
+    }
+
+    internal static async Task<bool> RunAutomaticAsync<T>(Func<bool> pending, Func<CancellationToken, Task<string>> reconcile,
+        Func<CancellationToken, Task<T>> poll, Action<T> handoff, TimeSpan interval, Action<string> report,
+        Func<TimeSpan, CancellationToken, Task> delay, CancellationToken stop) where T : IDisposable
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                if (pending()) report(await reconcile(stop));
+                else
+                {
+                    using var prepared = await poll(stop);
+                    handoff(prepared); report("handoff_started"); return true;
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+                System.Text.Json.JsonException or CryptographicException or HttpRequestException or OperationCanceledException or
+                ArgumentException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+            { report("poll_or_handoff_unavailable"); }
+            try { await delay(interval, stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
+        }
+        return false;
     }
 
     internal static async Task RunPollingAsync(Func<CancellationToken, Task> poll, TimeSpan interval,
@@ -53,7 +89,7 @@ public static class UpdateWorker
         }
     }
 
-    private static X509Certificate2 OpenCertificate(string sha256)
+    internal static X509Certificate2 OpenCertificate(string sha256)
     {
         using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);

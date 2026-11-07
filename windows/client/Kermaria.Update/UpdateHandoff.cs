@@ -1,0 +1,40 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace Kermaria.Update;
+
+internal sealed record HandoffRecord(string DeploymentId, long Sequence, string Version, string Sha256);
+internal static class UpdateHandoff
+{
+    internal static bool Pending(string staging)
+    {
+        ProtectedDirectory.Check(staging);
+        string marker = Path.Combine(staging, "handoff.v1.json");
+        if (!File.Exists(marker)) return false;
+        ProtectedDirectory.CheckFile(marker);
+        return true;
+    }
+    internal static void Start(PreparedUpdate update, string staging)
+    {
+        ApplyMutex.Run(() =>
+        {
+            ProtectedDirectory.Check(staging);
+            if (Pending(staging) || new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null)
+                throw new InvalidDataException("Transaction précédente non résolue");
+            string helperDir = Path.Combine(staging, "Helper"), helper = Path.Combine(helperDir, "Kermaria.Update.ApplyLab.exe");
+            ProtectedDirectory.Check(helperDir); ProtectedDirectory.CheckFile(helper);
+            update.StageLabCore(staging);
+            string marker = Path.Combine(staging, "handoff.v1.json");
+            using (var output = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                JsonSerializer.Serialize(output, new HandoffRecord(update.Deployment.DeploymentId, update.Deployment.Sequence,
+                    update.Deployment.Version, update.Deployment.Package.Sha256)); output.Flush(true);
+            }
+            ProtectedDirectory.CheckFile(marker);
+            var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = helperDir };
+            start.ArgumentList.Add("--auto"); start.Environment["KVPN_UPDATE_APPLY"] = "LAB_ONLY";
+            using var child = Process.Start(start) ?? throw new IOException("Helper indisponible");
+            return Task.FromResult(true);
+        });
+    }
+}

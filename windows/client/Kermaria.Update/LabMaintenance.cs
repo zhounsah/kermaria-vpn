@@ -11,6 +11,7 @@ internal static class LabMaintenance
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool QueryServiceStatus(IntPtr service, out ServiceStatus status);
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool QueryServiceConfig(IntPtr service, IntPtr buffer, uint size, out uint needed);
     [DllImport("advapi32.dll")] private static extern bool CloseServiceHandle(IntPtr handle);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool StartService(IntPtr service, uint argc, IntPtr argv);
     [StructLayout(LayoutKind.Sequential)] private struct ServiceStatus { public uint Type, State, Accepted, Exit, ServiceExit, Checkpoint, Wait; }
     [StructLayout(LayoutKind.Sequential)] private struct ServiceConfig { public uint Type, StartType, ErrorControl; public IntPtr Binary, Group; public uint Tag; public IntPtr Dependencies, Account, Display; }
     internal static void RequireStoppedAndDisabled()
@@ -40,6 +41,47 @@ internal static class LabMaintenance
         finally { CloseServiceHandle(manager); }
         if (System.Diagnostics.Process.GetProcessesByName("Kermaria.Agent").Length != 0)
             throw new InvalidDataException("Processus agent encore présent");
+    }
+
+    internal static void WaitForUpdaterStop()
+    {
+        var manager = OpenSCManager(null, null, 1);
+        if (manager == IntPtr.Zero) throw new InvalidDataException("SCM indisponible");
+        try
+        {
+            var service = OpenService(manager, "KermariaVpnUpdate", 4);
+            if (service == IntPtr.Zero) throw new InvalidDataException("Service update absent");
+            try
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(60);
+                do
+                {
+                    if (!QueryServiceStatus(service, out var status)) throw new InvalidDataException("État update inaccessible");
+                    if (status.State == 1) return;
+                    System.Threading.Thread.Sleep(250);
+                } while (DateTime.UtcNow < deadline);
+                throw new InvalidDataException("Arrêt du service update non confirmé");
+            }
+            finally { CloseServiceHandle(service); }
+        }
+        finally { CloseServiceHandle(manager); }
+    }
+    internal static void StartUpdater()
+    {
+        var manager = OpenSCManager(null, null, 1);
+        if (manager == IntPtr.Zero) throw new InvalidDataException("SCM indisponible");
+        try
+        {
+            var service = OpenService(manager, "KermariaVpnUpdate", 0x10 | 4);
+            if (service == IntPtr.Zero) throw new InvalidDataException("Service update absent après installation");
+            try
+            {
+                if (!QueryServiceStatus(service, out var status)) throw new InvalidDataException("État update inaccessible");
+                if (status.State != 1 || !StartService(service, 0, IntPtr.Zero)) throw new InvalidDataException("Démarrage update refusé ou ambigu");
+            }
+            finally { CloseServiceHandle(service); }
+        }
+        finally { CloseServiceHandle(manager); }
     }
 
     internal static void RequireDisconnectedMiniport()

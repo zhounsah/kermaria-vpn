@@ -1,6 +1,6 @@
 # Exécuteur de mise à jour LAB_ONLY
 
-Cet exécuteur distinct fonctionne hors du répertoire du produit et n'est pas intégré au MSI. Il accepte uniquement `--prepare`, `--apply` et `--reconcile`, avec `KVPN_UPDATE_APPLY=LAB_ONLY`. Aucune commande ou chemin n'est fourni par l'ordre. Le service de polling ne lance pas ce programme. La recette est réservée à une clone DEV isolée, préparée et supervisée par l'opérateur ; elle n'a pas été exécutée sur VM.
+Cet exécuteur distinct fonctionne hors du répertoire du produit et n'est pas intégré au MSI. Il accepte uniquement `--prepare`, `--apply`, `--reconcile` et le relais `--auto`, avec `KVPN_UPDATE_APPLY=LAB_ONLY`. Aucune commande ou chemin n'est fourni par l'ordre. Le raccordement du service est décrit dans [PIPELINE_AUTOMATIQUE_LAB.md](../Kermaria.Update/PIPELINE_AUTOMATIQUE_LAB.md). La recette est réservée à une clone DEV isolée, préparée et supervisée par l'opérateur ; elle n'a pas été exécutée sur VM.
 
 ## Préparation de la clone
 

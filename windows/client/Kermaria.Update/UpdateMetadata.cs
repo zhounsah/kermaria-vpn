@@ -58,6 +58,24 @@ public static class UpdateMetadata
         return deployment;
     }
 
+    // For reporting an already reserved transaction only; never use this to authorize installation.
+    internal static Deployment VerifyHistorical(byte[] envelope, ECDsa key, string clientId, long sequence, Uri origin)
+    {
+        if (sequence <= 0 || envelope.Length is 0 or > MaxEnvelopeBytes) throw new InvalidDataException("Ordre historique invalide");
+        using var outer = JsonDocument.Parse(envelope); NoDuplicates(outer.RootElement);
+        if (outer.RootElement.ValueKind != JsonValueKind.Object || !outer.RootElement.TryGetProperty("payload", out var value) || value.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("Ordre historique invalide");
+        byte[] body;
+        try { body = Convert.FromBase64String(value.GetString()!); }
+        catch (FormatException e) { throw new InvalidDataException("Ordre historique invalide", e); }
+        if (body.Length is 0 or > MaxEnvelopeBytes) throw new InvalidDataException("Ordre historique invalide");
+        using var inner = JsonDocument.Parse(body); NoDuplicates(inner.RootElement);
+        if (inner.RootElement.ValueKind != JsonValueKind.Object || !inner.RootElement.TryGetProperty("notBefore", out var before) ||
+            before.ValueKind != JsonValueKind.String || !before.TryGetDateTimeOffset(out var time))
+            throw new InvalidDataException("Date historique invalide");
+        return Verify(envelope, key, clientId, sequence - 1, time, origin);
+    }
+
     private static bool IsOrigin(Uri uri) => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps &&
         string.IsNullOrEmpty(uri.UserInfo) && uri.AbsolutePath == "/" && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
 

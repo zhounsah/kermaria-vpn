@@ -1,5 +1,7 @@
 # Mise à jour cliente : fondations et contrat proposé
 
+> Actualisation : le service possède maintenant un raccordement expérimental LAB_ONLY décrit dans [PIPELINE_AUTOMATIQUE_LAB.md](PIPELINE_AUTOMATIQUE_LAB.md). Les passages historiques ci-dessous décrivent le socle initial ; l'état et les limites du nouveau pipeline figurent dans ce document.
+
 État : bibliothèque expérimentale et processus SCM indépendant compilable. Le service peut consulter un endpoint explicitement configuré après provisionnement, mais n'installe rien. Aucun serveur existant n'est supposé. Les tests sont locaux ; aucune communication avec un serveur ni installation Windows n'est démontrée. L'installation automatique reste indisponible.
 
 ## Échange proposé

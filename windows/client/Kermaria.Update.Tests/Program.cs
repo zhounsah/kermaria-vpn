@@ -8,6 +8,8 @@ using Kermaria.Update;
 
 await ApplyTests.RunAsync();
 UpdateCatalogTests.Run();
+await UpdateResultsTests.RunAsync();
+await UpdateAutomaticTests.RunAsync();
 using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var now = DateTimeOffset.UtcNow;

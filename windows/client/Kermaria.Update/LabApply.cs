@@ -15,9 +15,15 @@ public static class LabApply
             throw new InvalidDataException("Helper hors du répertoire protégé de maintenance");
         ProtectedDirectory.Check(helper);
         foreach (string entry in Directory.EnumerateFiles(helper)) ProtectedDirectory.CheckFile(entry);
+        if (command == "--auto")
+        {
+            LabMaintenance.WaitForUpdaterStop();
+            try { return ApplyMutex.Run(() => RunLockedAsync(true)); }
+            finally { LabMaintenance.StartUpdater(); }
+        }
         return ApplyMutex.Run(async () => command switch
         {
-            "--apply" => await RunLockedAsync(),
+            "--apply" => await RunLockedAsync(false),
             "--reconcile" => Reconcile(staging),
             "--prepare" => await Prepare(staging),
             _ => throw new InvalidDataException("Commande LAB inconnue")
@@ -43,7 +49,7 @@ public static class LabApply
         journal.Write(record with { Phase = "version_observed" });
         return "version_observed_health_unverified";
     }
-    private static async Task<string> RunLockedAsync()
+    private static async Task<string> RunLockedAsync(bool onlineCatalog)
     {
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
         string staging = Path.Combine(root, "ApplyLab");
@@ -66,14 +72,14 @@ public static class LabApply
         if (deployment.Sequence != reserved.Sequence || deployment.DeploymentId != reserved.DeploymentId)
             throw new InvalidDataException("Réservation incohérente");
         using var package = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
-        var evidence = new Evidence(root, staging, packagePath, package, envelope, deployment, config, origin, metadataKey, packageKey);
+        var evidence = new Evidence(root, staging, packagePath, package, envelope, deployment, config, origin, metadataKey, packageKey, onlineCatalog);
         var request = new ApplyRecord(deployment.DeploymentId, deployment.Version, deployment.Package.Sha256, "prepared", null);
         var journal = new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
         var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(), CancellationToken.None);
         return result.Phase;
     }
     private sealed class Evidence(string root, string staging, string path, FileStream file, byte[] envelope, Deployment deployment,
-        UpdateServiceConfiguration config, Uri origin, ECDsa metadataKey, ECDsa packageKey) : IApplyEvidence
+        UpdateServiceConfiguration config, Uri origin, ECDsa metadataKey, ECDsa packageKey, bool onlineCatalog) : IApplyEvidence
     {
         public async Task RevalidateAsync(ApplyRecord record, CancellationToken token)
         {
@@ -90,6 +96,19 @@ public static class LabApply
             // Recheck after costly signature and hash checks, immediately before process creation.
             LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport();
             _ = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
+            if (onlineCatalog)
+            {
+                var pipeline = PipelineConfiguration.Load(root);
+                using var key = UpdateServiceConfiguration.ImportKey(pipeline.CatalogPublicKey);
+                using var cert = UpdateWorker.OpenCertificate(config.ClientCertificateSha256);
+                using var http = UpdateTransport.Create(cert);
+                var bytes = await UpdateTransport.GetLimitedAsync(http, new Uri(origin, "/machine/v1/updates/catalog"), UpdateCatalog.MaxBytes, token);
+                var catalog = UpdateCatalog.Verify(bytes, key, pipeline.Organization, DateTimeOffset.UtcNow);
+                new CatalogJournal(root, pipeline.Binding(), ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Reserve(catalog.Revision, bytes);
+                UpdateCatalog.RequirePackage(catalog, deployment, DateTimeOffset.UtcNow);
+                LabMaintenance.RequireStoppedAndDisabled(); LabMaintenance.RequireDisconnectedMiniport();
+                _ = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
+            }
         }
         public Task<bool> HealthyAsync(ApplyRecord record, CancellationToken token)
         {
