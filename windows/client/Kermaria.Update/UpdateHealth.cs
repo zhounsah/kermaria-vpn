@@ -70,8 +70,7 @@ internal static class UpdateHealth
                     string command = Marshal.PtrToStringUni(config.Binary) ?? throw new InvalidDataException("Binaire de service absent");
                     string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kermaria VPN LAB_ONLY", folder, executable);
                     var args = ParseCommand(command);
-                    bool valid = status.Type == 0x10 && config.Type == 0x10 && args.Length == 2 &&
-                        string.Equals(args[0], path, StringComparison.OrdinalIgnoreCase) && args[1] == argument && File.Exists(path);
+                    bool valid = ServiceConfigurationValid(status.Type, config.Type, args, path, argument, File.Exists(path));
                     return (status.State, config.StartType, valid);
                 }
                 finally { Marshal.FreeHGlobal(buffer); }
@@ -80,6 +79,12 @@ internal static class UpdateHealth
         }
         finally { CloseServiceHandle(scm); }
     }
+    internal static bool ServiceConfigurationValid(uint statusType, uint configType, string[] args, string path, string argument, bool exists) =>
+        statusType == 0x10 && configType == 0x10 && args.Length == 2 && exists &&
+        string.Equals(args[0], path, StringComparison.OrdinalIgnoreCase) && args[1] == argument;
+
+    internal static bool PnpStarted(uint locateResult, uint statusResult, uint status, uint problem) =>
+        locateResult == 0 && statusResult == 0 && (status & 8) != 0 && (status & 0x400) == 0 && problem == 0;
     private static string[] ParseCommand(string command)
     {
         IntPtr args = CommandLineToArgvW(command, out int count);
@@ -104,9 +109,10 @@ internal static class UpdateHealth
         }
         if (devices.Count != 1) return default;
         var candidate = devices[0];
-        bool started = CM_Locate_DevNodeW(out uint node, candidate.Pnp, 0) == 0 &&
-            CM_Get_DevNode_Status(out uint status, out uint problem, node, 0) == 0 &&
-            (status & 8) != 0 && (status & 0x400) == 0 && problem == 0;
+        uint locate = CM_Locate_DevNodeW(out uint node, candidate.Pnp, 0);
+        uint status = 0, problem = 0;
+        uint result = locate == 0 ? CM_Get_DevNode_Status(out status, out problem, node, 0) : uint.MaxValue;
+        bool started = PnpStarted(locate, result, status, problem);
         var matches = NetworkInterface.GetAllNetworkInterfaces().Where(n => Guid.TryParse(n.Id, out var id) && id == candidate.Id).ToArray();
         return (true, started, candidate.Version == "0.0.1.4", matches.Length == 1 && matches[0].OperationalStatus == OperationalStatus.Down);
     }
