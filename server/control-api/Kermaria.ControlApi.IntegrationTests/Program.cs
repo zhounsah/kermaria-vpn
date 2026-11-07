@@ -15,6 +15,7 @@ UpdateAuthorityTests.Run();
 UpdateSigningTests.Run();
 UpdateMachineIdentityTests.Run();
 UpdateMachinePolicyTests.Run();
+UpdatePublicationPreflightTests.Run();
 UpdateMachineResultTests.Run();
 UpdateMachineJournalTests.Run();
 UpdateStoreTests.Run();

@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 
 // Local preparation store only. It is deliberately not wired to any HTTP endpoint.
 public sealed class MachineAuthorizationDeniedException : Exception;
+public sealed class PublicationPolicyUnavailableException : Exception;
 
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
     string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null);
@@ -212,6 +213,35 @@ public sealed class UpdateStore : IDisposable
     }
 
     public bool StoreRollout(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision = null, string? reasonHash = null)
+        => StoreRolloutCore(actor, key, rollout, now, expectedRevision, reasonHash, null);
+
+    internal bool StoreAuthorizedRollout(Principal actor, Guid key, UpdateRollout rollout, LabState state, TimeProvider clock, long expectedRevision, string? reasonHash)
+    {
+        if (actor is null || rollout is null || actor.Organization != rollout.Organization) throw new InvalidDataException("Organisation invalide.");
+        return state.WithEnrollments(actor.Organization, enrollments =>
+        {
+            lock (sync)
+            {
+                CheckActor(actor, key);
+                if (!machinePolicies.TryGetValue(actor.Organization, out var policy)) throw new PublicationPolicyUnavailableException();
+                void CheckFresh()
+                {
+                    var time = clock.GetUtcNow();
+                    UpdateMachinePolicy current;
+                    try { current = UpdateMachinePolicyContract.Verify(policy.Envelope, catalogKey, actor.Organization, time); }
+                    catch (InvalidDataException) { throw new PublicationPolicyUnavailableException(); }
+                    UpdatePublicationPreflight.CheckTargets(rollout, enrollments, current);
+                    var (catalog, _) = Current(actor.Organization, time);
+                    if (catalog.Revision != expectedRevision || !catalog.Packages.Any(p => p.Version == rollout.Version && !p.Revoked))
+                        throw new InvalidDataException("Catalogue périmé ou paquet révoqué.");
+                }
+                CheckFresh();
+                return StoreRolloutCore(actor, key, rollout, clock.GetUtcNow(), expectedRevision, reasonHash, CheckFresh);
+            }
+        });
+    }
+
+    private bool StoreRolloutCore(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision, string? reasonHash, Action? beforeCommit)
     {
         lock (sync)
         {
@@ -232,7 +262,7 @@ public sealed class UpdateStore : IDisposable
             var package = catalog.Packages.Single(p => p.Version == rollout.Version);
             if (!packages.Contains(PackageIdentity(actor.Organization, catalog.Revision, package.Version))) throw new InvalidDataException("Paquet non stocké.");
             VerifyStoredPackage(package);
-            Commit(new(now, actor.Name, actor.Organization, "rollout", key, fingerprint, null, null, catalog.Revision, rollout, reasonHash));
+            Commit(new(now, actor.Name, actor.Organization, "rollout", key, fingerprint, null, null, catalog.Revision, rollout, reasonHash), beforeCommit);
             return true;
         }
     }
@@ -276,7 +306,7 @@ public sealed class UpdateStore : IDisposable
         }
     }
 
-    private void Commit(UpdateStoreEvent entry)
+    private void Commit(UpdateStoreEvent entry, Action? beforeCommit = null)
     {
         CheckReady(); CheckDirectory();
         if (events.Count >= MaxEvents) throw new InvalidDataException("Stockage saturé.");
@@ -291,6 +321,7 @@ public sealed class UpdateStore : IDisposable
             { file.Write(bytes); file.Flush(true); }
             CheckFileIfPresent(temporary);
             CheckDirectory(); CheckFileIfPresent(statePath);
+            beforeCommit?.Invoke();
             File.Move(temporary, statePath, true);
             Apply(entry); events.Add(entry);
         }

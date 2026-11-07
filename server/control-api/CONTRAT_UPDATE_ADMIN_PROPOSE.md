@@ -30,7 +30,7 @@ Réponse `{"version":"0.1.2","catalogRevision":5,"sha256":"<HEX_SHA256>","status
 {"catalogRevision":5,"version":"0.1.2","clients":["client-a"],"notBefore":"2026-11-07T12:00:00Z","batchSize":1,"intervalMinutes":30}
 ```
 
-Réponse `{"rolloutId":"<UUID>","catalogRevision":5,"status":"planned","targetVerification":"unavailable"}`. L'UUID est la clé d'idempotence de la création. La cible est une liste ordonnée et unique d'identifiants ; lot et intervalle expriment une planification. **L'appartenance des postes à l'organisation et leur enrôlement ne sont pas vérifiés** : le plan est une intention non publiable et l'interface doit afficher cette indisponibilité. Le catalogue doit être valide, le paquet référencé stocké et non révoqué. Les contrôles d'identité, de publication et de distribution restent requis.
+Réponse `{"rolloutId":"<UUID>","catalogRevision":5,"status":"planned","targetVerification":"unavailable"}`. L'UUID est la clé d'idempotence de la création. La cible est une liste ordonnée et unique d'identifiants ; lot et intervalle expriment une planification. À la création, chaque cible doit avoir un enrôlement `applied` non ambigu dans l'organisation et correspondre à la politique machine signée fraîche ; ces éléments sont revérifiés avant le commit. Le plan reste une intention non publiable, et sa validité actuelle n'est pas attestée par le statut. Voir [PREPARATION_EMISSION_UPDATE.md](PREPARATION_EMISSION_UPDATE.md).
 
 ## État
 

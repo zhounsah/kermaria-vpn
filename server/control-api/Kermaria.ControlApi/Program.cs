@@ -244,6 +244,15 @@ public sealed class LabState : IDisposable
         lock (sync) return enrollments.Values.Where(x => x.Organization == organization).Select(x => x.Entry).ToArray();
     }
 
+    internal T WithEnrollments<T>(string organization, Func<EnrollmentEntry[], T> operation)
+    {
+        lock (sync)
+        {
+            if (poisoned) throw new IOException("Audit indisponible.");
+            return operation(enrollments.Values.Where(x => x.Organization == organization).Select(x => x.Entry).ToArray());
+        }
+    }
+
     private bool IndexEnrollment(Principal actor, Guid key, string target, string? hubId, uint portId, string correlationId, string? certificateThumbprint)
     {
         if (enrollments.TryGetValue(key, out var existing)) {

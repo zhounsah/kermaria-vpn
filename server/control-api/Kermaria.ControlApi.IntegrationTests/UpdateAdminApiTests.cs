@@ -44,6 +44,13 @@ public static class UpdateAdminApiTests
         var result = new UpdateMachineResult(binding.DeploymentId, 1, eventId.ToString("D"), "failed", package.Version);
         var resultBytes = JsonSerializer.SerializeToUtf8Bytes(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         journal.RecordResult("org-lab", "client-a", binding.CertificateSha256, resultBytes, eventId.ToString("D"), now);
+        // Enrôlement historique local de fixture, sans admission mTLS réelle.
+        using (var enrollmentState = new LabState(Path.Combine(dir, "audit.jsonl")))
+        {
+            var principal = new Principal("lab-admin", "admin", "org-lab"); var enrollmentId = Guid.NewGuid();
+            Check(enrollmentState.BeginEnrollment(principal, enrollmentId, "fixture", "client-a", "fixture", "hub-a", 1, binding.CertificateSha256) == 200, "Fixture d'enrôlement impossible");
+            Check(enrollmentState.ObserveEnrollment(principal, enrollmentId, new EnrollmentResult("LAB_ONLY", "org-lab", "client-a", "applied", 1), "fixture"), "Fixture non appliquée");
+        }
         var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store, machineJournal: journal, webRoot: staticDir);
         var disabled = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit-disabled.jsonl"), 0));
         try
@@ -74,6 +81,8 @@ public static class UpdateAdminApiTests
                 request.Headers.Add("Idempotency-Key", key.ToString("D")); request.Headers.Add("X-Action-Reason", "test local");
                 return request;
             }
+            using (var absentPolicy = Mutation("/api/v1/updates/rollouts", admin, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1, version = package.Version, clients = new[] { "client-a" }, notBefore = now, batchSize = 1, intervalMinutes = 30 })))
+            using (var absentResponse = await http.SendAsync(absentPolicy)) Check(absentResponse.StatusCode == HttpStatusCode.ServiceUnavailable, "Plan accepté sans politique machine");
             var policy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 1, now.AddMinutes(10), [new("client-a", binding.CertificateSha256)]);
             var policyBytes = JsonSerializer.SerializeToUtf8Bytes(policy, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             var signedPolicy = new SignedUpdateCatalog(Convert.ToBase64String(policyBytes), Convert.ToBase64String(catalogKey.SignData(policyBytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
@@ -134,6 +143,8 @@ public static class UpdateAdminApiTests
                 Check(response.StatusCode == HttpStatusCode.Conflict, "Motif paquet différent accepté");
             }
             var plan = new { catalogRevision = 1, version = package.Version, clients = new[] { "client-a" }, notBefore = now.AddMinutes(5), batchSize = 1, intervalMinutes = 30 };
+            using (var nonEnrolled = Mutation("/api/v1/updates/rollouts", admin, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1, version = package.Version, clients = new[] { "client-b" }, notBefore = now, batchSize = 1, intervalMinutes = 30 })))
+            using (var refused = await http.SendAsync(nonEnrolled)) Check(refused.StatusCode == HttpStatusCode.Conflict, "Plan d'une cible non enrôlée accepté");
             using (var login = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin-session/login"))
             {
                 login.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin); login.Headers.Add("Origin", origin); login.Headers.Add("X-KVPN-Login", "1");
