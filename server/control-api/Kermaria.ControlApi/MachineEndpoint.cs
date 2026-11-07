@@ -144,6 +144,11 @@ public sealed class MachineEndpoint : IDisposable
             await HandleUpdatePoll(context, organization, audit, correlation);
             return;
         }
+        if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/results" && HttpMethods.IsPost(context.Request.Method))
+        {
+            await HandleUpdateResult(context, organization, audit, correlation);
+            return;
+        }
         if (!context.Request.IsHttps || context.Request.Path != "/machine/v1/effective-l3" || !HttpMethods.IsGet(context.Request.Method))
         { context.Response.StatusCode = 404; return; }
         var actor = new Principal("machine", "machine", organization);
@@ -161,17 +166,44 @@ public sealed class MachineEndpoint : IDisposable
     {
         var actor = new Principal("machine", "machine", organization);
         if (!audit.Audit(actor, "machine.update.poll", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
-        string? client = null;
-        if (!context.Request.Headers.ContainsKey("Authorization") && !context.Request.Headers.ContainsKey("Cookie") &&
-            !context.Request.Headers.ContainsKey("Origin") && context.Request.Query.Count == 0)
-        {
-            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
-            if (certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2"))
-                client = UpdateMachineIdentity.Resolve(certificate, audit.Enrollments(organization));
-        }
+        var client = await AuthenticateUpdateClient(context, organization, audit);
         var outcome = client is null ? "denied" : "unavailable";
         if (!audit.Audit(actor, "machine.update.poll", client ?? "", outcome, correlation)) { context.Response.StatusCode = 503; return; }
         context.Response.StatusCode = client is null ? 403 : 503;
+    }
+
+    private async Task<string?> AuthenticateUpdateClient(HttpContext context, string organization, LabState audit)
+    {
+        if (context.Request.Headers.ContainsKey("Authorization") || context.Request.Headers.ContainsKey("Cookie") ||
+            context.Request.Headers.ContainsKey("Origin") || context.Request.Query.Count != 0) return null;
+        var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+        return certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2")
+            ? UpdateMachineIdentity.Resolve(certificate, audit.Enrollments(organization)) : null;
+    }
+
+    // Aucun accusé de réception positif tant que les ordres émis et leurs résultats ne sont pas persistés.
+    private async Task HandleUpdateResult(HttpContext context, string organization, LabState audit, string correlation)
+    {
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.update.result", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        var client = await AuthenticateUpdateClient(context, organization, audit);
+        if (client is null) {
+            context.Response.StatusCode = audit.Audit(actor, "machine.update.result", "", "denied", correlation) ? 403 : 503;
+            return;
+        }
+        var result = "unavailable"; var status = 503;
+        try {
+            if (!context.Request.HasJsonContentType() || context.Request.Headers["Idempotency-Key"].Count != 1 || context.Request.ContentLength > 4096)
+                throw new InvalidDataException("Résultat invalide.");
+            using var output = new MemoryStream(); var buffer = new byte[1024]; int read;
+            while ((read = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) != 0) {
+                if (output.Length + read > 4096) throw new InvalidDataException("Résultat trop volumineux.");
+                output.Write(buffer, 0, read);
+            }
+            _ = UpdateMachineResultContract.Parse(output.ToArray(), context.Request.Headers["Idempotency-Key"].ToString());
+        } catch (InvalidDataException) { result = "invalid"; status = 400; }
+        if (!audit.Audit(actor, "machine.update.result", client, result, correlation)) { context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = status;
     }
 
     private async Task<(int Status, EffectiveL3Grant? Result)> Read(HttpContext context, string organization, EngineStatusClient engine)

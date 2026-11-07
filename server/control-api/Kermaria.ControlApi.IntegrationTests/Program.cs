@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 ProviderAuthorityTests.Run();
 UpdateAuthorityTests.Run();
 UpdateMachineIdentityTests.Run();
+UpdateMachineResultTests.Run();
 UpdateStoreTests.Run();
 UpdateBootstrapTests.Run();
 await UpdateAdminApiTests.RunAsync();

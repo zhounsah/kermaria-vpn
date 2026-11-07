@@ -49,3 +49,15 @@ Le stockage local `UpdateStore` conserve l'enveloppe du catalogue et lie chaque 
 La validation Authenticode serveur, le pin explicite client du certificat signataire, l'autorité de signature LAB_ONLY séparée, la vérification **directe du catalogue signé par le client** et leur liaison commune au paquet ne sont pas achevés. L'ordre signé du client transporte un hash ; cela ne prouve pas que le client ait vérifié lui-même le catalogue. `MachineEndpoint.cs` contient déjà un listener mTLS pour la politique L3 ; aucune route de mise à jour ne lui est raccordée par cette tranche. La livraison, les ordres durables, les résultats authentifiés et le rollback ne sont pas développés ici. Aucun GO n'est acquis.
 
 Le stockage journalise les opérations acceptées dans la même transaction que l'état. Les routes tracent les tentatives, refus, rejeux et résultats via l'audit existant ; elles refusent la mutation si l'audit préalable échoue. Si l'audit du résultat échoue après commit, elles répondent `503` : un rejeu identique doit récupérer le résultat. La protection du répertoire et des clés doit empêcher les modifications non autorisées ; le journal n'est pas ancré contre la restauration ou l'altération par un administrateur privilégié. Le transfert binaire HTTP est lu de façon synchrone dans la limite exacte déclarée par le catalogue ; disponibilité et comportement sous clients lents restent à qualifier avant activation.
+
+## Contrat machine préparatoire
+
+Le listener machine existant exige TLS et certificat client, puis lie son empreinte à un unique enrôlement appliqué de l'organisation. Il refuse les cookies, jetons Bearer, origines navigateur et paramètres de requête. `GET /machine/v1/updates/poll` répond actuellement `503` après authentification : aucun ordre n'est délivré.
+
+`POST /machine/v1/updates/results` accepte uniquement `application/json` et un en-tête `Idempotency-Key` égal à `eventId`. Le corps est borné à 4096 octets, avec tous les champs obligatoires :
+
+```json
+{"deploymentId":"<UUID>","sequence":7,"eventId":"<UUID>","state":"failed","version":"0.1.0-rc.2"}
+```
+
+`state` vaut `installed`, `failed`, `rollback_succeeded` ou `rollback_failed`. Les erreurs libres et les commandes ne sont pas acceptées. La route journalise la tentative, refuse l'identité invalide (`403`) et le format invalide (`400`), mais répond `503` pour un résultat valide : **aucun résultat n'est enregistré ni acquitté** tant que les ordres émis, leur association au certificat et la persistance idempotente ne sont pas implémentés. Le client devra conserver son résultat et le reprendre avec le même `eventId` après indisponibilité. Les tests actuels portent sur le parseur et l'identité en mémoire, sans mTLS natif ni publication.
