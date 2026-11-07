@@ -6,6 +6,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kermaria.Update;
 
+if (args is ["--native-agent-maintenance-lab"])
+{
+    NativeAgentMaintenanceProbe.Run();
+    return;
+}
+
 if (args is ["--native-helper-acl", var helperDirectory])
 {
     ProtectedDirectory.Check(helperDirectory);
