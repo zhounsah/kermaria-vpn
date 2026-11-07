@@ -2,6 +2,8 @@
 
 L'API reste limitée à l'organisation configurée pour son instance. La politique de groupes est une enveloppe JSON `{ "payload": "…", "signature": "…" }`, signée par la même autorité P-256 que la politique machine. Le payload JSON UTF-8 signé contient `schema: "kermaria-update-groups-v1"`, `organization`, `revision`, `expiresAt` et `groups: [{ id, clients: [clientId] }]`. La révision est positive et strictement croissante ; la durée de validité maximale est de 15 minutes. Une liste de groupes vide retire tous les groupes.
 
+Sur la machine Windows autorisée où réside la clé de signature non exportable, l'outil LAB produit cette enveloppe avec `KVPN_LAB_UPDATE_SIGNER=LAB_ONLY` et `Kermaria.UpdateSigner.exe groups <SHA256_CERTIFICAT_SIGNATAIRE> <ORGANISATION> <POLITIQUE_JSON_ABSOLUE> <SORTIE_ABSOLUE>`. Il valide le contenu et la signature avant d'écrire un nouveau fichier de sortie ; il refuse de remplacer un fichier existant. L'outil ne crée aucune clé ni approbation et ne dépose rien sur le serveur.
+
 La session administrateur authentifiée utilise les contrôles CSRF habituels ; chaque mutation exige `X-Action-Reason` et `Idempotency-Key` UUID :
 
 1. `POST /api/v1/updates/group-policy` enregistre l'enveloppe signée. `GET /api/v1/updates/groups` retourne la politique courante non expirée de l'organisation de la session.

@@ -22,14 +22,14 @@ try {
         if (!Path.IsPathFullyQualified(args[2])) throw new InvalidDataException("Chemin MSI absolu requis.");
         using var file = new FileStream(args[2], FileMode.Open, FileAccess.Read, FileShare.Read);
         output = JsonSerializer.SerializeToUtf8Bytes(LabSigningOperations.SignPackage(key, file), json);
-    } else if ((args[0] is "catalog" or "policy") && args.Length == 5) {
+    } else if ((args[0] is "catalog" or "policy" or "groups") && args.Length == 5) {
         if (!LabSettings.ValidId(args[2]) || !Path.IsPathFullyQualified(args[3])) throw new InvalidDataException("Organisation ou chemin invalide.");
         using var input = new FileStream(args[3], FileMode.Open, FileAccess.Read, FileShare.Read);
         if (input.Length is <= 0 or > 131072) throw new InvalidDataException("Document invalide.");
         using var copy = new MemoryStream(); input.CopyTo(copy); var bytes = copy.ToArray();
         var envelope = LabSigningOperations.SignDocument(key, args[0], args[2], bytes, DateTimeOffset.UtcNow);
         output = JsonSerializer.SerializeToUtf8Bytes(envelope, json);
-    } else throw new ArgumentException("Usage : public EMPREINTE SORTIE | package EMPREINTE MSI SORTIE | catalog|policy EMPREINTE ORGANISATION JSON SORTIE");
+    } else throw new ArgumentException("Usage : public EMPREINTE SORTIE | package EMPREINTE MSI SORTIE | catalog|policy|groups EMPREINTE ORGANISATION JSON SORTIE");
     var outputPath = args[^1];
     if (!Path.IsPathFullyQualified(outputPath)) throw new InvalidDataException("Chemin de sortie absolu requis.");
     using var destination = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);

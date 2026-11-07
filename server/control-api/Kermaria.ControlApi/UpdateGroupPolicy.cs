@@ -6,13 +6,13 @@ public sealed record UpdateGroup(string Id, string[] Clients);
 public sealed record UpdateGroupPolicy(string Schema, string Organization, long Revision, DateTimeOffset ExpiresAt, UpdateGroup[] Groups);
 
 // Contract only: a caller must persist the revision and recheck group membership at delivery.
-internal static class UpdateGroupPolicyContract
+public static class UpdateGroupPolicyContract
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 8
     };
 
-    internal static UpdateGroupPolicy Verify(SignedUpdateCatalog envelope, ECDsa key, string organization, long minimumRevision, DateTimeOffset now)
+    public static UpdateGroupPolicy Verify(SignedUpdateCatalog envelope, ECDsa key, string organization, long minimumRevision, DateTimeOffset now)
     {
         if (!LabSettings.ValidId(organization ?? "") || minimumRevision < 1 || envelope is null ||
             envelope.Payload is null || envelope.Signature is null || envelope.Payload.Length > 180000 || envelope.Signature.Length > 128 ||

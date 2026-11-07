@@ -18,6 +18,7 @@ public static class LabSigningOperations
         var envelope = new SignedUpdateCatalog(Convert.ToBase64String(bytes), Convert.ToBase64String(key.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
         if (kind == "catalog") _ = UpdateAuthority.Verify(envelope, key, organization, 1, now);
         else if (kind == "policy") _ = UpdateMachinePolicyContract.Verify(envelope, key, organization, now);
+        else if (kind == "groups") _ = UpdateGroupPolicyContract.Verify(envelope, key, organization, 1, now);
         else throw new InvalidDataException("Type invalide.");
         return envelope;
     }
