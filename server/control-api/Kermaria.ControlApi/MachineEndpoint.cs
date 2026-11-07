@@ -137,7 +137,7 @@ public sealed class MachineEndpoint : IDisposable
     public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
         context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
 
-    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null)
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null, MachineInventoryStore? inventory = null, TimeProvider? clock = null)
     {
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/catalog" && HttpMethods.IsGet(context.Request.Method))
         {
@@ -152,6 +152,11 @@ public sealed class MachineEndpoint : IDisposable
         if (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/machine/v1/updates/packages") && HttpMethods.IsGet(context.Request.Method))
         {
             await HandleUpdatePackage(context, organization, audit, correlation, delivery);
+            return;
+        }
+        if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/inventory" && HttpMethods.IsPost(context.Request.Method))
+        {
+            await HandleInventory(context, organization, audit, correlation, inventory, clock ?? TimeProvider.System);
             return;
         }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/results" && HttpMethods.IsPost(context.Request.Method))
@@ -271,6 +276,37 @@ public sealed class MachineEndpoint : IDisposable
         var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
         return certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2")
             ? UpdateMachineIdentity.Resolve(certificate, audit.Enrollments(organization)) : null;
+    }
+
+    private async Task HandleInventory(HttpContext context, string organization, LabState audit, string correlation, MachineInventoryStore? inventory, TimeProvider clock)
+    {
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.inventory.report", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        var client = await AuthenticateUpdateClient(context, organization, audit);
+        if (client is null) { context.Response.StatusCode = audit.Audit(actor, "machine.inventory.report", "", "denied", correlation) ? 403 : 503; return; }
+        var outcome = "unavailable"; var status = 503;
+        try {
+            if (!context.Request.HasJsonContentType() || context.Request.Headers["Idempotency-Key"].Count != 1 || context.Request.ContentLength > 2048)
+                throw new InvalidDataException("Relevé invalide.");
+            using var output = new MemoryStream(); var buffer = new byte[512]; int count;
+            while ((count = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) != 0) {
+                if (output.Length + count > 2048) throw new InvalidDataException("Relevé trop volumineux.");
+                output.Write(buffer, 0, count);
+            }
+            var key = context.Request.Headers["Idempotency-Key"].ToString();
+            var report = MachineInventoryStore.Parse(output.ToArray(), key);
+            if (inventory is not null) {
+                var cert = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+                if (cert is null) throw new InvalidDataException("Certificat absent.");
+                try {
+                    var created = inventory.Record(organization, client, Convert.ToHexStringLower(SHA256.HashData(cert.RawData)), key, report, clock.GetUtcNow());
+                    outcome = created ? "recorded" : "replay"; status = 200;
+                } catch (MachineInventoryConflictException) { outcome = "conflict"; status = 409; }
+                catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or System.Security.SecurityException) { outcome = "unavailable"; status = 503; }
+            }
+        } catch (InvalidDataException) { outcome = "invalid"; status = 400; }
+        if (!audit.Audit(actor, "machine.inventory.report", client, outcome, correlation)) { context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = status;
     }
 
     // Un accusé positif exige un ordre préalable et un résultat persisté lié à cette identité.

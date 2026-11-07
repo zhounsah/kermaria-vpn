@@ -24,6 +24,7 @@ UpdateApprovalTests.Run();
 UpdateBootstrapTests.Run();
 ControlApiServiceTests.Run();
 await UpdateAdminApiTests.RunAsync();
+await MachineInventoryTests.RunAsync();
 
 
 

@@ -17,7 +17,7 @@ public static class UpdateAdminEndpoints
         RespectRequiredConstructorParameters = true, MaxDepth = 16
     };
 
-    public static void Map(WebApplication app, UpdateStore? store, LabState audit, TimeProvider clock, UpdateMachineJournal? journal = null)
+    public static void Map(WebApplication app, UpdateStore? store, LabState audit, TimeProvider clock, UpdateMachineJournal? journal = null, MachineInventoryStore? inventory = null)
     {
         app.MapGet("/api/v1/updates/status", (HttpContext c) =>
         {
@@ -26,6 +26,20 @@ public static class UpdateAdminEndpoints
             if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
             try { return Results.Ok(store.Status(actor.Organization, clock.GetUtcNow())); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
+        });
+
+        app.MapGet("/api/v1/updates/inventory", (HttpContext c) =>
+        {
+            var actor = (Principal)c.Items["principal"]!;
+            if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
+            if (inventory is null) return Results.StatusCode(503);
+            try {
+                var rows = inventory.Read(actor.Organization).Select(e => new {
+                    clientId = e.ClientId, productVersion = e.Report.ProductVersion, productCode = e.Report.ProductCode,
+                    receivedAt = e.ReceivedAt, source = "machine_report"
+                }).ToArray();
+                return Results.Ok(new { mode = "LAB_ONLY", organization = actor.Organization, reports = rows });
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
         });
 
         app.MapGet("/api/v1/updates/results", (HttpContext c) =>

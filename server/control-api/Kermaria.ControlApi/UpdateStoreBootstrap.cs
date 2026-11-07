@@ -11,8 +11,9 @@ public sealed class UpdateStoreBootstrap : IDisposable
     private readonly string? orderSignerCertificateSha256;
     public UpdateStore Store { get; }
     public UpdateMachineJournal MachineJournal { get; }
-    private UpdateStoreBootstrap(UpdateStore store, UpdateMachineJournal machineJournal, ECDsa catalogKey, ECDsa packageKey, string? orderSignerCertificateSha256)
-    { Store = store; MachineJournal = machineJournal; this.catalogKey = catalogKey; this.packageKey = packageKey; this.orderSignerCertificateSha256 = orderSignerCertificateSha256; }
+    public MachineInventoryStore? Inventory { get; }
+    private UpdateStoreBootstrap(UpdateStore store, UpdateMachineJournal machineJournal, MachineInventoryStore? inventory, ECDsa catalogKey, ECDsa packageKey, string? orderSignerCertificateSha256)
+    { Store = store; MachineJournal = machineJournal; Inventory = inventory; this.catalogKey = catalogKey; this.packageKey = packageKey; this.orderSignerCertificateSha256 = orderSignerCertificateSha256; }
 
     internal MachineUpdateDelivery CreateDelivery() => new(Store, MachineJournal, now =>
         orderSignerCertificateSha256 is null ? throw new InvalidDataException("Signataire d'ordre non configuré.") :
@@ -29,7 +30,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
         return Open(root, settings.Organization, initialize, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
     }
 
-    internal static UpdateStoreBootstrap Open(string root, string organization, bool initialize, Action<string> checkDirectory, Action<string> checkFile)
+    internal static UpdateStoreBootstrap Open(string root, string organization, bool initialize, Action<string> checkDirectory, Action<string> checkFile, bool initializeInventory = false)
     {
         checkDirectory(root);
         string configPath = Path.Combine(root, "update-config.json"), storePath = Path.Combine(root, "store");
@@ -81,10 +82,22 @@ public sealed class UpdateStoreBootstrap : IDisposable
             var store = new UpdateStore(storePath, catalogKey, packageKey, initialize, CheckContext, checkFile, config.AuthenticodeSignerSha256);
             try {
                 var machineJournal = new UpdateMachineJournal(storePath, catalogKey, initialize, CheckContext, checkFile);
-                return new(store, machineJournal, catalogKey, packageKey, config.OrderSignerCertificateSha256);
+                try {
+                    var inventoryPath = Path.Combine(storePath, "machine-inventory.v1.json");
+                    var inventory = initialize || initializeInventory || File.Exists(inventoryPath)
+                        ? new MachineInventoryStore(storePath, initialize || initializeInventory, CheckContext, checkFile) : null;
+                    return new(store, machineJournal, inventory, catalogKey, packageKey, config.OrderSignerCertificateSha256);
+                } catch { machineJournal.Dispose(); throw; }
             } catch { store.Dispose(); throw; }
         }
         catch { catalogKey.Dispose(); packageKey?.Dispose(); throw; }
+    }
+
+    internal static void InitializeInventory(LabSettings settings)
+    {
+        if (Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE") != "LAB_ONLY") throw new InvalidDataException("Activation LAB_ONLY requise.");
+        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "DEV", "Update");
+        using var bootstrap = Open(root, settings.Organization, false, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, initializeInventory: true);
     }
 
     private static ECDsa ReadKey(string encoded)
@@ -104,5 +117,5 @@ public sealed class UpdateStoreBootstrap : IDisposable
         }
         catch { key.Dispose(); throw; }
     }
-    public void Dispose() { MachineJournal.Dispose(); Store.Dispose(); catalogKey.Dispose(); packageKey.Dispose(); }
+    public void Dispose() { Inventory?.Dispose(); MachineJournal.Dispose(); Store.Dispose(); catalogKey.Dispose(); packageKey.Dispose(); }
 }

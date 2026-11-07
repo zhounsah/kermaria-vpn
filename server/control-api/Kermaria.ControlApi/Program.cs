@@ -31,7 +31,7 @@ if (args.Contains("--service-lab", StringComparer.Ordinal))
         ControlApiServiceConfig.CheckAudit(ControlApiServiceConfig.AuditPath);
         var serviceSettings = config.Settings(ControlApiServiceConfig.AuditPath);
         using var serviceUpdate = UpdateStoreBootstrap.FromMode(serviceSettings, config.EnableUpdateStore ? "LAB_ONLY" : null);
-        await ControlApi.Build([], serviceSettings, updateStore: serviceUpdate?.Store, machineJournal: serviceUpdate?.MachineJournal,
+        await ControlApi.Build([], serviceSettings, updateStore: serviceUpdate?.Store, machineJournal: serviceUpdate?.MachineJournal, inventory: serviceUpdate?.Inventory,
             machineUpdateDelivery: config.Machine is null ? null : serviceUpdate?.CreateDelivery(),
             windowsService: true, auditGuard: ControlApiServiceConfig.CheckAudit).RunAsync();
     }
@@ -47,8 +47,15 @@ if (args.Contains("--initialize-update-store", StringComparer.Ordinal))
     Console.WriteLine("Stockage de mise à jour LAB_ONLY initialisé ; aucun serveur démarré.");
     return;
 }
+if (args.Contains("--initialize-machine-inventory", StringComparer.Ordinal))
+{
+    if (!args.SequenceEqual(new[] { "--initialize-machine-inventory" })) throw new InvalidDataException("Initialisation seule requise.");
+    UpdateStoreBootstrap.InitializeInventory(settings);
+    Console.WriteLine("Inventaire machine LAB_ONLY initialisé ; aucun serveur démarré.");
+    return;
+}
 using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
-await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal,
+await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery()).RunAsync();
 
 public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null)
@@ -367,7 +374,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -410,7 +417,7 @@ public static class ControlApi
             context.Items["correlation"] = correlation;
             if (machine is not null && machine.IsListener(context))
             {
-                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery);
+                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System);
                 return;
             }
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }
@@ -475,7 +482,7 @@ public static class ControlApi
             state.Audit(principal, "api.request", context.Request.Path, context.Response.StatusCode.ToString(), correlation);
         });
 
-        UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal);
+        UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
         app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
         // Des droits calculés côté serveur, sans les confondre avec la disponibilité réelle du moteur.
         app.MapGet("/api/v1/capabilities", (HttpContext c) =>
