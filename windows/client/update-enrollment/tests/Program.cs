@@ -28,6 +28,8 @@ csr[^1] ^= 1;
 Reject("signature CSR altérée", () => CertificateRequest.LoadSigningRequest(csr, HashAlgorithmName.SHA256));
 using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(5));
 Enrollment.ValidateCertificate(cert, uri, pub);
+Enrollment.ProvePossession(cert, key);
+Reject("preuve de possession avec clé différente", () => Enrollment.ProvePossession(cert, other));
 Reject("mauvaise clé", () => Enrollment.ValidateCertificate(cert, uri, other.ExportSubjectPublicKeyInfo()));
 Reject("SAN incorrect", () => Enrollment.ValidateCertificate(cert, uri + "2", pub));
 using var code = Request(uri, client, signing).CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(5));

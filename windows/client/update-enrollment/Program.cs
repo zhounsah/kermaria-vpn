@@ -16,7 +16,8 @@ static class Enrollment
             if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Windows requis");
             if (args.Length == 5 && args[0] == "create") Create(args[1], args[2], args[3], args[4]);
             else if (args.Length == 7 && args[0] == "accept") Accept(args[1], args[2], args[3], args[4], args[5], args[6]);
-            else throw new ArgumentException("Usage : create <organization> <clientId> <keyName> <csr.der> | accept <organization> <clientId> <keyName> <csr.der> <cert.der> <root-sha256>");
+            else if (args.Length == 5 && args[0] == "probe") Probe(args[1], args[2], args[3], args[4]);
+            else throw new ArgumentException("Usage : create <organization> <clientId> <keyName> <csr.der> | accept <organization> <clientId> <keyName> <csr.der> <cert.der> <root-sha256> | probe <organization> <clientId> <cert-sha256> <root-sha256>");
             return 0;
         }
         catch (Exception e) { Console.Error.WriteLine($"Enrôlement refusé : {e.Message}"); return 1; }
@@ -31,6 +32,10 @@ static class Enrollment
     {
         if (!name.StartsWith("KermariaUpdate-LAB-", StringComparison.Ordinal) || name.Length > 100 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) throw new ArgumentException("Nom de clé invalide");
         return name;
+    }
+    static void ValidateHash(string hash)
+    {
+        if (hash.Length != 64 || !hash.All(Uri.IsHexDigit)) throw new ArgumentException("Empreinte SHA-256 requise");
     }
     [SupportedOSPlatform("windows")]
     static void Create(string org, string id, string name, string path)
@@ -55,7 +60,7 @@ static class Enrollment
     static void Accept(string org, string id, string name, string csrPath, string certPath, string rootHash)
     {
         string uri = Identity(org, id); KeyName(name);
-        if (rootHash.Length != 64 || !rootHash.All(Uri.IsHexDigit)) throw new ArgumentException("Empreinte SHA-256 de CA racine requise");
+        ValidateHash(rootHash);
         byte[] csr = ReadBounded(csrPath), raw = ReadBounded(certPath);
         var request = CertificateRequest.LoadSigningRequest(csr, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
         ValidateExtensions(request.CertificateExtensions, uri);
@@ -81,6 +86,48 @@ static class Enrollment
         if (existing.Count != 0) throw new InvalidDataException("Certificat déjà présent ; vérifier manuellement avant reprise");
         store.Add(bound);
         Console.WriteLine(JsonSerializer.Serialize(new { mode = "LAB_ONLY", organization = org, clientId = id, clientCertificateSha256 = hash, certificateStore = "LocalMachine/My", rootCertificateSha256 = rootHash.ToUpperInvariant(), keyName = name }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+    [SupportedOSPlatform("windows")]
+    static void Probe(string org, string id, string certificateHash, string rootHash)
+    {
+        string uri = Identity(org, id); ValidateHash(certificateHash); ValidateHash(rootHash);
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
+        var matches = store.Certificates.Cast<X509Certificate2>().Where(c =>
+            string.Equals(c.GetCertHashString(HashAlgorithmName.SHA256), certificateHash, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (matches.Length != 1) throw new InvalidDataException("Certificat client absent ou ambigu");
+        using var certificate = matches[0];
+        ValidateCertificate(certificate, uri, certificate.PublicKey.ExportSubjectPublicKeyInfo());
+        if (certificate.NotBefore.ToUniversalTime() > DateTime.UtcNow || certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow)
+            throw new InvalidDataException("Certificat client expiré ou non encore valide");
+        using var key = certificate.GetECDsaPrivateKey() as ECDsaCng;
+        if (key is null || !key.Key.IsMachineKey || key.Key.ExportPolicy != CngExportPolicies.None ||
+            key.Key.Algorithm != CngAlgorithm.ECDsaP256)
+            throw new InvalidDataException("Clé machine CNG absente, inaccessible ou exportable");
+        ProvePossession(certificate, key);
+        using var chain = new X509Chain();
+        chain.ChainPolicy.ApplicationPolicy.Add(new Oid(ClientAuth));
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+        chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
+        chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+        chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(5);
+        if (!chain.Build(certificate) || chain.ChainElements.Count < 2 ||
+            !string.Equals(chain.ChainElements[^1].Certificate.GetCertHashString(HashAlgorithmName.SHA256), rootHash, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Chaîne, révocation ou racine invalide ou indisponible");
+        Console.WriteLine(JsonSerializer.Serialize(new {
+            mode = "LAB_ONLY", organization = org, clientId = id,
+            clientCertificateSha256 = certificateHash.ToUpperInvariant(),
+            accountSid = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value,
+            privateKeyAccessible = true, chainAndRevocationValid = true
+        }));
+    }
+    internal static void ProvePossession(X509Certificate2 certificate, ECDsa key)
+    {
+        byte[] challenge = RandomNumberGenerator.GetBytes(32);
+        byte[] signature = key.SignData(challenge, HashAlgorithmName.SHA256);
+        using var publicKey = certificate.GetECDsaPublicKey();
+        if (publicKey is null || !publicKey.VerifyData(challenge, signature, HashAlgorithmName.SHA256))
+            throw new InvalidDataException("Preuve de possession de clé refusée");
     }
     static byte[] ReadBounded(string path)
     {
