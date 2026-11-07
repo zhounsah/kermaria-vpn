@@ -24,8 +24,9 @@ internal static class UpdateResultsTests
             journal.Write(new ApplyRecord(order.DeploymentId, order.Version, order.Package.Sha256, "health_unverified", 0));
             var replay = new ReplayState(order.Sequence, order.DeploymentId, Convert.ToHexString(SHA256.HashData(envelope)));
             var handler = new ResultHandler(); using var http = new HttpClient(handler);
+            bool recovered = false;
             async Task<string> Send(Func<Deployment, InstallationHealth> installed) => await UpdateResults.ReportLockedAsync(staging, replay, "client-1", new Uri("https://updates.example/"), key, http,
-                _ => { }, _ => { }, installed, CancellationToken.None);
+                _ => { }, _ => { }, installed, CancellationToken.None, _ => recovered);
             string maintenance = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
             File.WriteAllText(maintenance, "maintenance_pending");
             if (await Send(_ => throw new Exception("Santé interrogée avant restauration SCM")) != "maintenance_pending_manual_review" || handler.Bodies.Count != 0)
@@ -50,6 +51,7 @@ internal static class UpdateResultsTests
             envelope = JsonSerializer.SerializeToUtf8Bytes(new { payload = Convert.ToBase64String(payload), signature = Convert.ToBase64String(key.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)) });
             replay = new ReplayState(order.Sequence, order.DeploymentId, Convert.ToHexString(SHA256.HashData(envelope)));
             File.WriteAllBytes(Path.Combine(staging, "order.json"), envelope);
+            File.WriteAllText(Path.Combine(staging, "package.msi"), "fixture");
             File.WriteAllText(Path.Combine(staging, "handoff.v1.json"), JsonSerializer.Serialize(new HandoffRecord(order.DeploymentId, order.Sequence, order.Version, order.Package.Sha256)));
             journal.Write(new ApplyRecord(order.DeploymentId, order.Version, order.Package.Sha256, "reboot_required", 3010));
             if (await Send(_ => InstallationHealth.Verified) != "handoff_pending_reconciliation" || handler.Bodies.Count != 2)
@@ -57,17 +59,28 @@ internal static class UpdateResultsTests
             journal.Write(new ApplyRecord(order.DeploymentId, order.Version, order.Package.Sha256, "installer_failed", 1603));
             if (await Send(_ => throw new Exception("Version interrogée pour un échec")) != "result_acknowledged" || !handler.Bodies[^1].Contains("\"state\":\"failed\""))
                 throw new Exception("Échec MSI non signalé");
+            if (await Send(_ => InstallationHealth.Verified) != "rollback_unverified_pending" || handler.Bodies.Count != 3)
+                throw new Exception("Restauration non vérifiée signalée");
+            recovered = true;
+            handler.FailNext = true;
+            if (await Send(_ => InstallationHealth.Verified) != "result_unavailable") throw new Exception("Coupure de résultat non conservée");
+            if (await Send(_ => InstallationHealth.Verified) != "result_acknowledged" || !handler.Bodies[^1].Contains("\"state\":\"rollback_succeeded\"") ||
+                handler.Keys[^1] != handler.Keys[^2] || handler.Bodies[^1] != handler.Bodies[^2] || handler.Keys[^1] == handler.Keys[^3])
+                throw new Exception("Résultat de restauration absent ou non distinct");
+            if (await Send(_ => InstallationHealth.Verified) != "result_archived") throw new Exception("Archive de restauration absente");
         }
         finally { Directory.Delete(root, true); }
     }
     private sealed class ResultHandler : HttpMessageHandler
     {
         internal readonly List<string> Bodies = [], Keys = [];
+        internal bool FailNext;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (request.Method != HttpMethod.Post || request.RequestUri!.AbsolutePath != "/machine/v1/updates/results") throw new Exception("Endpoint résultat incorrect");
             Bodies.Add(await request.Content!.ReadAsStringAsync(token)); Keys.Add(request.Headers.GetValues("Idempotency-Key").Single());
-            return new HttpResponseMessage(Bodies.Count == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
+            bool fail = Bodies.Count == 1 || FailNext; FailNext = false;
+            return new HttpResponseMessage(fail ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
         }
     }
 }

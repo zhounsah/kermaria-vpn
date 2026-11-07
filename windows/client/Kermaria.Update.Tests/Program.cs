@@ -32,6 +32,7 @@ if (args is ["--native-helper-snapshot", var sourceDirectory, var snapshotRoot])
 }
 
 await ApplyTests.RunAsync();
+RollbackVerificationTests.Run();
 UpdateCatalogTests.Run();
 await UpdateResultsTests.RunAsync();
 await UpdateAutomaticTests.RunAsync();

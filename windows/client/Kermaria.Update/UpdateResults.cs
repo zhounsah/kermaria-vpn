@@ -20,7 +20,8 @@ internal static class UpdateResults
             ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order), token)), token);
     }
     internal static async Task<string> ReportLockedAsync(string staging, ReplayState replay, string clientId, Uri origin,
-        ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token)
+        ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token,
+        Func<ApplyRecord, bool>? recovered = null)
     {
         checkDir(staging);
         string maintenanceMarker = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
@@ -42,8 +43,25 @@ internal static class UpdateResults
             state.DeploymentId != order.DeploymentId || state.Version != order.Version || !string.Equals(state.PackageSha256, order.Package.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Liaison résultat invalide");
         string resultState;
+        bool failure = state.ExitCode != 0 && (state.Phase is "installer_failed" or "installer_returned");
+        bool failureAcknowledged = failure && File.Exists(Path.Combine(staging, "result-acked.v1"));
         if (state.ExitCode is 3010 or 1641 || state.ExitCode is null) return "handoff_pending_reconciliation";
-        if (state.ExitCode != 0 && state.Phase is "installer_failed" or "installer_returned") resultState = "failed";
+        if (failure)
+        {
+            if (failureAcknowledged)
+            {
+                var failedBody = ReadBounded(Path.Combine(staging, "result.v1.json"), 4096, checkFile);
+                var failedAck = System.Text.Encoding.UTF8.GetString(ReadBounded(Path.Combine(staging, "result-acked.v1"), 128, checkFile));
+                using var failedDoc = JsonDocument.Parse(failedBody); UpdateMetadata.NoDuplicates(failedDoc.RootElement);
+                var failed = failedDoc.Deserialize<MachineResult>(Json) ?? throw new InvalidDataException("Échec absent");
+                if (failedAck != Convert.ToHexString(SHA256.HashData(failedBody)) || failed.DeploymentId != order.DeploymentId ||
+                    failed.Sequence != order.Sequence || failed.Version != order.Version || failed.State != "failed" ||
+                    !Guid.TryParseExact(failed.EventId, "D", out var failedId) || failedId == Guid.Empty)
+                    throw new InvalidDataException("Accusé d'échec incohérent");
+            }
+            if (failureAcknowledged && !(recovered ?? (s => RollbackVerification.Verify(staging, s)))(state)) return "rollback_unverified_pending";
+            resultState = failureAcknowledged ? "rollback_succeeded" : "failed";
+        }
         else
         {
             if (state.ExitCode != 0 || state.Phase is not ("installer_returned" or "health_unverified" or "version_observed" or "healthy"))
@@ -53,7 +71,8 @@ internal static class UpdateResults
             if (health != InstallationHealth.Verified) return "version_observed_health_unverified";
             resultState = "installed"; // Installation checks passed; no VPN connection or traffic is implied.
         }
-        string resultPath = Path.Combine(staging, "result.v1.json"), ackPath = Path.Combine(staging, "result-acked.v1");
+        string resultPath = Path.Combine(staging, failureAcknowledged ? "result-rollback.v1.json" : "result.v1.json"),
+            ackPath = Path.Combine(staging, failureAcknowledged ? "result-rollback-acked.v1" : "result-acked.v1");
         if (!File.Exists(resultPath))
         {
             var item = new MachineResult(order.DeploymentId, order.Sequence, Guid.NewGuid().ToString("D"), resultState, order.Version);
@@ -140,9 +159,26 @@ internal static class UpdateResults
         if (order.DeploymentId != marker.DeploymentId || order.Sequence != marker.Sequence || order.Version != marker.Version ||
             !string.Equals(order.Package.Sha256, marker.Sha256, StringComparison.OrdinalIgnoreCase) ||
             result.DeploymentId != order.DeploymentId || result.Sequence != order.Sequence || result.Version != order.Version ||
-            result.State is not ("installed" or "failed") || !Guid.TryParseExact(result.EventId, "D", out var eventId) || eventId == Guid.Empty)
+            result.State is not ("installed" or "failed" or "rollback_succeeded") || !Guid.TryParseExact(result.EventId, "D", out var eventId) || eventId == Guid.Empty)
             throw new InvalidDataException("Archive et ordre différents");
-        string[] names = ["order.json", "package.msi", "update-apply.v1.json", "result.v1.json", "result-acked.v1", "handoff.v1.json"];
+        bool hasRollback = result.State == "failed";
+        if (hasRollback)
+        {
+            if (!File.Exists(Path.Combine(staging, "result-rollback-acked.v1")) && !File.Exists(Path.Combine(destination, "result-rollback-acked.v1"))) return false;
+            var rollbackBody = ReadBounded(Select("result-rollback.v1.json"), 4096, checkFile);
+            var rollbackAck = System.Text.Encoding.UTF8.GetString(ReadBounded(Select("result-rollback-acked.v1"), 128, checkFile));
+            using var rollbackDoc = JsonDocument.Parse(rollbackBody); UpdateMetadata.NoDuplicates(rollbackDoc.RootElement);
+            var rollback = rollbackDoc.Deserialize<MachineResult>(Json) ?? throw new InvalidDataException("Résultat de restauration absent");
+            if (rollbackAck != Convert.ToHexString(SHA256.HashData(rollbackBody)) || rollback.DeploymentId != order.DeploymentId ||
+                rollback.Sequence != order.Sequence || rollback.Version != order.Version || rollback.State != "rollback_succeeded" ||
+                !Guid.TryParseExact(rollback.EventId, "D", out var rollbackId) || rollbackId == Guid.Empty || rollback.EventId == result.EventId)
+                throw new InvalidDataException("Résultat de restauration incohérent");
+        }
+        var names = new List<string> { "order.json", "package.msi", "update-apply.v1.json", "result.v1.json", "result-acked.v1" };
+        if (hasRollback) { names.Add("result-rollback.v1.json"); names.Add("result-rollback-acked.v1"); }
+        if (File.Exists(Path.Combine(staging, RollbackVerification.FileName)) || File.Exists(Path.Combine(destination, RollbackVerification.FileName)))
+            names.Add(RollbackVerification.FileName);
+        names.Add("handoff.v1.json");
         foreach (string name in names) _ = Select(name);
         foreach (string name in names)
         {

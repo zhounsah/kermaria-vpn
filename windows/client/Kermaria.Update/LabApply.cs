@@ -95,6 +95,8 @@ public static class LabApply
             ? AgentMaintenanceLease.Begin(staging, deployment.DeploymentId, LabMaintenance.ReadAgentStartType,
                 LabMaintenance.ChangeAgentStartType, ProtectedDirectory.Check, ProtectedDirectory.CheckFile)
             : null;
+        if (journal.Read() is not null) throw new InvalidDataException("Transaction existante ou résultat non acquitté");
+        RollbackVerification.Capture(staging, request);
         var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(), CancellationToken.None);
         return result.Phase;
     }
