@@ -1,6 +1,6 @@
 # Contrat proposé : administration des mises à jour
 
-**Routes administratives implémentées et testées localement, désactivées par défaut ; publication indisponible.** Elles ne deviennent utilisables que si un hôte injecte explicitement un `UpdateStore` dans `ControlApi.Build(..., updateStore: store)` ; le programme normal ne le fait pas. Sans stockage les routes répondent `503` après authentification. Ce branchement explicite est une capacité de laboratoire, pas un déploiement ni une configuration de production.
+**Routes administratives implémentées et testées localement, désactivées par défaut ; publication indisponible.** Le programme peut ouvrir un stockage uniquement après activation LAB_ONLY, initialisation explicite et contrôles décrits dans [DEMARRAGE_UPDATE_LAB.md](DEMARRAGE_UPDATE_LAB.md). Sans stockage les routes répondent `503` après authentification. Ce branchement est une capacité de laboratoire, pas une validation de déploiement.
 
 Les mutations exigent une session admin authentifiée, le contrôle CSRF applicable, `Idempotency-Key: <UUID>` et `X-Action-Reason: <motif>`. L'organisation vient du principal authentifié. Réponses proposées : `201` création, `200` rejeu identique, `409` conflit ou révision périmée, `403` rôle refusé, `503` audit ou stockage indisponible ; entrée mal formée `400`. L'heure provient du serveur. Les détails de l'audit ne doivent contenir ni motif en clair ni secrets.
 

@@ -6,7 +6,16 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 var settings = LabSettings.FromEnvironment();
-await ControlApi.Build(args, settings).RunAsync();
+settings.Validate();
+if (args.Contains("--initialize-update-store", StringComparer.Ordinal))
+{
+    if (!args.SequenceEqual(new[] { "--initialize-update-store" })) throw new InvalidDataException("Initialisation seule requise.");
+    using var initialization = UpdateStoreBootstrap.FromEnvironment(settings, initialize: true);
+    Console.WriteLine("Stockage de mise à jour LAB_ONLY initialisé ; aucun serveur démarré.");
+    return;
+}
+using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
+await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store).RunAsync();
 
 public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null)
 {

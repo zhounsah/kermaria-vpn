@@ -1,0 +1,93 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey);
+
+public sealed class UpdateStoreBootstrap : IDisposable
+{
+    private readonly ECDsa catalogKey, packageKey;
+    public UpdateStore Store { get; }
+    private UpdateStoreBootstrap(UpdateStore store, ECDsa catalogKey, ECDsa packageKey)
+    { Store = store; this.catalogKey = catalogKey; this.packageKey = packageKey; }
+
+    public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
+    {
+        string? mode = Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE");
+        if (mode is null && !initialize) return null;
+        if (mode != "LAB_ONLY") throw new InvalidDataException("Activation LAB_ONLY explicite requise.");
+        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "DEV", "Update");
+        return Open(root, settings.Organization, initialize, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
+    }
+
+    internal static UpdateStoreBootstrap Open(string root, string organization, bool initialize, Action<string> checkDirectory, Action<string> checkFile)
+    {
+        checkDirectory(root);
+        string configPath = Path.Combine(root, "update-config.json"), storePath = Path.Combine(root, "store");
+        checkDirectory(storePath); checkFile(configPath);
+        byte[] bytes;
+        using (var input = new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (input.Length is <= 0 or > 8192) throw new InvalidDataException("Configuration de stockage invalide.");
+            using var output = new MemoryStream(); input.CopyTo(output); bytes = output.ToArray();
+        }
+        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 });
+        UpdateStore.NoDuplicates(json.RootElement);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 4 };
+        var config = json.Deserialize<UpdateBootstrapConfig>(options) ?? throw new InvalidDataException("Configuration absente.");
+        if (config.Schema != "kermaria-update-store-v1" || config.Mode != "LAB_ONLY" || !LabSettings.ValidId(organization) || config.Organization != organization)
+            throw new InvalidDataException("Configuration LAB_ONLY ou organisation invalide.");
+        var catalogKey = ReadKey(config.CatalogPublicKey);
+        ECDsa? packageKey = null;
+        try
+        {
+            packageKey = ReadKey(config.PackagePublicKey);
+            var binding = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new {
+                config.Organization, catalog = Convert.ToBase64String(catalogKey.ExportSubjectPublicKeyInfo()),
+                package = Convert.ToBase64String(packageKey.ExportSubjectPublicKeyInfo()) })));
+            var configHash = SHA256.HashData(bytes);
+            string bindingPath = Path.Combine(root, "store.binding");
+            if (initialize)
+            {
+                if (File.Exists(Path.Combine(storePath, "update-store.v1.json"))) throw new InvalidDataException("État déjà présent.");
+                using (var output = new FileStream(bindingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                { output.Write(Encoding.ASCII.GetBytes(binding)); output.Flush(true); }
+            }
+            void CheckContext(string path)
+            {
+                checkDirectory(root); checkDirectory(storePath); checkFile(configPath); checkFile(bindingPath);
+                using var configFile = new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var bindingFile = new FileStream(bindingPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (configFile.Length is <= 0 or > 8192 || bindingFile.Length != 64 ||
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(configFile), configHash))
+                    throw new InvalidDataException("Configuration ou liaison modifiée.");
+                using var bindingReader = new StreamReader(bindingFile, Encoding.ASCII);
+                if (bindingReader.ReadToEnd() != binding) throw new InvalidDataException("Configuration ou liaison modifiée.");
+            }
+            CheckContext(storePath);
+            var store = new UpdateStore(storePath, catalogKey, packageKey, initialize, CheckContext, checkFile);
+            return new(store, catalogKey, packageKey);
+        }
+        catch { catalogKey.Dispose(); packageKey?.Dispose(); throw; }
+    }
+
+    private static ECDsa ReadKey(string encoded)
+    {
+        if (encoded is null || encoded.Length is < 1 or > 1024) throw new InvalidDataException("Clé publique absente.");
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(encoded); }
+        catch (FormatException e) { throw new InvalidDataException("Clé publique invalide.", e); }
+        if (Convert.ToBase64String(bytes) != encoded) throw new InvalidDataException("Clé non canonique.");
+        var key = ECDsa.Create();
+        try
+        {
+            key.ImportSubjectPublicKeyInfo(bytes, out var read);
+            if (read != bytes.Length || key.KeySize != 256 || key.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7")
+                throw new InvalidDataException("Clé publique P-256 requise.");
+            return key;
+        }
+        catch { key.Dispose(); throw; }
+    }
+    public void Dispose() { Store.Dispose(); catalogKey.Dispose(); packageKey.Dispose(); }
+}

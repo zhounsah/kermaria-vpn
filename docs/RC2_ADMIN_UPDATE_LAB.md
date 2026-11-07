@@ -1,6 +1,6 @@
 # Préparation du catalogue de mises à jour — RC2 LAB_ONLY
 
-État : **intégration locale partielle**, pas de RC2 qualifiée. L'API administrative fournit des routes authentifiées de stockage de catalogue, de paquet en quarantaine et d'intention planifiée lorsque le stockage est injecté. Le programme standard ne l'injecte pas encore et renvoie 503. La console utilise ces routes ; elle affiche la quarantaine, les cibles non vérifiées et les résultats indisponibles. Aucune distribution ou installation n'est activée.
+État : **intégration locale partielle**, pas de RC2 qualifiée. L'API administrative fournit des routes authentifiées de stockage de catalogue, de paquet en quarantaine et d'intention planifiée lorsque le stockage est injecté. Le stockage reste désactivé par défaut ; son activation explicite et ses prérequis figurent dans `server/control-api/DEMARRAGE_UPDATE_LAB.md`. Les routes renvoient 503 sans stockage. La console utilise ces routes ; elle affiche la quarantaine, les cibles non vérifiées et les résultats indisponibles. Aucune distribution ou installation n'est activée.
 
 ## Contrat préparatoire
 
@@ -15,7 +15,7 @@ Le contrôle de révision prend une borne fournie par l'appelant. Il ne garantit
 ## Travail restant avant activation
 
 - Compléter le protocole commun avec le service Windows, les racines de confiance, la rotation et la révocation des clés ainsi que la validation Authenticode et des propriétés MSI.
-- Raccorder au démarrage le stockage local existant avec une configuration et des clés protégées ; compléter les ordres et résultats durables, ainsi que la reprise après interruption.
+- Qualifier sur Windows DEV le provisionnement et les ACL du stockage activé ; compléter les ordres et résultats durables, ainsi que la reprise après interruption.
 - Relier des opérations d'administration authentifiées et autorisées, auditables et protégées contre le rejeu à la console Web ; vérifier l'appartenance des cibles et le contrôle d'accès par organisation.
 - Fournir un point d'accès machine mTLS indépendant des sessions VPN et relier le service client à la distribution, aux résultats authentifiés et à la gestion des coupures.
 - Traiter l'installation exclusive, la session VPN active, les contrôles de santé et le retour arrière ; qualifier l'ensemble sur les VM DEV explicitement identifiées.

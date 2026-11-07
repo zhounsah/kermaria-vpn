@@ -12,6 +12,7 @@ public sealed class UpdateStore : IDisposable
     private const int MaxEvents = 4096, MaxStateBytes = 16 * 1024 * 1024;
     private readonly object sync = new();
     private readonly string directory, statePath;
+    private readonly Action<string>? directoryGuard, fileGuard;
     private readonly ECDsa catalogKey, packageKey;
     private readonly FileStream storeLock;
     private List<UpdateStoreEvent> events = [];
@@ -27,11 +28,15 @@ public sealed class UpdateStore : IDisposable
 
     // Directory and its ancestors must be protected by the operator; never provision them here.
     public UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize = false)
+        : this(path, catalogKey, packageKey, initialize, null, null) { }
+
+    internal UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize, Action<string>? directoryGuard, Action<string>? fileGuard)
     {
         if (!Path.IsPathFullyQualified(path) || (OperatingSystem.IsWindows() &&
             (path.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed)))
             throw new InvalidDataException("Chemin du stockage invalide.");
         directory = Path.GetFullPath(path);
+        this.directoryGuard = directoryGuard; this.fileGuard = fileGuard;
         CheckDirectory();
         this.catalogKey = catalogKey; this.packageKey = packageKey;
         statePath = Path.Combine(directory, "update-store.v1.json");
@@ -43,8 +48,8 @@ public sealed class UpdateStore : IDisposable
             CheckFileIfPresent(lockPath);
             if (initialize)
             {
-                using var file = new FileStream(statePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
-                var bytes = JsonSerializer.SerializeToUtf8Bytes(new UpdateStoreState(1, []), Json); file.Write(bytes); file.Flush(true);
+                using (var file = new FileStream(statePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                { var bytes = JsonSerializer.SerializeToUtf8Bytes(new UpdateStoreState(1, []), Json); file.Write(bytes); file.Flush(true); }
             }
             CheckFileIfPresent(statePath);
             using var input = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -115,6 +120,7 @@ public sealed class UpdateStore : IDisposable
                     file.Flush(true); file.Position = 0;
                     UpdateAuthority.VerifyPackage(file, package, packageKey);
                 }
+                CheckFileIfPresent(temp); CheckDirectory();
                 string final = PackagePath(package.Sha256);
                 CheckFileIfPresent(final);
                 if (File.Exists(final)) VerifyStoredPackage(package);
@@ -197,6 +203,7 @@ public sealed class UpdateStore : IDisposable
         {
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             { file.Write(bytes); file.Flush(true); }
+            CheckFileIfPresent(temporary);
             CheckDirectory(); CheckFileIfPresent(statePath);
             File.Move(temporary, statePath, true);
             Apply(entry); events.Add(entry);
@@ -280,13 +287,21 @@ public sealed class UpdateStore : IDisposable
     {
         for (var item = new DirectoryInfo(directory); item is not null; item = item.Parent)
             if (!item.Exists || (item.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Chemin de stockage absent ou redirigé.");
+        directoryGuard?.Invoke(directory);
     }
-    private static void CheckFileIfPresent(string path)
+    private void CheckFileIfPresent(string path)
     {
         var file = new FileInfo(path);
         if (file.Exists && (file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Fichier redirigé.");
+        if (file.Exists) fileGuard?.Invoke(path);
     }
-    private void CheckReady() { ObjectDisposedException.ThrowIf(disposed, this); if (poisoned) throw new InvalidDataException("Stockage à rouvrir après échec."); }
+    private void CheckReady()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (poisoned) throw new InvalidDataException("Stockage à rouvrir après échec.");
+        CheckDirectory(); CheckFileIfPresent(statePath);
+        if (!File.Exists(statePath)) throw new InvalidDataException("État du stockage absent.");
+    }
     internal static void NoDuplicates(JsonElement element)
     {
         if (element.ValueKind == JsonValueKind.Object)

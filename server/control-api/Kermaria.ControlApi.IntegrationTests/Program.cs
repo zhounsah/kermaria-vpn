@@ -14,6 +14,7 @@ ProviderAuthorityTests.Run();
 UpdateAuthorityTests.Run();
 UpdateMachineIdentityTests.Run();
 UpdateStoreTests.Run();
+UpdateBootstrapTests.Run();
 await UpdateAdminApiTests.RunAsync();
 
 
