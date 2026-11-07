@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 ProviderAuthorityTests.Run();
 UpdateAuthorityTests.Run();
+UpdateSigningTests.Run();
 UpdateMachineIdentityTests.Run();
 UpdateMachinePolicyTests.Run();
 UpdateMachineResultTests.Run();

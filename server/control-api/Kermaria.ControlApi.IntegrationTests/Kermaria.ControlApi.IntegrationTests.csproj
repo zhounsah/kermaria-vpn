@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kermaria.ControlApi\Kermaria.ControlApi.csproj" />
+    <ProjectReference Include="..\Kermaria.UpdateSigner\Kermaria.UpdateSigner.csproj" />
     <ProjectReference Include="..\..\..\windows\client\Kermaria.Update\Kermaria.Update.csproj" />
   </ItemGroup>
 
