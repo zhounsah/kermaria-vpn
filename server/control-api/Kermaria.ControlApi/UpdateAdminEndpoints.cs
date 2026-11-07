@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Http.Features;
 public sealed record UpdateRolloutRequest(long CatalogRevision, string Version, string[] Clients,
     DateTimeOffset NotBefore, int BatchSize, int IntervalMinutes);
 public sealed record UpdateApprovalRequest(long CatalogRevision);
+public sealed record UpdateGroupRolloutRequest(long CatalogRevision, string Version, string GroupId, long GroupRevision,
+    DateTimeOffset NotBefore, int BatchSize, int IntervalMinutes);
 
 // The existing middleware authenticates and enforces browser CSRF before these handlers.
 public static class UpdateAdminEndpoints
@@ -19,6 +21,41 @@ public static class UpdateAdminEndpoints
 
     public static void Map(WebApplication app, UpdateStore? store, LabState audit, TimeProvider clock, UpdateMachineJournal? journal = null, MachineInventoryStore? inventory = null)
     {
+        app.MapGet("/api/v1/updates/groups", (HttpContext c) => {
+            var actor = (Principal)c.Items["principal"]!;
+            if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
+            if (store is null) return Results.StatusCode(503);
+            try { return Results.Ok(store.ReadGroupPolicy(actor.Organization, clock.GetUtcNow())); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or CryptographicException) { return Results.StatusCode(503); }
+        });
+        app.MapPost("/api/v1/updates/group-policy", async (HttpContext c) => {
+            const string action = "update.group-policy.store";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            try {
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, action, "invalid_content_type", Results.StatusCode(415));
+                var envelope = await ReadJson<SignedUpdateCatalog>(c, 256 * 1024);
+                var created = store!.StoreGroupPolicy(actor!, key, envelope, clock.GetUtcNow(), reasonHash);
+                return Finish(c, audit, actor!, action, created ? "stored" : "replay", Results.Json(new { mode = "LAB_ONLY", organization = actor!.Organization, status = "stored" }, statusCode: created ? 201 : 200));
+            } catch (Exception e) when (e is JsonException or BadHttpRequestException or FormatException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
+        app.MapPost("/api/v1/updates/group-rollouts", async (HttpContext c) => {
+            const string action = "update.group-rollout.store";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            try {
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, action, "invalid_content_type", Results.StatusCode(415));
+                var input = await ReadJson<UpdateGroupRolloutRequest>(c, 8192);
+                if (input.CatalogRevision <= 0 || input.GroupRevision <= 0 || !LabSettings.ValidId(input.GroupId ?? "")) return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest());
+                var created = store!.StoreAuthorizedGroupRollout(actor!, key, input.Version, input.GroupId!, input.GroupRevision, input.NotBefore, input.BatchSize, input.IntervalMinutes, audit, clock, input.CatalogRevision, reasonHash, journal);
+                return Finish(c, audit, actor!, action, created ? "planned" : "replay", Results.Json(new { rolloutId = key, catalogRevision = input.CatalogRevision, groupId = input.GroupId, groupRevision = input.GroupRevision, status = "planned" }, statusCode: created ? 201 : 200));
+            } catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
+            catch (PublicationPolicyUnavailableException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
         app.MapGet("/api/v1/updates/status", (HttpContext c) =>
         {
             var actor = (Principal)c.Items["principal"]!;

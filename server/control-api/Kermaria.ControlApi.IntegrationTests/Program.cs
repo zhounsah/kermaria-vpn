@@ -22,6 +22,7 @@ UpdatePublicationPreflightTests.Run();
 UpdateMachineResultTests.Run();
 UpdateMachineJournalTests.Run();
 MachineUpdateDeliveryTests.Run();
+GroupDeliveryTests.Run();
 AutomaticUpdatePolicyTests.Run();
 UpdateStoreTests.Run();
 UpdateApprovalTests.Run();

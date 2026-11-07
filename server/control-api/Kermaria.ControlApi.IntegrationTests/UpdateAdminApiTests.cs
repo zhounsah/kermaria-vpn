@@ -229,6 +229,35 @@ public static class UpdateAdminApiTests
                     body.RootElement.GetProperty("rollouts")[0].GetProperty("status").GetString() == "planned" &&
                     body.RootElement.GetProperty("clientResults").GetProperty("status").GetString() == "unavailable", "Statuts mensongers");
             }
+            var groupPolicy = new UpdateGroupPolicy("kermaria-update-groups-v1", "org-lab", 1, now.AddMinutes(10), [new("pilot", ["client-a"])]);
+            SignedUpdateCatalog SignGroups(UpdateGroupPolicy value) {
+                var payload = JsonSerializer.SerializeToUtf8Bytes(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                return new(Convert.ToBase64String(payload), Convert.ToBase64String(catalogKey.SignData(payload, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
+            }
+            var groups = SignGroups(groupPolicy); var groupKey = Guid.NewGuid();
+            using (var denied = Mutation("/api/v1/updates/group-policy", auditor, Guid.NewGuid(), JsonContent.Create(groups)))
+            using (var response = await http.SendAsync(denied)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Politique groupes par auditeur acceptée");
+            using (var foreign = Mutation("/api/v1/updates/group-policy", admin, Guid.NewGuid(), JsonContent.Create(SignGroups(groupPolicy with { Organization = "org-other" }))))
+            using (var response = await http.SendAsync(foreign)) Check(response.StatusCode == HttpStatusCode.Conflict, "Politique étrangère acceptée");
+            for (int i = 0; i < 2; i++) {
+                using var request = Mutation("/api/v1/updates/group-policy", admin, groupKey, JsonContent.Create(groups));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Politique groupes ou rejeu HTTP invalide");
+            }
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/updates/groups")) {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == HttpStatusCode.OK && (await response.Content.ReadAsStringAsync()).Contains("pilot"), "Lecture groupes indisponible");
+            }
+            var groupPlan = new { catalogRevision = 1, version = package.Version, groupId = "pilot", groupRevision = 1, notBefore = now.AddMinutes(5), batchSize = 1, intervalMinutes = 30 };
+            var groupPlanId = Guid.NewGuid();
+            for (int i = 0; i < 2; i++) {
+                using var request = Mutation("/api/v1/updates/group-rollouts", admin, groupPlanId, JsonContent.Create(groupPlan));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Plan de groupe ou rejeu HTTP invalide");
+            }
+            using (var denied = Mutation("/api/v1/updates/group-rollouts", auditor, Guid.NewGuid(), JsonContent.Create(groupPlan)))
+            using (var response = await http.SendAsync(denied)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Plan de groupe par auditeur accepté");
             using var auditStream = new FileStream(Path.Combine(dir, "audit.jsonl"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var auditReader = new StreamReader(auditStream);
             var audit = await auditReader.ReadToEndAsync();

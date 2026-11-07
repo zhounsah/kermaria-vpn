@@ -9,7 +9,9 @@ public sealed class PackagePublicationUnavailableException : Exception;
 public sealed class PackagePublicationConflictException : Exception;
 
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
-    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null, AutomaticUpdatePolicy? AutomaticPolicy = null);
+    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null, AutomaticUpdatePolicy? AutomaticPolicy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpdateGroupBinding? Group = null);
+public sealed record UpdateGroupBinding(string Id, long Revision);
 public sealed record AutomaticUpdatePolicy(bool Enabled, long CatalogRevision, string Version, string[] Clients, DateTimeOffset ExpiresAt);
 public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
 
@@ -27,6 +29,7 @@ public sealed class UpdateStore : IDisposable
     private List<UpdateStoreEvent> events = [];
     private readonly Dictionary<string, (UpdateCatalog Catalog, SignedUpdateCatalog Envelope)> catalogs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (UpdateMachinePolicy Policy, SignedUpdateCatalog Envelope)> machinePolicies = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (UpdateGroupPolicy Policy, SignedUpdateCatalog Envelope)> groupPolicies = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Organization, string Version), UpdatePackage> packageHistory = new();
     private readonly Dictionary<string, long> highestPackageSequence = new(StringComparer.Ordinal);
     private readonly HashSet<string> packages = new(StringComparer.Ordinal);
@@ -191,6 +194,49 @@ public sealed class UpdateStore : IDisposable
         }
     }
 
+    public bool StoreGroupPolicy(Principal actor, Guid key, SignedUpdateCatalog envelope, DateTimeOffset now, string? reasonHash = null)
+    {
+        lock (sync) {
+            CheckActor(actor, key); reasonHash = CheckReasonHash(reasonHash);
+            var fingerprint = Fingerprint("group-policy", envelope, reasonHash);
+            if (Replay(actor, key, "group-policy", fingerprint)) return false;
+            var policy = UpdateGroupPolicyContract.Verify(envelope, catalogKey, actor.Organization, 1, now);
+            if (groupPolicies.TryGetValue(actor.Organization, out var previous) && policy.Revision <= previous.Policy.Revision)
+                throw new InvalidDataException("Révision de groupes non croissante.");
+            Commit(new(now, actor.Name, actor.Organization, "group-policy", key, fingerprint, envelope, null, null, null, reasonHash));
+            return true;
+        }
+    }
+
+    public UpdateGroupPolicy ReadGroupPolicy(string organization, DateTimeOffset now)
+    {
+        lock (sync) {
+            CheckReady();
+            if (!groupPolicies.TryGetValue(organization, out var groups)) throw new InvalidDataException("Politique de groupes absente.");
+            return UpdateGroupPolicyContract.Verify(groups.Envelope, catalogKey, organization, groups.Policy.Revision, now);
+        }
+    }
+
+    private DateTimeOffset CheckGroup(UpdateStoreEvent plan, UpdateEnrollmentEntry[] enrollments, DateTimeOffset now)
+    {
+        if (plan.Group is null) return DateTimeOffset.MaxValue;
+        if (!groupPolicies.TryGetValue(plan.Organization, out var groups) || groups.Policy.Revision < plan.Group.Revision ||
+            !machinePolicies.TryGetValue(plan.Organization, out var machine)) throw new InvalidDataException("Groupe périmé ou absent.");
+        // Every later signed revision must preserve this exact membership. A removed group or
+        // member cannot be silently reactivated by restoring an older composition later.
+        foreach (var entry in events.Where(e => e.Organization == plan.Organization && e.Operation == "group-policy")) {
+            var historical = UpdateGroupPolicyContract.Verify(entry.Catalog!, catalogKey, plan.Organization, 1, entry.At);
+            if (historical.Revision <= plan.Group.Revision) continue;
+            var members = historical.Groups.SingleOrDefault(g => g.Id == plan.Group.Id)?.Clients;
+            if (members is null || !members.SequenceEqual(plan.Rollout!.Clients, StringComparer.Ordinal))
+                throw new InvalidDataException("Composition du groupe modifiée depuis la planification.");
+        }
+        var clients = UpdateGroupPolicyContract.Resolve(groups.Envelope, machine.Envelope, catalogKey, plan.Organization,
+            plan.Group.Revision, plan.Group.Id, enrollments, now);
+        if (!clients.SequenceEqual(plan.Rollout!.Clients, StringComparer.Ordinal)) throw new InvalidDataException("Composition du groupe modifiée.");
+        return groups.Policy.ExpiresAt;
+    }
+
     // Le certificat est déjà vérifié par le listener mTLS. Une politique absente ou expirée est indisponible.
     public bool MachineAuthorized(string organization, string clientId, string certificateSha256, DateTimeOffset now)
     {
@@ -232,6 +278,7 @@ public sealed class UpdateStore : IDisposable
                 }
                 if (plans.Length > 1) throw new InvalidDataException("Plans ciblés ambigus.");
                 var rollout = plans.Length == 1 ? plans[0].Rollout! : automatic!;
+                var groupExpiry = plans.Length == 1 ? CheckGroup(plans[0], enrollments, now) : DateTimeOffset.MaxValue;
                 UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy, now);
                 var package = PublishedPackage(organization, catalog, rollout.Version);
                 var packageUri = MachineUpdateDelivery.PackageUri(origin, catalog.Revision, package);
@@ -262,7 +309,7 @@ public sealed class UpdateStore : IDisposable
                         throw new InvalidDataException("Ordre précédent sans résultat.");
                 }
                 if (!UpdateAuthority.IsEligible(rollout, catalog, clientId, 0, now)) return null;
-                var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt,
+                var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt, groupExpiry,
                     automatic is null ? DateTimeOffset.MaxValue : events.Last(e => e.Organization == organization && e.Operation == "automatic-policy").AutomaticPolicy!.ExpiresAt }.Min();
                 if (expiry <= now) throw new InvalidDataException("Autorité d'ordre expirée.");
                 var id = Guid.NewGuid();
@@ -288,6 +335,7 @@ public sealed class UpdateStore : IDisposable
                 if (plans.Length > 1) throw new InvalidDataException("Plan de téléchargement ambigu.");
                 var rollout = plans.Length == 1 ? plans[0].Rollout! : AutomaticPlan(organization, clientId, certificateSha256, catalog, inventory, now);
                 if (rollout is null || rollout.Version != version) throw new InvalidDataException("Autorisation de téléchargement absente.");
+                if (plans.Length == 1) CheckGroup(plans[0], enrollments, now);
                 UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy, now);
                 var package = PublishedPackage(organization, catalog, version);
                 if (package.Sha256 != sha256) throw new InvalidDataException("Paquet demandé incorrect.");
@@ -481,7 +529,23 @@ public sealed class UpdateStore : IDisposable
     public bool StoreRollout(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision = null, string? reasonHash = null)
         => StoreRolloutCore(actor, key, rollout, now, expectedRevision, reasonHash, null);
 
-    internal bool StoreAuthorizedRollout(Principal actor, Guid key, UpdateRollout rollout, LabState state, TimeProvider clock, long expectedRevision, string? reasonHash, UpdateMachineJournal? journal = null)
+    internal bool StoreAuthorizedGroupRollout(Principal actor, Guid key, string version, string groupId, long groupRevision,
+        DateTimeOffset notBefore, int batchSize, int intervalMinutes, LabState state, TimeProvider clock, long catalogRevision, string? reasonHash, UpdateMachineJournal? journal = null)
+    {
+        return state.UpdateEnrollments.WithApproved(actor.Organization, enrollments => {
+            lock (sync) {
+                CheckActor(actor, key);
+                if (!groupPolicies.TryGetValue(actor.Organization, out var groups) || groups.Policy.Revision != groupRevision ||
+                    !machinePolicies.TryGetValue(actor.Organization, out var machine)) throw new PublicationPolicyUnavailableException();
+                var clients = UpdateGroupPolicyContract.Resolve(groups.Envelope, machine.Envelope, catalogKey, actor.Organization,
+                    groupRevision, groupId, enrollments, clock.GetUtcNow());
+                var rollout = new UpdateRollout(actor.Organization, version, clients, notBefore, batchSize, intervalMinutes);
+                return StoreAuthorizedRollout(actor, key, rollout, state, clock, catalogRevision, reasonHash, journal, new(groupId, groupRevision));
+            }
+        });
+    }
+
+    internal bool StoreAuthorizedRollout(Principal actor, Guid key, UpdateRollout rollout, LabState state, TimeProvider clock, long expectedRevision, string? reasonHash, UpdateMachineJournal? journal = null, UpdateGroupBinding? group = null)
     {
         if (actor is null || rollout is null || actor.Organization != rollout.Organization) throw new InvalidDataException("Organisation invalide.");
         return state.UpdateEnrollments.WithApproved(actor.Organization, enrollments =>
@@ -497,6 +561,7 @@ public sealed class UpdateStore : IDisposable
                     try { current = UpdateMachinePolicyContract.Verify(policy.Envelope, catalogKey, actor.Organization, time); }
                     catch (InvalidDataException) { throw new PublicationPolicyUnavailableException(); }
                     UpdatePublicationPreflight.CheckTargets(rollout, enrollments, current, time);
+                    if (group is not null) CheckGroup(new(time, actor.Name, actor.Organization, "rollout", key, "", null, null, expectedRevision, rollout, "", Group: group), enrollments, time);
                     var (catalog, _) = Current(actor.Organization, time);
                     if (catalog.Revision != expectedRevision || !catalog.Packages.Any(p => p.Version == rollout.Version && !p.Revoked))
                         throw new InvalidDataException("Catalogue périmé ou paquet révoqué.");
@@ -515,12 +580,12 @@ public sealed class UpdateStore : IDisposable
                         throw new InvalidDataException("Ordre antérieur sans résultat : transition interdite.");
                 }
                 CheckFresh();
-                return StoreRolloutCore(actor, key, rollout, clock.GetUtcNow(), expectedRevision, reasonHash, CheckFresh);
+                return StoreRolloutCore(actor, key, rollout, clock.GetUtcNow(), expectedRevision, reasonHash, CheckFresh, group);
             }
         });
     }
 
-    private bool StoreRolloutCore(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision, string? reasonHash, Action? beforeCommit)
+    private bool StoreRolloutCore(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision, string? reasonHash, Action? beforeCommit, UpdateGroupBinding? group = null)
     {
         lock (sync)
         {
@@ -529,19 +594,19 @@ public sealed class UpdateStore : IDisposable
             if (operations.TryGetValue(key, out var existing))
             {
                 if (existing.CatalogRevision is not long revision || (expectedRevision is not null && expectedRevision != revision) ||
-                    !Replay(actor, key, "rollout", Fingerprint("rollout", new { catalogRevision = revision, rollout }, reasonHash)))
+                    !Replay(actor, key, "rollout", RolloutFingerprint(revision, rollout, group, reasonHash)))
                     throw new InvalidDataException("Conflit d'idempotence.");
                 return false;
             }
             var (catalog, _) = Current(actor.Organization, now);
             if (expectedRevision is not null && expectedRevision != catalog.Revision) throw new InvalidDataException("Révision de catalogue périmée.");
-            var fingerprint = Fingerprint("rollout", new { catalogRevision = catalog.Revision, rollout }, reasonHash);
+            var fingerprint = RolloutFingerprint(catalog.Revision, rollout, group, reasonHash);
             if (Replay(actor, key, "rollout", fingerprint)) return false;
             ValidateRollout(actor.Organization, rollout, catalog);
             var package = catalog.Packages.Single(p => p.Version == rollout.Version);
             if (!packages.Contains(PackageIdentity(actor.Organization, catalog.Revision, package.Version))) throw new InvalidDataException("Paquet non stocké.");
             VerifyStoredPackage(package);
-            Commit(new(now, actor.Name, actor.Organization, "rollout", key, fingerprint, null, null, catalog.Revision, rollout, reasonHash), beforeCommit);
+            Commit(new(now, actor.Name, actor.Organization, "rollout", key, fingerprint, null, null, catalog.Revision, rollout, reasonHash, Group: group), beforeCommit);
             return true;
         }
     }
@@ -615,6 +680,7 @@ public sealed class UpdateStore : IDisposable
         if (e is null || e.Actor is null || e.Organization is null || !LabSettings.ValidId(e.Actor) || !LabSettings.ValidId(e.Organization) || e.Key == Guid.Empty ||
             e.Fingerprint is null || e.Fingerprint.Length != 64 || e.ReasonHash is null || e.ReasonHash != CheckReasonHash(e.ReasonHash) || operations.ContainsKey(e.Key)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation != "automatic-policy" && e.AutomaticPolicy is not null) throw new InvalidDataException("Audit incohérent.");
+        if (e.Operation != "rollout" && e.Group is not null) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation is not ("approval" or "publication") && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {
@@ -630,6 +696,13 @@ public sealed class UpdateStore : IDisposable
             var policy = UpdateMachinePolicyContract.Verify(e.Catalog, catalogKey, e.Organization, e.At);
             if (machinePolicies.TryGetValue(e.Organization, out var old) && policy.Revision <= old.Policy.Revision) throw new InvalidDataException("Révision de politique non croissante.");
             machinePolicies[e.Organization] = (policy, e.Catalog);
+        }
+        else if (e.Operation == "group-policy" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
+        {
+            if (e.Fingerprint != Fingerprint("group-policy", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte de groupes incorrecte.");
+            var policy = UpdateGroupPolicyContract.Verify(e.Catalog, catalogKey, e.Organization, 1, e.At);
+            if (groupPolicies.TryGetValue(e.Organization, out var old) && policy.Revision <= old.Policy.Revision) throw new InvalidDataException("Révision de groupes non croissante.");
+            groupPolicies[e.Organization] = (policy, e.Catalog);
         }
         else if (e.Operation == "package" && e.Catalog is null && e.Version is not null && e.CatalogRevision is long revision && e.Rollout is null)
         {
@@ -678,7 +751,14 @@ public sealed class UpdateStore : IDisposable
         else if (e.Operation == "rollout" && e.Catalog is null && e.Version is null && e.CatalogRevision is long planRevision && e.Rollout is not null)
         {
             var (catalog, _) = Current(e.Organization, e.At);
-            if (catalog.Revision != planRevision || e.Fingerprint != Fingerprint("rollout", new { catalogRevision = planRevision, rollout = e.Rollout }, e.ReasonHash)) throw new InvalidDataException("Plan incohérent.");
+            if (catalog.Revision != planRevision || e.Fingerprint != RolloutFingerprint(planRevision, e.Rollout, e.Group, e.ReasonHash)) throw new InvalidDataException("Plan incohérent.");
+            if (e.Group is not null) {
+                if (!LabSettings.ValidId(e.Group.Id ?? "") || e.Group.Revision < 1 || !groupPolicies.TryGetValue(e.Organization, out var groups) || groups.Policy.Revision != e.Group.Revision)
+                    throw new InvalidDataException("Groupe du plan incohérent.");
+                var policy = UpdateGroupPolicyContract.Verify(groups.Envelope, catalogKey, e.Organization, e.Group.Revision, e.At);
+                var members = policy.Groups.SingleOrDefault(g => g.Id == e.Group.Id)?.Clients;
+                if (members is null || !members.SequenceEqual(e.Rollout.Clients, StringComparer.Ordinal)) throw new InvalidDataException("Membres du plan incohérents.");
+            }
             ValidateRollout(e.Organization, e.Rollout, catalog);
             if (!packages.Contains(PackageIdentity(e.Organization, planRevision, e.Rollout.Version))) throw new InvalidDataException("Paquet du plan absent.");
         }
@@ -739,6 +819,9 @@ public sealed class UpdateStore : IDisposable
     }
     internal static bool ValidSigner(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
     private static string Fingerprint<T>(string action, T data, string reasonHash) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { action, data, reasonHash }, Json)));
+    private static string RolloutFingerprint(long revision, UpdateRollout rollout, UpdateGroupBinding? group, string reasonHash) => group is null
+        ? Fingerprint("rollout", new { catalogRevision = revision, rollout }, reasonHash)
+        : Fingerprint("rollout", new { catalogRevision = revision, rollout, group }, reasonHash);
     private static UpdateStoreEvent Clone(UpdateStoreEvent entry) => JsonSerializer.Deserialize<UpdateStoreEvent>(JsonSerializer.SerializeToUtf8Bytes(entry, Json), Json) ?? throw new InvalidDataException("Audit invalide.");
     private static string PackageIdentity(string org, long revision, string version) => $"{org}/{revision}/{version}";
     private string PackagePath(string hash) => Path.Combine(directory, "package-" + hash + ".bin");
