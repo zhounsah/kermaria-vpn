@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 // Local preparation store only. It is deliberately not wired to any HTTP endpoint.
+public sealed class MachineAuthorizationDeniedException : Exception;
+
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
     string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash);
 public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
@@ -17,6 +19,7 @@ public sealed class UpdateStore : IDisposable
     private readonly FileStream storeLock;
     private List<UpdateStoreEvent> events = [];
     private readonly Dictionary<string, (UpdateCatalog Catalog, SignedUpdateCatalog Envelope)> catalogs = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (UpdateMachinePolicy Policy, SignedUpdateCatalog Envelope)> machinePolicies = new(StringComparer.Ordinal);
     private readonly HashSet<string> packages = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, UpdateStoreEvent> operations = new();
     private bool poisoned, disposed;
@@ -77,6 +80,46 @@ public sealed class UpdateStore : IDisposable
                 throw new InvalidDataException("Révision de catalogue non croissante.");
             Commit(new(now, actor.Name, actor.Organization, "catalog", key, fingerprint, envelope, null, null, null, reasonHash));
             return true;
+        }
+    }
+
+    public bool StoreMachinePolicy(Principal actor, Guid key, SignedUpdateCatalog envelope, DateTimeOffset now, string? reasonHash = null)
+    {
+        lock (sync) {
+            CheckActor(actor, key); reasonHash = CheckReasonHash(reasonHash);
+            var fingerprint = Fingerprint("machine-policy", envelope, reasonHash);
+            if (Replay(actor, key, "machine-policy", fingerprint)) return false;
+            var policy = UpdateMachinePolicyContract.Verify(envelope, catalogKey, actor.Organization, now);
+            if (machinePolicies.TryGetValue(actor.Organization, out var previous) && policy.Revision <= previous.Policy.Revision)
+                throw new InvalidDataException("Révision de politique non croissante.");
+            Commit(new(now, actor.Name, actor.Organization, "machine-policy", key, fingerprint, envelope, null, null, null, reasonHash));
+            return true;
+        }
+    }
+
+    // Le certificat est déjà vérifié par le listener mTLS. Une politique absente ou expirée est indisponible.
+    public bool MachineAuthorized(string organization, string clientId, string certificateSha256, DateTimeOffset now)
+    {
+        lock (sync) {
+            CheckReady();
+            if (!machinePolicies.TryGetValue(organization, out var item)) throw new InvalidDataException("Autorité machine indisponible.");
+            var policy = UpdateMachinePolicyContract.Verify(item.Envelope, catalogKey, organization, now);
+            return policy.Clients.Any(c => c.ClientId == clientId && c.CertificateSha256 == certificateSha256);
+        }
+    }
+
+    public SignedUpdateCatalog ReadAuthorizedCatalog(string organization, string clientId, string certificateSha256, DateTimeOffset now)
+    {
+        lock (sync) {
+            if (!MachineAuthorized(organization, clientId, certificateSha256, now)) throw new MachineAuthorizationDeniedException();
+            return Current(organization, now).Item2;
+        }
+    }
+    public bool RecordAuthorizedResult(UpdateMachineJournal journal, string organization, string clientId, string certificateSha256, byte[] bytes, string key, DateTimeOffset now)
+    {
+        lock (sync) {
+            if (!MachineAuthorized(organization, clientId, certificateSha256, now)) throw new MachineAuthorizationDeniedException();
+            return journal.RecordResult(organization, clientId, certificateSha256, bytes, key, now);
         }
     }
 
@@ -228,6 +271,13 @@ public sealed class UpdateStore : IDisposable
             var catalog = UpdateAuthority.Verify(e.Catalog, catalogKey, e.Organization, 1, e.At);
             if (catalogs.TryGetValue(e.Organization, out var old) && catalog.Revision <= old.Catalog.Revision) throw new InvalidDataException("Révision non croissante.");
             catalogs[e.Organization] = (catalog, e.Catalog);
+        }
+        else if (e.Operation == "machine-policy" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
+        {
+            if (e.Fingerprint != Fingerprint("machine-policy", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte de politique incorrecte.");
+            var policy = UpdateMachinePolicyContract.Verify(e.Catalog, catalogKey, e.Organization, e.At);
+            if (machinePolicies.TryGetValue(e.Organization, out var old) && policy.Revision <= old.Policy.Revision) throw new InvalidDataException("Révision de politique non croissante.");
+            machinePolicies[e.Organization] = (policy, e.Catalog);
         }
         else if (e.Operation == "package" && e.Catalog is null && e.Version is not null && e.CatalogRevision is long revision && e.Rollout is null)
         {

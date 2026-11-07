@@ -4,10 +4,6 @@ using System.Security.Cryptography.X509Certificates;
 // Ne remplace pas la validation de chaîne mTLS, requise avant cet appel.
 public static class UpdateMachineIdentity
 {
-    // L'inventaire d'enrôlement est historique et ne prouve pas une autorisation courante.
-    // Aucune source d'autorité fraîche hors tunnel n'est encore raccordée.
-    public static bool CurrentAuthorizationAvailable() => false;
-
     public static string? Resolve(X509Certificate2 certificate, EnrollmentEntry[] entries)
     {
         var thumbprint = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));

@@ -41,6 +41,20 @@ public static class UpdateAdminEndpoints
             } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException) { return Results.StatusCode(503); }
         });
 
+        app.MapPost("/api/v1/updates/machine-policy", async (HttpContext c) =>
+        {
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, "update.machine-policy.store");
+            if (failure is not null) return failure;
+            try {
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, "update.machine-policy.store", "invalid_content_type", Results.StatusCode(415));
+                var envelope = await ReadJson<SignedUpdateCatalog>(c, 256 * 1024);
+                var created = store!.StoreMachinePolicy(actor!, key, envelope, clock.GetUtcNow(), reasonHash);
+                return Finish(c, audit, actor!, "update.machine-policy.store", created ? "stored" : "replay", Results.Json(new { mode = "LAB_ONLY", organization = actor!.Organization, status = "stored" }, statusCode: created ? 201 : 200));
+            } catch (Exception e) when (e is JsonException or BadHttpRequestException or FormatException or ArgumentException) { return Finish(c, audit, actor!, "update.machine-policy.store", "invalid_request", Results.BadRequest()); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, "update.machine-policy.store", "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, "update.machine-policy.store", "unavailable", Results.StatusCode(503)); }
+        });
+
         app.MapPost("/api/v1/updates/catalogs", async (HttpContext c) =>
         {
             var (actor, key, reasonHash, failure) = Begin(c, store, audit, "update.catalog.store");

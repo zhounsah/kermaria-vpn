@@ -151,7 +151,7 @@ public sealed class MachineEndpoint : IDisposable
         }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/results" && HttpMethods.IsPost(context.Request.Method))
         {
-            await HandleUpdateResult(context, organization, audit, correlation, machineJournal);
+            await HandleUpdateResult(context, organization, audit, correlation, machineJournal, updateStore);
             return;
         }
         if (!context.Request.IsHttps || context.Request.Path != "/machine/v1/effective-l3" || !HttpMethods.IsGet(context.Request.Method))
@@ -183,13 +183,14 @@ public sealed class MachineEndpoint : IDisposable
         if (!audit.Audit(actor, "machine.update.catalog", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
         var client = await AuthenticateUpdateClient(context, organization, audit);
         if (client is null) { context.Response.StatusCode = audit.Audit(actor, "machine.update.catalog", "", "denied", correlation) ? 403 : 503; return; }
-        if (!UpdateMachineIdentity.CurrentAuthorizationAvailable()) {
-            _ = audit.Audit(actor, "machine.update.catalog", client, "authority_unavailable", correlation); context.Response.StatusCode = 503;
-            return;
-        }
         SignedUpdateCatalog? envelope = null;
-        try { if (store is not null) envelope = store.ReadCurrentCatalog(organization, DateTimeOffset.UtcNow); }
-        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { }
+        try {
+            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+            if (store is not null && certificate is not null)
+                envelope = store.ReadAuthorizedCatalog(organization, client, Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), DateTimeOffset.UtcNow);
+        } catch (MachineAuthorizationDeniedException) {
+            context.Response.StatusCode = audit.Audit(actor, "machine.update.catalog", client, "denied", correlation) ? 403 : 503; return;
+        } catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or CryptographicException) { }
         if (!audit.Audit(actor, "machine.update.catalog", client, envelope is null ? "unavailable" : "served", correlation)) { context.Response.StatusCode = 503; return; }
         if (envelope is null) { context.Response.StatusCode = 503; return; }
         await context.Response.WriteAsJsonAsync(envelope, context.RequestAborted);
@@ -205,7 +206,7 @@ public sealed class MachineEndpoint : IDisposable
     }
 
     // Un accusé positif exige un ordre préalable et un résultat persisté lié à cette identité.
-    private async Task HandleUpdateResult(HttpContext context, string organization, LabState audit, string correlation, UpdateMachineJournal? journal)
+    private async Task HandleUpdateResult(HttpContext context, string organization, LabState audit, string correlation, UpdateMachineJournal? journal, UpdateStore? store)
     {
         var actor = new Principal("machine", "machine", organization);
         if (!audit.Audit(actor, "machine.update.result", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
@@ -213,10 +214,6 @@ public sealed class MachineEndpoint : IDisposable
         if (client is null) {
             context.Response.StatusCode = audit.Audit(actor, "machine.update.result", "", "denied", correlation) ? 403 : 503;
             return;
-        }
-        if (!UpdateMachineIdentity.CurrentAuthorizationAvailable()) {
-            _ = audit.Audit(actor, "machine.update.result", client, "authority_unavailable", correlation);
-            context.Response.StatusCode = 503; return;
         }
         var result = "unavailable"; var status = 503;
         try {
@@ -230,11 +227,12 @@ public sealed class MachineEndpoint : IDisposable
             var bytes = output.ToArray();
             var key = context.Request.Headers["Idempotency-Key"].ToString();
             _ = UpdateMachineResultContract.Parse(bytes, key);
-            if (journal is not null) {
+            if (journal is not null && store is not null) {
                 var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
                 if (certificate is null) throw new InvalidDataException("Certificat absent.");
                 var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
-                try { var created = journal.RecordResult(organization, client, thumb, bytes, key, DateTimeOffset.UtcNow); result = created ? "recorded" : "replay"; status = 200; }
+                try { var created = store.RecordAuthorizedResult(journal, organization, client, thumb, bytes, key, DateTimeOffset.UtcNow); result = created ? "recorded" : "replay"; status = 200; }
+                catch (MachineAuthorizationDeniedException) { result = "denied"; status = 403; }
                 catch (MachineResultConflictException) { result = "refused"; status = 409; }
                 catch (InvalidDataException) { result = "unavailable"; status = 503; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { result = "unavailable"; status = 503; }

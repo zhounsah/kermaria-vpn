@@ -23,7 +23,7 @@ public static class UpdateAdminApiTests
         var now = DateTimeOffset.UtcNow;
         var content = Encoding.UTF8.GetBytes("fixture -- pas un MSI");
         var hash = SHA256.HashData(content);
-        var package = new UpdatePackage("0.1.0-rc.2", 3, Convert.ToHexStringLower(hash), content.Length,
+        var package = new UpdatePackage("0.1.2", 3, Convert.ToHexStringLower(hash), content.Length,
             Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
         var envelope = UpdateAuthority.Sign(new("org-lab", 1, now.AddHours(2), [package]), catalogKey, now);
         using var store = new UpdateStore(dir, catalogKey, packageKey, true);
@@ -65,6 +65,17 @@ public static class UpdateAdminApiTests
                 request.Headers.Add("Idempotency-Key", key.ToString("D")); request.Headers.Add("X-Action-Reason", "test local");
                 return request;
             }
+            var policy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 1, now.AddMinutes(10), [new("client-a", binding.CertificateSha256)]);
+            var policyBytes = JsonSerializer.SerializeToUtf8Bytes(policy, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var signedPolicy = new SignedUpdateCatalog(Convert.ToBase64String(policyBytes), Convert.ToBase64String(catalogKey.SignData(policyBytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)));
+            using (var deniedPolicy = Mutation("/api/v1/updates/machine-policy", auditor, Guid.NewGuid(), JsonContent.Create(signedPolicy)))
+            using (var deniedResponse = await http.SendAsync(deniedPolicy)) Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden, "Auditeur publie une politique machine");
+            var policyId = Guid.NewGuid();
+            for (int i = 0; i < 2; i++) {
+                using var policyRequest = Mutation("/api/v1/updates/machine-policy", admin, policyId, JsonContent.Create(signedPolicy));
+                using var policyResponse = await http.SendAsync(policyRequest);
+                Check(policyResponse.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Politique machine HTTP ou rejeu invalide");
+            }
             using (var denied = Mutation("/api/v1/updates/catalogs", auditor, Guid.NewGuid(), JsonContent.Create(envelope)))
             using (var response = await http.SendAsync(denied)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Auditeur publie un catalogue");
             var catalogId = Guid.NewGuid();
@@ -84,7 +95,7 @@ public static class UpdateAdminApiTests
             }
             var packageId = Guid.NewGuid();
             var bytes = new ByteArrayContent(content); bytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            using (var upload = Mutation("/api/v1/updates/packages/0.1.0-rc.2?catalogRevision=1", admin, packageId, bytes))
+            using (var upload = Mutation("/api/v1/updates/packages/0.1.2?catalogRevision=1", admin, packageId, bytes))
             using (var response = await http.SendAsync(upload))
             {
                 Check(response.StatusCode == HttpStatusCode.Created, "Dépôt HTTP du paquet");
@@ -92,10 +103,10 @@ public static class UpdateAdminApiTests
                 Check(body.RootElement.GetProperty("status").GetString() == "quarantined", "Paquet non quarantainé");
             }
             var replayBytes = new ByteArrayContent(content); replayBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            using (var replay = Mutation("/api/v1/updates/packages/0.1.0-rc.2?catalogRevision=1", admin, packageId, replayBytes))
+            using (var replay = Mutation("/api/v1/updates/packages/0.1.2?catalogRevision=1", admin, packageId, replayBytes))
             using (var response = await http.SendAsync(replay)) Check(response.StatusCode == HttpStatusCode.OK, "Rejeu paquet HTTP");
             var conflictBytes = new ByteArrayContent(content); conflictBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            using (var conflict = Mutation("/api/v1/updates/packages/0.1.0-rc.2?catalogRevision=1", admin, packageId, conflictBytes))
+            using (var conflict = Mutation("/api/v1/updates/packages/0.1.2?catalogRevision=1", admin, packageId, conflictBytes))
             {
                 conflict.Headers.Remove("X-Action-Reason"); conflict.Headers.Add("X-Action-Reason", "autre motif");
                 using var response = await http.SendAsync(conflict);
