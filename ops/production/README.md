@@ -1,6 +1,6 @@
 # Mission A — API côte à côte sur clone LAB_ONLY
 
-Ces outils servent à qualifier une **mise à niveau** de l'API LAB_ONLY déjà provisionnée, sur une VM Windows isolée explicitement identifiée. Ils n'installent pas le VPN, ne provisionnent pas la PKI et ne créent pas un service de production. Le code actuel n'expose que l'entrée SCM `KermariaVpnControlApiLab`, sous LocalSystem, avec configuration fixe dans `%ProgramData%\KermariaVPN\DEV\ControlApi`. Il est monorganisation et LAB_ONLY : ne pas l'utiliser sur SRV-24/25 ni annoncer sa disponibilité en production.
+Ces outils fournissent un prévol en lecture seule de l'API LAB_ONLY déjà provisionnée sur une VM Windows isolée explicitement identifiée. Ils ne déploient ni ne démarrent de service. Le code actuel n'expose que l'entrée SCM `KermariaVpnControlApiLab`, sous LocalSystem, avec configuration fixe dans `%ProgramData%\KermariaVPN\DEV\ControlApi`. Il est monorganisation et LAB_ONLY : aucun paquet n'est déclaré déployable en production, y compris sur SRV-24/25. Un mode produit, la PKI et l'audit de production, puis les GO exigés restent à établir.
 
 ## Avant exécution sur un clone autorisé
 
@@ -20,7 +20,7 @@ Sur le poste de préparation, construire si nécessaire la publication API win-x
 
 Consigner l'empreinte SHA-256 affichée dans un canal de revue indépendant. Établir de même un manifeste de l'ancienne release **avant toute intervention**, puis vérifier qu'il représente bien la sauvegarde. Une modification, un fichier supplémentaire ou un reparse point entraîne un refus. Le manifeste ne contient pas de secrets.
 
-## Prévol, mise à niveau et retour
+## Prévol en lecture seule
 
 Depuis une session administrateur **locale au clone**, préparer les valeurs exactes ci-dessous sans jeton en argument ; `ConfigBackup` reste un fichier confidentiel sous ACL SYSTEM/Administrateurs. L'outil exige que les répertoires de release, leurs fichiers, la configuration et sa sauvegarde ainsi que leurs ancêtres passent ses contrôles de propriétaire et d'ACL. Ces contrôles volontairement stricts peuvent refuser une configuration Windows légitime ; examiner les ACL et adapter la procédure par une modification revue, sans les affaiblir à chaud.
 
@@ -36,14 +36,12 @@ $p = @{
   NewManifestSha256 = '<SHA256-APPROUVE>'
   ConfigBackup = 'C:\chemin-protege\service.json'
 }
-.\Invoke-CloneApiUpgrade.ps1 @p -PreflightOnly
-# Après revue du prévol et de la sauvegarde, depuis le même clone :
-.\Invoke-CloneApiUpgrade.ps1 @p
+.\Test-CloneReadiness.ps1 @p
 ```
 
-Le prévol contrôle notamment configuration, empreintes, service, listeners TCP et santé authentifiée, sans imprimer les jetons. La mise à niveau arrête uniquement le service Kermaria, vérifie de nouveau les ports, change son chemin SCM, le démarre et vérifie l'écoute loopback, l'état API, l'empreinte de configuration et l'état des services SoftEther détectés. En cas d'échec après arrêt confirmé, le script tente de remettre l'image SCM antérieure vérifiée, redémarre ce service et vérifie la santé. Si l'arrêt initial ou le retour échoue, suspendre et inspecter l'état SCM ; aucun checkpoint ou restauration globale n'est déclenché. Si SoftEther a changé d'état, une action humaine est nécessaire : le script ne le modifie pas.
+Le prévol contrôle notamment configuration, empreintes, service et listeners TCP, sans imprimer les jetons. Il compte les services SoftEther détectés par nom ; il ne lance aucune requête API et ne vérifie donc pas sa santé fonctionnelle. Il ne change ni service ni configuration et ne réalise aucun retour arrière.
 
-La comparaison d'état ne prouve ni le fonctionnement des tunnels SoftEther ni l'absence de toute modification externe. Vérifier séparément ces points sur le banc représentatif. La procédure ne garantit pas le retour des données de l'API après migration de schéma et ne doit pas être utilisée si la nouvelle release peut modifier de façon incompatible l'état durable ; qualifier ce cas avant exécution.
+La détection par nom ne prouve ni le fonctionnement des tunnels SoftEther ni l'absence d'autres services concernés. Vérifier séparément ces points sur le banc représentatif. Une future procédure de déploiement et de retour arrière devra traiter la compatibilité des données persistantes et la réconciliation anti-rejeu avant toute utilisation.
 
 ## Observations de lecture seule — 7 novembre 2026, 10:48–10:49 UTC
 
@@ -53,4 +51,4 @@ Les deux serveurs ne figurent pas parmi les hôtes retournés par la liste Zabbi
 
 ## Vérification locale
 
-`pwsh -NoProfile -File .\ops\production\Test-CloneProcedure.ps1` teste la syntaxe et les refus de manifeste, d'identité, de route et de port avec fichiers temporaires et doubles. Il ne touche à aucun service. Les ACL, la mutation SCM, l'état SoftEther, la santé HTTP et le retour arrière restent à qualifier nativement sur un clone désigné. Aucun GO.
+`pwsh -NoProfile -File .\ops\production\Test-CloneProcedure.ps1` teste la syntaxe et les refus de manifeste, d'identité, de route et de port avec fichiers temporaires et doubles. Il ne touche à aucun service. Le prévol lui-même, les ACL, l'état SoftEther, la santé HTTP et un futur retour arrière restent à qualifier nativement sur un clone désigné. Aucun GO.

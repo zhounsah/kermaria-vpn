@@ -43,5 +43,10 @@ try {
         [Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
         if ($errors.Count) { throw "Erreur de syntaxe : $($_.Name)" }
     }
+    foreach ($name in @('Test-CloneReadiness.ps1','CloneCommon.ps1')) {
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$tokens,[ref]$errors)
+        $commands = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+        if (@($commands | Where-Object { $_ -match '^(sc(\.exe)?|Start-Service|Stop-Service|Set-Service|New-Service|Remove-Service|Set-Item.*|Remove-Item|Copy-Item|Move-Item|New-Item|Invoke-RestMethod|Invoke-WebRequest)$' }).Count) { throw "Commande interdite dans $name" }
+    }
     Write-Output 'PASS : manifeste, altérations, identité clone, routes, conflits TCP et syntaxe (doubles locaux).'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }
