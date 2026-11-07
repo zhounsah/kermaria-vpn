@@ -2,6 +2,8 @@
 
 Le listener machine reste désactivé lorsque `machine` est absent de la configuration du service. Son activation exige la configuration mTLS existante, sur les adresses privées autorisées, ainsi qu'un magasin update protégé et ouvert. Le binaire serveur v2 est déployé sur la VM DEV avec `machine` absent et stockage update vide ; [recette et limites](../../docs/RC2_ORDER_V2_NATIVE_20261107.md).
 
+La source accepte désormais l'adresse LAB_ONLY `198.18.30.1` pour la liaison privée dédiée RC2. Le certificat serveur doit contenir ce SAN IP et une chaîne valide avant tout démarrage du listener. La VM DEV installée n'a pas reçu cette source ; [réseau et limites](../../docs/RC2_DISTRIBUTION_016_20261107.md).
+
 ## Contrat HTTP
 
 - `GET /machine/v1/updates/poll` : TLS 1.3 avec certificat client valide, chaîne contrôlée et identité d'enrôlement unique. Aucun cookie, jeton Bearer, en-tête `Origin` ni paramètre de requête n'est accepté. `200` contient l'enveloppe JSON `{payload, signature}` d'un ordre ciblé déjà inscrit au journal durable. `204` signifie uniquement qu'un client authentifié et autorisé n'a pas d'ordre éligible : aucun plan pour lui, lot encore planifié, ou ordre terminé. `403` refuse une identité ou une autorisation machine incorrecte ; `503` indique une autorité, une publication, un signataire, un paquet ou un stockage indisponible ou incohérent.
