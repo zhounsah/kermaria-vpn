@@ -1,6 +1,6 @@
 # Mise à jour cliente : fondations et contrat proposé
 
-> Actualisation : le service possède maintenant un raccordement expérimental LAB_ONLY décrit dans [PIPELINE_AUTOMATIQUE_LAB.md](PIPELINE_AUTOMATIQUE_LAB.md). Le contrat d'ordre signé est passé à `kermaria-update-deployment-v2` dans la source, avec une séquence de tentative distincte de celle du paquet. Le dernier MSI signé installé sur la clone contient encore le protocole précédent. Les passages historiques ci-dessous décrivent le socle initial ; l'état et les limites du nouveau pipeline figurent dans ce document.
+> Actualisation : le service possède maintenant un raccordement expérimental LAB_ONLY décrit dans [PIPELINE_AUTOMATIQUE_LAB.md](PIPELINE_AUTOMATIQUE_LAB.md). Le contrat signé `kermaria-update-deployment-v2` sépare la séquence de tentative de celle du paquet ; le MSI LAB_ONLY qui le contient est installé sur la clone isolée, sans configuration machine ni essai de livraison. Les passages historiques ci-dessous décrivent le socle initial.
 
 État : bibliothèque expérimentale et processus SCM indépendant compilable. Le service peut consulter un endpoint explicitement configuré après provisionnement, mais n'installe rien. Aucun serveur existant n'est supposé. Les tests sont locaux ; aucune communication avec un serveur ni installation Windows n'est démontrée. L'installation automatique reste indisponible.
 

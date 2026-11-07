@@ -57,7 +57,7 @@ public static class MachineUpdateDeliveryTests
                 Check(state.ObserveEnrollment(actor, id, new EnrollmentResult("LAB_ONLY", "org-lab", client, "applied", 1), "fixture"), "Enrôlement de fixture non appliqué.");
             }
             Enroll("client-a", thumbA); Enroll("client-b", thumbB);
-            SignedUpdateCatalog? first, retry;
+            SignedUpdateCatalog? first, retry, renewedRetry;
             using (var store = new UpdateStore(dir, catalogKey, packageKey, true, checkDir, checkFile,
                 new string('c', 64), authenticodeDouble))
             using (var journal = new UpdateMachineJournal(dir, catalogKey, true, checkDir, checkFile))
@@ -102,6 +102,17 @@ public static class MachineUpdateDeliveryTests
                     Check(file.Length == content.Length, "Nouvelle tentative sans paquet.");
                 Check(delivery.Poll(state, "org-lab", "client-b", thumbB, origin, afterOrderExpiry) is null,
                     "Client sans ordre préalable bloqué avant son lot planifié.");
+                var afterPolicyRenewal = now.AddMinutes(13);
+                var nextPolicy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 2,
+                    afterPolicyRenewal.AddMinutes(12), [new("client-a", thumbA), new("client-b", thumbB)]);
+                store.StoreMachinePolicy(actor, Guid.NewGuid(), SignPolicy(nextPolicy), afterPolicyRenewal);
+                renewedRetry = delivery.Poll(state, "org-lab", "client-a", thumbA, origin, afterPolicyRenewal);
+                var renewedIssued = journal.Read("org-lab").Where(e => e.Kind == "issued").OrderBy(e => e.Binding.Sequence).ToArray();
+                Check(renewedRetry is not null && renewedRetry != retry && renewedIssued.Length == 3 &&
+                    renewedIssued[2].Binding.Sequence == package.Sequence + 2,
+                    "Nouvelle tentative après renouvellement de politique refusée.");
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, afterPolicyRenewal) == renewedRetry,
+                    "Ordre après renouvellement non stable.");
                 var packagePath = Path.Combine(dir, "package-" + package.Sha256 + ".bin");
                 File.WriteAllBytes(packagePath, Encoding.UTF8.GetBytes("contenu altéré"));
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now), "Ordre remis avec paquet altéré.");
@@ -113,9 +124,9 @@ public static class MachineUpdateDeliveryTests
             using (var journal = new UpdateMachineJournal(dir, catalogKey, false, checkDir, checkFile))
             {
                 var delivery = new MachineUpdateDelivery(reopened, journal, _ => new FixtureSigner(catalogKey));
-                var retryTime = now.AddMinutes(11);
-                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) == retry &&
-                    journal.Read("org-lab").Count(e => e.Kind == "issued") == 2, "Nouvelle tentative perdue ou doublée après reprise.");
+                var retryTime = now.AddMinutes(13);
+                Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) == renewedRetry &&
+                    journal.Read("org-lab").Count(e => e.Kind == "issued") == 3, "Nouvelle tentative perdue ou doublée après reprise.");
                 var revoked = catalog with { Revision = 2, Packages = [package with { Revoked = true }] };
                 reopened.StoreCatalog(actor, Guid.NewGuid(), UpdateAuthority.Sign(revoked, catalogKey, retryTime), retryTime);
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime), "Ordre actif remis après révocation.");
@@ -130,9 +141,9 @@ public static class MachineUpdateDeliveryTests
                 Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Résultat tardif de l'ancien ordre non appliqué à la nouvelle tentative.");
                 Reject(() => delivery.OpenPackage(state, "org-lab", "client-a", thumbA, origin, 1, package.Version, package.Sha256, retryTime).Dispose(), "Paquet après résultat servi.");
                 Check(delivery.Poll(state, "org-lab", "client-a", thumbA, origin, retryTime) is null, "Ordre après révocation remis.");
-                Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now.AddMinutes(13)), "Politique expirée acceptée.");
+                Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, now.AddMinutes(26)), "Politique expirée acceptée.");
                 var afterCatalogExpiry = now.AddHours(3);
-                var renewedPolicy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 2,
+                var renewedPolicy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 3,
                     afterCatalogExpiry.AddMinutes(10), [new("client-a", thumbA), new("client-b", thumbB)]);
                 reopened.StoreMachinePolicy(actor, Guid.NewGuid(), SignPolicy(renewedPolicy), afterCatalogExpiry);
                 Reject(() => delivery.Poll(state, "org-lab", "client-a", thumbA, origin, afterCatalogExpiry), "Catalogue expiré accepté.");

@@ -1,6 +1,6 @@
 # Remise des mises à jour machine — LAB_ONLY
 
-Le listener machine reste désactivé lorsque `machine` est absent de la configuration du service. Son activation exige la configuration mTLS existante, sur les adresses privées autorisées, ainsi qu'un magasin update protégé et ouvert. Aucun changement de configuration ni de VM n'est réalisé par ce lot.
+Le listener machine reste désactivé lorsque `machine` est absent de la configuration du service. Son activation exige la configuration mTLS existante, sur les adresses privées autorisées, ainsi qu'un magasin update protégé et ouvert. Le binaire serveur v2 est déployé sur la VM DEV avec `machine` absent et stockage update vide ; [recette et limites](../../docs/RC2_ORDER_V2_NATIVE_20261107.md).
 
 ## Contrat HTTP
 
@@ -16,7 +16,7 @@ Sous les verrous d'enrôlement, du magasin et du journal machine, le serveur vé
 
 Le serveur ne déduit pas la version réellement installée du seul appel de polling : le client ne transmet pas actuellement cette valeur dans sa requête. Le plan et les résultats persistés, ainsi que la séquence d'ordre côté client, bornent le comportement connu. Un échec d'installation terminé ne déclenche pas automatiquement une nouvelle tentative ; il faut une politique de reprise explicite. Le client Windows de la branche d'intégration traite `204` comme absence d'ordre après vérification du catalogue, testé localement.
 
-**Reprise après premier poll, source v2 :** l'ordre est émis au premier poll éligible, puis expire au plus tard dix minutes après sa signature, ou plus tôt si le catalogue ou la politique machine expire. Tant que l'ordre est valide, la même enveloppe durable est remise. Après expiration et sous autorité machine encore valide, un nouveau `deploymentId` et une `sequence` d'ordre supérieure sont signés et enregistrés avant réponse, avec le même `packageSequence` et le même paquet publié. Le journal anti-rejeu client accepte cette séquence supérieure ; un résultat tardif pour l'une des tentatives du même paquet ferme les suivantes. Un résultat d'échec déjà enregistré ne relance pas automatiquement l'installation. Ces cas passent sur fixture et stockage local, sans preuve mTLS native ni mise à jour d'un MSI réel. La reprise après renouvellement de politique, coupure réseau réelle ou remplacement du service reste à qualifier.
+**Reprise après premier poll, source v2 :** l'ordre est émis au premier poll éligible, puis expire au plus tard dix minutes après sa signature, ou plus tôt si le catalogue ou la politique machine expire. Tant que l'ordre est valide, la même enveloppe durable est remise. Après expiration et sous autorité machine encore valide, un nouveau `deploymentId` et une `sequence` d'ordre supérieure sont signés et enregistrés avant réponse, avec le même `packageSequence` et le même paquet publié. Le journal anti-rejeu client accepte cette séquence supérieure ; un résultat tardif pour l'une des tentatives du même paquet ferme les suivantes. Un résultat d'échec déjà enregistré ne relance pas automatiquement l'installation. Ces cas, y compris le renouvellement de la politique courte avant une nouvelle tentative, passent sur fixture et stockage local. La reprise après renouvellement **natif** de politique, coupure réseau réelle ou remplacement du service reste à qualifier.
 
 ## Preuves et limites
 
