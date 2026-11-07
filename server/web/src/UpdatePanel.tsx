@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 export type UpdateClient = { id: string; state: string; version: string | null };
 export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked" };
 export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
-export type UpdateSnapshot = { releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
+export type UpdateSnapshot = { catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
 export type UpdateActions = {
   publish: (catalog: File, msi: File, version: string, reason: string) => Promise<void>;
   schedule: (version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) => Promise<void>;
@@ -24,7 +24,7 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const available = snapshot.releases.filter(release => release.status !== "revoked");
+  const available = snapshot.catalogStatus === "stored" ? snapshot.releases.filter(release => release.status !== "revoked") : [];
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setMessage("");
@@ -46,6 +46,7 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
   return <section className="panel" aria-labelledby="updates-title">
     <div className="panel-heading"><h2 id="updates-title">Mises à jour</h2><button className="secondary" disabled={busy} onClick={() => { setBusy(true); setMessage(""); void actions.refresh().catch(() => setMessage("État indisponible.")).finally(() => setBusy(false)); }}>Actualiser</button></div>
     {message && <p role="status">{message}</p>}
+    <p>Catalogue : {snapshot.catalogStatus === "stored" ? "enregistré" : snapshot.catalogStatus === "expired" ? "expiré" : "absent"}.</p>
     <h3>Versions enregistrées</h3>
     <div className="table-wrap"><table><thead><tr><th>Version</th><th>SHA-256</th><th>État</th></tr></thead><tbody>{snapshot.releases.length ? snapshot.releases.map(r => <tr key={r.version}><td>{r.version}</td><td><code>{r.sha256}</code></td><td>{r.status === "revoked" ? "Révoquée" : "En quarantaine : signature Authenticode à qualifier"}</td></tr>) : <tr><td colSpan={3}>Aucune version enregistrée.</td></tr>}</tbody></table></div>
     <h3>Publier une version</h3><form onSubmit={publish}>
