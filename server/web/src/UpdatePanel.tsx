@@ -28,11 +28,11 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const available = snapshot.catalogStatus === "stored" ? snapshot.releases.filter(release => release.status !== "revoked") : [];
+  const available = snapshot.catalogStatus === "stored" ? snapshot.releases.filter(release => release.status !== "revoked" && release.authenticodeApproval === "recorded_historical" && release.publication === "recorded_historical") : [];
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setMessage("");
-    try { await action(); await actions.refresh(); setMessage("Demande enregistrée. Consultez les résultats par poste."); }
+    try { await action(); await actions.refresh(); setMessage("Action enregistrée. L'état actualisé ne prouve pas une installation sur les postes."); }
     catch { setMessage("Demande refusée ou état indisponible. Vérifiez le journal avant de réessayer."); }
     finally { setBusy(false); }
   }
@@ -71,14 +71,14 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
       <button className="primary" type="submit" disabled={!canManage || busy}>Publier</button>
     </form>
-    <h3>Planifier une intention</h3><p>Les paquets en quarantaine ne sont pas distribués.</p><form onSubmit={schedule}>
+    <h3>Planifier une intention</h3><p>Seules les versions dont la vérification et la décision de publication sont enregistrées sont proposées. La planification ne prouve ni la remise de l'ordre ni l'installation.</p>{available.length === 0 && <p>Aucune version planifiable dans le catalogue courant.</p>}<form onSubmit={schedule}>
       <label>Version<select value={version} onChange={e => setVersion(e.currentTarget.value)} required><option value="">Sélectionner</option>{available.map(r => <option value={r.version} key={r.version}>{r.version}</option>)}</select></label>
       <fieldset><legend>Postes ciblés</legend>{snapshot.clients.length ? snapshot.clients.map(client => <label key={client.id}><input type="checkbox" checked={clients.includes(client.id)} onChange={e => { const checked = e.currentTarget.checked; setClients(old => checked ? [...old, client.id] : old.filter(id => id !== client.id)); }} />{client.id} · {client.version ?? "version inconnue"} · {client.state}</label>) : <p>Aucun poste disponible.</p>}</fieldset>
       <label>Date et heure<input type="datetime-local" value={when} onChange={e => setWhen(e.currentTarget.value)} required /></label>
       <label>Postes par lot<input type="number" min="1" max="10000" value={batch} onChange={e => setBatch(e.currentTarget.valueAsNumber)} required /></label>
       <label>Intervalle entre lots (minutes)<input type="number" min="1" max="10080" value={interval} onChange={e => setInterval(e.currentTarget.valueAsNumber)} required /></label>
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
-      <button className="primary" type="submit" disabled={!canManage || busy || !clients.length}>Planifier</button>
+      <button className="primary" type="submit" disabled={!canManage || busy || !available.length || !clients.length}>Planifier</button>
     </form>
     <h3>Intentions enregistrées</h3><div className="table-wrap"><table><thead><tr><th>Identifiant</th><th>Version</th><th>État</th><th>Cibles</th></tr></thead><tbody>{snapshot.rollouts.length ? snapshot.rollouts.map(r => <tr key={r.rolloutId}><td>{r.rolloutId}</td><td>{r.version}</td><td>Planifiée</td><td>Vérification indisponible</td></tr>) : <tr><td colSpan={4}>Aucune intention enregistrée.</td></tr>}</tbody></table></div>
     <h3>Résultats signalés</h3>{!snapshot.resultsAvailable && <p>Résultats des postes indisponibles.</p>}<div className="table-wrap"><table><thead><tr><th>Poste</th><th>Version</th><th>Résultat signalé</th><th>Date</th></tr></thead><tbody>{snapshot.results.length ? snapshot.results.map((r, index) => <tr key={`${r.clientId}-${r.version}-${index}`}><td>{r.clientId}</td><td>{r.version}</td><td>{r.state}</td><td>{r.at ? new Date(r.at).toLocaleString("fr-FR") : "Non connue"}</td></tr>) : <tr><td colSpan={4}>{snapshot.resultsAvailable ? "Aucun résultat signalé." : "Indisponible"}</td></tr>}</tbody></table></div>
