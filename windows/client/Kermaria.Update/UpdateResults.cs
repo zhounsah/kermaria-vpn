@@ -10,7 +10,7 @@ internal sealed record MachineResult(string DeploymentId, long Sequence, string 
 internal static class UpdateResults
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
+    { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
     internal static async Task<string> ReportAsync(string directory, ReplayState replay, string clientId, Uri origin,
         ECDsa metadataKey, HttpClient http, CancellationToken token)
     {

@@ -77,11 +77,26 @@ internal static class LabMaintenance
             try
             {
                 if (!QueryServiceStatus(service, out var status)) throw new InvalidDataException("État update inaccessible");
-                if (status.State != 1 || !StartService(service, 0, IntPtr.Zero)) throw new InvalidDataException("Démarrage update refusé ou ambigu");
+                if (status.State == 1 && !StartService(service, 0, IntPtr.Zero) && Marshal.GetLastWin32Error() != 1056)
+                    throw new InvalidDataException("Démarrage update refusé");
+                WaitForUpdaterRunning(() => QueryServiceStatus(service, out var current) ? current.State : 0,
+                    () => System.Threading.Thread.Sleep(250), 120);
             }
             finally { CloseServiceHandle(service); }
         }
         finally { CloseServiceHandle(manager); }
+    }
+
+    internal static void WaitForUpdaterRunning(Func<uint> readState, Action wait, int attempts)
+    {
+        for (int i = 0; i < attempts; i++)
+        {
+            uint state = readState();
+            if (state == 4) return; // SCM RUNNING only, not functional health.
+            if (state is not (1 or 2)) throw new InvalidDataException("État SCM update ambigu");
+            wait();
+        }
+        throw new InvalidDataException("Démarrage SCM update non confirmé");
     }
 
     internal static void RequireDisconnectedMiniport()

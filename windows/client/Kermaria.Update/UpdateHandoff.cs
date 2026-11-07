@@ -21,8 +21,12 @@ internal static class UpdateHandoff
             ProtectedDirectory.Check(staging);
             if (Pending(staging) || new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null)
                 throw new InvalidDataException("Transaction précédente non résolue");
-            string helperDir = Path.Combine(staging, "Helper"), helper = Path.Combine(helperDir, "Kermaria.Update.ApplyLab.exe");
-            ProtectedDirectory.Check(helperDir); ProtectedDirectory.CheckFile(helper);
+            string helperRoot = Path.Combine(staging, "Helper");
+            string source = Path.Combine(AppContext.BaseDirectory, "ApplyLabHelper");
+            string helperDir = HelperSnapshot.Materialize(source, helperRoot, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
+            string helper = Path.Combine(helperDir, HelperSnapshot.Executable);
+            ProtectedDirectory.CheckFile(helper);
+            HelperSnapshot.Probe(helperDir);
             update.StageLabCore(staging);
             string marker = Path.Combine(staging, "handoff.v1.json");
             using (var output = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))

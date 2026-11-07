@@ -1,10 +1,10 @@
 # Pipeline de mise à jour ciblée LAB_ONLY
 
-Le service client peut préparer un ordre ciblé et confier son installation à un helper indépendant. Cette capacité est expérimentale, activée seulement par configuration explicite `LAB_ONLY` et non qualifiée en VM. La branche serveur `codex/rc2-admin-update-20261107` au commit `3740826` n'émet pas encore d'ordre : `GET /machine/v1/updates/poll` renvoie `503`. Le catalogue et les résultats exigent en outre une autorité machine fraîche ; aucun cycle réel n'est démontré.
+Le service client peut préparer un ordre ciblé et confier son installation à un helper indépendant. Cette capacité est expérimentale, activée seulement par configuration explicite `LAB_ONLY` et non qualifiée en VM. La branche serveur `codex/rc2-admin-update-20261107` au commit `164bf36` n'émet pas encore d'ordre : `GET /machine/v1/updates/poll` renvoie `503`. Le catalogue et les résultats exigent en outre une politique machine signée et fraîche ; aucun cycle réel n'est démontré.
 
 ## Configuration
 
-Provisionner le répertoire `%ProgramData%\KermariaVPN\Update` et ses ancêtres selon `ProtectedDirectory`. Le fichier `update-config.json` et le journal d'ordre restent requis comme décrit dans `CONTRAT_PROPOSE.md`. Son `endpoint` doit être le point de polling HTTPS sur la même origine que le catalogue et les résultats. Le certificat client mTLS doit être utilisable par le service ; ses propriétés, la chaîne et la révocation sont vérifiées.
+Provisionner le répertoire `%ProgramData%\KermariaVPN\Update` et ses ancêtres selon `ProtectedDirectory`. Le fichier `update-config.json` et le journal d'ordre restent requis comme décrit dans `CONTRAT_PROPOSE.md`. Son `endpoint` doit être le point de polling HTTPS sur la même origine que le catalogue et les résultats. Le certificat client mTLS doit être utilisable par le service ; ses propriétés, la chaîne et la révocation sont vérifiées. Le [contrat de packaging du helper](CONTRAT_PACKAGING_HELPER_LAB.md) précise les chemins et les exigences SCM.
 
 Ajouter `update-pipeline.json`, protégé par les mêmes ACL :
 
@@ -12,9 +12,9 @@ Ajouter `update-pipeline.json`, protégé par les mêmes ACL :
 {"schema":"kermaria-update-pipeline-v1","mode":"LAB_ONLY","organization":"org-lab","catalogPublicKey":"<SPKI_P256_BASE64>"}
 ```
 
-La clé est une clé publique de catalogue explicitement provisionnée. Initialiser une fois le journal d'ordre avec `Kermaria.Update.Service.exe --initialize-journal`, puis le journal de catalogue avec `--initialize-catalog`. L'initialisation du catalogue refuse tout état existant ; ne jamais réinitialiser pour contourner une perte ou une restauration. Préparer les répertoires protégés `ApplyLab`, `ApplyLab\Helper` et `History`, avec leurs ancêtres, propriétaires et ACL conformes. Placer dans `Helper` l'intégralité du helper autonome construit au même commit. Le MSI actuel ne l'installe pas et définit le service update en démarrage manuel : le provisionnement et une politique de démarrage/reprise après reboot doivent être intégrés et qualifiés séparément.
+La clé est une clé publique de catalogue explicitement provisionnée. Initialiser une fois le journal d'ordre avec `Kermaria.Update.Service.exe --initialize-journal`, puis le journal de catalogue avec `--initialize-catalog`. L'initialisation du catalogue refuse tout état existant ; ne jamais réinitialiser pour contourner une perte ou une restauration. Préparer les répertoires protégés `ApplyLab`, `ApplyLab\Helper` et `History`, avec leurs ancêtres, propriétaires et ACL conformes. Le service copie le helper installé sous `updater\ApplyLabHelper` vers un instantané immuable dans `ApplyLab\Helper`. Le MSI actuel ne l'installe pas et définit le service update en démarrage manuel : le provisionnement et une politique de démarrage/reprise après reboot doivent être intégrés et qualifiés séparément.
 
-Le contrat actuel du helper impose que `version` dans l'ordre et le catalogue soit aussi la `ProductVersion` MSI, par exemple `0.1.2`. Le serveur peut signer une telle version ; une étiquette telle que `0.1.0-rc.2` n'est pas une version MSI et sera refusée. Un contrat signé explicite associant les deux versions est requis pour distribuer les étiquettes RC sans perdre le contrôle anti-retour arrière.
+Le contrat actuel du helper impose que `version` dans l'ordre et le catalogue soit aussi la `ProductVersion` MSI, par exemple `0.1.2`. Le serveur au commit `f3eece1` utilise lui aussi des versions MSI canoniques ; une étiquette telle que `0.1.0-rc.2` n'est pas une version MSI et sera refusée. Un contrat signé explicite associant les deux versions serait requis pour distribuer les étiquettes RC sans perdre le contrôle anti-retour arrière.
 
 ## Flux et résultats
 

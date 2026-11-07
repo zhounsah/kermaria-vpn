@@ -15,7 +15,7 @@ internal sealed record PipelineConfiguration(string Schema, string Mode, string 
         if (input.Length is <= 0 or > 8192) throw new InvalidDataException("Configuration du pipeline invalide");
         using var doc = JsonDocument.Parse(input); UpdateMetadata.NoDuplicates(doc.RootElement);
         var config = doc.Deserialize<PipelineConfiguration>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
-        { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw new InvalidDataException("Configuration absente");
+        { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw new InvalidDataException("Configuration absente");
         if (config.Schema != "kermaria-update-pipeline-v1" || config.Mode != "LAB_ONLY" ||
             config.Organization is null || config.Organization.Length is < 1 or > 128 ||
             !config.Organization.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) throw new InvalidDataException("Configuration de pipeline refusée");

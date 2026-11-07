@@ -25,6 +25,9 @@ internal static class UpdateCatalogTests
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { Package = order.Package with { Signature = "other" } }, now));
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { Version = "0.1.3" }, now));
         Reject(() => UpdateCatalog.RequirePackage(catalog, order with { ExpiresAt = now.AddHours(2) }, now));
+        var mixedCase = (JsonObject)root.DeepClone(); mixedCase["Organization"] = "other";
+        try { UpdateCatalog.Verify(Sign(mixedCase), key, "org-lab", now); throw new Exception("Champ de casse ambiguë accepté"); }
+        catch (JsonException) { }
         package["revoked"] = true;
         var revoked = UpdateCatalog.Verify(Sign(root), key, "org-lab", now);
         Reject(() => UpdateCatalog.RequirePackage(revoked, order, now));

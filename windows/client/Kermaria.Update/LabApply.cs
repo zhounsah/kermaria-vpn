@@ -5,16 +5,25 @@ namespace Kermaria.Update;
 // Standalone LAB_ONLY entry point; invoked by the separate helper, never by the polling service.
 public static class LabApply
 {
+    public static string Protocol => HelperSnapshot.Protocol;
     public static string Run(string command)
     {
         if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY") != "LAB_ONLY")
             throw new InvalidDataException("Mode LAB_ONLY requis");
         string staging = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update", "ApplyLab");
-        string helper = Path.Combine(staging, "Helper");
-        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory)), helper, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Helper hors du répertoire protégé de maintenance");
-        ProtectedDirectory.Check(helper);
-        foreach (string entry in Directory.EnumerateFiles(helper)) ProtectedDirectory.CheckFile(entry);
+        string helperRoot = Path.Combine(staging, "Helper");
+        string helper = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
+        if (string.Equals(helper, helperRoot, StringComparison.OrdinalIgnoreCase) && command != "--auto")
+        {
+            ProtectedDirectory.Check(helper);
+            foreach (string entry in Directory.EnumerateFiles(helper)) ProtectedDirectory.CheckFile(entry);
+        }
+        else
+        {
+            if (!string.Equals(Path.GetDirectoryName(helper), helperRoot, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Helper hors du répertoire protégé de maintenance");
+            HelperSnapshot.Verify(helper, Path.GetFileName(helper), ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
+        }
         if (command == "--auto")
         {
             LabMaintenance.WaitForUpdaterStop();

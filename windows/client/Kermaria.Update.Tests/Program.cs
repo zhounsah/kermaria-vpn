@@ -10,6 +10,7 @@ await ApplyTests.RunAsync();
 UpdateCatalogTests.Run();
 await UpdateResultsTests.RunAsync();
 await UpdateAutomaticTests.RunAsync();
+HelperSnapshotTests.Run();
 using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var now = DateTimeOffset.UtcNow;

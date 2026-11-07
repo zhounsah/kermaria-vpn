@@ -10,7 +10,7 @@ internal static class UpdateCatalog
 {
     internal const int MaxBytes = 192 * 1024;
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
-    { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 8 };
+    { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 8 };
     internal static VerifiedCatalog Verify(byte[] envelope, ECDsa key, string organization, DateTimeOffset now)
     {
         if (envelope.Length is 0 or > MaxBytes || key.KeySize != 256 || key.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7")
