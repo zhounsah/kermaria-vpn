@@ -30,6 +30,8 @@ powershell -NoProfile -File windows\msi\build.ps1 -OutputDirectory C:\LAB_ONLY\m
 
 Le paramètre accepte uniquement `MAJOR.MINOR.PATCH` canonique dans les bornes MSI (255, 255, 65535). La valeur par défaut reste `0.1.2`. Une construction `0.1.3` ne publie pas le paquet et ne déclenche aucune mise à jour ; l'approbation, le catalogue signé et la recette client sont des étapes distinctes.
 
+La [candidate signée `0.1.3` du 7 novembre](../../docs/RC2_UPGRADE_CANDIDATE_20261107.md) a été contrôlée sur le clone sans installation ni publication.
+
 Le script exige un worktree propre et publie les cinq projets depuis les sources en `win-x64` autonome : chaque application embarque son runtime .NET, y compris Windows Desktop pour WPF. Le helper et le service proviennent du même commit ; le script génère `helper-manifest.json` après publication et inclut son SHA-256 dans le manifeste MSI. Il vérifie les fichiers de runtime et les `includedFrameworks`, puis le `ProductVersion` dans le MSI construit avant d'écrire le manifeste avec SHA-256 et commit Git. Aucun runtime .NET préinstallé n'est exigé. La validation du fonctionnement sur Windows 11 frais et des dépendances natives Windows reste à réaliser. Le résultat de construction est non signé ; il ne constitue pas une RC2 qualifiée.
 
 Pour signer une copie avec un certificat de signature de code auto-signé **LAB_ONLY**, distinct de la CA VPN et présent dans `CurrentUser\My` avec sa clé privée non exportable, exécuter :

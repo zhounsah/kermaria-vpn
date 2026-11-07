@@ -4,6 +4,8 @@
 
 **Historique avant v2 :** la source serveur `4baff7e` ajoutait l’émission durable et la remise d’ordres ciblés ainsi que le téléchargement machine sous vérifications de publication. Elle avait été déployée depuis `b519737`, avec 344 fichiers vérifiés et retour au binaire antérieur testé. Le service actuel utilise `508d822` ; le listener machine reste fermé, le magasin vide et aucun MSI réel n’a été remis à une machine. [Contrat](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md), [recette actuelle](RC2_ORDER_V2_NATIVE_20261107.md).
 
+Une candidate MSI LAB_ONLY `0.1.3` a été construite et signée depuis `837e7cd` (SHA-256 `4e94f4f10e651580fd6fddb42237a2a50be3278ec949918a808d79e0a5f575e1`). Son `ProductVersion`, son `UpgradeCode` et Authenticode `Valid` ont été vérifiés dans le clone, sans l'installer : le produit actif reste `0.1.2`. Aucun dépôt, approbation, publication ou update automatique n'a eu lieu. [Artefact et limites](RC2_UPGRADE_CANDIDATE_20261107.md).
+
 Sur la copie MSI isolée, un nouveau démarrage invité a été observé après installation de `e8690f5` : à 1 min 42 s d'uptime, l'updater était `Running/Auto`, l'agent `Stopped/Manual`, sans configuration update ni processus helper. Ce contrôle porte sur le démarrage du service, sans ordre, téléchargement ou installation automatique. [Détails](RC2_REPRISE_20261107.md).
 
 Une panne contrôlée du processus updater sur cette copie a produit l'événement SCM `7031` et la relance prévue à 60 s : PID `2772` avant, `5500` et `Running/Auto` après. L'agent est resté arrêté et aucune transaction MSI n'était active. La récupération du processus est validée nativement ; la reprise d'une mise à jour interrompue ne l'est pas. [Détails](RC2_REPRISE_20261107.md).

@@ -4,6 +4,8 @@
 
 > **Serveur DEV mis à niveau :** `508d822` apporte l’ordre signé v2 avec séquence de tentative indépendante de la séquence du paquet. Les 344 fichiers publiés ont été vérifiés dans la VM ; le service tourne sur `127.0.0.1:5088`, sans listener machine, identités mTLS ou paquet publié. La configuration et les journaux update sont inchangés. [Contrat](../server/control-api/MACHINE_UPDATE_DELIVERY_LAB.md), [recette native](../docs/RC2_ORDER_V2_NATIVE_20261107.md).
 
+> **Candidate d'upgrade disponible :** le MSI LAB_ONLY `0.1.3` signé depuis `837e7cd` (SHA-256 `4e94f4f10e651580fd6fddb42237a2a50be3278ec949918a808d79e0a5f575e1`) a été vérifié dans le clone : Authenticode `Valid`, version MSI et `UpgradeCode` attendus. Il n'est pas installé ni publié ; le client cible reste `0.1.2` sans configuration mTLS. [Recette](../docs/RC2_UPGRADE_CANDIDATE_20261107.md).
+
 > **WPF natif :** la révision MSI `d201499` a réellement ouvert sa fenêtre depuis le raccourci sur la clone isolée, avec « Service indisponible » et champs « Non disponible », sans clic Connect. La correction de taille initiale a été intégrée au nouveau MSI signé `e8690f5` et a été vérifiée visuellement sur la clone sans maximisation. [Ouverture](../windows/client/Kermaria.Client/QUALIFICATION_WPF_RC2_20261107.md) et [taille initiale](../windows/client/Kermaria.Client/QUALIFICATION_WPF_TAILLE_INITIALE_e8690f5.md).
 
 > **Démarrage updater :** après redémarrage invité de la clone isolée avec le MSI `e8690f5`, `KermariaVpnUpdate` est resté `Running/Auto` au moins 1 min 42 s ; agent `Stopped/Manual`, aucun helper ni configuration update. Aucune mise à jour réseau n'est ainsi démontrée. [Preuve](../docs/RC2_REPRISE_20261107.md).
