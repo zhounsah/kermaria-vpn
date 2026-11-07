@@ -11,10 +11,10 @@ internal static class RollbackVerificationTests
             string hash = new('A', 64), other = new('B', 64);
             var record = new ApplyRecord(Guid.NewGuid().ToString("D"), "0.1.8", hash, "installer_failed", 1603);
             var baseline = new RecoveryBaseline(record.DeploymentId, record.Version, hash,
-                "{11111111-1111-1111-1111-111111111111}", "0.1.7", hash, other);
+                "{11111111-1111-1111-1111-111111111111}", "0.1.7", hash, other, hash);
             void Check(RecoveryBaseline b, ApplyRecord r, string code, Version version, bool owns, string a, string u, bool health, bool expected)
             {
-                if (RollbackVerification.Matches(b, r, code, version, owns, a, u, health) != expected) throw new Exception("Vérification de restauration incorrecte");
+                if (RollbackVerification.Matches(b, r, code, version, owns, a, u, hash, health) != expected) throw new Exception("Vérification de restauration incorrecte");
             }
             void Test(RecoveryBaseline b, ApplyRecord r, string code, Version version, bool owns, string a, string u, bool health, bool expected) => Check(b, r, code, version, owns, a, u, health, expected);
             var v = new Version(0, 1, 7);
@@ -29,6 +29,8 @@ internal static class RollbackVerificationTests
             Test(baseline, record, baseline.ProductCode, v, true, other, other, true, false);
             Test(baseline, record, baseline.ProductCode, v, true, hash, hash, true, false);
             Test(baseline, record, baseline.ProductCode, v, true, hash, other, false, false);
+            if (RollbackVerification.Matches(baseline, record, baseline.ProductCode, v, true, hash, other, other, true))
+                throw new Exception("Arbre MSI modifié accepté");
             RollbackVerification.Write(dir, baseline, _ => { }, _ => { });
             RollbackVerification.Write(dir, baseline, _ => { }, _ => { });
             if (RollbackVerification.Read(dir, _ => { }, _ => { }) != baseline) throw new Exception("Référence perdue");
