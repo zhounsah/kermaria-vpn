@@ -53,3 +53,14 @@ test("approbation Authenticode : réponse historique, quarantaine et idempotence
   globalThis.fetch=async ()=>json({version:"0.1.2",catalogRevision:5,status:"approved",packageStatus:"published"},200);
   await assert.rejects(api.approve(5,"0.1.2","motif test"),/unexpected/);
 });
+
+test("publication explicite : idempotence et distribution indisponible", async t => {
+  const old=globalThis.fetch; t.after(()=>globalThis.fetch=old); const calls=[];
+  globalThis.fetch=async (url,options) => {calls.push({url,options});return json({version:"0.1.2",catalogRevision:5,status:"publication_recorded",packageStatus:"quarantined",delivery:"unavailable"},201);};
+  const api=new UpdateRequests("csrf-token","org-lab");
+  await api.publishDecision(5,"0.1.2","motif test");await api.publishDecision(5,"0.1.2","motif test");
+  assert.equal(calls[0].url,"/api/v1/updates/packages/0.1.2/publish");
+  assert.equal(calls[0].options.headers["Idempotency-Key"],calls[1].options.headers["Idempotency-Key"]);
+  globalThis.fetch=async ()=>json({version:"0.1.2",catalogRevision:5,status:"publication_recorded",packageStatus:"quarantined",delivery:"available"},200);
+  await assert.rejects(api.publishDecision(5,"0.1.2","motif test"),/unexpected/);
+});

@@ -4,7 +4,7 @@ export function isMsiVersion(value: string): boolean {
   return major <= 255 && minor <= 255 && build <= 65535;
 }
 
-export type UpdateStatus = { catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[]; clientResults: { status: string } };
+export type UpdateStatus = { catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[]; clientResults: { status: string } };
 
 
 export class UpdateRequests {
@@ -40,6 +40,13 @@ export class UpdateRequests {
     if (catalogResult.organization !== this.organization || catalogResult.revision !== payload.revision || catalogResult.status !== "stored") throw new Error("unexpected");
     const packageResult = await this.post(`/api/v1/updates/packages/${encodeURIComponent(version)}?catalogRevision=${payload.revision}`, msi, "application/octet-stream", reason, this.keyFor("package:" + prefix));
     if (packageResult.version !== version || packageResult.catalogRevision !== payload.revision || packageResult.status !== "quarantined") throw new Error("unexpected");
+  }
+  async publishDecision(revision: number | null, version: string, reason: string) {
+    if (!revision || !isMsiVersion(version)) throw new Error("unavailable");
+    const body = JSON.stringify({ catalogRevision: revision });
+    const result = await this.post(`/api/v1/updates/packages/${encodeURIComponent(version)}/publish`, body, "application/json", reason,
+      this.keyFor("publication:" + JSON.stringify([this.organization, revision, version, reason])));
+    if (result.version !== version || result.catalogRevision !== revision || result.status !== "publication_recorded" || result.packageStatus !== "quarantined" || result.delivery !== "unavailable") throw new Error("unexpected");
   }
   async approve(revision: number | null, version: string, reason: string) {
     if (!revision || !isMsiVersion(version)) throw new Error("unavailable");
