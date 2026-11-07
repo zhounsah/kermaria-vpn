@@ -6,14 +6,15 @@ public sealed class MachineUpdateDelivery
     private readonly UpdateStore store;
     private readonly UpdateMachineJournal journal;
     private readonly Func<DateTimeOffset, IUpdateOrderSigner> signerFactory;
-    internal MachineUpdateDelivery(UpdateStore store, UpdateMachineJournal journal, Func<DateTimeOffset, IUpdateOrderSigner> signerFactory)
-    { this.store = store; this.journal = journal; this.signerFactory = signerFactory; }
+    private readonly MachineInventoryStore? inventory;
+    internal MachineUpdateDelivery(UpdateStore store, UpdateMachineJournal journal, Func<DateTimeOffset, IUpdateOrderSigner> signerFactory, MachineInventoryStore? inventory = null)
+    { this.store = store; this.journal = journal; this.signerFactory = signerFactory; this.inventory = inventory; }
 
     internal SignedUpdateCatalog? Poll(LabState state, string organization, string client, string certificateSha256,
         Uri packageOrigin, DateTimeOffset now)
     {
         using var signer = signerFactory(now); // Missing, expired or ambiguous private key fails closed, including idle polls.
-        return store.PollAuthorized(state, journal, signer, organization, client, certificateSha256, packageOrigin, now);
+        return store.PollAuthorized(state, journal, signer, organization, client, certificateSha256, packageOrigin, now, inventory);
     }
 
     internal FileStream OpenPackage(LabState state, string organization, string client, string certificateSha256,
@@ -21,7 +22,7 @@ public sealed class MachineUpdateDelivery
     {
         using var signer = signerFactory(now);
         return store.OpenAuthorizedPackage(state, journal, organization, client, certificateSha256,
-            packageOrigin, revision, version, sha256, now);
+            packageOrigin, revision, version, sha256, now, inventory);
     }
 
     internal static Uri PackageUri(Uri origin, long revision, UpdatePackage package)

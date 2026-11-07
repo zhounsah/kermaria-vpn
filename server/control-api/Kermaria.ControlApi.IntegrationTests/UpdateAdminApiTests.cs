@@ -162,6 +162,23 @@ public static class UpdateAdminApiTests
                 using var response = await http.SendAsync(conflict);
                 Check(response.StatusCode == HttpStatusCode.Conflict, "Motif paquet différent accepté");
             }
+            var automatic = new AutomaticUpdatePolicy(true, 1, package.Version, ["client-a"], now.AddHours(1));
+            using (var deniedAutomatic = Mutation("/api/v1/updates/automatic-policy", auditor, Guid.NewGuid(), JsonContent.Create(automatic)))
+            using (var deniedResponse = await http.SendAsync(deniedAutomatic)) Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden, "Auditeur autorise l'automatique");
+            using (var unknownAutomatic = Mutation("/api/v1/updates/automatic-policy", admin, Guid.NewGuid(), JsonContent.Create(automatic with { Clients = ["client-b"] })))
+            using (var refusedResponse = await http.SendAsync(unknownAutomatic)) Check(refusedResponse.StatusCode == HttpStatusCode.Conflict, "Cible automatique non enrôlée acceptée");
+            var autoId = Guid.NewGuid();
+            for (var i = 0; i < 2; i++) {
+                using var request = Mutation("/api/v1/updates/automatic-policy", admin, autoId, JsonContent.Create(automatic));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Politique automatique HTTP ou rejeu invalide");
+            }
+            using (var conflict = Mutation("/api/v1/updates/automatic-policy", admin, autoId, JsonContent.Create(automatic with { ExpiresAt = now.AddMinutes(40) })))
+            using (var response = await http.SendAsync(conflict)) Check(response.StatusCode == HttpStatusCode.Conflict, "Conflit de politique automatique non détecté");
+            using (var overlap = Mutation("/api/v1/updates/rollouts", admin, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1, version = package.Version, clients = new[] { "client-a" }, notBefore = now, batchSize = 1, intervalMinutes = 30 })))
+            using (var response = await http.SendAsync(overlap)) Check(response.StatusCode == HttpStatusCode.Conflict, "Plan ciblé chevauchant accepté");
+            using (var disable = Mutation("/api/v1/updates/automatic-policy", admin, Guid.NewGuid(), JsonContent.Create(new AutomaticUpdatePolicy(false, 0, "", [], DateTimeOffset.MinValue))))
+            using (var response = await http.SendAsync(disable)) Check(response.StatusCode == HttpStatusCode.Created, "Désactivation automatique refusée");
             var plan = new { catalogRevision = 1, version = package.Version, clients = new[] { "client-a" }, notBefore = now.AddMinutes(5), batchSize = 1, intervalMinutes = 30 };
             using (var nonEnrolled = Mutation("/api/v1/updates/rollouts", admin, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1, version = package.Version, clients = new[] { "client-b" }, notBefore = now, batchSize = 1, intervalMinutes = 30 })))
             using (var refused = await http.SendAsync(nonEnrolled)) Check(refused.StatusCode == HttpStatusCode.Conflict, "Plan d'une cible non enrôlée accepté");
@@ -194,6 +211,8 @@ public static class UpdateAdminApiTests
                     Check(planResponse.StatusCode == (i == 0 ? HttpStatusCode.Forbidden : HttpStatusCode.Created), "CSRF ou création plan");
                 }
             }
+            using (var overlap = Mutation("/api/v1/updates/automatic-policy", admin, Guid.NewGuid(), JsonContent.Create(automatic)))
+            using (var response = await http.SendAsync(overlap)) Check(response.StatusCode == HttpStatusCode.Conflict, "Politique chevauchant un plan ciblé acceptée");
             using (var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/updates/status"))
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
@@ -206,7 +225,7 @@ public static class UpdateAdminApiTests
             using var auditStream = new FileStream(Path.Combine(dir, "audit.jsonl"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var auditReader = new StreamReader(auditStream);
             var audit = await auditReader.ReadToEndAsync();
-            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.package.approval") && audit.Contains("update.package.publish") && audit.Contains("update.rollout.store") &&
+            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.package.approval") && audit.Contains("update.package.publish") && audit.Contains("update.rollout.store") && audit.Contains("update.automatic-policy.store") &&
                 audit.Contains("admin.session.csrf") && !audit.Contains(admin) && !audit.Contains("test local"), "Audit incomplet ou secret exposé");
         }
         finally

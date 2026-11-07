@@ -9,7 +9,8 @@ public sealed class PackagePublicationUnavailableException : Exception;
 public sealed class PackagePublicationConflictException : Exception;
 
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
-    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null);
+    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null, AutomaticUpdatePolicy? AutomaticPolicy = null);
+public sealed record AutomaticUpdatePolicy(bool Enabled, long CatalogRevision, string Version, string[] Clients, DateTimeOffset ExpiresAt);
 public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
 
 public sealed class UpdateStore : IDisposable
@@ -211,7 +212,7 @@ public sealed class UpdateStore : IDisposable
 
     // Lock order: enrollment state, update store, machine journal. Journal commit precedes the HTTP response.
     internal SignedUpdateCatalog? PollAuthorized(LabState state, UpdateMachineJournal journal, IUpdateOrderSigner signer,
-        string organization, string clientId, string certificateSha256, Uri origin, DateTimeOffset now)
+        string organization, string clientId, string certificateSha256, Uri origin, DateTimeOffset now, MachineInventoryStore? inventory = null)
         => state.WithEnrollments(organization, enrollments =>
         {
             lock (sync)
@@ -220,7 +221,8 @@ public sealed class UpdateStore : IDisposable
                 var plans = events.Where(e => e.Operation == "rollout" && e.Organization == organization &&
                     e.CatalogRevision == catalog.Revision && e.Rollout!.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
                 var history = journal.Read(organization);
-                if (plans.Length == 0)
+                var automatic = plans.Length == 0 ? AutomaticPlan(organization, clientId, certificateSha256, catalog, inventory, now) : null;
+                if (plans.Length == 0 && automatic is null)
                 {
                     if (history.Any(e => e.Kind == "issued" && e.Binding.ClientId == clientId &&
                         !history.Any(r => r.Kind == "result" && r.Binding.ClientId == clientId &&
@@ -228,14 +230,16 @@ public sealed class UpdateStore : IDisposable
                         throw new InvalidDataException("Ordre actif sans plan courant.");
                     return null;
                 }
-                if (plans.Length != 1) throw new InvalidDataException("Plans ciblés ambigus.");
-                var rollout = plans[0].Rollout!;
+                if (plans.Length > 1) throw new InvalidDataException("Plans ciblés ambigus.");
+                var rollout = plans.Length == 1 ? plans[0].Rollout! : automatic!;
                 UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy);
                 var package = PublishedPackage(organization, catalog, rollout.Version);
                 var packageUri = MachineUpdateDelivery.PackageUri(origin, catalog.Revision, package);
                 using var verified = OpenVerifiedPackage(package);
                 var issued = history.Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId).ToArray();
                 var last = issued.Length == 0 ? 0 : issued.Max(e => e.Binding.Sequence);
+                if (automatic is not null && issued.Any(e => !packageHistory.TryGetValue((organization, e.Binding.Version), out var previous) || previous.Sequence > package.Sequence || CompareVersion(previous.Version, package.Version) > 0))
+                    throw new InvalidDataException("Retour arrière automatique interdit.");
                 // A result for this immutable package closes every attempt, including a late result
                 // arriving after a replacement order was issued.
                 if (history.Any(e => e.Kind == "result" && e.Binding.ClientId == clientId &&
@@ -258,7 +262,8 @@ public sealed class UpdateStore : IDisposable
                         throw new InvalidDataException("Ordre précédent sans résultat.");
                 }
                 if (!UpdateAuthority.IsEligible(rollout, catalog, clientId, 0, now)) return null;
-                var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt }.Min();
+                var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt,
+                    automatic is null ? DateTimeOffset.MaxValue : events.Last(e => e.Organization == organization && e.Operation == "automatic-policy").AutomaticPolicy!.ExpiresAt }.Min();
                 if (expiry <= now) throw new InvalidDataException("Autorité d'ordre expirée.");
                 var id = Guid.NewGuid();
                 var sequence = Math.Max(checked(last + 1), package.Sequence);
@@ -271,7 +276,7 @@ public sealed class UpdateStore : IDisposable
         });
 
     internal FileStream OpenAuthorizedPackage(LabState state, UpdateMachineJournal journal, string organization,
-        string clientId, string certificateSha256, Uri origin, long revision, string version, string sha256, DateTimeOffset now)
+        string clientId, string certificateSha256, Uri origin, long revision, string version, string sha256, DateTimeOffset now, MachineInventoryStore? inventory = null)
         => state.WithEnrollments(organization, enrollments =>
         {
             lock (sync)
@@ -279,10 +284,11 @@ public sealed class UpdateStore : IDisposable
                 var (catalog, policy) = MachineContext(organization, clientId, certificateSha256, enrollments, now);
                 if (catalog.Revision != revision) throw new InvalidDataException("Révision de téléchargement périmée.");
                 var plans = events.Where(e => e.Operation == "rollout" && e.Organization == organization &&
-                    e.CatalogRevision == revision && e.Rollout!.Version == version &&
-                    e.Rollout.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
-                if (plans.Length != 1) throw new InvalidDataException("Plan de téléchargement absent ou ambigu.");
-                UpdatePublicationPreflight.CheckTargets(plans[0].Rollout!, enrollments, policy);
+                    e.CatalogRevision == revision && e.Rollout!.Clients.Contains(clientId, StringComparer.Ordinal)).ToArray();
+                if (plans.Length > 1) throw new InvalidDataException("Plan de téléchargement ambigu.");
+                var rollout = plans.Length == 1 ? plans[0].Rollout! : AutomaticPlan(organization, clientId, certificateSha256, catalog, inventory, now);
+                if (rollout is null || rollout.Version != version) throw new InvalidDataException("Autorisation de téléchargement absente.");
+                UpdatePublicationPreflight.CheckTargets(rollout, enrollments, policy);
                 var package = PublishedPackage(organization, catalog, version);
                 if (package.Sha256 != sha256) throw new InvalidDataException("Paquet demandé incorrect.");
                 var expectedUri = MachineUpdateDelivery.PackageUri(origin, revision, package);
@@ -299,6 +305,77 @@ public sealed class UpdateStore : IDisposable
                 return OpenVerifiedPackage(package);
             }
         });
+
+    private static int CompareVersion(string left, string right) => Version.Parse(left).CompareTo(Version.Parse(right));
+
+    // Only an explicit current policy can activate automatic delivery. Inventory is a declaration,
+    // not an attestation; the client must independently enforce its anti-rollback journal.
+    private UpdateRollout? AutomaticPlan(string organization, string client, string certificate, UpdateCatalog catalog,
+        MachineInventoryStore? inventory, DateTimeOffset now)
+    {
+        var entry = events.LastOrDefault(e => e.Organization == organization && e.Operation == "automatic-policy");
+        var auto = entry?.AutomaticPolicy;
+        if (auto is null || !auto.Enabled || !auto.Clients.Contains(client, StringComparer.Ordinal)) return null;
+        if (auto.CatalogRevision != catalog.Revision || auto.ExpiresAt <= now) throw new InvalidDataException("Politique automatique périmée.");
+        var report = inventory?.Read(organization).SingleOrDefault(e => e.ClientId == client);
+        if (report is null || report.CertificateSha256 != certificate || report.ReceivedAt > now || now - report.ReceivedAt > TimeSpan.FromHours(24))
+            throw new InvalidDataException("Inventaire automatique indisponible ou périmé.");
+        var comparison = CompareVersion(report.Report.ProductVersion, auto.Version);
+        if (comparison > 0) throw new InvalidDataException("Retour arrière automatique interdit.");
+        if (comparison == 0) return null;
+        return new UpdateRollout(organization, auto.Version, [client], DateTimeOffset.MinValue, 1, 1);
+    }
+
+    internal bool StoreAutomaticPolicy(Principal actor, Guid key, AutomaticUpdatePolicy automatic, LabState state, TimeProvider clock, string? reasonHash)
+    {
+        return state.WithEnrollments(actor.Organization, enrollments =>
+        {
+            lock (sync)
+            {
+                CheckActor(actor, key); reasonHash = CheckReasonHash(reasonHash);
+                ValidateAutomaticPolicy(automatic, clock.GetUtcNow());
+                var fingerprint = Fingerprint("automatic-policy", automatic, reasonHash);
+                if (Replay(actor, key, "automatic-policy", fingerprint)) return false;
+                void CheckFresh()
+                {
+                    var now = clock.GetUtcNow();
+                    ValidateAutomaticPolicy(automatic, now);
+                    if (!automatic.Enabled) return;
+                    var (catalog, _) = Current(actor.Organization, now);
+                    if (catalog.Revision != automatic.CatalogRevision || automatic.ExpiresAt > catalog.ExpiresAt)
+                        throw new InvalidDataException("Catalogue automatique périmé.");
+                    if (events.Any(e => e.Organization == actor.Organization && e.Operation == "rollout" && e.CatalogRevision == catalog.Revision &&
+                        e.Rollout!.Clients.Intersect(automatic.Clients, StringComparer.Ordinal).Any()))
+                        throw new InvalidDataException("Cible déjà couverte par un plan ciblé.");
+                    if (!machinePolicies.TryGetValue(actor.Organization, out var machine)) throw new PublicationPolicyUnavailableException();
+                    UpdateMachinePolicy policy;
+                    try { policy = UpdateMachinePolicyContract.Verify(machine.Envelope, catalogKey, actor.Organization, now); }
+                    catch (InvalidDataException) { throw new PublicationPolicyUnavailableException(); }
+                    UpdatePublicationPreflight.CheckTargets(new(actor.Organization, automatic.Version, automatic.Clients, now, 1, 1), enrollments, policy);
+                    var package = PublishedPackage(actor.Organization, catalog, automatic.Version);
+                    using var verified = OpenVerifiedPackage(package);
+                }
+                CheckFresh();
+                Commit(new(clock.GetUtcNow(), actor.Name, actor.Organization, "automatic-policy", key, fingerprint,
+                    null, null, null, null, reasonHash, AutomaticPolicy: automatic), CheckFresh);
+                return true;
+            }
+        });
+    }
+
+    private static void ValidateAutomaticPolicy(AutomaticUpdatePolicy? value, DateTimeOffset now)
+    {
+        if (value is null || value.Clients is null) throw new InvalidDataException("Politique automatique invalide.");
+        if (!value.Enabled)
+        {
+            if (value.CatalogRevision != 0 || value.Version != "" || value.Clients.Length != 0 || value.ExpiresAt != DateTimeOffset.MinValue)
+                throw new InvalidDataException("Désactivation automatique invalide.");
+            return;
+        }
+        if (value.CatalogRevision <= 0 || !UpdateAuthority.ValidProductVersion(value.Version) || value.Clients.Length is < 1 or > 1024 ||
+            value.Clients.Any(c => !LabSettings.ValidId(c ?? "")) || value.Clients.Distinct(StringComparer.Ordinal).Count() != value.Clients.Length ||
+            value.ExpiresAt <= now || value.ExpiresAt > now.AddDays(30)) throw new InvalidDataException("Politique automatique invalide.");
+    }
 
     private (UpdateCatalog Catalog, UpdateMachinePolicy Policy) MachineContext(string organization, string clientId,
         string certificateSha256, EnrollmentEntry[] enrollments, DateTimeOffset now)
@@ -404,7 +481,7 @@ public sealed class UpdateStore : IDisposable
     public bool StoreRollout(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision = null, string? reasonHash = null)
         => StoreRolloutCore(actor, key, rollout, now, expectedRevision, reasonHash, null);
 
-    internal bool StoreAuthorizedRollout(Principal actor, Guid key, UpdateRollout rollout, LabState state, TimeProvider clock, long expectedRevision, string? reasonHash)
+    internal bool StoreAuthorizedRollout(Principal actor, Guid key, UpdateRollout rollout, LabState state, TimeProvider clock, long expectedRevision, string? reasonHash, UpdateMachineJournal? journal = null)
     {
         if (actor is null || rollout is null || actor.Organization != rollout.Organization) throw new InvalidDataException("Organisation invalide.");
         return state.WithEnrollments(actor.Organization, enrollments =>
@@ -423,6 +500,19 @@ public sealed class UpdateStore : IDisposable
                     var (catalog, _) = Current(actor.Organization, time);
                     if (catalog.Revision != expectedRevision || !catalog.Packages.Any(p => p.Version == rollout.Version && !p.Revoked))
                         throw new InvalidDataException("Catalogue périmé ou paquet révoqué.");
+                }
+                var activeAutomatic = events.LastOrDefault(e => e.Organization == actor.Organization && e.Operation == "automatic-policy")?.AutomaticPolicy;
+                if (activeAutomatic is { Enabled: true } && activeAutomatic.CatalogRevision == expectedRevision && activeAutomatic.ExpiresAt > clock.GetUtcNow() &&
+                    activeAutomatic.Clients.Intersect(rollout.Clients, StringComparer.Ordinal).Any())
+                    throw new InvalidDataException("Cible couverte par la politique automatique.");
+                if (events.Any(e => e.Organization == actor.Organization && e.Operation == "automatic-policy" &&
+                    e.AutomaticPolicy is { Enabled: true } historical && historical.Clients.Intersect(rollout.Clients, StringComparer.Ordinal).Any()))
+                {
+                    if (journal is null) throw new PublicationPolicyUnavailableException();
+                    var history = journal.Read(actor.Organization);
+                    if (history.Any(e => e.Kind == "issued" && rollout.Clients.Contains(e.Binding.ClientId, StringComparer.Ordinal) &&
+                        !history.Any(r => r.Kind == "result" && r.Binding.ClientId == e.Binding.ClientId && r.Binding.Version == e.Binding.Version)))
+                        throw new InvalidDataException("Ordre antérieur sans résultat : transition interdite.");
                 }
                 CheckFresh();
                 return StoreRolloutCore(actor, key, rollout, clock.GetUtcNow(), expectedRevision, reasonHash, CheckFresh);
@@ -492,7 +582,8 @@ public sealed class UpdateStore : IDisposable
                     publication = signerSha256 is not null && !p.Revoked && catalog.ExpiresAt > now && events.Any(e => e.Operation == "publication" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.PackageSha256 == p.Sha256 && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable" }).ToArray();
             var plans = events.Where(e => e.Organization == organization && e.Operation == "rollout")
                 .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision, status = "planned", targetVerification = "unavailable" }).ToArray();
-            return new { catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
+            var automaticPolicy = events.LastOrDefault(e => e.Organization == organization && e.Operation == "automatic-policy")?.AutomaticPolicy;
+            return new { automaticPolicy, catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
         }
     }
 
@@ -523,6 +614,7 @@ public sealed class UpdateStore : IDisposable
     {
         if (e is null || e.Actor is null || e.Organization is null || !LabSettings.ValidId(e.Actor) || !LabSettings.ValidId(e.Organization) || e.Key == Guid.Empty ||
             e.Fingerprint is null || e.Fingerprint.Length != 64 || e.ReasonHash is null || e.ReasonHash != CheckReasonHash(e.ReasonHash) || operations.ContainsKey(e.Key)) throw new InvalidDataException("Audit incohérent.");
+        if (e.Operation != "automatic-policy" && e.AutomaticPolicy is not null) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation is not ("approval" or "publication") && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {
@@ -568,6 +660,20 @@ public sealed class UpdateStore : IDisposable
                 e.Fingerprint != Fingerprint("publication", new { version = e.Version, catalogRevision = publicationRevision, signerSha256 = e.SignerSha256, packageSha256 = e.PackageSha256 }, e.ReasonHash))
                 throw new InvalidDataException("Publication incohérente.");
             VerifyStoredPackage(package);
+        }
+        else if (e.Operation == "automatic-policy" && e.Catalog is null && e.Version is null && e.CatalogRevision is null && e.Rollout is null && e.AutomaticPolicy is not null)
+        {
+            ValidateAutomaticPolicy(e.AutomaticPolicy, e.At);
+            if (e.Fingerprint != Fingerprint("automatic-policy", e.AutomaticPolicy, e.ReasonHash)) throw new InvalidDataException("Politique automatique incohérente.");
+            if (e.AutomaticPolicy.Enabled)
+            {
+                var (catalog, _) = Current(e.Organization, e.At);
+                if (catalog.Revision != e.AutomaticPolicy.CatalogRevision || e.AutomaticPolicy.ExpiresAt > catalog.ExpiresAt)
+                    throw new InvalidDataException("Catalogue automatique incohérent.");
+                var package = catalog.Packages.SingleOrDefault(p => p.Version == e.AutomaticPolicy.Version && !p.Revoked) ?? throw new InvalidDataException("Paquet automatique absent.");
+                if (!operations.Values.Any(x => x.Operation == "publication" && x.Organization == e.Organization && x.CatalogRevision == catalog.Revision && x.Version == package.Version && x.PackageSha256 == package.Sha256))
+                    throw new InvalidDataException("Publication automatique absente.");
+            }
         }
         else if (e.Operation == "rollout" && e.Catalog is null && e.Version is null && e.CatalogRevision is long planRevision && e.Rollout is not null)
         {

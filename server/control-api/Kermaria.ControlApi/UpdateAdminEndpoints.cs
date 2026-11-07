@@ -152,6 +152,24 @@ public static class UpdateAdminEndpoints
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException) { return Finish(c, audit, actor!, "update.package.publish", "unavailable", Results.StatusCode(503)); }
         });
 
+        app.MapPost("/api/v1/updates/automatic-policy", async (HttpContext c) =>
+        {
+            const string action = "update.automatic-policy.store";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            try
+            {
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, action, "invalid_content_type", Results.StatusCode(415));
+                var policy = await ReadJson<AutomaticUpdatePolicy>(c, 1024 * 1024);
+                var created = store!.StoreAutomaticPolicy(actor!, key, policy, audit, clock, reasonHash);
+                return Finish(c, audit, actor!, action, created ? "stored" : "replay", Results.Json(new { mode = "LAB_ONLY", status = "stored", policy.Enabled }, statusCode: created ? 201 : 200));
+            }
+            catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
+            catch (PublicationPolicyUnavailableException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
+
         app.MapPost("/api/v1/updates/rollouts", async (HttpContext c) =>
         {
             var (actor, key, reasonHash, failure) = Begin(c, store, audit, "update.rollout.store");
@@ -162,7 +180,7 @@ public static class UpdateAdminEndpoints
                 var input = await ReadJson<UpdateRolloutRequest>(c, 1024 * 1024);
                 if (input.CatalogRevision <= 0) return Finish(c, audit, actor!, "update.rollout.store", "invalid_request", Results.BadRequest());
                 var plan = new UpdateRollout(actor!.Organization, input.Version, input.Clients, input.NotBefore, input.BatchSize, input.IntervalMinutes);
-                bool created = store!.StoreAuthorizedRollout(actor, key, plan, audit, clock, input.CatalogRevision, reasonHash);
+                bool created = store!.StoreAuthorizedRollout(actor, key, plan, audit, clock, input.CatalogRevision, reasonHash, journal);
                 var result = new { rolloutId = key, catalogRevision = input.CatalogRevision, status = "planned", targetVerification = "unavailable" };
                 return Finish(c, audit, actor, "update.rollout.store", created ? "planned" : "replay", Results.Json(result, statusCode: created ? 201 : 200));
             }

@@ -17,7 +17,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
 
     internal MachineUpdateDelivery CreateDelivery() => new(Store, MachineJournal, now =>
         orderSignerCertificateSha256 is null ? throw new InvalidDataException("Signataire d'ordre non configuré.") :
-        UpdateOrderSigner.Open(orderSignerCertificateSha256, catalogKey, now));
+        UpdateOrderSigner.Open(orderSignerCertificateSha256, catalogKey, now), Inventory);
 
     public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
         => FromMode(settings, Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE"), initialize);
