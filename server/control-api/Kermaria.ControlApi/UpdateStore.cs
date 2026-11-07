@@ -1,0 +1,300 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+// Local preparation store only. It is deliberately not wired to any HTTP endpoint.
+public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
+    string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash);
+public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
+
+public sealed class UpdateStore : IDisposable
+{
+    private const int MaxEvents = 4096, MaxStateBytes = 16 * 1024 * 1024;
+    private readonly object sync = new();
+    private readonly string directory, statePath;
+    private readonly ECDsa catalogKey, packageKey;
+    private readonly FileStream storeLock;
+    private List<UpdateStoreEvent> events = [];
+    private readonly Dictionary<string, (UpdateCatalog Catalog, SignedUpdateCatalog Envelope)> catalogs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> packages = new(StringComparer.Ordinal);
+    private readonly Dictionary<Guid, UpdateStoreEvent> operations = new();
+    private bool poisoned, disposed;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true, MaxDepth = 16
+    };
+
+    // Directory and its ancestors must be protected by the operator; never provision them here.
+    public UpdateStore(string path, ECDsa catalogKey, ECDsa packageKey, bool initialize = false)
+    {
+        if (!Path.IsPathFullyQualified(path) || (OperatingSystem.IsWindows() &&
+            (path.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed)))
+            throw new InvalidDataException("Chemin du stockage invalide.");
+        directory = Path.GetFullPath(path);
+        CheckDirectory();
+        this.catalogKey = catalogKey; this.packageKey = packageKey;
+        statePath = Path.Combine(directory, "update-store.v1.json");
+        var lockPath = Path.Combine(directory, "update-store.lock");
+        CheckFileIfPresent(lockPath);
+        storeLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.WriteThrough);
+        try
+        {
+            CheckFileIfPresent(lockPath);
+            if (initialize)
+            {
+                using var file = new FileStream(statePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(new UpdateStoreState(1, []), Json); file.Write(bytes); file.Flush(true);
+            }
+            CheckFileIfPresent(statePath);
+            using var input = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (input.Length is <= 0 or > MaxStateBytes) throw new InvalidDataException("État du stockage invalide.");
+            using var document = JsonDocument.Parse(input, new JsonDocumentOptions { MaxDepth = 16 });
+            NoDuplicates(document.RootElement);
+            var state = document.Deserialize<UpdateStoreState>(Json) ?? throw new InvalidDataException("État absent.");
+            if (state.Format != 1 || state.Events is null || state.Events.Length > MaxEvents) throw new InvalidDataException("Format du stockage invalide.");
+            foreach (var entry in state.Events) Apply(entry);
+            events = state.Events.ToList();
+        }
+        catch { storeLock.Dispose(); throw; }
+    }
+
+    public bool StoreCatalog(Principal actor, Guid key, SignedUpdateCatalog envelope, DateTimeOffset now, string? reasonHash = null)
+    {
+        lock (sync)
+        {
+            CheckActor(actor, key);
+            reasonHash = CheckReasonHash(reasonHash);
+            var fingerprint = Fingerprint("catalog", envelope, reasonHash);
+            if (Replay(actor, key, "catalog", fingerprint)) return false;
+            var catalog = UpdateAuthority.Verify(envelope, catalogKey, actor.Organization, 1, now);
+            if (catalogs.TryGetValue(actor.Organization, out var old) && catalog.Revision <= old.Catalog.Revision)
+                throw new InvalidDataException("Révision de catalogue non croissante.");
+            Commit(new(now, actor.Name, actor.Organization, "catalog", key, fingerprint, envelope, null, null, null, reasonHash));
+            return true;
+        }
+    }
+
+    public bool StorePackage(Principal actor, Guid key, string version, Stream source, DateTimeOffset now, long? expectedRevision = null, string? reasonHash = null)
+    {
+        lock (sync)
+        {
+            CheckActor(actor, key);
+            reasonHash = CheckReasonHash(reasonHash);
+            if (operations.TryGetValue(key, out var existing))
+            {
+                if (existing.Operation != "package" || existing.Version != version || existing.Actor != actor.Name || existing.Organization != actor.Organization || existing.CatalogRevision is not long priorRevision ||
+                    (expectedRevision is not null && expectedRevision != priorRevision) || existing.ReasonHash != reasonHash)
+                    throw new InvalidDataException("Conflit d'idempotence.");
+                var priorCatalog = events.Where(e => e.Operation == "catalog" && e.Organization == actor.Organization)
+                    .Select(e => UpdateAuthority.Verify(e.Catalog!, catalogKey, actor.Organization, 1, e.At))
+                    .Single(c => c.Revision == priorRevision);
+                var priorPackage = priorCatalog.Packages.Single(p => p.Version == version && !p.Revoked);
+                UpdateAuthority.VerifyPackage(source, priorPackage, packageKey);
+                VerifyStoredPackage(priorPackage);
+                return false;
+            }
+            var (catalog, _) = Current(actor.Organization, now);
+            if (expectedRevision is not null && expectedRevision != catalog.Revision) throw new InvalidDataException("Révision de catalogue périmée.");
+            var package = catalog.Packages.SingleOrDefault(p => p.Version == version && !p.Revoked) ?? throw new InvalidDataException("Paquet absent ou révoqué.");
+            var fingerprint = Fingerprint("package", new { version, catalogRevision = catalog.Revision, package.Sha256 }, reasonHash);
+            if (Replay(actor, key, "package", fingerprint)) return false;
+            CheckDirectory();
+            string temp = Path.Combine(directory, ".package-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.WriteThrough))
+                {
+                    byte[] buffer = new byte[65536]; long total = 0; int count;
+                    while ((count = source.Read(buffer, 0, buffer.Length)) != 0)
+                    {
+                        total += count;
+                        if (total > package.Size) throw new InvalidDataException("Paquet trop volumineux.");
+                        file.Write(buffer, 0, count);
+                    }
+                    file.Flush(true); file.Position = 0;
+                    UpdateAuthority.VerifyPackage(file, package, packageKey);
+                }
+                string final = PackagePath(package.Sha256);
+                CheckFileIfPresent(final);
+                if (File.Exists(final)) VerifyStoredPackage(package);
+                else File.Move(temp, final);
+                Commit(new(now, actor.Name, actor.Organization, "package", key, fingerprint, null, version, catalog.Revision, null, reasonHash));
+                return true;
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+    }
+
+    public bool StoreRollout(Principal actor, Guid key, UpdateRollout rollout, DateTimeOffset now, long? expectedRevision = null, string? reasonHash = null)
+    {
+        lock (sync)
+        {
+            CheckActor(actor, key);
+            reasonHash = CheckReasonHash(reasonHash);
+            if (operations.TryGetValue(key, out var existing))
+            {
+                if (existing.CatalogRevision is not long revision || (expectedRevision is not null && expectedRevision != revision) ||
+                    !Replay(actor, key, "rollout", Fingerprint("rollout", new { catalogRevision = revision, rollout }, reasonHash)))
+                    throw new InvalidDataException("Conflit d'idempotence.");
+                return false;
+            }
+            var (catalog, _) = Current(actor.Organization, now);
+            if (expectedRevision is not null && expectedRevision != catalog.Revision) throw new InvalidDataException("Révision de catalogue périmée.");
+            var fingerprint = Fingerprint("rollout", new { catalogRevision = catalog.Revision, rollout }, reasonHash);
+            if (Replay(actor, key, "rollout", fingerprint)) return false;
+            ValidateRollout(actor.Organization, rollout, catalog);
+            var package = catalog.Packages.Single(p => p.Version == rollout.Version);
+            if (!packages.Contains(PackageIdentity(actor.Organization, catalog.Revision, package.Version))) throw new InvalidDataException("Paquet non stocké.");
+            VerifyStoredPackage(package);
+            Commit(new(now, actor.Name, actor.Organization, "rollout", key, fingerprint, null, null, catalog.Revision, rollout, reasonHash));
+            return true;
+        }
+    }
+
+    public UpdateStoreEvent[] Audit(string organization)
+    {
+        lock (sync) { CheckReady(); return events.Where(e => e.Organization == organization).Select(Clone).ToArray(); }
+    }
+
+    public UpdatePackage PackageForRequest(string organization, long revision, string version)
+    {
+        lock (sync)
+        {
+            CheckReady();
+            var match = events.Where(e => e.Operation == "catalog" && e.Organization == organization)
+                .Select(e => UpdateAuthority.Verify(e.Catalog!, catalogKey, organization, 1, e.At))
+                .SingleOrDefault(c => c.Revision == revision);
+            return match?.Packages.SingleOrDefault(p => p.Version == version && !p.Revoked) ?? throw new InvalidDataException("Paquet absent ou révoqué.");
+        }
+    }
+
+    public object Status(string organization, DateTimeOffset now)
+    {
+        lock (sync)
+        {
+            CheckReady();
+            if (!catalogs.TryGetValue(organization, out var item)) return new { catalogRevision = (long?)null, packages = Array.Empty<object>(), rollouts = Array.Empty<object>(), clientResults = new { status = "unavailable" } };
+            var catalog = item.Catalog;
+            var available = catalog.Packages.Where(p => packages.Contains(PackageIdentity(organization, catalog.Revision, p.Version)))
+                .Select(p => new { version = p.Version, sha256 = p.Sha256, status = p.Revoked ? "revoked" : "quarantined" }).ToArray();
+            var plans = events.Where(e => e.Organization == organization && e.Operation == "rollout")
+                .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision, status = "planned", targetVerification = "unavailable" }).ToArray();
+            return new { catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
+        }
+    }
+
+    private void Commit(UpdateStoreEvent entry)
+    {
+        CheckReady(); CheckDirectory();
+        if (events.Count >= MaxEvents) throw new InvalidDataException("Stockage saturé.");
+        entry = Clone(entry);
+        var next = events.Append(entry).ToArray();
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new UpdateStoreState(1, next), Json);
+        if (bytes.Length > MaxStateBytes) throw new InvalidDataException("État trop volumineux.");
+        string temporary = Path.Combine(directory, ".update-state-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            { file.Write(bytes); file.Flush(true); }
+            CheckDirectory(); CheckFileIfPresent(statePath);
+            File.Move(temporary, statePath, true);
+            Apply(entry); events.Add(entry);
+        }
+        catch { poisoned = true; throw; }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private void Apply(UpdateStoreEvent e)
+    {
+        if (e is null || e.Actor is null || e.Organization is null || !LabSettings.ValidId(e.Actor) || !LabSettings.ValidId(e.Organization) || e.Key == Guid.Empty ||
+            e.Fingerprint is null || e.Fingerprint.Length != 64 || e.ReasonHash is null || e.ReasonHash != CheckReasonHash(e.ReasonHash) || operations.ContainsKey(e.Key)) throw new InvalidDataException("Audit incohérent.");
+        if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
+        {
+            if (e.Fingerprint != Fingerprint("catalog", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
+            var catalog = UpdateAuthority.Verify(e.Catalog, catalogKey, e.Organization, 1, e.At);
+            if (catalogs.TryGetValue(e.Organization, out var old) && catalog.Revision <= old.Catalog.Revision) throw new InvalidDataException("Révision non croissante.");
+            catalogs[e.Organization] = (catalog, e.Catalog);
+        }
+        else if (e.Operation == "package" && e.Catalog is null && e.Version is not null && e.CatalogRevision is long revision && e.Rollout is null)
+        {
+            var (catalog, _) = Current(e.Organization, e.At);
+            if (catalog.Revision != revision) throw new InvalidDataException("Catalogue incohérent.");
+            var package = catalog.Packages.SingleOrDefault(p => p.Version == e.Version && !p.Revoked) ?? throw new InvalidDataException("Paquet incohérent.");
+            if (e.Fingerprint != Fingerprint("package", new { version = e.Version, catalogRevision = revision, package.Sha256 }, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
+            VerifyStoredPackage(package);
+            packages.Add(PackageIdentity(e.Organization, revision, e.Version));
+        }
+        else if (e.Operation == "rollout" && e.Catalog is null && e.Version is null && e.CatalogRevision is long planRevision && e.Rollout is not null)
+        {
+            var (catalog, _) = Current(e.Organization, e.At);
+            if (catalog.Revision != planRevision || e.Fingerprint != Fingerprint("rollout", new { catalogRevision = planRevision, rollout = e.Rollout }, e.ReasonHash)) throw new InvalidDataException("Plan incohérent.");
+            ValidateRollout(e.Organization, e.Rollout, catalog);
+            if (!packages.Contains(PackageIdentity(e.Organization, planRevision, e.Rollout.Version))) throw new InvalidDataException("Paquet du plan absent.");
+        }
+        else throw new InvalidDataException("Opération d'audit inconnue.");
+        operations.Add(e.Key, e);
+    }
+
+    private static void ValidateRollout(string organization, UpdateRollout rollout, UpdateCatalog catalog)
+    {
+        if (rollout is null || rollout.Organization != organization || rollout.Clients is null || rollout.Clients.Length == 0 ||
+            rollout.NotBefore >= catalog.ExpiresAt || !UpdateAuthority.IsEligible(rollout, catalog, rollout.Clients[0], 0, rollout.NotBefore))
+            throw new InvalidDataException("Plan ciblé invalide.");
+    }
+    private (UpdateCatalog, SignedUpdateCatalog) Current(string organization, DateTimeOffset now)
+    {
+        if (!catalogs.TryGetValue(organization, out var item)) throw new InvalidDataException("Catalogue absent.");
+        return (UpdateAuthority.Verify(item.Envelope, catalogKey, organization, item.Catalog.Revision, now), item.Envelope);
+    }
+    private bool Replay(Principal actor, Guid key, string action, string fingerprint)
+    {
+        if (!operations.TryGetValue(key, out var prior)) return false;
+        if (prior.Actor != actor.Name || prior.Organization != actor.Organization || prior.Operation != action || prior.Fingerprint != fingerprint)
+            throw new InvalidDataException("Conflit d'idempotence.");
+        return true;
+    }
+    private void CheckActor(Principal actor, Guid key)
+    {
+        CheckReady();
+        if (actor is null || actor.Role != "admin" || !LabSettings.ValidId(actor.Name ?? "") || !LabSettings.ValidId(actor.Organization ?? "") || key == Guid.Empty)
+            throw new InvalidDataException("Autorisation locale invalide.");
+    }
+    private static string CheckReasonHash(string? value)
+    {
+        value ??= new string('0', 64); // Offline callers without an HTTP reason.
+        if (value.Length != 64 || !value.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F')) throw new InvalidDataException("Empreinte du motif invalide.");
+        return value;
+    }
+    private static string Fingerprint<T>(string action, T data, string reasonHash) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { action, data, reasonHash }, Json)));
+    private static UpdateStoreEvent Clone(UpdateStoreEvent entry) => JsonSerializer.Deserialize<UpdateStoreEvent>(JsonSerializer.SerializeToUtf8Bytes(entry, Json), Json) ?? throw new InvalidDataException("Audit invalide.");
+    private static string PackageIdentity(string org, long revision, string version) => $"{org}/{revision}/{version}";
+    private string PackagePath(string hash) => Path.Combine(directory, "package-" + hash + ".bin");
+    private void VerifyStoredPackage(UpdatePackage package)
+    {
+        CheckDirectory(); string path = PackagePath(package.Sha256); CheckFileIfPresent(path);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        UpdateAuthority.VerifyPackage(file, package, packageKey);
+    }
+    private void CheckDirectory()
+    {
+        for (var item = new DirectoryInfo(directory); item is not null; item = item.Parent)
+            if (!item.Exists || (item.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Chemin de stockage absent ou redirigé.");
+    }
+    private static void CheckFileIfPresent(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.Exists && (file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Fichier redirigé.");
+    }
+    private void CheckReady() { ObjectDisposedException.ThrowIf(disposed, this); if (poisoned) throw new InvalidDataException("Stockage à rouvrir après échec."); }
+    internal static void NoDuplicates(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject()) { if (!names.Add(property.Name)) throw new InvalidDataException("Champ dupliqué."); NoDuplicates(property.Value); }
+        }
+        else if (element.ValueKind == JsonValueKind.Array) foreach (var child in element.EnumerateArray()) NoDuplicates(child);
+    }
+    public void Dispose() { lock (sync) { if (!disposed) { disposed = true; storeLock.Dispose(); } } }
+}

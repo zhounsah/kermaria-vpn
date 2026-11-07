@@ -307,7 +307,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -399,6 +399,7 @@ public static class ControlApi
             state.Audit(principal, "api.request", context.Request.Path, context.Response.StatusCode.ToString(), correlation);
         });
 
+        UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System);
         app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
         // Des droits calculés côté serveur, sans les confondre avec la disponibilité réelle du moteur.
         app.MapGet("/api/v1/capabilities", (HttpContext c) =>

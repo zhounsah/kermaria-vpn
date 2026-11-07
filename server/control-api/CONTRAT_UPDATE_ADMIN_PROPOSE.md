@@ -1,0 +1,51 @@
+# Contrat proposé : administration des mises à jour
+
+**Routes administratives implémentées et testées localement, désactivées par défaut ; publication indisponible.** Elles ne deviennent utilisables que si un hôte injecte explicitement un `UpdateStore` dans `ControlApi.Build(..., updateStore: store)` ; le programme normal ne le fait pas. Sans stockage les routes répondent `503` après authentification. Ce branchement explicite est une capacité de laboratoire, pas un déploiement ni une configuration de production.
+
+Les mutations exigent une session admin authentifiée, le contrôle CSRF applicable, `Idempotency-Key: <UUID>` et `X-Action-Reason: <motif>`. L'organisation vient du principal authentifié. Réponses proposées : `201` création, `200` rejeu identique, `409` conflit ou révision périmée, `403` rôle refusé, `503` audit ou stockage indisponible ; entrée mal formée `400`. L'heure provient du serveur. Les détails de l'audit ne doivent contenir ni motif en clair ni secrets.
+
+Le raccordement doit réutiliser le middleware existant et le `Principal` de `HttpContext.Items["principal"]`, avec vérifications explicites du rôle et de l'organisation, ainsi que la protection CSRF des sessions ; `RequireAuthorization` ne remplace pas ce mécanisme. Les futures routes machine doivent identifier et autoriser le certificat machine par leur propre chemin mTLS, sans réutiliser le principal navigateur.
+
+## Catalogue
+
+`POST /api/v1/updates/catalogs`, `application/json` :
+
+```json
+{"payload":"<BASE64_OCTETS_JSON>","signature":"<BASE64_P1363>"}
+```
+
+Réponse `{"organization":"org-lab","revision":5,"status":"stored"}`. La signature ECDSA P-256/SHA-256 couvre les octets exacts de `payload`. Le serveur valide organisation, signature, expiration, unicité et révision croissante, et conserve l'enveloppe complète. Les clés de confiance doivent être provisionnées de façon protégée.
+
+## Paquet
+
+`POST /api/v1/updates/packages/{version}?catalogRevision=5`, `application/octet-stream`, corps binaire MSI borné. Les champs taille, SHA-256 et signature ECDSA sont ceux du catalogue signé de cette révision ; une révision différente de celle qui autorise l'opération est refusée.
+
+Réponse `{"version":"0.1.0-rc.2","catalogRevision":5,"sha256":"<HEX_SHA256>","status":"quarantined"}`. `quarantined` reste obligatoire tant que la signature Authenticode et le pin du certificat de signature de code LAB_ONLY, distinct de la CA VPN, ne sont pas validés et liés à ce catalogue. Une signature ECDSA du hash ne remplace pas cette validation.
+
+## Plan
+
+`POST /api/v1/updates/rollouts`, `application/json` :
+
+```json
+{"catalogRevision":5,"version":"0.1.0-rc.2","clients":["client-a"],"notBefore":"2026-11-07T12:00:00Z","batchSize":1,"intervalMinutes":30}
+```
+
+Réponse `{"rolloutId":"<UUID>","catalogRevision":5,"status":"planned","targetVerification":"unavailable"}`. L'UUID est la clé d'idempotence de la création. La cible est une liste ordonnée et unique d'identifiants ; lot et intervalle expriment une planification. **L'appartenance des postes à l'organisation et leur enrôlement ne sont pas vérifiés** : le plan est une intention non publiable et l'interface doit afficher cette indisponibilité. Le catalogue doit être valide, le paquet référencé stocké et non révoqué. Les contrôles d'identité, de publication et de distribution restent requis.
+
+## État
+
+`GET /api/v1/updates/status` est proposé en lecture pour admin et auditeur :
+
+```json
+{"catalogRevision":5,"catalogStatus":"stored","packages":[{"version":"0.1.0-rc.2","sha256":"<HEX_SHA256>","status":"quarantined"}],"rollouts":[{"rolloutId":"<UUID>","version":"0.1.0-rc.2","catalogRevision":5,"status":"planned","targetVerification":"unavailable"}],"clientResults":{"status":"unavailable"}}
+```
+
+Sans catalogue : `catalogRevision: null` et tableaux vides. Les résultats client restent `unavailable` sans source authentifiée et persistée ; aucun état de connexion ou d'installation ne doit être déduit d'une intention.
+
+## Blocages avant raccordement réel
+
+Le stockage local `UpdateStore` conserve l'enveloppe du catalogue et lie chaque paquet à son organisation, sa révision et sa version ; il vérifie également son contenu contre l'empreinte et la signature ECDSA du catalogue. Il suppose un répertoire local protégé par l'opérateur : ACL, racines de confiance et récupération après restauration restent à qualifier avant exposition. L'objet `Principal` fourni au stockage n'est pas une authentification ; les routes utilisent le principal du middleware existant. Le motif est normalisé par `Trim`, haché et inclus dans l'empreinte d'idempotence : la même clé avec un autre motif est un conflit.
+
+La validation Authenticode serveur, le pin explicite client du certificat signataire, l'autorité de signature LAB_ONLY séparée, la vérification **directe du catalogue signé par le client** et leur liaison commune au paquet ne sont pas achevés. L'ordre signé du client transporte un hash ; cela ne prouve pas que le client ait vérifié lui-même le catalogue. `MachineEndpoint.cs` contient déjà un listener mTLS pour la politique L3 ; aucune route de mise à jour ne lui est raccordée par cette tranche. La livraison, les ordres durables, les résultats authentifiés et le rollback ne sont pas développés ici. Aucun GO n'est acquis.
+
+Le stockage journalise les opérations acceptées dans la même transaction que l'état. Les routes tracent les tentatives, refus, rejeux et résultats via l'audit existant ; elles refusent la mutation si l'audit préalable échoue. Si l'audit du résultat échoue après commit, elles répondent `503` : un rejeu identique doit récupérer le résultat. La protection du répertoire et des clés doit empêcher les modifications non autorisées ; le journal n'est pas ancré contre la restauration ou l'altération par un administrateur privilégié. Le transfert binaire HTTP est lu de façon synchrone dans la limite exacte déclarée par le catalogue ; disponibilité et comportement sous clients lents restent à qualifier avant activation.

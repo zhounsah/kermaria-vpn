@@ -1,0 +1,125 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+
+public static class UpdateAdminApiTests
+{
+    public static async Task RunAsync()
+    {
+        static void Check(bool value, string text) { if (!value) throw new Exception(text); }
+        var dir = Path.Combine(Path.GetTempPath(), "kvp-update-api-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        using var catalogKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var packageKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var admin = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var auditor = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        const string origin = "http://127.0.0.1:5173";
+        var now = DateTimeOffset.UtcNow;
+        var content = Encoding.UTF8.GetBytes("fixture -- pas un MSI");
+        var hash = SHA256.HashData(content);
+        var package = new UpdatePackage("0.1.0-rc.2", 3, Convert.ToHexStringLower(hash), content.Length,
+            Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
+        var envelope = UpdateAuthority.Sign(new("org-lab", 1, now.AddHours(2), [package]), catalogKey, now);
+        using var store = new UpdateStore(dir, catalogKey, packageKey, true);
+        var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store);
+        var disabled = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit-disabled.jsonl"), 0));
+        try
+        {
+            await app.StartAsync(); await disabled.StartAsync();
+            static Uri Address(Microsoft.AspNetCore.Builder.WebApplication app) => new(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
+            using var http = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = Address(app) };
+            using var off = new HttpClient { BaseAddress = Address(disabled) };
+            off.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
+            using (var unavailable = await off.GetAsync("/api/v1/updates/status")) Check(unavailable.StatusCode == HttpStatusCode.ServiceUnavailable, "Stockage désactivé exposé");
+            using (var anonymous = await http.GetAsync("/api/v1/updates/status")) Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Statut anonyme");
+            HttpRequestMessage Mutation(string path, string token, Guid key, HttpContent body)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Headers.Add("Idempotency-Key", key.ToString("D")); request.Headers.Add("X-Action-Reason", "test local");
+                return request;
+            }
+            using (var denied = Mutation("/api/v1/updates/catalogs", auditor, Guid.NewGuid(), JsonContent.Create(envelope)))
+            using (var response = await http.SendAsync(denied)) Check(response.StatusCode == HttpStatusCode.Forbidden, "Auditeur publie un catalogue");
+            var catalogId = Guid.NewGuid();
+            for (int i = 0; i < 2; i++)
+            {
+                using var request = Mutation("/api/v1/updates/catalogs", admin, catalogId, JsonContent.Create(envelope));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Création ou rejeu catalogue HTTP");
+            }
+            using (var conflict = Mutation("/api/v1/updates/catalogs", admin, catalogId, JsonContent.Create(envelope with { Signature = "AA==" })))
+            using (var response = await http.SendAsync(conflict)) Check(response.StatusCode == HttpStatusCode.Conflict, "Conflit HTTP non détecté");
+            using (var conflict = Mutation("/api/v1/updates/catalogs", admin, catalogId, JsonContent.Create(envelope)))
+            {
+                conflict.Headers.Remove("X-Action-Reason"); conflict.Headers.Add("X-Action-Reason", "autre motif");
+                using var response = await http.SendAsync(conflict);
+                Check(response.StatusCode == HttpStatusCode.Conflict, "Motif différent accepté avec la même clé");
+            }
+            var packageId = Guid.NewGuid();
+            var bytes = new ByteArrayContent(content); bytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            using (var upload = Mutation("/api/v1/updates/packages/0.1.0-rc.2?catalogRevision=1", admin, packageId, bytes))
+            using (var response = await http.SendAsync(upload))
+            {
+                Check(response.StatusCode == HttpStatusCode.Created, "Dépôt HTTP du paquet");
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(body.RootElement.GetProperty("status").GetString() == "quarantined", "Paquet non quarantainé");
+            }
+            var replayBytes = new ByteArrayContent(content); replayBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            using (var replay = Mutation("/api/v1/updates/packages/0.1.0-rc.2?catalogRevision=1", admin, packageId, replayBytes))
+            using (var response = await http.SendAsync(replay)) Check(response.StatusCode == HttpStatusCode.OK, "Rejeu paquet HTTP");
+            var conflictBytes = new ByteArrayContent(content); conflictBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            using (var conflict = Mutation("/api/v1/updates/packages/0.1.0-rc.2?catalogRevision=1", admin, packageId, conflictBytes))
+            {
+                conflict.Headers.Remove("X-Action-Reason"); conflict.Headers.Add("X-Action-Reason", "autre motif");
+                using var response = await http.SendAsync(conflict);
+                Check(response.StatusCode == HttpStatusCode.Conflict, "Motif paquet différent accepté");
+            }
+            var plan = new { catalogRevision = 1, version = package.Version, clients = new[] { "client-a" }, notBefore = now.AddMinutes(5), batchSize = 1, intervalMinutes = 30 };
+            using (var login = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin-session/login"))
+            {
+                login.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin); login.Headers.Add("Origin", origin); login.Headers.Add("X-KVPN-Login", "1");
+                using var response = await http.SendAsync(login); Check(response.StatusCode == HttpStatusCode.OK, "Connexion navigateur");
+                var cookie = response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var csrf = body.RootElement.GetProperty("csrf").GetString()!;
+                var planId = Guid.NewGuid();
+                for (int i = 0; i < 2; i++)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/updates/rollouts") { Content = JsonContent.Create(plan) };
+                    request.Headers.Add("Cookie", cookie); request.Headers.Add("Origin", origin); request.Headers.Add("Idempotency-Key", planId.ToString("D")); request.Headers.Add("X-Action-Reason", "test local");
+                    if (i == 1) request.Headers.Add("X-KVPN-CSRF", csrf);
+                    using var planResponse = await http.SendAsync(request);
+                    Check(planResponse.StatusCode == (i == 0 ? HttpStatusCode.Forbidden : HttpStatusCode.Created), "CSRF ou création plan");
+                }
+            }
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/updates/status"))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+                using var response = await http.SendAsync(request); Check(response.StatusCode == HttpStatusCode.OK, "Lecture auditeur refusée");
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Check(body.RootElement.GetProperty("packages")[0].GetProperty("status").GetString() == "quarantined" &&
+                    body.RootElement.GetProperty("rollouts")[0].GetProperty("status").GetString() == "planned" &&
+                    body.RootElement.GetProperty("clientResults").GetProperty("status").GetString() == "unavailable", "Statuts mensongers");
+            }
+            using var auditStream = new FileStream(Path.Combine(dir, "audit.jsonl"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var auditReader = new StreamReader(auditStream);
+            var audit = await auditReader.ReadToEndAsync();
+            Check(audit.Contains("update.catalog.store") && audit.Contains("update.package.store") && audit.Contains("update.rollout.store") &&
+                audit.Contains("admin.session.csrf") && !audit.Contains(admin) && !audit.Contains("test local"), "Audit incomplet ou secret exposé");
+        }
+        finally
+        {
+            await app.StopAsync(); await disabled.StopAsync();
+            await app.DisposeAsync(); await disabled.DisposeAsync();
+            store.Dispose(); Directory.Delete(dir, true);
+        }
+        Console.WriteLine("UpdateAdmin : HTTP local, RBAC, CSRF, idempotence et quarantaine vérifiés.");
+    }
+}
