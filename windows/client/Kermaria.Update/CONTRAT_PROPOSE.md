@@ -18,7 +18,7 @@ Le payload proposé est un ordre unique destiné à un client :
 
 La version produit est strictement `MAJOR.MINOR.PATCH` ou `MAJOR.MINOR.PATCH-rc.N`. Chaque composant est un entier décimal non négatif sans zéro initial, borné à `Int32.MaxValue` ; `N` est strictement positif. À composants égaux, `rc.1 < rc.2 < version finale`. Une version à quatre composants, un autre suffixe ou une métadonnée de build sont refusés. Le numéro `ProductVersion` MSI est distinct : aucune correspondance n'est déduite automatiquement. La comparaison est disponible, mais la version effectivement installée n'est pas encore connue de façon fiable et l'anti-rollback des versions n'est pas activé.
 
-Ce schéma décrit un ordre ciblé et ne prétend pas être le catalogue du serveur en cours de construction. Les formats cryptographiques annoncés sont compatibles, mais les champs, l'enrôlement, les endpoints, la révocation, les états et l'idempotence doivent être négociés et testés ensemble. Une signature correcte n'établit pas à elle seule l'autorisation de déployer.
+Ce schéma décrit un ordre ciblé et ne prétend pas être le catalogue du serveur en cours de construction. Un adaptateur serveur produit ce format et un test local utilise les deux bibliothèques. L'enrôlement, les endpoints, la révocation durable, les états et l'idempotence restent à réaliser. Une signature correcte n'établit pas à elle seule l'autorisation de déployer.
 
 ## Stockage et orchestration
 

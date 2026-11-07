@@ -43,7 +43,7 @@ public static class UpdateAuthorityTests
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog, "other", 1, now.AddMinutes(11)), "cible étrangère");
         Check(!UpdateAuthority.IsEligible(rollout, checkedCatalog with { Packages = [package with { Revoked = true }] }, "a", 1, now.AddMinutes(11)), "version révoquée");
         // Deux bibliothèques distinctes échangent des octets signés, sans serveur ni MSI réel.
-        var numericPackage = package with { Version = "0.1.0.2" };
+        var numericPackage = package with { Version = "0.1.0-rc.2" };
         var numericCatalog = catalog with { Packages = [numericPackage] };
         var verified = UpdateAuthority.Verify(UpdateAuthority.Sign(numericCatalog, catalogKey, now), catalogKey, "org-lab", 5, now);
         var numericRollout = rollout with { Version = numericPackage.Version, NotBefore = now };
