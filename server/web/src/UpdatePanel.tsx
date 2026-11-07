@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
 
 /** La console ne déduit jamais l'état d'installation à partir d'une demande acceptée. */
-export type UpdateClient = { id: string; state: string; version: string | null };
+export type UpdateClient = { id: string; state: string; version: string | null; reportedAt: string | null };
 export type UpdateRelease = { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" };
 export type UpdateResult = { clientId: string; version: string; state: string; at: string | null };
 export type InventoryReport = { clientId: string; productVersion: string; productCode: string; receivedAt: string; source: "machine_report" };
-export type UpdateSnapshot = { catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; inventory: InventoryReport[]; inventoryAvailable: boolean; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
+export type UpdateSnapshot = { catalogStatus: "stored" | "expired" | "absent"; releases: UpdateRelease[]; clients: UpdateClient[]; targetsAvailable: boolean; inventory: InventoryReport[]; inventoryAvailable: boolean; results: UpdateResult[]; resultsAvailable: boolean; rollouts: { rolloutId: string; version: string; status: string; targetVerification: string }[] };
 export type UpdateActions = {
   publishPolicy: (policy: File, reason: string) => Promise<void>;
   approve: (version: string, reason: string) => Promise<void>;
@@ -50,7 +50,7 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
   function schedule(event: FormEvent) {
     event.preventDefault();
     const scheduled = Date.parse(when);
-    if (!canManage || !available.some(x => x.version === version) || !clients.length || clients.some(id => !snapshot.clients.some(x => x.id === id)) || !Number.isFinite(scheduled) || !Number.isInteger(batch) || batch < 1 || !Number.isInteger(interval) || interval < 1 || reason.trim().length < 3) return;
+    if (!canManage || !snapshot.targetsAvailable || !available.some(x => x.version === version) || !clients.length || clients.some(id => !snapshot.clients.some(x => x.id === id)) || !Number.isFinite(scheduled) || !Number.isInteger(batch) || batch < 1 || !Number.isInteger(interval) || interval < 1 || reason.trim().length < 3) return;
     void run(() => actions.schedule(version, clients, new Date(scheduled).toISOString(), batch, interval, reason.trim()));
   }
   return <section className="panel" aria-labelledby="updates-title">
@@ -72,14 +72,14 @@ export function UpdatePanel({ snapshot, actions, canManage }: { snapshot: Update
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
       <button className="primary" type="submit" disabled={!canManage || busy}>Publier</button>
     </form>
-    <h3>Planifier une intention</h3><p>Seules les versions dont la vérification et la décision de publication sont enregistrées sont proposées. La planification ne prouve ni la remise de l'ordre ni l'installation.</p>{available.length === 0 && <p>Aucune version planifiable dans le catalogue courant.</p>}<form onSubmit={schedule}>
+    <h3>Planifier une intention</h3><p>Seules les versions dont la vérification et la décision de publication sont enregistrées sont proposées. La planification ne prouve ni la remise de l'ordre ni l'installation.</p>{available.length === 0 && <p>Aucune version planifiable dans le catalogue courant.</p>}{!snapshot.targetsAvailable && <p>Liste des cibles indisponible ; planification suspendue.</p>}<form onSubmit={schedule}>
       <label>Version<select value={version} onChange={e => setVersion(e.currentTarget.value)} required><option value="">Sélectionner</option>{available.map(r => <option value={r.version} key={r.version}>{r.version}</option>)}</select></label>
-      <fieldset><legend>Postes ciblés</legend>{snapshot.clients.length ? snapshot.clients.map(client => <label key={client.id}><input type="checkbox" checked={clients.includes(client.id)} onChange={e => { const checked = e.currentTarget.checked; setClients(old => checked ? [...old, client.id] : old.filter(id => id !== client.id)); }} />{client.id} · {client.version ?? "version inconnue"} · {client.state}</label>) : <p>Aucun poste disponible.</p>}</fieldset>
+      <fieldset><legend>Postes ciblés</legend>{snapshot.clients.length ? snapshot.clients.map(client => <label key={client.id}><input type="checkbox" checked={clients.includes(client.id)} onChange={e => { const checked = e.currentTarget.checked; setClients(old => checked ? [...old, client.id] : old.filter(id => id !== client.id)); }} />{client.id} · {client.version && client.reportedAt ? `version déclarée ${client.version} le ${new Date(client.reportedAt).toLocaleString("fr-FR")}` : "version inconnue"} · {client.state}</label>) : <p>{snapshot.targetsAvailable ? "Aucun poste disponible." : "Cibles indisponibles."}</p>}</fieldset>
       <label>Date et heure<input type="datetime-local" value={when} onChange={e => setWhen(e.currentTarget.value)} required /></label>
       <label>Postes par lot<input type="number" min="1" max="10000" value={batch} onChange={e => setBatch(e.currentTarget.valueAsNumber)} required /></label>
       <label>Intervalle entre lots (minutes)<input type="number" min="1" max="10080" value={interval} onChange={e => setInterval(e.currentTarget.valueAsNumber)} required /></label>
       <label>Motif<input value={reason} onChange={e => setReason(e.currentTarget.value)} minLength={3} maxLength={200} required /></label>
-      <button className="primary" type="submit" disabled={!canManage || busy || !available.length || !clients.length}>Planifier</button>
+      <button className="primary" type="submit" disabled={!canManage || busy || !snapshot.targetsAvailable || !available.length || !clients.length}>Planifier</button>
     </form>
     <h3>Intentions enregistrées</h3><div className="table-wrap"><table><thead><tr><th>Identifiant</th><th>Version</th><th>État</th><th>Cibles</th></tr></thead><tbody>{snapshot.rollouts.length ? snapshot.rollouts.map(r => <tr key={r.rolloutId}><td>{r.rolloutId}</td><td>{r.version}</td><td>Planifiée</td><td>Vérification indisponible</td></tr>) : <tr><td colSpan={4}>Aucune intention enregistrée.</td></tr>}</tbody></table></div>
     <h3>Versions déclarées par les postes</h3><p>Dernier relevé MSI reçu par le serveur. Sa date ne prouve ni la version actuelle ni la disponibilité du poste.</p>{!snapshot.inventoryAvailable && <p>Inventaire des postes indisponible.</p>}<div className="table-wrap"><table><thead><tr><th>Poste</th><th>Version déclarée</th><th>Code produit MSI</th><th>Reçu le</th></tr></thead><tbody>{snapshot.inventory.length ? snapshot.inventory.map(r => <tr key={r.clientId}><td>{r.clientId}</td><td>{r.productVersion}</td><td><code>{r.productCode}</code></td><td>{new Date(r.receivedAt).toLocaleString("fr-FR")}</td></tr>) : <tr><td colSpan={4}>{snapshot.inventoryAvailable ? "Aucun relevé reçu." : "Indisponible"}</td></tr>}</tbody></table></div>
