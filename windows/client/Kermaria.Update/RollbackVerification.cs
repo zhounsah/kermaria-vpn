@@ -91,7 +91,7 @@ internal static class RollbackVerification
 
     // Include every installed product file, not only the service entry points. The
     // fixed Program Files tree is MSI owned; mutable identities live elsewhere.
-    private static string ProductTreeHash()
+    internal static string ProductTreeHash()
     {
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kermaria VPN LAB_ONLY");
         var pending = new Stack<string>(); pending.Push(root);

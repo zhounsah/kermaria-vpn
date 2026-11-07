@@ -12,6 +12,16 @@ if (args is ["--native-agent-maintenance-lab"])
     return;
 }
 
+if (args is ["--native-recovery-tree-lab"])
+{
+    if (Environment.GetEnvironmentVariable("KVPN_NATIVE_RECOVERY_PROBE") != "LAB_ONLY" ||
+        Environment.MachineName != "KVP-P10-NDISQ1" ||
+        WindowsInstallerInventory.Installed().Version != new Version(0, 1, 7))
+        throw new InvalidDataException("Sonde de récupération hors clone 0.1.7");
+    Console.WriteLine("PASS_NATIVE_RECOVERY_TREE " + RollbackVerification.ProductTreeHash());
+    return;
+}
+
 if (args is ["--native-helper-acl", var helperDirectory])
 {
     ProtectedDirectory.Check(helperDirectory);
