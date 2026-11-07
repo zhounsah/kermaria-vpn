@@ -1,5 +1,20 @@
 # Recette automatisée MSI RC2 — LAB_ONLY
 
+## Mise à niveau manuelle 0.1.5 observée
+
+Le clone isolé `KVP-RC2-MSI-QUAL-CLONE-20261107` a été mis à niveau de 0.1.4 vers 0.1.5 après un checkpoint vérifié. Le journal et les événements Windows Installer indiquent une pose réussie ; l'unique produit est 0.1.5 et les 782 fichiers protégés ont les mêmes chemins et SHA-256 que dans une copie du checkpoint pré-upgrade. Le code de sortie du client `msiexec` n'a pas été capturé parce que PowerShell Direct a repris avant sa fin. L'updater a été relancé séparément. [Preuve, artefact et limites](../../docs/RC2_UPGRADE_015_20261107.md). Cette campagne ne constitue pas la recette automatique complète ni une preuve de mise à jour réseau.
+
+Pour la prochaine exécution native, attendre explicitement le processus **client** Windows Installer avant tout contrôle postérieur :
+
+```powershell
+$process = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') `
+  -ArgumentList @('/i', ('"' + $msi + '"'), '/qn', '/norestart', '/l*v', ('"' + $log + '"')) `
+  -Wait -PassThru
+$exitCode = $process.ExitCode
+```
+
+Vérifier ensuite le journal et les événements Windows Installer, l'absence du client `msiexec` et l'unicité du produit avant de relancer l'updater. Le processus serveur Windows Installer `/V` n'est pas le client dont le code de sortie est attendu.
+
 La recette négative exécutable est `Test-AbsentMiniport.ps1`. Elle lance réellement `msiexec` dans l'invité et ne donne `PASS_ABSENT_MINIPORT` que si le MSI refuse par son action `CheckPrerequisites` avec le code interne 12, que `msiexec` retourne 1603 et qu'aucun service, fichier d'installation, marqueur ou produit MSI n'est apparu. Un échec d'accès WMI, un autre refus ou un journal incomplet donne `INCONCLUSIVE`. Le script n'installe ni ne retire de pilote.
 
 ## Porte avant l'essai négatif
