@@ -1,0 +1,78 @@
+using System.Security.Principal;
+using System.Security.AccessControl;
+using System.Runtime.Versioning;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+// LAB_ONLY : a protected machine file, not environment variables or command-line secrets.
+internal sealed record ControlApiServiceConfig(string Schema, string Mode, string Organization, int Port,
+    string AdminToken, string AuditorToken, string WebOrigin, int? EnginePort, string EngineToken,
+    string ControlToken, bool EnableUpdateStore, MachineEndpointSettings? Machine)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true, MaxDepth = 8
+    };
+
+    internal static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "DEV", "ControlApi");
+    internal static string AuditDirectory => Path.Combine(DirectoryPath, "audit");
+    internal static string AuditPath => Path.Combine(AuditDirectory, "api-audit.jsonl");
+
+    internal static ControlApiServiceConfig Load() => Load(DirectoryPath, UpdateStorageProtection.CheckDirectory, CheckSecretFile);
+
+    private static void CheckSecretFile(string path)
+    {
+        UpdateStorageProtection.CheckFile(path);
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        CheckSecretAcl(new FileInfo(path).GetAccessControl());
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static void CheckSecretAcl(FileSecurity acl)
+    {
+        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            var sid = (SecurityIdentifier)rule.IdentityReference;
+            if ((rule.PropagationFlags & PropagationFlags.InheritOnly) == 0 && rule.AccessControlType == AccessControlType.Allow &&
+                (rule.FileSystemRights & (FileSystemRights.ReadData | FileSystemRights.ReadExtendedAttributes)) != 0 &&
+                !sid.IsWellKnown(WellKnownSidType.LocalSystemSid) && !sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid))
+                throw new InvalidDataException("Lecture du fichier de secrets non protégée.");
+        }
+    }
+
+    internal static ControlApiServiceConfig Load(string directory, Action<string> checkDirectory, Action<string> checkFile)
+    {
+        checkDirectory(directory);
+        string path = Path.Combine(directory, "service.json");
+        checkFile(path);
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (input.Length is <= 0 or > 16384) throw new InvalidDataException("Configuration de service invalide.");
+        using var document = JsonDocument.Parse(input, new JsonDocumentOptions { MaxDepth = 8 });
+        UpdateStore.NoDuplicates(document.RootElement);
+        var config = document.Deserialize<ControlApiServiceConfig>(Json) ?? throw new InvalidDataException("Configuration de service absente.");
+        if (config.Schema != "kermaria-control-service-v1" || config.Mode != "LAB_ONLY" || config.Port is < 1 or > 65535 ||
+            config.AdminToken is null || config.AuditorToken is null || config.EngineToken is null || config.ControlToken is null || config.WebOrigin is null)
+            throw new InvalidDataException("Configuration de service invalide.");
+        config.Settings(Path.Combine(directory, "audit", "api-audit.jsonl")).Validate();
+        return config;
+    }
+
+    internal LabSettings Settings(string auditPath) => new(AdminToken, AuditorToken, Organization, auditPath, Port, EnginePort, EngineToken, ControlToken, WebOrigin, Machine);
+
+    internal static void RequireLocalSystem()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        using var identity = WindowsIdentity.GetCurrent();
+        if (identity.User is null || !identity.User.IsWellKnown(WellKnownSidType.LocalSystemSid))
+            throw new InvalidDataException("Compte LocalSystem requis.");
+    }
+
+    internal static void CheckAudit(string path)
+    {
+        UpdateStorageProtection.CheckDirectory(AuditDirectory);
+        if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(AuditPath), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Chemin d'audit incorrect.");
+        UpdateStorageProtection.CheckFile(path);
+    }
+}

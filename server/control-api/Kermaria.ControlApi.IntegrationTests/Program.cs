@@ -19,6 +19,7 @@ UpdateMachineResultTests.Run();
 UpdateMachineJournalTests.Run();
 UpdateStoreTests.Run();
 UpdateBootstrapTests.Run();
+ControlApiServiceTests.Run();
 await UpdateAdminApiTests.RunAsync();
 
 

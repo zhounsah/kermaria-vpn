@@ -14,8 +14,10 @@ public sealed class UpdateStoreBootstrap : IDisposable
     { Store = store; MachineJournal = machineJournal; this.catalogKey = catalogKey; this.packageKey = packageKey; }
 
     public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
+        => FromMode(settings, Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE"), initialize);
+
+    internal static UpdateStoreBootstrap? FromMode(LabSettings settings, string? mode, bool initialize = false)
     {
-        string? mode = Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE");
         if (mode is null && !initialize) return null;
         if (mode != "LAB_ONLY") throw new InvalidDataException("Activation LAB_ONLY explicite requise.");
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "DEV", "Update");

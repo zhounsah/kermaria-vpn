@@ -4,7 +4,25 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
+if (args.Contains("--service-lab", StringComparer.Ordinal))
+{
+    if (!args.SequenceEqual(new[] { "--service-lab" }) || !WindowsServiceHelpers.IsWindowsService())
+        throw new InvalidOperationException("Mode service LAB_ONLY réservé au SCM.");
+    try
+    {
+        ControlApiServiceConfig.RequireLocalSystem();
+        var config = ControlApiServiceConfig.Load();
+        ControlApiServiceConfig.CheckAudit(ControlApiServiceConfig.AuditPath);
+        var serviceSettings = config.Settings(ControlApiServiceConfig.AuditPath);
+        using var serviceUpdate = UpdateStoreBootstrap.FromMode(serviceSettings, config.EnableUpdateStore ? "LAB_ONLY" : null);
+        await ControlApi.Build([], serviceSettings, updateStore: serviceUpdate?.Store, machineJournal: serviceUpdate?.MachineJournal,
+            windowsService: true, auditGuard: ControlApiServiceConfig.CheckAudit).RunAsync();
+    }
+    catch (Exception) { Environment.ExitCode = 1; }
+    return;
+}
 var settings = LabSettings.FromEnvironment();
 settings.Validate();
 if (args.Contains("--initialize-update-store", StringComparer.Ordinal))
@@ -100,12 +118,17 @@ public sealed class LabState : IDisposable
     private readonly Dictionary<Guid, (string Actor, string Organization, string Fingerprint, string Action)> providerPlanIntents = new();
     private readonly Dictionary<Guid, (string Organization, EnrollmentEntry Entry)> enrollments = new();
     private readonly FileStream journal;
+    private readonly string journalPath;
+    private readonly Action<string>? auditGuard;
     private bool poisoned;
-    public LabState(string auditPath)
+    public LabState(string auditPath, Action<string>? auditGuard = null)
     {
+        journalPath = auditPath; this.auditGuard = auditGuard;
+        auditGuard?.Invoke(auditPath);
         journal = new FileStream(auditPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         try
         {
+            auditGuard?.Invoke(auditPath);
             using var reader = new StreamReader(journal, Encoding.UTF8, true, leaveOpen: true);
             while (reader.ReadLine() is { } line)
             {
@@ -237,6 +260,7 @@ public sealed class LabState : IDisposable
         try
         {
             if (poisoned) return false;
+            auditGuard?.Invoke(journalPath);
             var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(entry) + "\n");
             journal.Write(bytes);
             journal.Flush(flushToDisk: true);
@@ -244,6 +268,8 @@ public sealed class LabState : IDisposable
         }
         catch (IOException) { poisoned = true; return false; }
         catch (UnauthorizedAccessException) { poisoned = true; return false; }
+        catch (InvalidDataException) { poisoned = true; return false; }
+        catch (System.Security.SecurityException) { poisoned = true; return false; }
     }
 
     public (int Status, Hub? Result) Create(Principal actor, Guid key, string reason, HubInput input, string correlationId)
@@ -316,11 +342,14 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
-        var builder = WebApplication.CreateBuilder(args);
+        var builder = windowsService
+            ? WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory })
+            : WebApplication.CreateBuilder(args);
+        if (windowsService) builder.Services.AddWindowsService(options => options.ServiceName = "KermariaVpnControlApiLab");
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, settings.Port);
@@ -345,7 +374,7 @@ public static class ControlApi
         if (machine is not null) app.Lifetime.ApplicationStopped.Register(machine.Dispose);
         var engine = new EngineStatusClient(settings, clock);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
-        var state = new LabState(settings.AuditPath);
+        var state = new LabState(settings.AuditPath, auditGuard);
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         app.Use(async (context, next) =>
