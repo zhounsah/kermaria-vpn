@@ -19,11 +19,11 @@ Les champs inconnus, dupliqués, absents, les clés privées ou les clés d'une 
 
 ## Initialisation et démarrage
 
-Après provisionnement autorisé, définir `KVPN_LAB_UPDATE_STORE=LAB_ONLY`, puis exécuter une seule fois le programme avec l'argument `--initialize-update-store`. La commande crée `store.binding` et l'état initial dans `store`, puis s'arrête sans lancer le serveur. Elle refuse l'état ou la liaison déjà présents. Sans cette variable, l'initialisation est refusée.
+Après provisionnement autorisé, définir `KVPN_LAB_UPDATE_STORE=LAB_ONLY`, puis exécuter une seule fois le programme avec l'argument `--initialize-update-store`. La commande crée `store.binding`, l'état initial et le journal des ordres machine dans `store`, puis s'arrête sans lancer le serveur. Elle refuse l'état ou la liaison déjà présents. Sans cette variable, l'initialisation est refusée.
 
 Au démarrage normal, la même variable active l'ouverture du stockage préalablement initialisé. La liaison fixe l'organisation et les deux clés publiques. Une configuration invalide, une ACL non fiable, une liaison incohérente ou un état absent/corrompu arrête le démarrage ; le processus ne retombe pas silencieusement en mode activé. Une modification de configuration pendant le fonctionnement rend les opérations indisponibles. Sans variable, aucun stockage n'est ouvert.
 
-Une interruption pendant la première initialisation peut laisser une liaison sans état : aucune réinitialisation ni suppression automatique n'est effectuée. Une procédure d'analyse et de reprise administrée est nécessaire. La rotation des clés, la restauration et l'ancrage anti-retour arrière privilégié ne sont pas développés ; ne pas supprimer ou recréer les fichiers pour contourner une erreur.
+Une interruption pendant la première initialisation peut laisser une liaison ou un état sans journal machine : aucune réinitialisation ni suppression automatique n'est effectuée. Une procédure d'analyse et de reprise administrée est nécessaire. La rotation des clés, la restauration et l'ancrage anti-retour arrière privilégié ne sont pas développés ; ne pas supprimer ou recréer les fichiers pour contourner une erreur.
 
 ## Vérifications et limites
 

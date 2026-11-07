@@ -27,7 +27,18 @@ public static class UpdateAdminApiTests
             Convert.ToBase64String(packageKey.SignHash(hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)), false);
         var envelope = UpdateAuthority.Sign(new("org-lab", 1, now.AddHours(2), [package]), catalogKey, now);
         using var store = new UpdateStore(dir, catalogKey, packageKey, true);
-        var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store);
+        using var journal = new UpdateMachineJournal(dir, catalogKey, true, _ => { }, _ => { });
+        var deploymentId = Guid.NewGuid(); var eventId = Guid.NewGuid();
+        var journalCatalog = new UpdateCatalog("org-lab", 1, now.AddHours(2), [package]);
+        var journalPlan = new UpdateRollout("org-lab", package.Version, ["client-a"], now, 1, 30);
+        var signedOrder = UpdateAuthority.CreateDeployment(journalCatalog, journalPlan, "client-a", 0, 1, deploymentId,
+            new Uri("https://updates.example/package.msi"), now, now.AddMinutes(30), catalogKey);
+        var binding = new MachineOrderBinding("org-lab", "client-a", new string('a', 64), deploymentId.ToString("D"), 1, package.Version);
+        journal.RecordIssued(binding, signedOrder, now);
+        var result = new UpdateMachineResult(binding.DeploymentId, 1, eventId.ToString("D"), "failed", package.Version);
+        var resultBytes = JsonSerializer.SerializeToUtf8Bytes(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        journal.RecordResult("org-lab", "client-a", binding.CertificateSha256, resultBytes, eventId.ToString("D"), now);
+        var app = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit.jsonl"), 0, WebOrigin: origin), updateStore: store, machineJournal: journal);
         var disabled = ControlApi.Build([], new LabSettings(admin, auditor, "org-lab", Path.Combine(dir, "audit-disabled.jsonl"), 0));
         try
         {
@@ -38,6 +49,15 @@ public static class UpdateAdminApiTests
             off.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", admin);
             using (var unavailable = await off.GetAsync("/api/v1/updates/status")) Check(unavailable.StatusCode == HttpStatusCode.ServiceUnavailable, "Stockage désactivé exposé");
             using (var anonymous = await http.GetAsync("/api/v1/updates/status")) Check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "Statut anonyme");
+            using (var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/updates/results")) {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == HttpStatusCode.OK, "Lecture des résultats refusée");
+                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var rows = body.RootElement.GetProperty("results");
+                Check(body.RootElement.GetProperty("organization").GetString() == "org-lab" && rows.GetArrayLength() == 1 &&
+                    rows[0].GetProperty("clientId").GetString() == "client-a" && rows[0].GetProperty("state").GetString() == "failed", "Résultat rapporté incorrect");
+            }
             HttpRequestMessage Mutation(string path, string token, Guid key, HttpContent body)
             {
                 var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body };
@@ -118,7 +138,7 @@ public static class UpdateAdminApiTests
         {
             await app.StopAsync(); await disabled.StopAsync();
             await app.DisposeAsync(); await disabled.DisposeAsync();
-            store.Dispose(); Directory.Delete(dir, true);
+            journal.Dispose(); store.Dispose(); Directory.Delete(dir, true);
         }
         Console.WriteLine("UpdateAdmin : HTTP local, RBAC, CSRF, idempotence et quarantaine vérifiés.");
     }

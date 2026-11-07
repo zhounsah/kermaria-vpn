@@ -137,7 +137,7 @@ public sealed class MachineEndpoint : IDisposable
     public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
         context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
 
-    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation)
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null)
     {
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/poll" && HttpMethods.IsGet(context.Request.Method))
         {
@@ -146,7 +146,7 @@ public sealed class MachineEndpoint : IDisposable
         }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/results" && HttpMethods.IsPost(context.Request.Method))
         {
-            await HandleUpdateResult(context, organization, audit, correlation);
+            await HandleUpdateResult(context, organization, audit, correlation, machineJournal);
             return;
         }
         if (!context.Request.IsHttps || context.Request.Path != "/machine/v1/effective-l3" || !HttpMethods.IsGet(context.Request.Method))
@@ -181,8 +181,8 @@ public sealed class MachineEndpoint : IDisposable
             ? UpdateMachineIdentity.Resolve(certificate, audit.Enrollments(organization)) : null;
     }
 
-    // Aucun accusé de réception positif tant que les ordres émis et leurs résultats ne sont pas persistés.
-    private async Task HandleUpdateResult(HttpContext context, string organization, LabState audit, string correlation)
+    // Un accusé positif exige un ordre préalable et un résultat persisté lié à cette identité.
+    private async Task HandleUpdateResult(HttpContext context, string organization, LabState audit, string correlation, UpdateMachineJournal? journal)
     {
         var actor = new Principal("machine", "machine", organization);
         if (!audit.Audit(actor, "machine.update.result", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
@@ -200,7 +200,17 @@ public sealed class MachineEndpoint : IDisposable
                 if (output.Length + read > 4096) throw new InvalidDataException("Résultat trop volumineux.");
                 output.Write(buffer, 0, read);
             }
-            _ = UpdateMachineResultContract.Parse(output.ToArray(), context.Request.Headers["Idempotency-Key"].ToString());
+            var bytes = output.ToArray();
+            var key = context.Request.Headers["Idempotency-Key"].ToString();
+            _ = UpdateMachineResultContract.Parse(bytes, key);
+            if (journal is not null) {
+                var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+                if (certificate is null) throw new InvalidDataException("Certificat absent.");
+                var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
+                try { var created = journal.RecordResult(organization, client, thumb, bytes, key, DateTimeOffset.UtcNow); result = created ? "recorded" : "replay"; status = 200; }
+                catch (InvalidDataException) { result = "unavailable_or_refused"; status = 503; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { result = "unavailable"; status = 503; }
+            }
         } catch (InvalidDataException) { result = "invalid"; status = 400; }
         if (!audit.Audit(actor, "machine.update.result", client, result, correlation)) { context.Response.StatusCode = 503; return; }
         context.Response.StatusCode = status;

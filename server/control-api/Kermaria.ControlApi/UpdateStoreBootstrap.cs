@@ -9,8 +9,9 @@ public sealed class UpdateStoreBootstrap : IDisposable
 {
     private readonly ECDsa catalogKey, packageKey;
     public UpdateStore Store { get; }
-    private UpdateStoreBootstrap(UpdateStore store, ECDsa catalogKey, ECDsa packageKey)
-    { Store = store; this.catalogKey = catalogKey; this.packageKey = packageKey; }
+    public UpdateMachineJournal MachineJournal { get; }
+    private UpdateStoreBootstrap(UpdateStore store, UpdateMachineJournal machineJournal, ECDsa catalogKey, ECDsa packageKey)
+    { Store = store; MachineJournal = machineJournal; this.catalogKey = catalogKey; this.packageKey = packageKey; }
 
     public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
     {
@@ -67,7 +68,10 @@ public sealed class UpdateStoreBootstrap : IDisposable
             }
             CheckContext(storePath);
             var store = new UpdateStore(storePath, catalogKey, packageKey, initialize, CheckContext, checkFile);
-            return new(store, catalogKey, packageKey);
+            try {
+                var machineJournal = new UpdateMachineJournal(storePath, catalogKey, initialize, CheckContext, checkFile);
+                return new(store, machineJournal, catalogKey, packageKey);
+            } catch { store.Dispose(); throw; }
         }
         catch { catalogKey.Dispose(); packageKey?.Dispose(); throw; }
     }
@@ -89,5 +93,5 @@ public sealed class UpdateStoreBootstrap : IDisposable
         }
         catch { key.Dispose(); throw; }
     }
-    public void Dispose() { Store.Dispose(); catalogKey.Dispose(); packageKey.Dispose(); }
+    public void Dispose() { MachineJournal.Dispose(); Store.Dispose(); catalogKey.Dispose(); packageKey.Dispose(); }
 }

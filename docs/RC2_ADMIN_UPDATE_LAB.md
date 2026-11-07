@@ -1,6 +1,6 @@
 # Préparation du catalogue de mises à jour — RC2 LAB_ONLY
 
-État : **intégration locale partielle**, pas de RC2 qualifiée. L'API administrative fournit des routes authentifiées de stockage de catalogue, de paquet en quarantaine et d'intention planifiée lorsque le stockage est injecté. Le stockage reste désactivé par défaut ; son activation explicite et ses prérequis figurent dans `server/control-api/DEMARRAGE_UPDATE_LAB.md`. Les routes renvoient 503 sans stockage. La console utilise ces routes ; elle affiche la quarantaine, les cibles non vérifiées et les résultats indisponibles. Aucune distribution ou installation n'est activée.
+État : **intégration locale partielle**, pas de RC2 qualifiée. L'API administrative fournit des routes authentifiées de stockage de catalogue, de paquet en quarantaine et d'intention planifiée lorsque le stockage est injecté. Le stockage reste désactivé par défaut ; son activation explicite et ses prérequis figurent dans `server/control-api/DEMARRAGE_UPDATE_LAB.md`. Les routes renvoient 503 sans stockage. La console utilise ces routes ; elle affiche la quarantaine, les cibles non vérifiées et, si le journal est accessible, les résultats déclarés. Aucune distribution ou installation n'est activée.
 
 ## Contrat préparatoire
 
@@ -28,4 +28,4 @@ La route `/machine/v1/updates/poll` vérifie le certificat client par mTLS et so
 
 Un test local optionnel accepte `KVP_TEST_MSI_PATH` et `KVP_TEST_MSI_SHA256` : il relit le MSI, vérifie son empreinte et une signature ECDSA éphémère créée pour le test. Le candidat intégré `1687caf3a07d8b34fb5806b06f0fa91755f449e52c78f5a472970ad2725fdc85` a été vérifié ainsi. La signature ECDSA de test ne constitue pas une signature de livraison. Windows signale la racine Authenticode non approuvée sur cet hôte ; aucune installation ni validation positive Authenticode n’est revendiquée.
 
-La route préparatoire `POST /machine/v1/updates/results` contrôle identité mTLS et forme du résultat, puis répond elle aussi 503 : les résultats et ordres ne sont pas encore persistés ni acquittés. Le contrat exact est décrit dans `server/control-api/CONTRAT_UPDATE_ADMIN_PROPOSE.md`.
+La route `POST /machine/v1/updates/results` contrôle identité mTLS et forme du résultat ; elle acquitte un résultat seulement si le journal durable contient déjà un ordre correspondant. L’émission des ordres n’étant pas raccordée, aucun cycle réel n’est actuellement possible. Le contrat exact est décrit dans `server/control-api/CONTRAT_UPDATE_ADMIN_PROPOSE.md`.
