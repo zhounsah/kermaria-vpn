@@ -17,9 +17,12 @@ try {
             param($targetName)
             $files=if($targetName -eq 'C2') {
                 @(Get-ChildItem 'C:\ProgramData\KermariaVPN\ActiveUpdate\ApplyLab' -File -Filter 'msi-*.log')+
-                @(Get-ChildItem 'C:\LAB_ONLY\KVP-V212-ACTIVE-20261108\client-msi-recipe-023' -File|Where-Object Extension -in @('.log','.json'))
+                @(Get-ChildItem 'C:\LAB_ONLY\KVP-V212-ACTIVE-20261108\client-msi-recipe-026' -File|Where-Object Extension -in @('.log','.json'))+
+                @(Get-ChildItem 'C:\LAB_ONLY\KVP-V212-ACTIVE-20261108\rollback-to-clean-A024' -File -Filter '*.log')+
+                @(Get-ChildItem 'C:\ProgramData\KermariaVPN\ActiveUpdate\History\0d687aae-d4d6-4820-85fe-7100cfda822a' -File|Where-Object Name -in @('operator-repair.log','operator-repair.v1.json','helper-last-failure.v1.json'))
             } else {
-                @(Get-ChildItem 'C:\LAB_ONLY\KermariaVPN\V212ServerRecipe-ps51-fixed' -File|Where-Object Extension -in @('.json','.jsonl'))
+                @(Get-ChildItem 'C:\LAB_ONLY\KermariaVPN\V212ServerRecipe-ps51-fixed' -File|Where-Object Extension -in @('.json','.jsonl'))+
+                @(Get-ChildItem 'C:\LAB_ONLY\KermariaVPN\V212Reprise-3dc785425e9948dfa0d5ab188662d434\publication' -File|Where-Object Extension -eq '.json')
             }
             foreach($file in $files) {
                 if($file.Length -gt 64MB -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Journal trop grand ou redirigé.'}
