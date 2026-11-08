@@ -87,7 +87,9 @@ public sealed class UpdateEnrollmentStore : IDisposable
         // LoadSigningRequest verifies the PKCS#10 signature using the embedded public key.
         var signing = CertificateRequest.LoadSigningRequest(csr, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
         var extensions = signing.CertificateExtensions.Cast<X509Extension>().ToArray();
-        if (!HasExactUri(extensions, actor.Organization, clientId, deploymentScope) || !HasOnlyClientAuthentication(extensions) ||
+        bool ekuAllowed=HasOnlyClientAuthentication(extensions) ||
+            (deploymentScope=="PREPRODUCTION_CANDIDATE" && extensions.Length==1 && extensions[0].Oid?.Value=="2.5.29.17");
+        if (!HasExactUri(extensions, actor.Organization, clientId, deploymentScope) || !ekuAllowed ||
             !IsP256(signing.PublicKey))
             throw new InvalidDataException("Identité du CSR incompatible.");
         var publicKey = Convert.ToHexStringLower(SHA256.HashData(signing.PublicKey.ExportSubjectPublicKeyInfo()));

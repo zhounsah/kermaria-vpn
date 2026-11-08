@@ -240,6 +240,7 @@ internal static class Program
             byte[] newer = crlBuilder.Build(fixture, new System.Numerics.BigInteger(2), DateTimeOffset.UtcNow.AddMinutes(30), HashAlgorithmName.SHA256, null, DateTimeOffset.UtcNow.AddMinutes(-1));
             new PublicationCheckpoint(checkpoint).Accept(newer, pin);
             new PublicationCheckpoint(checkpoint).Accept(newer, pin);
+            Task.WhenAll(Enumerable.Range(0,16).Select(_=>Task.Run(()=>new PublicationCheckpoint(checkpoint).Accept(newer,pin)))).GetAwaiter().GetResult();
             bool rejected = false;
             try { new PublicationCheckpoint(checkpoint).Accept(fixtureCrl, pin); }
             catch (CryptographicException) { rejected = true; }

@@ -66,6 +66,13 @@ internal static class PreproductionCandidateTests
                 try { labEnrollments.Request(actor, Guid.NewGuid(), "reason", "c1", Guid.NewGuid(), csr.CreateSigningRequest(), DateTimeOffset.UtcNow); throw new Exception("CSR candidate acceptée en LAB"); }
                 catch (InvalidDataException) { }
             }
+            using(var minimal=new UpdateEnrollmentStore(Path.Combine(dir,"minimal-candidate.jsonl"),_=>true,deploymentScope:"PREPRODUCTION_CANDIDATE")) {
+                var request=new CertificateRequest("CN=c1",key,HashAlgorithmName.SHA256);
+                var names=new SubjectAlternativeNameBuilder();names.AddUri(new Uri("urn:kermaria:update:PREPRODUCTION_CANDIDATE:preprod-v213:c1"));request.CertificateExtensions.Add(names.Build());
+                var id=Guid.NewGuid();Check(minimal.Request(actor,Guid.NewGuid(),"reason","c1",id,request.CreateSigningRequest(),DateTimeOffset.UtcNow).Created,"CSR minimal candidat refusé");
+                using var withoutEku=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddHours(1));
+                try{minimal.Approve(actor,Guid.NewGuid(),"reason",id,withoutEku.RawData,DateTimeOffset.UtcNow);throw new Exception("Certificat sans EKU client accepté");}catch(InvalidDataException){}
+            }
         } finally { Directory.Delete(dir, true); }
         Console.WriteLine("Profil candidat : chemins, portée, listener privé et identité séparés sur fixtures.");
     }

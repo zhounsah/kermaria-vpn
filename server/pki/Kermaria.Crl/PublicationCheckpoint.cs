@@ -7,10 +7,15 @@ namespace Kermaria.Crl;
 
 public sealed class PublicationCheckpoint(string path)
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,object> Gates=new(StringComparer.OrdinalIgnoreCase);
     public string Path { get; } = path;
     private sealed record State(string IssuerSha256, string Number, string Sha256);
 
     public void Accept(byte[] crl, string issuerSha256)
+    {
+        lock(Gates.GetOrAdd(System.IO.Path.GetFullPath(Path),_=>new object()))AcceptLocked(crl,issuerSha256);
+    }
+    private void AcceptLocked(byte[] crl,string issuerSha256)
     {
         CertificateRevocationListBuilder.Load(crl, out BigInteger number);
         if (number <= BigInteger.Zero) throw new CryptographicException("Numéro CRL absent ou invalide.");

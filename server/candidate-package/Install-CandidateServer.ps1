@@ -77,6 +77,8 @@ try {
     $quicLog=Join-Path $root ('quic-install-'+[guid]::NewGuid().ToString('N')+'.jsonl')
     if($ReuseExistingData){& $quic -ReuseExistingData -TrustedPolicyKeySha256 $deployment.policyPublicKeySha256 -TrustedCodeSignerThumbprint $TrustedCodeSignerThumbprint -LogPath $quicLog}
     else{& $quic -ProvisioningDirectory (Join-Path $ProvisioningDirectory 'quic') -TrustedPolicyKeySha256 $deployment.policyPublicKeySha256 -TrustedCodeSignerThumbprint $TrustedCodeSignerThumbprint -LogPath $quicLog}
+    & sc.exe failure KermariaVpnQuicL3Active reset= 86400 actions= restart/10000/restart/30000/restart/60000|Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Reprise SCM du relais non configurée.'}
     [ordered]@{schema='kermaria-candidate-owner-v1';scope='PREPRODUCTION_CANDIDATE';machineUuid=$machine;organization=$deployment.organization;apiProgram=$apiProgram;apiImage=$image;apiService=$apiName;crlProgram=$crlProgram;crlImage=$crlImage;crlService=$crlName;pkiProgram=$pkiProgram;bundleSource=$manifest.sourceCommit}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $root 'owner.json') -Encoding UTF8
     Write-CandidateAudit $audit 'server.install' 'installed_not_started'
     Write-Output 'Services candidats créés en automatique ; premier démarrage explicite après contrôle de la CRL et des identités.'
