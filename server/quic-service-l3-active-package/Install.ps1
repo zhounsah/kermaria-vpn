@@ -76,6 +76,7 @@ foreach ($log in @('stdout.log','stderr.log','admin-audit.jsonl')) { New-Item -I
 if ($LASTEXITCODE -ne 0) { throw 'ACL des fichiers de données non appliquée.' }
 
 $exe = Join-Path $dest 'Kermaria.QuicServiceL3Active.exe'
-& sc.exe create $name "binPath= `"$exe`"" 'start= demand' 'obj= LocalSystem' | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Création SCM échouée.' }
+New-Service -Name $name -BinaryPathName ('"' + $exe + '"') -DisplayName 'Kermaria VPN QUIC L3 actif candidat' -StartupType Manual -ErrorAction Stop | Out-Null
+$created = Get-CimInstance Win32_Service -Filter "Name='$name'" -ErrorAction Stop
+if ($created.StartName -ne 'LocalSystem' -or $created.StartMode -ne 'Manual') { throw 'Identité ou démarrage SCM incorrect.' }
 Write-Output 'Service installé en démarrage manuel avec données provisionnées.'
