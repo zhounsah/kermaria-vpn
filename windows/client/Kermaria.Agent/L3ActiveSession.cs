@@ -48,7 +48,7 @@ internal static class L3ActiveSession
         void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || a.Revision != p.Revision) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); }
         CheckAdmission();
         using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
-        device.Open(p.AdapterName, true, "Kermaria"); device.Start();
+        device.Open(p.AdapterName, true, "Kermaria", L3ActiveAdapterIdentity.ForProfile(p.Organization, p.Hub, p.Id)); device.Start();
         await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop);
         CheckAdmission(); transport.CheckRevocation();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
