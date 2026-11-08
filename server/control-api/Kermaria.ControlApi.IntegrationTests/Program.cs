@@ -237,16 +237,22 @@ using var cert = certRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-
 var certDer = cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Cert);
 var certBase64 = Convert.ToBase64String(certDer);
 var thumb = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(certDer)).ToLowerInvariant();
+Check(!string.Equals(ControlApiServiceConfig.DirectoryPath, ControlApiServiceConfig.V212Directory, StringComparison.OrdinalIgnoreCase), "configuration V2-12 distincte");
+Check(!string.Equals(ControlApiServiceConfig.AuditPath, ControlApiServiceConfig.V212AuditPath, StringComparison.OrdinalIgnoreCase), "audit V2-12 distinct");
+Check(!string.Equals(UpdateStoreBootstrap.V212Root, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "DEV", "Update"), StringComparison.OrdinalIgnoreCase), "stockage V2-12 distinct");
 var machineConfig = new MachineEndpointSettings("LAB_ONLY", "198.18.10.1,198.18.20.1", 4433, thumb, thumb);
 machineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken));
 var rc2PrivateMachineConfig = machineConfig with { Addresses = "198.18.30.1" };
 rc2PrivateMachineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken));
 rc2PrivateMachineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0));
 Check(rc2PrivateMachineConfig.ParseAddresses().Single().ToString() == "198.18.30.1", "adresse du listener RC2 privé");
+var v212MachineConfig = machineConfig with { Addresses = "10.253.10.1,10.253.20.1" };
+v212MachineConfig.Validate(new LabSettings(admin, auditor, "org-lab", path, 0));
+Check(v212MachineConfig.ParseAddresses().Select(x => x.ToString()).SequenceEqual(new[] { "10.253.10.1", "10.253.20.1" }), "adresses explicites V2-12");
 foreach (var invalid in new[] {
     machineConfig with { Mode = "" }, machineConfig with { Addresses = "127.0.0.1" },
     machineConfig with { Addresses = "198.18.10.1,198.18.10.1" }, machineConfig with { Port = 0 },
-    machineConfig with { Addresses = "198.18.30.2" },
+    machineConfig with { Addresses = "198.18.30.2" }, machineConfig with { Addresses = "10.253.10.2" }, machineConfig with { Addresses = "0.0.0.0" }, machineConfig with { Addresses = "8.8.8.8" },
     machineConfig with { ServerCertificateSha256 = thumb.ToUpperInvariant() } }) {
     try { invalid.Validate(new LabSettings(admin, auditor, "org-lab", path, 0, enginePort, engineToken, controlToken)); throw new Exception("configuration machine acceptée"); }
     catch (InvalidOperationException) { }

@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { UpdateRequests, UpdateRequestError, listUpdaterEnrollments } from "../src/updateApi.ts";
+import { UpdateRequests, UpdateRequestError, listUpdaterEnrollments, eligibleUpdaterClients } from "../src/updateApi.ts";
 const json = (body, status = 200) => new Response(JSON.stringify(body), {status});
 const requestId = "11111111-1111-4111-8111-111111111111";
 
 test("liste : seuls les états du contrat sont affichables", async t => {
   const old = globalThis.fetch; t.after(() => globalThis.fetch = old);
   const entries = ["pending", "approved", "revoked"].map((status, i) => ({clientId:`c${i}`,requestId:`11111111-1111-4111-8111-11111111111${i}`,status}));
-  globalThis.fetch = async (url, options) => { assert.equal(url, "/api/v1/updates/enrollments"); assert.equal(options.cache, "no-store"); return json({enrollments:entries}); };
-  assert.deepEqual(await listUpdaterEnrollments(), entries);
-  entries[0].status = "connected"; await assert.rejects(listUpdaterEnrollments(), /unexpected/);
-  globalThis.fetch = async () => json({}, 503); await assert.rejects(listUpdaterEnrollments(), e => e instanceof UpdateRequestError && e.status === 503);
+  globalThis.fetch = async (url, options) => { assert.equal(url, "/api/v1/updates/enrollments"); assert.equal(options.cache, "no-store"); return json({mode:"LAB_ONLY",organization:"org",enrollments:entries}); };
+  assert.deepEqual(await listUpdaterEnrollments("org"), entries);
+  entries[0].status = "connected"; await assert.rejects(listUpdaterEnrollments("org"), /unexpected/);
+  globalThis.fetch = async () => json({}, 503); await assert.rejects(listUpdaterEnrollments("org"), e => e instanceof UpdateRequestError && e.status === 503);
 });
 
 test("mutations : contrat, CSRF, refus et reprise idempotente", async t => {
@@ -42,4 +42,15 @@ test("approbation et révocation : les refus serveur restent des erreurs", async
       await assert.rejects(api.enrollmentMutation(action, requestId, action === "approve" ? {certificateDerBase64:"BAUG"} : null, "motif test"), e => e instanceof UpdateRequestError && e.status === code);
     }
   }
+});
+
+test("cibles updater : seuls les clients approuvés sans ambiguïté sont proposés", () => {
+  const entry = (clientId, status) => ({clientId, requestId: crypto.randomUUID(), status});
+  assert.deepEqual(eligibleUpdaterClients([entry("a", "approved"), entry("b", "pending"), entry("c", "revoked"), entry("d", "approved"), entry("d", "approved")]), ["a"]);
+});
+
+test("liste : refuse une autre organisation", async t => {
+  const old = globalThis.fetch; t.after(() => globalThis.fetch = old);
+  globalThis.fetch = async () => json({mode:"LAB_ONLY", organization:"autre", enrollments:[]});
+  await assert.rejects(listUpdaterEnrollments("org"), /unexpected/);
 });

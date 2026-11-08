@@ -26,6 +26,34 @@ if (args.Contains("--service-prod-standby", StringComparer.Ordinal))
     return;
 }
 
+// Instance de qualification V2-12 : chemins et entrée SCM distincts de l'API LAB existante.
+if (args.SequenceEqual(["--initialize-update-store-v212"]))
+{
+    var config = ControlApiServiceConfig.LoadV212();
+    if (!config.EnableUpdateStore || config.Machine is null) throw new InvalidDataException("Configuration V2-12 incomplète.");
+    using var initialization = UpdateStoreBootstrap.OpenV212(config.Organization, initialize: true);
+    Console.WriteLine("Stockage V2-12 LAB_ONLY initialisé.");
+    return;
+}
+if (args.Contains("--service-lab-v212", StringComparer.Ordinal))
+{
+    if (!args.SequenceEqual(["--service-lab-v212"]) || !WindowsServiceHelpers.IsWindowsService()) throw new InvalidOperationException("Mode V2-12 réservé au SCM.");
+    try
+    {
+        ControlApiServiceConfig.RequireLocalSystem();
+        var config = ControlApiServiceConfig.LoadV212();
+        if (!config.EnableUpdateStore || config.Machine is null) throw new InvalidDataException("Configuration V2-12 incomplète.");
+        ControlApiServiceConfig.CheckV212Audit(ControlApiServiceConfig.V212AuditPath);
+        var serviceSettings = config.Settings(ControlApiServiceConfig.V212AuditPath);
+        using var update = UpdateStoreBootstrap.OpenV212(config.Organization);
+        await ControlApi.Build([], serviceSettings, updateStore: update.Store, machineJournal: update.MachineJournal, inventory: update.Inventory,
+            machineUpdateDelivery: update.CreateDelivery(), windowsService: true, auditGuard: ControlApiServiceConfig.CheckV212Audit,
+            windowsServiceName: "KermariaVpnControlApiV212").RunAsync();
+    }
+    catch (Exception) { Environment.ExitCode = 1; }
+    return;
+}
+
 // Diagnostic local explicite : vérifie le même contrôle que l'approbation serveur.
 if (args.Contains("--inspect-lab-signature", StringComparer.Ordinal))
 {
@@ -400,7 +428,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null, string windowsServiceName = "KermariaVpnControlApiLab")
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -409,7 +437,7 @@ public static class ControlApi
         var builder = windowsService
             ? WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory })
             : WebApplication.CreateBuilder(args);
-        if (windowsService) builder.Services.AddWindowsService(options => options.ServiceName = "KermariaVpnControlApiLab");
+        if (windowsService) builder.Services.AddWindowsService(options => options.ServiceName = windowsServiceName);
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, settings.Port);

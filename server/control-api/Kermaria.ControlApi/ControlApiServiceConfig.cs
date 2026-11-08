@@ -21,6 +21,11 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
     internal static string UpdateEnrollmentPath => AuditPath + ".update-enrollments.jsonl";
 
     internal static ControlApiServiceConfig Load() => Load(DirectoryPath, UpdateStorageProtection.CheckDirectory, CheckSecretFile);
+    internal static string V212Directory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "V212UpdateLab", "ControlApi");
+    internal static string V212AuditPath => Path.Combine(V212Directory, "audit", "api-audit.jsonl");
+    internal static ControlApiServiceConfig LoadV212() => Load(V212Directory, UpdateStorageProtection.CheckDirectory, CheckSecretFile);
+    internal static void CheckV212Audit(string path) => CheckAuditAt(path, V212AuditPath);
+
 
     private static void CheckSecretFile(string path)
     {
@@ -69,15 +74,16 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
             throw new InvalidDataException("Compte LocalSystem requis.");
     }
 
-    internal static void CheckAudit(string path)
+    internal static void CheckAudit(string path) => CheckAuditAt(path, AuditPath);
+    private static void CheckAuditAt(string path, string auditPath)
     {
-        UpdateStorageProtection.CheckDirectory(AuditDirectory);
+        UpdateStorageProtection.CheckDirectory(Path.GetDirectoryName(auditPath)!);
         var full = Path.GetFullPath(path);
-        if (!string.Equals(full, Path.GetFullPath(AuditPath), StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(full, Path.GetFullPath(UpdateEnrollmentPath), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(full, Path.GetFullPath(auditPath), StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(full, Path.GetFullPath(auditPath + ".update-enrollments.jsonl"), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Chemin d'audit incorrect.");
         if (File.Exists(path)) UpdateStorageProtection.CheckFile(path);
-        else if (!string.Equals(full, Path.GetFullPath(UpdateEnrollmentPath), StringComparison.OrdinalIgnoreCase))
+        else if (!string.Equals(full, Path.GetFullPath(auditPath + ".update-enrollments.jsonl"), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Journal d'audit absent.");
     }
 }

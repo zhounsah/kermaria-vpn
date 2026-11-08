@@ -140,12 +140,19 @@ export function validDerBase64(value: string): boolean {
   if (!value || value.length > 350000 || value.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false;
   try { return btoa(atob(value)) === value; } catch { return false; }
 }
-export async function listUpdaterEnrollments(): Promise<UpdaterEnrollment[]> {
+export async function listUpdaterEnrollments(organization: string): Promise<UpdaterEnrollment[]> {
   const response = await fetch("/api/v1/updates/enrollments", {cache: "no-store"});
   if (!response.ok) throw new UpdateRequestError(response.status);
   const value: unknown = await response.json();
-  if (!value || typeof value !== "object" || !("enrollments" in value) || !Array.isArray(value.enrollments) || value.enrollments.length > 10000) throw new Error("unexpected");
+  if (!value || typeof value !== "object" || !("mode" in value) || value.mode !== "LAB_ONLY" || !("organization" in value) || value.organization !== organization || !("enrollments" in value) || !Array.isArray(value.enrollments) || value.enrollments.length > 10000) throw new Error("unexpected");
   const entries = value.enrollments as UpdaterEnrollment[];
   if (entries.some(e => !e || typeof e.clientId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || typeof e.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(e.requestId) || !["pending", "approved", "revoked"].includes(e.status)) || new Set(entries.map(e => e.requestId)).size !== entries.length) throw new Error("unexpected");
   return entries.map(({clientId, requestId, status}) => ({clientId, requestId, status}));
+}
+
+// Seule une identité updater approuvée et unique peut être présentée comme cible.
+export function eligibleUpdaterClients(entries: UpdaterEnrollment[]): string[] {
+  const counts = new Map<string, number>();
+  for (const entry of entries) if (entry.status === "approved") counts.set(entry.clientId, (counts.get(entry.clientId) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count === 1).map(([id]) => id);
 }

@@ -22,7 +22,7 @@ public sealed record MachineEndpointSettings(string Mode, string Addresses, int 
     {
         var items = Addresses.Split(',', StringSplitOptions.None);
         if (items.Length is < 1 or > 2 || items.Distinct(StringComparer.Ordinal).Count() != items.Length ||
-            items.Any(x => x is not ("198.18.10.1" or "198.18.20.1" or "198.18.30.1")))
+            items.Any(x => x is not ("198.18.10.1" or "198.18.20.1" or "198.18.30.1" or "10.253.10.1" or "10.253.20.1")))
             throw new InvalidOperationException("Adresses du relais LAB_ONLY invalides.");
         return items.Select(IPAddress.Parse).ToArray();
     }

@@ -1,10 +1,9 @@
 import { UpdaterEnrollmentPanel } from "./UpdaterEnrollmentPanel";
 import { useEffect, useRef, useState } from "react";
-import { listEnrollments } from "./api";
 import { UpdatePanel, type UpdateSnapshot } from "./UpdatePanel";
 import { UpdateGroupPanel } from "./UpdateGroupPanel";
 
-import { UpdateRequests, isMsiVersion, readAutomaticPolicy, type UpdateStatus } from "./updateApi";
+import { UpdateRequests, UpdateRequestError, isMsiVersion, readAutomaticPolicy, listUpdaterEnrollments, eligibleUpdaterClients, type UpdateStatus } from "./updateApi";
 
 // Le navigateur ne décide pas de la confiance ; le serveur valide signatures et droits.
 export function UpdateSection({ csrf, organization, canManage }: { csrf: string; organization: string; canManage: boolean }) {
@@ -15,8 +14,8 @@ export function UpdateSection({ csrf, organization, canManage }: { csrf: string;
   const requestId = useRef(0);
   async function refresh() {
     const current = ++requestId.current;
-    const enrolledRequest = listEnrollments(csrf, organization).catch(error => {
-      if (error instanceof TypeError || error instanceof Error && error.message === "unavailable") return null;
+    const enrolledRequest = listUpdaterEnrollments(organization).catch(error => {
+      if (error instanceof TypeError || error instanceof UpdateRequestError && error.status === 503) return null;
       throw error;
     });
     const [response, enrolled, resultResponse, inventoryResponse] = await Promise.all([fetch("/api/v1/updates/status", { cache: "no-store" }), enrolledRequest, fetch("/api/v1/updates/results", { cache: "no-store" }), fetch("/api/v1/updates/inventory", { cache: "no-store" })]);
@@ -39,12 +38,10 @@ export function UpdateSection({ csrf, organization, canManage }: { csrf: string;
           !r.receivedAt || !Number.isFinite(Date.parse(r.receivedAt)) || r.source !== "machine_report")) throw new Error("unexpected");
       inventory = value.reports; inventoryAvailable = true;
     } else if (inventoryResponse.status !== 503) throw new Error("unavailable");
-    const ids = new Map<string, number>();
-    for (const entry of enrolled?.enrollments ?? []) if (entry.lastConfirmedState === "applied") ids.set(entry.clientId, (ids.get(entry.clientId) ?? 0) + 1);
     const reports = new Map(inventory.map(r => [r.clientId, r]));
-    const clients = (enrolled?.enrollments ?? []).filter(e => e.lastConfirmedState === "applied" && ids.get(e.clientId) === 1).map(e => {
-      const reported = reports.get(e.clientId);
-      return { id: e.clientId, state: e.clientSession === "connected" ? "connecté observé" : e.clientSession === "not_observed" ? "non observé" : "indisponible", version: reported?.productVersion ?? null, reportedAt: reported?.receivedAt ?? null };
+    const clients = eligibleUpdaterClients(enrolled ?? []).map(id => {
+      const reported = reports.get(id);
+      return { id, state: "enrôlement updater approuvé", version: reported?.productVersion ?? null, reportedAt: reported?.receivedAt ?? null };
     });
     if (current !== requestId.current) return;
     setRevision(status.catalogRevision); setSnapshot({ automaticPolicy: readAutomaticPolicy(status.automaticPolicy), revision: status.catalogRevision, catalogStatus: status.catalogRevision === null ? "absent" : status.catalogStatus === "stored" ? "stored" : "expired", releases: status.packages, clients, targetsAvailable: enrolled !== null, inventory, inventoryAvailable, results, resultsAvailable, rollouts: status.rollouts }); setError("");

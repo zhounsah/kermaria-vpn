@@ -25,7 +25,7 @@ export function UpdaterEnrollmentPanel({csrf, organization, canManage}: {csrf: s
   async function refresh() {
     const current = ++generation.current;
     try {
-      const result = await listUpdaterEnrollments();
+      const result = await listUpdaterEnrollments(organization);
       if (current === generation.current) { setEntries(result); setListError(""); }
     } catch (error) {
       if (current === generation.current) { setEntries(null); setListError(messageFor(error)); }
