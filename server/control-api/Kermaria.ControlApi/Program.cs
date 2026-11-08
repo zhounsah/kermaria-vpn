@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Negotiate;
 
 if (args.Length > 0 && args[0] is "--service-candidate" or "--initialize-update-store-candidate")
 {
@@ -132,7 +134,7 @@ using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery(), renewal: updateBootstrap?.CreateRenewal()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY")
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null)
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -157,7 +159,8 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             (WebOrigin.Length != 0 && !ValidWebOrigin(WebOrigin)) ||
             UpdateEnrollmentRootSha256 is null ||
             (UpdateEnrollmentRootSha256.Length != 0 && !EngineStatusClient.ValidThumbprint(UpdateEnrollmentRootSha256)) ||
-            (Machine is not null && UpdateEnrollmentRootSha256.Length != 0 && Machine.RootCertificateSha256 != UpdateEnrollmentRootSha256))
+            (Machine is not null && UpdateEnrollmentRootSha256.Length != 0 && Machine.RootCertificateSha256 != UpdateEnrollmentRootSha256) ||
+            (AllowedWindowsAdminGroupSid is not null && (DeploymentScope != "PREPRODUCTION_CANDIDATE" || !WindowsAdminLogin.ValidDomainAdminSid(AllowedWindowsAdminGroupSid))))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
     }
@@ -464,6 +467,8 @@ public static class ControlApi
             ? WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory })
             : WebApplication.CreateBuilder(args);
         if (windowsService) builder.Services.AddWindowsService(options => options.ServiceName = windowsServiceName);
+        if (settings.AllowedWindowsAdminGroupSid is not null)
+            builder.Services.AddAuthentication().AddNegotiate();
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, settings.Port);
@@ -493,6 +498,17 @@ public static class ControlApi
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         if (enrollmentRoot is not null) app.Lifetime.ApplicationStopped.Register(enrollmentRoot.Dispose);
+        // Le listener mTLS machine est traité avant le middleware d'authentification Windows.
+        if (machine is not null) app.Use(async (context, next) => {
+            if (!machine.IsListener(context)) { await next(context); return; }
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            var correlation = Guid.NewGuid().ToString("N");
+            context.Items["correlation"] = correlation;
+            context.Items["deploymentScope"] = settings.DeploymentScope;
+            await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System, renewal);
+        });
+        if (settings.AllowedWindowsAdminGroupSid is not null) app.UseAuthentication();
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -500,11 +516,6 @@ public static class ControlApi
             var correlation = Guid.NewGuid().ToString("N");
             context.Items["correlation"] = correlation;
             context.Items["deploymentScope"] = settings.DeploymentScope;
-            if (machine is not null && machine.IsListener(context))
-            {
-                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System, renewal);
-                return;
-            }
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }
             var auth = context.Request.Headers.Authorization.ToString();
             var candidate = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth[7..] : "";
@@ -515,12 +526,25 @@ public static class ControlApi
                 (settings.WebOrigin.StartsWith("https://", StringComparison.Ordinal) == context.Request.IsHttps);
             const string cookieName = "kvpn_admin_session";
             var cookie = context.Request.Cookies[cookieName];
-            if (context.Request.Path == "/api/v1/admin-session/login") {
+            bool windowsLogin = context.Request.Path == "/api/v1/admin-session/windows-login";
+            if (context.Request.Path == "/api/v1/admin-session/login" || windowsLogin) {
+                if (windowsLogin && settings.AllowedWindowsAdminGroupSid is null) { context.Response.StatusCode = 404; return; }
                 if (!HttpMethods.IsPost(context.Request.Method) || !originOk || context.Request.Headers["X-KVPN-Login"] != "1") {
                     state.Audit(null, "admin.session.login", "", "forbidden", correlation); context.Response.StatusCode = 403; return;
                 }
+                if (windowsLogin) {
+                    var result = await context.AuthenticateAsync(NegotiateDefaults.AuthenticationScheme);
+                    if (!result.Succeeded || result.Principal?.Identity?.IsAuthenticated != true) {
+                        state.Audit(null, "admin.session.windows-login", "", "unauthorized", correlation);
+                        await context.ChallengeAsync(NegotiateDefaults.AuthenticationScheme); return;
+                    }
+                    bearer = WindowsAdminLogin.Authorize(result.Principal, settings.AllowedWindowsAdminGroupSid!, settings.Organization);
+                    if (bearer is null) {
+                        state.Audit(null, "admin.session.windows-login", "", "forbidden", correlation); context.Response.StatusCode = 403; return;
+                    }
+                }
                 if (bearer is null) { state.Audit(null, "admin.session.login", "", "unauthorized", correlation); context.Response.StatusCode = 401; return; }
-                if (!state.Audit(bearer, "admin.session.login", "", "accepted", correlation)) { context.Response.StatusCode = 503; return; }
+                if (!state.Audit(bearer, windowsLogin ? "admin.session.windows-login" : "admin.session.login", "", "accepted", correlation)) { context.Response.StatusCode = 503; return; }
                 var created = sessions.Create(bearer);
                 if (created is null) { context.Response.StatusCode = 503; return; }
                 sessions.Revoke(cookie);

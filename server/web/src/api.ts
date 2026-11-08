@@ -68,6 +68,9 @@ async function sessionResponse(response: Response): Promise<string> {
 export async function loginAdmin(secret: string): Promise<string> {
   return sessionResponse(await fetch("/api/v1/admin-session/login", {method:"POST", headers:{Authorization:"Bearer " + secret, "X-KVPN-Login":"1"}, cache:"no-store"}));
 }
+export async function loginWindowsAdmin(): Promise<string> {
+  return sessionResponse(await fetch("/api/v1/admin-session/windows-login", {method:"POST", credentials:"same-origin", headers:{"X-KVPN-Login":"1"}, cache:"no-store"}));
+}
 export async function restoreAdminSession(): Promise<string> {
   return sessionResponse(await fetch("/api/v1/admin-session", {cache:"no-store"}));
 }

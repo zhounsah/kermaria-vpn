@@ -20,6 +20,18 @@ internal static class PreproductionCandidateTests
             string path = Path.Combine(dir, "service.json"); File.WriteAllText(path, JsonSerializer.Serialize(cfg, json));
             var loaded = ControlApiServiceConfig.LoadFile(path, "PREPRODUCTION_CANDIDATE", _ => { }, _ => { });
             Check(loaded.Settings(Path.Combine(dir, "audit.jsonl")).DeploymentScope == "PREPRODUCTION_CANDIDATE", "Portée candidate perdue");
+            Check(loaded.AllowedWindowsAdminGroupSid is null, "Authentification Windows activée par défaut");
+            const string adminGroupSid = "S-1-5-21-111-222-333-512";
+            File.WriteAllText(path, JsonSerializer.Serialize(cfg with { AllowedWindowsAdminGroupSid = adminGroupSid }, json));
+            var windowsConfig = ControlApiServiceConfig.LoadFile(path, "PREPRODUCTION_CANDIDATE", _ => { }, _ => { });
+            Check(windowsConfig.Settings(Path.Combine(dir, "audit.jsonl")).AllowedWindowsAdminGroupSid == adminGroupSid,
+                "SID de groupe non transmis exactement aux paramètres");
+            foreach (var invalidSid in new[] { "", "S-1-5-32-544", "S-1-5-21-111-222-333-513", "S-1-5-21-111-222-333-512-1" }) {
+                File.WriteAllText(path, JsonSerializer.Serialize(cfg with { AllowedWindowsAdminGroupSid = invalidSid }, json));
+                try { _ = ControlApiServiceConfig.LoadFile(path, "PREPRODUCTION_CANDIDATE", _ => { }, _ => { }); throw new Exception("Configuration SID invalide acceptée"); }
+                catch (InvalidOperationException) { }
+            }
+            File.WriteAllText(path, JsonSerializer.Serialize(cfg, json));
             try { (server with { FreshCrlUrl = null, FreshCrlStateDirectory = null }).Validate(loaded.Settings(Path.Combine(dir, "audit.jsonl"))); throw new Exception("CRL fraîche absente acceptée"); } catch (InvalidOperationException) { }
             try { (server with { FreshCrlUrl = "https://example.invalid/crl" }).Validate(loaded.Settings(Path.Combine(dir, "audit.jsonl"))); throw new Exception("URL CRL non prise en charge acceptée"); } catch (InvalidOperationException) { }
             try { (server with { FreshCrlStateDirectory = "relative" }).Validate(loaded.Settings(Path.Combine(dir, "audit.jsonl"))); throw new Exception("Chemin CRL relatif accepté"); } catch (InvalidOperationException) { }

@@ -17,7 +17,7 @@ p = argparse.ArgumentParser()
 p.add_argument('--organization', required=True)
 p.add_argument('--hub', required=True)
 p.add_argument('--client-one', type=Path, required=True)
-p.add_argument('--client-two', type=Path, required=True)
+p.add_argument('--client-two', type=Path)
 p.add_argument('--private-directory', type=Path, required=True)
 p.add_argument('--public-directory', type=Path, required=True)
 p.add_argument('--revision', type=int, default=1)
@@ -36,8 +36,9 @@ key_file = private / 'vpn-policy-private.bin'
 journal = private / 'vpn-journal-key.bin'
 if key_file.exists() or journal.exists():
     raise ValueError('Clés présentes ; aucune substitution')
-certs = [x509.load_der_x509_certificate(path.read_bytes()) for path in (args.client_one, args.client_two)]
-if certs[0].fingerprint(hashes.SHA256()) == certs[1].fingerprint(hashes.SHA256()):
+paths = [args.client_one] + ([args.client_two] if args.client_two else [])
+certs = [x509.load_der_x509_certificate(path.read_bytes()) for path in paths]
+if len({c.fingerprint(hashes.SHA256()) for c in certs}) != len(certs):
     raise ValueError('Identités clientes confondues')
 for certificate in certs:
     uris = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.UniformResourceIdentifier)
@@ -55,11 +56,11 @@ with journal.open('xb') as output:
     output.write(os.urandom(32))
 public.mkdir()
 policy = dict(version=2, lab_only=False, organization_id=args.organization, revision=args.revision,
-              issued_at=now, expires_at=expires, revoked_subjects=[], max_sessions=2, queue_capacity=8,
+              issued_at=now, expires_at=expires, revoked_subjects=[], max_sessions=len(certs), queue_capacity=8,
               bindings=[dict(certificate_der=list(c.public_bytes(serialization.Encoding.DER)), organization_id=args.organization,
                              hub_id=args.hub, port_id=i+1, vlan_id=10, source_mac=[2,19,0,0,0,i+1]) for i,c in enumerate(certs)],
-              rules=[dict(organization_id=args.organization,hub_id=args.hub,from_port=1,to_port=2),
-                     dict(organization_id=args.organization,hub_id=args.hub,from_port=2,to_port=1)])
+              rules=[dict(organization_id=args.organization,hub_id=args.hub,from_port=i+1,to_port=j+1)
+                     for i in range(len(certs)) for j in range(len(certs)) if i != j])
 payload = json.dumps(policy, separators=(',',':')).encode()
 (public/'policy.json').write_bytes(payload)
 (public/'policy.sig').write_bytes(key.sign(payload))

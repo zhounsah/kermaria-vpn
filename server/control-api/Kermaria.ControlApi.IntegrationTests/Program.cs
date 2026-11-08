@@ -10,6 +10,19 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 
 using Microsoft.Extensions.DependencyInjection;
 
+if (args.SequenceEqual(new[] { "--windows-authorization-boundary" }))
+{
+    WindowsLoginTests.RunAuthorizationBoundary();
+    return;
+}
+
+if (args.SequenceEqual(new[] { "--windows-login-disabled" }))
+{
+    PreproductionCandidateTests.Run();
+    await WindowsLoginTests.RunDisabledAsync();
+    return;
+}
+
 if (args.SequenceEqual(new[] { "--v213-order-close" }))
 {
     await V213OrderCloseTests.RunAsync();
@@ -37,6 +50,8 @@ UpdateStoreTests.Run();
 UpdateApprovalTests.Run();
 UpdateBootstrapTests.Run();
 PreproductionCandidateTests.Run();
+WindowsLoginTests.RunAuthorizationBoundary();
+await WindowsLoginTests.RunDisabledAsync();
 await FreshCrlAdmissionTests.RunAsync();
 await CandidateUpdaterTrustTests.RunAsync();
 ControlApiServiceTests.Run();
