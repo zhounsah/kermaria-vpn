@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http.Features;
 public sealed record UpdateRolloutRequest(long CatalogRevision, string Version, string[] Clients,
     DateTimeOffset NotBefore, int BatchSize, int IntervalMinutes);
 public sealed record UpdateApprovalRequest(long CatalogRevision);
+public sealed record UpdateOrderCloseRequest(string ClientId, string RecoveryEvidenceSha256);
 public sealed record UpdateGroupRolloutRequest(long CatalogRevision, string Version, string GroupId, long GroupRevision,
     DateTimeOffset NotBefore, int BatchSize, int IntervalMinutes);
 
@@ -119,6 +120,44 @@ public static class UpdateAdminEndpoints
                     receivedAt = e.ReceivedAt, source = "machine_report"
                 }).ToArray();
                 return Results.Ok(new { mode = (string)c.Items["deploymentScope"]!, organization = actor.Organization, reports = rows });
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
+        });
+
+        app.MapPost("/api/v1/updates/orders/{deploymentId}/close", async (HttpContext c, string deploymentId) =>
+        {
+            const string action = "update.order.close";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            try {
+                if (journal is null) return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503));
+                if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, action, "invalid_content_type", Results.StatusCode(415));
+                if (!Guid.TryParseExact(deploymentId, "D", out var id) || id == Guid.Empty || deploymentId != id.ToString("D"))
+                    return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest());
+                var input = await ReadJson<UpdateOrderCloseRequest>(c, 8192);
+                if (!LabSettings.ValidId(input.ClientId ?? "") || input.RecoveryEvidenceSha256 is not { Length: 64 } ||
+                    !input.RecoveryEvidenceSha256.All(ch => ch is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F'))
+                    return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest());
+                var created = store!.CloseOrder(journal, actor!, key, id, input.ClientId!, input.RecoveryEvidenceSha256.ToUpperInvariant(), reasonHash!, clock.GetUtcNow());
+                return Finish(c, audit, actor!, action, created ? "closed" : "replay", Results.Json(new {
+                    deploymentId, clientId = input.ClientId, status = "manual_review_closed", installation = "not_asserted"
+                }, statusCode: created ? 201 : 200));
+            } catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
+
+        app.MapGet("/api/v1/updates/orders/closures", (HttpContext c) =>
+        {
+            var actor = (Principal)c.Items["principal"]!;
+            if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
+            if (journal is null) return Results.StatusCode(503);
+            try {
+                var rows = journal.Read(actor.Organization).Where(e => e.Kind == "closed").Select(e => new {
+                    deploymentId = e.Binding.DeploymentId, clientId = e.Binding.ClientId, version = e.Binding.Version,
+                    status = "manual_review_closed", at = e.At, actor = e.Closure!.Actor,
+                    recoveryEvidenceSha256 = e.Closure.RecoveryEvidenceSha256, reasonHash = e.Closure.ReasonHash
+                }).ToArray();
+                return Results.Ok(new { organization = actor.Organization, closures = rows });
             } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
         });
 

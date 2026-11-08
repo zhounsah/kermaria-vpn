@@ -6,8 +6,9 @@ public sealed class MachineResultConflictException(string message) : Exception(m
 
 public sealed record MachineOrderBinding(string Organization, string ClientId, string CertificateSha256,
     string DeploymentId, long Sequence, string Version);
+public sealed record MachineClosure(string Actor, Guid IdempotencyKey, string RecoveryEvidenceSha256, string ReasonHash);
 public sealed record MachineJournalEvent(string Kind, DateTimeOffset At, MachineOrderBinding Binding,
-    SignedUpdateCatalog? Envelope, string? ResultBase64, string? EventId);
+    SignedUpdateCatalog? Envelope, string? ResultBase64, string? EventId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MachineClosure? Closure = null);
 public sealed record MachineJournalState(int Format, string KeySha256, MachineJournalEvent[] Events);
 
 // Offline journal. An entry is an issuance record, not proof of delivery or installation.
@@ -23,6 +24,8 @@ public sealed class UpdateMachineJournal : IDisposable
     private readonly List<MachineJournalEvent> events = [];
     private readonly Dictionary<Guid, MachineJournalEvent> orders = [];
     private readonly Dictionary<Guid, MachineJournalEvent> results = [];
+    private readonly Dictionary<Guid, MachineJournalEvent> closures = [];
+    private readonly Dictionary<Guid, MachineJournalEvent> closureKeys = [];
     private readonly Dictionary<(string Organization, string ClientId), long> sequences = [];
     private readonly Dictionary<(string Organization, string ClientId), string> clientCertificates = [];
     private readonly Dictionary<string, (string Organization, string ClientId)> certificateClients = new(StringComparer.Ordinal);
@@ -109,6 +112,7 @@ public sealed class UpdateMachineJournal : IDisposable
             if (binding.Organization != organization || binding.ClientId != clientId || binding.CertificateSha256 != certificateSha256 ||
                 binding.Sequence != result.Sequence || binding.Version != result.Version)
                 throw new MachineResultConflictException("Identité ou ordre incohérent.");
+            if (closures.ContainsKey(orderId)) throw new MachineResultConflictException("Ordre clôturé administrativement.");
             string encoded = Convert.ToBase64String(resultBytes);
             if (results.TryGetValue(eventId, out var existing))
             {
@@ -118,6 +122,47 @@ public sealed class UpdateMachineJournal : IDisposable
             ValidateTransition(orderId, result.State);
             Commit(new("result", at, binding, null, encoded, result.EventId)); return true;
         }
+    }
+
+    public bool Close(Principal actor, Guid idempotencyKey, Guid deploymentId, string clientId,
+        string recoveryEvidenceSha256, string reasonHash, DateTimeOffset at)
+    {
+        lock (sync)
+        {
+            CheckReady();
+            var closure = new MachineClosure(actor.Name, idempotencyKey, recoveryEvidenceSha256, reasonHash);
+            ValidateClosure(closure);
+            if (actor.Role != "admin" || !LabSettings.ValidId(actor.Organization ?? "") || !LabSettings.ValidId(clientId ?? "") || deploymentId == Guid.Empty)
+                throw new InvalidDataException("Clôture invalide.");
+            if (closureKeys.TryGetValue(idempotencyKey, out var prior))
+            {
+                if (prior.Closure != closure || prior.Binding.Organization != actor.Organization || prior.Binding.ClientId != clientId ||
+                    prior.Binding.DeploymentId != deploymentId.ToString("D")) throw new InvalidDataException("Conflit d'idempotence.");
+                return false;
+            }
+            if (!orders.TryGetValue(deploymentId, out var issued) || issued.Binding.Organization != actor.Organization || issued.Binding.ClientId != clientId ||
+                closures.ContainsKey(deploymentId) || terminalStates.ContainsKey(deploymentId))
+                throw new InvalidDataException("Ordre absent ou déjà terminé.");
+            if (OrderExpiry(issued) > at) throw new InvalidDataException("Ordre non expiré.");
+            Commit(new("closed", at, issued.Binding, null, null, null, closure));
+            return true;
+        }
+    }
+
+    private static void ValidateClosure(MachineClosure closure)
+    {
+        if (closure is null || !LabSettings.ValidId(closure.Actor ?? "") || closure.IdempotencyKey == Guid.Empty ||
+            !IsHash(closure.RecoveryEvidenceSha256) || !IsHash(closure.ReasonHash))
+            throw new InvalidDataException("Métadonnées de clôture invalides.");
+    }
+
+    private static bool IsHash(string? value) => value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F');
+
+    private static DateTimeOffset OrderExpiry(MachineJournalEvent issued)
+    {
+        var payload = Convert.FromBase64String(issued.Envelope!.Payload);
+        using var doc = JsonDocument.Parse(payload);
+        return doc.RootElement.GetProperty("expiresAt").GetDateTimeOffset();
     }
 
     // Returned records are durable local evidence, not an authenticated machine status feed.
@@ -131,7 +176,7 @@ public sealed class UpdateMachineJournal : IDisposable
         if (entry is null || entry.Binding is null) throw new InvalidDataException("Entrée vide.");
         ValidateBinding(entry.Binding);
         var id = Guid.ParseExact(entry.Binding.DeploymentId, "D");
-        if (entry.Kind == "issued" && entry.Envelope is not null && entry.ResultBase64 is null && entry.EventId is null)
+        if (entry.Kind == "issued" && entry.Envelope is not null && entry.ResultBase64 is null && entry.EventId is null && entry.Closure is null)
         {
             VerifyEnvelope(entry.Binding, entry.Envelope, entry.At);
             ValidateIdentity(entry.Binding);
@@ -141,7 +186,7 @@ public sealed class UpdateMachineJournal : IDisposable
             clientCertificates[(entry.Binding.Organization, entry.Binding.ClientId)] = entry.Binding.CertificateSha256;
             certificateClients[entry.Binding.CertificateSha256] = (entry.Binding.Organization, entry.Binding.ClientId);
         }
-        else if (entry.Kind == "result" && entry.Envelope is null && entry.ResultBase64 is not null && entry.EventId is not null)
+        else if (entry.Kind == "result" && entry.Envelope is null && entry.ResultBase64 is not null && entry.EventId is not null && entry.Closure is null)
         {
             byte[] bytes;
             try { bytes = Convert.FromBase64String(entry.ResultBase64); }
@@ -150,9 +195,17 @@ public sealed class UpdateMachineJournal : IDisposable
             var result = UpdateMachineResultContract.Parse(bytes, entry.EventId);
             var eventId = Guid.ParseExact(result.EventId, "D");
             if (result.DeploymentId != entry.Binding.DeploymentId || result.Sequence != entry.Binding.Sequence || result.Version != entry.Binding.Version ||
-                !orders.TryGetValue(id, out var issued) || issued.Binding != entry.Binding || results.ContainsKey(eventId))
+                !orders.TryGetValue(id, out var issued) || issued.Binding != entry.Binding || results.ContainsKey(eventId) || closures.ContainsKey(id))
                 throw new InvalidDataException("Résultat non lié à un ordre.");
             ValidateTransition(id, result.State); results.Add(eventId, entry); terminalStates[id] = result.State;
+        }
+        else if (entry.Kind == "closed" && entry.Envelope is null && entry.ResultBase64 is null && entry.EventId is null && entry.Closure is not null)
+        {
+            ValidateClosure(entry.Closure);
+            if (!orders.TryGetValue(id, out var issued) || issued.Binding != entry.Binding || terminalStates.ContainsKey(id) ||
+                closures.ContainsKey(id) || closureKeys.ContainsKey(entry.Closure.IdempotencyKey) || OrderExpiry(issued) > entry.At)
+                throw new InvalidDataException("Clôture non liée ou incohérente.");
+            closures.Add(id, entry); closureKeys.Add(entry.Closure.IdempotencyKey, entry);
         }
         else throw new InvalidDataException("Événement inconnu.");
     }

@@ -10,6 +10,12 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 
 using Microsoft.Extensions.DependencyInjection;
 
+if (args.SequenceEqual(new[] { "--v213-order-close" }))
+{
+    await V213OrderCloseTests.RunAsync();
+    return;
+}
+
 ProviderAuthorityTests.Run();
 UpdateAuthorityTests.Run();
 UpdateSigningTests.Run();
@@ -23,6 +29,7 @@ UpdateGroupPolicyTests.Run();
 UpdatePublicationPreflightTests.Run();
 UpdateMachineResultTests.Run();
 UpdateMachineJournalTests.Run();
+await V213OrderCloseTests.RunAsync();
 MachineUpdateDeliveryTests.Run();
 GroupDeliveryTests.Run();
 AutomaticUpdatePolicyTests.Run();

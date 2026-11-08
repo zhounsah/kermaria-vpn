@@ -286,6 +286,18 @@ public sealed partial class UpdateStore : IDisposable
         }
     }
 
+    internal bool CloseOrder(UpdateMachineJournal journal, Principal actor, Guid key, Guid deploymentId,
+        string clientId, string evidenceHash, string reasonHash, DateTimeOffset now)
+    {
+        lock (sync)
+        {
+            CheckActor(actor, key);
+            CheckReasonHash(reasonHash);
+            if (operations.ContainsKey(key)) throw new InvalidDataException("Conflit d'idempotence.");
+            return journal.Close(actor, key, deploymentId, clientId, evidenceHash, reasonHash, now);
+        }
+    }
+
     // Lock order: enrollment state, update store, machine journal. Journal commit precedes the HTTP response.
     internal SignedUpdateCatalog? PollAuthorized(LabState state, UpdateMachineJournal journal, IUpdateOrderSigner signer,
         string organization, string clientId, string certificateSha256, Uri origin, DateTimeOffset now, MachineInventoryStore? inventory = null)
@@ -301,8 +313,8 @@ public sealed partial class UpdateStore : IDisposable
                 if (plans.Length == 0 && automatic is null)
                 {
                     if (history.Any(e => e.Kind == "issued" && e.Binding.ClientId == clientId &&
-                        !history.Any(r => r.Kind == "result" && r.Binding.ClientId == clientId &&
-                            r.Binding.Version == e.Binding.Version)))
+                        !history.Any(r => (r.Kind == "result" && r.Binding.ClientId == clientId && r.Binding.Version == e.Binding.Version ||
+                             r.Kind == "closed" && r.Binding.DeploymentId == e.Binding.DeploymentId))))
                         throw new InvalidDataException("Ordre actif sans plan courant.");
                     return null;
                 }
@@ -319,8 +331,11 @@ public sealed partial class UpdateStore : IDisposable
                     throw new InvalidDataException("Retour arrière automatique interdit.");
                 // A result for this immutable package closes every attempt, including a late result
                 // arriving after a replacement order was issued.
-                if (history.Any(e => e.Kind == "result" && e.Binding.ClientId == clientId &&
+                if (history.Any(e => e.Kind is "result" or "closed" && e.Binding.ClientId == clientId &&
                     e.Binding.Version == package.Version)) return null;
+                if (history.Any(e => e.Kind == "closed" && e.Binding.ClientId == clientId &&
+                    CompareVersion(package.Version, e.Binding.Version) < 0))
+                    throw new InvalidDataException("Retour arrière après clôture interdit.");
                 if (last > 0)
                 {
                     var match = issued.SingleOrDefault(e => e.Binding.Sequence == last);
@@ -335,8 +350,14 @@ public sealed partial class UpdateStore : IDisposable
                         // The immutable order expired. Its sequence remains reserved, so a new
                         // deployment id and strictly higher attempt sequence are required.
                     }
-                    else if (!history.Any(e => e.Kind == "result" && e.Binding.DeploymentId == match.Binding.DeploymentId))
-                        throw new InvalidDataException("Ordre précédent sans résultat.");
+                    else
+                    {
+                        var closed = history.Any(e => e.Kind == "closed" && e.Binding.DeploymentId == match.Binding.DeploymentId);
+                        if (!closed && !history.Any(e => e.Kind == "result" && e.Binding.DeploymentId == match.Binding.DeploymentId))
+                            throw new InvalidDataException("Ordre précédent sans terminaison.");
+                        if (closed && CompareVersion(package.Version, match.Binding.Version) <= 0)
+                            throw new InvalidDataException("Version non supérieure à l'ordre clôturé.");
+                    }
                 }
                 if (!UpdateAuthority.IsEligible(rollout, catalog, clientId, 0, now)) return null;
                 var expiry = new[] { now.AddMinutes(10), catalog.ExpiresAt, policy.ExpiresAt, groupExpiry,
@@ -371,7 +392,7 @@ public sealed partial class UpdateStore : IDisposable
                 if (package.Sha256 != sha256) throw new InvalidDataException("Paquet demandé incorrect.");
                 var expectedUri = MachineUpdateDelivery.PackageUri(origin, revision, package);
                 var history = journal.Read(organization);
-                if (history.Any(e => e.Kind == "result" && e.Binding.ClientId == clientId && e.Binding.Version == version))
+                if (history.Any(e => e.Kind is "result" or "closed" && e.Binding.ClientId == clientId && e.Binding.Version == version))
                     throw new InvalidDataException("Résultat du paquet déjà enregistré.");
                 var latest = history.Where(e => e.Kind == "issued" && e.Binding.ClientId == clientId)
                     .OrderByDescending(e => e.Binding.Sequence).FirstOrDefault();
@@ -591,8 +612,9 @@ public sealed partial class UpdateStore : IDisposable
                     if (history.Any(e => e.Kind == "issued" && rollout.Clients.Contains(e.Binding.ClientId, StringComparer.Ordinal) &&
                         closedGroupRollouts.Any(id => operations[id].Organization == actor.Organization &&
                             operations[id].Rollout!.Clients.Contains(e.Binding.ClientId, StringComparer.Ordinal)) &&
-                        !history.Any(r => r.Kind == "result" && r.Binding.DeploymentId == e.Binding.DeploymentId &&
-                            UpdateMachineResultContract.Parse(Convert.FromBase64String(r.ResultBase64!), r.EventId!).State is "installed" or "rollback_succeeded" or "rollback_failed")))
+                        !history.Any(r => r.Binding.DeploymentId == e.Binding.DeploymentId &&
+                            (r.Kind == "closed" || r.Kind == "result" &&
+                            UpdateMachineResultContract.Parse(Convert.FromBase64String(r.ResultBase64!), r.EventId!).State is "installed" or "rollback_succeeded" or "rollback_failed"))))
                         throw new InvalidDataException("Ordre antérieur sans résultat terminal.");
                 }
                 if (!machinePolicies.TryGetValue(actor.Organization, out var policy)) throw new PublicationPolicyUnavailableException();
@@ -618,7 +640,8 @@ public sealed partial class UpdateStore : IDisposable
                     if (journal is null) throw new PublicationPolicyUnavailableException();
                     var history = journal.Read(actor.Organization);
                     if (history.Any(e => e.Kind == "issued" && rollout.Clients.Contains(e.Binding.ClientId, StringComparer.Ordinal) &&
-                        !history.Any(r => r.Kind == "result" && r.Binding.ClientId == e.Binding.ClientId && r.Binding.Version == e.Binding.Version)))
+                        !history.Any(r => r.Kind == "result" && r.Binding.ClientId == e.Binding.ClientId && r.Binding.Version == e.Binding.Version ||
+                            r.Kind == "closed" && r.Binding.DeploymentId == e.Binding.DeploymentId)))
                         throw new InvalidDataException("Ordre antérieur sans résultat : transition interdite.");
                 }
                 CheckFresh();
