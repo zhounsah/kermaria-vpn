@@ -21,11 +21,13 @@ internal static class UpdateResults
         string staging = Path.Combine(directory, "ApplyLab");
         return await Task.Run(() => ApplyMutex.Run(() => ReportLockedAsync(staging, replay, clientId, origin, metadataKey, http,
             ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order, profile), token, profile == UpdateProductProfile.Active ? _ => false : null, profile == UpdateProductProfile.Active,
-            profile == UpdateProductProfile.Active ? order => ActiveRepairVerification.VerifyAndReleaseAsync(staging,order,token) : null)), token);
+            profile == UpdateProductProfile.Active ? order => ActiveRepairVerification.VerifyAndReleaseAsync(staging,order,token) : null,
+            profile == UpdateProductProfile.Active ? (state, order) => RebootReconciliation.VerifyAsync(staging, state, order, token) : null)), token);
     }
     internal static async Task<string> ReportLockedAsync(string staging, ReplayState replay, string clientId, Uri origin,
         ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token,
-        Func<ApplyRecord, bool>? recovered = null, bool requireHealthyPhase = false, Func<Deployment,Task<bool>>? repaired = null)
+        Func<ApplyRecord, bool>? recovered = null, bool requireHealthyPhase = false, Func<Deployment,Task<bool>>? repaired = null,
+        Func<ApplyRecord, Deployment, Task<string>>? reboot = null)
     {
         checkDir(staging);
         string maintenanceMarker = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
@@ -33,7 +35,8 @@ internal static class UpdateResults
         if (TryArchive(staging, replay, clientId, origin, metadataKey, checkDir, checkFile)) return "result_archived";
         var journal = new ApplyJournal(staging, checkDir, checkFile);
         var state = journal.Read();
-        if (state is null || state.Phase is "launching" or "reboot_required") return "handoff_pending_reconciliation";
+        if (state is null || state.Phase == "launching") return "handoff_pending_reconciliation";
+        if (state.ExitCode == 1604) return "installer_suspended_manual_review";
         string orderPath = Path.Combine(staging, "order.json"), markerPath = Path.Combine(staging, "handoff.v1.json");
         byte[] orderBytes = ReadBounded(orderPath, UpdateMetadata.MaxEnvelopeBytes, checkFile);
         byte[] markerBytes = ReadBounded(markerPath, 4096, checkFile);
@@ -49,10 +52,19 @@ internal static class UpdateResults
         if (requireHealthyPhase && state.Phase == "installer_returned" && state.ExitCode == 0 && repaired is not null && await repaired(order)) {
             state = state with {Phase="healthy"}; journal.Write(state);
         }
+        bool rebootVerified = false;
+        if (state.ExitCode is 3010 or 1641)
+        {
+            if (reboot is null || state.Phase is not ("installer_returned" or "reboot_required" or "healthy")) return "handoff_pending_reconciliation";
+            string outcome = await reboot(state, order);
+            if (outcome != "reboot_verified") return outcome;
+            rebootVerified = true;
+            if (state.Phase != "healthy") { state = state with { Phase = "healthy" }; journal.Write(state); }
+        }
         string resultState;
-        bool failure = state.ExitCode != 0 && (state.Phase is "installer_failed" or "installer_returned");
+        bool failure = !rebootVerified && state.ExitCode != 0 && (state.Phase is "installer_failed" or "installer_returned");
         bool failureAcknowledged = failure && File.Exists(Path.Combine(staging, "result-acked.v1"));
-        if (state.ExitCode is 3010 or 1641 || state.ExitCode is null) return "handoff_pending_reconciliation";
+        if (state.ExitCode is null) return "handoff_pending_reconciliation";
         if (failure)
         {
             if (failureAcknowledged)
@@ -71,7 +83,7 @@ internal static class UpdateResults
         }
         else
         {
-            if (state.ExitCode != 0 || state.Phase is not ("installer_returned" or "health_unverified" or "version_observed" or "healthy"))
+            if ((!rebootVerified && state.ExitCode != 0) || state.Phase is not ("installer_returned" or "health_unverified" or "version_observed" or "healthy"))
                 return "handoff_pending_reconciliation";
             if (requireHealthyPhase && state.Phase != "healthy") return "version_observed_health_unverified";
             var health = installed(order);
@@ -188,7 +200,7 @@ internal static class UpdateResults
         if (hasRollback) { names.Add("result-rollback.v1.json"); names.Add("result-rollback-acked.v1"); }
         if (File.Exists(Path.Combine(staging, RollbackVerification.FileName)) || File.Exists(Path.Combine(destination, RollbackVerification.FileName)))
             names.Add(RollbackVerification.FileName);
-        foreach (string optional in new[] { "handoff-binding.v1.json", "handoff-retry.v1.json", "operator-repair.v1.json", "operator-repair.log", "helper-last-failure.v1.json" })
+        foreach (string optional in new[] { "handoff-binding.v1.json", "handoff-retry.v1.json", "operator-repair.v1.json", "operator-repair.log", "helper-last-failure.v1.json", RebootEvidence.FileName, RebootControl.RequestFile, RebootControl.AttemptFile, RebootQualification.ConfigFile, RebootQualification.PolicyFile, RebootQualification.AttemptFile })
             if (File.Exists(Path.Combine(staging, optional)) || File.Exists(Path.Combine(destination, optional))) names.Add(optional);
         names.Add("handoff.v1.json");
         foreach (string name in names) _ = Select(name);

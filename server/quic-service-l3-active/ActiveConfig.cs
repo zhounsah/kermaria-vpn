@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Kermaria.QuicActive;
 
 public sealed record ActiveConfig(string Schema, string Mode, string BinarySha256, string Organization,
-    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds)
+    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds, string? CrlPath = null, string? CrlHealthUrl = null)
 {
     private static bool IsPrivateHost(IPAddress ip)
     {
@@ -32,6 +32,12 @@ public sealed record ActiveConfig(string Schema, string Mode, string BinarySha25
             c.Listeners is null || c.Listeners.Length is < 1 or > 2 || c.AllowedPeers is null || c.AllowedPeers.Length is < 1 or > 32 || c.ShutdownSeconds is < 1 or > 30)
             throw new InvalidDataException("Configuration active invalide.");
         var listeners = new HashSet<IPEndPoint>();
+        if (c.CrlPath is not null && (!Path.IsPathFullyQualified(c.CrlPath) || c.CrlPath.StartsWith(@"\\",StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFullPath(c.CrlPath),c.CrlPath,StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Chemin CRL local absolu requis.");
+        if(c.CrlHealthUrl is not null && (c.CrlPath is null || !Uri.TryCreate(c.CrlHealthUrl,UriKind.Absolute,out var crlUri) ||
+            crlUri.Scheme != Uri.UriSchemeHttp || crlUri.UserInfo.Length != 0 || crlUri.Query.Length != 0 || crlUri.Fragment.Length != 0))
+            throw new InvalidDataException("Point HTTP CRL explicite requis.");
         foreach (string? value in c.Listeners)
             if (!IPEndPoint.TryParse(value, out var ep) || ep.Port == 0 || !IsPrivateHost(ep.Address) || !listeners.Add(ep)) throw new InvalidDataException("Adresse d'écoute invalide.");
         var peers = new HashSet<IPAddress>();

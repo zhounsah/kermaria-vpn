@@ -14,6 +14,8 @@ internal sealed class UpdateOrderSigner : IUpdateOrderSigner
     private readonly X509Certificate2 certificate;
     private readonly ECDsa key;
     private UpdateOrderSigner(X509Certificate2 certificate, ECDsa key) { this.certificate = certificate; this.key = key; }
+    internal ECDsa RenewalKey => key;
+    internal DateTimeOffset RenewalSignerExpiresAt => certificate.NotAfter.ToUniversalTime();
 
     internal static UpdateOrderSigner Open(string certificateSha256, ECDsa configuredPublicKey, DateTimeOffset now)
     {

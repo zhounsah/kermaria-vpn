@@ -134,7 +134,7 @@ if ($config.organization -cnotmatch '^[A-Za-z0-9_.-]{1,128}$' -or $config.mode -
 if ($ReuseExistingData) {
     if ((Get-FileHash -LiteralPath (Join-Path $root 'kvp-server-active.exe') -Algorithm SHA256).Hash -ne $config.binarySha256) { throw 'Ancien relais non conforme à sa configuration.' }
 } elseif ($config.binarySha256 -ne $entries[(Join-Path $PSScriptRoot 'kvp-server-active.exe')]) { throw 'Relais et configuration non concordants.' }
-$verifyArgs = @('--verify-provision') + @('server.der','server-key.der','client-ca.der','client.crl','policy.json','policy.sig','policy-public.bin' | ForEach-Object { Join-Path $provision.FullName $_ }) + @([string]$config.organization)
+$verifyArgs = @('--verify-provision') + @('server.der','server-key.der','client-ca.der','client.crl','policy.json','policy.sig','policy-public.bin' | ForEach-Object { if($_ -eq 'client.crl' -and $config.crlPath){Assert-LocalTree $config.crlPath;$config.crlPath}else{Join-Path $provision.FullName $_} }) + @([string]$config.organization)
 $verifyOutput = & (Join-Path $PSScriptRoot 'kvp-server-active.exe') @verifyArgs 2>$null
 if ($LASTEXITCODE -ne 0) { throw 'Validation cryptographique du provisionnement échouée.' }
 try { $verify = $verifyOutput | ConvertFrom-Json } catch { throw 'Réponse de validation invalide.' }

@@ -8,6 +8,11 @@ Test(Json("10.1.2.3:443", "10.1.2.3"), false);
 Test(Json("10.1.2.3:443", "10.1.2.4").Replace("\"mode\":\"ACTIVE_CANDIDATE\"", "\"mode\":\"LAB_ONLY\""), false);
 Test(Json("10.1.2.3:443", "10.1.2.4").Replace("\"mode\":\"ACTIVE_CANDIDATE\"", "\"mode\":\"ACTIVE_CANDIDATE\",\"Mode\":\"ACTIVE\""), false);
 Console.WriteLine("ActiveConfig: tests réussis");
+string WithCrl(string path) => Json("10.1.2.3:443","10.1.2.4").Replace("\"shutdownSeconds\":5", "\"shutdownSeconds\":5,\"crlPath\":"+System.Text.Json.JsonSerializer.Serialize(path));
+Test(WithCrl(@"C:\ProgramData\KermariaVPN\Candidate\Pki\public\ca.crl"),true);
+Test(WithCrl(@"\\server\share\ca.crl"),false);
+Test(WithCrl("relative.crl"),false);
+Console.WriteLine("Chemin CRL configurable sans partage ni chemin relatif : tests réussis");
 
 if (!RelayExit.AcceptedDuringStop(0) || RelayExit.AcceptedDuringStop(75) || RelayExit.AcceptedDuringStop(1)) throw new Exception("Classification de sortie invalide");
 Console.WriteLine("Classification des sorties : tests réussis");

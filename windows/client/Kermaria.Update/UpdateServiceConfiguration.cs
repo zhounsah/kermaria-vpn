@@ -5,8 +5,11 @@ using System.Text.Json.Serialization;
 namespace Kermaria.Update;
 
 public sealed record UpdateServiceConfiguration(string Schema, string ClientId, string Origin, string Endpoint,
-    string ClientCertificateSha256, string CodeSignerCertificateSha256, string MetadataPublicKey, string PackagePublicKey, int PollIntervalSeconds)
+    string ClientCertificateSha256, string CodeSignerCertificateSha256, string MetadataPublicKey, string PackagePublicKey, int PollIntervalSeconds,
+    string? DeploymentScope = null)
 {
+    private static readonly AsyncLocal<(string Directory, string CertificateSha256)?> CandidateContext = new();
+    internal static (string Directory, string CertificateSha256)? CurrentCandidate => CandidateContext.Value;
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = false,
@@ -27,12 +30,14 @@ public sealed record UpdateServiceConfiguration(string Schema, string ClientId, 
         UpdateMetadata.NoDuplicates(json.RootElement);
         var config = json.Deserialize<UpdateServiceConfiguration>(Options) ?? throw new InvalidDataException("Configuration vide");
         config.Validate();
+        if (config.DeploymentScope == "PREPRODUCTION_CANDIDATE")
+            CandidateContext.Value = (Path.GetFullPath(directory), config.ClientCertificateSha256);
         return config;
     }
 
     private void Validate()
     {
-        if (Schema != "kermaria-update-config-v1" || ClientId is null || ClientId.Length is < 1 or > 128 ||
+        if (Schema != "kermaria-update-config-v1" || DeploymentScope is not (null or "PREPRODUCTION_CANDIDATE") || ClientId is null || ClientId.Length is < 1 or > 128 ||
             !ClientId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ||
             ClientCertificateSha256 is null || ClientCertificateSha256.Length != 64 || !ClientCertificateSha256.All(Uri.IsHexDigit) ||
             CodeSignerCertificateSha256 is null || CodeSignerCertificateSha256.Length != 64 || !CodeSignerCertificateSha256.All(Uri.IsHexDigit) ||

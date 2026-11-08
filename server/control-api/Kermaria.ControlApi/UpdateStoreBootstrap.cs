@@ -3,12 +3,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey, string? AuthenticodeSignerSha256 = null, string? OrderSignerCertificateSha256 = null);
+internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string Organization, string CatalogPublicKey, string PackagePublicKey, string? AuthenticodeSignerSha256 = null, string? OrderSignerCertificateSha256 = null, bool EnableRenewal = false);
 
 public sealed class UpdateStoreBootstrap : IDisposable
 {
     private readonly ECDsa catalogKey, packageKey;
     private readonly string? orderSignerCertificateSha256;
+    private bool enableRenewal;
     public UpdateStore Store { get; }
     public UpdateMachineJournal MachineJournal { get; }
     public MachineInventoryStore? Inventory { get; }
@@ -18,6 +19,9 @@ public sealed class UpdateStoreBootstrap : IDisposable
     internal MachineUpdateDelivery CreateDelivery() => new(Store, MachineJournal, now =>
         orderSignerCertificateSha256 is null ? throw new InvalidDataException("Signataire d'ordre non configuré.") :
         UpdateOrderSigner.Open(orderSignerCertificateSha256, catalogKey, now), Inventory);
+
+    internal UpdateRenewalService? CreateRenewal() => !enableRenewal ? null : new(Store, now =>
+        UpdateOrderSigner.Open(orderSignerCertificateSha256 ?? throw new InvalidDataException("Signataire de renouvellement absent."), catalogKey, now));
 
     public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
         => FromMode(settings, Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE"), initialize);
@@ -34,7 +38,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
     internal static UpdateStoreBootstrap OpenV212(string organization, bool initialize = false) =>
         Open(V212Root, organization, initialize, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
 
-    internal static UpdateStoreBootstrap Open(string root, string organization, bool initialize, Action<string> checkDirectory, Action<string> checkFile, bool initializeInventory = false)
+    internal static UpdateStoreBootstrap Open(string root, string organization, bool initialize, Action<string> checkDirectory, Action<string> checkFile, bool initializeInventory = false, string expectedMode = "LAB_ONLY")
     {
         checkDirectory(root);
         string configPath = Path.Combine(root, "update-config.json"), storePath = Path.Combine(root, "store");
@@ -49,12 +53,13 @@ public sealed class UpdateStoreBootstrap : IDisposable
         UpdateStore.NoDuplicates(json.RootElement);
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 4 };
         var config = json.Deserialize<UpdateBootstrapConfig>(options) ?? throw new InvalidDataException("Configuration absente.");
-        if (config.Schema != "kermaria-update-store-v1" || config.Mode != "LAB_ONLY" || !LabSettings.ValidId(organization) || config.Organization != organization)
+        if (config.Schema != "kermaria-update-store-v1" || config.Mode != expectedMode || expectedMode is not ("LAB_ONLY" or "PREPRODUCTION_CANDIDATE") || !LabSettings.ValidId(organization) || config.Organization != organization)
             throw new InvalidDataException("Configuration LAB_ONLY ou organisation invalide.");
         if (config.AuthenticodeSignerSha256 is not null && !UpdateStore.ValidSigner(config.AuthenticodeSignerSha256))
             throw new InvalidDataException("Pin Authenticode invalide.");
         if (config.OrderSignerCertificateSha256 is not null && !UpdateStore.ValidSigner(config.OrderSignerCertificateSha256))
             throw new InvalidDataException("Pin du signataire d'ordre invalide.");
+        if (config.EnableRenewal && config.OrderSignerCertificateSha256 is null) throw new InvalidDataException("Signataire de renouvellement absent.");
         var catalogKey = ReadKey(config.CatalogPublicKey);
         ECDsa? packageKey = null;
         try
@@ -90,7 +95,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
                     var inventoryPath = Path.Combine(storePath, "machine-inventory.v1.json");
                     var inventory = initialize || initializeInventory || File.Exists(inventoryPath)
                         ? new MachineInventoryStore(storePath, initialize || initializeInventory, CheckContext, checkFile) : null;
-                    return new(store, machineJournal, inventory, catalogKey, packageKey, config.OrderSignerCertificateSha256);
+                    return new(store, machineJournal, inventory, catalogKey, packageKey, config.OrderSignerCertificateSha256) { enableRenewal = config.EnableRenewal };
                 } catch { machineJournal.Dispose(); throw; }
             } catch { store.Dispose(); throw; }
         }

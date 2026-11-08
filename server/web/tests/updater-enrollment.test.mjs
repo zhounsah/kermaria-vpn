@@ -4,6 +4,14 @@ import { UpdateRequests, UpdateRequestError, listUpdaterEnrollments, eligibleUpd
 const json = (body, status = 200) => new Response(JSON.stringify(body), {status});
 const requestId = "11111111-1111-4111-8111-111111111111";
 
+test("enrôlement candidat : scope explicite sans accepter une autre organisation", async t => {
+  const old=globalThis.fetch; t.after(()=>globalThis.fetch=old);
+  globalThis.fetch=async()=>json({mode:"PREPRODUCTION_CANDIDATE",organization:"org",enrollments:[]});
+  assert.deepEqual(await listUpdaterEnrollments("org"),[]);
+  globalThis.fetch=async()=>json({mode:"PREPRODUCTION_CANDIDATE",organization:"autre",enrollments:[]});
+  await assert.rejects(listUpdaterEnrollments("org"),/unexpected/);
+});
+
 test("liste : seuls les états du contrat sont affichables", async t => {
   const old = globalThis.fetch; t.after(() => globalThis.fetch = old);
   const entries = ["pending", "approved", "revoked"].map((status, i) => ({clientId:`c${i}`,requestId:`11111111-1111-4111-8111-11111111111${i}`,status}));

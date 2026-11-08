@@ -11,12 +11,14 @@ public sealed class PackagePublicationConflictException : Exception;
 public sealed record UpdateStoreEvent(DateTimeOffset At, string Actor, string Organization, string Operation, Guid Key,
     string Fingerprint, SignedUpdateCatalog? Catalog, string? Version, long? CatalogRevision, UpdateRollout? Rollout, string ReasonHash, string? SignerSha256 = null, string? PackageSha256 = null, AutomaticUpdatePolicy? AutomaticPolicy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpdateGroupBinding? Group = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ClosedRolloutId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ClosedRolloutId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpdateRenewalMandate? RenewalMandate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpdateRenewalIssue? RenewalIssue = null);
 public sealed record UpdateGroupBinding(string Id, long Revision);
 public sealed record AutomaticUpdatePolicy(bool Enabled, long CatalogRevision, string Version, string[] Clients, DateTimeOffset ExpiresAt);
 public sealed record UpdateStoreState(int Format, UpdateStoreEvent[] Events);
 
-public sealed class UpdateStore : IDisposable
+public sealed partial class UpdateStore : IDisposable
 {
 #if KVP_GROUP_ROLLBACK
     internal const bool DefaultGroupRollback = true;
@@ -24,7 +26,8 @@ public sealed class UpdateStore : IDisposable
     internal const bool DefaultGroupRollback = false;
 #endif
     private readonly bool groupRollback;
-    private const int MaxEvents = 4096, MaxStateBytes = 16 * 1024 * 1024;
+    // Renewal records remain durable and auditable; saturation still fails closed.
+    private const int MaxEvents = 32768, MaxStateBytes = 64 * 1024 * 1024;
     private readonly object sync = new();
     private readonly string directory, statePath;
     private readonly Action<string>? directoryGuard, fileGuard;
@@ -250,8 +253,8 @@ public sealed class UpdateStore : IDisposable
             !machinePolicies.TryGetValue(plan.Organization, out var machine)) throw new InvalidDataException("Groupe périmé ou absent.");
         // Every later signed revision must preserve this exact membership. A removed group or
         // member cannot be silently reactivated by restoring an older composition later.
-        foreach (var entry in events.Where(e => e.Organization == plan.Organization && e.Operation == "group-policy")) {
-            var historical = UpdateGroupPolicyContract.Verify(entry.Catalog!, catalogKey, plan.Organization, 1, entry.At);
+        foreach (var entry in events.Where(e => e.Organization == plan.Organization && (e.Operation is "group-policy" or "renewal-issue"))) {
+            var historical = UpdateGroupPolicyContract.Verify(entry.Operation == "group-policy" ? entry.Catalog! : entry.RenewalIssue!.GroupPolicy, catalogKey, plan.Organization, 1, entry.At);
             if (historical.Revision <= plan.Group.Revision) continue;
             var members = historical.Groups.SingleOrDefault(g => g.Id == plan.Group.Id)?.Clients;
             if (members is null || !members.SequenceEqual(plan.Rollout!.Clients, StringComparer.Ordinal))
@@ -268,6 +271,7 @@ public sealed class UpdateStore : IDisposable
     {
         lock (sync) {
             CheckReady();
+            RequireRenewalAuthority(organization, now);
             if (!machinePolicies.TryGetValue(organization, out var item)) throw new InvalidDataException("Autorité machine indisponible.");
             var policy = UpdateMachinePolicyContract.Verify(item.Envelope, catalogKey, organization, now);
             return policy.Clients.Any(c => c.ClientId == clientId && c.CertificateSha256 == certificateSha256);
@@ -455,6 +459,7 @@ public sealed class UpdateStore : IDisposable
         string certificateSha256, UpdateEnrollmentEntry[] enrollments, DateTimeOffset now)
     {
         CheckReady();
+        RequireRenewalAuthority(organization, now);
         var matches = enrollments.Where(e => e.ClientId == clientId && e.CertificateSha256 == certificateSha256 && e.State == "approved" && e.NotAfter > now).ToArray();
         if (matches.Length != 1 || enrollments.Count(e => e.State == "approved" && (e.ClientId == clientId || e.CertificateSha256 == certificateSha256)) != 1)
             throw new MachineAuthorizationDeniedException();
@@ -671,22 +676,25 @@ public sealed class UpdateStore : IDisposable
         }
     }
 
-    public object Status(string organization, DateTimeOffset now)
+    public object Status(string organization, DateTimeOffset now, object? clientResults = null, object? inventory = null)
     {
         lock (sync)
         {
             CheckReady();
-            if (!catalogs.TryGetValue(organization, out var item)) return new { catalogRevision = (long?)null, packages = Array.Empty<object>(), rollouts = Array.Empty<object>(), clientResults = new { status = "unavailable" } };
+            clientResults ??= new { status = "unavailable" };
+            inventory ??= new { status = "unavailable" };
+            if (!catalogs.TryGetValue(organization, out var item)) return new { catalogRevision = (long?)null, packages = Array.Empty<object>(), rollouts = Array.Empty<object>(), clientResults, inventory };
             var catalog = item.Catalog;
             var available = catalog.Packages.Where(p => packages.Contains(PackageIdentity(organization, catalog.Revision, p.Version)))
-                .Select(p => new { version = p.Version, sha256 = p.Sha256, status = p.Revoked ? "revoked" : "quarantined",
+                .Select(p => new { version = p.Version, sha256 = p.Sha256, status = p.Revoked ? "revoked" :
+                    signerSha256 is not null && events.Any(e => e.Operation == "publication" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.PackageSha256 == p.Sha256 && e.SignerSha256 == signerSha256) ? "publication_recorded" : "quarantined",
                     authenticodeApproval = signerSha256 is not null && events.Any(e => e.Operation == "approval" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable",
                     publication = signerSha256 is not null && !p.Revoked && catalog.ExpiresAt > now && events.Any(e => e.Operation == "publication" && e.Organization == organization && e.CatalogRevision == catalog.Revision && e.Version == p.Version && e.PackageSha256 == p.Sha256 && e.SignerSha256 == signerSha256) ? "recorded_historical" : "unavailable" }).ToArray();
             var plans = events.Where(e => e.Organization == organization && e.Operation == "rollout")
                 .Select(e => new { rolloutId = e.Key, version = e.Rollout!.Version, catalogRevision = e.CatalogRevision,
                     status = closedGroupRollouts.Contains(e.Key) ? "closed" : "planned", targetVerification = "unavailable", groupId = e.Group?.Id, groupRevision = e.Group?.Revision }).ToArray();
             var automaticPolicy = events.LastOrDefault(e => e.Organization == organization && e.Operation == "automatic-policy")?.AutomaticPolicy;
-            return new { automaticPolicy, catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults = new { status = "unavailable" } };
+            return new { automaticPolicy, catalogRevision = (long?)catalog.Revision, catalogStatus = catalog.ExpiresAt > now ? "stored" : "expired", packages = available, rollouts = plans, clientResults, inventory };
         }
     }
 
@@ -721,7 +729,10 @@ public sealed class UpdateStore : IDisposable
         if (e.Operation != "rollout" && e.Group is not null) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation != "group-rollout.close" && e.ClosedRolloutId is not null) throw new InvalidDataException("Audit incohérent.");
         if (e.Operation is not ("approval" or "publication") && (e.SignerSha256 is not null || e.PackageSha256 is not null)) throw new InvalidDataException("Audit incohérent.");
-        if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
+        if (e.Operation is not ("renewal-mandate" or "renewal-revoke") && e.RenewalMandate is not null ||
+            e.Operation != "renewal-issue" && e.RenewalIssue is not null) throw new InvalidDataException("Audit de renouvellement incohérent.");
+        if (e.Operation is "renewal-mandate" or "renewal-revoke" or "renewal-issue") ApplyRenewal(e);
+        else if (e.Operation == "catalog" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {
             if (e.Fingerprint != Fingerprint("catalog", e.Catalog, e.ReasonHash)) throw new InvalidDataException("Empreinte d'audit incorrecte.");
             var catalog = UpdateAuthority.Verify(e.Catalog, catalogKey, e.Organization, 1, e.At);
@@ -735,6 +746,7 @@ public sealed class UpdateStore : IDisposable
             var policy = UpdateMachinePolicyContract.Verify(e.Catalog, catalogKey, e.Organization, e.At);
             if (machinePolicies.TryGetValue(e.Organization, out var old) && policy.Revision <= old.Policy.Revision) throw new InvalidDataException("Révision de politique non croissante.");
             machinePolicies[e.Organization] = (policy, e.Catalog);
+            renewalIssued.Remove(e.Organization);
         }
         else if (e.Operation == "group-policy" && e.Catalog is not null && e.Version is null && e.CatalogRevision is null && e.Rollout is null)
         {

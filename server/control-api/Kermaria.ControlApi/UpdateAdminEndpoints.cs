@@ -21,6 +21,36 @@ public static class UpdateAdminEndpoints
 
     public static void Map(WebApplication app, UpdateStore? store, LabState audit, TimeProvider clock, UpdateMachineJournal? journal = null, MachineInventoryStore? inventory = null)
     {
+        app.MapGet("/api/v1/updates/renewal-mandates", (HttpContext c) => {
+            var actor = (Principal)c.Items["principal"]!;
+            if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
+            if (store is null) return Results.StatusCode(503);
+            try { return Results.Ok(store.ReadRenewalStatus(actor.Organization, clock.GetUtcNow())); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
+        });
+        app.MapPost("/api/v1/updates/renewal-mandates", async (HttpContext c) => {
+            const string action = "update.renewal-mandate.approve";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            try {
+                var mandate = await ReadJson<UpdateRenewalMandate>(c, 128 * 1024);
+                var created = store!.ApproveRenewalMandate(actor!, key, mandate, clock.GetUtcNow(), reasonHash!);
+                return Finish(c, audit, actor!, action, created ? "approved" : "replay", Results.Json(new { mandate.MandateId, status = "approved", mandate.ExpiresAt }, statusCode: created ? 201 : 200));
+            } catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid", Results.BadRequest()); }
+            catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
+        app.MapPost("/api/v1/updates/renewal-mandates/{mandateId}/revoke", (HttpContext c, string mandateId) => {
+            const string action = "update.renewal-mandate.revoke";
+            var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
+            if (failure is not null) return failure;
+            if (!Guid.TryParseExact(mandateId, "D", out var id) || id == Guid.Empty) return Finish(c, audit, actor!, action, "invalid", Results.BadRequest());
+            try {
+                var created = store!.RevokeRenewalMandate(actor!, key, id, clock.GetUtcNow(), reasonHash!);
+                return Finish(c, audit, actor!, action, created ? "revoked" : "replay", Results.Json(new { mandateId = id, status = "revoked" }));
+            } catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
+        });
         app.MapPost("/api/v1/updates/group-rollouts/{rolloutId}/close", (HttpContext c, string rolloutId) => {
             const string action = "update.group-rollout.close";
             var (actor, key, reasonHash, failure) = Begin(c, store, audit, action);
@@ -48,7 +78,7 @@ public static class UpdateAdminEndpoints
                 if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, action, "invalid_content_type", Results.StatusCode(415));
                 var envelope = await ReadJson<SignedUpdateCatalog>(c, 256 * 1024);
                 var created = store!.StoreGroupPolicy(actor!, key, envelope, clock.GetUtcNow(), reasonHash);
-                return Finish(c, audit, actor!, action, created ? "stored" : "replay", Results.Json(new { mode = "LAB_ONLY", organization = actor!.Organization, status = "stored" }, statusCode: created ? 201 : 200));
+                return Finish(c, audit, actor!, action, created ? "stored" : "replay", Results.Json(new { mode = (string)c.Items["deploymentScope"]!, organization = actor!.Organization, status = "stored" }, statusCode: created ? 201 : 200));
             } catch (Exception e) when (e is JsonException or BadHttpRequestException or FormatException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
             catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
@@ -73,7 +103,8 @@ public static class UpdateAdminEndpoints
             var actor = (Principal)c.Items["principal"]!;
             if (store is null) return Results.StatusCode(503);
             if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
-            try { return Results.Ok(store.Status(actor.Organization, clock.GetUtcNow())); }
+            try { return Results.Ok(store.Status(actor.Organization, clock.GetUtcNow(),
+                UpdateStatusObservations.Results(journal, actor.Organization), UpdateStatusObservations.Inventory(inventory, actor.Organization))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
         });
 
@@ -87,7 +118,7 @@ public static class UpdateAdminEndpoints
                     clientId = e.ClientId, productVersion = e.Report.ProductVersion, productCode = e.Report.ProductCode,
                     receivedAt = e.ReceivedAt, source = "machine_report"
                 }).ToArray();
-                return Results.Ok(new { mode = "LAB_ONLY", organization = actor.Organization, reports = rows });
+                return Results.Ok(new { mode = (string)c.Items["deploymentScope"]!, organization = actor.Organization, reports = rows });
             } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return Results.StatusCode(503); }
         });
 
@@ -101,7 +132,7 @@ public static class UpdateAdminEndpoints
                     var report = UpdateMachineResultContract.Parse(Convert.FromBase64String(e.ResultBase64!), e.EventId!);
                     return new { clientId = e.Binding.ClientId, version = e.Binding.Version, state = report.State, at = e.At };
                 }).ToArray();
-                return Results.Ok(new { mode = "LAB_ONLY", organization = actor.Organization, results = rows });
+                return Results.Ok(new { mode = (string)c.Items["deploymentScope"]!, organization = actor.Organization, results = rows });
             } catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or FormatException) { return Results.StatusCode(503); }
         });
 
@@ -113,7 +144,7 @@ public static class UpdateAdminEndpoints
                 if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, "update.machine-policy.store", "invalid_content_type", Results.StatusCode(415));
                 var envelope = await ReadJson<SignedUpdateCatalog>(c, 256 * 1024);
                 var created = store!.StoreMachinePolicy(actor!, key, envelope, clock.GetUtcNow(), reasonHash);
-                return Finish(c, audit, actor!, "update.machine-policy.store", created ? "stored" : "replay", Results.Json(new { mode = "LAB_ONLY", organization = actor!.Organization, status = "stored" }, statusCode: created ? 201 : 200));
+                return Finish(c, audit, actor!, "update.machine-policy.store", created ? "stored" : "replay", Results.Json(new { mode = (string)c.Items["deploymentScope"]!, organization = actor!.Organization, status = "stored" }, statusCode: created ? 201 : 200));
             } catch (Exception e) when (e is JsonException or BadHttpRequestException or FormatException or ArgumentException) { return Finish(c, audit, actor!, "update.machine-policy.store", "invalid_request", Results.BadRequest()); }
             catch (InvalidDataException) { return Finish(c, audit, actor!, "update.machine-policy.store", "refused", Results.Conflict()); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return Finish(c, audit, actor!, "update.machine-policy.store", "unavailable", Results.StatusCode(503)); }
@@ -191,7 +222,7 @@ public static class UpdateAdminEndpoints
                 var input = await ReadJson<UpdateApprovalRequest>(c, 8192);
                 if (input.CatalogRevision <= 0) return Finish(c, audit, actor!, "update.package.publish", "invalid_request", Results.BadRequest());
                 bool created = store!.PublishPackage(actor!, key, version, input.CatalogRevision, clock, reasonHash);
-                var response = new { version, catalogRevision = input.CatalogRevision, status = "publication_recorded", packageStatus = "quarantined", delivery = "not_asserted" };
+                var response = new { version, catalogRevision = input.CatalogRevision, status = "publication_recorded", packageStatus = "publication_recorded", delivery = "not_asserted" };
                 return Finish(c, audit, actor!, "update.package.publish", created ? "recorded" : "replay", Results.Json(response, statusCode: created ? 201 : 200));
             }
             catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, "update.package.publish", "invalid_request", Results.BadRequest()); }
@@ -211,7 +242,7 @@ public static class UpdateAdminEndpoints
                 if (!c.Request.HasJsonContentType()) return Finish(c, audit, actor!, action, "invalid_content_type", Results.StatusCode(415));
                 var policy = await ReadJson<AutomaticUpdatePolicy>(c, 1024 * 1024);
                 var created = store!.StoreAutomaticPolicy(actor!, key, policy, audit, clock, reasonHash);
-                return Finish(c, audit, actor!, action, created ? "stored" : "replay", Results.Json(new { mode = "LAB_ONLY", status = "stored", policy.Enabled }, statusCode: created ? 201 : 200));
+                return Finish(c, audit, actor!, action, created ? "stored" : "replay", Results.Json(new { mode = (string)c.Items["deploymentScope"]!, status = "stored", policy.Enabled }, statusCode: created ? 201 : 200));
             }
             catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
             catch (PublicationPolicyUnavailableException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }

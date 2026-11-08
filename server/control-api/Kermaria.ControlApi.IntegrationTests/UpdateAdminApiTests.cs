@@ -47,6 +47,13 @@ public static class UpdateAdminApiTests
         clientRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.2") }, false));
         using var clientCert = clientRequest.CreateSelfSigned(now.AddMinutes(-1), now.AddHours(2));
         var binding = new MachineOrderBinding("org-lab", "client-a", Convert.ToHexStringLower(SHA256.HashData(clientCert.RawData)), deploymentId.ToString("D"), package.Sequence, package.Version);
+        using var observedInventory = new MachineInventoryStore(dir, true, _ => { }, _ => { });
+        observedInventory.Record("org-lab", "client-a", binding.CertificateSha256, Guid.NewGuid().ToString("D"),
+            new MachineInventoryReport("0.1.2", Guid.NewGuid().ToString("B").ToUpperInvariant(), 1), now);
+        using (var summary = JsonDocument.Parse(JsonSerializer.Serialize(UpdateStatusObservations.Inventory(observedInventory, "org-lab"))))
+            Check(summary.RootElement.GetProperty("status").GetString() == "available" && summary.RootElement.GetProperty("count").GetInt32() == 1, "Inventaire observé absent du diagnostic");
+        using (var foreignSummary = JsonDocument.Parse(JsonSerializer.Serialize(UpdateStatusObservations.Inventory(observedInventory, "org-other"))))
+            Check(foreignSummary.RootElement.GetProperty("count").GetInt32() == 0, "Inventaire d'une autre organisation exposé");
         journal.RecordIssued(binding, signedOrder, now);
         var result = new UpdateMachineResult(binding.DeploymentId, package.Sequence, eventId.ToString("D"), "failed", package.Version);
         var resultBytes = JsonSerializer.SerializeToUtf8Bytes(result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
@@ -88,6 +95,17 @@ public static class UpdateAdminApiTests
                 request.Headers.Add("Idempotency-Key", key.ToString("D")); request.Headers.Add("X-Action-Reason", "test local");
                 return request;
             }
+            var renewalMandate = new UpdateRenewalMandate(Guid.NewGuid(), "org-lab", now.AddDays(1), [new("client-a", binding.CertificateSha256)], []);
+            using (var deniedMandate = Mutation("/api/v1/updates/renewal-mandates", auditor, Guid.NewGuid(), JsonContent.Create(renewalMandate)))
+            using (var deniedResponse = await http.SendAsync(deniedMandate)) Check(deniedResponse.StatusCode == HttpStatusCode.Forbidden, "Mandat autorisé à l'auditeur");
+            var mandateKey = Guid.NewGuid();
+            for (int i = 0; i < 2; i++) {
+                using var request = Mutation("/api/v1/updates/renewal-mandates", admin, mandateKey, JsonContent.Create(renewalMandate));
+                using var response = await http.SendAsync(request);
+                Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Approbation ou rejeu du mandat incorrect");
+            }
+            using (var revoke = Mutation($"/api/v1/updates/renewal-mandates/{renewalMandate.MandateId:D}/revoke", admin, Guid.NewGuid(), JsonContent.Create(new { })))
+            using (var response = await http.SendAsync(revoke)) Check(response.StatusCode == HttpStatusCode.OK, "Révocation du mandat refusée");
             using (var absentPolicy = Mutation("/api/v1/updates/rollouts", admin, Guid.NewGuid(), JsonContent.Create(new { catalogRevision = 1, version = package.Version, clients = new[] { "client-a" }, notBefore = now, batchSize = 1, intervalMinutes = 30 })))
             using (var absentResponse = await http.SendAsync(absentPolicy)) Check(absentResponse.StatusCode == HttpStatusCode.ServiceUnavailable, "Plan accepté sans politique machine");
             var policy = new UpdateMachinePolicy("kermaria-update-machine-policy-v1", "org-lab", 1, now.AddMinutes(10), [new("client-a", binding.CertificateSha256)]);
@@ -150,7 +168,7 @@ public static class UpdateAdminApiTests
                 using var response = await http.SendAsync(request);
                 Check(response.StatusCode == (i == 0 ? HttpStatusCode.Created : HttpStatusCode.OK), "Publication ou rejeu HTTP invalide");
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                Check(body.RootElement.GetProperty("delivery").GetString() == "not_asserted" && body.RootElement.GetProperty("packageStatus").GetString() == "quarantined", "Délivrance fictive");
+                Check(body.RootElement.GetProperty("delivery").GetString() == "not_asserted" && body.RootElement.GetProperty("packageStatus").GetString() == "publication_recorded", "Délivrance fictive");
             }
             Check(approvalChecks == 3, "Publication non revérifiée");
             using (var conflictPublish = Mutation("/api/v1/updates/packages/0.1.2/publish", admin, publicationId, JsonContent.Create(new { catalogRevision = 1 })))
@@ -225,9 +243,12 @@ public static class UpdateAdminApiTests
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
                 using var response = await http.SendAsync(request); Check(response.StatusCode == HttpStatusCode.OK, "Lecture auditeur refusée");
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                Check(body.RootElement.GetProperty("packages")[0].GetProperty("status").GetString() == "quarantined" &&
+                Check(body.RootElement.GetProperty("packages")[0].GetProperty("status").GetString() == "publication_recorded" &&
                     body.RootElement.GetProperty("rollouts")[0].GetProperty("status").GetString() == "planned" &&
-                    body.RootElement.GetProperty("clientResults").GetProperty("status").GetString() == "unavailable", "Statuts mensongers");
+                    body.RootElement.GetProperty("rollouts")[0].GetProperty("targetVerification").GetString() == "unavailable" &&
+                    body.RootElement.GetProperty("clientResults").GetProperty("status").GetString() == "available" &&
+                    body.RootElement.GetProperty("clientResults").GetProperty("count").GetInt32() == 1 &&
+                    body.RootElement.GetProperty("inventory").GetProperty("status").GetString() == "unavailable", "Statuts mensongers");
             }
             var groupPolicy = new UpdateGroupPolicy("kermaria-update-groups-v1", "org-lab", 1, now.AddMinutes(10), [new("pilot", ["client-a"])]);
             SignedUpdateCatalog SignGroups(UpdateGroupPolicy value) {
@@ -284,7 +305,7 @@ public static class UpdateAdminApiTests
         {
             await app.StopAsync(); await disabled.StopAsync();
             await app.DisposeAsync(); await disabled.DisposeAsync();
-            journal.Dispose(); store.Dispose(); Directory.Delete(dir, true);
+            observedInventory.Dispose(); journal.Dispose(); store.Dispose(); Directory.Delete(dir, true);
         }
         Console.WriteLine("UpdateAdmin : HTTP local, RBAC, CSRF, idempotence et quarantaine vérifiés.");
     }

@@ -6,6 +6,32 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting.WindowsServices;
 
+if (args.Length > 0 && args[0] is "--service-candidate" or "--initialize-update-store-candidate")
+{
+    if (args.Length != 3 || args[1] != "--config") throw new InvalidOperationException("Usage : --service-candidate|--initialize-update-store-candidate --config <fichier absolu>.");
+    bool service = args[0] == "--service-candidate";
+    if (service && !WindowsServiceHelpers.IsWindowsService()) throw new InvalidOperationException("Mode candidat réservé au SCM.");
+    if (service) ControlApiServiceConfig.RequireLocalSystem();
+    var config = ControlApiServiceConfig.LoadCandidate(args[2]);
+    string auditPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[2]))!, "audit", "api-audit.jsonl");
+    void CheckAudit(string path) => ControlApiServiceConfig.CheckCandidateAudit(path, auditPath);
+    if (!service) {
+        ControlApiServiceConfig.PrepareCandidateAudit(auditPath, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
+        using var initializationAudit = new LabState(auditPath, CheckAudit, deploymentScope: "PREPRODUCTION_CANDIDATE");
+        string correlation = Guid.NewGuid().ToString("N");
+        if (!initializationAudit.Audit(null, "candidate.storage.initialize", "", "intent", correlation)) throw new InvalidDataException("Audit d'initialisation indisponible.");
+        using var initialization = UpdateStoreBootstrap.Open(config.UpdateRoot!, config.Organization, true, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, expectedMode: "PREPRODUCTION_CANDIDATE");
+        if (initialization.Inventory is null || !initializationAudit.Audit(null, "candidate.storage.initialize", "", "accepted", correlation)) throw new InvalidDataException("Initialisation incomplète.");
+        Console.WriteLine("Stockage, inventaire et journaux candidat initialisés ; aucun service démarré."); return;
+    }
+    CheckAudit(auditPath);
+    using var update = UpdateStoreBootstrap.Open(config.UpdateRoot!, config.Organization, false, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, expectedMode: "PREPRODUCTION_CANDIDATE");
+    await ControlApi.Build([], config.Settings(auditPath), updateStore: update.Store, machineJournal: update.MachineJournal, inventory: update.Inventory,
+        machineUpdateDelivery: update.CreateDelivery(), renewal: update.CreateRenewal(), windowsService: true, auditGuard: CheckAudit,
+        windowsServiceName: "KermariaVpnControlApiCandidate").RunAsync();
+    return;
+}
+
 if (args.Contains("--service-prod-standby", StringComparer.Ordinal))
 {
     if (!args.SequenceEqual(["--service-prod-standby"]) || !WindowsServiceHelpers.IsWindowsService())
@@ -47,7 +73,7 @@ if (args.Contains("--service-lab-v212", StringComparer.Ordinal))
         var serviceSettings = config.Settings(ControlApiServiceConfig.V212AuditPath);
         using var update = UpdateStoreBootstrap.OpenV212(config.Organization);
         await ControlApi.Build([], serviceSettings, updateStore: update.Store, machineJournal: update.MachineJournal, inventory: update.Inventory,
-            machineUpdateDelivery: update.CreateDelivery(), windowsService: true, auditGuard: ControlApiServiceConfig.CheckV212Audit,
+            machineUpdateDelivery: update.CreateDelivery(), renewal: update.CreateRenewal(), windowsService: true, auditGuard: ControlApiServiceConfig.CheckV212Audit,
             windowsServiceName: "KermariaVpnControlApiV212").RunAsync();
     }
     catch (Exception) { Environment.ExitCode = 1; }
@@ -80,7 +106,7 @@ if (args.Contains("--service-lab", StringComparer.Ordinal))
         var serviceSettings = config.Settings(ControlApiServiceConfig.AuditPath);
         using var serviceUpdate = UpdateStoreBootstrap.FromMode(serviceSettings, config.EnableUpdateStore ? "LAB_ONLY" : null);
         await ControlApi.Build([], serviceSettings, updateStore: serviceUpdate?.Store, machineJournal: serviceUpdate?.MachineJournal, inventory: serviceUpdate?.Inventory,
-            machineUpdateDelivery: config.Machine is null ? null : serviceUpdate?.CreateDelivery(),
+            machineUpdateDelivery: config.Machine is null ? null : serviceUpdate?.CreateDelivery(), renewal: serviceUpdate?.CreateRenewal(),
             windowsService: true, auditGuard: ControlApiServiceConfig.CheckAudit).RunAsync();
     }
     catch (Exception) { Environment.ExitCode = 1; }
@@ -104,9 +130,9 @@ if (args.Contains("--initialize-machine-inventory", StringComparer.Ordinal))
 }
 using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
-    machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery()).RunAsync();
+    machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery(), renewal: updateBootstrap?.CreateRenewal()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "")
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY")
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -123,7 +149,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
 
     public void Validate()
     {
-        if (!ValidIdentityToken(AdminToken) || !ValidIdentityToken(AuditorToken) || AdminToken == AuditorToken ||
+        if (DeploymentScope is not ("LAB_ONLY" or "PREPRODUCTION_CANDIDATE") || !ValidIdentityToken(AdminToken) || !ValidIdentityToken(AuditorToken) || AdminToken == AuditorToken ||
             !ValidId(Organization) || string.IsNullOrWhiteSpace(AuditPath) || Port is < 0 or > 65535 ||
             (EnginePort is not null && (EnginePort is < 1 or > 65535 || EngineToken.Length < 32 || EngineToken == AdminToken || EngineToken == AuditorToken)) ||
             (EnginePort is null && EngineToken.Length != 0) ||
@@ -197,7 +223,7 @@ public sealed class LabState : IDisposable
     private readonly string journalPath;
     private readonly Action<string>? auditGuard;
     private bool poisoned;
-    public LabState(string auditPath, Action<string>? auditGuard = null, Func<X509Certificate2, bool>? validateUpdateClientCertificate = null)
+    public LabState(string auditPath, Action<string>? auditGuard = null, Func<X509Certificate2, bool>? validateUpdateClientCertificate = null, string deploymentScope = "LAB_ONLY")
     {
         journalPath = auditPath; this.auditGuard = auditGuard;
         auditGuard?.Invoke(auditPath);
@@ -236,7 +262,7 @@ public sealed class LabState : IDisposable
                 mutations.Add(key, new(item.Actor, item.Organization, item.Fingerprint, item.Hub));
             }
             journal.Seek(0, SeekOrigin.End);
-            UpdateEnrollments = new UpdateEnrollmentStore(auditPath + ".update-enrollments.jsonl", validateUpdateClientCertificate, auditGuard);
+            UpdateEnrollments = new UpdateEnrollmentStore(auditPath + ".update-enrollments.jsonl", validateUpdateClientCertificate, auditGuard, deploymentScope);
         }
         catch { journal.Dispose(); throw; }
     }
@@ -428,7 +454,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null, string windowsServiceName = "KermariaVpnControlApiLab")
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null, string windowsServiceName = "KermariaVpnControlApiLab", UpdateRenewalService? renewal = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -463,7 +489,7 @@ public static class ControlApi
         var engine = new EngineStatusClient(settings, clock);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
         var state = new LabState(settings.AuditPath, auditGuard, enrollmentRoot is null ? null :
-            certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"));
+            certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"), settings.DeploymentScope);
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         if (enrollmentRoot is not null) app.Lifetime.ApplicationStopped.Register(enrollmentRoot.Dispose);
@@ -473,9 +499,10 @@ public static class ControlApi
             context.Response.Headers.XContentTypeOptions = "nosniff";
             var correlation = Guid.NewGuid().ToString("N");
             context.Items["correlation"] = correlation;
+            context.Items["deploymentScope"] = settings.DeploymentScope;
             if (machine is not null && machine.IsListener(context))
             {
-                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System);
+                await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System, renewal);
                 return;
             }
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }
@@ -498,7 +525,7 @@ public static class ControlApi
                 if (created is null) { context.Response.StatusCode = 503; return; }
                 sessions.Revoke(cookie);
                 context.Response.Cookies.Append(cookieName, created.Value.Cookie, new CookieOptions { HttpOnly = true, Secure = context.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/", Expires = created.Value.Value.Expires, IsEssential = true });
-                await context.Response.WriteAsJsonAsync(new { mode = "LAB_ONLY", csrf = created.Value.Value.Csrf, expiresAt = created.Value.Value.Expires }); return;
+                await context.Response.WriteAsJsonAsync(new { mode = settings.DeploymentScope, csrf = created.Value.Value.Csrf, expiresAt = created.Value.Value.Expires }); return;
             }
             var session = sessions.Find(cookie);
             // L'accès Bearer historique reste réservé aux clients non navigateur, sans Origin ni cookie.
@@ -527,7 +554,7 @@ public static class ControlApi
             }
             if (context.Request.Path == "/api/v1/admin-session" && HttpMethods.IsGet(context.Request.Method)) {
                 if (session is null) { context.Response.StatusCode = 401; return; }
-                await context.Response.WriteAsJsonAsync(new { mode = "LAB_ONLY", csrf = session.Csrf, expiresAt = session.Expires }); return;
+                await context.Response.WriteAsJsonAsync(new { mode = settings.DeploymentScope, csrf = session.Csrf, expiresAt = session.Expires }); return;
             }
             if (context.Request.Path == "/api/v1/admin-session/logout" && HttpMethods.IsPost(context.Request.Method)) {
                 if (session is null) { context.Response.StatusCode = 401; return; }
@@ -541,13 +568,14 @@ public static class ControlApi
         });
 
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
-        UpdateEnrollmentEndpoints.Map(app, state, clock ?? TimeProvider.System);
-        app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = "LAB_ONLY", engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
+        UpdateEnrollmentEndpoints.Map(app, state, clock ?? TimeProvider.System,
+            machine is { FreshCrlEnabled: true } ? machine.VerifyFreshEnrollmentCrlAsync : null);
+        app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = settings.DeploymentScope, engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });
         // Des droits calculés côté serveur, sans les confondre avec la disponibilité réelle du moteur.
         app.MapGet("/api/v1/capabilities", (HttpContext c) =>
         {
             var p = (Principal)c.Items["principal"]!;
-            return Results.Ok(new { mode = "LAB_ONLY", organization = p.Organization, role = p.Role,
+            return Results.Ok(new { mode = settings.DeploymentScope, organization = p.Organization, role = p.Role,
                 permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)),
                 engineReadConfigured = settings.EnginePort is not null,
                 engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });

@@ -3,6 +3,12 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Kermaria.Update;
 
+if (args.SequenceEqual(new[] { "--request-reboot-active" }))
+{
+    Console.WriteLine(RebootControl.RequestActive());
+    return;
+}
+
 bool activeInitialization = args.Length == 1 && args[0] is "--initialize-catalog-active" or "--initialize-journal-active" or "--initialize-inventory-active";
 var machineDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", activeInitialization ? "ActiveUpdate" : "Update");
 if (args.SequenceEqual(new[] { "--initialize-catalog" }) || args.SequenceEqual(new[] { "--initialize-catalog-active" }))

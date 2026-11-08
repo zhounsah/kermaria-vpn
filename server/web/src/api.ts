@@ -1,9 +1,10 @@
+import { isDeploymentMode, type DeploymentMode } from "./deploymentMode.ts";
 export type Hub = { id: string; name: string; organization: string; state: string };
 export type Audit = { At: string; Actor: string; Action: string; Target: string; Result: string };
 type HubList = { organization: string; hubs: Hub[] };
 type AuditList = { entries: string[] };
-export type EngineSnapshot = { version: 2; mode: "LAB_ONLY"; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
-export type ProviderInventory = { version: 1; mode: "LAB_ONLY"; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
+export type EngineSnapshot = { version: 2; mode: DeploymentMode; organization: string; engineState: "available"; hubs: { id: string; ports: { id: number; state: string }[]; counters: { received: string; receivedBytes: string; forwarded: string; forwardedBytes: string; dropped: string; rateLimited: string; macFlaps: string } }[]; sessions: { hubId: string; portId: number; state: string }[] };
+export type ProviderInventory = { version: 1; mode: DeploymentMode; organization: string; source: "engine"; fallback: false; quicObservedSessions: number; providers: { id: string; state: "unsupported" | "unavailable"; l2: boolean; l3: boolean }[] };
 export type ProviderPlanRequest = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; target?: SessionTarget };
 export type ConnectContext = { csrf: string; organization: string; capabilities: Capabilities; inventory: ProviderInventory | null };
 export type ConnectFields = { providerId: string; protocol: string; layer: string; routes: string[]; dnsSuffixes: string[]; reason: string };
@@ -11,7 +12,7 @@ export type ConnectFields = { providerId: string; protocol: string; layer: strin
 /** Le contrôle client ne remplace ni l'autorisation serveur ni la politique signée. */
 export function providerConnectInput(context: ConnectContext, fields: ConnectFields): { input: ProviderPlanRequest; reason: string } {
   const { csrf, organization, capabilities, inventory } = context;
-  if (!csrf || !/^[A-Za-z0-9_-]{1,64}$/.test(organization) || capabilities?.mode !== "LAB_ONLY" || capabilities.organization !== organization || capabilities.role !== "admin" || !canUse(capabilities, "engine.provider.connect") || !validProviderInventory(inventory, organization)) throw new Error("forbidden");
+  if (!csrf || !/^[A-Za-z0-9_-]{1,64}$/.test(organization) || !isDeploymentMode(capabilities?.mode) || capabilities.organization !== organization || capabilities.role !== "admin" || !canUse(capabilities, "engine.provider.connect") || !validProviderInventory(inventory, organization)) throw new Error("forbidden");
   const provider = inventory.providers.find(p => p.id === fields.protocol);
   if (!provider || provider.state === "unsupported" || !["L2", "L3"].includes(fields.layer) || (fields.layer === "L2" && (fields.protocol !== "quic" || !provider.l2)) || (fields.layer === "L3" && !provider.l3)) throw new Error("invalid_provider");
   const validItems = (items: string[], max: number) => Array.isArray(items) && items.length <= 64 && items.every(item => typeof item === "string" && item.trim().length > 0 && item.length <= max && !/[\x00-\x1f\x7f]/.test(item));
@@ -38,7 +39,7 @@ export class ProviderConnectAttempt {
   }
 }
 export function validProviderInventory(value: ProviderInventory | null, organization: string): value is ProviderInventory {
-  if (!value || value.version !== 1 || value.mode !== "LAB_ONLY" || value.organization !== organization || value.source !== "engine" || value.fallback !== false || !Number.isInteger(value.quicObservedSessions) || value.quicObservedSessions < 0 || value.quicObservedSessions > 256 || !Array.isArray(value.providers) || value.providers.length !== 5) return false;
+  if (!value || value.version !== 1 || !isDeploymentMode(value.mode) || value.organization !== organization || value.source !== "engine" || value.fallback !== false || !Number.isInteger(value.quicObservedSessions) || value.quicObservedSessions < 0 || value.quicObservedSessions > 256 || !Array.isArray(value.providers) || value.providers.length !== 5) return false;
   const byId = new Map(value.providers.map(p => [p?.id, p]));
   const quic = byId.get("quic");
   return byId.size === 5 && !!quic && quic.state === "unavailable" && quic.l2 === true && quic.l3 === true && ["ikev2", "openvpn", "sstp", "wireguard"].every(id => { const p = byId.get(id); return !!p && p.state === "unsupported" && p.l2 === false && p.l3 === false; });
@@ -54,14 +55,14 @@ async function providerRequest(action: "plan" | "connect", csrf: string, organiz
   if (response.status !== 503) throw new Error(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unexpected");
   let value: { mode?:string; organization?:string; result?:string; reason?:string; fallback?:boolean };
   try { value = await response.json(); } catch { throw new Error("unavailable"); }
-  if (!value || value.mode !== "LAB_ONLY" || value.organization !== organization || value.result !== "unavailable" || value.reason !== (action === "plan" ? "planner_or_verified_inputs_unavailable" : "provider_activation_unavailable") || value.fallback !== false) throw new Error("unexpected");
+  if (!value || !isDeploymentMode(value.mode) || value.organization !== organization || value.result !== "unavailable" || value.reason !== (action === "plan" ? "planner_or_verified_inputs_unavailable" : "provider_activation_unavailable") || value.fallback !== false) throw new Error("unexpected");
   return "unavailable";
 }
-export type Capabilities = { mode: "LAB_ONLY"; organization: string; role: "admin" | "auditor"; permissions: string[]; engineReadConfigured: boolean; engineControlConfigured: boolean };
+export type Capabilities = { mode: DeploymentMode; organization: string; role: "admin" | "auditor"; permissions: string[]; engineReadConfigured: boolean; engineControlConfigured: boolean };
 async function sessionResponse(response: Response): Promise<string> {
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
   const value = await response.json() as {mode?:string; csrf?:string; expiresAt?:string};
-  if (value.mode !== "LAB_ONLY" || !/^[A-Za-z0-9_-]{43}$/.test(value.csrf ?? "") || !Number.isFinite(Date.parse(value.expiresAt ?? ""))) throw new Error("unexpected");
+  if (!isDeploymentMode(value.mode) || !/^[A-Za-z0-9_-]{43}$/.test(value.csrf ?? "") || !Number.isFinite(Date.parse(value.expiresAt ?? ""))) throw new Error("unexpected");
   return value.csrf!;
 }
 export async function loginAdmin(secret: string): Promise<string> {
@@ -82,8 +83,8 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
   const responses = await Promise.all(["/api/v1/health", "/api/v1/hubs", "/api/v1/audit", "/api/v1/capabilities"].map(url => fetch(url, { headers, cache: "no-store" })));
   if (responses.some(r => !r.ok)) throw new Error(responses.some(r => r.status === 401) ? "unauthorized" : "unavailable");
   const [health, hubs, audit, capabilities] = await Promise.all(responses.map(r => r.json())) as [{ mode: string; engineState: string }, HubList, AuditList, Capabilities];
-  if (!capabilities || capabilities.mode !== "LAB_ONLY" || capabilities.organization !== hubs.organization || !["admin", "auditor"].includes(capabilities.role) || !Array.isArray(capabilities.permissions) || !capabilities.permissions.every(p => typeof p === "string") || typeof capabilities.engineReadConfigured !== "boolean" || typeof capabilities.engineControlConfigured !== "boolean") throw new Error("unexpected");
-  if (health.mode !== "LAB_ONLY" || !["available", "unavailable"].includes(health.engineState)) throw new Error("unexpected");
+  if (!capabilities || !isDeploymentMode(capabilities.mode) || capabilities.organization !== hubs.organization || !["admin", "auditor"].includes(capabilities.role) || !Array.isArray(capabilities.permissions) || !capabilities.permissions.every(p => typeof p === "string") || typeof capabilities.engineReadConfigured !== "boolean" || typeof capabilities.engineControlConfigured !== "boolean") throw new Error("unexpected");
+  if (!isDeploymentMode(health.mode) || !["available", "unavailable"].includes(health.engineState)) throw new Error("unexpected");
   let engine: EngineSnapshot | null = null;
   let providers: ProviderInventory | null = null;
   if (health.engineState === "available") {
@@ -95,7 +96,7 @@ export async function loadDashboard(_token: string): Promise<{ organization: str
     } else if (inventoryResponse.status !== 503) throw new Error(inventoryResponse.status === 401 ? "unauthorized" : "unavailable");
     if (response.ok) {
       const value = await response.json() as EngineSnapshot;
-      if (value.version !== 2 || value.mode !== "LAB_ONLY" || value.engineState !== "available" || value.organization !== hubs.organization || !Array.isArray(value.hubs) || !Array.isArray(value.sessions)) throw new Error("unexpected");
+      if (value.version !== 2 || !isDeploymentMode(value.mode) || value.engineState !== "available" || value.organization !== hubs.organization || !Array.isArray(value.hubs) || !Array.isArray(value.sessions)) throw new Error("unexpected");
       const validCounter = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9][0-9]{0,19})$/.test(v) && BigInt(v) <= 18446744073709551615n;
       if (!value.hubs.every(h => h && h.counters && Object.values(h.counters).length === 7 && [h.counters.received, h.counters.receivedBytes, h.counters.forwarded, h.counters.forwardedBytes, h.counters.dropped, h.counters.rateLimited, h.counters.macFlaps].every(validCounter))) throw new Error("unexpected");
       // Fail closed before rendering: sessions must refer to a unique connected port
@@ -137,14 +138,14 @@ export async function createEngineHub(token: string, id: string, name: string, r
   const response = await fetch("/api/v1/engine/hubs", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
-  if (result.mode !== "LAB_ONLY" || result.id !== id || !["created", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
+  if (!isDeploymentMode(result.mode) || result.id !== id || !["created", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
 
 export async function deleteEngineHub(token: string, id: string, reason: string, key: string): Promise<void> {
   const response = await fetch("/api/v1/engine/hubs/delete", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify({ id, name: id }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
-  if (result.mode !== "LAB_ONLY" || result.id !== id || !["deleted", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
+  if (!isDeploymentMode(result.mode) || result.id !== id || !["deleted", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
 
 export type SessionTarget = { hubId: string; portId: number; generation: string };
@@ -155,7 +156,7 @@ export async function listEffectiveSessions(organization: string): Promise<Effec
   const response = await fetch("/api/v1/engine/effective-sessions", { cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : response.status === 403 ? "forbidden" : "unavailable");
   const value = await response.json() as EffectiveSessionList & { mode?: string; organization?: string };
-  if (value.mode !== "LAB_ONLY" || value.organization !== organization || typeof value.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.revision) || BigInt(value.revision) > 18446744073709551615n ||
+  if (!isDeploymentMode(value.mode) || value.organization !== organization || typeof value.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.revision) || BigInt(value.revision) > 18446744073709551615n ||
       !Array.isArray(value.sessions) || value.sessions.length > 256 || value.sessions.some(s => !s ||
         !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId < 1 || s.portId > 4294967295 ||
         !/^[0-9a-f]{32}$/.test(s.generation) || s.state !== "connected" ||
@@ -185,7 +186,7 @@ export async function readEffectiveL3(organization: string, revision: string, se
     return ((value & mask) >>> 0) === value && ((octets[0] === 10 && bits >= 8) || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31 && bits >= 12) || (octets[0] === 192 && octets[1] === 168 && bits >= 16));
   };
   const validSuffix = (s: string) => typeof s === "string" && s.length <= 253 && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(s) && s.split(".").every(label => label.length <= 63 && !label.startsWith("-") && !label.endsWith("-"));
-  if (value.mode !== "LAB_ONLY" || value.organization !== organization || value.hubId !== session.hubId ||
+  if (!isDeploymentMode(value.mode) || value.organization !== organization || value.hubId !== session.hubId ||
       value.portId !== session.portId || value.certificateSha256 !== session.certificateThumbprint ||
       value.revision !== revision || value.generation !== session.generation || !/^[0-9a-f]{64}$/.test(value.policySha256 ?? "") ||
       !Array.isArray(value.routes) || value.routes.length > 32 || !Array.isArray(value.dns) || value.dns.length > 16 ||
@@ -210,14 +211,14 @@ export async function sessionTargets(_token: string, organization: string): Prom
   const response = await fetch("/api/v1/engine/session-targets", { cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; sessions?: SessionTarget[]};
-  if (result.mode !== "LAB_ONLY" || result.organization !== organization || !Array.isArray(result.sessions) || result.sessions.some(s => !s || !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId <= 0 || s.portId > 4294967295 || !/^[0-9a-f]{32}$/.test(s.generation))) throw new Error("unexpected");
+  if (!isDeploymentMode(result.mode) || result.organization !== organization || !Array.isArray(result.sessions) || result.sessions.some(s => !s || !/^[A-Za-z0-9_-]{1,64}$/.test(s.hubId) || !Number.isInteger(s.portId) || s.portId <= 0 || s.portId > 4294967295 || !/^[0-9a-f]{32}$/.test(s.generation))) throw new Error("unexpected");
   return result.sessions;
 }
 export async function disconnectSession(token: string, target: SessionTarget, reason: string, key: string): Promise<void> {
   const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(target) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
-  if (result.mode !== "LAB_ONLY" || result.id !== target.hubId || !["disconnected", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
+  if (!isDeploymentMode(result.mode) || result.id !== target.hubId || !["disconnected", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");
 }
 
 export type Enrollment = { hubId: string; portId: number; vlanId: number; clientId: string; mac: string; certificateThumbprint: string; certificateDerBase64: string; acl: {fromPort: number; toPort: number}[] };
@@ -235,14 +236,14 @@ export async function listEnrollments(_token: string, organization: string): Pro
   const response = await fetch("/api/v1/enrollments", {cache:"no-store"});
   if (!response.ok) throw new Error(response.status === 401 ? "unauthorized" : "unavailable");
   const value = await response.json() as EnrollmentList & {mode?: string; organization?: string};
-  if (value.mode !== "LAB_ONLY" || value.organization !== organization || !["available", "unavailable"].includes(value.engineState) || !Array.isArray(value.enrollments) || value.enrollments.some(e => !e || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || !/^[A-Za-z0-9_-]{1,64}$/.test(e.hubId) || !Number.isInteger(e.portId) || e.portId < 1 || e.portId > 4294967295 || !["requested", "signed", "applied"].includes(e.lastConfirmedState) || !Number.isSafeInteger(e.revision) || e.revision < 0 || (e.lastConfirmedState !== "requested" && e.revision < 1) || !Number.isFinite(Date.parse(e.updatedAt)) || !["connected", "not_observed", "unavailable"].includes(e.portSession) || !["connected", "not_observed", "unavailable"].includes(e.clientSession) || (e.clientSession === "connected" && e.portSession !== "connected") || (value.engineState === "unavailable" && e.clientSession !== "unavailable") || (value.engineState === "unavailable") !== (e.portSession === "unavailable"))) throw new Error("unexpected");
+  if (!isDeploymentMode(value.mode) || value.organization !== organization || !["available", "unavailable"].includes(value.engineState) || !Array.isArray(value.enrollments) || value.enrollments.some(e => !e || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || !/^[A-Za-z0-9_-]{1,64}$/.test(e.hubId) || !Number.isInteger(e.portId) || e.portId < 1 || e.portId > 4294967295 || !["requested", "signed", "applied"].includes(e.lastConfirmedState) || !Number.isSafeInteger(e.revision) || e.revision < 0 || (e.lastConfirmedState !== "requested" && e.revision < 1) || !Number.isFinite(Date.parse(e.updatedAt)) || !["connected", "not_observed", "unavailable"].includes(e.portSession) || !["connected", "not_observed", "unavailable"].includes(e.clientSession) || (e.clientSession === "connected" && e.portSession !== "connected") || (value.engineState === "unavailable" && e.clientSession !== "unavailable") || (value.engineState === "unavailable") !== (e.portSession === "unavailable"))) throw new Error("unexpected");
   return {engineState:value.engineState, enrollments:value.enrollments};
 }
 export async function enrollClient(token: string, organization: string, input: Enrollment, reason: string, key: string, confirm = false): Promise<{state: string; revision: number}> {
   const response = await fetch(confirm ? "/api/v1/enrollments/confirm" : "/api/v1/enrollments", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(input) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; organization?: string; clientId?: string; state?: string; revision?: number};
-  if (result.mode !== "LAB_ONLY" || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied") || (!confirm && input.acl.length === 0 && result.state !== "requested") || (confirm && (response.status !== 200 || result.state !== "applied"))) throw new Error("unexpected");
+  if (!isDeploymentMode(result.mode) || result.organization !== organization || result.clientId !== input.clientId || !["requested", "signed", "applied"].includes(result.state ?? "") || !Number.isSafeInteger(result.revision) || (result.revision ?? -1) < 0 || (result.state !== "requested" && (result.revision ?? 0) < 1) || (response.status === 202 && result.state === "applied") || (!confirm && input.acl.length === 0 && result.state !== "requested") || (confirm && (response.status !== 200 || result.state !== "applied"))) throw new Error("unexpected");
   return { state: result.state!, revision: result.revision! };
 }
 
@@ -250,7 +251,7 @@ export async function validatePublicCa(token: string, certificateDerBase64: stri
   const response = await fetch("/api/v1/enrollments/validate-ca", {method:"POST", headers:{"X-KVPN-CSRF":token, "Content-Type":"application/json"}, body:JSON.stringify({certificateDerBase64})});
   if (!response.ok) throw new Error("invalid_manifest");
   const value = await response.json() as {mode?:string; sha256?:string};
-  if (value.mode !== "LAB_ONLY" || !/^[0-9A-F]{64}$/.test(value.sha256 ?? "")) throw new Error("invalid_manifest");
+  if (!isDeploymentMode(value.mode) || !/^[0-9A-F]{64}$/.test(value.sha256 ?? "")) throw new Error("invalid_manifest");
   return value.sha256!;
 }
 export type ManifestOptions = {profileId:string; displayName:string; sid:string; localIp:string; remoteIp:string; remotePort:string; luid:string; instanceId:string; serverName:string; ca:string; l3Required?:boolean};
@@ -283,7 +284,7 @@ export class ProviderPlanAttempt {
   async submit(context: PlanContext, selection: PlanSelection, fields: PlanFields): Promise<"unavailable"> {
     if (this.busy) throw new Error("busy");
     const { csrf, organization, capabilities, inventory } = context;
-    if (!context.isCurrent() || !csrf || capabilities?.mode !== "LAB_ONLY" || capabilities.organization !== organization || capabilities.role !== "admin" || !canUse(capabilities, "engine.provider.plan") || !validProviderInventory(inventory, organization)) throw new Error("forbidden");
+    if (!context.isCurrent() || !csrf || !isDeploymentMode(capabilities?.mode) || capabilities.organization !== organization || capabilities.role !== "admin" || !canUse(capabilities, "engine.provider.plan") || !validProviderInventory(inventory, organization)) throw new Error("forbidden");
     const provider = inventory.providers.find(p => p.id === fields.protocol);
     const reason = fields.reason.trim();
     if (!provider || provider.state === "unsupported" || !provider.l3 || !/^[A-Za-z0-9_-]{1,64}$/.test(fields.providerId) || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f]/.test(reason)) throw new Error("invalid_request");

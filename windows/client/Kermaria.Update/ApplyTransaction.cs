@@ -24,7 +24,7 @@ internal interface IMsiInstaller
 internal static class ApplyTransaction
 {
     internal static async Task<ApplyRecord> ExecuteAsync(ApplyRecord request, string path, IApplyJournal journal,
-        IApplyEvidence evidence, IMsiInstaller installer, CancellationToken token)
+        IApplyEvidence evidence, IMsiInstaller installer, CancellationToken token, Action<ApplyRecord>? beforeInstaller = null)
     {
         if (!Guid.TryParseExact(request.DeploymentId, "D", out _) ||
             !ProductVersion.TryParse(request.Version, out _) || request.PackageSha256 is null || request.PackageSha256.Length != 64 ||
@@ -39,6 +39,7 @@ internal static class ApplyTransaction
         var launched = request with { Phase = "launching" };
         journal.Write(launched);
         await evidence.RevalidateAsync(request, token);
+        beforeInstaller?.Invoke(launched);
         int code = await installer.InstallAsync(path, token);
         var completed = launched with { Phase = "installer_returned", ExitCode = code };
         journal.Write(completed);
@@ -47,6 +48,8 @@ internal static class ApplyTransaction
             var reboot = completed with { Phase = "reboot_required" };
             journal.Write(reboot); return reboot;
         }
+        // ERROR_INSTALL_SUSPEND means an incomplete suspended installation, not a terminal failure.
+        if (code == 1604) return completed;
         if (code != 0)
         {
             var failed = completed with { Phase = "installer_failed" };
@@ -78,7 +81,7 @@ internal static class ApplyMutex
 
 // Deliberately internal and not wired to the polling service. Callers must hold the
 // protected file open without write/delete sharing through the whole installation.
-internal sealed class WindowsMsiInstaller(string? logDirectory = null) : IMsiInstaller
+internal sealed class WindowsMsiInstaller(string? logDirectory = null, Func<CancellationToken, Task<bool>>? qualification = null) : IMsiInstaller
 {
     public async Task<int> InstallAsync(string path, CancellationToken token)
     {
@@ -90,18 +93,20 @@ internal sealed class WindowsMsiInstaller(string? logDirectory = null) : IMsiIns
             using (var file = new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) file.Flush(true);
             ProtectedDirectory.CheckFile(log);
         }
-        var start = CreateStartInfo(path, log);
+        bool qualifiedRestart = qualification is not null && await qualification(token);
+        var start = CreateStartInfo(path, log, qualifiedRestart);
         using var process = Process.Start(start) ?? throw new IOException("Windows Installer indisponible");
         await process.WaitForExitAsync(token);
         return process.ExitCode;
     }
-    internal static ProcessStartInfo CreateStartInfo(string path, string? log = null)
+    internal static ProcessStartInfo CreateStartInfo(string path, string? log = null, bool qualifiedRestart = false)
     {
         if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal))
             throw new InvalidDataException("Chemin MSI invalide");
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var start = new ProcessStartInfo(Path.Combine(system, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
-        start.ArgumentList.Add("/i"); start.ArgumentList.Add(path); start.ArgumentList.Add("/qn"); start.ArgumentList.Add("/norestart");
+        start.ArgumentList.Add("/i"); start.ArgumentList.Add(path); start.ArgumentList.Add("/qn");
+        if (!qualifiedRestart) start.ArgumentList.Add("/norestart");
         if (log is not null)
         {
             if (!Path.IsPathFullyQualified(log) || log.StartsWith(@"\\", StringComparison.Ordinal)) throw new InvalidDataException("Chemin de journal invalide");

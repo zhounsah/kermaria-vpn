@@ -32,6 +32,9 @@ internal sealed class RelayService : IHostedService
     private readonly CancellationTokenSource monitorStop = new();
     private readonly SemaphoreSlim lifecycle = new(1, 1);
     private ProcessStartInfo? relayInfo;
+    private string crlPath = P("client.crl");
+    private Uri? crlHealthUri;
+    private static readonly HttpClient CrlHttp = new(new HttpClientHandler {AllowAutoRedirect=false,UseProxy=false}) {Timeout=TimeSpan.FromSeconds(3)};
     private int stopping;
     private int shutdownSeconds;
     private static string P(string name) => Path.Combine(Root, name);
@@ -44,6 +47,10 @@ internal sealed class RelayService : IHostedService
             foreach (var name in new[] { "service.json", "kvp-server-active.exe", "server.der", "server-key.der", "client-ca.der", "client.crl", "policy.json", "policy.sig", "policy-public.bin", "journal-key.bin", "policy-state", "stdout.log", "stderr.log", "admin-audit.jsonl" })
                 Protection.File(P(name), name is "service.json" or "server-key.der" or "journal-key.bin" or "policy-state" or "stdout.log" or "stderr.log" or "admin-audit.jsonl");
             var config = ActiveConfig.Parse(System.IO.File.ReadAllBytes(P("service.json")));
+            crlPath = config.CrlPath ?? P("client.crl");
+            crlHealthUri = config.CrlHealthUrl is null ? null : new Uri(config.CrlHealthUrl);
+            Protection.Directory(Path.GetDirectoryName(crlPath)!);
+            Protection.File(crlPath);
             shutdownSeconds = config.ShutdownSeconds;
             binaryLock = new FileStream(P("kvp-server-active.exe"), FileMode.Open, FileAccess.Read, FileShare.Read);
             config.VerifyBinary(binaryLock);
@@ -53,7 +60,7 @@ internal sealed class RelayService : IHostedService
             foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("KVPN_", StringComparison.OrdinalIgnoreCase)).ToArray()) info.Environment.Remove(key);
             info.Environment["KVPN_ACTIVE_REQUIRE_CLIENT_CRL"] = "ACTIVE";
             info.Environment["KVPN_ACTIVE_SHUTDOWN_STDIN"] = "ACTIVE";
-            info.Environment["KVPN_ACTIVE_CLIENT_CRL"] = P("client.crl");
+            info.Environment["KVPN_ACTIVE_CLIENT_CRL"] = crlPath;
             info.Environment["KVPN_ACTIVE_POLICY_ORGANIZATION"] = config.Organization;
             info.Environment["KVPN_ACTIVE_POLICY_STATE"] = P("policy-state");
             info.Environment["KVPN_ACTIVE_POLICY_JOURNAL_KEY"] = P("journal-key.bin");
@@ -62,6 +69,7 @@ internal sealed class RelayService : IHostedService
             if (config.Listeners.Length == 2) { info.ArgumentList.Add("--second-listen"); info.ArgumentList.Add(config.Listeners[1]); }
             relayInfo = info;
             byte[] crlHash = ReadCrl();
+            await RequireCrlEndpointAsync(crlHash,cancellationToken);
             await StartChild(info, cancellationToken);
             pipeTask = AdminPipe.RunAsync(() => process is { HasExited: false }, () => lifetime.StopApplication(), P("admin-audit.jsonl"), pipeStop.Token);
             monitorTask = MonitorAsync(crlHash, monitorStop.Token);
@@ -117,10 +125,11 @@ internal sealed class RelayService : IHostedService
     }
     // La signature et la chaîne de la CRL sont vérifiées par le relais Rust au démarrage.
     // Cette lecture contrôle aussi son échéance pendant toute la durée de la session.
-    private static byte[] ReadCrl()
+    private byte[] ReadCrl()
     {
-        Protection.File(P("client.crl"));
-        byte[] bytes = System.IO.File.ReadAllBytes(P("client.crl"));
+        Protection.Directory(Path.GetDirectoryName(crlPath)!);
+        Protection.File(crlPath);
+        byte[] bytes = System.IO.File.ReadAllBytes(crlPath);
         var outer = new AsnReader(bytes, AsnEncodingRules.DER).ReadSequence();
         var tbs = outer.ReadSequence();
         if (tbs.PeekTag().HasSameClassAndValue(Asn1Tag.Integer)) tbs.ReadInteger();
@@ -131,6 +140,18 @@ internal sealed class RelayService : IHostedService
         var nextUpdate = ReadTime();
         if (thisUpdate > DateTimeOffset.UtcNow || nextUpdate <= DateTimeOffset.UtcNow) throw new InvalidDataException("CRL non valide dans le temps.");
         return SHA256.HashData(bytes);
+    }
+    private async Task RequireCrlEndpointAsync(byte[] expected,CancellationToken token)
+    {
+        if(crlHealthUri is null) return; // Legacy V2-12 configuration is unchanged.
+        using var response=await CrlHttp.GetAsync(crlHealthUri,HttpCompletionOption.ResponseHeadersRead,token);
+        if(response.StatusCode != System.Net.HttpStatusCode.OK || response.Content.Headers.ContentLength is > 1048576)
+            throw new InvalidDataException("Publication HTTP CRL indisponible.");
+        await using var input=await response.Content.ReadAsStreamAsync(token);
+        using var buffer=new MemoryStream();byte[] chunk=new byte[8192];int count;
+        while((count=await input.ReadAsync(chunk,token))!=0){if(buffer.Length+count>1048576)throw new InvalidDataException("CRL HTTP trop grande.");buffer.Write(chunk,0,count);}
+        if(!CryptographicOperations.FixedTimeEquals(expected,SHA256.HashData(buffer.GetBuffer().AsSpan(0,(int)buffer.Length))))
+            throw new InvalidDataException("Publication HTTP et CRL locale différentes.");
     }
     private async Task StopChild(CancellationToken token)
     {
@@ -155,6 +176,7 @@ internal sealed class RelayService : IHostedService
                     if (process is null || pipeTask!.IsCompleted) throw new InvalidOperationException("Relais ou pipe arrêté.");
                     nextHash = null;
                     byte[] current = ReadCrl();
+                    await RequireCrlEndpointAsync(current,token);
                     nextHash = current;
                     bool changed = !CryptographicOperations.FixedTimeEquals(hash, current);
                     if (process.HasExited || outPump!.IsCompleted || errPump!.IsCompleted)

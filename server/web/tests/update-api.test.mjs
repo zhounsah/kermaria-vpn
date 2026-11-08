@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { UpdateRequests, UpdateRequestError, isMsiVersion, readAutomaticPolicy } from "../src/updateApi.ts";
+import { UpdateRequests, UpdateRequestError, isMsiVersion, readAutomaticPolicy, isUpdateObservation } from "../src/updateApi.ts";
+import { isDeploymentMode } from "../src/deploymentMode.ts";
+
+test("vue globale : observations disponibles et scope candidat explicites", () => {
+  assert.equal(isDeploymentMode("PREPRODUCTION_CANDIDATE"), true);
+  assert.equal(isDeploymentMode("PROD_STANDBY"), false);
+  assert.equal(isUpdateObservation({status:"unavailable"}), true);
+  assert.equal(isUpdateObservation({status:"available",count:0,lastReceivedAt:null,source:"machine_reports"}), true);
+  assert.equal(isUpdateObservation({status:"available",count:2,lastReceivedAt:"2026-11-08T18:00:00Z",source:"machine_reports"}), true);
+  assert.equal(isUpdateObservation({status:"available",count:-1,lastReceivedAt:null,source:"machine_reports"}), false);
+  assert.equal(isUpdateObservation({status:"available",count:2,lastReceivedAt:null,source:"machine_reports"}), false);
+  assert.equal(isUpdateObservation({status:"available",count:1,lastReceivedAt:"invalide",source:"machine_reports"}), false);
+});
 
 const json = (value, status=200) => new Response(JSON.stringify(value), {status,headers:{"Content-Type":"application/json"}});
 test("clôture de groupe : CSRF, reprise et refus serveur", async t => {

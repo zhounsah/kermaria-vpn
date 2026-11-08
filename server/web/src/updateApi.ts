@@ -1,7 +1,18 @@
+import { isDeploymentMode } from "./deploymentMode.ts";
 export function isMsiVersion(value: string): boolean {
   if (!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(value)) return false;
   const [major, minor, build] = value.split(".").map(Number);
   return major <= 255 && minor <= 255 && build <= 65535;
+}
+
+export function isUpdateObservation(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const observation = value as { status?: unknown; count?: unknown; lastReceivedAt?: unknown; source?: unknown };
+  if (observation.status === "unavailable") return true;
+  return observation.status === "available" && observation.source === "machine_reports" &&
+    typeof observation.count === "number" && Number.isSafeInteger(observation.count) && observation.count >= 0 &&
+    (observation.count === 0 ? observation.lastReceivedAt === null :
+      typeof observation.lastReceivedAt === "string" && Number.isFinite(Date.parse(observation.lastReceivedAt)));
 }
 
 export type AutomaticPolicy = { enabled: boolean; catalogRevision: number; version: string; clients: string[]; expiresAt: string };
@@ -27,7 +38,7 @@ export class UpdateRequestError extends Error {
   constructor(status: number) { super("refused"); this.status = status; }
 }
 
-export type UpdateStatus = { automaticPolicy?: unknown; catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: "planned" | "closed"; targetVerification: string; groupId?: string | null; groupRevision?: number | null }[]; clientResults: { status: string } };
+export type UpdateStatus = { automaticPolicy?: unknown; catalogRevision: number | null; catalogStatus?: string; packages: { version: string; sha256: string; status: "quarantined" | "publication_recorded" | "revoked"; authenticodeApproval: "recorded_historical" | "unavailable"; publication: "recorded_historical" | "unavailable" }[]; rollouts: { rolloutId: string; version: string; status: "planned" | "closed"; targetVerification: string; groupId?: string | null; groupRevision?: number | null }[]; clientResults: { status: string } };
 
 
 export class UpdateRequests {
@@ -60,7 +71,7 @@ export class UpdateRequests {
     if (!envelope || typeof envelope.payload !== "string" || typeof envelope.signature !== "string") throw new Error("invalid");
     const result = await this.post("/api/v1/updates/machine-policy", text, "application/json", reason,
       this.keyFor("machine-policy:" + JSON.stringify([this.organization, text, reason])));
-    if (result.mode !== "LAB_ONLY" || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
+    if (!isDeploymentMode(result.mode) || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
   }
   async publishGroups(policy: File, reason: string) {
     if (policy.size > 256 * 1024) throw new Error("invalid");
@@ -69,7 +80,7 @@ export class UpdateRequests {
     if (!envelope || typeof envelope.payload !== "string" || typeof envelope.signature !== "string") throw new Error("invalid");
     const result = await this.post("/api/v1/updates/group-policy", body, "application/json", reason,
       this.keyFor("group-policy:" + JSON.stringify([this.organization, body, reason])));
-    if (result.mode !== "LAB_ONLY" || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
+    if (!isDeploymentMode(result.mode) || result.organization !== this.organization || result.status !== "stored") throw new Error("unexpected");
   }
   async scheduleGroup(revision: number, version: string, groupId: string, groupRevision: number, notBefore: string, batchSize: number, intervalMinutes: number, reason: string) {
     if (!Number.isSafeInteger(revision) || revision < 1 || !Number.isSafeInteger(groupRevision) || groupRevision < 1 ||
@@ -124,7 +135,7 @@ export class UpdateRequests {
     const body = JSON.stringify(policy);
     const operation = "automatic-policy:" + JSON.stringify([this.organization, body, reason]);
     const result = await this.post("/api/v1/updates/automatic-policy", body, "application/json", reason, this.keyFor(operation));
-    if (result.mode !== "LAB_ONLY" || result.status !== "stored" || result.enabled !== policy.enabled) throw new Error("unexpected");
+    if (!isDeploymentMode(result.mode) || result.status !== "stored" || result.enabled !== policy.enabled) throw new Error("unexpected");
     for (const key of this.keys.keys()) if (key.startsWith("automatic-policy:")) this.keys.delete(key);
   }
   async schedule(revision: number | null, version: string, clients: string[], notBefore: string, batchSize: number, intervalMinutes: number, reason: string) {
@@ -144,13 +155,13 @@ export async function listUpdaterEnrollments(organization: string): Promise<Upda
   const response = await fetch("/api/v1/updates/enrollments", {cache: "no-store"});
   if (!response.ok) throw new UpdateRequestError(response.status);
   const value: unknown = await response.json();
-  if (!value || typeof value !== "object" || !("mode" in value) || value.mode !== "LAB_ONLY" || !("organization" in value) || value.organization !== organization || !("enrollments" in value) || !Array.isArray(value.enrollments) || value.enrollments.length > 10000) throw new Error("unexpected");
+  if (!value || typeof value !== "object" || !("mode" in value) || !isDeploymentMode(value.mode) || !("organization" in value) || value.organization !== organization || !("enrollments" in value) || !Array.isArray(value.enrollments) || value.enrollments.length > 10000) throw new Error("unexpected");
   const entries = value.enrollments as UpdaterEnrollment[];
   if (entries.some(e => !e || typeof e.clientId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(e.clientId) || typeof e.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(e.requestId) || !["pending", "approved", "revoked"].includes(e.status)) || new Set(entries.map(e => e.requestId)).size !== entries.length) throw new Error("unexpected");
   return entries.map(({clientId, requestId, status}) => ({clientId, requestId, status}));
 }
 
-// Seule une identité updater approuvée et unique peut être présentée comme cible.
+// Seule une identitÃ© updater approuvÃ©e et unique peut Ãªtre prÃ©sentÃ©e comme cible.
 export function eligibleUpdaterClients(entries: UpdaterEnrollment[]): string[] {
   const counts = new Map<string, number>();
   for (const entry of entries) if (entry.status === "approved") counts.set(entry.clientId, (counts.get(entry.clientId) ?? 0) + 1);

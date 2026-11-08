@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography.X509Certificates;
 
 public sealed record UpdateEnrollmentRequest(string ClientId, Guid RequestId, string CsrDerBase64);
 public sealed record UpdateEnrollmentApproval(string CertificateDerBase64);
@@ -13,13 +14,13 @@ public static class UpdateEnrollmentEndpoints
         RespectRequiredConstructorParameters = true, MaxDepth = 8
     };
 
-    public static void Map(WebApplication app, LabState audit, TimeProvider clock)
+    public static void Map(WebApplication app, LabState audit, TimeProvider clock, Func<X509Certificate2, CancellationToken, Task>? verifyFreshCrl = null)
     {
         app.MapGet("/api/v1/updates/enrollments/audit", (HttpContext c) =>
         {
             var actor = (Principal)c.Items["principal"]!;
             if (!LabAuthorization.Allows(actor, "observe")) return Results.StatusCode(403);
-            try { return Results.Ok(new { mode = "LAB_ONLY", organization = actor.Organization,
+            try { return Results.Ok(new { mode = (string)c.Items["deploymentScope"]!, organization = actor.Organization,
                 events = audit.UpdateEnrollments.ReadAudit(actor.Organization) }); }
             catch (IOException) { return Results.StatusCode(503); }
         });
@@ -34,7 +35,7 @@ public static class UpdateEnrollmentEndpoints
                     e.ClientId, e.RequestId, status = e.State == "requested" ? "pending" : e.State,
                     e.CertificateSha256, e.NotAfter, e.UpdatedAt
                 }).ToArray();
-                return Results.Ok(new { mode = "LAB_ONLY", organization = actor.Organization, enrollments = entries });
+                return Results.Ok(new { mode = (string)c.Items["deploymentScope"]!, organization = actor.Organization, enrollments = entries });
             }
             catch (IOException) { return Results.StatusCode(503); }
         });
@@ -49,7 +50,7 @@ public static class UpdateEnrollmentEndpoints
                 var input = await Read<UpdateEnrollmentRequest>(c);
                 var csr = Convert.FromBase64String(input.CsrDerBase64);
                 var result = audit.UpdateEnrollments.Request(actor!, key, reasonHash!, input.ClientId, input.RequestId, csr, clock.GetUtcNow());
-                return Finish(c, audit, actor!, action, result.Created ? "requested" : "replay", Results.Json(new { mode = "LAB_ONLY", result.Entry.ClientId, result.Entry.RequestId, status = "pending" }, statusCode: result.Created ? 201 : 200));
+                return Finish(c, audit, actor!, action, result.Created ? "requested" : "replay", Results.Json(new { mode = (string)c.Items["deploymentScope"]!, result.Entry.ClientId, result.Entry.RequestId, status = "pending" }, statusCode: result.Created ? 201 : 200));
             }
             catch (Exception e) when (e is JsonException or FormatException or BadHttpRequestException or CryptographicException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
             catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }
@@ -65,8 +66,16 @@ public static class UpdateEnrollmentEndpoints
             {
                 if (!Guid.TryParseExact(requestId, "D", out var id)) return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest());
                 var input = await Read<UpdateEnrollmentApproval>(c);
-                var result = audit.UpdateEnrollments.Approve(actor!, key, reasonHash!, id, Convert.FromBase64String(input.CertificateDerBase64), clock.GetUtcNow());
-                return Finish(c, audit, actor!, action, result.Created ? "approved" : "replay", Results.Json(new { mode = "LAB_ONLY", result.Entry.ClientId, result.Entry.RequestId, status = "approved" }, statusCode: result.Created ? 201 : 200));
+                var certificateBytes = Convert.FromBase64String(input.CertificateDerBase64);
+                if ((string)c.Items["deploymentScope"]! == "PREPRODUCTION_CANDIDATE" || verifyFreshCrl is not null) {
+                    using var candidate = X509CertificateLoader.LoadCertificate(certificateBytes);
+                    try { await FreshCrlConsumer.VerifyEnrollmentAsync((string)c.Items["deploymentScope"]!, candidate, verifyFreshCrl, c.RequestAborted); }
+                    catch (OperationCanceledException) when (c.RequestAborted.IsCancellationRequested) { throw; }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or CryptographicException or HttpRequestException or OperationCanceledException or System.Security.SecurityException or ArgumentException or FormatException or PlatformNotSupportedException or JsonException)
+                    { return Finish(c, audit, actor!, action, "fresh_crl_unavailable", Results.StatusCode(503)); }
+                }
+                var result = audit.UpdateEnrollments.Approve(actor!, key, reasonHash!, id, certificateBytes, clock.GetUtcNow());
+                return Finish(c, audit, actor!, action, result.Created ? "approved" : "replay", Results.Json(new { mode = (string)c.Items["deploymentScope"]!, result.Entry.ClientId, result.Entry.RequestId, status = "approved" }, statusCode: result.Created ? 201 : 200));
             }
             catch (Exception e) when (e is JsonException or FormatException or BadHttpRequestException or CryptographicException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
             catch (UpdateEnrollmentAuthorityUnavailableException) { return Finish(c, audit, actor!, action, "unavailable", Results.StatusCode(503)); }
@@ -85,7 +94,7 @@ public static class UpdateEnrollmentEndpoints
                 var document = await Read<JsonElement>(c);
                 if (document.ValueKind != JsonValueKind.Object || document.EnumerateObject().Any()) return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest());
                 var result = audit.UpdateEnrollments.Revoke(actor!, key, reasonHash!, id, clock.GetUtcNow());
-                return Finish(c, audit, actor!, action, result.Created ? "revoked" : "replay", Results.Json(new { mode = "LAB_ONLY", result.Entry.ClientId, result.Entry.RequestId, status = "revoked" }, statusCode: result.Created ? 201 : 200));
+                return Finish(c, audit, actor!, action, result.Created ? "revoked" : "replay", Results.Json(new { mode = (string)c.Items["deploymentScope"]!, result.Entry.ClientId, result.Entry.RequestId, status = "revoked" }, statusCode: result.Created ? 201 : 200));
             }
             catch (Exception e) when (e is JsonException or BadHttpRequestException or ArgumentException) { return Finish(c, audit, actor!, action, "invalid_request", Results.BadRequest()); }
             catch (InvalidDataException) { return Finish(c, audit, actor!, action, "refused", Results.Conflict()); }

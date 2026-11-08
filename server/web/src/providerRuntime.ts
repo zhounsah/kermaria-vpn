@@ -1,3 +1,4 @@
+import { isDeploymentMode, type DeploymentMode } from "./deploymentMode.ts";
 // Lecture seule : une capture récente peut contenir des observations anciennes.
 export type ProviderRun = {
   providerId: string; hubId: string; portId: number; generation: string;
@@ -6,7 +7,7 @@ export type ProviderRun = {
   observedAt: number; stopReason: string | null; backendPid: number | null; activation: "unavailable";
 };
 export type ProviderRuntime = {
-  version: 1; mode: "LAB_ONLY"; organization: string; source: "engine";
+  version: 1; mode: DeploymentMode; organization: string; source: "engine";
   scope: "provider_held_lifecycle"; activation: "unavailable"; fallback: false;
   capturedAt: number; runs: ProviderRun[];
 };
@@ -22,7 +23,7 @@ export function runtimeIsFresh(value: ProviderRuntime, now = Date.now()): boolea
 export function parseProviderRuntime(value: unknown, organization: string, now = Date.now()): ProviderRuntime {
   const v = value as ProviderRuntime;
   if (!id(organization) || !fields(v, ["version", "mode", "organization", "source", "scope", "activation", "fallback", "capturedAt", "runs"]) ||
-      v.version !== 1 || v.mode !== "LAB_ONLY" || v.organization !== organization || v.source !== "engine" ||
+      v.version !== 1 || !isDeploymentMode(v.mode) || v.organization !== organization || v.source !== "engine" ||
       v.scope !== "provider_held_lifecycle" || v.activation !== "unavailable" || v.fallback !== false || !runtimeIsFresh(v, now) ||
       !Array.isArray(v.runs) || v.runs.length > 256 || v.runs.some(r =>
         !fields(r, ["providerId", "hubId", "portId", "generation", "policyRevision", "policySha256", "correlationId", "phase", "observedAt", "stopReason", "backendPid", "activation"]) ||

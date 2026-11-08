@@ -85,7 +85,7 @@ public static class UpdateApprovalTests
                 Unavailable(() => store.PublishPackage(actor, Guid.NewGuid(), package.Version, 1, new FixedClock(now.AddHours(2))), "Catalogue expiré accepté");
                 Reject(() => store.PublishPackage(actor, publicationId, package.Version, 1, new FixedClock(now), new string('A', 64)), "Motif de publication modifié accepté");
                 var status = JsonSerializer.Serialize(store.Status("org-lab", now));
-                Check(status.Contains("quarantined") && status.Contains("recorded_historical"), "Quarantaine ou historique incorrect");
+                Check(status.Contains("publication_recorded") && status.Contains("recorded_historical"), "Publication ou historique incorrect");
             }
             using (var reopened = new UpdateStore(directory, catalogKey, packageKey, false, null, null, pin, fake))
             {

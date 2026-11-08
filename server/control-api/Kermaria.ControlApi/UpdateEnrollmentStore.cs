@@ -19,12 +19,15 @@ public sealed class UpdateEnrollmentStore : IDisposable
     private readonly string path;
     private readonly Action<string>? guard;
     private readonly Func<X509Certificate2, bool>? validateClientCertificate;
+    private readonly string deploymentScope;
     private readonly Dictionary<Guid, UpdateEnrollmentEvent> operations = new();
     private readonly Dictionary<Guid, UpdateEnrollmentEntry> requests = new();
     private bool poisoned;
 
-    public UpdateEnrollmentStore(string path, Func<X509Certificate2, bool>? validateClientCertificate, Action<string>? guard = null)
+    public UpdateEnrollmentStore(string path, Func<X509Certificate2, bool>? validateClientCertificate, Action<string>? guard = null, string deploymentScope = "LAB_ONLY")
     {
+        if (deploymentScope is not ("LAB_ONLY" or "PREPRODUCTION_CANDIDATE")) throw new InvalidDataException("Portée d'enrôlement invalide.");
+        this.deploymentScope = deploymentScope;
         this.path = path; this.guard = guard; this.validateClientCertificate = validateClientCertificate;
         guard?.Invoke(path);
         journal = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
@@ -84,7 +87,7 @@ public sealed class UpdateEnrollmentStore : IDisposable
         // LoadSigningRequest verifies the PKCS#10 signature using the embedded public key.
         var signing = CertificateRequest.LoadSigningRequest(csr, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
         var extensions = signing.CertificateExtensions.Cast<X509Extension>().ToArray();
-        if (!HasExactUri(extensions, actor.Organization, clientId) || !HasOnlyClientAuthentication(extensions) ||
+        if (!HasExactUri(extensions, actor.Organization, clientId, deploymentScope) || !HasOnlyClientAuthentication(extensions) ||
             !IsP256(signing.PublicKey))
             throw new InvalidDataException("Identité du CSR incompatible.");
         var publicKey = Convert.ToHexStringLower(SHA256.HashData(signing.PublicKey.ExportSubjectPublicKeyInfo()));
@@ -117,7 +120,7 @@ public sealed class UpdateEnrollmentStore : IDisposable
             if (!requests.TryGetValue(requestId, out var prior) || prior.Organization != actor.Organization || prior.State != "requested" ||
                 prior.PublicKeySha256 != publicKeySha256 || certificate.NotBefore.ToUniversalTime() > now.UtcDateTime ||
                 certificate.NotAfter.ToUniversalTime() <= now.UtcDateTime ||
-                !HasExactIdentity(certificate, actor.Organization, prior.ClientId) || !IsP256(certificate.PublicKey) ||
+                !HasExactIdentity(certificate, actor.Organization, prior.ClientId, deploymentScope) || !IsP256(certificate.PublicKey) ||
                 !validateClientCertificate(certificate) ||
                 requests.Values.Any(e => e.Organization == actor.Organization && e.State == "approved" &&
                     (e.ClientId == prior.ClientId || e.CertificateSha256 == certificateSha256)))
@@ -174,7 +177,7 @@ public sealed class UpdateEnrollmentStore : IDisposable
         requests.Values.Any(e => e.PublicKeySha256 == publicKey && (e.Organization != organization || e.ClientId != clientId));
     private static string Fingerprint<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
-    internal static bool HasExactIdentity(X509Certificate2 certificate, string organization, string clientId)
+    internal static bool HasExactIdentity(X509Certificate2 certificate, string organization, string clientId, string deploymentScope = "LAB_ONLY")
     {
         try
         {
@@ -183,7 +186,7 @@ public sealed class UpdateEnrollmentStore : IDisposable
             if (!HasOnlyClientAuthentication(extensions)) return false;
             var keyUsage = certificate.Extensions.OfType<X509KeyUsageExtension>().ToArray();
             if (keyUsage.Length > 1 || keyUsage.Any(e => (e.KeyUsages & X509KeyUsageFlags.DigitalSignature) == 0)) return false;
-            return HasExactUri(extensions, organization, clientId);
+            return HasExactUri(extensions, organization, clientId, deploymentScope);
         }
         catch (Exception e) when (e is AsnContentException or ArgumentException or CryptographicException) { return false; }
     }
@@ -207,12 +210,12 @@ public sealed class UpdateEnrollmentStore : IDisposable
             if (publicKey.Oid?.Value != "1.2.840.10045.2.1") return false;
             using var key = ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(publicKey.ExportSubjectPublicKeyInfo(), out _);
-            return key.KeySize == 256;
+            return key.KeySize == 256 && key.ExportParameters(false).Curve.Oid.Value == "1.2.840.10045.3.1.7";
         }
         catch (CryptographicException) { return false; }
     }
 
-    private static bool HasExactUri(X509Extension[] extensions, string organization, string clientId)
+    private static bool HasExactUri(X509Extension[] extensions, string organization, string clientId, string deploymentScope)
     {
         try
         {
@@ -227,7 +230,7 @@ public sealed class UpdateEnrollmentStore : IDisposable
                 else sequence.ReadEncodedValue();
             }
             reader.ThrowIfNotEmpty();
-            return uris.Count == 1 && uris[0] == $"urn:kermaria:update:LAB_ONLY:{organization}:{clientId}";
+            return uris.Count == 1 && uris[0] == $"urn:kermaria:update:{deploymentScope}:{organization}:{clientId}";
         }
         catch (Exception e) when (e is AsnContentException or ArgumentException or CryptographicException) { return false; }
     }

@@ -3,10 +3,12 @@ using System.Net;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
-public sealed record MachineEndpointSettings(string Mode, string Addresses, int Port, string ServerCertificateSha256, string RootCertificateSha256)
+public sealed record MachineEndpointSettings(string Mode, string Addresses, int Port, string ServerCertificateSha256, string RootCertificateSha256,
+    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null)
 {
     public static MachineEndpointSettings? FromEnvironment()
     {
@@ -22,17 +24,25 @@ public sealed record MachineEndpointSettings(string Mode, string Addresses, int 
     {
         var items = Addresses.Split(',', StringSplitOptions.None);
         if (items.Length is < 1 or > 2 || items.Distinct(StringComparer.Ordinal).Count() != items.Length ||
-            items.Any(x => x is not ("198.18.10.1" or "198.18.20.1" or "198.18.30.1" or "10.253.10.1" or "10.253.20.1")))
+            (Mode == "LAB_ONLY" ? items.Any(x => x is not ("198.18.10.1" or "198.18.20.1" or "198.18.30.1" or "10.253.10.1" or "10.253.20.1")) :
+             Mode != "PREPRODUCTION_CANDIDATE" || items.Any(x => !IPAddress.TryParse(x, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || ip.ToString() != x || !PrivateAddress(ip))))
             throw new InvalidOperationException("Adresses du relais LAB_ONLY invalides.");
         return items.Select(IPAddress.Parse).ToArray();
     }
+    private static bool PrivateAddress(IPAddress address) { var b = address.GetAddressBytes(); return b[0] == 10 || b[0] == 172 && b[1] is >= 16 and <= 31 || b[0] == 192 && b[1] == 168 || b[0] == 198 && b[1] is 18 or 19; }
     public void Validate(LabSettings lab)
     {
         // Machine update delivery is independent of the VPN engine. The L3 route still
         // requires engine configuration and returns unavailable without it.
-        if (Mode != "LAB_ONLY" || Port is < 1 or > 65535 ||
+        if (Mode != lab.DeploymentScope || Mode is not ("LAB_ONLY" or "PREPRODUCTION_CANDIDATE") || Port is < 1 or > 65535 ||
             !EngineStatusClient.ValidThumbprint(ServerCertificateSha256) || !EngineStatusClient.ValidThumbprint(RootCertificateSha256))
             throw new InvalidOperationException("Configuration mTLS machine LAB_ONLY incomplète ou invalide.");
+        if (Mode == "PREPRODUCTION_CANDIDATE" && (FreshCrlUrl is null || FreshCrlStateDirectory is null))
+            throw new InvalidOperationException("URL CRL fraîche et répertoire d'état requis en mode candidat.");
+        if ((FreshCrlUrl is null) != (FreshCrlStateDirectory is null) || FreshCrlUrl is not null &&
+            (!Uri.TryCreate(FreshCrlUrl, UriKind.Absolute, out var crl) || crl.Scheme != "http" || crl.UserInfo.Length != 0 || crl.Fragment.Length != 0 ||
+             FreshCrlStateDirectory is null || !Path.IsPathFullyQualified(FreshCrlStateDirectory)))
+            throw new InvalidOperationException("Configuration CRL fraîche invalide.");
         _ = ParseAddresses();
     }
 }
@@ -43,8 +53,13 @@ public sealed class MachineEndpoint : IDisposable
     private readonly IPAddress[] addresses;
     private readonly X509Certificate2 server;
     private readonly X509Certificate2 root;
+    private readonly FreshCrlAdmission? freshCrl;
     private MachineEndpoint(MachineEndpointSettings settings, X509Certificate2 server, X509Certificate2 root)
-    { this.settings = settings; this.server = server; this.root = root; addresses = settings.ParseAddresses(); }
+    {
+        this.settings = settings; this.server = server; this.root = root; addresses = settings.ParseAddresses();
+        if (settings.FreshCrlUrl is not null)
+            freshCrl = new(settings, root.RawData, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, FreshCrlConsumer.VerifyAsync);
+    }
 
     internal static X509Certificate2 LoadCertificate(StoreName name, string sha256)
     {
@@ -66,6 +81,8 @@ public sealed class MachineEndpoint : IDisposable
 
     public static MachineEndpoint Load(MachineEndpointSettings settings)
     {
+        if (settings.FreshCrlUrl is not null)
+            UpdateStorageProtection.CheckDirectory(settings.FreshCrlStateDirectory ?? throw new InvalidDataException("Répertoire CRL fraîche absent."));
         var server = LoadCertificate(StoreName.My, settings.ServerCertificateSha256);
         X509Certificate2? root = null;
         try
@@ -98,6 +115,10 @@ public sealed class MachineEndpoint : IDisposable
 
     public bool ValidateUpdateEnrollmentCertificate(X509Certificate2 certificate) =>
         ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2");
+
+    internal Task VerifyFreshEnrollmentCrlAsync(X509Certificate2 certificate, CancellationToken token) =>
+        freshCrl is null ? throw new InvalidDataException("CRL fraîche non configurée.") : freshCrl.VerifyAsync(certificate, token);
+    internal bool FreshCrlEnabled => freshCrl is not null;
 
     private static X509ChainPolicy CreateChainPolicy(X509Certificate2 root, string eku)
     {
@@ -152,8 +173,28 @@ public sealed class MachineEndpoint : IDisposable
     public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
         context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
 
-    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null, MachineInventoryStore? inventory = null, TimeProvider? clock = null)
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null, MachineInventoryStore? inventory = null, TimeProvider? clock = null, UpdateRenewalService? renewal = null)
     {
+        if (settings.Mode == "PREPRODUCTION_CANDIDATE" || freshCrl is not null) {
+            var crlActor = new Principal("machine", "machine", organization);
+            if (!audit.Audit(crlActor, "machine.crl.fresh", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+            try {
+                var peer = await context.Connection.GetClientCertificateAsync(context.RequestAborted) ?? throw new InvalidDataException("Certificat client absent.");
+                if (freshCrl is null) throw new InvalidDataException("CRL fraîche absente.");
+                await freshCrl.VerifyAsync(server, context.RequestAborted);
+                await freshCrl.VerifyAsync(peer, context.RequestAborted);
+            } catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { throw; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or CryptographicException or HttpRequestException or OperationCanceledException or System.Security.SecurityException or ArgumentException or FormatException or PlatformNotSupportedException or JsonException) {
+                audit.Audit(crlActor, "machine.crl.fresh", "", "unavailable_or_refused", correlation);
+                context.Response.StatusCode = 503; return;
+            }
+            if (!audit.Audit(crlActor, "machine.crl.fresh", "", "verified", correlation)) { context.Response.StatusCode = 503; return; }
+        }
+        if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/renew" && HttpMethods.IsPost(context.Request.Method))
+        {
+            await HandleRenewal(context, organization, audit, correlation, renewal, clock ?? TimeProvider.System);
+            return;
+        }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/catalog" && HttpMethods.IsGet(context.Request.Method))
         {
             await HandleUpdateCatalog(context, organization, audit, correlation, updateStore);
@@ -294,6 +335,43 @@ public sealed class MachineEndpoint : IDisposable
         var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
         return certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2")
             ? UpdateMachineIdentity.Resolve(certificate, audit.UpdateEnrollments.Read(organization), DateTimeOffset.UtcNow) : null;
+    }
+
+    private async Task HandleRenewal(HttpContext context, string organization, LabState audit, string correlation, UpdateRenewalService? renewal, TimeProvider clock)
+    {
+        var actor = new Principal("machine", "machine", organization);
+        if (!audit.Audit(actor, "machine.update.renew", "", "attempt", correlation)) { context.Response.StatusCode = 503; return; }
+        var status = 503; var outcome = "unavailable"; UpdateRenewalReply? reply = null; string? client = null;
+        try {
+            client = await AuthenticateUpdateClient(context, organization, audit);
+            if (client is null) throw new MachineAuthorizationDeniedException();
+            if (!context.Request.HasJsonContentType() || context.Request.Headers["Idempotency-Key"].Count != 1 || context.Request.ContentLength > 2048)
+                throw new InvalidDataException("Requête invalide.");
+            using var output = new MemoryStream(); var buffer = new byte[512]; int count;
+            while ((count = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) != 0) {
+                if (output.Length + count > 2048) throw new InvalidDataException("Requête trop volumineuse.");
+                output.Write(buffer, 0, count);
+            }
+            using var json = System.Text.Json.JsonDocument.Parse(output.ToArray());
+            UpdateStore.NoDuplicates(json.RootElement);
+            var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
+            var request = json.Deserialize<UpdateRenewalRequest>(options) ?? throw new InvalidDataException("Requête absente.");
+            if (!Guid.TryParseExact(context.Request.Headers["Idempotency-Key"].ToString(), "D", out var key) || request.RequestId != key) throw new InvalidDataException("Idempotence invalide.");
+            if (renewal is not null) {
+                var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted) ?? throw new MachineAuthorizationDeniedException();
+                var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
+                reply = audit.UpdateEnrollments.WithApproved(organization, entries => {
+                    if (UpdateMachineIdentity.Resolve(certificate, entries, clock.GetUtcNow()) != client) throw new MachineAuthorizationDeniedException();
+                    return renewal.Renew(organization, client, thumb, request, entries, clock.GetUtcNow());
+                });
+                status = 200; outcome = "issued_or_replayed";
+            }
+        } catch (MachineAuthorizationDeniedException) { status = 403; outcome = "denied"; }
+        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or FormatException) { status = 409; outcome = "refused"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException or System.Security.SecurityException) { status = 503; outcome = "unavailable"; }
+        if (!audit.Audit(actor, "machine.update.renew", client ?? "", outcome, correlation)) { context.Response.StatusCode = 503; return; }
+        context.Response.StatusCode = status;
+        if (reply is not null) await context.Response.WriteAsJsonAsync(reply, context.RequestAborted);
     }
 
     private async Task HandleInventory(HttpContext context, string organization, LabState audit, string correlation, MachineInventoryStore? inventory, TimeProvider clock)

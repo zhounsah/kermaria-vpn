@@ -6,6 +6,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kermaria.Update;
 
+if (args is ["--v213-reboot"])
+{
+    await RebootTests.RunAsync();
+    return;
+}
+
 if (args is ["--native-agent-maintenance-lab"])
 {
     NativeAgentMaintenanceProbe.Run();

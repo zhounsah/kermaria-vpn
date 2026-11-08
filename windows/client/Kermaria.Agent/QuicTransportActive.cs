@@ -13,10 +13,11 @@ internal sealed class QuicTransportActive : IAsyncDisposable
     private readonly X509Certificate2 server;
     private readonly X509Certificate2 root;
     private readonly X509Certificate2 client;
+    private readonly CandidateVpnRevocation? fresh;
     internal QuicAdmissionV3Lab Admission { get; }
     private QuicTransportActive(QuicConnection connection, QuicStream stream, X509Certificate2 server,
-        X509Certificate2 root, X509Certificate2 client, QuicAdmissionV3Lab admission)
-    { lifetime = new(stream, connection.DisposeAsync, stream.DisposeAsync); this.server = server; this.root = root; this.client = client; Admission = admission; }
+        X509Certificate2 root, X509Certificate2 client, QuicAdmissionV3Lab admission, CandidateVpnRevocation? fresh)
+    { lifetime = new(stream, connection.DisposeAsync, stream.DisposeAsync); this.server = server; this.root = root; this.client = client; Admission = admission; this.fresh=fresh; }
     internal static void ValidateCertificate(X509Certificate2 cert, X509Certificate2 root, string usage)
     {
         using var chain = new X509Chain();
@@ -30,7 +31,7 @@ internal sealed class QuicTransportActive : IAsyncDisposable
         chain.ChainPolicy.ApplicationPolicy.Add(new Oid(usage));
         if (cert.RawData.AsSpan().SequenceEqual(root.RawData) || !chain.Build(cert)) throw new AuthenticationException("Certificat invalide ou révocation non vérifiable");
     }
-    internal void CheckRevocation() { ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2"); ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1"); }
+    internal void CheckRevocation() { ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2"); ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1"); fresh?.CheckAsync(client,server,root,CancellationToken.None).GetAwaiter().GetResult(); }
     internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name)
     {
         static bool ValidAddress(IPAddress address)
@@ -46,7 +47,7 @@ internal sealed class QuicTransportActive : IAsyncDisposable
             throw new ArgumentException("Paramètres de transport actif invalides");
     }
     internal static async Task<QuicTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
-        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop)
+        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop, CandidateVpnRevocation? fresh = null)
     {
         ValidateEndpoint(local, remote, name);
         ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
@@ -62,10 +63,11 @@ internal sealed class QuicTransportActive : IAsyncDisposable
         {
             conn = await QuicConnection.ConnectAsync(options, stop).ConfigureAwait(false);
             if (conn.SslProtocol != SslProtocols.Tls13 || conn.NegotiatedApplicationProtocol != alpn || server is null) throw new AuthenticationException("TLS ou ALPN invalide");
+            if(fresh is not null) await fresh.CheckAsync(client,server,root,stop).ConfigureAwait(false);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop); deadline.CancelAfter(TimeSpan.FromSeconds(5));
             stream = await conn.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, deadline.Token).ConfigureAwait(false);
             var admission = await QuicAdmissionV3Lab.AdmitAsync(stream, org, hub, client.RawData, deadline.Token).ConfigureAwait(false);
-            return new(conn, stream, server, root, client, admission);
+            return new(conn, stream, server, root, client, admission, fresh);
         }
         catch { if (stream is not null) await stream.DisposeAsync(); if (conn is not null) await conn.DisposeAsync(); server?.Dispose(); throw; }
     }

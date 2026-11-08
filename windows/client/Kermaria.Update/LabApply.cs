@@ -77,7 +77,12 @@ public static class LabApply
         var journal = new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
         var record = journal.Read() ?? throw new InvalidDataException("Transaction absente");
         if (record.Phase == "launching") return "launching_ambiguous_manual_review";
-        if (record.Phase == "reboot_required" || record.ExitCode is 3010 or 1641) return "reboot_required_manual_review";
+        if (record.Phase == "reboot_required" || record.ExitCode is 3010 or 1641)
+        {
+            if (!File.Exists(Path.Combine(staging, RebootEvidence.FileName))) return "reboot_witness_unavailable_manual_review";
+            var witness = RebootEvidence.Read(staging, record, UpdateProductProfile.Lab.Mode);
+            return RebootEvidence.Classify(record, witness.BootId, RebootEvidence.CurrentBootId());
+        }
         if (record.Phase == "installer_failed" || record.ExitCode != 0) return "installer_failed_manual_review";
         if (record.Phase == "healthy") return "health_requires_independent_review";
         if (!WindowsInstallerInventory.TryMsiVersion(record.Version, out var expected) || WindowsInstallerInventory.Installed().Version != expected)
@@ -126,7 +131,18 @@ public static class LabApply
             : null;
         if (journal.Read() is not null) throw new InvalidDataException("Transaction existante ou résultat non acquitté");
         if (profile == UpdateProductProfile.Lab) RollbackVerification.Capture(staging, request);
-        var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(profile == UpdateProductProfile.Active ? staging : null), CancellationToken.None);
+        var installer = new WindowsMsiInstaller(profile == UpdateProductProfile.Active ? staging : null,
+            profile == UpdateProductProfile.Active && onlineCatalog ? async token => {
+                if (!RebootQualification.Configured(staging)) return false;
+                await evidence.RevalidateAsync(request, token);
+                return RebootQualification.TryAuthorize(staging, deployment, metadataKey, DateTimeOffset.UtcNow);
+            } : null);
+        var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, installer, CancellationToken.None,
+            launched => {
+                if (profile == UpdateProductProfile.Active && (profileDigest is null || !CryptographicOperations.FixedTimeEquals(profileDigest, ProfileDigest())))
+                    throw new InvalidDataException("Profil modifié avant le lancement MSI");
+                RebootEvidence.Capture(staging, launched, profile.Mode, profileDigest);
+            });
         return result.Phase;
     }
     private static byte[] ProfileDigest()

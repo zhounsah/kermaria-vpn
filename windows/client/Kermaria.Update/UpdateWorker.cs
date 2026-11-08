@@ -17,6 +17,7 @@ public static class UpdateWorker
             {
                 var config = UpdateServiceConfiguration.Load(directory);
                 var pipeline = PipelineConfiguration.Load(directory, profile.Mode);
+                var renewal = UpdateRenewal.Load(directory, config, pipeline.Organization, active ? "PREPRODUCTION_CANDIDATE" : "LAB_ONLY");
                 using var metadataKey = UpdateServiceConfiguration.ImportKey(config.MetadataPublicKey);
                 using var packageKey = UpdateServiceConfiguration.ImportKey(config.PackagePublicKey);
                 using var catalogKey = UpdateServiceConfiguration.ImportKey(pipeline.CatalogPublicKey);
@@ -30,8 +31,9 @@ public static class UpdateWorker
                         MachineInventoryReporter.Binding(config.ClientId, origin, config.ClientCertificateSha256),
                         ProtectedDirectory.Check, ProtectedDirectory.CheckFile)
                     : null;
-                using var coordinator = new UpdateCoordinator(certificate, journal, directory, config.ClientId,
-                    origin, new Uri(config.Endpoint), metadataKey, packageKey, config.CodeSignerCertificateSha256);
+                using var coordinator = new UpdateCoordinator(UpdateTransport.Create(certificate, directory, config), journal, directory, config.ClientId,
+                    origin, new Uri(config.Endpoint), metadataKey, packageKey, ProtectedDirectory.Check, ProtectedDirectory.CheckFile,
+                    (path, file) => Authenticode.Verify(path, file, config.CodeSignerCertificateSha256));
                 coordinator.RequireCatalog(pipeline, catalogKey);
                 string staging = Path.Combine(directory, "ApplyLab");
                 var handedOff = await RunAutomaticAsync(
@@ -41,7 +43,7 @@ public static class UpdateWorker
                         ValidateClientCertificate(certificate);
                         if (ExpiredPrelaunchRecovery.TryQuarantine(staging, journal.Read(), config, metadataKey, packageKey, profile)) return "expired_order_quarantined";
                         if (HandoffRecovery.TryStart(staging, journal.Read(), config, metadataKey, packageKey, profile)) return "recovery_handoff_started";
-                        using var resultHttp = UpdateTransport.Create(certificate);
+                        using var resultHttp = UpdateTransport.Create(certificate, directory, config);
                         return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token, profile);
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
@@ -49,7 +51,7 @@ public static class UpdateWorker
                     () => {
                         if (active) {
                             ValidateClientCertificate(certificate);
-                            using var recoveryHttp = UpdateTransport.Create(certificate);
+                            using var recoveryHttp = UpdateTransport.Create(certificate, directory, config);
                             string? recovered = ExpiredPrelaunchRecovery.ReportQuarantinedFailure(staging,journal.Read(),config,metadataKey,packageKey,profile,recoveryHttp,stop);
                             if (recovered is not null) report(recovered);
                         }
@@ -57,8 +59,12 @@ public static class UpdateWorker
                     },
                     inventory is null ? null : async token => {
                         ValidateClientCertificate(certificate);
-                        using var inventoryHttp = UpdateTransport.Create(certificate);
+                        using var inventoryHttp = UpdateTransport.Create(certificate, directory, config);
                         return await inventory.ReportAsync(inventoryHttp, origin, WindowsInstallerInventory.Installed(profile), token);
+                    }, renewal is null ? null : async token => {
+                        ValidateClientCertificate(certificate);
+                        using var renewalHttp = UpdateTransport.Create(certificate, directory, config);
+                        await renewal.EnsureAsync(renewalHttp, DateTimeOffset.UtcNow, token);
                     });
                 if (handedOff) return; // ServiceMain reports Stopped; helper waits for it before opening journal.
             }
@@ -76,8 +82,9 @@ public static class UpdateWorker
     internal static async Task<bool> RunAutomaticAsync<T>(Func<bool> pending, Func<CancellationToken, Task<string>> reconcile,
         Func<CancellationToken, Task<T>> poll, Action<T> handoff, TimeSpan interval, Action<string> report,
         Func<TimeSpan, CancellationToken, Task> delay, CancellationToken stop, Action? beforePoll = null,
-        Func<CancellationToken, Task<string>>? inventory = null) where T : IDisposable
+        Func<CancellationToken, Task<string>>? inventory = null, Func<CancellationToken, Task>? renew = null) where T : IDisposable
     {
+        var nextPoll = DateTimeOffset.MinValue;
         while (!stop.IsCancellationRequested)
         {
             if (inventory is not null) {
@@ -97,10 +104,14 @@ public static class UpdateWorker
                 }
                 else
                 {
-                    // Refuse before reserving an order or downloading a package if maintenance is unavailable.
-                    beforePoll?.Invoke();
-                    using var prepared = await poll(stop);
-                    handoff(prepared); report("handoff_started"); return true;
+                    if (renew is not null) await renew(stop);
+                    if (renew is null || DateTimeOffset.UtcNow >= nextPoll) {
+                        nextPoll = DateTimeOffset.UtcNow.Add(interval);
+                        // Refuse before reserving an order or downloading a package if maintenance is unavailable.
+                        beforePoll?.Invoke();
+                        using var prepared = await poll(stop);
+                        handoff(prepared); report("handoff_started"); return true;
+                    }
                 }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
@@ -115,7 +126,7 @@ public static class UpdateWorker
                 detail = new string(detail.Where(c => !char.IsControl(c)).Take(160).ToArray());
                 report($"poll_or_handoff_unavailable:{error.GetType().Name}:{detail}");
             }
-            try { await delay(interval, stop); }
+            try { await delay(renew is null || interval <= TimeSpan.FromSeconds(60) ? interval : TimeSpan.FromSeconds(60), stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
         }
         return false;
