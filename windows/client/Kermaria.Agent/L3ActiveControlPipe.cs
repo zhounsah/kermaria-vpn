@@ -33,7 +33,7 @@ internal static class L3ActiveControlPipe
             !json.RootElement.TryGetProperty("Version", out _) || !json.RootElement.TryGetProperty("Challenge", out _) || !json.RootElement.TryGetProperty("Operation", out _))
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>() ?? throw new InvalidDataException("Requête absente");
-        if (request.Version != 1 || request.Challenge != challenge || request.Operation is not ("ListProfiles" or "Connect" or "Disconnect" or "Status") || (request.Operation == "Connect" ? !L3ActiveProfiles.ValidId(request.ProfileId) || json.RootElement.EnumerateObject().Count() != 4 : request.ProfileId is not null || json.RootElement.EnumerateObject().Count() != 3))
+        if (request.Version != 1 || request.Challenge != challenge || request.Operation is not ("ListProfiles" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit") || (request.Operation == "Connect" ? !L3ActiveProfiles.ValidId(request.ProfileId) || json.RootElement.EnumerateObject().Count() != 4 : request.ProfileId is not null || json.RootElement.EnumerateObject().Count() != 3))
             throw new InvalidDataException("Requête refusée");
         return request;
     }
@@ -63,11 +63,12 @@ internal static class L3ActiveControlPipe
                 string? sid = null; string operation = "handshake";
                 try
                 {
-                    bool allowed = false;
+                    bool allowed = false, system = false;
                     pipe.RunAsClient(() => {
                         using var id = WindowsIdentity.GetCurrent(true);
                         if (id?.User is null) return;
                         sid = id.User.Value;
+                        system = id.User.IsWellKnown(WellKnownSidType.LocalSystemSid);
                         var principal = new WindowsPrincipal(id);
                         allowed = Authorized(id.User.IsWellKnown(WellKnownSidType.LocalSystemSid), principal.IsInRole(WindowsBuiltInRole.Administrator),
                             principal.IsInRole(new SecurityIdentifier(WellKnownSidType.NetworkSid, null)));
@@ -77,6 +78,26 @@ internal static class L3ActiveControlPipe
                     await WriteLine(pipe, challenge, deadline.Token).ConfigureAwait(false);
                     var request = Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), challenge); operation = request.Operation;
                     L3ControlState state;
+                    if (operation.StartsWith("Maintenance", StringComparison.Ordinal))
+                    {
+                        if (!system) throw new UnauthorizedAccessException("Maintenance réservée à SYSTEM");
+                        if (operation == "MaintenanceEnter") { L3ActiveMaintenance.Enter(); if (controller.Status == L3ControlState.Faulted) throw new InvalidDataException("Fermeture précédente incertaine"); controller.Execute("Disconnect", true); }
+                        if (operation == "MaintenanceExit")
+                        {
+                            if (controller.Status != L3ControlState.Idle) throw new InvalidDataException("Session encore active");
+                            L3ActiveMaintenance.Exit();
+                        }
+                        bool blocked = L3ActiveMaintenance.IsBlocked();
+                        Audit(operation, "accepted", sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), blocked ? "maintenance" : "accepted")), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if ((operation == "Connect" || (operation == "Disconnect" && controller.Status == L3ControlState.Faulted)) && L3ActiveMaintenance.IsBlocked())
+                    {
+                        Audit(operation, "maintenance", sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
                     if (operation == "ListProfiles")
                     {
                         var profiles = L3ActiveProfiles.Load().Select(p => new { p.Id, p.DisplayName }).ToArray();

@@ -3,14 +3,15 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Kermaria.Update;
 
-var machineDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
-if (args.SequenceEqual(new[] { "--initialize-catalog" }))
+bool activeInitialization = args.Length == 1 && args[0] is "--initialize-catalog-active" or "--initialize-journal-active" or "--initialize-inventory-active";
+var machineDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", activeInitialization ? "ActiveUpdate" : "Update");
+if (args.SequenceEqual(new[] { "--initialize-catalog" }) || args.SequenceEqual(new[] { "--initialize-catalog-active" }))
 {
-    var config = PipelineConfigurationBridge.InitializeCatalog(machineDirectory);
+    var config = PipelineConfigurationBridge.InitializeCatalog(machineDirectory, activeInitialization);
     Console.WriteLine(config);
     return;
 }
-if (args.SequenceEqual(new[] { "--initialize-journal" }))
+if (args.SequenceEqual(new[] { "--initialize-journal" }) || args.SequenceEqual(new[] { "--initialize-journal-active" }))
 {
     var config = UpdateServiceConfiguration.Load(machineDirectory);
     using var key = UpdateServiceConfiguration.ImportKey(config.MetadataPublicKey);
@@ -18,7 +19,7 @@ if (args.SequenceEqual(new[] { "--initialize-journal" }))
     Console.WriteLine("Journal initialisé ; aucune consultation ni installation effectuée.");
     return;
 }
-if (args.SequenceEqual(new[] { "--initialize-inventory" }))
+if (args.SequenceEqual(new[] { "--initialize-inventory" }) || args.SequenceEqual(new[] { "--initialize-inventory-active" }))
 {
     var config = UpdateServiceConfiguration.Load(machineDirectory);
     MachineInventoryReporter.Provision(machineDirectory,
@@ -26,13 +27,15 @@ if (args.SequenceEqual(new[] { "--initialize-inventory" }))
     Console.WriteLine("Journal d'inventaire initialisé ; aucun relevé envoyé.");
     return;
 }
-if (!args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation --service, --initialize-journal, --initialize-catalog ou --initialize-inventory requise");
-Scm.Run();
+bool activeService = args.SequenceEqual(new[] { "--service-l3-active" });
+if (!activeService && !args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation de service invalide");
+Scm.Run(activeService);
 
 // SCM process. The separate LAB helper performs installation after this service exits.
 static class Scm
 {
-    const string Name = "KermariaVpnUpdate";
+    static string Name = "KermariaVpnUpdate";
+    static bool Active;
     const uint OwnProcess = 0x10, Stopped = 1, StartPending = 2, StopPending = 3, Running = 4;
     static readonly CancellationTokenSource Stop = new();
     static readonly ServiceMain MainDelegate = ServiceMainCallback;
@@ -51,8 +54,9 @@ static class Scm
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern bool ReportEvent(IntPtr source, ushort type, ushort category, uint id, IntPtr sid, ushort count, uint size, string[] strings, IntPtr data);
     [DllImport("advapi32.dll")] static extern bool DeregisterEventSource(IntPtr source);
 
-    public static void Run()
+    public static void Run(bool active)
     {
+        Active = active; Name = active ? "KermariaVpnL3ActiveUpdate" : "KermariaVpnUpdate";
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() }))
             throw new Win32Exception();
     }
@@ -82,9 +86,9 @@ static class Scm
         try
         {
             Set(StartPending);
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", Active ? "ActiveUpdate" : "Update");
             Set(Running);
-            UpdateWorker.RunAsync(directory, Log, Stop.Token).GetAwaiter().GetResult();
+            UpdateWorker.RunAsync(directory, Log, Stop.Token, Active).GetAwaiter().GetResult();
         }
         catch { error = 1064; }
         finally { try { Set(Stopped, error); } catch { } }

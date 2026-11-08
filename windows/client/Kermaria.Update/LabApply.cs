@@ -8,9 +8,11 @@ public static class LabApply
     public static string Protocol => HelperSnapshot.Protocol;
     public static string Run(string command)
     {
-        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY") != "LAB_ONLY")
-            throw new InvalidDataException("Mode LAB_ONLY requis");
-        string staging = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update", "ApplyLab");
+        string? mode = Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY");
+        if (!OperatingSystem.IsWindows() || mode is not ("LAB_ONLY" or "ACTIVE_CANDIDATE")) throw new InvalidDataException("Mode update invalide");
+        var profile = UpdateProductProfile.ForMode(mode);
+        if (profile == UpdateProductProfile.Active && command != "--auto") throw new InvalidDataException("Commande active refusée");
+        string staging = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", profile == UpdateProductProfile.Active ? "ActiveUpdate" : "Update", "ApplyLab");
         string helperRoot = Path.Combine(staging, "Helper");
         string helper = Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppContext.BaseDirectory));
         if (string.Equals(helper, helperRoot, StringComparison.OrdinalIgnoreCase) && command != "--auto")
@@ -26,13 +28,14 @@ public static class LabApply
         }
         if (command == "--auto")
         {
-            LabMaintenance.WaitForUpdaterStop();
-            try { return ApplyMutex.Run(() => RunLockedAsync(true)); }
-            finally { LabMaintenance.StartUpdater(); }
+            LabMaintenance.WaitForUpdaterStop(profile.UpdaterService);
+            return ActivePostInstall.RunAndRestart(
+                () => ApplyMutex.Run(() => RunLockedAsync(true, profile)),
+                () => LabMaintenance.StartUpdater(profile.UpdaterService));
         }
         return ApplyMutex.Run(async () => command switch
         {
-            "--apply" => await RunLockedAsync(false),
+            "--apply" => await RunLockedAsync(false, profile),
             "--reconcile" => Reconcile(staging),
             "--prepare" => await Prepare(staging),
             _ => throw new InvalidDataException("Commande LAB inconnue")
@@ -58,9 +61,9 @@ public static class LabApply
         journal.Write(record with { Phase = "version_observed" });
         return "version_observed_health_unverified";
     }
-    private static async Task<string> RunLockedAsync(bool onlineCatalog)
+    private static async Task<string> RunLockedAsync(bool onlineCatalog, UpdateProductProfile profile)
     {
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update");
+        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", profile == UpdateProductProfile.Active ? "ActiveUpdate" : "Update");
         string staging = Path.Combine(root, "ApplyLab");
         ProtectedDirectory.Check(root); ProtectedDirectory.Check(staging);
         var config = UpdateServiceConfiguration.Load(root);
@@ -81,27 +84,36 @@ public static class LabApply
         if (deployment.Sequence != reserved.Sequence || deployment.DeploymentId != reserved.DeploymentId)
             throw new InvalidDataException("Réservation incohérente");
         using var package = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
-        var evidence = new Evidence(root, staging, packagePath, package, envelope, deployment, config, origin, metadataKey, packageKey, onlineCatalog);
+        byte[]? profileDigest = profile == UpdateProductProfile.Active ? ProfileDigest() : null;
+        var evidence = new Evidence(root, staging, packagePath, package, envelope, deployment, config, origin, metadataKey, packageKey, onlineCatalog, profile, profileDigest);
         var request = new ApplyRecord(deployment.DeploymentId, deployment.Version, deployment.Package.Sha256, "prepared", null);
         var journal = new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile);
-        var pipeline = onlineCatalog ? PipelineConfiguration.Load(root) : null;
-        if (pipeline?.ManagedMaintenance == true)
+        var pipeline = onlineCatalog ? PipelineConfiguration.Load(root, profile.Mode) : null;
+        if (pipeline?.ManagedMaintenance == true && profile == UpdateProductProfile.Lab)
         {
             // Validate the signed order, MSI and current catalog before changing SCM configuration.
             await evidence.PreflightManagedAsync(request, CancellationToken.None);
             LabMaintenance.RequireDisconnectedMiniport();
         }
-        using var maintenance = pipeline?.ManagedMaintenance == true
+        using var maintenance = pipeline?.ManagedMaintenance == true && profile == UpdateProductProfile.Lab
             ? AgentMaintenanceLease.Begin(staging, deployment.DeploymentId, LabMaintenance.ReadAgentStartType,
                 LabMaintenance.ChangeAgentStartType, ProtectedDirectory.Check, ProtectedDirectory.CheckFile)
             : null;
         if (journal.Read() is not null) throw new InvalidDataException("Transaction existante ou résultat non acquitté");
-        RollbackVerification.Capture(staging, request);
+        if (profile == UpdateProductProfile.Lab) RollbackVerification.Capture(staging, request);
         var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(), CancellationToken.None);
         return result.Phase;
     }
+    private static byte[] ProfileDigest()
+    {
+        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVpnL3Active");
+        ProtectedDirectory.Check(dir); string path = Path.Combine(dir, "profiles.json"); ProtectedDirectory.CheckFile(path);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (file.Length is <= 0 or > 65536) throw new InvalidDataException("Profils absents ou invalides");
+        return SHA256.HashData(file);
+    }
     private sealed class Evidence(string root, string staging, string path, FileStream file, byte[] envelope, Deployment deployment,
-        UpdateServiceConfiguration config, Uri origin, ECDsa metadataKey, ECDsa packageKey, bool onlineCatalog) : IApplyEvidence
+        UpdateServiceConfiguration config, Uri origin, ECDsa metadataKey, ECDsa packageKey, bool onlineCatalog, UpdateProductProfile profile, byte[]? profileDigest) : IApplyEvidence
     {
         public Task RevalidateAsync(ApplyRecord record, CancellationToken token) => ValidateAsync(record, token, false);
         internal Task PreflightManagedAsync(ApplyRecord record, CancellationToken token) => ValidateAsync(record, token, true);
@@ -110,19 +122,19 @@ public static class LabApply
             ProtectedDirectory.Check(root); ProtectedDirectory.Check(staging); ProtectedDirectory.CheckFile(path);
             var current = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
             if (current != deployment) throw new InvalidDataException("Ordre modifié");
-            LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport();
-            var installed = WindowsInstallerInventory.Installed(); var candidate = WindowsInstallerInventory.Package(path);
+            await RequireMaintenanceAsync(allowManual, token);
+            var installed = WindowsInstallerInventory.Installed(profile); var candidate = WindowsInstallerInventory.Package(path, profile);
             // LAB contract: signed version denotes MSI ProductVersion, not the human RC label.
             WindowsInstallerInventory.RequireUpgrade(deployment.Version, installed, candidate);
             file.Position = 0;
             await PackageDigest.VerifyAsync(file, deployment.Package, packageKey, token);
             Authenticode.Verify(path, file, config.CodeSignerCertificateSha256);
             // Recheck after costly signature and hash checks, immediately before process creation.
-            LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport();
+            await RequireMaintenanceAsync(allowManual, token);
             _ = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
             if (onlineCatalog)
             {
-                var pipeline = PipelineConfiguration.Load(root);
+                var pipeline = PipelineConfiguration.Load(root, profile.Mode);
                 using var key = UpdateServiceConfiguration.ImportKey(pipeline.CatalogPublicKey);
                 using var cert = UpdateWorker.OpenCertificate(config.ClientCertificateSha256);
                 using var http = UpdateTransport.Create(cert);
@@ -130,14 +142,34 @@ public static class LabApply
                 var catalog = UpdateCatalog.Verify(bytes, key, pipeline.Organization, DateTimeOffset.UtcNow);
                 new CatalogJournal(root, pipeline.Binding(), ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Reserve(catalog.Revision, bytes);
                 UpdateCatalog.RequirePackage(catalog, deployment, DateTimeOffset.UtcNow);
-                LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport();
+                await RequireMaintenanceAsync(allowManual, token);
                 _ = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, deployment.Sequence - 1, DateTimeOffset.UtcNow, origin);
             }
         }
-        public Task<bool> HealthyAsync(ApplyRecord record, CancellationToken token)
+        private async Task RequireMaintenanceAsync(bool allowManual, CancellationToken token)
         {
-            // Version alone does not establish service health or preserved identity.
-            return Task.FromResult(false);
+            if (profile == UpdateProductProfile.Lab) { LabMaintenance.RequireStoppedForMaintenance(allowManual); LabMaintenance.RequireDisconnectedMiniport(); return; }
+            var state = await ActiveMaintenanceControl.SendAsync("MaintenanceStatus", token);
+            if (state.State != "Idle") throw new InvalidDataException("Session active non drainée");
+        }
+        public async Task<bool> HealthyAsync(ApplyRecord record, CancellationToken token)
+        {
+            if (profile != UpdateProductProfile.Active) return false;
+            return await ActivePostInstall.VerifyAndReleaseAsync(async () =>
+            {
+            LabMaintenance.StartUpdater(profile.AgentService);
+            var state = await ActiveMaintenanceControl.SendAsync("MaintenanceStatus", token);
+            if (state.State != "Idle" || !UpdateHealth.ObserveActiveAgent()) return false;
+            var expected = WindowsInstallerInventory.Package(path, profile);
+            var installed = WindowsInstallerInventory.Installed(profile);
+            if (!WindowsInstallerInventory.TryMsiVersion(record.Version, out var version) || installed.Version != version || expected.Version != version || !string.Equals(expected.ProductCode, installed.ProductCode, StringComparison.OrdinalIgnoreCase) || !WindowsInstallerInventory.OwnsServiceExecutables(installed.ProductCode, profile)) return false;
+            if (profileDigest is null || !CryptographicOperations.FixedTimeEquals(profileDigest, ProfileDigest())) return false;
+            string ui = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), profile.InstallDirectory, "Kermaria.L3Active.Client.exe");
+            ProtectedDirectory.CheckFile(ui);
+            using var executable = new FileStream(ui, FileMode.Open, FileAccess.Read, FileShare.Read);
+            Authenticode.Verify(ui, executable, config.CodeSignerCertificateSha256);
+            return true;
+            }, async () => { _ = await ActiveMaintenanceControl.SendAsync("MaintenanceExit", token); });
         }
     }
 }

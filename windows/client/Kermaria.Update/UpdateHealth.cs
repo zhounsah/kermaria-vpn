@@ -37,6 +37,27 @@ internal static class UpdateHealth
         { return false; }
     }
 
+    internal static bool ObserveActiveAgent()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try { var p = UpdateProductProfile.Active; var service = Service(p.AgentService, "service", "Kermaria.Agent.exe", "--service-l3-active", p.InstallDirectory); return service.State == 4 && service.StartType == 2 && service.Configuration; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return false; }
+    }
+    // Active product health establishes installation state only, not tunnel or traffic health.
+    internal static bool ObserveActive(bool msiIdentity, string productCode)
+    {
+        if (!OperatingSystem.IsWindows() || !msiIdentity) return false;
+        try
+        {
+            var profile = UpdateProductProfile.Active;
+            var updater = Service(profile.UpdaterService, "updater", "Kermaria.Update.Service.exe", "--service-l3-active", profile.InstallDirectory);
+            var agent = Service(profile.AgentService, "service", "Kermaria.Agent.exe", "--service-l3-active", profile.InstallDirectory);
+            string ui = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), profile.InstallDirectory, "Kermaria.L3Active.Client.exe");
+            return updater.State == 4 && updater.StartType == 2 && updater.Configuration && agent.State == 4 && agent.StartType == 2 && agent.Configuration && File.Exists(ui) && WindowsInstallerInventory.OwnsServiceExecutables(productCode, profile);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return false; }
+    }
+
     [StructLayout(LayoutKind.Sequential)] private struct ServiceStatus { public uint Type, State, Accepted, Exit, ServiceExit, Checkpoint, Wait; }
     [StructLayout(LayoutKind.Sequential)] private struct ServiceConfig { public uint Type, StartType, ErrorControl; public IntPtr Binary, Group; public uint Tag; public IntPtr Dependencies, Account, Display; }
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
@@ -49,7 +70,7 @@ internal static class UpdateHealth
     [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] private static extern uint CM_Locate_DevNodeW(out uint node, string id, uint flags);
     [DllImport("cfgmgr32.dll")] private static extern uint CM_Get_DevNode_Status(out uint status, out uint problem, uint node, uint flags);
 
-    private static (uint State, uint StartType, bool Configuration) Service(string name, string folder, string executable, string argument)
+    private static (uint State, uint StartType, bool Configuration) Service(string name, string folder, string executable, string argument, string installDirectory = "Kermaria VPN LAB_ONLY")
     {
         var scm = OpenSCManager(null, null, 1);
         if (scm == IntPtr.Zero) throw new InvalidDataException("SCM inaccessible");
@@ -68,9 +89,11 @@ internal static class UpdateHealth
                     if (!QueryServiceConfig(service, buffer, bytes, out _)) throw new InvalidDataException("Configuration de service inconnue");
                     var config = Marshal.PtrToStructure<ServiceConfig>(buffer);
                     string command = Marshal.PtrToStringUni(config.Binary) ?? throw new InvalidDataException("Binaire de service absent");
-                    string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kermaria VPN LAB_ONLY", folder, executable);
+                    string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), installDirectory, folder, executable);
                     var args = ParseCommand(command);
-                    bool valid = ServiceConfigurationValid(status.Type, config.Type, args, path, argument, File.Exists(path));
+                    string account = Marshal.PtrToStringUni(config.Account) ?? "";
+                    bool valid = ServiceConfigurationValid(status.Type, config.Type, args, path, argument, File.Exists(path)) &&
+                        (installDirectory == "Kermaria VPN LAB_ONLY" || string.Equals(account, "LocalSystem", StringComparison.OrdinalIgnoreCase) || string.Equals(account, @".\LocalSystem", StringComparison.OrdinalIgnoreCase));
                     return (status.State, config.StartType, valid);
                 }
                 finally { Marshal.FreeHGlobal(buffer); }

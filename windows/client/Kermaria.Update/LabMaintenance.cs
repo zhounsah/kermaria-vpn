@@ -86,13 +86,14 @@ internal static class LabMaintenance
         if (ReadAgentStartType() != startType) throw new InvalidDataException("Mode SCM non confirmé");
     }
 
-    internal static void WaitForUpdaterStop()
+    internal static void WaitForUpdaterStop() => WaitForUpdaterStop(UpdateProductProfile.Lab.UpdaterService);
+    internal static void WaitForUpdaterStop(string updaterName)
     {
         var manager = OpenSCManager(null, null, 1);
         if (manager == IntPtr.Zero) throw new InvalidDataException("SCM indisponible");
         try
         {
-            var service = OpenService(manager, "KermariaVpnUpdate", 4);
+            var service = OpenService(manager, updaterName, 4);
             if (service == IntPtr.Zero) throw new InvalidDataException("Service update absent");
             try
             {
@@ -109,13 +110,14 @@ internal static class LabMaintenance
         }
         finally { CloseServiceHandle(manager); }
     }
-    internal static void StartUpdater()
+    internal static void StartUpdater() => StartUpdater(UpdateProductProfile.Lab.UpdaterService);
+    internal static void StartUpdater(string updaterName)
     {
         var manager = OpenSCManager(null, null, 1);
         if (manager == IntPtr.Zero) throw new InvalidDataException("SCM indisponible");
         try
         {
-            var service = OpenService(manager, "KermariaVpnUpdate", 0x10 | 4);
+            var service = OpenService(manager, updaterName, 0x10 | 4);
             if (service == IntPtr.Zero) throw new InvalidDataException("Service update absent après installation");
             try
             {

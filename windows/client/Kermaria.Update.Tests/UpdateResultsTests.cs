@@ -32,12 +32,20 @@ internal static class UpdateResultsTests
             if (await Send(_ => throw new Exception("Santé interrogée avant restauration SCM")) != "maintenance_pending_manual_review" || handler.Bodies.Count != 0)
                 throw new Exception("Résultat envoyé avec maintenance non résolue");
             File.Delete(maintenance);
+            bool healthCalled = false;
+            var activeUnverified = await UpdateResults.ReportLockedAsync(staging, replay, "client-1", new Uri("https://updates.example/"), key, http,
+                _ => { }, _ => { }, _ => { healthCalled = true; return InstallationHealth.Verified; }, CancellationToken.None, _ => false, true);
+            if (activeUnverified != "version_observed_health_unverified" || healthCalled || handler.Bodies.Count != 0)
+                throw new Exception("Santé active non journalisée acceptée");
             if (await Send(_ => InstallationHealth.VersionUnconfirmed) != "installed_version_unconfirmed" || handler.Bodies.Count != 0)
                 throw new Exception("Version non observée signalée installée");
             if (await Send(_ => InstallationHealth.HealthUnverified) != "version_observed_health_unverified" || handler.Bodies.Count != 0 || File.Exists(Path.Combine(staging, "result.v1.json")))
                 throw new Exception("Santé absente signalée installée");
-            if (await Send(_ => InstallationHealth.Verified) != "result_unavailable") throw new Exception("503 non conservé");
-            if (await Send(_ => InstallationHealth.Verified) != "result_acknowledged") throw new Exception("Accusé absent");
+            journal.Write(new ApplyRecord(order.DeploymentId, order.Version, order.Package.Sha256, "healthy", 0));
+            async Task<string> SendActive() => await UpdateResults.ReportLockedAsync(staging, replay, "client-1", new Uri("https://updates.example/"), key, http,
+                _ => { }, _ => { }, _ => InstallationHealth.Verified, CancellationToken.None, _ => false, true);
+            if (await SendActive() != "result_unavailable") throw new Exception("503 non conservé");
+            if (await SendActive() != "result_acknowledged") throw new Exception("Accusé absent");
             if (handler.Bodies.Count != 2 || handler.Bodies[0] != handler.Bodies[1] || handler.Keys[0] != handler.Keys[1])
                 throw new Exception("Rejeu résultat non idempotent");
             Directory.CreateDirectory(Path.Combine(root, "History"));

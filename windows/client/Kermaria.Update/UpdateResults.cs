@@ -14,14 +14,17 @@ internal static class UpdateResults
     { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
     internal static async Task<string> ReportAsync(string directory, ReplayState replay, string clientId, Uri origin,
         ECDsa metadataKey, HttpClient http, CancellationToken token)
+        => await ReportAsync(directory, replay, clientId, origin, metadataKey, http, token, UpdateProductProfile.Lab);
+    internal static async Task<string> ReportAsync(string directory, ReplayState replay, string clientId, Uri origin,
+        ECDsa metadataKey, HttpClient http, CancellationToken token, UpdateProductProfile profile)
     {
         string staging = Path.Combine(directory, "ApplyLab");
         return await Task.Run(() => ApplyMutex.Run(() => ReportLockedAsync(staging, replay, clientId, origin, metadataKey, http,
-            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order), token)), token);
+            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order, profile), token, profile == UpdateProductProfile.Active ? _ => false : null, profile == UpdateProductProfile.Active)), token);
     }
     internal static async Task<string> ReportLockedAsync(string staging, ReplayState replay, string clientId, Uri origin,
         ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token,
-        Func<ApplyRecord, bool>? recovered = null)
+        Func<ApplyRecord, bool>? recovered = null, bool requireHealthyPhase = false)
     {
         checkDir(staging);
         string maintenanceMarker = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
@@ -66,6 +69,7 @@ internal static class UpdateResults
         {
             if (state.ExitCode != 0 || state.Phase is not ("installer_returned" or "health_unverified" or "version_observed" or "healthy"))
                 return "handoff_pending_reconciliation";
+            if (requireHealthyPhase && state.Phase != "healthy") return "version_observed_health_unverified";
             var health = installed(order);
             if (health == InstallationHealth.VersionUnconfirmed) return "installed_version_unconfirmed";
             if (health != InstallationHealth.Verified) return "version_observed_health_unverified";
@@ -101,27 +105,29 @@ internal static class UpdateResults
         checkFile(ackPath);
         return "result_acknowledged";
     }
-    private static InstallationHealth InspectHealth(string staging, Deployment order)
+    private static InstallationHealth InspectHealth(string staging, Deployment order, UpdateProductProfile profile)
     {
         try
         {
-            if (!InstalledPackageMatches(staging, order)) return InstallationHealth.VersionUnconfirmed;
+            if (!InstalledPackageMatches(staging, order, profile)) return InstallationHealth.VersionUnconfirmed;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or
             System.Security.SecurityException or CryptographicException or System.ComponentModel.Win32Exception)
         { return InstallationHealth.VersionUnconfirmed; }
-        return UpdateHealth.Observe(true) ? InstallationHealth.Verified : InstallationHealth.HealthUnverified;
+        var installed = WindowsInstallerInventory.Installed(profile);
+        bool healthy = profile == UpdateProductProfile.Active ? UpdateHealth.ObserveActive(true, installed.ProductCode) : UpdateHealth.Observe(true);
+        return healthy ? InstallationHealth.Verified : InstallationHealth.HealthUnverified;
     }
-    private static bool InstalledPackageMatches(string staging, Deployment order)
+    private static bool InstalledPackageMatches(string staging, Deployment order, UpdateProductProfile profile)
     {
         string path = Path.Combine(staging, "package.msi"); ProtectedDirectory.CheckFile(path);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (file.Length != order.Package.Size || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(file), Convert.FromHexString(order.Package.Sha256)))
             throw new InvalidDataException("Paquet et résultat différents");
-        var expected = WindowsInstallerInventory.Package(path); var installed = WindowsInstallerInventory.Installed();
+        var expected = WindowsInstallerInventory.Package(path, profile); var installed = WindowsInstallerInventory.Installed(profile);
         return WindowsInstallerInventory.TryMsiVersion(order.Version, out var signed) && expected.Version == signed &&
             installed.Version == expected.Version && string.Equals(installed.ProductCode, expected.ProductCode, StringComparison.OrdinalIgnoreCase) &&
-            WindowsInstallerInventory.OwnsServiceExecutables(installed.ProductCode);
+            WindowsInstallerInventory.OwnsServiceExecutables(installed.ProductCode, profile);
     }
     // Move the marker last. A crash leaves it in place and the move can be resumed.
     private static bool TryArchive(string staging, ReplayState replay, string clientId, Uri origin, ECDsa key,

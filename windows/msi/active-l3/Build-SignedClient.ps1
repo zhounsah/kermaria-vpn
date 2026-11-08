@@ -3,6 +3,7 @@ param(
  [Parameter(Mandatory)][string]$WixExe,
  [Parameter(Mandatory)][string]$WintunDirectory,
  [switch]$AllowDirtyCandidate,
+ [ValidateSet("0.2.0","0.2.1")][string]$ProductVersion = "0.2.0",
  [Parameter(Mandatory)][string]$CertificatePath
 )
 $ErrorActionPreference = 'Stop'
@@ -28,20 +29,25 @@ $payload = Join-Path $output 'payload'
 if ($LASTEXITCODE -ne 0) { throw 'Publication WPF échouée.' }
 & dotnet publish (Join-Path $root 'windows/client/Kermaria.Agent/Kermaria.Agent.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'service')
 if ($LASTEXITCODE -ne 0) { throw 'Publication du service actif échouée.' }
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.Service/Kermaria.Update.Service.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'updater')
+if ($LASTEXITCODE -ne 0) { throw 'Publication updater échouée.' }
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/Kermaria.Update.ApplyLab.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'updater/ApplyLabHelper')
+if ($LASTEXITCODE -ne 0) { throw 'Publication helper échouée.' }
 Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
 Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
 $sign = Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1'
-$owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'))
+$owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'), (Join-Path $payload 'updater/Kermaria.Update.Service.exe'), (Join-Path $payload 'updater/Kermaria.Update.Service.dll'), (Join-Path $payload 'updater/Kermaria.Update.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.exe'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.dll'))
 & $sign -CertificatePath $CertificatePath -ArtifactPath $owned | Out-Null
+& (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/New-HelperManifest.ps1') -PublishDirectory (Join-Path $payload 'updater/ApplyLabHelper')
 & python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
-$msi = Join-Path $output 'Kermaria-VPN-Client-L3-Active-Candidate-0.2.0.msi'
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $PSScriptRoot 'ActiveWizard.wxs') (Join-Path $output 'Payload.wxs') -ext WixToolset.UI.wixext -loc (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl') -culture fr-FR -arch x64 -d "PayloadDir=$payload" -d "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')" -o $msi
+$msi = Join-Path $output "Kermaria-VPN-Client-L3-Active-Candidate-$ProductVersion.msi"
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $PSScriptRoot 'ActiveWizard.wxs') (Join-Path $output 'Payload.wxs') -ext WixToolset.UI.wixext -loc (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl') -culture fr-FR -arch x64 -d "MsiVersion=$ProductVersion" -d "PayloadDir=$payload" -d "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')" -o $msi
 if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
 $cert = Get-Item -LiteralPath $CertificatePath
 $sig = Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
 if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw 'Signature MSI invalide.' }
-$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3')
+$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab')
 $sourceFiles = @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
-[ordered]@{ schema=1; scope='ACTIVE_CANDIDATE'; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+[ordered]@{ schema=1; scope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED'; product_version=$ProductVersion; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8

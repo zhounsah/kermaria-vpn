@@ -139,11 +139,12 @@ public sealed class PreparedUpdate : IDisposable
             throw new InvalidDataException("Mode LAB_ONLY requis");
         StageLabCore(directory);
     }
-    internal void StageLabCore(string directory)
+    internal void StageLabCore(string directory) => StageCore(directory, UpdateProductProfile.Lab);
+    internal void StageCore(string directory, UpdateProductProfile profile)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Update", "ApplyLab");
+        string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", profile == UpdateProductProfile.Active ? "ActiveUpdate" : "Update", "ApplyLab");
         if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Répertoire LAB_ONLY incorrect");
         ProtectedDirectory.Check(directory);

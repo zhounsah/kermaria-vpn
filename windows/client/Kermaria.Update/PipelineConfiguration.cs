@@ -9,7 +9,8 @@ internal sealed record PipelineConfiguration(string Schema, string Mode, string 
     bool? ManageAgentService = null)
 {
     internal bool ManagedMaintenance => Schema == "kermaria-update-pipeline-v2" && ManageAgentService == true;
-    internal static PipelineConfiguration Load(string root)
+    internal static PipelineConfiguration Load(string root) => Load(root, "LAB_ONLY");
+    internal static PipelineConfiguration Load(string root, string expectedMode)
     {
         ProtectedDirectory.Check(root);
         string path = Path.Combine(root, "update-pipeline.json"); ProtectedDirectory.CheckFile(path);
@@ -18,13 +19,13 @@ internal sealed record PipelineConfiguration(string Schema, string Mode, string 
         using var doc = JsonDocument.Parse(input); UpdateMetadata.NoDuplicates(doc.RootElement);
         var config = doc.Deserialize<PipelineConfiguration>(new JsonSerializerOptions(JsonSerializerDefaults.Web)
         { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true }) ?? throw new InvalidDataException("Configuration absente");
-        config.Validate();
+        config.Validate(expectedMode);
         return config;
     }
-    internal void Validate()
+    internal void Validate(string expectedMode = "LAB_ONLY")
     {
         if (!((Schema == "kermaria-update-pipeline-v1" && ManageAgentService is null) ||
-              (Schema == "kermaria-update-pipeline-v2" && ManageAgentService == true)) || Mode != "LAB_ONLY" ||
+              (Schema == "kermaria-update-pipeline-v2" && ManageAgentService == true)) || Mode != expectedMode || expectedMode is not ("LAB_ONLY" or "ACTIVE_CANDIDATE") ||
             Organization is null || Organization.Length is < 1 or > 128 ||
             !Organization.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) throw new InvalidDataException("Configuration de pipeline refusée");
         using var key = UpdateServiceConfiguration.ImportKey(CatalogPublicKey);
@@ -34,10 +35,11 @@ internal sealed record PipelineConfiguration(string Schema, string Mode, string 
 
 public static class PipelineConfigurationBridge
 {
-    public static string InitializeCatalog(string directory)
+    public static string InitializeCatalog(string directory) => InitializeCatalog(directory, false);
+    public static string InitializeCatalog(string directory, bool active)
     {
         var config = UpdateServiceConfiguration.Load(directory);
-        var pipeline = PipelineConfiguration.Load(directory);
+        var pipeline = PipelineConfiguration.Load(directory, active ? "ACTIVE_CANDIDATE" : "LAB_ONLY");
         using var metadata = UpdateServiceConfiguration.ImportKey(config.MetadataPublicKey);
         using var replay = new ReplayJournal(directory, ReplayJournal.Binding(config.ClientId, new Uri(config.Origin), metadata.ExportSubjectPublicKeyInfo()));
         CatalogJournal.Initialize(directory, pipeline.Binding());

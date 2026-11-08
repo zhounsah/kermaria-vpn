@@ -14,13 +14,15 @@ internal static class UpdateHandoff
         ProtectedDirectory.CheckFile(marker);
         return true;
     }
-    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance)
+    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance) => Start(update, staging, managedMaintenance, UpdateProductProfile.Lab);
+    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance, UpdateProductProfile profile)
     {
         ApplyMutex.Run(() =>
         {
             // Recheck before creating any durable handoff files; the helper checks again after SCM stops.
-            LabMaintenance.RequireStoppedForMaintenance(managedMaintenance);
-            LabMaintenance.RequireDisconnectedMiniport();
+            if (profile == UpdateProductProfile.Active)
+                ActiveMaintenanceControl.DrainAsync(CancellationToken.None).GetAwaiter().GetResult();
+            else { LabMaintenance.RequireStoppedForMaintenance(managedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); }
             ProtectedDirectory.Check(staging);
             if (Pending(staging) || new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null)
                 throw new InvalidDataException("Transaction précédente non résolue");
@@ -30,7 +32,7 @@ internal static class UpdateHandoff
             string helper = Path.Combine(helperDir, HelperSnapshot.Executable);
             ProtectedDirectory.CheckFile(helper);
             HelperSnapshot.Probe(helperDir);
-            update.StageLabCore(staging);
+            update.StageCore(staging, profile);
             string marker = Path.Combine(staging, "handoff.v1.json");
             using (var output = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
@@ -39,7 +41,7 @@ internal static class UpdateHandoff
             }
             ProtectedDirectory.CheckFile(marker);
             var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = helperDir };
-            start.ArgumentList.Add("--auto"); start.Environment["KVPN_UPDATE_APPLY"] = "LAB_ONLY";
+            start.ArgumentList.Add("--auto"); start.Environment["KVPN_UPDATE_APPLY"] = profile.Mode;
             using var child = Process.Start(start) ?? throw new IOException("Helper indisponible");
             return Task.FromResult(true);
         });

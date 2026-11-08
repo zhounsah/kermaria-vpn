@@ -7,13 +7,16 @@ namespace Kermaria.Update;
 public static class UpdateWorker
 {
     public static async Task RunAsync(string directory, Action<string> report, CancellationToken stop)
+        => await RunAsync(directory, report, stop, false);
+    public static async Task RunAsync(string directory, Action<string> report, CancellationToken stop, bool active)
     {
+        var profile = active ? UpdateProductProfile.Active : UpdateProductProfile.Lab;
         while (!stop.IsCancellationRequested)
         {
             try
             {
                 var config = UpdateServiceConfiguration.Load(directory);
-                var pipeline = PipelineConfiguration.Load(directory);
+                var pipeline = PipelineConfiguration.Load(directory, profile.Mode);
                 using var metadataKey = UpdateServiceConfiguration.ImportKey(config.MetadataPublicKey);
                 using var packageKey = UpdateServiceConfiguration.ImportKey(config.PackagePublicKey);
                 using var catalogKey = UpdateServiceConfiguration.ImportKey(pipeline.CatalogPublicKey);
@@ -37,15 +40,15 @@ public static class UpdateWorker
                     {
                         ValidateClientCertificate(certificate);
                         using var resultHttp = UpdateTransport.Create(certificate);
-                        return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token);
+                        return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token, profile);
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
-                    prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
-                    () => { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); },
+                    prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance, profile), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
+                    () => { if (!active) { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); } },
                     inventory is null ? null : async token => {
                         ValidateClientCertificate(certificate);
                         using var inventoryHttp = UpdateTransport.Create(certificate);
-                        return await inventory.ReportAsync(inventoryHttp, origin, WindowsInstallerInventory.Installed(), token);
+                        return await inventory.ReportAsync(inventoryHttp, origin, WindowsInstallerInventory.Installed(profile), token);
                     });
                 if (handedOff) return; // ServiceMain reports Stopped; helper waits for it before opening journal.
             }
