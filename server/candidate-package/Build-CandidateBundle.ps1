@@ -55,6 +55,19 @@ if($CandidateRemoteSigning){
     $toSign=@($owned|Where-Object {$sig=Get-AuthenticodeSignature -LiteralPath $_.FullName;$sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint})
     if($toSign.Count){& (Join-Path $source 'server/control-api/prod-standby-package/Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($toSign.FullName)|Out-Null}
 }
+if($Role -eq 'server') {
+    # Authenticode changes bytes. Seal the nested QUIC manifest only after signing.
+    $quicRoot=Join-Path $output 'quic'
+    $quicSourcePath=Join-Path $quicRoot 'source.json'
+    $quicSource=Get-Content -LiteralPath $quicSourcePath -Raw|ConvertFrom-Json
+    if($quicSource.schema -ne 1 -or $quicSource.mode -cne 'ACTIVE_CANDIDATE' -or $quicSource.source_commit -cnotmatch '^[0-9a-f]{40}$'){throw 'Provenance QUIC invalide.'}
+    $quicSource.signer_thumbprint=$cert.Thumbprint
+    $quicSource|ConvertTo-Json|Set-Content -LiteralPath $quicSourcePath -Encoding utf8
+    $quicFiles=@(Get-ChildItem -LiteralPath $quicRoot -Recurse -File|Where-Object Name -ne 'manifest.json'|Sort-Object FullName|ForEach-Object {
+        [ordered]@{Path=[IO.Path]::GetRelativePath($quicRoot,$_.FullName);SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash}
+    })
+    $quicFiles|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $quicRoot 'manifest.json') -Encoding utf8
+}
 $ownedSet=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach($file in $owned){$null=$ownedSet.Add($file.FullName)}
 $files=@(Get-ChildItem -LiteralPath $output -Recurse -File|Sort-Object FullName|ForEach-Object {
