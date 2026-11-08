@@ -97,6 +97,7 @@ public static class UpdateWorker
             }
             try
             {
+                if (renew is not null) await renew(stop);
                 if (pending())
                 {
                     string outcome = await reconcile(stop); report(outcome);
@@ -104,7 +105,6 @@ public static class UpdateWorker
                 }
                 else
                 {
-                    if (renew is not null) await renew(stop);
                     if (renew is null || DateTimeOffset.UtcNow >= nextPoll) {
                         nextPoll = DateTimeOffset.UtcNow.Add(interval);
                         // Refuse before reserving an order or downloading a package if maintenance is unavailable.

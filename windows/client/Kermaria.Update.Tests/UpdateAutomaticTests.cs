@@ -4,6 +4,11 @@ internal static class UpdateAutomaticTests
 {
     internal static async Task RunAsync()
     {
+        using(var stop=new CancellationTokenSource()) {
+            var steps=new List<string>();
+            await UpdateWorker.RunAutomaticAsync<Sample>(()=>true,_=>{steps.Add("reconcile");stop.Cancel();return Task.FromResult("reboot_required_same_boot");},_=>throw new Exception("Poll inattendu"),_=>throw new Exception("Relais inattendu"),TimeSpan.Zero,_=>{},(_,_)=>Task.CompletedTask,stop.Token,renew:_=>{steps.Add("renew");return Task.CompletedTask;});
+            if(!steps.SequenceEqual(new[]{"renew","reconcile"}))throw new Exception("Autorisation non renouvelée pendant un reboot en attente");
+        }
         using (var stop = new CancellationTokenSource())
         {
             int polls = 0; var reports = new List<string>();
