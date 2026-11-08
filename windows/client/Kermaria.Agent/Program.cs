@@ -45,6 +45,7 @@ if (args.SequenceEqual(new[] { "--process-lab" }))
     try { await task; } catch (OperationCanceledException) { }
     return;
 }
+if (args.SequenceEqual(new[] { "--service-l3-active" })) { Scm.RunL3Active(); return; }
 if (args.SequenceEqual(new[] { "--service-l3-lab" })) { Scm.RunL3(); return; }
 if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })) throw new ArgumentException("LAB_ONLY mode required");
 Scm.Run(args[0] == "--service-lab-pilot");
@@ -53,7 +54,7 @@ static class Scm
 {
     const string Name = "KermariaVpnLabAgent", L3Name = "KermariaVpnL3LabClient";
     static string serviceName = Name;
-    static bool l3Mode;
+    static bool l3Mode, l3ActiveMode;
     const uint OwnProcess = 0x10, StartPending = 2, StopPending = 3, Running = 4, Stopped = 1;
     static readonly CancellationTokenSource Stop = new();
     static readonly ServiceLifecycle Lifecycle = new();
@@ -77,13 +78,13 @@ static class Scm
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenService(IntPtr manager, string name, uint access);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryServiceConfig(IntPtr service, IntPtr config, uint size, out uint needed);
     [DllImport("advapi32.dll")] static extern bool CloseServiceHandle(IntPtr handle);
-    static void RequireManualStart()
+    static void RequireConfiguredStart()
     {
         IntPtr manager = OpenSCManager(null, null, 1); // SC_MANAGER_CONNECT
         if (manager == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
         try
         {
-            IntPtr service = OpenService(manager, L3Name, 1); // SERVICE_QUERY_CONFIG
+            IntPtr service = OpenService(manager, serviceName, 1); // SERVICE_QUERY_CONFIG
             if (service == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
             try
             {
@@ -93,7 +94,7 @@ static class Scm
                 try
                 {
                     if (!QueryServiceConfig(service, buffer, needed, out _)) throw new System.ComponentModel.Win32Exception();
-                    if (Marshal.ReadInt32(buffer, 4) != 3) throw new InvalidDataException("Démarrage manuel SCM requis");
+                    if (!L3ActiveScmPolicy.ValidStartType(l3ActiveMode, Marshal.ReadInt32(buffer, 4))) throw new InvalidDataException("Type de démarrage SCM inattendu");
                 }
                 finally { Marshal.FreeHGlobal(buffer); }
             }
@@ -101,7 +102,7 @@ static class Scm
         }
         finally { CloseServiceHandle(manager); }
     }
-    static void Log(string name, string result) => WriteEvent(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = name, result }));
+    static void Log(string name, string result) => WriteEvent(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = l3ActiveMode ? "ACTIVE_CANDIDATE" : "LAB_ONLY", event_name = name, result }));
     static void WriteEvent(string text)
     {
         var source = RegisterEventSource(null, "Application");
@@ -109,7 +110,7 @@ static class Scm
     }
     static void Set(uint state, uint error = 0)
     {
-        var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0, win32Exit = error, waitHint = state is StartPending or StopPending ? 10000u : 0 };
+        var status = new Status { type = OwnProcess, state = state, accepted = state == Running ? 5u : 0, win32Exit = error, waitHint = state is StartPending or StopPending ? 30000u : 0 };
         if (!SetServiceStatus(statusHandle, ref status)) throw new System.ComponentModel.Win32Exception();
     }
     public static void Run(bool useMachinePilot)
@@ -120,6 +121,11 @@ static class Scm
     public static void RunL3()
     {
         serviceName = L3Name; l3Mode = true;
+        if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
+    }
+    public static void RunL3Active()
+    {
+        serviceName = "KermariaVpnL3ActiveClient"; l3Mode = true; l3ActiveMode = true;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
     static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)
@@ -137,9 +143,9 @@ static class Scm
             Set(StartPending); Agent.AuditSink = WriteEvent; Log("service_start", "starting");
             if (l3Mode)
             {
-                RequireManualStart();
-                var l3Task = L3ControlPipeLab.RunAsync(WriteEvent, Stop.Token);
-                error = Lifecycle.Run(l3Task, () => { Set(Running); Log("l3_service_start", "running"); }, Stop.Token);
+                RequireConfiguredStart();
+                var l3Task = l3ActiveMode ? L3ActiveControlPipe.RunAsync(WriteEvent, Stop.Token) : L3ControlPipeLab.RunAsync(WriteEvent, Stop.Token);
+                error = Lifecycle.Run(l3Task, () => { Set(Running); Log("l3_service_start", "running"); }, Stop.Token, l3ActiveMode ? TimeSpan.FromSeconds(30) : null);
                 if (error != 0) Log("l3_service_failure", "failed");
                 return;
             }

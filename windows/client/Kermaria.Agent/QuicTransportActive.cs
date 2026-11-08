@@ -1,0 +1,75 @@
+using System.Net;
+using System.Net.Quic;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+namespace Kermaria.Agent;
+
+internal sealed class QuicTransportActive : IAsyncDisposable
+{
+    private readonly QuicFrameLifetimeLab lifetime;
+    private readonly X509Certificate2 server;
+    private readonly X509Certificate2 root;
+    private readonly X509Certificate2 client;
+    internal QuicAdmissionV3Lab Admission { get; }
+    private QuicTransportActive(QuicConnection connection, QuicStream stream, X509Certificate2 server,
+        X509Certificate2 root, X509Certificate2 client, QuicAdmissionV3Lab admission)
+    { lifetime = new(stream, connection.DisposeAsync, stream.DisposeAsync); this.server = server; this.root = root; this.client = client; Admission = admission; }
+    internal static void ValidateCertificate(X509Certificate2 cert, X509Certificate2 root, string usage)
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(root);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+        chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
+        chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+        chain.ChainPolicy.DisableCertificateDownloads = true;
+        chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(2);
+        chain.ChainPolicy.ApplicationPolicy.Add(new Oid(usage));
+        if (cert.RawData.AsSpan().SequenceEqual(root.RawData) || !chain.Build(cert)) throw new AuthenticationException("Certificat invalide ou révocation non vérifiable");
+    }
+    internal void CheckRevocation() { ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2"); ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1"); }
+    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name)
+    {
+        static bool ValidAddress(IPAddress address)
+        {
+            var b = address.GetAddressBytes();
+            return b.Length == 4 && b[0] != 0 && b[0] != 127 && b[0] < 224 &&
+                !(b[0] == 169 && b[1] == 254) && !(b[0] == 198 && b[1] is 18 or 19) &&
+                !(b[0] == 255) && !address.Equals(IPAddress.Broadcast);
+        }
+        if (local is null || remote is null || local.Port != 0 || remote.Port is < 1 or > 65535 ||
+            !ValidAddress(local.Address) || !ValidAddress(remote.Address) || local.Address.Equals(remote.Address) ||
+            string.IsNullOrWhiteSpace(name) || name.Length > 253 || name != name.Trim() || Uri.CheckHostName(name) != UriHostNameType.Dns)
+            throw new ArgumentException("Paramètres de transport actif invalides");
+    }
+    internal static async Task<QuicTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
+        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop)
+    {
+        ValidateEndpoint(local, remote, name);
+        ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        X509Certificate2? server = null;
+        var alpn = new SslApplicationProtocol("kermaria/3");
+        var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust, RevocationMode = X509RevocationMode.Online, RevocationFlag = X509RevocationFlag.ExcludeRoot, VerificationFlags = X509VerificationFlags.NoFlag, DisableCertificateDownloads = true, UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
+        chain.CustomTrustStore.Add(root); chain.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        var options = new QuicClientConnectionOptions { LocalEndPoint = local, RemoteEndPoint = remote, DefaultCloseErrorCode = 1, DefaultStreamErrorCode = 1, HandshakeTimeout = TimeSpan.FromSeconds(5), IdleTimeout = TimeSpan.FromSeconds(30), KeepAliveInterval = TimeSpan.FromSeconds(5), MaxInboundBidirectionalStreams = 0, MaxInboundUnidirectionalStreams = 0,
+            ClientAuthenticationOptions = new SslClientAuthenticationOptions { TargetHost = name, EnabledSslProtocols = SslProtocols.Tls13, ApplicationProtocols = [alpn], ClientCertificates = new X509CertificateCollection { client }, CertificateChainPolicy = chain, AllowTlsResume = false,
+                RemoteCertificateValidationCallback = (_, certificate, _, errors) => { if (errors != SslPolicyErrors.None || certificate is null || certificate.GetRawCertData().AsSpan().SequenceEqual(root.RawData)) return false; server?.Dispose(); server = new X509Certificate2(certificate); return true; } } };
+        QuicConnection? conn = null; QuicStream? stream = null;
+        try
+        {
+            conn = await QuicConnection.ConnectAsync(options, stop).ConfigureAwait(false);
+            if (conn.SslProtocol != SslProtocols.Tls13 || conn.NegotiatedApplicationProtocol != alpn || server is null) throw new AuthenticationException("TLS ou ALPN invalide");
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop); deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            stream = await conn.OpenOutboundStreamAsync(QuicStreamType.Bidirectional, deadline.Token).ConfigureAwait(false);
+            var admission = await QuicAdmissionV3Lab.AdmitAsync(stream, org, hub, client.RawData, deadline.Token).ConfigureAwait(false);
+            return new(conn, stream, server, root, client, admission);
+        }
+        catch { if (stream is not null) await stream.DisposeAsync(); if (conn is not null) await conn.DisposeAsync(); server?.Dispose(); throw; }
+    }
+    internal async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await lifetime.ReadAsync(stop);
+    internal ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
+    public async ValueTask DisposeAsync() { try { await lifetime.DisposeAsync(); } finally { server.Dispose(); } }
+}

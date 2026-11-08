@@ -1,0 +1,62 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Kermaria.Agent;
+
+internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
+    uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256);
+internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
+internal static class L3ActiveProfiles
+{
+    internal static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVpnL3Active");
+    internal static IReadOnlyList<L3ActiveProfile> Load()
+    {
+        var file = new FileInfo(Path.Combine(DirectoryPath, "profiles.json"));
+        if (!file.Exists || (file.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("Profils absents ou redirigés");
+        PilotProfilesLab.CheckDirectory(file.Directory!); PilotProfilesLab.CheckAcl(file.GetAccessControl());
+        L3ServiceLab.RequireDacl(file.GetAccessControl());
+        using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is <= 0 or > 65536) throw new InvalidDataException("Taille de profils invalide");
+        using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 5 }); PilotProfilesLab.ValidateUnique(json.RootElement);
+        var doc = json.Deserialize<L3ActiveProfileDocument>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
+        if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
+        return doc.Profiles;
+    }
+    internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+}
+internal static class L3ActiveSession
+{
+    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop)
+    {
+        var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
+        static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");
+        var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
+        var lip = Ip(p.TransportLocalIp); var rip = Ip(p.TransportRemoteIp);
+        if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
+        byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
+        using X509Certificate2 root = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
+        using X509Certificate2 client = LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
+        if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
+        await using var transport = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop);
+        var a = transport.Admission;
+        void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || a.Revision != p.Revision) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); }
+        CheckAdmission();
+        using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
+        device.Open(p.AdapterName, true, "Kermaria"); device.Start();
+        await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop);
+        CheckAdmission(); transport.CheckRevocation();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        async Task Tx() { await Task.Yield(); while (true) { linked.Token.ThrowIfCancellationRequested(); CheckAdmission(); var packet = device.TryReadPacket(); if (packet is null) { await Task.Delay(10, linked.Token); continue; } byte[] frame; try { frame = codec.EncodePacket(packet); } catch (InvalidDataException) { await Task.Delay(10, linked.Token); continue; } await transport.WriteAsync(frame, linked.Token); } }
+        async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
+        async Task Watch() { await Task.Yield(); while (true) { CheckAdmission(); transport.CheckRevocation(); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+        Task tx = Tx(), rx = Rx(), watch = Watch();
+        try { ready(true); await await Task.WhenAny(tx, rx, watch); }
+        finally { ready(false); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }
+    }
+}

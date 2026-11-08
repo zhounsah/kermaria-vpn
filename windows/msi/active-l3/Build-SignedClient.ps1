@@ -1,0 +1,47 @@
+param(
+ [Parameter(Mandatory)][string]$OutputDirectory,
+ [Parameter(Mandatory)][string]$WixExe,
+ [Parameter(Mandatory)][string]$WintunDirectory,
+ [switch]$AllowDirtyCandidate,
+ [Parameter(Mandatory)][string]$CertificatePath
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$trackedChanges = @(& git -C $root status --porcelain --untracked-files=no)
+if ($LASTEXITCODE -ne 0) { throw 'État Git inaccessible.' }
+$untrackedProduct = @(& git -C $root ls-files --others --exclude-standard -- windows/client/Kermaria.Agent windows/client/Kermaria.L3Active.Client windows/msi/active-l3)
+if ($LASTEXITCODE -ne 0) { throw 'Inventaire Git inaccessible.' }
+if (($trackedChanges.Count -gt 0 -or $untrackedProduct.Count -gt 0) -and -not $AllowDirtyCandidate) { throw 'Sources suivies modifiées : construire un candidat explicite ou valider le commit avant le build final.' }
+$wintun = (Resolve-Path $WintunDirectory).Path
+$dll = Join-Path $wintun 'bin/amd64/wintun.dll'
+$license = Join-Path $wintun 'LICENSE.txt'
+if (-not (Select-String -Path (Join-Path $root 'windows/client/Kermaria.Agent/Program.cs') -SimpleMatch -Pattern '--service-l3-active')) { throw 'Entrée SCM active absente des sources.' }
+if ((Get-FileHash $dll -Algorithm SHA256).Hash -ne 'E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE') { throw 'Empreinte Wintun incorrecte.' }
+if ((Get-FileHash $license -Algorithm SHA256).Hash -ne '183ADAC21E7D96C508C8FD34D394B7B6708BC81564AD1BAD61AB66143A008CD2') { throw 'Licence Wintun incorrecte.' }
+$wsig = Get-AuthenticodeSignature $dll
+if ($wsig.Status -ne 'Valid' -or $wsig.SignerCertificate.Thumbprint -ne 'DF98E075A012ED8C86FBCF14854B8F9555CB3D45') { throw 'Signature Wintun non valide.' }
+$output = [IO.Path]::GetFullPath($OutputDirectory)
+if (Test-Path $output) { throw 'Répertoire de sortie neuf requis.' }
+New-Item -ItemType Directory $output | Out-Null
+$payload = Join-Path $output 'payload'
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj') -c Release -r win-x64 --self-contained true -o $payload
+if ($LASTEXITCODE -ne 0) { throw 'Publication WPF échouée.' }
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Agent/Kermaria.Agent.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'service')
+if ($LASTEXITCODE -ne 0) { throw 'Publication du service actif échouée.' }
+Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
+Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
+$sign = Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1'
+$owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'))
+& $sign -CertificatePath $CertificatePath -ArtifactPath $owned | Out-Null
+& python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
+if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
+$msi = Join-Path $output 'Kermaria-VPN-Client-L3-Active-Candidate-0.2.0.msi'
+& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $PSScriptRoot 'ActiveWizard.wxs') (Join-Path $output 'Payload.wxs') -ext WixToolset.UI.wixext -loc (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl') -culture fr-FR -arch x64 -d "PayloadDir=$payload" -d "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')" -o $msi
+if ($LASTEXITCODE -ne 0) { throw 'Compilation MSI échouée.' }
+$cert = Get-Item -LiteralPath $CertificatePath
+$sig = Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
+if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw 'Signature MSI invalide.' }
+$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3')
+$sourceFiles = @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
+$files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
+[ordered]@{ schema=1; scope='ACTIVE_CANDIDATE'; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
