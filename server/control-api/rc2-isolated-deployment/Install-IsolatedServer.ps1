@@ -42,5 +42,5 @@ $exe = Join-Path $release 'Kermaria.ControlApi.exe'
 & $exe --initialize-update-store-v212
 if ($LASTEXITCODE -ne 0) { throw 'Initialisation du stockage V2-12 échouée ; préserver les fichiers pour diagnostic.' }
 $image = '"' + $exe + '" --service-lab-v212'
-New-Service -Name 'KermariaVpnControlApiV212' -DisplayName 'Kermaria VPN Control API LAB_ONLY' -BinaryPathName $image -StartupType Manual | Out-Null
-Write-Output 'Service créé en démarrage manuel. Démarrer après contrôle des certificats et de la configuration.'
+New-Service -Name 'KermariaVpnControlApiV212' -DisplayName 'Kermaria VPN Control API LAB_ONLY' -BinaryPathName $image -StartupType Automatic | Out-Null
+Write-Output 'Service créé en démarrage automatique. Premier démarrage après contrôle des certificats et de la configuration.'
