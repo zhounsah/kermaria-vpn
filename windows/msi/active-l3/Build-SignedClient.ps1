@@ -3,7 +3,7 @@ param(
  [Parameter(Mandatory)][string]$WixExe,
  [Parameter(Mandatory)][string]$WintunDirectory,
  [switch]$AllowDirtyCandidate,
- [ValidateSet("0.2.0","0.2.1","0.2.2","0.2.3","0.2.4")][string]$ProductVersion = "0.2.0",
+ [ValidateSet("0.2.0","0.2.1","0.2.2","0.2.3","0.2.4","0.2.5")][string]$ProductVersion = "0.2.0",
  [Parameter(Mandatory)][string]$CertificatePath
 )
 $ErrorActionPreference = 'Stop'
@@ -25,13 +25,13 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path $output) { throw 'Répertoire de sortie neuf requis.' }
 New-Item -ItemType Directory $output | Out-Null
 $payload = Join-Path $output 'payload'
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj') -c Release -r win-x64 --self-contained true -o $payload
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="$ProductVersion.0" -p:AssemblyVersion="$ProductVersion.0" -o $payload
 if ($LASTEXITCODE -ne 0) { throw 'Publication WPF échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.Agent/Kermaria.Agent.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'service')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Agent/Kermaria.Agent.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="$ProductVersion.0" -p:AssemblyVersion="$ProductVersion.0" -o (Join-Path $payload 'service')
 if ($LASTEXITCODE -ne 0) { throw 'Publication du service actif échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.Service/Kermaria.Update.Service.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'updater')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.Service/Kermaria.Update.Service.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="$ProductVersion.0" -p:AssemblyVersion="$ProductVersion.0" -o (Join-Path $payload 'updater')
 if ($LASTEXITCODE -ne 0) { throw 'Publication updater échouée.' }
-& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/Kermaria.Update.ApplyLab.csproj') -c Release -r win-x64 --self-contained true -o (Join-Path $payload 'updater/ApplyLabHelper')
+& dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/Kermaria.Update.ApplyLab.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="$ProductVersion.0" -p:AssemblyVersion="$ProductVersion.0" -o (Join-Path $payload 'updater/ApplyLabHelper')
 if ($LASTEXITCODE -ne 0) { throw 'Publication helper échouée.' }
 Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
 Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
