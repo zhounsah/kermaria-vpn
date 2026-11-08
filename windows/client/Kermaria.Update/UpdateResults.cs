@@ -20,11 +20,12 @@ internal static class UpdateResults
     {
         string staging = Path.Combine(directory, "ApplyLab");
         return await Task.Run(() => ApplyMutex.Run(() => ReportLockedAsync(staging, replay, clientId, origin, metadataKey, http,
-            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order, profile), token, profile == UpdateProductProfile.Active ? _ => false : null, profile == UpdateProductProfile.Active)), token);
+            ProtectedDirectory.Check, ProtectedDirectory.CheckFile, order => InspectHealth(staging, order, profile), token, profile == UpdateProductProfile.Active ? _ => false : null, profile == UpdateProductProfile.Active,
+            profile == UpdateProductProfile.Active ? order => ActiveRepairVerification.VerifyAndReleaseAsync(staging,order,token) : null)), token);
     }
     internal static async Task<string> ReportLockedAsync(string staging, ReplayState replay, string clientId, Uri origin,
         ECDsa metadataKey, HttpClient http, Action<string> checkDir, Action<string> checkFile, Func<Deployment, InstallationHealth> installed, CancellationToken token,
-        Func<ApplyRecord, bool>? recovered = null, bool requireHealthyPhase = false)
+        Func<ApplyRecord, bool>? recovered = null, bool requireHealthyPhase = false, Func<Deployment,Task<bool>>? repaired = null)
     {
         checkDir(staging);
         string maintenanceMarker = Path.Combine(staging, AgentMaintenanceLease.MarkerName);
@@ -45,6 +46,9 @@ internal static class UpdateResults
             marker.Sequence != order.Sequence || marker.Version != order.Version || !string.Equals(marker.Sha256, order.Package.Sha256, StringComparison.OrdinalIgnoreCase) ||
             state.DeploymentId != order.DeploymentId || state.Version != order.Version || !string.Equals(state.PackageSha256, order.Package.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Liaison résultat invalide");
+        if (requireHealthyPhase && state.Phase == "installer_returned" && state.ExitCode == 0 && repaired is not null && await repaired(order)) {
+            state = state with {Phase="healthy"}; journal.Write(state);
+        }
         string resultState;
         bool failure = state.ExitCode != 0 && (state.Phase is "installer_failed" or "installer_returned");
         bool failureAcknowledged = failure && File.Exists(Path.Combine(staging, "result-acked.v1"));
@@ -105,7 +109,7 @@ internal static class UpdateResults
         checkFile(ackPath);
         return "result_acknowledged";
     }
-    private static InstallationHealth InspectHealth(string staging, Deployment order, UpdateProductProfile profile)
+    internal static InstallationHealth InspectHealth(string staging, Deployment order, UpdateProductProfile profile)
     {
         try
         {
@@ -184,7 +188,7 @@ internal static class UpdateResults
         if (hasRollback) { names.Add("result-rollback.v1.json"); names.Add("result-rollback-acked.v1"); }
         if (File.Exists(Path.Combine(staging, RollbackVerification.FileName)) || File.Exists(Path.Combine(destination, RollbackVerification.FileName)))
             names.Add(RollbackVerification.FileName);
-        foreach (string optional in new[] { "handoff-binding.v1.json", "handoff-retry.v1.json" })
+        foreach (string optional in new[] { "handoff-binding.v1.json", "handoff-retry.v1.json", "operator-repair.v1.json", "operator-repair.log", "helper-last-failure.v1.json" })
             if (File.Exists(Path.Combine(staging, optional)) || File.Exists(Path.Combine(destination, optional))) names.Add(optional);
         names.Add("handoff.v1.json");
         foreach (string name in names) _ = Select(name);
