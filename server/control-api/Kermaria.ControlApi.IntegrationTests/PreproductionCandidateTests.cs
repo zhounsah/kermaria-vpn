@@ -26,6 +26,10 @@ internal static class PreproductionCandidateTests
             var windowsConfig = ControlApiServiceConfig.LoadFile(path, "PREPRODUCTION_CANDIDATE", _ => { }, _ => { });
             Check(windowsConfig.Settings(Path.Combine(dir, "audit.jsonl")).AllowedWindowsAdminGroupSid == adminGroupSid,
                 "SID de groupe non transmis exactement aux paramètres");
+            var https = new AdminHttpsSettings("10.254.213.1", 5090, hash, "https://server.fixture.invalid:5090", "172.16.90.0/24");
+            File.WriteAllText(path, JsonSerializer.Serialize(cfg with { AllowedWindowsAdminGroupSid = adminGroupSid, AdminHttps = https }, json));
+            var networkConfig = ControlApiServiceConfig.LoadFile(path, "PREPRODUCTION_CANDIDATE", _ => { }, _ => { });
+            Check(networkConfig.Settings(Path.Combine(dir, "audit.jsonl")).AdminHttps == https, "Configuration HTTPS perdue à la lecture");
             foreach (var invalidSid in new[] { "", "S-1-5-32-544", "S-1-5-21-111-222-333-513", "S-1-5-21-111-222-333-512-1" }) {
                 File.WriteAllText(path, JsonSerializer.Serialize(cfg with { AllowedWindowsAdminGroupSid = invalidSid }, json));
                 try { _ = ControlApiServiceConfig.LoadFile(path, "PREPRODUCTION_CANDIDATE", _ => { }, _ => { }); throw new Exception("Configuration SID invalide acceptée"); }

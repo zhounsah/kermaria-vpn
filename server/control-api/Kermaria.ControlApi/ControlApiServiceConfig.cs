@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 // LAB_ONLY : a protected machine file, not environment variables or command-line secrets.
 internal sealed record ControlApiServiceConfig(string Schema, string Mode, string Organization, int Port,
     string AdminToken, string AuditorToken, string WebOrigin, int? EnginePort, string EngineToken,
-    string ControlToken, bool EnableUpdateStore, MachineEndpointSettings? Machine, string UpdateEnrollmentRootSha256 = "", string? UpdateRoot = null, string? AllowedWindowsAdminGroupSid = null)
+    string ControlToken, bool EnableUpdateStore, MachineEndpointSettings? Machine, string UpdateEnrollmentRootSha256 = "", string? UpdateRoot = null, string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -70,7 +70,7 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
         return config;
     }
 
-    internal LabSettings Settings(string auditPath) => new(AdminToken, AuditorToken, Organization, auditPath, Port, EnginePort, EngineToken, ControlToken, WebOrigin, Machine, UpdateEnrollmentRootSha256, Mode, AllowedWindowsAdminGroupSid);
+    internal LabSettings Settings(string auditPath) => new(AdminToken, AuditorToken, Organization, auditPath, Port, EnginePort, EngineToken, ControlToken, WebOrigin, Machine, UpdateEnrollmentRootSha256, Mode, AllowedWindowsAdminGroupSid, AdminHttps);
 
     internal static ControlApiServiceConfig LoadCandidate(string path) => LoadFile(path, "PREPRODUCTION_CANDIDATE", UpdateStorageProtection.CheckDirectory, CheckSecretFile);
     internal static void CheckCandidateAudit(string path, string auditPath) => CheckAuditAt(path, auditPath);

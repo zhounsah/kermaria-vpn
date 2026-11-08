@@ -134,7 +134,7 @@ using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery(), renewal: updateBootstrap?.CreateRenewal()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null)
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null)
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -163,6 +163,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             (AllowedWindowsAdminGroupSid is not null && (DeploymentScope != "PREPRODUCTION_CANDIDATE" || !WindowsAdminLogin.ValidDomainAdminSid(AllowedWindowsAdminGroupSid))))
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
+        AdminHttps?.Validate(this);
     }
 
     private static bool ValidIdentityToken(string token)
@@ -176,6 +177,8 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
     public static bool ValidWebOrigin(string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
         (uri.Scheme == "http" || uri.Scheme == "https") && uri.Host == "127.0.0.1" && uri.UserInfo.Length == 0 &&
         uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0 && origin == uri.GetLeftPart(UriPartial.Authority);
+
+    internal string ExpectedWebOrigin(HttpContext context) => AdminHttps?.IsListener(context) == true ? AdminHttps.WebOrigin : WebOrigin;
 
     public static bool ValidId(string value) => value.Length is > 0 and <= 64 &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
@@ -469,14 +472,25 @@ public static class ControlApi
         if (windowsService) builder.Services.AddWindowsService(options => options.ServiceName = windowsServiceName);
         if (settings.AllowedWindowsAdminGroupSid is not null)
             builder.Services.AddAuthentication().AddNegotiate();
+        var adminCertificate = settings.AdminHttps?.LoadCertificate();
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, settings.Port);
+            if (settings.AdminHttps is { } admin)
+                options.Listen(IPAddress.Parse(admin.Address), admin.Port, listener => {
+                    listener.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1;
+                    listener.UseHttps(adminCertificate!);
+                });
             machine?.Configure(options);
             options.Limits.MaxRequestBodySize = 8192;
         });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
+        if (adminCertificate is not null) app.Lifetime.ApplicationStopped.Register(adminCertificate.Dispose);
+        if (settings.AdminHttps is { } networkAdmin) app.Use(async (context, next) => {
+            if (networkAdmin.IsListener(context) && !networkAdmin.Allows(context)) { context.Response.StatusCode = 403; return; }
+            await next();
+        });
         var staticRoot = webRoot ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
         if (Directory.Exists(staticRoot)) {
             var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Path.GetFullPath(staticRoot));
@@ -521,9 +535,10 @@ public static class ControlApi
             var candidate = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth[7..] : "";
             Principal? bearer = SameToken(candidate, settings.AdminToken) ? new("lab-admin", "admin", settings.Organization) :
                 SameToken(candidate, settings.AuditorToken) ? new("lab-auditor", "auditor", settings.Organization) : null;
-            bool originOk = settings.WebOrigin.Length != 0 && context.Request.Headers.Origin.Count == 1 &&
-                context.Request.Headers.Origin.ToString() == settings.WebOrigin &&
-                (settings.WebOrigin.StartsWith("https://", StringComparison.Ordinal) == context.Request.IsHttps);
+            string expectedOrigin = settings.ExpectedWebOrigin(context);
+            bool originOk = expectedOrigin.Length != 0 && context.Request.Headers.Origin.Count == 1 &&
+                context.Request.Headers.Origin.ToString() == expectedOrigin &&
+                (expectedOrigin.StartsWith("https://", StringComparison.Ordinal) == context.Request.IsHttps);
             const string cookieName = "kvpn_admin_session";
             var cookie = context.Request.Cookies[cookieName];
             bool windowsLogin = context.Request.Path == "/api/v1/admin-session/windows-login";
