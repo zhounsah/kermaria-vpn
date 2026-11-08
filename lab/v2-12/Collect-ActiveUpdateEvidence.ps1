@@ -34,6 +34,11 @@ $record = Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $c
             products = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like '*Kermaria*' | Select-Object PSChildName,DisplayName,DisplayVersion)
             adapters = @(Get-NetAdapter | Select-Object Name,InterfaceDescription,Status)
             maintenance = Test-Path -LiteralPath 'C:\ProgramData\KermariaVpnL3Active\update-maintenance.v1'
+            profileSha256 = (Get-FileHash -LiteralPath 'C:\ProgramData\KermariaVpnL3Active\profiles.json').Hash
+            installedFiles = @('Kermaria.L3Active.Client.exe','service\Kermaria.Agent.exe','updater\Kermaria.Update.Service.exe','updater\Kermaria.Update.dll' | ForEach-Object {
+                $file = Join-Path 'C:\Program Files\Kermaria VPN Client L3 actif' $_
+                if (Test-Path -LiteralPath $file) { Get-FileHash -LiteralPath $file | Select-Object Path,Hash }
+            })
             records = $records
             package = $packageEvidence
             logs = @(Get-ChildItem -LiteralPath $staging -File -Filter '*.log' | Select-Object Name,Length,LastWriteTimeUtc)

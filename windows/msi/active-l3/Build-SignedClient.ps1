@@ -3,7 +3,7 @@ param(
  [Parameter(Mandatory)][string]$WixExe,
  [Parameter(Mandatory)][string]$WintunDirectory,
  [switch]$AllowDirtyCandidate,
- [ValidateSet("0.2.0","0.2.1","0.2.2")][string]$ProductVersion = "0.2.0",
+ [ValidateSet("0.2.0","0.2.1","0.2.2","0.2.3")][string]$ProductVersion = "0.2.0",
  [Parameter(Mandatory)][string]$CertificatePath
 )
 $ErrorActionPreference = 'Stop'
