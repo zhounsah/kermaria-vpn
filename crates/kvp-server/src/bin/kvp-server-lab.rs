@@ -18,6 +18,53 @@ fn optional_env_for_key() -> Result<bool, Box<dyn std::error::Error>> {
     }
 }
 
+fn shutdown_stdin_mode(
+    value: Result<String, std::env::VarError>,
+    key_stdin: bool,
+) -> Result<bool, &'static str> {
+    match value {
+        Err(std::env::VarError::NotPresent) => Ok(false),
+        Ok(mode) if mode == "LAB_ONLY" && !key_stdin => Ok(true),
+        _ => Err("LAB_ONLY : mode d'arrêt stdin invalide ou incompatible avec la clé stdin"),
+    }
+}
+
+fn read_shutdown_command(mut input: impl Read) -> std::io::Result<()> {
+    let mut byte = [0u8; 1];
+    loop {
+        match input.read(&mut byte) {
+            Ok(0) => return Ok(()),
+            Ok(1) if byte[0] == 1 => return Ok(()),
+            Ok(_) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "commande stdin invalide",
+                ))
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+async fn wait_shutdown(stdin_enabled: bool) -> std::io::Result<()> {
+    if !stdin_enabled {
+        return tokio::signal::ctrl_c().await;
+    }
+    // A dedicated OS thread avoids Tokio's blocking-stdin worker keeping the runtime alive
+    // if another shutdown source wins while the pipe remains open.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("kvp-lab-shutdown-stdin".into())
+        .spawn(move || {
+            let _ = tx.send(read_shutdown_command(std::io::stdin().lock()));
+        })?;
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => result,
+        result = rx => result.map_err(|_| std::io::Error::other("lecture stdin interrompue"))?,
+    }
+}
+
 // The Core launcher may supply one decrypted key through a pipe. No cleartext
 // key file or secret command-line argument is needed for two listeners sharing
 // the same server certificate. Old explicit file inputs remain supported.
@@ -40,7 +87,7 @@ fn load_server_key<R: Read>(
 
 #[cfg(test)]
 mod key_input_tests {
-    use super::load_server_key;
+    use super::{load_server_key, read_shutdown_command, shutdown_stdin_mode};
     use std::io::Cursor;
 
     #[test]
@@ -52,6 +99,39 @@ mod key_input_tests {
         assert!(load_server_key("-", &mut Cursor::new(Vec::<u8>::new())).is_err());
         assert!(load_server_key("-", &mut Cursor::new(vec![0u8; 16_385])).is_err());
         assert!(load_server_key("nonexistent-key.der", &mut Cursor::new(secret)).is_err());
+    }
+
+    #[test]
+    fn shutdown_command_is_one_byte_or_eof_and_invalid_data_fails() {
+        assert!(read_shutdown_command(Cursor::new([1, 2, 3])).is_ok());
+        assert!(read_shutdown_command(Cursor::new([])).is_ok());
+        assert!(read_shutdown_command(Cursor::new([0])).is_err());
+        assert!(read_shutdown_command(Cursor::new([2, 1])).is_err());
+        let mut cursor = Cursor::new([1, 2, 3]);
+        read_shutdown_command(&mut cursor).unwrap();
+        assert_eq!(cursor.position(), 1);
+        struct FailedReader;
+        impl std::io::Read for FailedReader {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("fixture"))
+            }
+        }
+        assert!(read_shutdown_command(FailedReader).is_err());
+    }
+
+    #[test]
+    fn shutdown_mode_requires_explicit_lab_flag_and_excludes_key_stdin() {
+        use std::env::VarError;
+        assert!(!shutdown_stdin_mode(Err(VarError::NotPresent), false).unwrap());
+        assert!(!shutdown_stdin_mode(Err(VarError::NotPresent), true).unwrap());
+        assert!(shutdown_stdin_mode(Ok("LAB_ONLY".into()), false).unwrap());
+        assert!(shutdown_stdin_mode(Ok("LAB_ONLY".into()), true).is_err());
+        assert!(shutdown_stdin_mode(Ok("".into()), false).is_err());
+        assert!(shutdown_stdin_mode(Ok("other".into()), false).is_err());
+        assert!(
+            shutdown_stdin_mode(Err(VarError::NotUnicode(std::ffi::OsString::new())), false)
+                .is_err()
+        );
     }
 }
 
@@ -78,6 +158,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("Usage : kvp-server-lab ADRESSE CERT_SERVEUR_DER CLE_PKCS8_DER|'-' CA_CLIENT_DER POLITIQUE_JSON SIGNATURE_ED25519 CLE_PUBLIQUE_ED25519 [--second-listen ADRESSE [--second-server-cert DER --second-server-key DER]]".into());
     }
     let stdin_mode = optional_env_for_key()?;
+    let shutdown_stdin = shutdown_stdin_mode(std::env::var("KVPN_LAB_SHUTDOWN_STDIN"), stdin_mode)?;
     if (args[3] == "-") != stdin_mode || (args.len() == 14 && args[13] == "-") {
         return Err(
             "LAB_ONLY : mode de clé stdin absent, incohérent ou utilisé pour deux clés".into(),
@@ -228,7 +309,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         server
             .run(async {
                 shutdown_result = tokio::select! {
-                    result = tokio::signal::ctrl_c() => result,
+                    result = wait_shutdown(shutdown_stdin) => result,
                     result = service.serve(listener) => result,
                 };
             })
@@ -236,7 +317,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         server
             .run(async {
-                shutdown_result = tokio::signal::ctrl_c().await;
+                shutdown_result = wait_shutdown(shutdown_stdin).await;
             })
             .await;
     }

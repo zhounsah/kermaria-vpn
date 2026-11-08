@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Kermaria.Agent;
 
-// LAB_ONLY : aucune configuration d'interface, de route ou de DNS ; aucun état Connected.
+// LAB_ONLY : aucune configuration d'interface, de route ou de DNS.
 // Politique et empreinte Wintun doivent provenir d'un provisionnement fiable distinct.
 internal sealed record L3WintunPolicyLab(string Mode, byte[] LocalMac, byte[] PeerMac,
     IPAddress LocalIp, IPAddress PeerIp, uint Port, ushort Vlan, ulong Revision,
@@ -28,12 +28,19 @@ internal interface IL3TransportLab : IAsyncDisposable
 internal static class L3WintunBridgeLab
 {
     // La création éventuelle n'a lieu qu'après l'admission et ses contrôles.
-    internal static Task RunAsync(L3WintunPolicyLab policy, QuicTransportOptionsLab options, CancellationToken token) =>
+    internal static Task RunAsync(L3WintunPolicyLab policy, QuicTransportOptionsLab options, CancellationToken token,
+        Action? authorizeCreation = null, Action<bool>? readiness = null) =>
         RunCoreAsync(policy, options, async ct => new Transport(await QuicTransportLab.ConnectV3Async(options, ct).ConfigureAwait(false)),
-            () => Device.Open(policy), token);
+            () => OpenAuthorized(policy, authorizeCreation, () => Device.Open(policy)), token, readiness);
+
+    internal static IL3WintunLab OpenAuthorized(L3WintunPolicyLab policy, Action? authorizeCreation, Func<IL3WintunLab> open)
+    {
+        if (policy.CreateAdapter) (authorizeCreation ?? throw new AuthenticationException("Autorisation de création absente"))();
+        return open();
+    }
 
     internal static async Task RunCoreAsync(L3WintunPolicyLab policy, QuicTransportOptionsLab options,
-        Func<CancellationToken, Task<IL3TransportLab>> connect, Func<IL3WintunLab> open, CancellationToken token)
+        Func<CancellationToken, Task<IL3TransportLab>> connect, Func<IL3WintunLab> open, CancellationToken token, Action<bool>? readiness = null)
     {
         ArgumentNullException.ThrowIfNull(policy); ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(connect); ArgumentNullException.ThrowIfNull(open);
@@ -95,9 +102,10 @@ internal static class L3WintunBridgeLab
             while (true) { stop.Token.ThrowIfCancellationRequested(); Check(); await Task.Delay(100, stop.Token).ConfigureAwait(false); }
         }
         Task tx = Tx(), rx = Rx(), watch = Watch();
-        try { await await Task.WhenAny(tx, rx, watch).ConfigureAwait(false); }
+        try { readiness?.Invoke(true); await await Task.WhenAny(tx, rx, watch).ConfigureAwait(false); }
         finally
         {
+            readiness?.Invoke(false);
             stop.Cancel();
             // No device disposal until both directions have ceased using it.
             try { await Task.WhenAll(tx, rx, watch).ConfigureAwait(false); } catch { }

@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! LAB_ONLY : trois processus sur loopback, trames Ethernet simulées.
 use kvp_server::{Binding, Policy, Rule, VerifiedPolicy};
 use rcgen::{
@@ -19,7 +18,7 @@ use std::{
 
 struct Process {
     child: Child,
-    input: ChildStdin,
+    input: Option<ChildStdin>,
     output: Receiver<String>,
     errors: Receiver<String>,
 }
@@ -30,6 +29,8 @@ impl Process {
     fn spawn_with_env(exe: &str, args: &[String], variables: &[(&str, &str)]) -> Self {
         let mut child = Command::new(exe)
             .args(args)
+            .env_remove("KVPN_LAB_SHUTDOWN_STDIN")
+            .env_remove("KVPN_LAB_SERVER_KEY_STDIN")
             .envs(variables.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -52,7 +53,7 @@ impl Process {
         let errors = lines(child.stderr.take().unwrap());
         Self {
             child,
-            input,
+            input: Some(input),
             output,
             errors,
         }
@@ -74,8 +75,8 @@ impl Process {
         }
     }
     fn send(&mut self, command: &str) {
-        writeln!(self.input, "{command}").unwrap();
-        self.input.flush().unwrap();
+        writeln!(self.input.as_mut().unwrap(), "{command}").unwrap();
+        self.input.as_mut().unwrap().flush().unwrap();
     }
 }
 impl Drop for Process {
@@ -191,6 +192,8 @@ impl Fixture {
             ],
         };
         write(dir.path(), "journal-key", &[7u8; 32]);
+        // Le magasin Windows exige un fichier préexistant.
+        write(dir.path(), "revisions.log", &[]);
         let json = serde_json::to_vec(&policy).unwrap();
         let sig = signing.sign(&json);
         let paths = vec![
@@ -327,6 +330,7 @@ impl Fixture {
 }
 
 #[test]
+#[cfg(unix)]
 fn interrupt_closes_live_server_and_releases_udp_socket() {
     let fixture = Fixture::new();
     let mut server = fixture.server();
@@ -348,6 +352,96 @@ fn interrupt_closes_live_server_and_releases_udp_socket() {
     };
     assert!(status.success(), "arrêt serveur : {status}");
     std::net::UdpSocket::bind(address).expect("socket UDP non libérée");
+}
+
+#[test]
+fn stdin_shutdown_is_opt_in_and_closes_listener() {
+    for (flag, command, expected_success) in [
+        (true, Some(1), true),
+        (true, Some(2), false),
+        (true, None, true),
+        (false, Some(1), true),
+    ] {
+        let fixture = Fixture::new();
+        let mut args = vec!["127.0.0.1:0".into()];
+        args.extend(fixture.paths[..6].iter().cloned());
+        let state = fixture
+            ._dir
+            .path()
+            .join("revisions.log")
+            .to_string_lossy()
+            .into_owned();
+        let key = fixture
+            ._dir
+            .path()
+            .join("journal-key")
+            .to_string_lossy()
+            .into_owned();
+        let mut env = vec![
+            ("KVPN_LAB_POLICY_ORGANIZATION", "org-a"),
+            ("KVPN_LAB_POLICY_STATE", state.as_str()),
+            ("KVPN_LAB_POLICY_JOURNAL_KEY", key.as_str()),
+        ];
+        if flag {
+            env.push(("KVPN_LAB_SHUTDOWN_STDIN", "LAB_ONLY"));
+        }
+        let mut server = Process::spawn_with_env(env!("CARGO_BIN_EXE_kvp-server-lab"), &args, &env);
+        let ready = server.line();
+        let address = ready.strip_prefix("LAB_ONLY READY ").unwrap();
+        if let Some(command) = command {
+            server
+                .input
+                .as_mut()
+                .unwrap()
+                .write_all(&[command])
+                .unwrap();
+            server.input.as_mut().unwrap().flush().unwrap();
+        } else {
+            drop(server.input.take());
+        }
+        if !flag {
+            thread::sleep(Duration::from_millis(250));
+            assert!(
+                server.child.try_wait().unwrap().is_none(),
+                "stdin ne doit pas arrêter le mode historique"
+            );
+            continue;
+        }
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let status = loop {
+            if let Some(status) = server.child.try_wait().unwrap() {
+                break status;
+            }
+            assert!(Instant::now() < deadline, "arrêt stdin expiré");
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(
+            status.success(),
+            expected_success,
+            "statut inattendu : {status}"
+        );
+        std::net::UdpSocket::bind(address).expect("socket UDP non libérée");
+    }
+}
+
+#[test]
+fn stdin_shutdown_refuses_key_stdin_before_loading_files() {
+    let output = Command::new(env!("CARGO_BIN_EXE_kvp-server-lab"))
+        .args([
+            "127.0.0.1:0",
+            "missing-cert",
+            "-",
+            "missing-ca",
+            "missing-policy",
+            "missing-signature",
+            "missing-public",
+        ])
+        .env("KVPN_LAB_SHUTDOWN_STDIN", "LAB_ONLY")
+        .env("KVPN_LAB_SERVER_KEY_STDIN", "LAB_ONLY")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("incompatible avec la clé stdin"));
 }
 
 #[test]
@@ -519,7 +613,7 @@ fn two_clients_exchange_and_reconnect_with_signed_server_bindings() {
     server.event("session_open");
     let mut c = f.client(addr, 10, "org-a");
     server.event("session_quota_or_duplicate");
-    let _ = writeln!(c.input, "RECV");
+    let _ = writeln!(c.input.as_mut().unwrap(), "RECV");
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         if c.child.try_wait().unwrap().is_some() {

@@ -45,12 +45,15 @@ if (args.SequenceEqual(new[] { "--process-lab" }))
     try { await task; } catch (OperationCanceledException) { }
     return;
 }
+if (args.SequenceEqual(new[] { "--service-l3-lab" })) { Scm.RunL3(); return; }
 if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })) throw new ArgumentException("LAB_ONLY mode required");
 Scm.Run(args[0] == "--service-lab-pilot");
 
 static class Scm
 {
-    const string Name = "KermariaVpnLabAgent";
+    const string Name = "KermariaVpnLabAgent", L3Name = "KermariaVpnL3LabClient";
+    static string serviceName = Name;
+    static bool l3Mode;
     const uint OwnProcess = 0x10, StartPending = 2, StopPending = 3, Running = 4, Stopped = 1;
     static readonly CancellationTokenSource Stop = new();
     static readonly ServiceLifecycle Lifecycle = new();
@@ -70,6 +73,34 @@ static class Scm
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr RegisterEventSource(string? server, string source);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ReportEvent(IntPtr source, ushort type, ushort category, uint id, IntPtr sid, ushort count, uint size, string[] strings, IntPtr data);
     [DllImport("advapi32.dll")] static extern bool DeregisterEventSource(IntPtr source);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenSCManager(string? machine, string? database, uint access);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenService(IntPtr manager, string name, uint access);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryServiceConfig(IntPtr service, IntPtr config, uint size, out uint needed);
+    [DllImport("advapi32.dll")] static extern bool CloseServiceHandle(IntPtr handle);
+    static void RequireManualStart()
+    {
+        IntPtr manager = OpenSCManager(null, null, 1); // SC_MANAGER_CONNECT
+        if (manager == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+        try
+        {
+            IntPtr service = OpenService(manager, L3Name, 1); // SERVICE_QUERY_CONFIG
+            if (service == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+            try
+            {
+                _ = QueryServiceConfig(service, IntPtr.Zero, 0, out uint needed);
+                if (needed is < 8 or > 65536) throw new InvalidDataException("Configuration SCM inaccessible");
+                IntPtr buffer = Marshal.AllocHGlobal(checked((int)needed));
+                try
+                {
+                    if (!QueryServiceConfig(service, buffer, needed, out _)) throw new System.ComponentModel.Win32Exception();
+                    if (Marshal.ReadInt32(buffer, 4) != 3) throw new InvalidDataException("Démarrage manuel SCM requis");
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            finally { CloseServiceHandle(service); }
+        }
+        finally { CloseServiceHandle(manager); }
+    }
     static void Log(string name, string result) => WriteEvent(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = name, result }));
     static void WriteEvent(string text)
     {
@@ -86,6 +117,11 @@ static class Scm
         machinePilot = useMachinePilot;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
+    public static void RunL3()
+    {
+        serviceName = L3Name; l3Mode = true;
+        if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
+    }
     static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)
     {
         if (control is 1 or 5) { try { Lifecycle.Stop(() => Set(StopPending), Stop.Cancel); } catch { return 1; } }
@@ -93,12 +129,20 @@ static class Scm
     }
     static void ServiceMainCallback(uint argc, IntPtr argv)
     {
-        statusHandle = RegisterServiceCtrlHandlerEx(Name, HandlerDelegate, IntPtr.Zero);
+        statusHandle = RegisterServiceCtrlHandlerEx(serviceName, HandlerDelegate, IntPtr.Zero);
         if (statusHandle == IntPtr.Zero) return;
         uint error = 0;
         try
         {
             Set(StartPending); Agent.AuditSink = WriteEvent; Log("service_start", "starting");
+            if (l3Mode)
+            {
+                RequireManualStart();
+                var l3Task = L3ControlPipeLab.RunAsync(WriteEvent, Stop.Token);
+                error = Lifecycle.Run(l3Task, () => { Set(Running); Log("l3_service_start", "running"); }, Stop.Token);
+                if (error != 0) Log("l3_service_failure", "failed");
+                return;
+            }
             var diagnostic = Environment.GetEnvironmentVariable("KVPN_LAB_CONTROL_SELFTEST");
             if (diagnostic is not null)
             {
