@@ -103,7 +103,12 @@ public sealed partial class UpdateCoordinator : IDisposable
                 }
             }
             file.Flush(true);
-            file.Position = 0;
+            // Windows Installer's Authenticode SIP rejects an MSI while any
+            // writable handle to it remains open, even after a durable flush.
+            // Reopen read-only and rehash the entire file under that lock.
+            file.Dispose(); file = null;
+            checkDirectory(directory); checkFile(path);
+            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
             await PackageDigest.VerifyAsync(file, deployment.Package, packageKey, cancellationToken);
             checkDirectory(directory); checkFile(path);
             verifyAuthenticode(path, file);

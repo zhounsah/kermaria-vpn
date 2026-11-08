@@ -94,7 +94,13 @@ public static class UpdateWorker
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
                 System.Text.Json.JsonException or CryptographicException or HttpRequestException or OperationCanceledException or
                 ArgumentException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
-            { report("poll_or_handoff_unavailable"); }
+            {
+                string detail = error is InvalidDataException ? error.Message :
+                    error is HttpRequestException http && http.StatusCode is not null ? http.StatusCode.ToString()! :
+                    $"0x{error.HResult:X8}";
+                detail = new string(detail.Where(c => !char.IsControl(c)).Take(160).ToArray());
+                report($"poll_or_handoff_unavailable:{error.GetType().Name}:{detail}");
+            }
             try { await delay(interval, stop); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return false; }
         }

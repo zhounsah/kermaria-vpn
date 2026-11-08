@@ -12,6 +12,11 @@ internal static class ActiveProductProfileTests
             var package = WindowsInstallerInventory.Package(path, active);
             if (package.Version != new Version(0,2,1)) throw new Exception("Version active inattendue");
             try { _ = WindowsInstallerInventory.Package(path, lab); throw new Exception("MSI actif accepté comme LAB"); } catch (InvalidDataException) { }
+            using (var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+                writer.Flush(true);
+            using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            locked.Position = locked.Length;
+            Authenticode.Verify(path, locked, "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4");
         }
         Console.WriteLine("PASS : identité produit active distincte du LAB");
     }

@@ -12,7 +12,7 @@ internal static class UpdateAutomaticTests
                 (_, _) => { if (++waits == 1) maintenanceReady = true; return Task.CompletedTask; }, stop.Token,
                 () => { if (!maintenanceReady) throw new InvalidDataException("Maintenance indisponible"); });
             if (!handed || polls != 1 || handoffs != 1 || waits != 1 ||
-                !events.SequenceEqual(new[] { "poll_or_handoff_unavailable", "handoff_started" }))
+                events.Count != 2 || !events[0].StartsWith("poll_or_handoff_unavailable:InvalidDataException:Maintenance indisponible", StringComparison.Ordinal) || events[1] != "handoff_started")
                 throw new Exception("Ordre consulté ou relais créé avant le prévol maintenance");
         }
         using (var stop = new CancellationTokenSource())
@@ -21,7 +21,7 @@ internal static class UpdateAutomaticTests
             bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
                 _ => ++polls == 1 ? Task.FromException<Sample>(new HttpRequestException()) : Task.FromResult(new Sample(() => disposed++)),
                 _ => handoffs++, TimeSpan.Zero, events.Add, (_, _) => Task.CompletedTask, stop.Token);
-            if (!handed || polls != 2 || handoffs != 1 || disposed != 1 || !events.SequenceEqual(new[] { "poll_or_handoff_unavailable", "handoff_started" }))
+            if (!handed || polls != 2 || handoffs != 1 || disposed != 1 || events.Count != 2 || !events[0].StartsWith("poll_or_handoff_unavailable:HttpRequestException:", StringComparison.Ordinal) || events[1] != "handoff_started")
                 throw new Exception("Reprise de polling ou relais incorrect");
         }
         using (var stop = new CancellationTokenSource())
@@ -57,7 +57,7 @@ internal static class UpdateAutomaticTests
                 (_, _) => { stop.Cancel(); return Task.CompletedTask; }, stop.Token,
                 () => throw new InvalidDataException("Maintenance indisponible"),
                 _ => { inventories++; return Task.FromResult("inventory_reported"); });
-            if (handed || inventories != 1 || polls != 0 || !events.SequenceEqual(["inventory_reported", "poll_or_handoff_unavailable"]))
+            if (handed || inventories != 1 || polls != 0 || events.Count != 2 || events[0] != "inventory_reported" || !events[1].StartsWith("poll_or_handoff_unavailable:InvalidDataException:Maintenance indisponible", StringComparison.Ordinal))
                 throw new Exception("Inventaire bloqué par un prévol de maintenance");
         }
     }
