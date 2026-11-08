@@ -14,6 +14,7 @@ internal static class BridgeTests
     static async Task Main()
     {
         TestConfig();
+        TestActiveIpPair();
         await TestController();
         using var key = RSA.Create(2048); using var rootKey = RSA.Create(2048);
         var req = new CertificateRequest("CN=client", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -92,6 +93,20 @@ internal static class BridgeTests
         try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(expiry), () => dev4, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(7)); throw new Exception("expiry accepted"); } catch (AuthenticationException) { }
         if (!dev4.Disposed || !expiry.Disposed || expiry.ReadInProgress) throw new Exception("expiry drain");
         Console.WriteLine("PASS : refus préouverture, TX/RX, données invalides, expiration, annulation et drainage ; doubles sans réseau.");
+    }
+    static void TestActiveIpPair()
+    {
+        WintunIpConfigActive.ValidatePair(IPAddress.Parse("10.253.50.1"), IPAddress.Parse("10.253.50.2"));
+        foreach (var pair in new[] {
+            ("198.18.50.1", "198.18.50.2"), ("10.253.50.0", "10.253.50.2"),
+            ("10.253.50.1", "10.253.50.3"), ("10.253.50.1", "10.253.50.5"),
+            ("10.253.50.1", "10.253.50.1"), ("8.8.8.1", "8.8.8.2") })
+        {
+            try { WintunIpConfigActive.ValidatePair(IPAddress.Parse(pair.Item1), IPAddress.Parse(pair.Item2));
+                throw new Exception("Paire active invalide acceptée"); }
+            catch (InvalidDataException) { }
+        }
+        Console.WriteLine("PASS : profil IPv4 actif /30 privé sans réseau benchmark.");
     }
     static async Task TestController()
     {

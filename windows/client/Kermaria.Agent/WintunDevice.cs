@@ -23,6 +23,7 @@ public sealed class WintunDevice : IDisposable
     private CreateAdapter? createAdapter;
     private OpenAdapter? openAdapter;
     private CloseAdapter? closeAdapter;
+    private GetAdapterLuid? getAdapterLuid;
     private StartSession? startSession;
     private EndSession? endSession;
     private ReceivePacket? receivePacket;
@@ -63,6 +64,7 @@ public sealed class WintunDevice : IDisposable
             result.createAdapter = result.Resolve<CreateAdapter>("WintunCreateAdapter");
             result.openAdapter = result.Resolve<OpenAdapter>("WintunOpenAdapter");
             result.closeAdapter = result.Resolve<CloseAdapter>("WintunCloseAdapter");
+            result.getAdapterLuid = result.Resolve<GetAdapterLuid>("WintunGetAdapterLUID");
             result.startSession = result.Resolve<StartSession>("WintunStartSession");
             result.endSession = result.Resolve<EndSession>("WintunEndSession");
             result.receivePacket = result.Resolve<ReceivePacket>("WintunReceivePacket");
@@ -105,6 +107,20 @@ public sealed class WintunDevice : IDisposable
             if (adapter == IntPtr.Zero || session != IntPtr.Zero) throw new InvalidOperationException("Un adaptateur ouvert sans session est requis.");
             session = startSession!(adapter, capacity);
             if (session == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+    }
+
+    /// <summary>Identifie exactement l'interface Windows ouverte par Wintun.</summary>
+    public uint GetInterfaceIndex()
+    {
+        lock (gate)
+        {
+            ThrowIfDisposed();
+            if (adapter == IntPtr.Zero) throw new InvalidOperationException("Adaptateur Wintun absent.");
+            getAdapterLuid!(adapter, out ulong luid);
+            uint result = ConvertInterfaceLuidToIndex(ref luid, out uint index);
+            if (result != 0 || index == 0) throw new Win32Exception((int)result);
+            return index;
         }
     }
 
@@ -191,6 +207,7 @@ public sealed class WintunDevice : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode, SetLastError = true)] private delegate IntPtr CreateAdapter(string name, string tunnelType, IntPtr guid);
     [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode, SetLastError = true)] private delegate IntPtr OpenAdapter(string name);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void CloseAdapter(IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void GetAdapterLuid(IntPtr adapter, out ulong luid);
     [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr StartSession(IntPtr adapter, uint capacity);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void EndSession(IntPtr session);
     [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr ReceivePacket(IntPtr session, out uint size);
@@ -200,4 +217,5 @@ public sealed class WintunDevice : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibraryExW(string fileName, IntPtr file, uint flags);
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FreeLibrary(IntPtr module);
+    [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
 }
