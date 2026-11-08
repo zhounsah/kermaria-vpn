@@ -8,6 +8,14 @@ internal static class RebootTests
     internal static async Task RunAsync()
     {
         var previous = Guid.NewGuid(); var next = Guid.NewGuid();
+        var bootUtc = new DateTime(2026, 11, 8, 20, 0, 0, DateTimeKind.Utc);
+        var bootEvent = RebootEvidence.BootEventIdentity(10, bootUtc, "fixture");
+        if (bootEvent != RebootEvidence.BootEventIdentity(10, bootUtc, "FIXTURE") ||
+            bootEvent == RebootEvidence.BootEventIdentity(11, bootUtc, "fixture") ||
+            bootEvent == RebootEvidence.BootEventIdentity(10, bootUtc.AddSeconds(1), "fixture"))
+            throw new Exception("Événement de démarrage non lié au témoin");
+        try { RebootEvidence.BootEventIdentity(0, bootUtc, "fixture"); throw new Exception("Événement absent accepté"); }
+        catch (InvalidDataException) { }
         if (!RebootReconciliation.ExecutableVersionMatches(new Version(0, 2, 6), 1, 0, 2, 6) ||
             RebootReconciliation.ExecutableVersionMatches(new Version(0, 2, 6), 1, 0, 2, 5)) throw new Exception("Version exécutable non liée au MSI");
         var request = new ApplyRecord(Guid.NewGuid().ToString("D"), "1.2.3", new string('A', 64), "prepared", null);

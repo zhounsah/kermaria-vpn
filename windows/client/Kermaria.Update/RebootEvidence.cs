@@ -1,4 +1,7 @@
-using System.Runtime.InteropServices;
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -14,18 +17,32 @@ internal static class RebootEvidence
     private static readonly JsonSerializerOptions Json = new()
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true };
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BootEnvironment { public Guid BootIdentifier; public int FirmwareType; public ulong BootFlags; }
-    [DllImport("ntdll.dll")]
-    private static extern int NtQuerySystemInformation(int kind, out BootEnvironment information, int length, out int returned);
-
     internal static Guid CurrentBootId()
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        int result = NtQuerySystemInformation(90, out var information, Marshal.SizeOf<BootEnvironment>(), out int returned);
-        if (result != 0 || returned < Marshal.SizeOf<BootEnvironment>() || information.BootIdentifier == Guid.Empty)
-            throw new InvalidDataException("Identité du démarrage indisponible");
-        return information.BootIdentifier;
+        // The firmware BootIdentifier can persist across a Windows restart. The latest
+        // Kernel-General/12 record identifies the actual OS start; no wall-clock estimate.
+        try
+        {
+            var query = new EventLogQuery("System", PathType.LogName,
+                "*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]") { ReverseDirection = true };
+            using var reader = new EventLogReader(query);
+            using var record = reader.ReadEvent();
+            if (record is null || record.Id != 12 || record.ProviderName != "Microsoft-Windows-Kernel-General" ||
+                record.RecordId is not > 0 || record.TimeCreated is null)
+                throw new InvalidDataException("Événement natif du démarrage indisponible");
+            return BootEventIdentity(record.RecordId.Value, record.TimeCreated.Value.ToUniversalTime(), Environment.MachineName);
+        }
+        catch (EventLogException error) { throw new InvalidDataException("Journal natif du démarrage indisponible", error); }
+    }
+
+    internal static Guid BootEventIdentity(long recordId, DateTime startUtc, string machine)
+    {
+        if (recordId <= 0 || startUtc.Kind != DateTimeKind.Utc || startUtc == DateTime.MinValue || string.IsNullOrWhiteSpace(machine))
+            throw new InvalidDataException("Événement natif du démarrage invalide");
+        string identity = string.Join("\n", "kernel-general-12-v2", machine.ToUpperInvariant(),
+            recordId.ToString(CultureInfo.InvariantCulture), startUtc.Ticks.ToString(CultureInfo.InvariantCulture));
+        return new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(identity)).AsSpan(0, 16));
     }
 
     internal static void Capture(string staging, ApplyRecord launched, string profile, byte[]? profileDigest)
@@ -34,7 +51,7 @@ internal static class RebootEvidence
             profile is not ("LAB_ONLY" or "ACTIVE_CANDIDATE") ||
             (profile == "ACTIVE_CANDIDATE" ? profileDigest?.Length != 32 : profileDigest is not null))
             throw new InvalidDataException("Témoin préalable invalide");
-        var witness = new RebootWitness("kermaria-reboot-witness-v1", launched.DeploymentId, launched.Version,
+        var witness = new RebootWitness("kermaria-reboot-witness-v2", launched.DeploymentId, launched.Version,
             launched.PackageSha256, profile, CurrentBootId(), profileDigest is null ? null : Convert.ToHexString(profileDigest));
         ProtectedDirectory.Check(staging);
         string path = Path.Combine(staging, FileName);
@@ -53,7 +70,8 @@ internal static class RebootEvidence
         if (input.Length is <= 0 or > 4096) throw new InvalidDataException("Témoin de démarrage invalide");
         using var doc = JsonDocument.Parse(input); UpdateMetadata.NoDuplicates(doc.RootElement);
         var witness = doc.Deserialize<RebootWitness>(Json) ?? throw new InvalidDataException("Témoin absent");
-        if (witness.Schema != "kermaria-reboot-witness-v1" || witness.BootId == Guid.Empty ||
+        // Old firmware-based witnesses cannot prove a reboot; preserve them for review.
+        if (witness.Schema != "kermaria-reboot-witness-v2" || witness.BootId == Guid.Empty ||
             witness.DeploymentId != record.DeploymentId || witness.Version != record.Version ||
             !string.Equals(witness.PackageSha256, record.PackageSha256, StringComparison.OrdinalIgnoreCase) ||
             witness.ProductProfile != profile || profile is not ("LAB_ONLY" or "ACTIVE_CANDIDATE") ||
