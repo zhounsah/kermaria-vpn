@@ -13,7 +13,15 @@ $cms=[Security.Cryptography.Pkcs.SignedCms]::new($content,$true)
 $signer=[Security.Cryptography.Pkcs.CmsSigner]::new($certificate)
 $signer.IncludeOption=[Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
 $signer.DigestAlgorithm=[Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
-$cms.ComputeSignature($signer)
+$rsa=$null
+try {
+    if ($certificate.PublicKey.Oid.Value -eq '1.2.840.113549.1.1.1') {
+        $rsa=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($certificate)
+        $signer.PrivateKey=$rsa
+        $signer.SignaturePadding=[Security.Cryptography.RSASignaturePadding]::Pkcs1
+    }
+    $cms.ComputeSignature($signer)
+} finally { if ($null -ne $rsa) { $rsa.Dispose() } }
 $encoded=$cms.Encode()
 $verified=[Security.Cryptography.Pkcs.SignedCms]::new($content,$true)
 $verified.Decode($encoded)
