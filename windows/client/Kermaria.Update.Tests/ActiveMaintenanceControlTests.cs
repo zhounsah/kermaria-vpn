@@ -13,7 +13,11 @@ internal static class ActiveMaintenanceControlTests
         Refuse(() => ActiveMaintenanceControl.Parse("""{"Version":1,"Mode":"LAB_ONLY","State":"Idle","Result":"maintenance"}""", true));
         Refuse(() => ActiveMaintenanceControl.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Idle","Result":"accepted"}""", true));
         Refuse(() => ActiveMaintenanceControl.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"unexpected"}""", true));
-        Console.WriteLine("PASS : contrat et refus de maintenance active");
+        if (!HandoffRecovery.Eligible(true, false, false, false) ||
+            HandoffRecovery.Eligible(false, false, false, false) || HandoffRecovery.Eligible(true, true, false, false) ||
+            HandoffRecovery.Eligible(true, false, true, false) || HandoffRecovery.Eligible(true, false, false, true))
+            throw new Exception("Garde de reprise de relais incorrecte");
+        Console.WriteLine("PASS : contrat, refus de maintenance et garde de reprise");
     }
     private static void Refuse(Action action) { try { action(); } catch (InvalidDataException) { return; } throw new Exception("Refus attendu"); }
 }

@@ -14,6 +14,9 @@ internal static class ApplyTests
             var command = WindowsMsiInstaller.CreateStartInfo(pathWithSpaces);
             if (command.UseShellExecute || command.FileName != Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe") ||
                 !command.ArgumentList.SequenceEqual(new[] { "/i", pathWithSpaces, "/qn", "/norestart" })) throw new Exception("Invocation MSI invalide");
+            string log = Path.Combine(Path.GetTempPath(), "update-test.log");
+            var logged = WindowsMsiInstaller.CreateStartInfo(pathWithSpaces, log);
+            if (!logged.ArgumentList.SequenceEqual(new[] { "/i", pathWithSpaces, "/qn", "/norestart", "/L*v", log })) throw new Exception("Journal MSI incorrect");
         }
         var installed = ("{11111111-1111-1111-1111-111111111111}", new Version(0, 1, 1));
         var candidate = ("{22222222-2222-2222-2222-222222222222}", new Version(0, 1, 2));

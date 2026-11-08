@@ -39,11 +39,13 @@ public static class UpdateWorker
                     async token =>
                     {
                         ValidateClientCertificate(certificate);
+                        if (ExpiredPrelaunchRecovery.TryQuarantine(staging, journal.Read(), config, metadataKey, packageKey, profile)) return "expired_order_quarantined";
+                        if (HandoffRecovery.TryStart(staging, journal.Read(), config, metadataKey, packageKey, profile)) return "recovery_handoff_started";
                         using var resultHttp = UpdateTransport.Create(certificate);
                         return await UpdateResults.ReportAsync(directory, journal.Read(), config.ClientId, origin, metadataKey, resultHttp, token, profile);
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
-                    prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance, profile), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
+                    prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance, profile, journal.Read()), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
                     () => { if (!active) { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); } },
                     inventory is null ? null : async token => {
                         ValidateClientCertificate(certificate);
@@ -80,7 +82,11 @@ public static class UpdateWorker
             }
             try
             {
-                if (pending()) report(await reconcile(stop));
+                if (pending())
+                {
+                    string outcome = await reconcile(stop); report(outcome);
+                    if (outcome == "recovery_handoff_started") return true;
+                }
                 else
                 {
                     // Refuse before reserving an order or downloading a package if maintenance is unavailable.

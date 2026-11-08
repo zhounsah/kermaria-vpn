@@ -6,6 +6,14 @@ internal static class UpdateAutomaticTests
     {
         using (var stop = new CancellationTokenSource())
         {
+            int polls = 0; var reports = new List<string>();
+            bool handed = await UpdateWorker.RunAutomaticAsync<Sample>(() => true, _ => Task.FromResult("recovery_handoff_started"),
+                _ => { polls++; return Task.FromResult(new Sample(() => { })); }, _ => throw new Exception("Relais initial inattendu"),
+                TimeSpan.Zero, reports.Add, (_, _) => Task.CompletedTask, stop.Token);
+            if (!handed || polls != 0 || !reports.SequenceEqual(new[] { "recovery_handoff_started" })) throw new Exception("Reprise non transmise au SCM");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
             bool maintenanceReady = false; int polls = 0, handoffs = 0, waits = 0; var events = new List<string>();
             bool handed = await UpdateWorker.RunAutomaticAsync(() => false, _ => throw new Exception("Réconciliation inattendue"),
                 _ => { polls++; return Task.FromResult(new Sample(() => { })); }, _ => handoffs++, TimeSpan.Zero, events.Add,

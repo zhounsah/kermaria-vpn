@@ -78,22 +78,35 @@ internal static class ApplyMutex
 
 // Deliberately internal and not wired to the polling service. Callers must hold the
 // protected file open without write/delete sharing through the whole installation.
-internal sealed class WindowsMsiInstaller : IMsiInstaller
+internal sealed class WindowsMsiInstaller(string? logDirectory = null) : IMsiInstaller
 {
     public async Task<int> InstallAsync(string path, CancellationToken token)
     {
-        var start = CreateStartInfo(path);
+        string? log = null;
+        if (logDirectory is not null)
+        {
+            ProtectedDirectory.Check(logDirectory);
+            log = Path.Combine(logDirectory, "msi-" + Guid.NewGuid().ToString("N") + ".log");
+            using (var file = new FileStream(log, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) file.Flush(true);
+            ProtectedDirectory.CheckFile(log);
+        }
+        var start = CreateStartInfo(path, log);
         using var process = Process.Start(start) ?? throw new IOException("Windows Installer indisponible");
         await process.WaitForExitAsync(token);
         return process.ExitCode;
     }
-    internal static ProcessStartInfo CreateStartInfo(string path)
+    internal static ProcessStartInfo CreateStartInfo(string path, string? log = null)
     {
         if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal))
             throw new InvalidDataException("Chemin MSI invalide");
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
         var start = new ProcessStartInfo(Path.Combine(system, "msiexec.exe")) { UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add("/i"); start.ArgumentList.Add(path); start.ArgumentList.Add("/qn"); start.ArgumentList.Add("/norestart");
+        if (log is not null)
+        {
+            if (!Path.IsPathFullyQualified(log) || log.StartsWith(@"\\", StringComparison.Ordinal)) throw new InvalidDataException("Chemin de journal invalide");
+            start.ArgumentList.Add("/L*v"); start.ArgumentList.Add(log);
+        }
         return start;
     }
 }

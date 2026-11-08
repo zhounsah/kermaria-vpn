@@ -108,7 +108,8 @@ public sealed partial class UpdateCoordinator : IDisposable
             // Reopen read-only and rehash the entire file under that lock.
             file.Dispose(); file = null;
             checkDirectory(directory); checkFile(path);
-            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+            // WinVerifyTrust's MSI SIP also rejects FILE_FLAG_OVERLAPPED handles.
+            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.None);
             await PackageDigest.VerifyAsync(file, deployment.Package, packageKey, cancellationToken);
             checkDirectory(directory); checkFile(path);
             verifyAuthenticode(path, file);

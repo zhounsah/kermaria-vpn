@@ -35,6 +35,13 @@ internal static class HelperSnapshotTests
             Manifest(files);
             string first = HelperSnapshot.Materialize(source, targetRoot, Dir, FileCheck);
             if (first != HelperSnapshot.Materialize(source, targetRoot, Dir, FileCheck)) throw new Exception("Snapshot réutilisé incorrectement");
+            string oldContent = File.ReadAllText(Path.Combine(first, names[2]));
+            File.WriteAllText(Path.Combine(source, names[2]), "corrected-helper-dll");
+            var corrected = names.Select(Item).ToArray(); Manifest(corrected);
+            string second = HelperSnapshot.Materialize(source, targetRoot, Dir, FileCheck);
+            if (second == first || File.ReadAllText(Path.Combine(first, names[2])) != oldContent || File.ReadAllText(Path.Combine(second, names[2])) != "corrected-helper-dll")
+                throw new Exception("L'ancien snapshot a été modifié ou le nouveau n'a pas été lié");
+            File.WriteAllText(Path.Combine(source, names[2]), oldContent); Manifest(files);
             File.WriteAllText(Path.Combine(first, names[0]), "altéré");
             Reject(() => HelperSnapshot.Materialize(source, targetRoot, Dir, FileCheck));
             if (File.ReadAllText(Path.Combine(first, names[0])) != "altéré") throw new Exception("Snapshot existant écrasé");

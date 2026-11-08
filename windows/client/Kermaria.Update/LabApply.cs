@@ -6,6 +6,30 @@ namespace Kermaria.Update;
 public static class LabApply
 {
     public static string Protocol => HelperSnapshot.Protocol;
+    public static void RecordFailure(Exception error)
+    {
+        try
+        {
+            string? mode = Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY");
+            if (!OperatingSystem.IsWindows() || mode is not ("LAB_ONLY" or "ACTIVE_CANDIDATE")) return;
+            string staging = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", mode == "ACTIVE_CANDIDATE" ? "ActiveUpdate" : "Update", "ApplyLab");
+            ProtectedDirectory.Check(staging);
+            string path = Path.Combine(staging, "helper-last-failure.v1.json");
+            string temporary = Path.Combine(staging, ".helper-error-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string type = error.GetType().FullName ?? "Exception";
+                if (type.Length > 200) type = type[..200];
+                using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                { System.Text.Json.JsonSerializer.Serialize(output, new { utc = DateTimeOffset.UtcNow, type, hresult = $"0x{error.HResult:X8}" }); output.Flush(true); }
+                ProtectedDirectory.CheckFile(temporary);
+                if (File.Exists(path)) ProtectedDirectory.CheckFile(path);
+                File.Move(temporary, path, true); ProtectedDirectory.CheckFile(path);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        }
+        catch { /* Preserve the original error; stderr remains available to the caller. */ }
+    }
     public static string Run(string command)
     {
         string? mode = Environment.GetEnvironmentVariable("KVPN_UPDATE_APPLY");
@@ -83,7 +107,8 @@ public static class LabApply
         var deployment = UpdateMetadata.Verify(envelope, metadataKey, config.ClientId, reserved.Sequence - 1, DateTimeOffset.UtcNow, origin);
         if (deployment.Sequence != reserved.Sequence || deployment.DeploymentId != reserved.DeploymentId)
             throw new InvalidDataException("Réservation incohérente");
-        using var package = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous);
+        // The MSI Authenticode SIP cannot verify FILE_FLAG_OVERLAPPED handles.
+        using var package = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.None);
         byte[]? profileDigest = profile == UpdateProductProfile.Active ? ProfileDigest() : null;
         var evidence = new Evidence(root, staging, packagePath, package, envelope, deployment, config, origin, metadataKey, packageKey, onlineCatalog, profile, profileDigest);
         var request = new ApplyRecord(deployment.DeploymentId, deployment.Version, deployment.Package.Sha256, "prepared", null);
@@ -101,7 +126,7 @@ public static class LabApply
             : null;
         if (journal.Read() is not null) throw new InvalidDataException("Transaction existante ou résultat non acquitté");
         if (profile == UpdateProductProfile.Lab) RollbackVerification.Capture(staging, request);
-        var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(), CancellationToken.None);
+        var result = await ApplyTransaction.ExecuteAsync(request, packagePath, journal, evidence, new WindowsMsiInstaller(profile == UpdateProductProfile.Active ? staging : null), CancellationToken.None);
         return result.Phase;
     }
     private static byte[] ProfileDigest()

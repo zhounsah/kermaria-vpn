@@ -14,8 +14,8 @@ internal static class UpdateHandoff
         ProtectedDirectory.CheckFile(marker);
         return true;
     }
-    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance) => Start(update, staging, managedMaintenance, UpdateProductProfile.Lab);
-    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance, UpdateProductProfile profile)
+    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance) => Start(update, staging, managedMaintenance, UpdateProductProfile.Lab, null);
+    internal static void Start(PreparedUpdate update, string staging, bool managedMaintenance, UpdateProductProfile profile, ReplayState? replay)
     {
         ApplyMutex.Run(() =>
         {
@@ -40,6 +40,8 @@ internal static class UpdateHandoff
                     update.Deployment.Version, update.Deployment.Package.Sha256)); output.Flush(true);
             }
             ProtectedDirectory.CheckFile(marker);
+            if (replay is not null)
+                HandoffRecovery.Bind(staging, update.Deployment, WindowsInstallerInventory.Installed(profile), Path.GetFileName(helperDir), replay);
             var start = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = helperDir };
             start.ArgumentList.Add("--auto"); start.Environment["KVPN_UPDATE_APPLY"] = profile.Mode;
             using var child = Process.Start(start) ?? throw new IOException("Helper indisponible");

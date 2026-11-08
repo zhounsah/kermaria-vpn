@@ -13,13 +13,25 @@ internal static class ActiveMaintenanceControl
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit")) throw new InvalidDataException("Requête de maintenance invalide");
         return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation });
     }
-    internal static ActiveMaintenanceReply Parse(string json, bool expectedBlocked)
+    private static ActiveMaintenanceReply ParseChecked(string json)
     {
         var r = JsonSerializer.Deserialize<ActiveMaintenanceReply>(json) ?? throw new InvalidDataException("Réponse absente");
-        if (r.Version != 1 || r.Mode != "ACTIVE_CANDIDATE" || r.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || r.Result != (expectedBlocked ? "maintenance" : "accepted")) throw new InvalidDataException("Maintenance non confirmée");
+        if (r.Version != 1 || r.Mode != "ACTIVE_CANDIDATE" || r.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted")) throw new InvalidDataException("Maintenance non confirmée");
         return r;
     }
-    internal static async Task<ActiveMaintenanceReply> SendAsync(string operation, CancellationToken stop)
+    internal static ActiveMaintenanceReply Parse(string json, bool expectedBlocked)
+    {
+        var r = ParseChecked(json);
+        if (r.Result != (expectedBlocked ? "maintenance" : "accepted")) throw new InvalidDataException("Maintenance non confirmée");
+        return r;
+    }
+    internal static ActiveMaintenanceReply ParseResumableStatus(string json)
+    {
+        var r = ParseChecked(json);
+        if (r.Result is not ("maintenance" or "accepted")) throw new InvalidDataException("Maintenance non confirmée");
+        return r;
+    }
+    internal static async Task<ActiveMaintenanceReply> SendAsync(string operation, CancellationToken stop, bool allowUnblockedStatus = false)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop); deadline.CancelAfter(TimeSpan.FromSeconds(5));
         await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous, System.Security.Principal.TokenImpersonationLevel.Impersonation);
@@ -29,7 +41,12 @@ internal static class ActiveMaintenanceControl
         var challenge = await ReadLine(pipe, deadline.Token).ConfigureAwait(false);
         byte[] request = Encoding.UTF8.GetBytes(BuildRequest(challenge, operation) + "\n");
         await pipe.WriteAsync(request, deadline.Token).ConfigureAwait(false);
-        return Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), operation != "MaintenanceExit");
+        string response = await ReadLine(pipe, deadline.Token).ConfigureAwait(false);
+        if (allowUnblockedStatus && operation == "MaintenanceStatus")
+        {
+            return ParseResumableStatus(response);
+        }
+        return Parse(response, operation != "MaintenanceExit");
     }
     internal static async Task DrainAsync(CancellationToken stop)
     {

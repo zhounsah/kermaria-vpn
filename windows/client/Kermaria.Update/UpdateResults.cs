@@ -184,6 +184,8 @@ internal static class UpdateResults
         if (hasRollback) { names.Add("result-rollback.v1.json"); names.Add("result-rollback-acked.v1"); }
         if (File.Exists(Path.Combine(staging, RollbackVerification.FileName)) || File.Exists(Path.Combine(destination, RollbackVerification.FileName)))
             names.Add(RollbackVerification.FileName);
+        foreach (string optional in new[] { "handoff-binding.v1.json", "handoff-retry.v1.json" })
+            if (File.Exists(Path.Combine(staging, optional)) || File.Exists(Path.Combine(destination, optional))) names.Add(optional);
         names.Add("handoff.v1.json");
         foreach (string name in names) _ = Select(name);
         foreach (string name in names)

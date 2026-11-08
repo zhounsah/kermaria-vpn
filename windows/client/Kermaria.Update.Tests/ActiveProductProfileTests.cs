@@ -14,7 +14,7 @@ internal static class ActiveProductProfileTests
             try { _ = WindowsInstallerInventory.Package(path, lab); throw new Exception("MSI actif accepté comme LAB"); } catch (InvalidDataException) { }
             using (var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
                 writer.Flush(true);
-            using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.None);
             locked.Position = locked.Length;
             Authenticode.Verify(path, locked, "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4");
         }
