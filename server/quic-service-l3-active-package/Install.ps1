@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ProvisioningDirectory, [Parameter(Mandatory)][ValidatePattern("^[0-9A-Fa-f]{64}$")][string]$TrustedPolicyKeySha256)
+param([Parameter(Mandatory)][string]$ProvisioningDirectory,
+      [Parameter(Mandatory)][ValidatePattern("^[0-9A-Fa-f]{64}$")][string]$TrustedPolicyKeySha256,
+      [Parameter(Mandatory)][ValidatePattern("^[0-9A-Fa-f]{40}$")][string]$TrustedCodeSignerThumbprint)
 $ErrorActionPreference = 'Stop'
 $name = 'KermariaVpnQuicL3Active'
 if (Get-Service -Name $name -ErrorAction SilentlyContinue) { throw 'Le service existe déjà.' }
@@ -10,7 +12,13 @@ foreach ($entry in $manifest) {
     $file = Join-Path $PSScriptRoot $entry.Path
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $entry.SHA256) { throw "Empreinte incorrecte : $($entry.Path)" }
 }
-foreach ($nameFile in @('Kermaria.QuicServiceL3Active.exe','kvp-server-active.exe')) { if ((Get-AuthenticodeSignature -LiteralPath (Join-Path $PSScriptRoot $nameFile)).Status -ne 'Valid') { throw "Signature invalide : $nameFile" } }
+foreach ($nameFile in @('Install.ps1','Uninstall.ps1','Admin.ps1',
+        'Kermaria.QuicServiceL3Active.exe','Kermaria.QuicServiceL3Active.dll','kvp-server-active.exe')) {
+    $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $PSScriptRoot $nameFile)
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $TrustedCodeSignerThumbprint) {
+        throw "Signature ou signataire invalide : $nameFile"
+    }
+}
 # Vérification en lecture seule avant toute création de dossier ou de service.
 $provision = Get-Item -LiteralPath $ProvisioningDirectory -Force
 if (-not $provision.PSIsContainer -or -not [IO.Path]::IsPathFullyQualified($provision.FullName) -or $provision.FullName.StartsWith('\\') -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($provision.FullName)).DriveType -ne 'Fixed') { throw 'Répertoire de provisionnement local fixe requis.' }
