@@ -14,16 +14,11 @@ if ($machine.Manufacturer -notmatch 'Microsoft' -or $machine.Model -notmatch 'Vi
 if (@(Get-NetAdapter | Where-Object Status -eq 'Up').Count -ne 0) { throw 'Déconnecter toutes les interfaces réseau de la VM' }
 $dir = [IO.Path]::GetFullPath($EvidenceDirectory)
 if (-not [IO.Path]::IsPathFullyQualified($dir) -or $dir.StartsWith('\\') -or -not (Test-Path -LiteralPath $dir -PathType Container)) { throw 'Répertoire de preuve local existant requis' }
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class V213Boot {
-    [StructLayout(LayoutKind.Sequential)] public struct Boot { public Guid Id; public int Firmware; public ulong Flags; }
-    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind, out Boot data, int size, out int returned);
-    public static Guid Current() { Boot b; int n; int size = Marshal.SizeOf<Boot>();
-        if (NtQuerySystemInformation(90, out b, size, out n) != 0 || n < size || b.Id == Guid.Empty) throw new InvalidOperationException("Identité de boot indisponible"); return b.Id; }
+function Get-NativeBootId {
+    $event=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-General';Id=12} -MaxEvents 1 -ErrorAction Stop
+    if($event.RecordId -le 0 -or $null -eq $event.TimeCreated){throw 'Événement natif de démarrage absent'}
+    'kernel-general-12-v2:'+$event.RecordId+':'+$event.TimeCreated.ToUniversalTime().Ticks
 }
-'@
 function Write-NewJson([string]$name, [object]$value) {
     $path = Join-Path $dir $name
     $bytes = [Text.Encoding]::UTF8.GetBytes(($value | ConvertTo-Json -Compress))
@@ -33,7 +28,7 @@ function Write-NewJson([string]$name, [object]$value) {
 if ($Scenario -eq 'observe') {
     $priorPath = Join-Path $dir 'before.json'
     $prior = Get-Content -LiteralPath $priorPath -Raw | ConvertFrom-Json
-    $boot = [V213Boot]::Current().ToString('D')
+    $boot = Get-NativeBootId
     if ($prior.machine -cne $ExpectedMachineName -or $prior.bootId -eq $boot) { throw 'Boot antérieur absent ou boot inchangé' }
     Write-NewJson 'after.json' ([ordered]@{ schema='v213-native-boot-observation-v1'; machine=$env:COMPUTERNAME; beforeBootId=$prior.bootId; afterBootId=$boot; utc=[DateTimeOffset]::UtcNow.ToString('O') })
     return
@@ -41,7 +36,7 @@ if ($Scenario -eq 'observe') {
 if (-not $MsiPath -or $ExpectedMsiSha256 -notmatch '^[0-9a-fA-F]{64}$') { throw 'MSI local et SHA-256 explicites requis' }
 $msi = [IO.Path]::GetFullPath($MsiPath)
 if ($msi.StartsWith('\\') -or -not (Test-Path -LiteralPath $msi -PathType Leaf) -or (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -cne $ExpectedMsiSha256.ToUpperInvariant()) { throw 'MSI absent ou hash différent' }
-$boot = [V213Boot]::Current().ToString('D')
+$boot = Get-NativeBootId
 $log = Join-Path $dir 'msi.log'
 if (Test-Path -LiteralPath $log) { throw 'Journal existant' }
 Write-NewJson 'before.json' ([ordered]@{ schema='v213-native-fixture-before-v1'; scenario=$Scenario; machine=$env:COMPUTERNAME; bootId=$boot; msiSha256=$ExpectedMsiSha256.ToUpperInvariant(); utc=[DateTimeOffset]::UtcNow.ToString('O') })

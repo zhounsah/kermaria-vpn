@@ -29,14 +29,16 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class V213OfflineNative {
- [StructLayout(LayoutKind.Sequential)] public struct Boot { public Guid Id; public int Firmware; public ulong Flags; }
- [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int c, out Boot b, int size, out int returned);
  [DllImport("msi.dll", CharSet=CharSet.Unicode, EntryPoint="MsiEnumRelatedProductsW")] public static extern uint EnumRelated(string upgrade, uint reserved, uint index, StringBuilder product);
  [DllImport("msi.dll", CharSet=CharSet.Unicode, EntryPoint="MsiGetProductInfoW")] public static extern uint Info(string product, string property, StringBuilder value, ref uint length);
  [DllImport("msi.dll", CharSet=CharSet.Unicode, EntryPoint="MsiQueryProductStateW")] public static extern int State(string product);
- public static Guid CurrentBoot() { Boot b; int n; int s=Marshal.SizeOf(typeof(Boot)); if(NtQuerySystemInformation(90,out b,s,out n)!=0 || n<s || b.Id==Guid.Empty) throw new InvalidOperationException("Identité boot indisponible"); return b.Id; }
 }
 '@ }
+function Get-NativeBootId {
+    $event=Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-General';Id=12} -MaxEvents 1 -ErrorAction Stop
+    if($event.RecordId -le 0 -or $null -eq $event.TimeCreated){throw 'Événement natif de démarrage absent'}
+    'kernel-general-12-v2:'+$event.RecordId+':'+$event.TimeCreated.ToUniversalTime().Ticks
+}
 function Write-NewJson([string]$name, [object]$value) {
     $bytes = [Text.Encoding]::UTF8.GetBytes(($value | ConvertTo-Json -Compress -Depth 8))
     $file = [IO.FileStream]::new((Join-Path $dir $name), [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None, 4096, [IO.FileOptions]::WriteThrough)
@@ -76,7 +78,7 @@ function Observe-Product {
 }
 if ($Scenario -eq 'observe') {
     $before = Get-Content -LiteralPath (Join-Path $dir 'before.json') -Raw | ConvertFrom-Json
-    $boot = [V213OfflineNative]::CurrentBoot().ToString('D')
+    $boot = Get-NativeBootId
     if ($before.schema -ne 'v213-client-offline-before-v1' -or $before.machine -cne $ExpectedMachineName -or [guid]$before.vmId -ne $QualificationVmId -or $before.bootId -eq $boot) { throw 'Témoin antérieur absent, cible différente ou boot inchangé' }
     $observed = Observe-Product
     $sameProduct = @($observed.products).Count -eq 1 -and $observed.products[0].productCode -ieq $before.productCode -and $observed.products[0].version -ceq $before.productVersion -and $observed.products[0].state -eq 5
@@ -132,7 +134,7 @@ if ($Scenario -eq '1641') {
 }
 $msiSignature = Get-AuthenticodeSignature -LiteralPath $msi
 if ($msiSignature.Status -ne 'Valid' -or (Certificate-Sha256 $msiSignature.SignerCertificate) -cne $CodeSignerSha256.ToUpperInvariant()) { throw 'Signature MSI non vérifiée ou signataire différent' }
-$boot = [V213OfflineNative]::CurrentBoot().ToString('D')
+$boot = Get-NativeBootId
 $log = Join-Path $dir 'msi.log'
 foreach ($name in @('before.json','exit.json','after.json','msi.log')) { if (Test-Path -LiteralPath (Join-Path $dir $name)) { throw 'Dossier de preuve non vierge : refus de réutilisation' } }
 Write-NewJson 'before.json' ([ordered]@{schema='v213-client-offline-before-v1'; scenario=$Scenario; machine=$env:COMPUTERNAME; vmId=$QualificationVmId.ToString('D'); bootId=$boot; msiSha256=$ExpectedMsiSha256.ToUpperInvariant(); codeSignerSha256=$CodeSignerSha256.ToUpperInvariant(); msiSignatureStatus=$msiSignature.Status.ToString(); policySha256=$policyHash; productCode=$product; productVersion=$version; utc=[DateTimeOffset]::UtcNow.ToString('O'); observation=(Observe-Product)})
