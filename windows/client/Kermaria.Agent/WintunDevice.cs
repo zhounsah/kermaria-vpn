@@ -1,0 +1,203 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
+namespace Kermaria.Agent;
+
+/// <summary>Accès isolé à Wintun 0.14.1, au niveau IP (aucune trame Ethernet).</summary>
+/// <remarks>
+/// L'empreinte SHA-256 doit provenir d'une distribution authentifiée et d'une configuration protégée.
+/// La création d'un adaptateur peut installer un pilote et sa fermeture peut supprimer cet adaptateur.
+/// L'appelant doit autoriser ces opérations et protéger le répertoire et ses parents contre les modifications.
+/// Ce type ne configure aucune adresse, route, interface ou politique réseau.
+/// </remarks>
+public sealed class WintunDevice : IDisposable
+{
+    // Official wintun.net 0.14.1 AMD64 binary; do not accept a caller-supplied hash alone.
+    public const string OfficialAmd64Sha256 = "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE";
+    private const uint MinCapacity = 0x20000, MaxCapacity = 0x4000000;
+    private const int MaxPacket = 0xffff, NoMoreItems = 259, BufferOverflow = 111;
+    private readonly object gate = new();
+    private FileStream? pinnedFile;
+    private IntPtr library, adapter, session;
+    private CreateAdapter? createAdapter;
+    private OpenAdapter? openAdapter;
+    private CloseAdapter? closeAdapter;
+    private StartSession? startSession;
+    private EndSession? endSession;
+    private ReceivePacket? receivePacket;
+    private ReleasePacket? releasePacket;
+    private AllocatePacket? allocatePacket;
+    private SendPacket? sendPacket;
+
+    private WintunDevice() { }
+
+    /// <summary>Charge exclusivement la DLL du chemin absolu si son empreinte est celle attendue.</summary>
+    public static WintunDevice Load(string absoluteDllPath, string expectedSha256)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64) throw new PlatformNotSupportedException("Wintun AMD64 requis.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(absoluteDllPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedSha256);
+        if (!Path.IsPathFullyQualified(absoluteDllPath) || absoluteDllPath.StartsWith(@"\\", StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFileName(absoluteDllPath), "wintun.dll", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Un chemin local absolu vers wintun.dll est requis.", nameof(absoluteDllPath));
+        byte[] expected;
+        try { expected = Convert.FromHexString(expectedSha256); }
+        catch (FormatException e) { throw new ArgumentException("Empreinte SHA-256 hexadécimale invalide.", nameof(expectedSha256), e); }
+        if (expected.Length != 32) throw new ArgumentException("Une empreinte SHA-256 de 32 octets est requise.", nameof(expectedSha256));
+        if (!CryptographicOperations.FixedTimeEquals(expected, Convert.FromHexString(OfficialAmd64Sha256)))
+            throw new InvalidDataException("La DLL Wintun ne correspond pas à la distribution officielle AMD64 approuvée.");
+
+        var result = new WintunDevice();
+        try
+        {
+            // Refuse les partages en écriture et suppression pendant toute la durée de vie du module.
+            result.pinnedFile = new FileStream(absoluteDllPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] actual = SHA256.HashData(result.pinnedFile);
+            if (!CryptographicOperations.FixedTimeEquals(expected, actual))
+                throw new InvalidDataException("Empreinte SHA-256 Wintun incorrecte.");
+            // Recherche des dépendances uniquement dans System32, jamais dans le répertoire courant.
+            result.library = LoadLibraryExW(absoluteDllPath, IntPtr.Zero, 0x00000800);
+            if (result.library == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            result.createAdapter = result.Resolve<CreateAdapter>("WintunCreateAdapter");
+            result.openAdapter = result.Resolve<OpenAdapter>("WintunOpenAdapter");
+            result.closeAdapter = result.Resolve<CloseAdapter>("WintunCloseAdapter");
+            result.startSession = result.Resolve<StartSession>("WintunStartSession");
+            result.endSession = result.Resolve<EndSession>("WintunEndSession");
+            result.receivePacket = result.Resolve<ReceivePacket>("WintunReceivePacket");
+            result.releasePacket = result.Resolve<ReleasePacket>("WintunReleaseReceivePacket");
+            result.allocatePacket = result.Resolve<AllocatePacket>("WintunAllocateSendPacket");
+            result.sendPacket = result.Resolve<SendPacket>("WintunSendPacket");
+            return result;
+        }
+        catch { result.Dispose(); throw; }
+    }
+
+    /// <summary>Crée ou ouvre un adaptateur ; la création peut installer un pilote.</summary>
+    public void Open(string name, bool create, string? tunnelType = null, Guid? requestedGuid = null)
+    {
+        ValidateName(name, nameof(name));
+        if (create) ValidateName(tunnelType, nameof(tunnelType));
+        else if (tunnelType is not null || requestedGuid is not null) throw new ArgumentException("Les options de création exigent create=true.");
+        lock (gate)
+        {
+            ThrowIfDisposed();
+            if (adapter != IntPtr.Zero) throw new InvalidOperationException("Un adaptateur est déjà ouvert.");
+            IntPtr guid = IntPtr.Zero;
+            try
+            {
+                if (requestedGuid.HasValue) { guid = Marshal.AllocHGlobal(Marshal.SizeOf<Guid>()); Marshal.StructureToPtr(requestedGuid.Value, guid, false); }
+                adapter = create ? createAdapter!(name, tunnelType!, guid) : openAdapter!(name);
+                if (adapter == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            finally { if (guid != IntPtr.Zero) Marshal.FreeHGlobal(guid); }
+        }
+    }
+
+    public void Start(uint capacity = 0x400000)
+    {
+        if (capacity < MinCapacity || capacity > MaxCapacity || (capacity & (capacity - 1)) != 0)
+            throw new ArgumentOutOfRangeException(nameof(capacity));
+        lock (gate)
+        {
+            ThrowIfDisposed();
+            if (adapter == IntPtr.Zero || session != IntPtr.Zero) throw new InvalidOperationException("Un adaptateur ouvert sans session est requis.");
+            session = startSession!(adapter, capacity);
+            if (session == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+    }
+
+    /// <summary>Retourne null lorsque l'anneau est vide ; la copie reste propriété de l'appelant.</summary>
+    public byte[]? TryReadPacket()
+    {
+        lock (gate)
+        {
+            EnsureSession();
+            IntPtr packet = receivePacket!(session, out uint size);
+            if (packet == IntPtr.Zero)
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == NoMoreItems) return null;
+                throw new Win32Exception(error);
+            }
+            try
+            {
+                if (size == 0 || size > MaxPacket) throw new InvalidDataException("Taille de paquet Wintun invalide.");
+                byte[] result = new byte[size];
+                Marshal.Copy(packet, result, 0, result.Length);
+                return result;
+            }
+            finally { releasePacket!(session, packet); }
+        }
+    }
+
+    /// <summary>Retourne false si l'anneau d'envoi est plein ; le paquet est injecté dans l'adaptateur.</summary>
+    public bool TryWritePacket(byte[] packet)
+    {
+        ArgumentNullException.ThrowIfNull(packet);
+        if (packet.Length == 0 || packet.Length > MaxPacket || (packet[0] >> 4 is not (4 or 6)))
+            throw new ArgumentException("Un paquet IPv4 ou IPv6 non vide est requis.", nameof(packet));
+        lock (gate)
+        {
+            EnsureSession();
+            IntPtr buffer = allocatePacket!(session, (uint)packet.Length);
+            if (buffer == IntPtr.Zero)
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == BufferOverflow) return false;
+                throw new Win32Exception(error);
+            }
+            Marshal.Copy(packet, 0, buffer, packet.Length);
+            sendPacket!(session, buffer);
+            return true;
+        }
+    }
+
+    private static void ValidateName(string? value, string parameter)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 127 || value.Contains('\0'))
+            throw new ArgumentException("Nom d'adaptateur ou de type invalide.", parameter);
+    }
+    private T Resolve<T>(string name) where T : Delegate
+    {
+        IntPtr address = GetProcAddress(library, name);
+        if (address == IntPtr.Zero) throw new EntryPointNotFoundException(name);
+        return Marshal.GetDelegateForFunctionPointer<T>(address);
+    }
+    private void ThrowIfDisposed() { ObjectDisposedException.ThrowIf(library == IntPtr.Zero, this); }
+    private void EnsureSession() { ThrowIfDisposed(); if (session == IntPtr.Zero) throw new InvalidOperationException("Session Wintun absente."); }
+
+    ~WintunDevice() { try { Dispose(); } catch { /* Un finaliseur ne doit pas arrêter le processus. */ } }
+
+    public void Dispose()
+    {
+        lock (gate)
+        {
+            try { if (session != IntPtr.Zero) { endSession!(session); session = IntPtr.Zero; } }
+            finally
+            {
+                try { if (adapter != IntPtr.Zero) { closeAdapter!(adapter); adapter = IntPtr.Zero; } }
+                finally
+                {
+                    if (library != IntPtr.Zero) { FreeLibrary(library); library = IntPtr.Zero; }
+                    pinnedFile?.Dispose(); pinnedFile = null;
+                }
+            }
+        }
+        GC.SuppressFinalize(this);
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode, SetLastError = true)] private delegate IntPtr CreateAdapter(string name, string tunnelType, IntPtr guid);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode, SetLastError = true)] private delegate IntPtr OpenAdapter(string name);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void CloseAdapter(IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr StartSession(IntPtr adapter, uint capacity);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void EndSession(IntPtr session);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr ReceivePacket(IntPtr session, out uint size);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void ReleasePacket(IntPtr session, IntPtr packet);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr AllocatePacket(IntPtr session, uint size);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void SendPacket(IntPtr session, IntPtr packet);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibraryExW(string fileName, IntPtr file, uint flags);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
+    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FreeLibrary(IntPtr module);
+}

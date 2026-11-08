@@ -1,0 +1,11 @@
+# Pilote L2 maison : voie distincte vers une signature Microsoft
+
+La liaison native V2-10 a utilisé le miniport DATA_TRIAL et un catalogue signé pour le laboratoire avec TESTSIGNING. Son installation PnP, le trafic QUIC/NDIS, ARP et ICMP entre deux VM et le retour arrière sont des preuves de laboratoire. Elles ne qualifient pas ce catalogue pour RDC-07 ou Windows Server 2025. Le chemin Wintun L3 de V2-11 n'altère ni le code ni la référence de la branche L2.
+
+Le paquet L2 à commercialiser devra être figé sur une source et une version exactes : SYS Release, INF, CAT, PDB, outil WDK et empreintes, avec vérification InfVerif/Inf2Cat et tests de cycle NDIS. La signature de test et le nom de périphérique `ROOT\KERMARIAVPNLAB` ne doivent pas être livrés comme une identité de production.
+
+Microsoft distingue l'attestation destinée aux scénarios Windows Desktop de la signature après essais HLK. Pour **Windows Server 2025**, retenir la qualification HLK applicable et une soumission au Hardware Developer Program ; une attestation Desktop ou une simple signature Authenticode du MSI ne suffit pas. L'inscription au programme requiert un certificat EV associé au compte. Les sources Microsoft sont les [options de signature](https://learn.microsoft.com/windows-hardware/drivers/dashboard/driver-signing-offerings), les [conditions d'inscription](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/register-for-the-hardware-program) et les [exigences de signature](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs).
+
+Une fois un paquet **retourné par Microsoft**, vérifier séparément ses empreintes, le signataire Microsoft, la politique noyau sur chaque OS cible, la chaîne et la révocation, puis l'installation et le chargement avec Secure Boot et HVCI actifs. Qualifier ensuite le trafic, les refus, l'arrêt, la désinstallation et le retour arrière sur VM isolée avant toute décision de déploiement. Le paquet retourné ne peut être remplacé par un catalogue recompilé ou resigné localement sans recommencer ces contrôles.
+
+Au 8 novembre 2026, aucun accès autorisé au Hardware Developer Program avec certificat EV associé et aucun paquet pilote retourné par Microsoft ne sont disponibles pour cette mission. Aucun package L2 de production n'est déclaré prêt.
