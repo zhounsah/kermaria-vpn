@@ -37,7 +37,16 @@ internal sealed class L3ControllerLab
                         bool failed = false;
                         try { await run(ready => UpdateReady(cts, ready), cts.Token).ConfigureAwait(false); failed = !cts.IsCancellationRequested; }
                         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
-                        catch { failed = true; }
+                        catch (Exception error)
+                        {
+                            failed = true;
+                            string detail = error is System.ComponentModel.Win32Exception win32
+                                ? $"{error.GetType().Name}:win32={win32.NativeErrorCode}"
+                                : $"{error.GetType().Name}:hresult=0x{error.HResult:X8}";
+                            if (error is InvalidDataException)
+                                detail += ":" + new string(error.Message.Where(c => !char.IsControl(c)).Take(160).ToArray());
+                            audit("session_error:" + detail);
+                        }
                         finally
                         {
                             lock (gate)

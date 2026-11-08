@@ -29,9 +29,9 @@ internal static class L3WintunBridgeLab
 {
     // La création éventuelle n'a lieu qu'après l'admission et ses contrôles.
     internal static Task RunAsync(L3WintunPolicyLab policy, QuicTransportOptionsLab options, CancellationToken token,
-        Action? authorizeCreation = null, Action<bool>? readiness = null) =>
+        Action? authorizeCreation = null, Action<bool>? readiness = null, Action<string, int>? trace = null) =>
         RunCoreAsync(policy, options, async ct => new Transport(await QuicTransportLab.ConnectV3Async(options, ct).ConfigureAwait(false)),
-            () => OpenAuthorized(policy, authorizeCreation, () => Device.Open(policy)), token, readiness);
+            () => OpenAuthorized(policy, authorizeCreation, () => Device.Open(policy)), token, readiness, trace);
 
     internal static IL3WintunLab OpenAuthorized(L3WintunPolicyLab policy, Action? authorizeCreation, Func<IL3WintunLab> open)
     {
@@ -40,7 +40,8 @@ internal static class L3WintunBridgeLab
     }
 
     internal static async Task RunCoreAsync(L3WintunPolicyLab policy, QuicTransportOptionsLab options,
-        Func<CancellationToken, Task<IL3TransportLab>> connect, Func<IL3WintunLab> open, CancellationToken token, Action<bool>? readiness = null)
+        Func<CancellationToken, Task<IL3TransportLab>> connect, Func<IL3WintunLab> open, CancellationToken token,
+        Action<bool>? readiness = null, Action<string, int>? trace = null)
     {
         ArgumentNullException.ThrowIfNull(policy); ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(connect); ArgumentNullException.ThrowIfNull(open);
@@ -73,19 +74,31 @@ internal static class L3WintunBridgeLab
         async Task Tx()
         {
             await Task.Yield();
+            int filtered = 0, forwarded = 0;
             while (true)
             {
                 stop.Token.ThrowIfCancellationRequested(); Check();
                 byte[]? packet = device.Read();
                 if (packet is null) { await Task.Delay(10, stop.Token).ConfigureAwait(false); continue; }
-                byte[] frame = adapter.EncodePacket(packet);
+                byte[] frame;
+                try { frame = adapter.EncodePacket(packet); }
+                catch (InvalidDataException)
+                {
+                    // Windows may emit IPv6, link-local or unrelated IPv4 traffic on Wintun.
+                    // Drop it without sending it to KVP3 or tearing down an admitted session.
+                    if (++filtered <= 5 || filtered % 100 == 0) trace?.Invoke("tx_filtered", filtered);
+                    await Task.Delay(10, stop.Token).ConfigureAwait(false);
+                    continue;
+                }
                 stop.Token.ThrowIfCancellationRequested(); Check();
                 await transport.WriteAsync(frame, stop.Token).ConfigureAwait(false);
+                if (++forwarded <= 5 || forwarded % 100 == 0) trace?.Invoke("tx_forwarded", forwarded);
             }
         }
         async Task Rx()
         {
             await Task.Yield();
+            int forwarded = 0;
             while (true)
             {
                 stop.Token.ThrowIfCancellationRequested(); Check();
@@ -94,6 +107,7 @@ internal static class L3WintunBridgeLab
                 byte[] packet = adapter.DecodeFrame(frame);
                 stop.Token.ThrowIfCancellationRequested(); Check();
                 if (!device.Write(packet)) throw new IOException("Anneau Wintun plein");
+                if (++forwarded <= 5 || forwarded % 100 == 0) trace?.Invoke("rx_forwarded", forwarded);
             }
         }
         async Task Watch()

@@ -129,6 +129,11 @@ internal static class L3ServiceLab
         var binding = new FrameBridgeBinding("l3-lab", config.Organization, config.Hub, "pending", 1);
         var options = new QuicTransportOptionsLab(config.Local, config.Remote, config.ServerName, root, client, binding);
         await L3WintunBridgeLab.RunAsync(config.Policy, options, stop,
-            config.Policy.CreateAdapter ? () => ValidateCurrentGuest(config.ExpectedGuestSmbiosUuid ?? throw new InvalidDataException("UUID SMBIOS absent")) : null, readiness).ConfigureAwait(false);
+            config.Policy.CreateAdapter ? () => ValidateCurrentGuest(config.ExpectedGuestSmbiosUuid ?? throw new InvalidDataException("UUID SMBIOS absent")) : null,
+            readiness,
+            (eventName, count) => Kermaria.Client.Agent.AuditSink?.Invoke(JsonSerializer.Serialize(new
+            {
+                timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "l3_data", direction = eventName, count
+            }))).ConfigureAwait(false);
     }
 }

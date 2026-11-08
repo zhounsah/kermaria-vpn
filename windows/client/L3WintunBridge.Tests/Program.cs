@@ -79,9 +79,15 @@ internal static class BridgeTests
         try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(bad), () => dev2, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("bad frame accepted"); }
         catch (InvalidDataException) { }
         if (!dev2.Disposed || !bad.Disposed || dev2.Output.Reader.TryRead(out _)) throw new Exception("bad frame drain");
-        var txBad = Transport(); var dev3 = new FakeDevice(); dev3.Input.Enqueue(new byte[] { 0x60 });
-        try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(txBad), () => dev3, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(3)); throw new Exception("bad packet accepted"); } catch (InvalidDataException) { }
-        if (!dev3.Disposed || !txBad.Disposed || txBad.Output.Reader.TryRead(out _)) throw new Exception("bad packet drain");
+        var txBad = Transport(); var dev3 = new FakeDevice(); using var badStop = new CancellationTokenSource();
+        dev3.Input.Enqueue(new byte[] { 0x60 }); // unsolicited IPv6: must never reach KVP3
+        dev3.Input.Enqueue(Packet(ai, bi));
+        Task filtered = L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(txBad), () => dev3, badStop.Token);
+        byte[] permitted = await txBad.Output.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
+        if (!new IpOverEthernetAdapter(b,a,bi,ai).DecodeFrame(permitted).SequenceEqual(Packet(ai,bi)) || txBad.Output.Reader.TryRead(out _))
+            throw new Exception("paquet local non autorisé transmis");
+        badStop.Cancel(); try { await filtered; throw new Exception("cancellation accepted"); } catch (OperationCanceledException) { }
+        if (!dev3.Disposed || !txBad.Disposed) throw new Exception("bad packet drain");
         var expiry = Transport(lifetime:4); var dev4 = new FakeDevice();
         try { await L3WintunBridgeLab.RunCoreAsync(policy, options, _ => Task.FromResult<IL3TransportLab>(expiry), () => dev4, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(7)); throw new Exception("expiry accepted"); } catch (AuthenticationException) { }
         if (!dev4.Disposed || !expiry.Disposed || expiry.ReadInProgress) throw new Exception("expiry drain");
