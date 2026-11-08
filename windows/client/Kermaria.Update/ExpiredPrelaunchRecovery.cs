@@ -4,6 +4,49 @@ using System.Text.Json;
 namespace Kermaria.Update;
 internal static class ExpiredPrelaunchRecovery
 {
+    internal static string? ReportQuarantinedFailure(string staging, ReplayState replay, UpdateServiceConfiguration config,
+        ECDsa metadata, ECDsa packageKey, UpdateProductProfile profile, HttpClient http, CancellationToken token)
+    {
+        if (profile != UpdateProductProfile.Active || replay.Sequence <= 0 || !Guid.TryParseExact(replay.DeploymentId, "D", out var id) || id == Guid.Empty) return null;
+        string root = Path.Combine(staging, "Quarantine"), archive = Path.Combine(root, id.ToString("D"));
+        if (!Directory.Exists(archive)) return null;
+        return ApplyMutex.Run(async () => {
+            ProtectedDirectory.Check(staging); ProtectedDirectory.Check(root); ProtectedDirectory.Check(archive);
+            if (File.Exists(Path.Combine(staging,"handoff.v1.json")) ||
+                new ApplyJournal(staging, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null ||
+                new ApplyJournal(archive, ProtectedDirectory.Check, ProtectedDirectory.CheckFile).Read() is not null)
+                throw new InvalidDataException("Lancement MSI non exclu");
+            string orderPath = Path.Combine(archive,"order.json"), markerPath = Path.Combine(archive,"handoff.v1.json"), packagePath = Path.Combine(archive,"package.msi");
+            foreach (string path in new[] {orderPath,markerPath,packagePath}) ProtectedDirectory.CheckFile(path);
+            byte[] envelope;
+            using (var input = new FileStream(orderPath, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                if (input.Length is <= 0 or > UpdateMetadata.MaxEnvelopeBytes) throw new InvalidDataException("Ordre archivé invalide");
+                envelope = new byte[(int)input.Length]; input.ReadExactly(envelope);
+            }
+            if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(envelope),Convert.FromHexString(replay.EnvelopeSha256))) throw new InvalidDataException("Ordre archivé modifié");
+            var order = UpdateMetadata.VerifyHistorical(envelope,metadata,config.ClientId,replay.Sequence,new Uri(config.Origin));
+            if (!Expired(order,DateTimeOffset.UtcNow) || order.DeploymentId != replay.DeploymentId) throw new InvalidDataException("Échec expiré non confirmé");
+            using (var input = new FileStream(markerPath,FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                if (input.Length is <= 0 or > 4096) throw new InvalidDataException("Relais archivé invalide");
+                using var json = JsonDocument.Parse(input); UpdateMetadata.NoDuplicates(json.RootElement);
+                var handoff = json.Deserialize<HandoffRecord>() ?? throw new InvalidDataException("Relais absent");
+                if (handoff.DeploymentId != order.DeploymentId || handoff.Sequence != order.Sequence || handoff.Version != order.Version || !string.Equals(handoff.Sha256,order.Package.Sha256,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Relais archivé non lié");
+            }
+            var installed = WindowsInstallerInventory.Installed(profile);
+            if (installed.Version != new Version(0,2,0) || !WindowsInstallerInventory.OwnsServiceExecutables(installed.ProductCode,profile)) throw new InvalidDataException("Produit initial non confirmé");
+            WindowsInstallerInventory.RequireUpgrade(order.Version,installed,WindowsInstallerInventory.Package(packagePath,profile));
+            using var package = new FileStream(packagePath,FileMode.Open,FileAccess.Read,FileShare.Read);
+            await PackageDigest.VerifyAsync(package,order.Package,packageKey,token); Authenticode.Verify(packagePath,package,config.CodeSignerCertificateSha256);
+            foreach (string name in new[] {"msiexec","Kermaria.Update.ApplyLab"}) {
+                var processes = Process.GetProcessesByName(name);
+                try { if (processes.Length != 0) throw new InvalidDataException("Installation concurrente"); }
+                finally { foreach (var process in processes) process.Dispose(); }
+            }
+            var status = await ActiveMaintenanceControl.SendAsync("MaintenanceStatus",token,true);
+            if (status.State != "Idle" || status.Result != "accepted") throw new InvalidDataException("Fin de maintenance non confirmée");
+            return await PrelaunchResultReporter.ReportAsync(archive,order,new Uri(config.Origin),http,ProtectedDirectory.CheckFile,token);
+        });
+    }
     internal static bool Expired(Deployment order, DateTimeOffset now) => now >= order.ExpiresAt;
     internal static string SelectOne(string source, string destination)
     {

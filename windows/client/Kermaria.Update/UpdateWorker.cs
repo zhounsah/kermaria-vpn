@@ -46,7 +46,15 @@ public static class UpdateWorker
                     },
                     async token => { ValidateClientCertificate(certificate); return await coordinator.PollAsync(token); },
                     prepared => UpdateHandoff.Start(prepared, staging, pipeline.ManagedMaintenance, profile, journal.Read()), TimeSpan.FromSeconds(config.PollIntervalSeconds), report, Task.Delay, stop,
-                    () => { if (!active) { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); } },
+                    () => {
+                        if (active) {
+                            ValidateClientCertificate(certificate);
+                            using var recoveryHttp = UpdateTransport.Create(certificate);
+                            string? recovered = ExpiredPrelaunchRecovery.ReportQuarantinedFailure(staging,journal.Read(),config,metadataKey,packageKey,profile,recoveryHttp,stop);
+                            if (recovered is not null) report(recovered);
+                        }
+                        else { LabMaintenance.RequireStoppedForMaintenance(pipeline.ManagedMaintenance); LabMaintenance.RequireDisconnectedMiniport(); }
+                    },
                     inventory is null ? null : async token => {
                         ValidateClientCertificate(certificate);
                         using var inventoryHttp = UpdateTransport.Create(certificate);

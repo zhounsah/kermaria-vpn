@@ -57,6 +57,7 @@ HelperSnapshotTests.Run();
 AgentMaintenanceLeaseTests.Run();
 ActiveMaintenanceControlTests.Run();
 ExpiredPrelaunchRecoveryTests.Run();
+await PrelaunchResultTests.RunAsync();
 await ExpiredMaintenanceResumeTests.RunAsync();
 await ActivePostInstallTests.RunAsync();
 ActiveProductProfileTests.Run();
