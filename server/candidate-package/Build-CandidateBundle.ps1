@@ -47,7 +47,9 @@ $owned=@(Get-ChildItem -LiteralPath $output -Recurse -File|Where-Object {
     $_.Extension -eq '.ps1' -or ($_.Extension -in @('.exe','.dll') -and ($_.Name -like 'Kermaria.*' -or $_.Name -like 'CrlService.*' -or $_.Name -eq 'kvp-server-active.exe'))
 })
 if($CandidateRemoteSigning){
-    $toSign=@($owned|Where-Object {-not $_.FullName.StartsWith((Join-Path $output 'quic')+'\',[StringComparison]::OrdinalIgnoreCase)})
+    $toVerify=@($owned|Where-Object {(Get-AuthenticodeSignature -LiteralPath $_.FullName).SignerCertificate.Thumbprint -eq $cert.Thumbprint})
+    if($toVerify.Count){& (Join-Path $source 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $output -ArtifactPath @($toVerify.FullName) -VerifyOnly|Out-Null}
+    $toSign=@($owned|Where-Object {(Get-AuthenticodeSignature -LiteralPath $_.FullName).SignerCertificate.Thumbprint -ne $cert.Thumbprint})
     if($toSign.Count){& (Join-Path $source 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $output -ArtifactPath @($toSign.FullName)|Out-Null}
 }else{
     $toSign=@($owned|Where-Object {$sig=Get-AuthenticodeSignature -LiteralPath $_.FullName;$sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint})
