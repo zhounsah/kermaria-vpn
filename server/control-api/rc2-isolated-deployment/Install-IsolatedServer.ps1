@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$BundleDirectory,
     [Parameter(Mandatory)][string]$ServiceConfiguration,
@@ -19,7 +19,7 @@ foreach ($entry in $manifest.files) {
     $file = Get-Item -LiteralPath (Join-Path $bundle $entry.path) -Force
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $file.Length -ne $entry.length -or (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash -cne $entry.sha256) { throw "Fichier du bundle invalide : $($entry.path)" }
 }
-$dev = Join-Path $env:ProgramData 'KermariaVPN\V212UpdateLab'
+$dev = Join-Path $env:ProgramData 'KermariaVPN\V212UpdateLabKvpV12'
 $control = Join-Path $dev 'ControlApi'; $storage = Join-Path $dev 'Update'
 $release = Join-Path $env:ProgramFiles 'KermariaVPN\RC2UpdateV212'
 foreach ($path in @($control,$storage,$release)) { if (Test-Path -LiteralPath $path) { throw "Chemin déjà présent : $path" } }

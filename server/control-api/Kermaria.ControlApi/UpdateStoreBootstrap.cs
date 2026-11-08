@@ -30,7 +30,7 @@ public sealed class UpdateStoreBootstrap : IDisposable
         return Open(root, settings.Organization, initialize, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
     }
 
-    internal static string V212Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "V212UpdateLab", "Update");
+    internal static string V212Root => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "V212UpdateLabKvpV12", "Update");
     internal static UpdateStoreBootstrap OpenV212(string organization, bool initialize = false) =>
         Open(V212Root, organization, initialize, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile);
 

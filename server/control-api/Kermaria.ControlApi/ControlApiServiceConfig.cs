@@ -21,7 +21,7 @@ internal sealed record ControlApiServiceConfig(string Schema, string Mode, strin
     internal static string UpdateEnrollmentPath => AuditPath + ".update-enrollments.jsonl";
 
     internal static ControlApiServiceConfig Load() => Load(DirectoryPath, UpdateStorageProtection.CheckDirectory, CheckSecretFile);
-    internal static string V212Directory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "V212UpdateLab", "ControlApi");
+    internal static string V212Directory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "V212UpdateLabKvpV12", "ControlApi");
     internal static string V212AuditPath => Path.Combine(V212Directory, "audit", "api-audit.jsonl");
     internal static ControlApiServiceConfig LoadV212() => Load(V212Directory, UpdateStorageProtection.CheckDirectory, CheckSecretFile);
     internal static void CheckV212Audit(string path) => CheckAuditAt(path, V212AuditPath);
