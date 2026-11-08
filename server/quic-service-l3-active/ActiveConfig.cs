@@ -1,0 +1,42 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Kermaria.QuicActive;
+
+public sealed record ActiveConfig(string Schema, string Mode, string BinarySha256, string Organization,
+    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds)
+{
+    private static bool IsPrivateHost(IPAddress ip)
+    {
+        byte[] b = ip.GetAddressBytes();
+        return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168))
+            && b[3] is > 0 and < 255;
+    }
+
+    public void VerifyBinary(Stream binary) { if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(BinarySha256), SHA256.HashData(binary))) throw new InvalidDataException("Empreinte du relais incorrecte."); }
+
+    public static ActiveConfig Parse(byte[] bytes)
+    {
+        if (bytes.Length is 0 or > 16384) throw new InvalidDataException("Configuration absente ou trop volumineuse.");
+        using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 4 });
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Objet attendu.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in doc.RootElement.EnumerateObject())
+            if (!seen.Add(property.Name)) throw new InvalidDataException("Champ dupliqué.");
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 4 };
+        var c = doc.Deserialize<ActiveConfig>(options) ?? throw new InvalidDataException("Configuration absente.");
+        if (c.Schema != "kermaria-quic-l3-active-v1" || c.Mode != "ACTIVE_CANDIDATE" || c.BinarySha256 is null || c.BinarySha256.Length != 64 || !c.BinarySha256.All(Uri.IsHexDigit) ||
+            string.IsNullOrWhiteSpace(c.Organization) || c.Organization.Length > 128 || c.Organization.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')) ||
+            c.Listeners is null || c.Listeners.Length is < 1 or > 2 || c.AllowedPeers is null || c.AllowedPeers.Length is < 1 or > 32 || c.ShutdownSeconds is < 1 or > 30)
+            throw new InvalidDataException("Configuration active invalide.");
+        var listeners = new HashSet<IPEndPoint>();
+        foreach (string? value in c.Listeners)
+            if (!IPEndPoint.TryParse(value, out var ep) || ep.Port == 0 || !IsPrivateHost(ep.Address) || !listeners.Add(ep)) throw new InvalidDataException("Adresse d'écoute invalide.");
+        var peers = new HashSet<IPAddress>();
+        foreach (string? value in c.AllowedPeers)
+            if (!IPAddress.TryParse(value, out var ip) || !IsPrivateHost(ip) || !peers.Add(ip) || listeners.Any(ep => ep.Address.Equals(ip))) throw new InvalidDataException("Pair invalide.");
+        return c;
+    }
+}
