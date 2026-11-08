@@ -21,7 +21,11 @@ foreach ($nameFile in @('Install.ps1','Uninstall.ps1','Admin.ps1',
 }
 # Vérification en lecture seule avant toute création de dossier ou de service.
 $provision = Get-Item -LiteralPath $ProvisioningDirectory -Force
-if (-not $provision.PSIsContainer -or -not [IO.Path]::IsPathFullyQualified($provision.FullName) -or $provision.FullName.StartsWith('\\') -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($provision.FullName)).DriveType -ne 'Fixed') { throw 'Répertoire de provisionnement local fixe requis.' }
+if (-not $provision.PSIsContainer -or $provision.FullName -notmatch '^[A-Za-z]:\\' -or
+    $provision.FullName.StartsWith('\\') -or
+    [IO.DriveInfo]::new([IO.Path]::GetPathRoot($provision.FullName)).DriveType -ne 'Fixed') {
+    throw 'Répertoire de provisionnement local fixe requis.'
+}
 $allowed = @('S-1-5-18','S-1-5-32-544')
 for ($d=$provision; $null -ne $d; $d=$d.Parent) {
     if (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Chemin de provisionnement redirigé.' }
