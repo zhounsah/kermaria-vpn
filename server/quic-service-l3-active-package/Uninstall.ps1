@@ -82,7 +82,7 @@ try {
     $source = Get-Content -Raw -LiteralPath (Join-Path $program 'source.json') | ConvertFrom-Json
     if ($source.schema -ne 1 -or $source.mode -cne 'ACTIVE_CANDIDATE' -or
         $source.source_commit -cnotmatch '^[0-9a-f]{40}$' -or $source.signer_thumbprint -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Identité source invalide.' }
-    $manifest = @(Get-Content -Raw -LiteralPath (Join-Path $program 'manifest.json') | ConvertFrom-Json)
+    $manifest = ConvertFrom-Json -InputObject (Get-Content -Raw -LiteralPath (Join-Path $program 'manifest.json'))
     if ($manifest.Count -lt 7) { throw 'Manifeste incomplet.' }
     $entries = @{}
     foreach ($entry in $manifest) {
