@@ -5,7 +5,7 @@ param([Parameter(Mandatory)][string]$ProvisioningDirectory,
 $ErrorActionPreference = 'Stop'
 $name = 'KermariaVpnQuicL3Active'
 if (Get-Service -Name $name -ErrorAction SilentlyContinue) { throw 'Le service existe déjà.' }
-$manifest = @(Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'manifest.json') | ConvertFrom-Json)
+$manifest = ConvertFrom-Json -InputObject (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'manifest.json'))
 if ($manifest.Count -lt 3) { throw 'Manifeste incomplet.' }
 foreach ($entry in $manifest) {
     if ([IO.Path]::IsPathRooted($entry.Path) -or $entry.Path -match '(^|[\\/])\.\.([\\/]|$)') { throw 'Chemin de manifeste invalide.' }
