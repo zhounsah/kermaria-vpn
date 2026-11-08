@@ -7,6 +7,12 @@ internal sealed record UpdateBootstrapConfig(string Schema, string Mode, string 
 
 public sealed class UpdateStoreBootstrap : IDisposable
 {
+    public static void ValidateSigningAuditPath(string path)
+    {
+        if(!Path.IsPathFullyQualified(path))throw new InvalidDataException("Chemin d'audit de signature absolu requis.");
+        UpdateStorageProtection.CheckDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        if(File.Exists(path))UpdateStorageProtection.CheckFile(path);
+    }
     private readonly ECDsa catalogKey, packageKey;
     private readonly string? orderSignerCertificateSha256;
     private bool enableRenewal;
