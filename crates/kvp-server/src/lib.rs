@@ -112,6 +112,7 @@ pub struct Server {
     grants: Vec<Grant>,
     state: Arc<Mutex<State>>,
     allowed_lab_peers: Option<Vec<IpAddr>>,
+    active_candidate: bool,
     source: Option<PolicySource>,
 }
 
@@ -235,7 +236,7 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
     Ok((fabric, grants))
 }
 
-fn prepare_policy(policy: &Policy) -> Result<(), kvp_policy::Error> {
+pub fn prepare_policy(policy: &Policy) -> Result<(), kvp_policy::Error> {
     prepare_policy_with_control_hubs(policy, None)
 }
 
@@ -278,6 +279,7 @@ pub struct PolicySource {
     organization: String,
     store: Arc<Mutex<kvp_policy::RevisionStore>>,
     seen: String,
+    active_candidate: bool,
 }
 impl PolicySource {
     pub fn open(
@@ -288,6 +290,43 @@ impl PolicySource {
         state_path: PathBuf,
         journal_secret: &[u8],
     ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        Self::open_mode(
+            document,
+            signature,
+            public_key,
+            organization,
+            state_path,
+            journal_secret,
+            false,
+        )
+    }
+    pub fn open_active_candidate(
+        document: PathBuf,
+        signature: PathBuf,
+        public_key: Vec<u8>,
+        organization: String,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
+        Self::open_mode(
+            document,
+            signature,
+            public_key,
+            organization,
+            state_path,
+            journal_secret,
+            true,
+        )
+    }
+    fn open_mode(
+        document: PathBuf,
+        signature: PathBuf,
+        public_key: Vec<u8>,
+        organization: String,
+        state_path: PathBuf,
+        journal_secret: &[u8],
+        active_candidate: bool,
+    ) -> Result<(Self, VerifiedPolicy), kvp_policy::Error> {
         let mut store = kvp_policy::RevisionStore::open(
             &state_path,
             &organization,
@@ -297,14 +336,19 @@ impl PolicySource {
         let bytes = std::fs::read(&document).map_err(|_| kvp_policy::Error::Store)?;
         let sig = std::fs::read(&signature).map_err(|_| kvp_policy::Error::Store)?;
         let now = unix_now().ok_or(kvp_policy::Error::Time)?;
-        let verified = VerifiedPolicy::verify_and_commit_checked(
+        let verify = if active_candidate {
+            VerifiedPolicy::verify_active_candidate_and_commit_checked
+        } else {
+            VerifiedPolicy::verify_and_commit_checked
+        };
+        let verified = verify(
             &bytes,
             &sig,
             &public_key,
             &organization,
             now,
             &mut store,
-            prepare_policy,
+            prepare_policy as fn(&kvp_policy::Policy) -> Result<(), kvp_policy::Error>,
         )?;
         let seen = format!(
             "{}:{}",
@@ -319,6 +363,7 @@ impl PolicySource {
                 organization,
                 store: Arc::new(Mutex::new(store)),
                 seen,
+                active_candidate,
             },
             verified,
         ))
@@ -344,14 +389,21 @@ impl PolicySource {
             return Ok(None);
         }
         self.seen = seen;
-        let result = VerifiedPolicy::verify_and_commit_checked(
+        let prepare =
+            |policy: &kvp_policy::Policy| prepare_policy_with_control_hubs(policy, control_hubs);
+        let verify = if self.active_candidate {
+            VerifiedPolicy::verify_active_candidate_and_commit_checked
+        } else {
+            VerifiedPolicy::verify_and_commit_checked
+        };
+        let result = verify(
             &bytes,
             &sig,
             &self.public_key,
             &self.organization,
             unix_now().ok_or(kvp_policy::Error::Time)?,
             &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
-            |policy| prepare_policy_with_control_hubs(policy, control_hubs),
+            prepare,
         );
         match result {
             Ok(p) => Ok(Some(p)),
@@ -373,6 +425,7 @@ fn start_accepts(
     endpoints: &[Endpoint],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
+    active: bool,
 ) -> tokio::task::JoinSet<(
     usize,
     Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
@@ -380,7 +433,7 @@ fn start_accepts(
     let mut accepting = tokio::task::JoinSet::new();
     for index in 0..endpoints.len() {
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
-            restart_accept(&mut accepting, index, endpoints, grants, peers);
+            restart_accept(&mut accepting, index, endpoints, grants, peers, active);
         }
     }
     accepting
@@ -395,6 +448,7 @@ fn restart_accept(
     endpoints: &[Endpoint],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
+    active: bool,
 ) {
     let endpoint = endpoints[index].clone();
     let grants = grants.to_vec();
@@ -402,7 +456,16 @@ fn restart_accept(
     accepting.spawn(async move {
         (
             index,
-            accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await,
+            if active {
+                kvp_transport_quic::accept_active_candidate_policy_with_identity(
+                    &endpoint,
+                    &grants,
+                    peers.as_deref().unwrap_or(&[]),
+                )
+                .await
+            } else {
+                accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await
+            },
         )
     });
 }
@@ -443,7 +506,7 @@ impl Server {
         StatusService::new(config, self.policy.policy().clone(), self.state.clone())
     }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
-        Self::new_inner(vec![endpoint], verified, None)
+        Self::new_inner(vec![endpoint], verified, None, false)
     }
 
     /// Uniquement dans un namespace/VM isolé, avec des pairs exacts 198.18/15.
@@ -458,7 +521,7 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(vec![endpoint], verified, Some(allowed_peers))
+        Self::new_inner(vec![endpoint], verified, Some(allowed_peers), false)
     }
 
     /// Plusieurs points d'écoute explicites, partageant un seul commutateur LAB_ONLY.
@@ -466,7 +529,7 @@ impl Server {
         endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
     ) -> Result<Self, ServerError> {
-        Self::new_inner(endpoints, verified, None)
+        Self::new_inner(endpoints, verified, None, false)
     }
 
     /// Variante isolée : chaque adresse et chaque pair doit appartenir à 198.18/15.
@@ -481,13 +544,31 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(endpoints, verified, Some(allowed_peers))
+        Self::new_inner(endpoints, verified, Some(allowed_peers), false)
+    }
+
+    pub fn new_active_candidate(
+        endpoints: Vec<Endpoint>,
+        verified: VerifiedPolicy,
+        peers: Vec<IpAddr>,
+    ) -> Result<Self, ServerError> {
+        if verified.policy().lab_only
+            || peers.is_empty()
+            || peers.len() > 32
+            || !peers
+                .iter()
+                .all(|ip| kvp_transport_quic::is_active_candidate_ip(*ip))
+        {
+            return Err(ServerError::InvalidPolicy);
+        }
+        Self::new_inner(endpoints, verified, Some(peers), true)
     }
 
     fn new_inner(
         endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
         allowed_lab_peers: Option<Vec<IpAddr>>,
+        active_candidate: bool,
     ) -> Result<Self, ServerError> {
         let mut addresses = Vec::with_capacity(endpoints.len());
         for endpoint in &endpoints {
@@ -496,7 +577,15 @@ impl Server {
                 .map_err(|_| ServerError::InvalidPolicy)?;
             addresses.push(address);
         }
-        if !valid_listener_addresses(&addresses, allowed_lab_peers.is_some()) {
+        if if active_candidate {
+            addresses.is_empty()
+                || addresses.len() > 2
+                || !addresses
+                    .iter()
+                    .all(|a| a.port() != 0 && kvp_transport_quic::is_active_candidate_ip(a.ip()))
+        } else {
+            !valid_listener_addresses(&addresses, allowed_lab_peers.is_some())
+        } {
             return Err(ServerError::InvalidPolicy);
         }
         let policy = verified.policy();
@@ -521,6 +610,7 @@ impl Server {
                 provider_runs: BTreeMap::new(),
             })),
             allowed_lab_peers,
+            active_candidate,
             source: None,
         })
     }
@@ -553,7 +643,12 @@ impl Server {
     pub async fn run(mut self, shutdown: impl Future<Output = ()>) {
         tokio::pin!(shutdown);
         let mut timer = tokio::time::interval(Duration::from_secs(1));
-        let mut accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers);
+        let mut accepting = start_accepts(
+            &self.endpoints,
+            &self.grants,
+            &self.allowed_lab_peers,
+            self.active_candidate,
+        );
         'server: loop {
             let mut authenticated = tokio::select! {
                 _ = &mut shutdown => break,
@@ -586,7 +681,7 @@ impl Server {
                                     self.grants = grants;
                                     self.policy = next;
                                     accepting.abort_all();
-                                    accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers);
+                                    accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers, self.active_candidate);
                                     event("policy_applied", "", "", 0);
                                 }
                                 _ => { event("policy_build_failed", "", "", 0); break; }
@@ -603,7 +698,7 @@ impl Server {
                 result = accepting.join_next() => {
                     match result {
                         Some(Ok((index, result))) => {
-                            restart_accept(&mut accepting, index, &self.endpoints, &self.grants, &self.allowed_lab_peers);
+                            restart_accept(&mut accepting, index, &self.endpoints, &self.grants, &self.allowed_lab_peers, self.active_candidate);
                             match result {
                                 Ok(session) => session,
                                 Err(kvp_transport_quic::Error::Timeout) => continue,

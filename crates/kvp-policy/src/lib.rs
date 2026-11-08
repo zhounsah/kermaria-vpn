@@ -499,6 +499,56 @@ mod enrollment_proposal_tests {
             ),
             Err(Error::Time)
         ));
+        // The two signed-policy modes must never accept each other's documents.
+        assert!(matches!(
+            VerifiedPolicy::verify_active_candidate_and_commit_checked(
+                &bytes,
+                sig.as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                20,
+                &mut store,
+                |_| Ok(())
+            ),
+            Err(Error::Invalid)
+        ));
+        let mut active = p.clone();
+        active.lab_only = false;
+        active.revision = 3;
+        let active_bytes = serde_json::to_vec(&active).unwrap();
+        let active_sig = signer.sign(&active_bytes);
+        assert!(matches!(
+            VerifiedPolicy::verify_and_commit(
+                &active_bytes,
+                active_sig.as_ref(),
+                signer.public_key().as_ref(),
+                "org-a",
+                20,
+                &mut store
+            ),
+            Err(Error::Invalid)
+        ));
+        assert!(VerifiedPolicy::verify_active_candidate_and_commit_checked(
+            &active_bytes,
+            active_sig.as_ref(),
+            signer.public_key().as_ref(),
+            "org-a",
+            20,
+            &mut store,
+            |_| Err(Error::Invalid)
+        )
+        .is_err());
+        assert!(VerifiedPolicy::verify_active_candidate_and_commit_checked(
+            &active_bytes,
+            active_sig.as_ref(),
+            signer.public_key().as_ref(),
+            "org-a",
+            20,
+            &mut store,
+            |_| Ok(())
+        )
+        .is_ok());
+        p.revision = 3;
         let mut changed = p.clone();
         changed.revision = 1;
         let old = serde_json::to_vec(&changed).unwrap();
@@ -1210,7 +1260,74 @@ impl VerifiedPolicy {
         store: &mut RevisionStore,
         prepare: impl FnOnce(&Policy) -> Result<(), Error>,
     ) -> Result<Self, Error> {
-        if store.poisoned {
+        Self::verify_and_commit_for_mode(
+            document,
+            signature,
+            key,
+            expected_org,
+            now,
+            Some(store),
+            true,
+            prepare,
+        )
+    }
+
+    /// ACTIVE_CANDIDATE only: the revision journal has no independent rollback anchor.
+    /// Callers must not expose this as a production-ready policy verifier.
+    pub fn verify_active_candidate_and_commit_checked(
+        document: &[u8],
+        signature: &[u8],
+        key: &[u8],
+        expected_org: &str,
+        now: u64,
+        store: &mut RevisionStore,
+        prepare: impl FnOnce(&Policy) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        Self::verify_and_commit_for_mode(
+            document,
+            signature,
+            key,
+            expected_org,
+            now,
+            Some(store),
+            false,
+            prepare,
+        )
+    }
+
+    /// Verifies an active candidate without opening or changing a revision journal.
+    /// Does not provide antirollback protection.
+    pub fn verify_active_candidate_readonly(
+        document: &[u8],
+        signature: &[u8],
+        key: &[u8],
+        expected_org: &str,
+        now: u64,
+        prepare: impl FnOnce(&Policy) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        Self::verify_and_commit_for_mode(
+            document,
+            signature,
+            key,
+            expected_org,
+            now,
+            None,
+            false,
+            prepare,
+        )
+    }
+
+    fn verify_and_commit_for_mode(
+        document: &[u8],
+        signature: &[u8],
+        key: &[u8],
+        expected_org: &str,
+        now: u64,
+        store: Option<&mut RevisionStore>,
+        expected_lab: bool,
+        prepare: impl FnOnce(&Policy) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        if store.as_ref().is_some_and(|s| s.poisoned) {
             return Err(Error::Store);
         }
         if document.len() > 1_048_576 {
@@ -1233,10 +1350,10 @@ impl VerifiedPolicy {
             serde_json::from_slice(document).map_err(|_| Error::Invalid)?;
         let (p, provider_grants, openvpn_tunnels) = signed.split();
         if p.version != 2
-            || !p.lab_only
+            || p.lab_only != expected_lab
             || !valid_id(&p.organization_id)
             || p.organization_id != expected_org
-            || store.scope != p.organization_id
+            || store.as_ref().is_some_and(|s| s.scope != p.organization_id)
             || p.revision == 0
             || p.issued_at >= p.expires_at
             || p.max_sessions == 0
@@ -1339,7 +1456,9 @@ impl VerifiedPolicy {
         validate_provider_grants(&p, &provider_grants)?;
         openvpn::validate(&p, &openvpn_tunnels)?;
         prepare(&p)?;
-        store.commit(p.revision, document, signer)?;
+        if let Some(store) = store {
+            store.commit(p.revision, document, signer)?;
+        }
         Ok(Self(
             p,
             document.to_vec(),
