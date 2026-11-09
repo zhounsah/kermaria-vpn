@@ -1,5 +1,7 @@
 # Kerberos utilisateur — première vague RDC-07 / SRV-25
 
+**Actualisation, 9 novembre à 19:06 Paris : livré et testé nativement en 0.6.1 sur RDC-07 et SRV-25.** Une seule commande de connexion depuis la session non élevée a produit Connected et un accès TCP serveur via le VPN ; l'audit SRV-25 atteste l'émission Kerberos et les renouvellements pour le SID utilisateur prévu. Voir [déploiement réel 0.6.1](DEPLOIEMENT_061_KERBEROS_RDC07_SRV25.md). Les états et le refus de préparation décrits ci-dessous sont l'historique de la première préparation 0.5.2 ; ils ne décrivent pas l'état installé actuel.
+
 État au 9 novembre 2026, 17:20 Paris : **implémenté, compilé et signé ; non installé et non testé nativement**. Source `d732a369bde72dcfaff63f4f733819c1ad3f43fd`. Le client et l'API installés restent en 0.5.1.
 
 ## Parcours implémenté en 0.5.2

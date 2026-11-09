@@ -1,5 +1,7 @@
 # Kermaria VPN 0.6.1 — cinq services Windows
 
+**Actualisation du 9 novembre à 19:06 Paris :** les cinq services sont maintenant déployés sur RDC-07, l'API SRV-25 est en 0.6.1 et un seul test de connexion utilisateur Kerberos a réussi. Voir [déploiement réel](DEPLOIEMENT_061_KERBEROS_RDC07_SRV25.md). Le présent document conserve le détail de la validation préalable en VM.
+
 Sources du paquet final : `880761c4` ; première intégration `848259ac`. Un seul produit MSI **Kermaria VPN**, ProductVersion 0.6.1. La FileVersion 1.0.6.1 continue la convention croissante déjà installée ; revenir à une version de fichier 0.6.1 ferait régresser la comparaison des fichiers MSI existants. L'interface affiche la version produit.
 
 ## Responsabilités réelles
