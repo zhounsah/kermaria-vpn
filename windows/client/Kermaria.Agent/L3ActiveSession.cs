@@ -9,7 +9,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -31,13 +31,15 @@ internal static class L3ActiveProfiles
 }
 internal static class L3ActiveSession
 {
+    internal static bool RequirePolicyService;
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null)
     {
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        if(RequirePolicyService)await InstalledPolicy.Require(p,stop);
         static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
         static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
-        var lip = Ip(p.TransportLocalIp); var rip = Ip(p.TransportRemoteIp);
+        var rip = Ip(p.TransportRemoteIp);var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p,rip):Ip(p.TransportLocalIp);
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
         byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
         using X509Certificate2 root = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
@@ -58,7 +60,7 @@ internal static class L3ActiveSession
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
         async Task Tx() { await Task.Yield(); while (true) { linked.Token.ThrowIfCancellationRequested(); CheckAdmission(); var packet = device.TryReadPacket(); if (packet is null) { await Task.Delay(10, linked.Token); continue; } byte[] frame; try { frame = network?.Encode(packet) ?? codec.EncodePacket(packet); } catch (InvalidDataException) { await Task.Delay(10, linked.Token); continue; } await transport.WriteAsync(frame, linked.Token); } }
         async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
-        async Task Watch() { await Task.Yield(); while (true) { CheckAdmission(); transport.CheckRevocation(); if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+        async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,p.AdapterName))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
         Task tx = Tx(), rx = Rx(), watch = Watch();
         try { ready(true); await await Task.WhenAny(tx, rx, watch); }
         finally { ready(false); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }

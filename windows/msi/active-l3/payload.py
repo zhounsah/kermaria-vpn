@@ -25,9 +25,11 @@ updater_dir = ET.SubElement(fragment, tag("DirectoryRef"), Id="UPDATERDIR")
 directories[pathlib.PurePosixPath("updater")] = updater_dir
 service_dir = ET.SubElement(fragment, tag("DirectoryRef"), Id="SERVICEDIR")
 directories[pathlib.PurePosixPath("service")] = service_dir
+host_dir = ET.SubElement(fragment, tag("DirectoryRef"), Id="HOSTDIR")
+directories[pathlib.PurePosixPath("host")] = host_dir
 seen = set()
 for file in sorted(source.rglob("*")):
-    if not file.is_file() or file.relative_to(source).as_posix().casefold() in ("service/kermaria.agent.exe", "updater/kermaria.update.service.exe"):
+    if not file.is_file() or file.relative_to(source).as_posix().casefold() in ("service/kermaria.agent.exe", "updater/kermaria.update.service.exe", "host/kermaria.servicehost.exe"):
         continue
     relative = pathlib.PurePosixPath(file.relative_to(source).as_posix())
     key = str(relative).casefold()

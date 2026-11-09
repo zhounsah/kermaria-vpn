@@ -8,4 +8,5 @@
   <ItemGroup><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../../server/pki/Kermaria.Crl/Kermaria.Crl.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../../shared/Kermaria.ServiceProtocol/Kermaria.ServiceProtocol.csproj" /></ItemGroup>
 </Project>

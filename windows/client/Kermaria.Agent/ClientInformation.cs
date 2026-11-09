@@ -20,7 +20,8 @@ internal static class ClientInformation
         catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.Cryptography.CryptographicException or ArgumentException){enrollment="unavailable";}
         string updater="Unavailable";
         try{
-            using var search=new System.Management.ManagementObjectSearcher("SELECT State FROM Win32_Service WHERE Name='KermariaVpnL3ActiveUpdate'");using var rows=search.Get();
+            string name=L3ActiveSession.RequirePolicyService?Kermaria.ServiceProtocol.ServiceNames.Updater:"KermariaVpnL3ActiveUpdate";
+            using var search=new System.Management.ManagementObjectSearcher($"SELECT State FROM Win32_Service WHERE Name='{name}'");using var rows=search.Get();
             var states=rows.Cast<System.Management.ManagementObject>().Select(r=>(string)r["State"]).ToArray();
             updater=states.Length==0?"NotInstalled":states.Length==1?(states[0]=="Running"?"Running":"Stopped"):"Unavailable";
         }catch(System.Management.ManagementException){ }

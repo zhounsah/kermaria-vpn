@@ -83,6 +83,12 @@ internal static class WindowsInstallerInventory
     internal static bool OwnsServiceExecutables(string productCode, UpdateProductProfile profile)
     {
         if (!OperatingSystem.IsWindows() || !Guid.TryParseExact(productCode, "B", out _)) return false;
+        if (profile == UpdateProductProfile.Active)
+        {
+            var installed = Installed(profile);
+            if (!string.Equals(installed.ProductCode, productCode, StringComparison.OrdinalIgnoreCase)) return false;
+            profile = UpdateProductProfile.ActiveForVersion(installed.Version);
+        }
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), profile.InstallDirectory);
         bool Owns(string component, string expected)
         {
@@ -91,7 +97,8 @@ internal static class WindowsInstallerInventory
                 string.Equals(path.ToString(), expected, StringComparison.OrdinalIgnoreCase) && File.Exists(expected);
         }
         return Owns(profile.AgentComponent, Path.Combine(root, profile.AgentRelativePath)) &&
-            Owns(profile.UpdaterComponent, Path.Combine(root, profile.UpdaterRelativePath));
+            Owns(profile.UpdaterComponent, Path.Combine(root, profile.UpdaterRelativePath)) &&
+            (profile != UpdateProductProfile.Active || Owns("{5DB59C3B-8EB2-4E71-8F43-4B3DBA9496C1}", Path.Combine(root, "host", "Kermaria.ServiceHost.exe")));
     }
     internal static void RequireUpgrade(string signedVersion, (string ProductCode, Version Version) installed,
         (string ProductCode, Version Version) candidate)

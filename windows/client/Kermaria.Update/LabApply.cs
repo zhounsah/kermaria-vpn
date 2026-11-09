@@ -52,10 +52,11 @@ public static class LabApply
         }
         if (command == "--auto")
         {
-            LabMaintenance.WaitForUpdaterStop(profile.UpdaterService);
+            string sourceUpdater = profile == UpdateProductProfile.Active ? UpdateProductProfile.ActiveForVersion(WindowsInstallerInventory.Installed(profile).Version).UpdaterService : profile.UpdaterService;
+            LabMaintenance.WaitForUpdaterStop(sourceUpdater);
             return ActivePostInstall.RunAndRestart(
                 () => ApplyMutex.Run(() => RunLockedAsync(true, profile)),
-                () => LabMaintenance.StartUpdater(profile.UpdaterService));
+                () => LabMaintenance.StartUpdater(profile == UpdateProductProfile.Active ? UpdateProductProfile.ActiveForVersion(WindowsInstallerInventory.Installed(profile).Version).UpdaterService : profile.UpdaterService));
         }
         return ApplyMutex.Run(async () => command switch
         {
@@ -198,7 +199,7 @@ public static class LabApply
             if (profile != UpdateProductProfile.Active) return false;
             return await ActivePostInstall.VerifyAndReleaseAsync(async () =>
             {
-            LabMaintenance.StartUpdater(profile.AgentService);
+            LabMaintenance.StartUpdater(UpdateProductProfile.ActiveForVersion(WindowsInstallerInventory.Installed(profile).Version).AgentService);
             var state = await ActiveMaintenanceControl.SendAsync("MaintenanceStatus", token);
             if (state.State != "Idle" || !UpdateHealth.ObserveActiveAgent()) return false;
             var expected = WindowsInstallerInventory.Package(path, profile);

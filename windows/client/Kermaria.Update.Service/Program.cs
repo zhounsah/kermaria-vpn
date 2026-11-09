@@ -33,9 +33,10 @@ if (args.SequenceEqual(new[] { "--initialize-inventory" }) || args.SequenceEqual
     Console.WriteLine("Journal d'inventaire initialisé ; aucun relevé envoyé.");
     return;
 }
-bool activeService = args.SequenceEqual(new[] { "--service-l3-active" });
+bool newService = args.SequenceEqual(new[] { "--service-updater" });
+bool activeService = newService || args.SequenceEqual(new[] { "--service-l3-active" });
 if (!activeService && !args.SequenceEqual(new[] { "--service" })) throw new ArgumentException("Invocation de service invalide");
-Scm.Run(activeService);
+Scm.Run(activeService, newService);
 
 // SCM process. The separate LAB helper performs installation after this service exits.
 static class Scm
@@ -60,9 +61,9 @@ static class Scm
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern bool ReportEvent(IntPtr source, ushort type, ushort category, uint id, IntPtr sid, ushort count, uint size, string[] strings, IntPtr data);
     [DllImport("advapi32.dll")] static extern bool DeregisterEventSource(IntPtr source);
 
-    public static void Run(bool active)
+    public static void Run(bool active, bool newService)
     {
-        Active = active; Name = active ? "KermariaVpnL3ActiveUpdate" : "KermariaVpnUpdate";
+        Active = active; Name = newService ? "KermariaVpnUpdater" : active ? "KermariaVpnL3ActiveUpdate" : "KermariaVpnUpdate";
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = Name, callback = MainDelegate }, new Entry() }))
             throw new Win32Exception();
     }

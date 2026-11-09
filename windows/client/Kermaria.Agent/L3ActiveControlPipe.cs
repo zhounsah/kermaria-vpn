@@ -51,13 +51,39 @@ internal static class L3ActiveControlPipe
     private static Task WriteLine(Stream stream, string text, CancellationToken token) => stream.WriteAsync(Utf8.GetBytes(text + "\n"), token).AsTask();
     internal static async Task RunAsync(Action<string> writeAudit, CancellationToken stop)
     {
+        using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stop);stop=lifetime.Token;
         void Audit(string operation, string decision, string? sid = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid }));
         string? selected = null;
         WindowsIdentity? selectedIdentity=null;
+        var intentGate=new object();bool desired=false,retryable=false;int retries=0;DateTimeOffset retryAt=DateTimeOffset.MinValue;
+        var runtime=L3ActiveSession.RequirePolicyService?ActiveConnectionPolicy.Load():new ActiveConnectionPolicy("kermaria-service-runtime-v1",Reconnect:false);
         var controller = new L3ControllerLab(async (ready, token) => {
-            using var identity=selectedIdentity;selectedIdentity=null;
-            await L3ActiveSession.RunAsync(selected ?? throw new InvalidDataException("Profil absent"),ready,token,identity);
+            WindowsIdentity? caller;string profile;
+            lock(intentGate){token.ThrowIfCancellationRequested();caller=selectedIdentity is null?null:new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle());profile=selected??throw new InvalidDataException("Profil absent");}
+            using var identity=caller;
+            try{await L3ActiveSession.RunAsync(profile,ready,token,identity);}
+            catch(Exception e){lock(intentGate){retryable=!token.IsCancellationRequested&&ActiveConnectionPolicy.Retryable(e);retryAt=DateTimeOffset.UtcNow+ActiveConnectionPolicy.RetryDelay(retries);}throw;}
         }, result => Audit("session", result));
+        async Task Reconnect() {
+            await Task.Delay(TimeSpan.FromSeconds(3),stop);
+            lock(intentGate)if(runtime.StartupProfileId is not null) {
+                var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==runtime.StartupProfileId)??throw new InvalidDataException("Profil automatique absent");
+                if(p.WindowsAuthenticationEndpoint is not null)throw new InvalidDataException("Le démarrage avant session exige une identité machine autonome");
+                selected=p.Id;desired=true;retryable=true;
+            }
+            while(!stop.IsCancellationRequested) {
+                lock(intentGate) {
+                    if(controller.Status==L3ControlState.Connected)retries=0;
+                    if(desired&&controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
+                        if((controller.Status==L3ControlState.Faulted&&(!runtime.Reconnect||!retryable||retries>=runtime.MaximumRetries))||L3ActiveMaintenance.IsBlocked()){desired=false;Audit("reconnect","suspended");}
+                        else if(DateTimeOffset.UtcNow>=retryAt){try{controller.Execute("Connect",true);retries++;Audit("reconnect","attempt");}catch(InvalidOperationException){ }}
+                    }
+                }
+                await Task.Delay(TimeSpan.FromSeconds(1),stop);
+            }
+        }
+        async Task ReconnectChecked(){try{await Reconnect();}catch(OperationCanceledException)when(stop.IsCancellationRequested){}catch{Audit("reconnect","configuration_or_worker_failure");lifetime.Cancel();throw;}}
+        var reconnect=ReconnectChecked();
         try
         {
             while (!stop.IsCancellationRequested)
@@ -80,6 +106,7 @@ internal static class L3ActiveControlPipe
                         allowed = ClientControlAccess.Allows(system,principal.IsInRole(WindowsBuiltInRole.Administrator),network,id.IsAuthenticated,sid,allowedUsers);
                     });
                     if (!allowed) { Audit(operation, "denied", sid); continue; }
+                    if(L3ActiveSession.RequirePolicyService&&!system&&!Kermaria.ServiceProtocol.LocalServicePipe.ClientIsService(pipe,Kermaria.ServiceProtocol.ServiceNames.Supervisor)) {Audit(operation,"supervisor_required",sid);continue;}
                     string challenge = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                     await WriteLine(pipe, challenge, deadline.Token).ConfigureAwait(false);
                     var request = Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), challenge); operation = request.Operation;
@@ -87,7 +114,7 @@ internal static class L3ActiveControlPipe
                     if (operation.StartsWith("Maintenance", StringComparison.Ordinal))
                     {
                         if (!system) throw new UnauthorizedAccessException("Maintenance réservée à SYSTEM");
-                        if (operation == "MaintenanceEnter") { L3ActiveMaintenance.Enter(); if (controller.Status == L3ControlState.Faulted) throw new InvalidDataException("Fermeture précédente incertaine"); controller.Execute("Disconnect", true); }
+                        if (operation == "MaintenanceEnter") { lock(intentGate){desired=false;}L3ActiveMaintenance.Enter(); if (controller.Status == L3ControlState.Faulted) throw new InvalidDataException("Fermeture précédente incertaine"); controller.Execute("Disconnect", true); }
                         if (operation == "MaintenanceExit")
                         {
                             if (controller.Status != L3ControlState.Idle) throw new InvalidDataException("Session encore active");
@@ -117,11 +144,15 @@ internal static class L3ActiveControlPipe
                         continue;
                     }
                     if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
-                        selected = request.ProfileId;
-                        selectedIdentity?.Dispose();selectedIdentity=null;
-                        if(L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
-                            pipe.RunAsClient(()=>selectedIdentity=WindowsIdentity.GetCurrent(true)??throw new UnauthorizedAccessException());
+                        lock(intentGate) {
+                            selected = request.ProfileId;
+                            selectedIdentity?.Dispose();selectedIdentity=null;
+                            if(L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
+                                pipe.RunAsClient(()=>selectedIdentity=WindowsIdentity.GetCurrent(true)??throw new UnauthorizedAccessException());
+                            desired=L3ActiveSession.RequirePolicyService;retries=0;retryable=false;retryAt=DateTimeOffset.UtcNow.AddSeconds(5);
+                        }
                     }
+                    if(operation=="Disconnect"||operation=="MaintenanceEnter")lock(intentGate){desired=false;selectedIdentity?.Dispose();selectedIdentity=null;}
                     try { state = controller.Execute(operation, true); }
                     catch (InvalidOperationException) { Audit(operation, "conflict", sid); await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false); continue; }
                     Audit(operation, "accepted", sid);
@@ -131,6 +162,6 @@ internal static class L3ActiveControlPipe
                 { if (!stop.IsCancellationRequested) Audit(operation, "denied", sid); }
             }
         }
-        finally { await controller.StopAsync().ConfigureAwait(false);selectedIdentity?.Dispose(); }
+        finally { await controller.StopAsync().ConfigureAwait(false);selectedIdentity?.Dispose();try{await reconnect;}catch(OperationCanceledException)when(stop.IsCancellationRequested){} }
     }
 }

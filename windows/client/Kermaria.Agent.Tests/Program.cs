@@ -1,5 +1,6 @@
 using System.Net;
 using Kermaria.Agent;
+await ServiceArchitectureTests.Run();
 
 if (args.Length == 2 && args[0] == "--manifest-json")
 {

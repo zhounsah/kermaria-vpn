@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32.SafeHandles;
+using Kermaria.ServiceProtocol;
 
 namespace Kermaria.L3Active.Client;
 
@@ -21,7 +22,7 @@ internal static class ActivePipe
     static void VerifyServer(NamedPipeClientStream pipe)
     {
         if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0) throw new IOException("Identité du service inconnue");
-        using var query = new ManagementObjectSearcher("SELECT ProcessId, StartName, State FROM Win32_Service WHERE Name = 'KermariaVpnL3ActiveClient'");
+        using var query = new ManagementObjectSearcher("SELECT ProcessId, StartName, State FROM Win32_Service WHERE Name = 'KermariaVpnService'");
         using var services = query.Get();
         int count = 0;
         foreach (ManagementObject service in services)
@@ -47,8 +48,8 @@ internal static class ActivePipe
     }
     internal static async Task<Response> Send(string operation, string? profileId = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        await using var pipe = new NamedPipeClientStream(".", "KermariaVpnL3ActiveControlV1", Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
         await pipe.ConnectAsync(timeout.Token);
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
@@ -68,6 +69,9 @@ internal sealed class ActiveWindow : Window
     ClientInfo? info;
     string currentState = "Unavailable", page = "Connexion", selectedId = "", message = "";
     bool busy;
+    readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
+    bool exitRequested;
+    DateTimeOffset lastHeartbeat;
     static Brush Brush(string value) => (Brush)new BrushConverter().ConvertFromString(value)!;
     internal ActiveWindow()
     {
@@ -85,7 +89,10 @@ internal sealed class ActiveWindow : Window
         status.FontSize = 12; status.FontWeight = FontWeights.SemiBold; status.Foreground = Accent; status.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(status, Dock.Right); header.Children.Add(status);
         subtitle.Text = "ESPACE PERSONNEL"; subtitle.FontSize = 11; subtitle.FontWeight = FontWeights.Bold; subtitle.Foreground = Muted; header.Children.Add(subtitle);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content }; main.Children.Add(scroll);
-        timer.Tick += async (_, _) => await Refresh(); Loaded += async (_, _) => { Render(); timer.Start(); await Refresh(); }; Closed += (_, _) => timer.Stop();
+        var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Ouvrir",null,(_,_)=>{Show();WindowState=WindowState.Normal;Activate();});menu.Items.Add("Quitter",null,(_,_)=>{exitRequested=true;Close();});trayIcon.ContextMenuStrip=menu;
+        trayIcon.DoubleClick+=(_,_)=>{Show();WindowState=WindowState.Normal;Activate();};
+        Closing+=(_,e)=>{if(!exitRequested){e.Cancel=true;Hide();}};
+        timer.Tick += async (_, _) => await Refresh(); Loaded += async (_, _) => { Render(); timer.Start();if(Environment.GetCommandLineArgs().Contains("--tray",StringComparer.Ordinal))Hide();await Refresh(); }; Closed += (_, _) => {timer.Stop();trayIcon.Visible=false;trayIcon.Dispose();menu.Dispose();};
     }
     static TextBlock Text(string text, double size = 14, Brush? color = null, FontWeight? weight = null) => new() { Text = text, FontSize = size, Foreground = color ?? Ink, FontWeight = weight ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
     static Border Card() => new() { Background = Paper, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22), Margin = new Thickness(0, 0, 0, 14) };
@@ -159,6 +166,11 @@ internal sealed class ActiveWindow : Window
     {
         Heading("Paramètres et diagnostic", "Consultez les informations remontées par le service local.");
         var diag = AddCard("État du service"); Row(diag, "Connexion", currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState)); Row(diag, "Poste", Value(info?.DeviceName)); Row(diag, "Version du produit", Value(info?.ProductVersion));
+        var services=AddCard("Services Windows","L’état du service, la réponse IPC et le trafic VPN sont des observations distinctes.");
+        if(info?.ServicesHealth is {} health) {
+            foreach(var service in health.Services)Row(services,service.Name,service.ScmState+(service.IpcResponsive is null?" — IPC non mesuré":service.IpcResponsive.Value?" — IPC joignable":" — IPC indisponible"));
+            Row(services,"Trafic du tunnel",health.DataPlaneState=="NotMeasured"?"Non mesuré":health.DataPlaneState);
+        }else services.Children.Add(Text("État des services non disponible.",13,Muted));
         var refresh = Button("Actualiser"); refresh.IsEnabled = !busy; refresh.Click += async (_, _) => await Refresh(); diag.Children.Add(refresh);
         var settings = AddCard("Paramètres"); settings.Children.Add(Text("Aucun paramètre modifiable n’est exposé par le service.", 13, Muted));
     }
@@ -178,6 +190,9 @@ internal sealed class ActiveWindow : Window
         try
         {
             var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State;
+            if(DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15)) {
+                try {using var heartbeat=new CancellationTokenSource(TimeSpan.FromSeconds(2));await LocalServicePipe.Call(ServiceNames.Tray,ServiceNames.TrayPipe,"Heartbeat",null,heartbeat.Token);lastHeartbeat=DateTimeOffset.UtcNow;}catch(Exception e)when(IsServiceError(e)){ }
+            }
             if (!info.Profiles.Any(p => p.Id == selectedId)) selectedId = info.Profiles.Length == 1 ? info.Profiles[0].Id : "";
             if (message == "Impossible de lire les informations du service local.") message = "";
         }
@@ -185,4 +200,18 @@ internal sealed class ActiveWindow : Window
         finally { busy = false; Render(); }
     }
 }
-internal static class Program { [STAThread] static void Main() => new Application().Run(new ActiveWindow()); }
+internal static class Program {
+    [STAThread] static void Main() {
+        string sid=WindowsIdentity.GetCurrent().User?.Value??throw new UnauthorizedAccessException();
+        using var mutex=new Mutex(true,"Local\\KermariaVPN-UI-"+sid,out bool first);
+        string eventName="Local\\KermariaVPN-UI-open-"+sid;
+        if(!first){try{using var open=EventWaitHandle.OpenExisting(eventName);open.Set();}catch(WaitHandleCannotBeOpenedException){}return;}
+        using var signal=new EventWaitHandle(false,EventResetMode.AutoReset,eventName);
+        RegisteredWaitHandle? wait=null;
+        try{
+            var app=new Application();var window=new ActiveWindow();
+            wait=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>{if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(()=>{window.Show();window.WindowState=WindowState.Normal;window.Activate();});},null,Timeout.Infinite,false);
+            app.Run(window);
+        }finally{wait?.Unregister(null);mutex.ReleaseMutex();}
+    }
+}

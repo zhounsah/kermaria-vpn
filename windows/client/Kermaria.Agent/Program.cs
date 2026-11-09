@@ -46,6 +46,7 @@ if (args.SequenceEqual(new[] { "--process-lab" }))
     return;
 }
 if (args.SequenceEqual(new[] { "--service-l3-active" })) { Scm.RunL3Active(); return; }
+if (args.SequenceEqual(new[] { "--service-tunnel" })) { Scm.RunL3Active(true); return; }
 if (args.SequenceEqual(new[] { "--service-l3-lab" })) { Scm.RunL3(); return; }
 if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })) throw new ArgumentException("LAB_ONLY mode required");
 Scm.Run(args[0] == "--service-lab-pilot");
@@ -123,9 +124,10 @@ static class Scm
         serviceName = L3Name; l3Mode = true;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
-    public static void RunL3Active()
+    public static void RunL3Active(bool canonical=false)
     {
-        serviceName = "KermariaVpnL3ActiveClient"; l3Mode = true; l3ActiveMode = true;
+        serviceName = canonical?Kermaria.ServiceProtocol.ServiceNames.Tunnel:"KermariaVpnL3ActiveClient"; l3Mode = true; l3ActiveMode = true;
+        L3ActiveSession.RequirePolicyService=canonical;
         if (!StartServiceCtrlDispatcher(new[] { new Entry { name = serviceName, callback = MainDelegate }, new Entry() })) throw new System.ComponentModel.Win32Exception();
     }
     static uint Control(uint control, uint eventType, IntPtr data, IntPtr context)

@@ -5,6 +5,11 @@ internal static class ActiveProductProfileTests
     {
         var active = UpdateProductProfile.ForMode("ACTIVE_CANDIDATE"); var lab = UpdateProductProfile.ForMode("LAB_ONLY");
         if (active.UpgradeCode == lab.UpgradeCode || active.AgentComponent == lab.AgentComponent || active.UpdaterComponent == lab.UpdaterComponent || active.InstallDirectory == lab.InstallDirectory) throw new Exception("Identités MSI mélangées");
+        if (UpdateProductProfile.ActiveForVersion(new Version(0, 5, 0)) != UpdateProductProfile.ActiveLegacy ||
+            UpdateProductProfile.ActiveForVersion(new Version(0, 6, 0)) != active ||
+            active.AgentService != "KermariaVpnTunnel" || active.UpdaterService != "KermariaVpnUpdater" ||
+            UpdateProductProfile.ActiveLegacy.UpdaterService != "KermariaVpnL3ActiveUpdate")
+            throw new Exception("Selection de topologie MSI invalide");
         try { UpdateProductProfile.ForMode("unknown"); throw new Exception("Profil inconnu accepté"); } catch (InvalidDataException) { }
         var path = Environment.GetEnvironmentVariable("KVPN_TEST_ACTIVE_MSI");
         if (!string.IsNullOrEmpty(path))

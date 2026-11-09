@@ -40,7 +40,7 @@ internal static class UpdateHealth
     internal static bool ObserveActiveAgent()
     {
         if (!OperatingSystem.IsWindows()) return false;
-        try { var p = UpdateProductProfile.Active; var service = Service(p.AgentService, "service", "Kermaria.Agent.exe", "--service-l3-active", p.InstallDirectory); return service.State == 4 && service.StartType == 2 && service.Configuration; }
+        try { var p = UpdateProductProfile.ActiveForVersion(WindowsInstallerInventory.Installed(UpdateProductProfile.Active).Version); var service = Service(p.AgentService, "service", "Kermaria.Agent.exe", p == UpdateProductProfile.Active ? "--service-tunnel" : "--service-l3-active", p.InstallDirectory); return service.State == 4 && service.StartType == 2 && service.Configuration; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return false; }
     }
     // Active product health establishes installation state only, not tunnel or traffic health.
@@ -49,11 +49,16 @@ internal static class UpdateHealth
         if (!OperatingSystem.IsWindows() || !msiIdentity) return false;
         try
         {
-            var profile = UpdateProductProfile.Active;
-            var updater = Service(profile.UpdaterService, "updater", "Kermaria.Update.Service.exe", "--service-l3-active", profile.InstallDirectory);
-            var agent = Service(profile.AgentService, "service", "Kermaria.Agent.exe", "--service-l3-active", profile.InstallDirectory);
+            var profile = UpdateProductProfile.ActiveForVersion(WindowsInstallerInventory.Installed(UpdateProductProfile.Active).Version);
+            bool modern = profile == UpdateProductProfile.Active;
+            var updater = Service(profile.UpdaterService, "updater", "Kermaria.Update.Service.exe", modern ? "--service-updater" : "--service-l3-active", profile.InstallDirectory);
+            var agent = Service(profile.AgentService, "service", "Kermaria.Agent.exe", modern ? "--service-tunnel" : "--service-l3-active", profile.InstallDirectory);
             string ui = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), profile.InstallDirectory, "Kermaria.L3Active.Client.exe");
-            return updater.State == 4 && updater.StartType == 2 && updater.Configuration && agent.State == 4 && agent.StartType == 2 && agent.Configuration && File.Exists(ui) && WindowsInstallerInventory.OwnsServiceExecutables(productCode, profile);
+            bool hosts = !modern || new[] { ("KermariaVpnService", "supervisor"), ("KermariaVpnPolicy", "policy"), ("KermariaVpnTrayManager", "tray") }.All(item => {
+                var host = Service(item.Item1, "host", "Kermaria.ServiceHost.exe", "--role " + item.Item2, profile.InstallDirectory);
+                return host.State == 4 && host.StartType == 2 && host.Configuration;
+            });
+            return hosts && updater.State == 4 && (updater.StartType == 2 || (modern && updater.StartType == 3)) && updater.Configuration && agent.State == 4 && agent.StartType == 2 && agent.Configuration && File.Exists(ui) && WindowsInstallerInventory.OwnsServiceExecutables(productCode, profile);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return false; }
     }
@@ -103,8 +108,8 @@ internal static class UpdateHealth
         finally { CloseServiceHandle(scm); }
     }
     internal static bool ServiceConfigurationValid(uint statusType, uint configType, string[] args, string path, string argument, bool exists) =>
-        statusType == 0x10 && configType == 0x10 && args.Length == 2 && exists &&
-        string.Equals(args[0], path, StringComparison.OrdinalIgnoreCase) && args[1] == argument;
+        statusType == 0x10 && configType == 0x10 && exists &&
+        string.Equals(args.FirstOrDefault(), path, StringComparison.OrdinalIgnoreCase) && args.Skip(1).SequenceEqual(argument.Split(' '));
 
     internal static bool PnpStarted(uint locateResult, uint statusResult, uint status, uint problem) =>
         locateResult == 0 && statusResult == 0 && (status & 8) != 0 && (status & 0x400) == 0 && problem == 0;
