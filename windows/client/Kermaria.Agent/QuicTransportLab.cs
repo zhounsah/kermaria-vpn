@@ -174,6 +174,7 @@ internal sealed class QuicTransportLab : ILabFrameEndpoint, IAsyncDisposable
     public async ValueTask<byte[]?> ReadAsync(CancellationToken token) =>
         await lifetime.ReadAsync(token).ConfigureAwait(false);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token) => lifetime.WriteAsync(frame, token);
+    internal ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token) => lifetime.WriteBatchAsync(frames, token);
     public ValueTask DisposeAsync() => lifetime.DisposeAsync();
 }
 
@@ -247,6 +248,21 @@ internal sealed class QuicFrameLifetimeLab : IAsyncDisposable
             try
             {
                 await codec.WriteAsync(frame, linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+            }
+            catch { Seal(); throw; }
+        }
+        finally { End(); }
+    }
+    internal async ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken token)
+    {
+        Begin();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, stop.Token);
+            try
+            {
+                await codec.WriteBatchAsync(frames, linked.Token).ConfigureAwait(false);
                 linked.Token.ThrowIfCancellationRequested();
             }
             catch { Seal(); throw; }

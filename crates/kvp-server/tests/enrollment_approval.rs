@@ -61,6 +61,7 @@ fn exercise_approval(v1: bool) {
             port_id: 1,
             vlan_id: 10,
             source_mac: [2, 0, 0, 0, 0, 1],
+            max_unicast_frames_per_second: None,
         }],
         rules: vec![],
         revoked_subjects: vec![],

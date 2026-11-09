@@ -1618,6 +1618,7 @@ mod tests {
                     port_id: 1,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 1],
+                    max_unicast_frames_per_second: None,
                 },
                 Binding {
                     certificate_der: vec![2],
@@ -1626,6 +1627,7 @@ mod tests {
                     port_id: 2,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 2],
+                    max_unicast_frames_per_second: None,
                 },
             ],
             rules: Vec::<Rule>::new(),

@@ -204,6 +204,8 @@ pub struct Binding {
     pub port_id: u32,
     pub vlan_id: u16,
     pub source_mac: [u8; 6],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_unicast_frames_per_second: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -331,6 +333,7 @@ pub fn propose_enrollment(
         port_id: input.port_id,
         vlan_id: vlan,
         source_mac: input.mac,
+        max_unicast_frames_per_second: None,
     });
     next.rules
         .extend(rules.into_iter().map(|(from_port, to_port)| Rule {
@@ -374,6 +377,7 @@ mod enrollment_proposal_tests {
             port_id: 2,
             vlan_id: 10,
             source_mac: [2, 0, 0, 0, 0, 2],
+            max_unicast_frames_per_second: None,
         });
         p.rules = vec![
             Rule {
@@ -621,6 +625,7 @@ mod enrollment_proposal_tests {
                     port_id: 1,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 1],
+                    max_unicast_frames_per_second: None,
                 }],
                 rules: vec![],
                 revoked_subjects: vec![],
@@ -1382,6 +1387,8 @@ impl VerifiedPolicy {
                 || !(1..=4094).contains(&b.vlan_id)
                 || b.source_mac == [0; 6]
                 || b.source_mac[0] & 1 != 0
+                || b.max_unicast_frames_per_second
+                    .is_some_and(|n| !(1..=65536).contains(&n))
                 || !identities.insert((&b.certificate_der, &b.hub_id))
                 || !ports.insert((&b.hub_id, b.port_id))
                 || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))

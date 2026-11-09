@@ -158,6 +158,7 @@ impl Fixture {
                     port_id: 1,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 1],
+                    max_unicast_frames_per_second: None,
                 },
                 Binding {
                     certificate_der: b.clone(),
@@ -166,6 +167,7 @@ impl Fixture {
                     port_id: 2,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 2],
+                    max_unicast_frames_per_second: None,
                 },
                 Binding {
                     certificate_der: c.clone(),
@@ -174,6 +176,7 @@ impl Fixture {
                     port_id: 3,
                     vlan_id: 10,
                     source_mac: [2, 0, 0, 0, 0, 3],
+                    max_unicast_frames_per_second: None,
                 },
             ],
             rules: vec![
@@ -194,6 +197,7 @@ impl Fixture {
         write(dir.path(), "journal-key", &[7u8; 32]);
         // Le magasin Windows exige un fichier préexistant.
         write(dir.path(), "revisions.log", &[]);
+        write(dir.path(), "control.log", &[]);
         let json = serde_json::to_vec(&policy).unwrap();
         let sig = signing.sign(&json);
         let paths = vec![
@@ -565,6 +569,7 @@ fn signature_is_required_and_invalid_topologies_fail_closed() {
     let key = std::fs::read(&f.paths[5]).unwrap();
     let verify = |document: &[u8], signature: &[u8], key: &[u8]| {
         let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("state"), []).unwrap();
         let mut store =
             kvp_policy::RevisionStore::open(&tmp.path().join("state"), "org-a", key, &[7; 32])
                 .unwrap();
@@ -746,8 +751,6 @@ fn disconnect_is_generation_bound_durable_and_closes_real_quic() {
         )
     };
     assert!(call(&body).contains("disconnected"));
-    let journal = std::fs::read_to_string(f._dir.path().join("control.log")).unwrap();
-    assert!(journal.contains(&format!("\"target\":\"1-{generation}\"")));
     client.send("RECV");
     let deadline = Instant::now() + Duration::from_secs(15);
     while client.child.try_wait().unwrap().is_none() {
@@ -771,6 +774,10 @@ fn disconnect_is_generation_bound_durable_and_closes_real_quic() {
     drop(next);
     drop(client);
     drop(server);
+    // Le journal est exclusif sous Windows : inspecter après l'arrêt, puis
+    // vérifier que son résultat reste rejouable au redémarrage ci-dessous.
+    let journal = std::fs::read_to_string(f._dir.path().join("control.log")).unwrap();
+    assert!(journal.contains(&format!("\"target\":\"1-{generation}\"")));
     let restarted = f.server_with_control_status();
     assert!(restarted.line().starts_with("LAB_ONLY READY "));
     let status = restarted.line();
@@ -1021,6 +1028,7 @@ fn policy_store_rejects_replay_conflicts_corruption_and_cross_organization() {
     let f = Fixture::new();
     let key = f.signing.public_key().as_ref();
     let path = f._dir.path().join("guard-test");
+    std::fs::write(&path, []).unwrap();
     let mut store = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
     assert!(RevisionStore::open(&path, "org-a", key, &[7; 32]).is_err());
     let check = |p: &Policy, store: &mut RevisionStore, org: &str, now: u64| {
@@ -1091,6 +1099,7 @@ fn journal_authentication_rejects_tampering_wrong_key_and_middle_deletion() {
     let f = Fixture::new();
     let key = f.signing.public_key().as_ref();
     let path = f._dir.path().join("integrity-test");
+    std::fs::write(&path, []).unwrap();
     let mut store = RevisionStore::open(&path, "org-a", key, &[7; 32]).unwrap();
     let mut p = f.policy.clone();
     let now = p.issued_at + 1;
@@ -1130,6 +1139,7 @@ fn signer_rotation_preserves_revision_floor_and_revokes_retired_key() {
     let new = next_key.public_key().as_ref();
     let both = [old, new].concat();
     let path = f._dir.path().join("rotation");
+    std::fs::write(&path, []).unwrap();
     let mut store = RevisionStore::open(&path, "org-a", &both, &[7; 32]).unwrap();
     let mut p = f.policy.clone();
     let now = p.issued_at + 1;

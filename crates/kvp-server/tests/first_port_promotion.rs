@@ -75,6 +75,7 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
             port_id: 1,
             vlan_id: 10,
             source_mac: [2, 0, 0, 0, 0, 1],
+            max_unicast_frames_per_second: None,
         }],
         rules: vec![],
         revoked_subjects: vec![],

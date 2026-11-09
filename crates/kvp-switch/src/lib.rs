@@ -109,6 +109,8 @@ pub struct Port {
     pub allowed_sources: Option<BTreeSet<Mac>>,
     /// Maximum ingress frames per one-second window (including unicasts).
     pub frames_per_second: u32,
+    /// Separate quota for known, permitted unicast; absent preserves the legacy bucket.
+    pub max_unicast_frames_per_second: Option<u32>,
     /// Opt-in ingress controls; malformed or fragmented IP is rejected when enabled.
     pub block_dhcp_server: bool,
     pub block_router_advertisement: bool,
@@ -121,6 +123,7 @@ impl Port {
             enabled: true,
             allowed_sources: None,
             frames_per_second: 1000,
+            max_unicast_frames_per_second: None,
             block_dhcp_server: false,
             block_router_advertisement: false,
         }
@@ -173,6 +176,7 @@ pub struct Hub {
     acl: BTreeSet<(PortId, PortId)>,
     fdb: BTreeMap<(VlanId, Mac), FdbEntry>,
     rate: BTreeMap<PortId, (u64, u32)>,
+    unicast_rate: BTreeMap<PortId, (u64, u32)>,
     limits: Limits,
     last_time_ms: u64,
     stats: Stats,
@@ -184,6 +188,7 @@ impl Hub {
             acl: BTreeSet::new(),
             fdb: BTreeMap::new(),
             rate: BTreeMap::new(),
+            unicast_rate: BTreeMap::new(),
             limits,
             last_time_ms: 0,
             stats: Stats::default(),
@@ -205,6 +210,7 @@ impl Hub {
         self.fdb.retain(|_, entry| entry.port != id);
         self.acl.retain(|&(from, to)| from != id && to != id);
         self.rate.remove(&id);
+        self.unicast_rate.remove(&id);
         Ok(())
     }
     pub fn allow(&mut self, from: PortId, to: PortId) -> Result<(), Error> {
@@ -302,8 +308,27 @@ impl Hub {
             port.block_dhcp_server,
             port.block_router_advertisement,
         )?;
-        let rate_limit = port.frames_per_second;
-        let rate = self.rate.entry(ingress).or_insert((now_ms, 0));
+        let unicast_limit = port.max_unicast_frames_per_second;
+        let ordinary_limit = port.frames_per_second;
+        let known_unicast = unicast_limit.is_some()
+            && info.destination[0] & 1 == 0
+            && self
+                .fdb
+                .get(&(vlan, info.destination))
+                .is_some_and(|entry| {
+                    now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms
+                        && entry.port != ingress
+                        && self.acl.contains(&(ingress, entry.port))
+                        && self.ports.get(&entry.port).is_some_and(|output| {
+                            output.enabled && egress_tagged(&output.vlan, vlan).is_some()
+                        })
+                });
+        let (rates, rate_limit) = if known_unicast {
+            (&mut self.unicast_rate, unicast_limit.unwrap())
+        } else {
+            (&mut self.rate, ordinary_limit)
+        };
+        let rate = rates.entry(ingress).or_insert((now_ms, 0));
         if now_ms.saturating_sub(rate.0) >= 1000 {
             *rate = (now_ms, 0);
         }
@@ -678,6 +703,99 @@ mod tests {
         );
         h.forward(1, &frame(1, [255; 6], 0x0806), 1000).unwrap();
         assert_eq!(h.stats().rate_limited, 1);
+    }
+
+    #[test]
+    fn signed_quota_buckets_preserve_flood_and_legacy_limits() {
+        for quota in [None, Some(10_000)] {
+            let mut h = Hub::new(Limits::default());
+            let mut p = Port::access(PortKind::Client, 7);
+            p.max_unicast_frames_per_second = quota;
+            h.attach_port(1, p).unwrap();
+            h.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+            h.allow(1, 2).unwrap();
+            h.forward(2, &frame(2, [255; 6], 0x0806), 0).unwrap();
+            let known = frame(1, mac(2), 0x0800);
+            let count = quota.unwrap_or(1000);
+            for _ in 0..count {
+                assert_eq!(h.forward(1, &known, 1).unwrap().len(), 1);
+            }
+            assert_eq!(h.forward(1, &known, 1), Err(Error::RateLimited));
+            if quota.is_some() {
+                // Both kinds of group traffic and unknown unicast share the ordinary bucket.
+                for i in 0..1000 {
+                    let dst = match i % 3 {
+                        0 => [255; 6],
+                        1 => [1, 0, 94, 0, 0, 1],
+                        _ => mac(9),
+                    };
+                    h.forward(1, &frame(1, dst, 0x0806), 1).unwrap();
+                }
+                assert_eq!(
+                    h.forward(1, &frame(1, mac(9), 0x0806), 1),
+                    Err(Error::RateLimited)
+                );
+                assert_eq!(h.stats().rate_limited, 2);
+            }
+        }
+    }
+
+    #[test]
+    fn unicast_quota_does_not_bypass_vlan_acl_or_mac_guards() {
+        let mut h = Hub::new(Limits::default());
+        let mut p = Port::access(PortKind::Client, 7);
+        p.max_unicast_frames_per_second = Some(10_000);
+        h.attach_port(1, p).unwrap();
+        h.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+        h.attach_port(3, Port::access(PortKind::Client, 8)).unwrap();
+        h.forward(2, &frame(2, [255; 6], 0x0806), 0).unwrap();
+        h.forward(3, &frame(3, [255; 6], 0x0806), 0).unwrap();
+        let denied = frame(1, mac(2), 0x0800);
+        for _ in 0..1000 {
+            assert!(h.forward(1, &denied, 1).unwrap().is_empty());
+        }
+        assert_eq!(h.forward(1, &denied, 1), Err(Error::RateLimited));
+        h.allow(1, 3).unwrap();
+        assert!(h
+            .forward(1, &frame(1, mac(3), 0x0800), 1001)
+            .unwrap()
+            .is_empty());
+        let tagged = rewrite_vlan(&denied, false, 8, true);
+        assert_eq!(h.forward(1, &tagged, 1001), Err(Error::VlanDenied));
+        assert_eq!(
+            h.forward(1, &frame(2, mac(3), 0x0800), 1001),
+            Err(Error::MacFlap)
+        );
+        assert_eq!(h.stats().mac_flaps, 1);
+    }
+
+    #[test]
+    fn expired_or_disabled_destination_uses_ordinary_quota() {
+        for disabled in [false, true] {
+            let mut h = Hub::new(Limits {
+                aging_ms: 100,
+                ..Limits::default()
+            });
+            let mut ingress = Port::access(PortKind::Client, 7);
+            ingress.max_unicast_frames_per_second = Some(10_000);
+            h.attach_port(1, ingress).unwrap();
+            h.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+            h.allow(1, 2).unwrap();
+            h.forward(2, &frame(2, [255; 6], 0x0806), 0).unwrap();
+            if disabled {
+                h.ports.get_mut(&2).unwrap().enabled = false;
+            }
+            let now = if disabled { 1 } else { 100 };
+            let known = frame(1, mac(2), 0x0800);
+            for _ in 0..1000 {
+                let deliveries = h.forward(1, &known, now).unwrap();
+                if disabled {
+                    assert!(deliveries.is_empty());
+                }
+            }
+            assert_eq!(h.forward(1, &known, now), Err(Error::RateLimited));
+            assert_eq!(h.stats().rate_limited, 1);
+        }
     }
 }
 

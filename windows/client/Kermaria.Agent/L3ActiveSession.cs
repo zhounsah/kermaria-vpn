@@ -58,7 +58,29 @@ internal static class L3ActiveSession
         using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
         CheckAdmission(); transport.CheckRevocation();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        async Task Tx() { await Task.Yield(); while (true) { linked.Token.ThrowIfCancellationRequested(); var packet = await device.ReadPacketAsync(linked.Token); CheckAdmission(); byte[] frame; try { frame = network?.Encode(packet) ?? codec.EncodePacket(packet); } catch (InvalidDataException) { continue; } await transport.WriteAsync(frame, linked.Token); } }
+        async Task Tx()
+        {
+            await Task.Yield();
+            var batch = new List<ReadOnlyMemory<byte>>(QuicFrameCodecLab.MaximumBatchFrames);
+            while (true)
+            {
+                linked.Token.ThrowIfCancellationRequested();
+                var packet = await device.ReadPacketAsync(linked.Token);
+                batch.Clear();
+                // Aucun délai d'agrégation : drainer seulement ce qui est déjà prêt.
+                for (int count = 0; count < QuicFrameCodecLab.MaximumBatchFrames; count++)
+                {
+                    CheckAdmission();
+                    try { batch.Add(network?.Encode(packet) ?? codec.EncodePacket(packet)); }
+                    catch (InvalidDataException) { }
+                    if (count + 1 == QuicFrameCodecLab.MaximumBatchFrames) break;
+                    packet = device.TryReadPacket();
+                    if (packet is null) break;
+                }
+                CheckAdmission();
+                if (batch.Count != 0) await transport.WriteBatchAsync(batch, linked.Token);
+            }
+        }
         async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
         async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,p.AdapterName))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
         Task tx = Tx(), rx = Rx(), watch = Watch();

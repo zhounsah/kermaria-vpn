@@ -10,6 +10,14 @@ use std::{
 
 #[tokio::main]
 async fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--verify-policy") {
+        let valid = verify_policy(std::env::args().skip(2).collect()).is_ok();
+        println!("{{\"mode\":\"verify-policy-readonly\",\"valid\":{valid}}}");
+        if !valid {
+            std::process::exit(1);
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--verify-provision") {
         let valid = verify_provision(std::env::args().skip(2).collect()).is_ok();
         println!("{{\"mode\":\"verify-provision\",\"valid\":{valid}}}");
@@ -22,6 +30,31 @@ async fn main() {
         eprintln!("ACTIVE_CANDIDATE failed: {e}");
         std::process::exit(1);
     }
+}
+// Vérification publique isolée : aucun journal, listener, certificat privé ou état moteur.
+fn verify_policy(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    if args.len() != 4 {
+        return Err("invalid arguments".into());
+    }
+    let read = |i: usize| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let meta = std::fs::metadata(&args[i])?;
+        if !meta.is_file() || meta.len() == 0 || meta.len() > 1_048_576 {
+            return Err("invalid file".into());
+        }
+        Ok(std::fs::read(&args[i])?)
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs();
+    kvp_policy::VerifiedPolicy::verify_active_candidate_readonly(
+        &read(0)?,
+        &read(1)?,
+        &read(2)?,
+        &args[3],
+        now,
+        kvp_server::prepare_policy,
+    )?;
+    Ok(())
 }
 // Paths only; no secret contents or detailed errors are emitted.
 fn verify_provision(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

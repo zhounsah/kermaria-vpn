@@ -121,8 +121,8 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
     }
     private static void RequireDirectory(string path){var d=new DirectoryInfo(path);PilotProfilesLab.CheckDirectory(d);L3ServiceLab.RequireDacl(d.GetAccessControl());}
     private static void CheckFile(string path){var f=new FileInfo(path);PilotProfilesLab.CheckAcl(f.GetAccessControl());L3ServiceLab.RequireDacl(f.GetAccessControl());if((f.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Fichier redirigé");}
-    private sealed class Device(WintunDevice device):IGatewayDevice{public ValueTask<byte[]> ReadAsync(CancellationToken token)=>device.ReadPacketAsync(token);public bool Write(byte[] packet)=>device.TryWritePacket(packet);public void Dispose(){} }
-    private sealed class Transport(QuicTransportActive transport):IGatewayTransport{public ValueTask<byte[]?> ReadAsync(CancellationToken token)=>transport.ReadAsync(token);public ValueTask WriteAsync(ReadOnlyMemory<byte> frame,CancellationToken token)=>transport.WriteAsync(frame,token);public ValueTask DisposeAsync()=>ValueTask.CompletedTask;}
+    private sealed class Device(WintunDevice device):IGatewayDevice{public ValueTask<byte[]> ReadAsync(CancellationToken token)=>device.ReadPacketAsync(token);public byte[]? TryRead()=>device.TryReadPacket();public bool Write(byte[] packet)=>device.TryWritePacket(packet);public void Dispose(){} }
+    private sealed class Transport(QuicTransportActive transport):IGatewayTransport{public ValueTask<byte[]?> ReadAsync(CancellationToken token)=>transport.ReadAsync(token);public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames,CancellationToken token)=>transport.WriteBatchAsync(frames,token);public ValueTask DisposeAsync()=>ValueTask.CompletedTask;}
 }
 
 // Une instance par pair ; les catégories fermées bornent aussi la mémoire en cas de nouvelle raison.

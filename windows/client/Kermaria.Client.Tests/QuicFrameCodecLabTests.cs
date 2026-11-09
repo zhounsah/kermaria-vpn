@@ -3,11 +3,13 @@ using Kermaria.Agent;
 
 internal static class QuicFrameCodecLabTests
 {
-    private sealed class Duplex(byte[] input, bool block = false) : Stream
+    private sealed class Duplex(byte[] input, bool block = false, bool blockWrites = false) : Stream
     {
         private int position;
         internal readonly MemoryStream Written = new();
         internal bool Closed;
+        internal int WriteCalls;
+        internal readonly TaskCompletionSource WriteStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public override bool CanRead => !Closed;
         public override bool CanSeek => false;
         public override bool CanWrite => !Closed;
@@ -21,12 +23,14 @@ internal static class QuicFrameCodecLabTests
             buffer.Span[0] = input[position++]; // force fragmentation even when more data exists
             return 1;
         }
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token = default)
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token = default)
         {
+            Interlocked.Increment(ref WriteCalls);
+            WriteStarted.TrySetResult();
+            if (blockWrites) await Task.Delay(Timeout.Infinite, token);
             token.ThrowIfCancellationRequested();
             if (Closed) throw new ObjectDisposedException(nameof(Duplex));
             Written.Write(buffer.Span);
-            return ValueTask.CompletedTask;
         }
         protected override void Dispose(bool disposing) { Closed = true; base.Dispose(disposing); }
         public override void Flush() { }
@@ -70,6 +74,42 @@ internal static class QuicFrameCodecLabTests
         {
             await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteAsync(new byte[13], CancellationToken.None).AsTask());
             Check(output.Written.Length == 0 && !output.Closed, "invalid local frame affected stream");
+        }
+        for (int count = 1; count <= 32; count++)
+        {
+            var frames = Enumerable.Range(0, count).Select(i => (ReadOnlyMemory<byte>)Enumerable.Repeat((byte)i, i % 2 == 0 ? 14 : 1522).ToArray()).ToArray();
+            var io = new Duplex([]);
+            using var codec = new QuicFrameCodecLab(io);
+            await codec.WriteBatchAsync(frames, CancellationToken.None);
+            Check(io.WriteCalls == 1 && io.Written.Length <= 64 * 1024, "batch write count or size");
+            var reader = new Duplex(io.Written.ToArray());
+            using var decoder = new QuicFrameCodecLab(reader);
+            foreach (var expected in frames)
+                Check((await decoder.ReadAsync(CancellationToken.None)).AsSpan().SequenceEqual(expected.Span), "batch wire decode");
+        }
+        var batchIo = new Duplex([]);
+        using (var codec = new QuicFrameCodecLab(batchIo))
+        {
+            await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync([], CancellationToken.None).AsTask());
+            await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync(Enumerable.Repeat<ReadOnlyMemory<byte>>(new byte[14], 33).ToArray(), CancellationToken.None).AsTask());
+            await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync([new byte[14], new byte[13]], CancellationToken.None).AsTask());
+            await ExpectFailure<ArgumentOutOfRangeException>(codec.WriteBatchAsync([new byte[14], new byte[1523]], CancellationToken.None).AsTask());
+            Check(batchIo.WriteCalls == 0 && !batchIo.Closed, "invalid batch wrote partial data or closed codec");
+        }
+        var blockedWrite = new Duplex([], blockWrites: true);
+        int connectionCloses = 0, streamCloses = 0;
+        var lifetime = new QuicFrameLifetimeLab(blockedWrite,
+            () => { connectionCloses++; return ValueTask.CompletedTask; },
+            () => { streamCloses++; return ValueTask.CompletedTask; });
+        using (var cancel = new CancellationTokenSource())
+        {
+            var writing = lifetime.WriteBatchAsync([new byte[60], new byte[60]], cancel.Token).AsTask();
+            await blockedWrite.WriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancel.Cancel();
+            await ExpectFailure<OperationCanceledException>(writing);
+            await ExpectFailure<ObjectDisposedException>(lifetime.WriteBatchAsync([new byte[60]], CancellationToken.None).AsTask());
+            await lifetime.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            Check(connectionCloses == 1 && streamCloses == 1 && blockedWrite.WriteCalls == 1, "batch cancellation did not seal and drain");
         }
         var ownedByTransport = new Duplex([]);
         var borrowedCodec = new QuicFrameCodecLab(ownedByTransport, ownsStream: false);

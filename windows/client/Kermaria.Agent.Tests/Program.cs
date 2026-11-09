@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--quic-throughput"))
+{
+    await NativeQuicThroughput.Run();
+    return;
+}
 if (args.Contains("--data-path"))
 {
     DataPathTests.Run(args.Contains("--benchmark-readonly"));

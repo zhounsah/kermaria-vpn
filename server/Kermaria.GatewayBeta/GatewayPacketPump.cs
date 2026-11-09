@@ -1,3 +1,5 @@
+using Kermaria.Agent;
+
 namespace Kermaria.GatewayBeta;
 
 // Le contrat d'autorisation est fourni par l'orchestrateur : il doit vérifier le grant,
@@ -5,12 +7,13 @@ namespace Kermaria.GatewayBeta;
 internal interface IGatewayTransport : IAsyncDisposable
 {
     ValueTask<byte[]?> ReadAsync(CancellationToken cancellation);
-    ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellation);
+    ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken cancellation);
 }
 
 internal interface IGatewayDevice : IDisposable
 {
     ValueTask<byte[]> ReadAsync(CancellationToken cancellation);
+    byte[]? TryRead();
     bool Write(byte[] packet);
 }
 
@@ -48,11 +51,23 @@ internal static class GatewayPacketPump
                 Check();
                 byte[] packet = await device.ReadAsync(stop.Token).ConfigureAwait(false);
                 Check();
-                byte[] frame;
-                try { frame = encodeReturn(packet); }
-                catch (InvalidDataException) { rejected?.Invoke("outgoing_policy_denied"); continue; }
+                var frames = new List<ReadOnlyMemory<byte>>(QuicFrameCodecLab.MaximumBatchFrames);
+                int inspected = 0;
+                do
+                {
+                    Check();
+                    try { frames.Add(encodeReturn(packet)); }
+                    catch (InvalidDataException) { rejected?.Invoke("outgoing_policy_denied"); }
+                    inspected++;
+                    if (inspected == QuicFrameCodecLab.MaximumBatchFrames) break;
+                    Check();
+                    byte[]? next = device.TryRead();
+                    if (next is null) break;
+                    packet = next;
+                } while (true);
+                if (frames.Count == 0) continue;
                 Check();
-                await transport.WriteAsync(frame, stop.Token).ConfigureAwait(false);
+                await transport.WriteBatchAsync(frames, stop.Token).ConfigureAwait(false);
             }
         }
         async Task Watch()

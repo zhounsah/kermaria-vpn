@@ -225,6 +225,7 @@ fn build_fabric(policy: &Policy) -> Result<(Fabric, Vec<Grant>), ServerError> {
             .hub_mut(&b.organization_id, &b.organization_id, &b.hub_id)
             .map_err(|_| ServerError::InvalidPolicy)?;
         let mut port = Port::access(PortKind::Client, b.vlan_id);
+        port.max_unicast_frames_per_second = b.max_unicast_frames_per_second;
         port.allowed_sources = Some([b.source_mac].into_iter().collect());
         hub.attach_port(b.port_id, port)
             .map_err(|_| ServerError::InvalidPolicy)?;
@@ -1027,6 +1028,69 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+    #[test]
+    fn verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let key = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let document = |quota: Option<u32>| {
+            let mut binding = serde_json::json!({"certificate_der":[1],"organization_id":"org-a",
+                "hub_id":"hub","port_id":1,"vlan_id":1,"source_mac":[2,0,0,0,0,1]});
+            if let Some(n) = quota {
+                binding["max_unicast_frames_per_second"] = n.into();
+            }
+            serde_json::to_vec(&serde_json::json!({"version":2,"lab_only":false,"organization_id":"org-a",
+                "revision":1,"issued_at":10,"expires_at":100,"max_sessions":2,"queue_capacity":4,
+                "revoked_subjects":[],"bindings":[binding,{"certificate_der":[2],"organization_id":"org-a",
+                "hub_id":"hub","port_id":2,"vlan_id":1,"source_mac":[2,0,0,0,0,2]}],"rules":[]})).unwrap()
+        };
+        for quota in [None, Some(1), Some(10_000), Some(65_536)] {
+            let bytes = document(quota);
+            let verified = VerifiedPolicy::verify_active_candidate_readonly(
+                &bytes,
+                key.sign(&bytes).as_ref(),
+                key.public_key().as_ref(),
+                "org-a",
+                20,
+                |_| Ok(()),
+            )
+            .unwrap();
+            let (fabric, _) = build_fabric(verified.policy()).unwrap();
+            let hub = fabric.hub("org-a", "org-a", "hub").unwrap();
+            assert_eq!(hub.port(1).unwrap().max_unicast_frames_per_second, quota);
+            assert_eq!(hub.port(2).unwrap().max_unicast_frames_per_second, None);
+            if quota.is_none() {
+                let serialized = serde_json::to_value(&verified.policy().bindings[0]).unwrap();
+                assert!(serialized.get("max_unicast_frames_per_second").is_none());
+            }
+        }
+        for quota in [0, 65_537] {
+            let bytes = document(Some(quota));
+            assert!(matches!(
+                VerifiedPolicy::verify_active_candidate_readonly(
+                    &bytes,
+                    key.sign(&bytes).as_ref(),
+                    key.public_key().as_ref(),
+                    "org-a",
+                    20,
+                    |_| Ok(())
+                ),
+                Err(kvp_policy::Error::Invalid)
+            ));
+        }
+        let original = document(None);
+        let modified = document(Some(10_000));
+        assert!(matches!(
+            VerifiedPolicy::verify_active_candidate_readonly(
+                &modified,
+                key.sign(&original).as_ref(),
+                key.public_key().as_ref(),
+                "org-a",
+                20,
+                |_| Ok(())
+            ),
+            Err(kvp_policy::Error::Signature)
+        ));
+    }
     #[test]
     fn event_has_usable_timestamp_and_context() {
         let before = SystemTime::now()

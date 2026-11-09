@@ -1,7 +1,15 @@
 
-## Réactivité Wintun/QUIC — correctif en source, 9 novembre 2026
+## Débit QUIC — état natif et objectif 100 Mbit/s, 9 novembre 2026
 
-Attente Wintun sur événement, cache des routes invalidé par notifications Windows avec filet monotone d'une seconde, contrôles temporels des droits sans reconstruction de leur structure et codecs préparés par renouvellement. Tests locaux de droits/ACL, invalidation et échec terminal des routes, annulation/drainage Wintun et passerelle : PASS sur doubles et événements Windows locaux. Le microbanc natif en lecture seule réduit fortement le coût CPU des contrôles de routes ; il ne prouve aucun débit QUIC ni gain RDP réel. Aucune pose, reconnexion ou modification de réseau de production. [Mesures, portée et plan de retour arrière](PERFORMANCES_CHEMIN_DONNEES_20261109.md).
+Le correctif client `dee39ea6`, bibliothèques signées `1.0.6.3`, est installé sur RDC-07 ; le VPN et le RDP vers SRV-31 sont rétablis. La passerelle a été restaurée à ses binaires `1.0.5.1` après hausse de coût CPU observée, avec empreintes originales confirmées. Dernière lecture SMB fraîche : 8 Mio en 9,59 s, **7,00 Mbit/s**, CPU tunnel **0,49 %** du poste ; 10/10 pings, moyenne **20,4 ms**. Le retour utilisateur est « mieux, mais encore lent » : la fluidité continue et les **100 Mbit/s demandés ne sont pas validés**.
+
+Le moteur actif conserve un plafond de **1 000 trames/s par port**, y compris unicast, et une file signée de huit trames. Son statut authentifié a exposé **11 835 rejets `rateLimited`**, égaux au total des rejets au relevé. La tranche suivante prépare des quotas unicast connus explicitement signés, le maintien du quota de flood historique et des écritures QUIC groupées bornées. Les candidats de politique 9 et de retour compatible 10 sont signés hors ligne, sans publication ni retour du journal anti-rejeu.
+
+Le Wi-Fi est conservé à la demande de l'utilisateur : lecture hors tunnel vers SRV-25 **97,26 Mbit/s**, source physique `172.16.90.1`, vitesse de liaison observée 144 Mbit/s. Banc QUIC natif loopback, distinct du VPN : **431,68 → 1 006,95 Mbit/s** avec regroupement de 32 trames, CPU processus **609,38 → 156,25 ms** pour le même volume. Ce banc ne qualifie pas le chemin RDC-07 → SRV-31. [Preuves, limites et retour arrière](PERFORMANCES_CHEMIN_DONNEES_20261109.md).
+
+## Réactivité Wintun/QUIC — première tranche, 9 novembre 2026
+
+Attente Wintun sur événement, cache des routes invalidé par notifications Windows avec filet monotone d'une seconde, contrôles temporels des droits sans reconstruction de leur structure et codecs préparés par renouvellement. Tests locaux de droits/ACL, invalidation et échec terminal des routes, annulation/drainage Wintun et passerelle : PASS sur doubles et événements Windows locaux. Le microbanc natif en lecture seule réduit fortement le coût CPU des contrôles de routes ; les résultats natifs et le retour partiel de passerelle figurent ci-dessus. [Mesures, portée et plan de retour arrière](PERFORMANCES_CHEMIN_DONNEES_20261109.md).
 
 ## Packaging client 0.5.0 — contrôle de structure, 9 novembre 2026
 

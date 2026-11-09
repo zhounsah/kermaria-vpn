@@ -378,6 +378,7 @@ mod tests {
             port_id: port,
             vlan_id: 10,
             source_mac: mac,
+            max_unicast_frames_per_second: None,
         };
         let config = RouterConfig {
             client_networks: vec![],
