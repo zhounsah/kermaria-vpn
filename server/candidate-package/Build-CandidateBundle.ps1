@@ -33,6 +33,12 @@ function Copy-Published([string]$Path,[string]$Name) {
 Copy-Published $PkiPublishDirectory 'pki'
 if($Role -eq 'server') {
     Copy-Published $ApiPublishDirectory 'api';Copy-Published $QuicPackageDirectory 'quic';Copy-Published $CrlPublishDirectory 'crl'
+    # The active candidate serves wwwroot. Keep the shared console available for both service modes.
+    $consoleSource=Join-Path $output 'api\wwwroot-prod-standby'
+    if(-not(Test-Path -LiteralPath (Join-Path $consoleSource 'index.html') -PathType Leaf)){throw 'Console administrative absente du paquet API.'}
+    $consoleTarget=Join-Path $output 'api\wwwroot'
+    if(-not(Test-Path -LiteralPath $consoleTarget)){New-Item -ItemType Directory $consoleTarget|Out-Null}
+    Get-ChildItem -LiteralPath $consoleSource -Force|Copy-Item -Destination $consoleTarget -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-CandidateServer.ps1') -Destination $output
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-CandidateServer.ps1') -Destination $output
 } else {
