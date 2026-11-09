@@ -74,6 +74,7 @@ internal sealed class LabServiceCertificates : IDisposable
                 using (candidate)
                 {
                     if (!CryptographicOperations.FixedTimeEquals(candidate.GetCertHash(HashAlgorithmName.SHA256), expected)) continue;
+                    if(name==StoreName.Root&&selected is not null&&selected.RawData.AsSpan().SequenceEqual(candidate.RawData))continue;
                     if (selected is not null || (requirePrivateKey && !candidate.HasPrivateKey))
                         throw new InvalidDataException("Certificat LAB_ONLY ambigu ou sans clé privée");
                     // Copy the native certificate context while retaining its key provider.

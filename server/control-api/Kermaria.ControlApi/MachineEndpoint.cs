@@ -75,7 +75,7 @@ public sealed class MachineEndpoint : IDisposable
         using var store = new X509Store(name, StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
         var matches = store.Certificates.Cast<X509Certificate2>().Where(c => Convert.ToHexStringLower(SHA256.HashData(c.RawData)) == sha256).ToArray();
-        if (matches.Length != 1) throw new InvalidOperationException("Certificat machine absent ou ambigu.");
+        if (matches.Length == 0 || (matches.Length != 1 && (name != StoreName.Root || matches.Any(c=>!c.RawData.AsSpan().SequenceEqual(matches[0].RawData))))) throw new InvalidOperationException("Certificat machine absent ou ambigu.");
         return matches[0];
     }
 

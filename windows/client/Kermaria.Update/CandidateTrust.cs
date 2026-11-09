@@ -71,7 +71,7 @@ internal sealed class CandidateTrust
         try {
             var matches = certificates.Cast<X509Certificate2>().Where(c =>
                 CryptographicOperations.FixedTimeEquals(SHA256.HashData(c.RawData), Convert.FromHexString(pin))).ToArray();
-            if (matches.Length != 1 || !matches[0].Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority))
+            if (matches.Length == 0 || matches.Any(c=>!c.RawData.AsSpan().SequenceEqual(matches[0].RawData)) || !matches[0].Extensions.OfType<X509BasicConstraintsExtension>().Any(x => x.CertificateAuthority))
                 throw new InvalidDataException("CA candidate absente ou ambiguë");
             return matches[0].RawData;
         } finally { foreach (var cert in certificates.Cast<X509Certificate2>()) cert.Dispose(); }
