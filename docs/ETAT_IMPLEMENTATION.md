@@ -912,3 +912,8 @@ Voir le [rapport natif](V212_NATIVE_UPDATE_20261108.md) et les [procédures de l
 
 Code et preuves LAB : catalogue/profils/affectations éditables, grants courts signés, QUIC vers passerelle Windows Wintun/WinNAT, deux réseaux 3/3, refus serveur d'un réseau retiré, recouvrement du transport éprouvé. Bootstrap et retrait natifs du client signé HOME 0.4.1 réussis sur Windows Server 2025 LAB, sans connexion automatique ; 133 contrôles sur fixtures et lecture COM du vrai MSI passent. Aucun nouveau client installé sur RDC-07, nouvelle passerelle non déployée sur SRV-25 : première vague non livrée. Voir docs/BETA_WAVE_01_PROGRESS_20261109.md, actualisation 09:52 UTC, pour sources, empreintes, preuves et limites.
 
+
+## Première vague réelle SRV-25 / RDC-07 — correctif DNS 0.4.2, 9 novembre 2026
+
+Le serveur SRV-25 et sa passerelle sont déployés. Client signé HOME 0.4.2 installé sur RDC-07, MSI code 0, source c7fc24a7. La correction configure des DNS explicites sur la seule carte Wintun, vérifiés contre les droits signés, attend une adresse Preferred et nettoie les DNS à la déconnexion. Un scénario natif local a confirmé DNS interne/Internet, TCP serveur avec adresse source automatiquement choisie dans le VPN, réponse HTTPS Internet (403 du site), puis déconnexion sans route/adaptateur VPN ni quarantaine, DNS physiques et route par défaut conservés. Le premier TCP de 0.4.1 ne validait pas l’usage normal et l’incident signalé par l’utilisateur est conservé dans le rapport. RDC-07 est laissé déconnecté. Stabilité prolongée, renouvellement updater et télémétrie de passerelle non déclarés qualifiés. Voir docs/BETA_SRV25_RDC07_DNS_20261109.md pour preuves, limites et échéance de politique.
+
