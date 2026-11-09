@@ -1,6 +1,35 @@
 # Réactivité et coût CPU du chemin Wintun/QUIC — 9 novembre 2026
 
-## État natif après autorisation
+## Résultat final — 10 novembre 2026, envoi groupé 6.4 conservé
+
+L'utilisateur a confirmé la reprise, le déploiement de l'envoi groupé après tests, la mesure réelle du débit/CPU et le retour arrière en cas de régression. Le Wi-Fi est conservé. Le moteur signé et la politique 9 sont actifs ; la file de 128 trames et les quotas unicast signés étaient vérifiés avant activation des lots de 32. Les bibliothèques client et passerelle `1.0.6.4`, source `59cbabf7c10c19444a5b725743cc33bfc26b47d1`, sont signées et correspondent aux empreintes préparées. Les lanceurs natifs ne sont pas remplacés et aucune nouvelle version MSI n'est revendiquée.
+
+La mesure finale utilise le `robocopy /J` natif Windows, sans cache, trois fois sur un fichier de données Windows existant de SRV-31, avec suppression des seules copies temporaires protégées après chaque transfert. Aucun contenu du fichier n'est inclus dans les preuves. Le socket SMB est observé de **10.244.25.1 vers 192.168.100.231:445**.
+
+Le Wi-Fi n'a pas été reconfiguré. Les conditions radio ont varié : un relevé ultérieur indique **288 Mbit/s en réception, 144 Mbit/s en transmission et un signal de 67 %**. La première lecture hors tunnel à 97,26 Mbit/s ne constituait donc pas un plafond physique stable.
+
+| Série finale | Octets utiles copiés | Durée complète | Débit utile moyen | CPU tunnel client |
+|---|---:|---:|---:|---:|
+| Première, 3 × 40 370 176 octets | 121 110 528 | 9,6318473 s | **100,5917 Mbit/s** | 0,9463 % |
+| Confirmation, même volume | 121 110 528 | 8,4066844 s | **115,2516 Mbit/s** | 1,3088 % |
+
+Sur la confirmation, Wintun reçoit **126 000 844 octets**. Le CPU du processus tunnel totalise **2 640,625 ms**, soit **22,8626 ms/Mio utile**, sur le poste à 24 processeurs logiques. Mesure serveur sur 10,5491191 s, quatre processeurs logiques : passerelle **2 812,5 ms / 6,6652 %**, moteur Rust enfant réel **4 093,75 ms / 9,7016 %**, wrapper SCM **93,75 ms / 0,2222 %**. Les anciens relevés qui ne mesuraient que le wrapper ne sont pas présentés comme une mesure du CPU Rust.
+
+Le test comparatif avant/après les lots utilise trois copies du même journal avec les mêmes options sans cache. Les volumes ont changé car le journal a grossi pendant les travaux : 29 949 753 octets avant, 35 761 782 après. Les coûts sont donc normalisés par Mio :
+
+| Comparaison avant/après lots | Avant | Après |
+|---|---:|---:|
+| Débit utile complet | 65,3905 Mbit/s | 74,4029 Mbit/s |
+| CPU client par Mio | 47,5933 ms | 22,4490 ms |
+| CPU passerelle par Mio | 109,4099 ms | 32,0700 ms |
+
+Le coût CPU par Mio baisse de **52,83 % côté client** et **70,69 % côté passerelle** sur cette comparaison. Aucune régression n'est constatée dans les métriques comparées ; aucun retour arrière de la pose 6.4 n'est donc déclenché. Le dernier état vérifié est `Connected`, deux sessions moteur, `KermariaVpnTunnel`, `KermariaVpnGatewayBeta` et `KermariaVpnQuicL3Active` en service. Le statut final du switch expose `rateLimited=0`, `macFlaps=0` et `dropped=0`, mais **ces compteurs ne comprennent pas les rejets des files de livraison** : des événements `delivery_queue_full` ont été observés en charge. Le seuil est validé en débit moyen sur ces séries, sans qualification globale zéro perte ni garantie de débit minimal instantané en Wi-Fi.
+
+Preuves natives hors Git dans `datapath-perf-20261109` : `batch064-before.json`, `batch064-after.json`, `batch064-large-first.json`, `batch064-large.json`, `batch064-final-client.json`, `batch064-final-server.json`, `batch064-deployment.json`, `batch064-signatures.json`. Les signatures/empreintes installées sont vérifiées pour six fichiers clients et sept fichiers serveur ; les JSON de dépendances sont contrôlés par empreinte, les DLL par empreinte et Authenticode.
+
+Les sauvegardes de la pose 6.4 sont protégées dans `C:\ProgramData\KermariaVPN\Batch064-20261109` sur RDC-07 et `C:\KermariaQualification\Batch064-20261109\before` sur SRV-25. Le script signé `Deploy-Batch064.ps1 -RollbackOnly` restaure les bibliothèques précédentes et reconnecte le tunnel sans changer le moteur/politique 9. Le retour du moteur reste distinct : ancien binaire/configuration et politique compatible signée 10, jamais une ancienne copie du journal anti-rejeu.
+
+## Historique de la première pose et du retour partiel
 
 La pose a été expressément autorisée pour RDC-07 et la passerelle SRV-25, avec reconnexion, tests et retour arrière en cas de régression. Les bibliothèques du client `1.0.6.3` sont signées et leurs empreintes installées correspondent à la candidate ; les lanceurs natifs et la version MSI ne sont pas mis à niveau par cette pose de bibliothèques. Le VPN a été reconnecté et les connexions TCP vers SRV-31:445 et :3389 utilisent `10.244.25.1`.
 
@@ -16,7 +45,7 @@ Le moteur utilise `Port::access().frames_per_second = 1000` pour tout le trafic,
 
 Le nouveau champ facultatif signé `max_unicast_frames_per_second`, borné à 1..65 536, ne concerne que les destinations FDB connues, non expirées, autorisées par l'ACL, sur un port actif du bon VLAN. Le comportement historique reste inchangé en l'absence du champ. Broadcast, multicast et unicast inconnu conservent le compteur ordinaire de 1 000 trames/s. La proposition cible uniquement les deux associations existantes, avec 16 384 unicasts/s et `queue_capacity: 128` ; elle n'étend aucune identité, ACL, date de validité ou réseau.
 
-Le candidat de politique 9 et le retour compatible 10 sont signés hors ligne par l'autorité existante. Le retour conserve les anciennes valeurs sans le nouveau champ, mais utilise une révision supérieure. Aucune remise à zéro ou copie arrière de `policy-state` n'est autorisée. Les candidats restent hors de l'emplacement surveillé par le moteur jusqu'à publication contrôlée.
+Le candidat de politique 9 et le retour compatible 10 ont été signés hors ligne par l'autorité existante. La politique 9 a ensuite été publiée avec le moteur compatible et vérifiée nativement. Le retour conserve les anciennes valeurs sans le nouveau champ, mais utilise une révision supérieure. Aucune remise à zéro ou copie arrière de `policy-state` n'est autorisée ; la politique 10 reste préparée hors de l'emplacement surveillé.
 
 Les écritures QUIC groupent au plus 32 trames et 64 Kio, avec le même préfixe de longueur pour chaque trame. Elles drainent uniquement les paquets déjà disponibles et n'attendent pas un lot complet. La file de huit trames ne doit pas être conservée lors d'une activation du regroupement : elle ne peut pas absorber un lot de 32.
 
