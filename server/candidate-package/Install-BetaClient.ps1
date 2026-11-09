@@ -20,6 +20,21 @@ function Assert-BetaFields($Object,[string[]]$Required,[string[]]$Optional=@()) 
     foreach($name in $Required) { if (@($names | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Champ requis absent : $name" } }
     foreach($name in $names) { if (@(($Required + $Optional) | Where-Object { $_ -ceq $name }).Count -ne 1) { throw "Champ inconnu : $name" } }
 }
+function Assert-BetaMachineIdentity([guid]$ExpectedMachineUuid) {
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    if(-not [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrateur local requis.' }
+    $actual=[guid](Get-CimInstance Win32_ComputerSystemProduct -ErrorAction Stop).UUID
+    if($ExpectedMachineUuid -eq [guid]::Empty -or $actual -ne $ExpectedMachineUuid) { throw 'Machine non autorisée par le dossier de déploiement.' }
+}
+function Assert-BetaSecureBoot($Manifest,[guid]$Machine) {
+    $policy='REQUIRE_ENABLED'
+    if($null -ne $Manifest.PSObject.Properties['secureBootPolicy']) { $policy=$Manifest.secureBootPolicy }
+    if($policy -cnotin @('REQUIRE_ENABLED','ALLOW_EXISTING_DISABLED') -or $policy -isnot [string]) { throw 'Politique Secure Boot invalide.' }
+    if($Machine -eq [guid]::Empty -or $Manifest.machineUuid -cne $Machine.ToString('D')) { throw 'Politique Secure Boot non liée à cette machine.' }
+    $state=Confirm-SecureBootUEFI -ErrorAction Stop
+    if($state -isnot [bool]) { throw 'État Secure Boot non déterminé.' }
+    if(-not $state -and $policy -cne 'ALLOW_EXISTING_DISABLED') { throw 'Secure Boot actif requis.' }
+}
 function Assert-BetaClientManifest($Manifest) {
     if ($Manifest.role -cne 'client' -or $Manifest.clientMsi -cnotmatch '^[A-Za-z0-9_.-]+\.msi$') { throw 'Paquet client non reconnu.' }
     $msi=@($Manifest.files | Where-Object { $_.path -ceq $Manifest.clientMsi })
@@ -27,7 +42,7 @@ function Assert-BetaClientManifest($Manifest) {
     if($msi.Count -ne 1 -or $msi[0].codeSigned -ne $true -or $msi[0].sha256 -notmatch '^[a-fA-F0-9]{64}$' -or $pki.Count -ne 1 -or $pki[0].codeSigned -ne $true) { throw 'MSI ou PKI signé absent du manifeste.' }
 }
 function Assert-BetaProvisioning($Manifest,[guid]$Machine,[string]$RootPin) {
-    Assert-BetaFields $Manifest @('schema','scope','machineUuid','cngKeyName','rootSha256','clientSha256','crlUrl','msiSha256','productCode','productVersion','files')
+    Assert-BetaFields $Manifest @('schema','scope','machineUuid','cngKeyName','rootSha256','clientSha256','crlUrl','msiSha256','productCode','productVersion','files') @('secureBootPolicy')
     if($Manifest.schema -cne 'kermaria-beta-client-provisioning-v1' -or $Manifest.scope -cne 'PREPRODUCTION_CANDIDATE' -or
        $Machine -eq [guid]::Empty -or $Manifest.machineUuid -cne $Machine.ToString('D') -or
        $Manifest.cngKeyName -cnotmatch '^[A-Za-z0-9_.-]{1,128}$' -or $Manifest.rootSha256 -notmatch '^[a-fA-F0-9]{64}$' -or
@@ -201,6 +216,7 @@ function Assert-BetaNewState([string[]]$Paths,[string[]]$Services,$CertStore,[by
 }
 function Invoke-BetaClient {
     if($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -lt 1) { throw 'Windows PowerShell 5.1 requis.' }
+    Assert-BetaMachineIdentity $ExpectedMachineUuid
     $common=Join-Path $PSScriptRoot 'Common.ps1'
     Assert-BetaAncestors $common
     Assert-BetaSourceFile $common
@@ -214,7 +230,6 @@ function Invoke-BetaClient {
         if(-not $acquired) { throw 'Une installation est déjà en cours.' }
         Assert-BetaSignature $common $TrustedCodeSignerThumbprint
         . $common
-        $null=Assert-CandidateMachine $ExpectedMachineUuid
         foreach($dir in @($BundleDirectory,$ProvisioningDirectory)) { Assert-CandidatePath $dir; Assert-BetaAncestors $dir; Assert-CandidatePrivate $dir; Assert-CandidateTree $dir }
         # Open all supplied files read-only with no sharing for writers/deleters before verification.
         foreach($dir in @($BundleDirectory,$ProvisioningDirectory)) {
@@ -243,6 +258,7 @@ function Invoke-BetaClient {
         if([DateTime]::UtcNow -lt $signer.NotBefore.ToUniversalTime() -or [DateTime]::UtcNow -ge $signer.NotAfter.ToUniversalTime()) { throw 'Signataire CMS expiré ou pas encore valide.' }
         $m=([Text.UTF8Encoding]::new($false,$true).GetString($bytes) | ConvertFrom-Json)
         $hashes=Assert-BetaProvisioning $m $ExpectedMachineUuid $RootSha256
+        Assert-BetaSecureBoot $m $ExpectedMachineUuid
         $allowed=@('manifest.json','manifest.p7s')+@($hashes.Keys)
         foreach($item in @(Get-ChildItem -LiteralPath $ProvisioningDirectory -Force)) { if($item.PSIsContainer -or $item.Name -cnotin $allowed) { throw 'Contenu de provisioning non déclaré.' } }
         $data=@{}

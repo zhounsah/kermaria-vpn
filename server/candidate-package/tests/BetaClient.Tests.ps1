@@ -5,7 +5,7 @@ $script=Join-Path (Split-Path $PSScriptRoot) 'Install-BetaClient.ps1'
 $tokens=$null; $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($script,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw "Analyse PS5.1 : $($errors[0].Message)"}
-foreach($name in @('Get-BetaSha256','Assert-BetaFields','Assert-BetaClientManifest','Assert-BetaProvisioning','Assert-BetaP256Spki','Assert-BetaConfigurations','Assert-BetaNewState','Get-BetaClientUri','Assert-BetaSignature','Assert-BetaGatewayPayload','Get-BetaMsiProperty','Get-BetaMsiFileNames','Test-BetaBytesEqual','Get-BetaRootAlreadyTrusted','Set-BetaPublicRoot')) {
+foreach($name in @('Get-BetaSha256','Assert-BetaFields','Assert-BetaSecureBoot','Assert-BetaClientManifest','Assert-BetaProvisioning','Assert-BetaP256Spki','Assert-BetaConfigurations','Assert-BetaNewState','Get-BetaClientUri','Assert-BetaSignature','Assert-BetaGatewayPayload','Get-BetaMsiProperty','Get-BetaMsiFileNames','Test-BetaBytesEqual','Get-BetaRootAlreadyTrusted','Set-BetaPublicRoot')) {
     $def=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true)
     if(-not $def){throw "Fonction absente : $name"}; Invoke-Expression $def.Extent.Text
 }
@@ -29,6 +29,21 @@ function New-Provision {
     [pscustomobject]@{schema='kermaria-beta-client-provisioning-v1';scope='PREPRODUCTION_CANDIDATE';machineUuid=$uuid.ToString('D');cngKeyName='client-key';rootSha256=$root;clientSha256=$client;crlUrl='http://crl.invalid/test.crl';msiSha256=('C'*64);productCode='{DDDDDDDD-DDDD-4DDD-8DDD-DDDDDDDDDDDD}';productVersion='0.4.0';files=@($names | ForEach-Object {[pscustomobject]@{path=$_;sha256=('D'*64)}})}
 }
 $m=New-Provision; Check ((Assert-BetaProvisioning $m $uuid $root).Count -eq 8) 'provision valide'
+$script:secureBootResult=$true; $script:secureBootThrows=$false
+function Confirm-SecureBootUEFI { param($ErrorAction) if($script:secureBootThrows) { throw 'Accès refusé ou état indisponible' }; return $script:secureBootResult }
+$rdc=[guid]'34410903-c889-9440-ac10-cd1f0112fe1e'
+$m=New-Provision; Assert-BetaSecureBoot $m $uuid; Check $true 'Secure Boot actif par défaut'
+$script:secureBootResult=$false; Reject {Assert-BetaSecureBoot $m $uuid} 'Secure Boot désactivé refusé par défaut'
+$m | Add-Member -NotePropertyName secureBootPolicy -NotePropertyValue 'REQUIRE_ENABLED'; Reject {Assert-BetaSecureBoot $m $uuid} 'politique explicite exige Secure Boot'
+$m.secureBootPolicy='ALLOW_EXISTING_DISABLED'; $m.machineUuid=$rdc.ToString('D'); Check ((Assert-BetaProvisioning $m $rdc $root).Count -eq 8) 'provision avec exception'
+Assert-BetaSecureBoot $m $rdc; Check $true 'exception RDC-07 et false explicite'
+Reject {Assert-BetaSecureBoot $m $uuid} 'exception refusée pour autre UUID'
+Reject {Assert-BetaProvisioning $m $uuid $root} 'UUID du provisioning lié à la machine'
+$script:secureBootResult=$true; Assert-BetaSecureBoot $m $rdc; Check $true 'exception accepte aussi Secure Boot actif'
+$script:secureBootThrows=$true; Reject {Assert-BetaSecureBoot $m $rdc} 'erreur Secure Boot refusée'; $script:secureBootThrows=$false
+$script:secureBootResult=$null; Reject {Assert-BetaSecureBoot $m $rdc} 'état Secure Boot absent refusé'
+$script:secureBootResult='False'; Reject {Assert-BetaSecureBoot $m $rdc} 'état Secure Boot non booléen refusé'
+foreach($invalid in @('allow_existing_disabled','', 'UNKNOWN', $null)) { $m.secureBootPolicy=$invalid; Reject {Assert-BetaSecureBoot $m $rdc} 'politique invalide refusée' }
 $m=New-Provision; $m.machineUuid='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'; Reject {Assert-BetaProvisioning $m $uuid $root} 'UUID incorrect'
 $m=New-Provision; $m.rootSha256='E'*64; Reject {Assert-BetaProvisioning $m $uuid $root} 'pin différent'
 $m=New-Provision; $m.cngKeyName='../other'; Reject {Assert-BetaProvisioning $m $uuid $root} 'nom de clé'
@@ -179,7 +194,7 @@ foreach($term in @('Assert-CandidateMachine','Assert-CandidateBundle','Assert-Be
 Check ($prepareBody.Contains('--cn $context.clientId --san-uri $uri')) 'arguments CLI CN et URI'
 foreach($forbidden in @('Import-Certificate','Start-Service','msiexec.exe','--initialize-','Remove-Item')) { Check (-not $prepareBody.Contains($forbidden)) "préparation exclut $forbidden" }
 $body=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Invoke-BetaClient'},$true).Extent.Text
-$sequence=@('Assert-BetaNewState','Assert-BetaNoRelatedProduct','New-CandidatePrivate $state','bootstrap-accept','Set-BetaPublicRoot','msiexec.exe','Write-BetaAtomic','--initialize-journal-active','Start-Service')
+$sequence=@('Assert-BetaMachineIdentity','Assert-CandidateBundle','CheckSignature','Assert-BetaProvisioning','Assert-BetaSecureBoot','Assert-BetaNewState','Assert-BetaNoRelatedProduct','New-CandidatePrivate $state','bootstrap-accept','Set-BetaPublicRoot','msiexec.exe','Write-BetaAtomic','--initialize-journal-active','Start-Service')
 $previous=-1; foreach($term in $sequence){$index=$body.IndexOf($term,[StringComparison]::Ordinal); Check ($index -gt $previous) "ordre $term"; $previous=$index}
 Check (-not $body.Contains('Remove-Item')) 'pas de suppression'
 Check (-not $body.Contains(' Connect')) 'pas de commande Connect'
