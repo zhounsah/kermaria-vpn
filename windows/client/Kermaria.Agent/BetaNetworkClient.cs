@@ -64,6 +64,7 @@ internal sealed class BetaNetworkClient : IDisposable
         if(next.Organization!=profile.Organization||next.Hub!=profile.Hub||next.ClientPort!=profile.Port||next.Vlan!=profile.Vlan||
             next.ClientIp!=profile.LocalIp||next.GatewayIp!=profile.PeerIp||!next.ClientMac.Equals(profile.LocalMac,StringComparison.OrdinalIgnoreCase)||!next.GatewayMac.Equals(profile.PeerMac,StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("Droits non liés au profil/admission");
+        _=NetworkGrantVerifier.ValidateDnsServers(next,profile.DnsServers);
         string digest=Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(envelope.Payload)));
         lock(gate) {
             if(File.Exists(statePath)) {
@@ -88,6 +89,7 @@ internal sealed class BetaNetworkClient : IDisposable
         }
     }
     internal void Check(){lock(gate){NetworkGrantVerifier.Validate(grant,DateTimeOffset.UtcNow);routes?.Check();}}
+    internal IPAddress[] DnsServers(){lock(gate){Check();return NetworkGrantVerifier.ValidateDnsServers(grant,profile.DnsServers);}}
     internal byte[] Encode(byte[] packet){lock(gate){Check();return codec.EncodeOutgoing(packet);}}
     internal byte[] Decode(byte[] frame){lock(gate){Check();return codec.DecodeIncoming(frame);}}
     private void ReleaseRoutes(){lock(gate){try{routes?.Dispose();routes=null;}catch{Quarantine();throw;}}}

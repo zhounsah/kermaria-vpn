@@ -64,6 +64,15 @@ public static class NetworkGrantVerifier
         }
     }
     public static bool Allows(NetworkGrant grant, IPAddress address) => grant.AllowedPrefixes.Any(p=>Prefix(p).Contains(address));
+    public static IPAddress[] ValidateDnsServers(NetworkGrant grant, IReadOnlyList<string>? servers)
+    {
+        if(servers is null)return [];
+        if(servers.Count>8)throw new InvalidDataException("Trop de serveurs DNS");
+        var result=servers.Select(PrivateAddress).ToArray();
+        if(result.Distinct().Count()!=result.Length||result.Any(ip=>!Allows(grant,ip)))
+            throw new InvalidDataException("Serveur DNS absent des réseaux autorisés ou dupliqué");
+        return result;
+    }
     public static IPNetwork Prefix(string value)
     {
         if(!IPNetwork.TryParse(value,out var network) || network.BaseAddress.AddressFamily!=AddressFamily.InterNetwork || network.PrefixLength is <8 or >32 ||

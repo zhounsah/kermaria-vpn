@@ -11,6 +11,11 @@ var signed=NetworkGrantVerifier.Sign(grant,key,now);
 string publicKey=Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
 var verified=NetworkGrantVerifier.Verify(signed,publicKey,grant.ClientId,grant.ClientCertificateSha256,now);
 void Deny(Action action,string name){try{action();}catch(Exception e)when(e is InvalidDataException or CryptographicException or ArgumentException or FormatException){return;}throw new Exception("Refus manquant: "+name);}
+if(NetworkGrantVerifier.ValidateDnsServers(verified,["192.168.50.53"]).Single().ToString()!="192.168.50.53")throw new Exception("DNS autorisé absent");
+if(NetworkGrantVerifier.ValidateDnsServers(verified,null).Length!=0)throw new Exception("DNS implicite");
+Deny(()=>NetworkGrantVerifier.ValidateDnsServers(verified,["192.168.51.53"]),"DNS hors du droit signé");
+Deny(()=>NetworkGrantVerifier.ValidateDnsServers(verified,["8.8.8.8"]),"DNS public hors périmètre");
+Deny(()=>NetworkGrantVerifier.ValidateDnsServers(verified,["192.168.50.53","192.168.50.53"]),"DNS dupliqué");
 Deny(()=>NetworkGrantVerifier.Verify(signed,publicKey,"client-b",grant.ClientCertificateSha256,now),"autre identité");
 Deny(()=>NetworkGrantVerifier.Verify(signed,publicKey,grant.ClientId,new string('C',64),now),"autre certificat");
 Deny(()=>NetworkGrantVerifier.Verify(signed,publicKey,grant.ClientId,grant.ClientCertificateSha256,now.AddMinutes(11)),"expiration");

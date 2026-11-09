@@ -52,7 +52,7 @@ $m=New-Provision; $m.files[0].path='client.cer'; Reject {Assert-BetaProvisioning
 $m=New-Provision; $m.files[0].sha256='x'; Reject {Assert-BetaProvisioning $m $uuid $root} 'hash invalide'
 $m=New-Provision; $m.productVersion='0.3.0'; Reject {Assert-BetaProvisioning $m $uuid $root} 'version'
 $m=New-Provision; $m.productVersion='0.4.1'; Check ((Assert-BetaProvisioning $m $uuid $root).Count -eq 8) 'manifeste 0.4.1'
-$m=New-Provision; $m.productVersion='0.4.2'; Reject {Assert-BetaProvisioning $m $uuid $root} 'version future non approuvée'
+$m=New-Provision; $m.productVersion='0.4.3'; Reject {Assert-BetaProvisioning $m $uuid $root} 'version future non approuvée'
 Assert-BetaGatewayPayload '0.4.0' @('Kermaria.Agent.dll'); Check $true 'base sans dépendance Gateway'
 Assert-BetaGatewayPayload '0.4.1' @('Kermaria.Agent.dll','Kermaria.NetworkAccess.dll','Autre.dll'); Check $true 'dépendance Gateway et fichiers supplémentaires'
 Assert-BetaGatewayPayload '0.4.1' @('ABC123~1.DLL|Kermaria.NetworkAccess.dll'); Check $true 'nom MSI court et long'
@@ -91,6 +91,10 @@ function Gateway-Config([string]$url='https://update.invalid/machine/v1/network-
 $c=New-Configs; Validate $c '0.4.1'; Check $true '0.4.1 sans Gateway'
 $c=New-Configs; $c[0].Profiles[0] | Add-Member -NotePropertyName NetworkAccessEndpoint -NotePropertyValue $null; Validate $c '0.4.1'; Check $true 'Gateway null en 0.4.1'
 $c=Gateway-Config; Validate $c '0.4.1'; Check $true 'endpoint Gateway valide'
+$c=Gateway-Config; $c[0].Profiles[0]|Add-Member -NotePropertyName DnsServers -NotePropertyValue @('192.168.50.53'); Validate $c '0.4.2'; Check $true 'DNS explicites 0.4.2'
+Reject {Validate $c '0.4.1'} 'DNS incompatibles 0.4.1'
+$c=New-Configs; $c[0].Profiles[0]|Add-Member -NotePropertyName DnsServers -NotePropertyValue @('192.168.50.53'); Reject {Validate $c '0.4.2'} 'DNS sans grant'
+$c=Gateway-Config; $c[0].Profiles[0]|Add-Member -NotePropertyName DnsServers -NotePropertyValue @('192.168.50.53','192.168.50.53'); Reject {Validate $c '0.4.2'} 'DNS dupliqués'
 $c=Gateway-Config; Reject {Validate $c} 'Gateway incompatible 0.4.0'
 $c=New-Configs; $c[0].Profiles[0] | Add-Member -NotePropertyName NetworkAccessEndpoint -NotePropertyValue $null; Reject {Validate $c} 'propriété null incompatible 0.4.0'
 $c=Gateway-Config 'http://update.invalid/machine/v1/network-access/grant?clientId=client1&gateway=0'; Reject {Validate $c '0.4.1'} 'Gateway HTTP'
@@ -210,8 +214,8 @@ if($NativeMsiPath) {
             if(-not [guid]::TryParseExact($value[0],'B',[ref]$parsed) -or $parsed -eq [guid]::Empty){throw 'Identité MSI native invalide.'}
         }
         $version=@(Get-BetaMsiProperty $database 'ProductVersion')
-        if($version.Count -ne 1 -or $version[0] -cne '0.4.1'){throw 'Version MSI native incorrecte.'}
-        Assert-BetaGatewayPayload '0.4.1' @(Get-BetaMsiFileNames $database)
+        if($version.Count -ne 1 -or $version[0] -cnotin @('0.4.1','0.4.2')){throw 'Version MSI native incorrecte.'}
+        Assert-BetaGatewayPayload $version[0] @(Get-BetaMsiFileNames $database)
         'PASS natif en lecture seule : propriétés et table de fichiers du vrai MSI, sans installation.'
     } finally {
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database)
