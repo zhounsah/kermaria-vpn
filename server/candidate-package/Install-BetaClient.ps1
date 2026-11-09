@@ -90,8 +90,8 @@ function Assert-BetaConfigurations($Profiles,$Update,$Pipeline,$Renewal,$VpnTrus
 }
 function Get-BetaMsiProperty($Database,[string]$Name) {
     $view=$Database.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property``='$Name'"); $record=$null
-    try { $view.Execute(); $record=$view.Fetch(); if($null -eq $record){throw 'Propriété MSI absente.'}; $record.StringData(1) }
-    finally { if($null -ne $record){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)}; $view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
+    try { [void]$view.Execute(); $record=$view.Fetch(); if($null -eq $record){throw 'Propriété MSI absente.'}; $record.StringData(1) }
+    finally { if($null -ne $record){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)}; [void]$view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
 }
 function Assert-BetaGatewayPayload([string]$Version,[string[]]$FileNames) {
     if($Version -cne '0.4.1') { return }
@@ -101,12 +101,12 @@ function Assert-BetaGatewayPayload([string]$Version,[string[]]$FileNames) {
 function Get-BetaMsiFileNames($Database) {
     $view=$Database.OpenView('SELECT `FileName` FROM `File`'); $items=New-Object 'System.Collections.Generic.List[string]'
     try {
-        $view.Execute()
+        [void]$view.Execute()
         while($null -ne ($record=$view.Fetch())) {
             try { if($items.Count -ge 20000) { throw 'Table de fichiers MSI trop volumineuse.' }; $items.Add($record.StringData(1)) }
             finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record) }
         }
-    } finally { $view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
+    } finally { [void]$view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
     return $items.ToArray()
 }
 function Assert-BetaNoRelatedProduct {

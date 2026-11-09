@@ -1,10 +1,11 @@
+param([string]$NativeMsiPath)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $script=Join-Path (Split-Path $PSScriptRoot) 'Install-BetaClient.ps1'
 $tokens=$null; $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($script,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw "Analyse PS5.1 : $($errors[0].Message)"}
-foreach($name in @('Get-BetaSha256','Assert-BetaFields','Assert-BetaClientManifest','Assert-BetaProvisioning','Assert-BetaP256Spki','Assert-BetaConfigurations','Assert-BetaNewState','Get-BetaClientUri','Assert-BetaSignature','Assert-BetaGatewayPayload','Test-BetaBytesEqual','Get-BetaRootAlreadyTrusted','Set-BetaPublicRoot')) {
+foreach($name in @('Get-BetaSha256','Assert-BetaFields','Assert-BetaClientManifest','Assert-BetaProvisioning','Assert-BetaP256Spki','Assert-BetaConfigurations','Assert-BetaNewState','Get-BetaClientUri','Assert-BetaSignature','Assert-BetaGatewayPayload','Get-BetaMsiProperty','Get-BetaMsiFileNames','Test-BetaBytesEqual','Get-BetaRootAlreadyTrusted','Set-BetaPublicRoot')) {
     $def=$ast.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true)
     if(-not $def){throw "Fonction absente : $name"}; Invoke-Expression $def.Extent.Text
 }
@@ -183,3 +184,22 @@ $previous=-1; foreach($term in $sequence){$index=$body.IndexOf($term,[StringComp
 Check (-not $body.Contains('Remove-Item')) 'pas de suppression'
 Check (-not $body.Contains(' Connect')) 'pas de commande Connect'
 "PASS : $script:count contrôles de prévol et ordre, avec objets fictifs ; aucune installation."
+if($NativeMsiPath) {
+    $installer=New-Object -ComObject WindowsInstaller.Installer
+    $database=$installer.OpenDatabase([IO.Path]::GetFullPath($NativeMsiPath),0)
+    try {
+        foreach($property in @('ProductCode','UpgradeCode')) {
+            $value=@(Get-BetaMsiProperty $database $property)
+            if($value.Count -ne 1 -or $value[0] -isnot [string]){throw 'Résultat COM MSI non scalaire.'}
+            $parsed=[guid]::Empty
+            if(-not [guid]::TryParseExact($value[0],'B',[ref]$parsed) -or $parsed -eq [guid]::Empty){throw 'Identité MSI native invalide.'}
+        }
+        $version=@(Get-BetaMsiProperty $database 'ProductVersion')
+        if($version.Count -ne 1 -or $version[0] -cne '0.4.1'){throw 'Version MSI native incorrecte.'}
+        Assert-BetaGatewayPayload '0.4.1' @(Get-BetaMsiFileNames $database)
+        'PASS natif en lecture seule : propriétés et table de fichiers du vrai MSI, sans installation.'
+    } finally {
+        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database)
+        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer)
+    }
+}
