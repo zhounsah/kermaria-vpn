@@ -13,6 +13,10 @@ Test(WithCrl(@"C:\ProgramData\KermariaVPN\Candidate\Pki\public\ca.crl"),true);
 Test(WithCrl(@"\\server\share\ca.crl"),false);
 Test(WithCrl("relative.crl"),false);
 Console.WriteLine("Chemin CRL configurable sans partage ni chemin relatif : tests réussis");
+string AdminPath(string path)=>Json("10.1.2.3:443","10.1.2.4").Replace("\"shutdownSeconds\":5","\"shutdownSeconds\":5,\"administrationFile\":"+System.Text.Json.JsonSerializer.Serialize(path));
+Test(AdminPath(@"C:\ProgramData\KermariaVPN\EngineAdministration\settings.json"),true);
+Test(AdminPath(@"\\host\share\settings.json"),false);
+Test(AdminPath("relative.json"),false);
 
 if (!RelayExit.AcceptedDuringStop(0) || RelayExit.AcceptedDuringStop(75) || RelayExit.AcceptedDuringStop(1)) throw new Exception("Classification de sortie invalide");
 Console.WriteLine("Classification des sorties : tests réussis");

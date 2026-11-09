@@ -1,5 +1,5 @@
 //! ACTIVE_CANDIDATE: no independent antirollback anchor; never production ready.
-use kvp_server::{PolicySource, Server};
+use kvp_server::{ControlConfig, PolicySource, Server, StatusConfig};
 use rustls::pki_types::{
     CertificateDer, CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer,
 };
@@ -88,6 +88,12 @@ fn verify_provision(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let var = |key: &str| -> Result<String, Box<dyn std::error::Error>> { Ok(std::env::var(key)?) };
+    let admin = active_admin_config([
+        optional_env("KVPN_ACTIVE_STATUS_PORT")?,
+        optional_env("KVPN_ACTIVE_STATUS_TOKEN")?,
+        optional_env("KVPN_ACTIVE_CONTROL_TOKEN")?,
+        optional_env("KVPN_ACTIVE_CONTROL_JOURNAL")?,
+    ])?;
     if var("KVPN_ACTIVE_REQUIRE_CLIENT_CRL")? != "ACTIVE"
         || var("KVPN_ACTIVE_SHUTDOWN_STDIN")? != "ACTIVE"
         || std::env::var("KVPN_ACTIVE_MODE").is_ok_and(|v| v != "ACTIVE")
@@ -163,6 +169,34 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut server = Server::new_active_candidate(endpoints, policy, peers)?;
     server.set_policy_source(source);
+    let mut status_stop = None;
+    let mut status_task = if let Some((port, status_token, control_token, journal)) = admin {
+        let organization_id = var("KVPN_ACTIVE_POLICY_ORGANIZATION")?;
+        server.enable_control(ControlConfig {
+            organization_id: organization_id.clone(),
+            token: control_token,
+            journal_path: journal.into(),
+        })?;
+        let service = server.status_service(StatusConfig {
+            organization_id,
+            token: status_token,
+            port,
+        })?;
+        let listener = service.bind().await?;
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+        status_stop = Some(stop_tx);
+        let task = tokio::spawn(service.serve_with_shutdown(listener, async {
+            let _ = stop_rx.await;
+        }));
+        tokio::task::yield_now().await;
+        if task.is_finished() {
+            task.await.map_err(std::io::Error::other)??;
+            return Err("status stopped before ready".into());
+        }
+        Some(task)
+    } else {
+        None
+    };
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         let mut b = [0];
@@ -171,22 +205,99 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     eprintln!("{{\"event\":\"ready\",\"mode\":\"ACTIVE_CANDIDATE\"}}");
     let mut shutdown_ok = true;
+    let mut status_result = Ok(());
     server
         .run(async {
             tokio::select! {
                 command = rx => { shutdown_ok = matches!(command, Ok(true)); },
                 signal = tokio::signal::ctrl_c() => { shutdown_ok = signal.is_ok(); },
+                result = async { status_task.as_mut().unwrap().await }, if status_task.is_some() => {
+                    status_result = result.map_err(std::io::Error::other).and_then(|r| r);
+                    if status_result.is_ok() { status_result = Err(std::io::Error::other("status stopped")); }
+                    status_task = None;
+                },
             }
         })
         .await;
+    if let Some(task) = status_task {
+        if let Some(stop) = status_stop {
+            let _ = stop.send(());
+        }
+        status_result = task.await.map_err(std::io::Error::other).and_then(|r| r);
+    }
+    status_result?;
     if !shutdown_ok {
         return Err("invalid shutdown command".into());
     }
     Ok(())
 }
+
+fn optional_env(key: &str) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    match std::env::var(key) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(_) => Err("invalid active administration environment".into()),
+    }
+}
+
+fn active_admin_config(
+    values: [Option<String>; 4],
+) -> Result<Option<(u16, String, String, String)>, Box<dyn std::error::Error>> {
+    match values {
+        [None, None, None, None] => Ok(None),
+        [Some(port), Some(read), Some(control), Some(journal)] => {
+            let port: u16 = port.parse()?;
+            let valid_token =
+                |s: &str| (32..=256).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_graphic());
+            if port == 0
+                || !valid_token(&read)
+                || !valid_token(&control)
+                || read == control
+                || journal.is_empty()
+            {
+                return Err("invalid active administration configuration".into());
+            }
+            Ok(Some((port, read, control, journal)))
+        }
+        _ => Err("incomplete active administration configuration".into()),
+    }
+}
 #[cfg(test)]
 mod provision_tests {
     use super::*;
+    #[test]
+    fn admin_configuration_is_all_or_nothing() {
+        assert!(active_admin_config([None, None, None, None])
+            .unwrap()
+            .is_none());
+        assert!(active_admin_config([Some("5090".into()), None, None, None]).is_err());
+        let config = |port: &str, read: String, control: String, journal: &str| {
+            [
+                Some(port.into()),
+                Some(read),
+                Some(control),
+                Some(journal.into()),
+            ]
+        };
+        assert!(
+            active_admin_config(config("5090", "a".repeat(32), "b".repeat(32), "journal"))
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            active_admin_config(config("0", "a".repeat(32), "b".repeat(32), "journal")).is_err()
+        );
+        assert!(
+            active_admin_config(config("5090", "a".repeat(31), "b".repeat(32), "journal")).is_err()
+        );
+        assert!(
+            active_admin_config(config("5090", "a".repeat(32), "a".repeat(32), "journal")).is_err()
+        );
+        assert!(
+            active_admin_config(config("5090", "a".repeat(32), "b".repeat(257), "journal"))
+                .is_err()
+        );
+    }
     #[test]
     #[ignore = "requires KVPN_ACTIVE_TEST_PKI fixture"]
     fn fixture_positive_and_invalid_signature_or_crl_are_readonly() {

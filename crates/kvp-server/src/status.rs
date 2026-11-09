@@ -87,6 +87,8 @@ struct StatusQuery {
 }
 
 struct StatusState {
+    mode: &'static str,
+    active: bool,
     organization_id: String,
     token: String,
     engine: Arc<Mutex<State>>,
@@ -103,6 +105,7 @@ impl StatusService {
         config: StatusConfig,
         policy: Policy,
         engine: Arc<Mutex<State>>,
+        active: bool,
     ) -> Result<Self, ServerError> {
         if !super::valid_id(&config.organization_id)
             || !policy
@@ -124,6 +127,12 @@ impl StatusService {
         }
         Ok(Self {
             state: Arc::new(StatusState {
+                mode: if active {
+                    "ACTIVE_CANDIDATE"
+                } else {
+                    "LAB_ONLY"
+                },
+                active,
                 organization_id: config.organization_id,
                 token: config.token,
                 engine,
@@ -138,6 +147,15 @@ impl StatusService {
     }
 
     pub async fn serve(self, listener: TcpListener) -> io::Result<()> {
+        self.serve_with_shutdown(listener, std::future::pending())
+            .await
+    }
+
+    pub async fn serve_with_shutdown(
+        self,
+        listener: TcpListener,
+        shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> io::Result<()> {
         if !listener.local_addr()?.ip().is_loopback() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -147,7 +165,13 @@ impl StatusService {
         let app = Router::new()
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/providers", get(providers))
-            .route(
+            .route("/internal/v1/session-targets", get(session_targets))
+            .route("/internal/v1/effective-sessions", get(effective_sessions))
+            .route("/internal/v1/sessions/disconnect", post(disconnect_session));
+        let app = if self.state.active {
+            app
+        } else {
+            app.route(
                 "/internal/v1/provider-planning-evidence",
                 get(provider_planning_evidence),
             )
@@ -159,14 +183,15 @@ impl StatusService {
             .route("/internal/v1/enrollments/pending", get(pending_enrollment))
             .route("/internal/v1/enrollments/apply", post(confirm_enrollment))
             .route("/internal/v1/hubs/delete", post(delete_hub))
-            .route("/internal/v1/session-targets", get(session_targets))
-            .route("/internal/v1/effective-sessions", get(effective_sessions))
             .route("/internal/v1/effective-l3", get(effective_l3))
             .route("/internal/v1/owned-resources", get(owned_resources))
-            .route("/internal/v1/sessions/disconnect", post(disconnect_session))
+        };
+        let app = app
             .layer(DefaultBodyLimit::max(16384))
             .with_state(self.state);
-        axum::serve(listener, app).await
+        axum::serve(listener, app)
+            .with_graceful_shutdown(shutdown)
+            .await
     }
 }
 
@@ -717,7 +742,7 @@ async fn providers(
         },
     ];
     Ok(Json(
-        serde_json::json!({"version":1, "mode":"LAB_ONLY", "organization":snapshot.organization,
+        serde_json::json!({"version":1, "mode":snapshot.mode, "organization":snapshot.organization,
         "source":"engine", "fallback":false, "quicObservedSessions":snapshot.sessions.len(), "providers":providers}),
     ))
 }
@@ -1042,7 +1067,7 @@ async fn status(
         .collect();
     Ok(Json(Snapshot {
         version: 2,
-        mode: "LAB_ONLY",
+        mode: source.mode,
         organization: source.organization_id.clone(),
         engine_state: "available",
         hubs,
@@ -1231,7 +1256,7 @@ async fn effective_sessions(
             "state": "connected"
         })).collect();
     Ok(Json(
-        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization,
+        serde_json::json!({"mode":source.mode, "organization":query.organization,
         "revision":engine.policy.revision.to_string(), "sessions":sessions}),
     ))
 }
@@ -1297,7 +1322,7 @@ async fn session_targets(
         })
         .collect();
     Ok(Json(
-        serde_json::json!({"mode":"LAB_ONLY", "organization":query.organization, "sessions":sessions}),
+        serde_json::json!({"mode":source.mode, "organization":query.organization, "sessions":sessions}),
     ))
 }
 
@@ -1373,12 +1398,12 @@ async fn disconnect_session(
             let purged = hub.forget_port(port).unwrap_or(0);
             eprintln!(
                 "{}",
-                serde_json::json!({"event":"admin_session_disconnected", "organization_id":key.0, "hub_id":key.1, "port_id":port, "entries":purged, "mode":"LAB_ONLY"})
+                serde_json::json!({"event":"admin_session_disconnected", "organization_id":key.0, "hub_id":key.1, "port_id":port, "entries":purged, "mode":source.mode})
             );
         }
     }
     Ok(Json(
-        serde_json::json!({"mode":"LAB_ONLY", "organization":source.organization_id, "id":request.id, "result":if replay {"replayed"} else {"disconnected"}}),
+        serde_json::json!({"mode":source.mode, "organization":source.organization_id, "id":request.id, "result":if replay {"replayed"} else {"disconnected"}}),
     ))
 }
 
@@ -1552,6 +1577,26 @@ mod tests {
         String::from_utf8(response).unwrap()
     }
 
+    async fn post_request(
+        address: std::net::SocketAddr,
+        token: &str,
+        path: &str,
+        body: &str,
+    ) -> String {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let message = format!("POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        stream.write_all(message.as_bytes()).await.unwrap();
+        let mut response = Vec::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            stream.read_to_end(&mut response),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        String::from_utf8(response).unwrap()
+    }
+
     #[tokio::test]
     async fn status_is_authenticated_and_scoped_to_one_organization() {
         let policy = Policy {
@@ -1631,6 +1676,116 @@ mod tests {
         };
         engine.lock().unwrap().control =
             Some(crate::control::ControlStore::open(control_config()).unwrap());
+        let active = StatusService::new(
+            StatusConfig {
+                organization_id: "org-a".into(),
+                token: "a".repeat(32),
+                port: 0,
+            },
+            policy.clone(),
+            engine.clone(),
+            true,
+        )
+        .unwrap();
+        let listener = active.bind().await.unwrap();
+        let active_address = listener.local_addr().unwrap();
+        let active_task = tokio::spawn(active.serve(listener));
+        for (path, token) in [
+            ("/internal/v1/status?organization=org-a", "a"),
+            ("/internal/v1/providers?organization=org-a", "a"),
+            ("/internal/v1/effective-sessions?organization=org-a", "b"),
+            ("/internal/v1/session-targets?organization=org-a", "b"),
+        ] {
+            let response = get_request(active_address, &token.repeat(32), path).await;
+            assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+            let value: serde_json::Value =
+                serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+            assert_eq!(value["mode"], "ACTIVE_CANDIDATE");
+            if path.starts_with("/internal/v1/status?") {
+                assert_eq!(value["version"], 2);
+                assert_eq!(value["sessions"][0]["state"], "connected");
+                let counters = value["hubs"][0]["counters"].as_object().unwrap();
+                assert_eq!(counters.len(), 7);
+                assert!(counters.values().all(|v| v.is_string()));
+                assert_eq!(counters["received"], "1");
+            }
+            assert!(get_request(active_address, "wrong", path)
+                .await
+                .starts_with("HTTP/1.1 401"));
+            assert!(get_request(
+                active_address,
+                &token.repeat(32),
+                &path.replace("org-a", "org-b")
+            )
+            .await
+            .starts_with("HTTP/1.1 403"));
+        }
+        assert!(get_request(
+            active_address,
+            &"a".repeat(32),
+            "/internal/v1/session-targets?organization=org-a"
+        )
+        .await
+        .starts_with("HTTP/1.1 401"));
+        for path in [
+            "/internal/v1/hubs",
+            "/internal/v1/enrollments",
+            "/internal/v1/providers/plan",
+            "/internal/v1/effective-l3",
+        ] {
+            assert!(post_request(active_address, &"b".repeat(32), path, "{}")
+                .await
+                .starts_with("HTTP/1.1 404"));
+        }
+        let body = format!("{{\"organization\":\"org-a\",\"id\":\"hub\",\"name\":\"1-{}\",\"reasonHash\":\"{}\",\"key\":\"11111111-1111-1111-1111-111111111111\"}}", "01".repeat(16), "a".repeat(64));
+        assert!(post_request(
+            active_address,
+            &"a".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body
+        )
+        .await
+        .starts_with("HTTP/1.1 401"));
+        assert!(post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body.replace("org-a", "org-b")
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
+        let disconnected = post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body,
+        )
+        .await;
+        assert!(disconnected.starts_with("HTTP/1.1 200"), "{disconnected}");
+        let value: serde_json::Value =
+            serde_json::from_str(disconnected.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["mode"], "ACTIVE_CANDIDATE");
+        assert_eq!(value["result"], "disconnected");
+        let replay = post_request(
+            active_address,
+            &"b".repeat(32),
+            "/internal/v1/sessions/disconnect",
+            &body,
+        )
+        .await;
+        assert!(replay.contains("\"replayed\""));
+        active_task.abort();
+        let (sender, _receiver) = mpsc::channel(1);
+        engine.lock().unwrap().sessions.insert(
+            ("org-a".into(), "hub".into(), 1),
+            crate::ActiveSession {
+                sender,
+                generation: [1; 16],
+                certificate_sha256: None,
+                admitted: true,
+                closer: None,
+            },
+        );
         let service = StatusService::new(
             StatusConfig {
                 organization_id: "org-a".into(),
@@ -1639,6 +1794,7 @@ mod tests {
             },
             policy,
             engine.clone(),
+            false,
         )
         .unwrap();
         let listener = service.bind().await.unwrap();
@@ -1655,6 +1811,7 @@ mod tests {
         let body = response.split("\r\n\r\n").nth(1).unwrap();
         let snapshot: serde_json::Value = serde_json::from_str(body).unwrap();
         assert_eq!(snapshot["version"], 2);
+        assert_eq!(snapshot["mode"], "LAB_ONLY");
         assert_eq!(snapshot["organization"], "org-a");
         assert_eq!(snapshot["sessions"][0]["portId"], 1);
         assert_eq!(snapshot["hubs"][0]["ports"][0]["state"], "connected");

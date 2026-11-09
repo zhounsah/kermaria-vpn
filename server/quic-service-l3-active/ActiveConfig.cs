@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Kermaria.QuicActive;
 
 public sealed record ActiveConfig(string Schema, string Mode, string BinarySha256, string Organization,
-    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds, string? CrlPath = null, string? CrlHealthUrl = null, bool AllowHostGateway = false)
+    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds, string? CrlPath = null, string? CrlHealthUrl = null, bool AllowHostGateway = false,string? AdministrationFile=null)
 {
     private static bool IsPrivateHost(IPAddress ip)
     {
@@ -32,6 +32,7 @@ public sealed record ActiveConfig(string Schema, string Mode, string BinarySha25
             c.Listeners is null || c.Listeners.Length is < 1 or > 2 || c.AllowedPeers is null || c.AllowedPeers.Length is < 1 or > 32 || c.ShutdownSeconds is < 1 or > 30)
             throw new InvalidDataException("Configuration active invalide.");
         var listeners = new HashSet<IPEndPoint>();
+        if(c.AdministrationFile is not null && (!Path.IsPathFullyQualified(c.AdministrationFile)||c.AdministrationFile.StartsWith(@"\\",StringComparison.Ordinal)||Path.GetFullPath(c.AdministrationFile)!=c.AdministrationFile))throw new InvalidDataException("Configuration d'administration locale absolue requise.");
         if (c.CrlPath is not null && (!Path.IsPathFullyQualified(c.CrlPath) || c.CrlPath.StartsWith(@"\\",StringComparison.Ordinal) ||
             !string.Equals(Path.GetFullPath(c.CrlPath),c.CrlPath,StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Chemin CRL local absolu requis.");

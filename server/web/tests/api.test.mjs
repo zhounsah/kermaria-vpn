@@ -3,13 +3,21 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan, requestProviderConnect } from "../src/api.ts";
 import { ProviderConnectAttempt, providerConnectInput, ProviderPlanAttempt } from "../src/api.ts";
-import { deploymentLabel, loadDeploymentInfo } from "../src/deploymentMode.ts";
+import { deploymentLabel, deploymentSubtitle, loadDeploymentInfo } from "../src/deploymentMode.ts";
 
-test("mode réel avant connexion : préproduction, laboratoire et indisponibilité distincts", async t => {
+test("mode avant connexion : branding neutre, laboratoire et indisponibilité distincts", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
-  assert.equal(deploymentLabel("PREPRODUCTION_CANDIDATE", "fr"), "Préproduction");
+  assert.equal(deploymentLabel("PREPRODUCTION_CANDIDATE", "fr"), "Kermaria VPN");
+  assert.equal(deploymentLabel("PREPRODUCTION_CANDIDATE", "en"), "Kermaria VPN");
   assert.equal(deploymentLabel("LAB_ONLY", "fr"), "Laboratoire");
+  assert.equal(deploymentLabel("LAB_ONLY", "en"), "Laboratory");
   assert.equal(deploymentLabel(undefined, "fr"), "Mode indisponible");
+  assert.equal(deploymentLabel(undefined, "en"), "Mode unavailable");
+  assert.equal(deploymentSubtitle("PREPRODUCTION_CANDIDATE", "fr"), "Administration de Kermaria VPN.");
+  assert.equal(deploymentSubtitle("PREPRODUCTION_CANDIDATE", "en"), "Kermaria VPN administration.");
+  assert.equal(deploymentSubtitle("LAB_ONLY", "fr"), "Supervision et configuration de Kermaria VPN en laboratoire.");
+  assert.equal(deploymentSubtitle("LAB_ONLY", "en"), "Monitor and configure Kermaria VPN in a laboratory.");
+  assert.equal(deploymentSubtitle(undefined, "fr"), "Administration de Kermaria VPN.");
   globalThis.fetch = async (url, options) => { assert.equal(url, "/deployment.json"); assert.equal(options.cache, "no-store"); return json({schema:1, mode:"PREPRODUCTION_CANDIDATE",windowsAuthentication:true}); };
   assert.equal((await loadDeploymentInfo()).windowsAuthentication, true);
   for (const value of [{schema:1,mode:"PRODUCTION",windowsAuthentication:true}, {schema:1,mode:"LAB_ONLY"}, {schema:2,mode:"LAB_ONLY",windowsAuthentication:false}]) {
@@ -218,6 +226,17 @@ test("transmet motif et idempotence sans organisation choisie par le client", as
   snapshot.hubs[0].counters.received = "1";
   snapshot.organization = "autre";
   await assert.rejects(loadDashboard("token"), /unexpected/);
+});
+
+test("instantané : métadonnées optionnelles des clients et de la passerelle conservées", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  const counters = {received:"0",receivedBytes:"0",forwarded:"0",forwardedBytes:"0",dropped:"0",rateLimited:"0",macFlaps:"0"};
+  const snapshot = {version:2, mode:"LAB_ONLY", organization:"org-lab", engineState:"available", connectedClients:1, hubs:[{id:"lab",ports:[{id:1,state:"connected"},{id:2,state:"connected"}],counters}], sessions:[{hubId:"lab",portId:1,state:"connected",clientId:"poste-a",role:"client"},{hubId:"lab",portId:2,state:"connected",clientId:null,role:"gateway"}]};
+  globalThis.fetch = async url => url.endsWith("/health") ? json({mode:"LAB_ONLY",engineState:"available"}) : url.endsWith("/hubs") ? json({organization:"org-lab",hubs:[]}) : url.endsWith("/audit") ? json({entries:[]}) : url.endsWith("/capabilities") ? json(capabilities) : url.endsWith("/providers") ? json(inventory) : json(snapshot);
+  assert.deepEqual((await loadDashboard("token")).engine, snapshot);
+  snapshot.connectedClients = null;
+  delete snapshot.sessions[0].clientId; delete snapshot.sessions[0].role;
+  assert.deepEqual((await loadDashboard("token")).engine, snapshot);
 });
 
 test("transmet une clé de reprise stable pour le hub moteur", async t => {

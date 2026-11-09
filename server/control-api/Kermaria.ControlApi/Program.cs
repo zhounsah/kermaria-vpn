@@ -134,7 +134,7 @@ using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery(), renewal: updateBootstrap?.CreateRenewal()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null)
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null,string? EngineMode=null)
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -151,6 +151,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
 
     public void Validate()
     {
+        if(EngineMode is not (null or "LAB_ONLY" or "ACTIVE_CANDIDATE")||(EngineMode=="ACTIVE_CANDIDATE"&&(DeploymentScope!="PREPRODUCTION_CANDIDATE"||EnginePort is null||ControlToken.Length<32)))throw new InvalidOperationException("Mode du moteur actif explicitement configuré requis");
         if (DeploymentScope is not ("LAB_ONLY" or "PREPRODUCTION_CANDIDATE") || !ValidIdentityToken(AdminToken) || !ValidIdentityToken(AuditorToken) || AdminToken == AuditorToken ||
             !ValidId(Organization) || string.IsNullOrWhiteSpace(AuditPath) || Port is < 0 or > 65535 ||
             (EnginePort is not null && (EnginePort is < 1 or > 65535 || EngineToken.Length < 32 || EngineToken == AdminToken || EngineToken == AuditorToken)) ||
@@ -631,7 +632,7 @@ public static class ControlApi
         {
             var p = (Principal)c.Items["principal"]!;
             return Results.Ok(new { mode = settings.DeploymentScope, organization = p.Organization, role = p.Role,
-                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)),
+                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)&&(settings.EngineMode!="ACTIVE_CANDIDATE"||permission is "observe" or "engine.session.disconnect")),
                 engineReadConfigured = settings.EnginePort is not null,
                 engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });
         });
@@ -1019,7 +1020,7 @@ public sealed record EngineCreateResult(string Mode, string Organization, string
 public sealed record EnginePort(uint Id, string State);
 public sealed record EngineCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
 public sealed record EngineHub(string Id, EnginePort[] Ports, EngineCounters Counters);
-public sealed record EngineSession(string HubId, uint PortId, string State);
+public sealed record EngineSession(string HubId, uint PortId, string State,string? ClientId=null,string? Role=null);
 public sealed record SessionTarget(string HubId, uint PortId, string Generation);
 public sealed record SessionTargets(string Mode, string Organization, SessionTarget[] Sessions);
 public sealed record EffectiveSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint);
@@ -1027,7 +1028,7 @@ public sealed record EffectiveSessions(string Mode, string Organization, string 
 public sealed record EffectiveL3Grant(string Mode, string Organization, string HubId, uint PortId,
     string CertificateSha256, string Revision, string Generation, string PolicySha256,
     string PolicyDocumentBase64, string PolicySignatureBase64, JsonElement[] Routes, JsonElement[] Dns);
-public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions);
+public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions,int? ConnectedClients=null);
 public sealed record EngineProvider(string Id, string State, bool? L2, bool? L3);
 public sealed record ProviderInventory(int Version, string Mode, string Organization, string Source, bool? Fallback, int? QuicObservedSessions, EngineProvider[] Providers);
 public sealed record ProviderPlanningEvidence(int Version, string Mode, string Organization, string Source,
@@ -1050,6 +1051,8 @@ public sealed partial class EngineStatusClient : IDisposable
         _ => true
     };
     public EngineStatusClient(LabSettings settings, TimeProvider? clock = null) { this.settings = settings; this.clock = clock ?? TimeProvider.System; }
+    private string ExpectedMode=>settings.EngineMode??"LAB_ONLY";
+    private string PublicMode(string mode)=>ExpectedMode=="ACTIVE_CANDIDATE"?settings.DeploymentScope:mode;
     public void Dispose() => client.Dispose();
     public async Task<ProviderPlanningEvidence?> ReadProviderPlanningEvidence(string organization, CancellationToken cancellation)
     {
@@ -1107,13 +1110,13 @@ public sealed partial class EngineStatusClient : IDisposable
             };
             if (!Unique(json.RootElement)) return null;
             var inventory = json.Deserialize<ProviderInventory>(JsonOptions);
-            if (inventory is null || inventory.Version != 1 || inventory.Mode != "LAB_ONLY" || inventory.Organization != organization ||
+            if (inventory is null || inventory.Version != 1 || inventory.Mode != ExpectedMode || inventory.Organization != organization ||
                 inventory.Source != "engine" || inventory.Fallback != false || inventory.QuicObservedSessions is null or < 0 or > 256 ||
                 inventory.Providers is null || inventory.Providers.Length != 5 || inventory.Providers.Any(p => p is null)) return null;
             var providers = inventory.Providers.ToDictionary(p => p.Id ?? "", StringComparer.Ordinal);
             if (providers.Count != 5 || !providers.TryGetValue("quic", out var quic) || quic.State != "unavailable" || quic.L2 != true || quic.L3 != true ||
                 new[] { "ikev2", "openvpn", "sstp", "wireguard" }.Any(id => !providers.TryGetValue(id, out var p) || p.State != "unsupported" || p.L2 != false || p.L3 != false)) return null;
-            return inventory;
+            return inventory with{Mode=PublicMode(inventory.Mode)};
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
@@ -1240,8 +1243,8 @@ public sealed partial class EngineStatusClient : IDisposable
             using var parsed = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
             if (!Unambiguous(parsed.RootElement)) return null;
             var value = parsed.RootElement.Deserialize<EffectiveSessions>(JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || !ulong.TryParse(value.Revision, out var revision) || revision == 0 || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.Revision || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(s => s is null || !LabSettings.ValidId(s.HubId ?? "") || s.PortId == 0 || !ValidGeneration(s.Generation) || s.State != "connected" || !ValidThumbprint(s.CertificateThumbprint)) || value.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != value.Sessions.Length) return null;
-            return value;
+            if (value is null || value.Mode != ExpectedMode || value.Organization != organization || !ulong.TryParse(value.Revision, out var revision) || revision == 0 || revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.Revision || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(s => s is null || !LabSettings.ValidId(s.HubId ?? "") || s.PortId == 0 || !ValidGeneration(s.Generation) || s.State != "connected" || !ValidThumbprint(s.CertificateThumbprint)) || value.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            return value with{Mode=PublicMode(value.Mode)};
         } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
     }
     public async Task<SessionTargets?> ReadTargets(string organization, CancellationToken cancellation)
@@ -1256,8 +1259,8 @@ public sealed partial class EngineStatusClient : IDisposable
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 65536) return null;
             var value = JsonSerializer.Deserialize<SessionTargets>(bytes, JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !LabSettings.ValidId(x.HubId ?? "") || x.PortId == 0 || !ValidGeneration(x.Generation)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
-            return value;
+            if (value is null || value.Mode != ExpectedMode || value.Organization != organization || value.Sessions is null || value.Sessions.Length > 256 || value.Sessions.Any(x => x is null || !LabSettings.ValidId(x.HubId ?? "") || x.PortId == 0 || !ValidGeneration(x.Generation)) || value.Sessions.Select(x => (x.HubId, x.PortId)).Distinct().Count() != value.Sessions.Length) return null;
+            return value with{Mode=PublicMode(value.Mode)};
         } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }
     }
     public async Task<(int Status, object? Result)> Disconnect(string organization, DisconnectInput input, string reasonHash, Guid key, CancellationToken cancellation)
@@ -1275,8 +1278,8 @@ public sealed partial class EngineStatusClient : IDisposable
             var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
             if (bytes.Length > 4096) return (503, null);
             var value = JsonSerializer.Deserialize<EngineCreateResult>(bytes, JsonOptions);
-            if (value is null || value.Mode != "LAB_ONLY" || value.Organization != organization || value.Id != input.HubId || value.Result is not ("disconnected" or "replayed")) return (503, null);
-            return (200, value);
+            if (value is null || value.Mode != ExpectedMode || value.Organization != organization || value.Id != input.HubId || value.Result is not ("disconnected" or "replayed")) return (503, null);
+            return (200, value with{Mode=PublicMode(value.Mode)});
         } catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return (503, null); }
     }
     public async Task<EngineSnapshot?> Read(string organization, CancellationToken cancellation)
@@ -1301,7 +1304,7 @@ public sealed partial class EngineStatusClient : IDisposable
                 buffer.Write(chunk, 0, count);
             }
             var snapshot = JsonSerializer.Deserialize<EngineSnapshot>(buffer.ToArray(), JsonOptions);
-            if (snapshot is null || snapshot.Version != 2 || snapshot.Mode != "LAB_ONLY" || snapshot.Organization != organization || snapshot.EngineState != "available" || snapshot.Hubs is null || snapshot.Sessions is null || snapshot.Hubs.Length > 256 || snapshot.Sessions.Length > 256) return null;
+            if (snapshot is null || snapshot.Version != 2 || snapshot.Mode != ExpectedMode || snapshot.Organization != organization || snapshot.EngineState != "available" || snapshot.Hubs is null || snapshot.Sessions is null || snapshot.Hubs.Length > 256 || snapshot.Sessions.Length > 256) return null;
             if (snapshot.Hubs.Any(h => h is null || !LabSettings.ValidId(h.Id ?? "") || h.Ports is null || h.Ports.Length > 256 || h.Ports.Any(p => p is null || p.Id <= 0 || p.State is not ("connected" or "disconnected" or "unknown"))) || snapshot.Hubs.Select(h => h.Id).Distinct().Count() != snapshot.Hubs.Length) return null;
             if (snapshot.Hubs.Any(h => h.Ports.Select(p => p.Id).Distinct().Count() != h.Ports.Length)) return null;
             // Compteurs décimaux canoniques u64 : aucun arrondi côté navigateur.
@@ -1312,6 +1315,8 @@ public sealed partial class EngineStatusClient : IDisposable
             if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
             // Chaque port connecté doit correspondre à une session unique dans le même instantané.
             if (snapshot.Hubs.Sum(h => h.Ports.Count(p => p.State == "connected")) != snapshot.Sessions.Length) return null;
+            snapshot=snapshot with{Mode=PublicMode(snapshot.Mode)};
+            if(ExpectedMode=="ACTIVE_CANDIDATE")return await DecorateActive(snapshot,cancellation);
             return snapshot;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or OperationCanceledException) { return null; }

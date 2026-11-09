@@ -14,6 +14,11 @@ export async function loadDeploymentInfo(): Promise<DeploymentInfo> {
 }
 export function deploymentLabel(mode: DeploymentMode | undefined, language: "fr" | "en"): string {
   if (mode === "LAB_ONLY") return language === "fr" ? "Laboratoire" : "Laboratory";
-  if (mode === "PREPRODUCTION_CANDIDATE") return language === "fr" ? "Préproduction" : "Preproduction";
+  if (mode === "PREPRODUCTION_CANDIDATE") return "Kermaria VPN";
   return language === "fr" ? "Mode indisponible" : "Mode unavailable";
+}
+
+export function deploymentSubtitle(mode: DeploymentMode | undefined, language: "fr" | "en"): string {
+  if (mode === "LAB_ONLY") return language === "fr" ? "Supervision et configuration de Kermaria VPN en laboratoire." : "Monitor and configure Kermaria VPN in a laboratory.";
+  return language === "fr" ? "Administration de Kermaria VPN." : "Kermaria VPN administration.";
 }

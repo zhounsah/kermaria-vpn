@@ -534,7 +534,12 @@ impl Server {
     }
 
     pub fn status_service(&self, config: StatusConfig) -> Result<StatusService, ServerError> {
-        StatusService::new(config, self.policy.policy().clone(), self.state.clone())
+        StatusService::new(
+            config,
+            self.policy.policy().clone(),
+            self.state.clone(),
+            self.active_candidate,
+        )
     }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
         Self::new_inner(vec![endpoint], verified, None, false)

@@ -65,6 +65,7 @@ internal sealed class RelayService : IHostedService
             info.Environment["KVPN_ACTIVE_POLICY_STATE"] = P("policy-state");
             info.Environment["KVPN_ACTIVE_POLICY_JOURNAL_KEY"] = P("journal-key.bin");
             info.Environment["KVPN_ACTIVE_ALLOWED_PEERS"] = string.Join(',', config.AllowedPeers);
+            if(config.AdministrationFile is not null)ActiveAdministration.Load(config.AdministrationFile).Apply(info);
             foreach (var arg in new[] { config.Listeners[0], P("server.der"), P("server-key.der"), P("client-ca.der"), P("policy.json"), P("policy.sig"), P("policy-public.bin") }) info.ArgumentList.Add(arg);
             if (config.Listeners.Length == 2) { info.ArgumentList.Add("--second-listen"); info.ArgumentList.Add(config.Listeners[1]); }
             relayInfo = info;
