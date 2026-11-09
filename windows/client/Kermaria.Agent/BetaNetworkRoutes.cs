@@ -48,7 +48,8 @@ internal sealed class BetaNetworkRoutes : IDisposable
         foreach(string prefix in desired.Except(owned.Keys,StringComparer.Ordinal)) {
             var network=NetworkGrantVerifier.Prefix(prefix);byte[] mask=new byte[4];
             for(int bit=0;bit<network.PrefixLength;bit++)mask[bit/8]|=(byte)(1<<(7-bit%8));
-            var row=new NativeIpv4Route{Destination=Number(network.BaseAddress),Mask=BitConverter.ToUInt32(mask),NextHop=Number(gateway),InterfaceIndex=index,Type=4,Protocol=3,Metric1=256,Metric2=uint.MaxValue,Metric3=uint.MaxValue,Metric4=uint.MaxValue,Metric5=uint.MaxValue};
+            // Prefer an existing directly attached subnet while keeping these specific routes above a default route.
+            var row=new NativeIpv4Route{Destination=Number(network.BaseAddress),Mask=BitConverter.ToUInt32(mask),NextHop=Number(gateway),InterfaceIndex=index,Type=4,Protocol=3,Metric1=1024,Metric2=uint.MaxValue,Metric3=uint.MaxValue,Metric4=uint.MaxValue,Metric5=uint.MaxValue};
             Add(prefix,row);
         }
         foreach(string prefix in owned.Keys.Where(p=>p!="transport"&&!desired.Contains(p)).ToArray())Remove(prefix);
