@@ -42,11 +42,11 @@ public static class NetworkGrantVerifier
     }
     public static void Validate(NetworkGrant grant, DateTimeOffset now)
     {
+        CheckLifetime(grant, now);
         if(grant.Schema!="kermaria-vpn-network-grant-v1" || !Id(grant.Organization) || !Id(grant.ClientId) || !Id(grant.Hub) ||
             !Hash(grant.ClientCertificateSha256) || !Hash(grant.GatewayCertificateSha256) ||
             string.Equals(grant.ClientCertificateSha256,grant.GatewayCertificateSha256,StringComparison.OrdinalIgnoreCase) ||
-            grant.ConfigurationRevision<=0 || grant.GrantSequence<=0 || grant.NotBefore>=grant.ExpiresAt ||
-            grant.ExpiresAt-grant.NotBefore>TimeSpan.FromMinutes(15) || now<grant.NotBefore || now>=grant.ExpiresAt ||
+            grant.ConfigurationRevision<=0 || grant.GrantSequence<=0 ||
             grant.ClientPort==0 || grant.GatewayPort==0 || grant.ClientPort==grant.GatewayPort || grant.Vlan is <1 or >4094)
             throw new InvalidDataException("Droit réseau incohérent ou expiré");
         var a=PrivateAddress(grant.ClientIp); var b=PrivateAddress(grant.GatewayIp);
@@ -62,6 +62,14 @@ public static class NetworkGrantVerifier
             for(int j=0;j<i;j++) if(prefixes[i].Contains(prefixes[j].BaseAddress)||prefixes[j].Contains(prefixes[i].BaseAddress))
                 throw new InvalidDataException("Préfixes réseau superposés");
         }
+    }
+    // Le droit doit avoir passé Verify/Validate avant publication. Ce contrôle reste
+    // nécessaire à chaque E/S, sans reparser sa structure et ses préfixes immuables.
+    public static void CheckLifetime(NetworkGrant grant, DateTimeOffset now)
+    {
+        if (grant.NotBefore >= grant.ExpiresAt || grant.ExpiresAt - grant.NotBefore > TimeSpan.FromMinutes(15) ||
+            now < grant.NotBefore || now >= grant.ExpiresAt)
+            throw new InvalidDataException("Droit réseau incohérent ou expiré");
     }
     public static bool Allows(NetworkGrant grant, IPAddress address) => grant.AllowedPrefixes.Any(p=>Prefix(p).Contains(address));
     public static IPAddress[] ValidateDnsServers(NetworkGrant grant, IReadOnlyList<string>? servers)

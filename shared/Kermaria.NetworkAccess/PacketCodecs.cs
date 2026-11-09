@@ -6,6 +6,8 @@ namespace Kermaria.NetworkAccess;
 internal sealed class PacketCodec(NetworkGrant grant, bool gateway)
 {
     private readonly byte[] clientMac=NetworkGrantVerifier.Mac(grant.ClientMac), gatewayMac=NetworkGrantVerifier.Mac(grant.GatewayMac);
+    private readonly IPAddress clientAddress=IPAddress.Parse(grant.ClientIp);
+    private readonly IPNetwork[] prefixes=grant.AllowedPrefixes.Select(NetworkGrantVerifier.Prefix).ToArray();
     internal byte[] Encode(ReadOnlySpan<byte> packet)
     {
         Check(packet,!gateway);
@@ -27,8 +29,10 @@ internal sealed class PacketCodec(NetworkGrant grant, bool gateway)
         if(packet.Length is <20 or >1500 || packet[0]!=0x45 || BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(2,2))!=packet.Length ||
             (BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(6,2))&0xbfff)!=0 || packet[8]==0) throw new InvalidDataException("IPv4 réseau non pris en charge");
         var source=new IPAddress(packet.Slice(12,4)); var destination=new IPAddress(packet.Slice(16,4));
-        var client=IPAddress.Parse(grant.ClientIp);
-        if(fromClient ? !source.Equals(client)||!NetworkGrantVerifier.Allows(grant,destination) : !destination.Equals(client)||!NetworkGrantVerifier.Allows(grant,source))
+        var resource=fromClient ? destination : source;
+        bool allowed=false;
+        foreach(var prefix in prefixes)if(prefix.Contains(resource)){allowed=true;break;}
+        if(fromClient ? !source.Equals(clientAddress)||!allowed : !destination.Equals(clientAddress)||!allowed)
             throw new InvalidDataException("Accès réseau refusé par la politique");
         uint sum=0;for(int i=0;i<20;i+=2)sum+=BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(i,2));
         while(sum>0xffff)sum=(sum&0xffff)+(sum>>16);if(sum!=0xffff)throw new InvalidDataException("Somme IPv4 invalide");

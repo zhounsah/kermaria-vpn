@@ -10,7 +10,7 @@ internal interface IGatewayTransport : IAsyncDisposable
 
 internal interface IGatewayDevice : IDisposable
 {
-    byte[]? Read();
+    ValueTask<byte[]> ReadAsync(CancellationToken cancellation);
     bool Write(byte[] packet);
 }
 
@@ -46,8 +46,8 @@ internal static class GatewayPacketPump
             while (true)
             {
                 Check();
-                byte[]? packet = device.Read();
-                if (packet is null) { await Task.Delay(10, stop.Token).ConfigureAwait(false); continue; }
+                byte[] packet = await device.ReadAsync(stop.Token).ConfigureAwait(false);
+                Check();
                 byte[] frame;
                 try { frame = encodeReturn(packet); }
                 catch (InvalidDataException) { rejected?.Invoke("outgoing_policy_denied"); continue; }

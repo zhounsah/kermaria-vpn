@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Microsoft.Win32.SafeHandles;
 
 namespace Kermaria.Agent;
 
@@ -18,7 +19,9 @@ public sealed class WintunDevice : IDisposable
     private const uint MinCapacity = 0x20000, MaxCapacity = 0x4000000;
     private const int MaxPacket = 0xffff, NoMoreItems = 259, BufferOverflow = 111;
     private readonly object gate = new();
+    private readonly CancellationTokenSource lifetime = new();
     private FileStream? pinnedFile;
+    private EventWaitHandle? readEvent;
     private IntPtr library, adapter, session;
     private CreateAdapter? createAdapter;
     private OpenAdapter? openAdapter;
@@ -26,6 +29,7 @@ public sealed class WintunDevice : IDisposable
     private GetAdapterLuid? getAdapterLuid;
     private StartSession? startSession;
     private EndSession? endSession;
+    private GetReadWaitEvent? getReadWaitEvent;
     private ReceivePacket? receivePacket;
     private ReleasePacket? releasePacket;
     private AllocatePacket? allocatePacket;
@@ -67,6 +71,7 @@ public sealed class WintunDevice : IDisposable
             result.getAdapterLuid = result.Resolve<GetAdapterLuid>("WintunGetAdapterLUID");
             result.startSession = result.Resolve<StartSession>("WintunStartSession");
             result.endSession = result.Resolve<EndSession>("WintunEndSession");
+            result.getReadWaitEvent = result.Resolve<GetReadWaitEvent>("WintunGetReadWaitEvent");
             result.receivePacket = result.Resolve<ReceivePacket>("WintunReceivePacket");
             result.releasePacket = result.Resolve<ReleasePacket>("WintunReleaseReceivePacket");
             result.allocatePacket = result.Resolve<AllocatePacket>("WintunAllocateSendPacket");
@@ -148,6 +153,54 @@ public sealed class WintunDevice : IDisposable
         }
     }
 
+    /// <summary>Attend le prochain paquet sans sonder l'anneau ; l'annulation et la fermeture interrompent l'attente.</summary>
+    public async ValueTask<byte[]> ReadPacketAsync(CancellationToken cancellationToken)
+    {
+        CancellationTokenSource? stop = null;
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Task pending;
+                lock (gate)
+                {
+                    EnsureSession();
+                    byte[]? packet = TryReadPacket();
+                    if (packet is not null) return packet;
+                    readEvent ??= DuplicateReadEvent();
+                    stop ??= CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+                    // L'enregistrement est créé sous gate avant que Dispose puisse fermer l'événement.
+                    // RegisterWaitForSingleObject conserve le SafeHandle jusqu'à son désenregistrement.
+                    pending = WintunEventWait.WaitAsync(readEvent, stop.Token);
+                }
+                try { await pending.ConfigureAwait(false); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && lifetime.IsCancellationRequested)
+                { throw new ObjectDisposedException(nameof(WintunDevice)); }
+            }
+        }
+        finally { stop?.Dispose(); }
+    }
+
+    // Appelé sous gate, une seule fois par session et seulement si l'anneau est vide.
+    private EventWaitHandle DuplicateReadEvent()
+    {
+        IntPtr source = getReadWaitEvent!(session);
+        if (source == IntPtr.Zero) throw new InvalidOperationException("Événement de lecture Wintun absent.");
+        var wait = new EventWaitHandle(false, EventResetMode.AutoReset);
+        IntPtr process = GetCurrentProcess();
+        if (!DuplicateHandle(process, source, process, out IntPtr duplicate, 0, false, 2))
+        {
+            int error = Marshal.GetLastWin32Error();
+            wait.Dispose();
+            throw new Win32Exception(error);
+        }
+        var previous = wait.SafeWaitHandle;
+        wait.SafeWaitHandle = new SafeWaitHandle(duplicate, ownsHandle: true);
+        previous.Dispose();
+        return wait;
+    }
+
     /// <summary>Retourne false si l'anneau d'envoi est plein ; le paquet est injecté dans l'adaptateur.</summary>
     public bool TryWritePacket(byte[] packet)
     {
@@ -190,9 +243,12 @@ public sealed class WintunDevice : IDisposable
     {
         lock (gate)
         {
+            lifetime.Cancel();
             try { if (session != IntPtr.Zero) { endSession!(session); session = IntPtr.Zero; } }
             finally
             {
+                // Les enregistrements actifs conservent leur référence au SafeHandle jusqu'au nettoyage.
+                readEvent?.Dispose(); readEvent = null;
                 try { if (adapter != IntPtr.Zero) { closeAdapter!(adapter); adapter = IntPtr.Zero; } }
                 finally
                 {
@@ -210,6 +266,7 @@ public sealed class WintunDevice : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void GetAdapterLuid(IntPtr adapter, out ulong luid);
     [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr StartSession(IntPtr adapter, uint capacity);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void EndSession(IntPtr session);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate IntPtr GetReadWaitEvent(IntPtr session);
     [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr ReceivePacket(IntPtr session, out uint size);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void ReleasePacket(IntPtr session, IntPtr packet);
     [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)] private delegate IntPtr AllocatePacket(IntPtr session, uint size);
@@ -217,5 +274,30 @@ public sealed class WintunDevice : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr LoadLibraryExW(string fileName, IntPtr file, uint flags);
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true, SetLastError = true)] private static extern IntPtr GetProcAddress(IntPtr module, string name);
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DuplicateHandle(IntPtr sourceProcess, IntPtr source, IntPtr targetProcess, out IntPtr target, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
+}
+
+// L'enregistrement ne prend jamais possession du handle Wintun : l'appelant fournit un duplicata.
+internal static class WintunEventWait
+{
+    internal static async Task WaitAsync(WaitHandle handle, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RegisteredWaitHandle registration = ThreadPool.RegisterWaitForSingleObject(handle,
+            static (state, _) => ((TaskCompletionSource)state!).TrySetResult(), completion, Timeout.Infinite, true);
+        try
+        {
+            using var cancellation = cancellationToken.Register(static state =>
+            {
+                var (source, token) = ((TaskCompletionSource, CancellationToken))state!;
+                source.TrySetCanceled(token);
+            }, (completion, cancellationToken));
+            await completion.Task.ConfigureAwait(false);
+        }
+        finally { registration.Unregister(null); }
+    }
 }

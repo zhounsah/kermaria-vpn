@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--data-path"))
+{
+    DataPathTests.Run(args.Contains("--benchmark-readonly"));
+    return;
+}
 await ServiceArchitectureTests.Run();
 
 if (args.Length == 2 && args[0] == "--manifest-json")

@@ -45,4 +45,14 @@ var spoof=client.EncodeOutgoing(outbound);Packet("10.245.1.9","192.168.50.42").C
 Deny(()=>gateway.DecodeClient(spoof),"usurpation IP");
 var mac=client.EncodeOutgoing(outbound);mac[6]^=4;
 Deny(()=>gateway.DecodeClient(mac),"usurpation MAC");
+// Une modification ultérieure du tableau source ne doit jamais élargir un codec
+// déjà associé à un droit vérifié. Le renouvellement construit un nouveau codec.
+var mutable=grant with { AllowedPrefixes=["192.168.50.0/24"] };
+var pinnedClient=new ClientPacketCodec(mutable);
+mutable.AllowedPrefixes[0]="192.168.51.0/24";
+Deny(()=>pinnedClient.EncodeOutgoing(Packet(grant.ClientIp,"192.168.51.42")),"modification du catalogue après compilation");
+if(!pinnedClient.EncodeOutgoing(outbound).AsSpan().SequenceEqual(client.EncodeOutgoing(outbound)))throw new Exception("Politique compilée altérée");
+NetworkGrantVerifier.CheckLifetime(verified,now);
+Deny(()=>NetworkGrantVerifier.CheckLifetime(verified,verified.NotBefore.AddTicks(-1)),"droit pas encore valable");
+Deny(()=>NetworkGrantVerifier.CheckLifetime(verified,verified.ExpiresAt),"expiration exacte du chemin rapide");
 Console.WriteLine("PASS droits signés et codecs IPv4 sur fixtures : identité, expiration, signature, préfixes, refus serveur et retour.");

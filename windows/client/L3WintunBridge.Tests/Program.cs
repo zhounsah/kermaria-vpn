@@ -13,6 +13,7 @@ internal static class BridgeTests
     static IPAddress ai = IPAddress.Parse("198.18.0.1"), bi = IPAddress.Parse("198.18.0.2");
     static async Task Main()
     {
+        await WintunEventWaitChecks.Run();
         TestConfig();
         TestActiveIpPair();
         await TestController();

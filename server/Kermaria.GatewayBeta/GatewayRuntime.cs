@@ -42,6 +42,11 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
         if(!stoppingToken.IsCancellationRequested) throw new IOException("Une session gateway s'est arrêtée");
     }
 
+    private sealed record GrantSnapshot(NetworkGrant Grant, GatewayPacketCodec Codec, byte[] GatewayMac)
+    {
+        internal static GrantSnapshot Create(NetworkGrant grant) => new(grant, new GatewayPacketCodec(grant), NetworkGrantVerifier.Mac(grant.GatewayMac));
+    }
+
     private async Task RunPeer(GatewayConfiguration cfg,GatewayPeer peer,CancellationToken stop)
     {
         string trust=Path.Combine(Root,"trust"); RequireDirectory(trust);
@@ -75,47 +80,48 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
                 throw new InvalidDataException("Pool et ressources en recouvrement");
             return result;
         }
-        NetworkGrant current=await Fetch();
+        GrantSnapshot current=GrantSnapshot.Create(await Fetch());
         await FreshCrlVerifier.VerifyLeafAsync(certificate,root.RawData,cfg.RootSha256,cfg.CrlUrl,Path.Combine(trust,"gateway-client-crl.json"),TimeSpan.FromSeconds(5),stop,cfg.SourceDistributionPoint);
         await using var connection=await QuicTransportActive.ConnectAsync(new(IPAddress.Parse(cfg.TransportAddress),0),new(IPAddress.Parse(cfg.TransportAddress),cfg.TransportPort),
-            cfg.ServerName,root,certificate,cfg.Organization,current.Hub,stop,allowHostGateway:true);
+            cfg.ServerName,root,certificate,cfg.Organization,current.Grant.Hub,stop,allowHostGateway:true);
         var admission=connection.Admission;
         void Check()
         {
-            NetworkGrantVerifier.Validate(Volatile.Read(ref current),DateTimeOffset.UtcNow);
-            var g=Volatile.Read(ref current);
-            if(!NetworkGrantVerifier.Mac(g.GatewayMac).AsSpan().SequenceEqual(admission.Mac.Span)||admission.Port!=g.GatewayPort||admission.Vlan!=g.Vlan)
+            var snapshot=Volatile.Read(ref current);
+            var g=snapshot.Grant;
+            NetworkGrantVerifier.CheckLifetime(g,DateTimeOffset.UtcNow);
+            if(!snapshot.GatewayMac.AsSpan().SequenceEqual(admission.Mac.Span)||admission.Port!=g.GatewayPort||admission.Vlan!=g.Vlan)
                 throw new AuthenticationException("Admission gateway non liée au droit");
             _=admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
         }
         Check();
         using var device=WintunDevice.Load(cfg.WintunPath,WintunDevice.OfficialAmd64Sha256);
-        var guid=L3ActiveAdapterIdentity.ForProfile(cfg.Organization,current.Hub,"gateway-"+peer.ClientId);
+        var guid=L3ActiveAdapterIdentity.ForProfile(cfg.Organization,current.Grant.Hub,"gateway-"+peer.ClientId);
         device.Open("KermariaGateway-"+peer.ClientId,true,"KermariaGateway",guid);device.Start();
         uint index=device.GetInterfaceIndex();
-        using var network=WindowsGatewayNetworkBackend.Prepare(index,guid,current.GatewayIp,current.ClientIp,cfg.PoolPrefix,cfg.NatName,Path.Combine(Root,"network-state"));
+        using var network=WindowsGatewayNetworkBackend.Prepare(index,guid,current.Grant.GatewayIp,current.Grant.ClientIp,cfg.PoolPrefix,cfg.NatName,Path.Combine(Root,"network-state"));
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(stop);
         async Task Refresh()
         {
-            while(true){await Task.Delay(TimeSpan.FromSeconds(30),linked.Token);var next=await Fetch();var prior=Volatile.Read(ref current);
+            while(true){await Task.Delay(TimeSpan.FromSeconds(30),linked.Token);var next=await Fetch();var prior=Volatile.Read(ref current).Grant;
                 if(next.GrantSequence<prior.GrantSequence||next.ConfigurationRevision<prior.ConfigurationRevision||next.ClientIp!=prior.ClientIp||next.GatewayIp!=prior.GatewayIp||next.Hub!=prior.Hub||next.ClientPort!=prior.ClientPort||next.GatewayPort!=prior.GatewayPort||next.Vlan!=prior.Vlan||next.ClientMac!=prior.ClientMac||next.GatewayMac!=prior.GatewayMac)
                     throw new InvalidDataException("Changement d'identité ou rejeu de droits");
-                Volatile.Write(ref current,next);connection.CheckRevocation();}
+                Volatile.Write(ref current,GrantSnapshot.Create(next));connection.CheckRevocation();}
         }
         await using var wire=new Transport(connection);
         using var adapter=new Device(device);
         var refusals=new PacketRefusalLogLimiter(TimeProvider.System,TimeSpan.FromSeconds(30));
-        var pump=GatewayPacketPump.RunAsync(wire,adapter,frame=>new GatewayPacketCodec(Volatile.Read(ref current)).DecodeClient(frame),
-            packet=>new GatewayPacketCodec(Volatile.Read(ref current)).EncodeReturn(packet),Check,
-            ready=>log.LogInformation("gateway_peer {Client} {Ready} {Revision}",peer.ClientId,ready,Volatile.Read(ref current).ConfigurationRevision),linked.Token,
-            reason=>refusals.Record(reason,(category,suppressed)=>log.LogWarning("gateway_packet_refused {Client} {Revision} {Reason} {SuppressedCount}",peer.ClientId,Volatile.Read(ref current).ConfigurationRevision,category,suppressed)));
+        var pump=GatewayPacketPump.RunAsync(wire,adapter,frame=>Volatile.Read(ref current).Codec.DecodeClient(frame),
+            packet=>Volatile.Read(ref current).Codec.EncodeReturn(packet),Check,
+            ready=>log.LogInformation("gateway_peer {Client} {Ready} {Revision}",peer.ClientId,ready,Volatile.Read(ref current).Grant.ConfigurationRevision),linked.Token,
+            reason=>refusals.Record(reason,(category,suppressed)=>log.LogWarning("gateway_packet_refused {Client} {Revision} {Reason} {SuppressedCount}",peer.ClientId,Volatile.Read(ref current).Grant.ConfigurationRevision,category,suppressed)));
         var refresh=Refresh();
         try {await await Task.WhenAny(pump,refresh);}
         finally {linked.Cancel();try{await Task.WhenAll(pump,refresh);}catch{}}
     }
     private static void RequireDirectory(string path){var d=new DirectoryInfo(path);PilotProfilesLab.CheckDirectory(d);L3ServiceLab.RequireDacl(d.GetAccessControl());}
     private static void CheckFile(string path){var f=new FileInfo(path);PilotProfilesLab.CheckAcl(f.GetAccessControl());L3ServiceLab.RequireDacl(f.GetAccessControl());if((f.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Fichier redirigé");}
-    private sealed class Device(WintunDevice device):IGatewayDevice{public byte[]? Read()=>device.TryReadPacket();public bool Write(byte[] packet)=>device.TryWritePacket(packet);public void Dispose(){} }
+    private sealed class Device(WintunDevice device):IGatewayDevice{public ValueTask<byte[]> ReadAsync(CancellationToken token)=>device.ReadPacketAsync(token);public bool Write(byte[] packet)=>device.TryWritePacket(packet);public void Dispose(){} }
     private sealed class Transport(QuicTransportActive transport):IGatewayTransport{public ValueTask<byte[]?> ReadAsync(CancellationToken token)=>transport.ReadAsync(token);public ValueTask WriteAsync(ReadOnlyMemory<byte> frame,CancellationToken token)=>transport.WriteAsync(frame,token);public ValueTask DisposeAsync()=>ValueTask.CompletedTask;}
 }
 

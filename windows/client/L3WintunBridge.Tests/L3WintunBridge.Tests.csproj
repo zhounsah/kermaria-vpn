@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><StartupObject>BridgeTests</StartupObject></PropertyGroup>
   <ItemGroup><Compile Include="../Kermaria.Agent/*.cs" Exclude="../Kermaria.Agent/Program.cs" Link="Agent/%(Filename)%(Extension)" /><Compile Include="../Kermaria.Client/Agent.cs" Link="AgentClient.cs" /><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
-<ItemGroup><ProjectReference Include="../../../server/pki/Kermaria.Crl/Kermaria.Crl.csproj" /><ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" /></ItemGroup></Project>
+<ItemGroup><ProjectReference Include="../../../server/pki/Kermaria.Crl/Kermaria.Crl.csproj" /><ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" /><ProjectReference Include="../../../shared/Kermaria.ServiceProtocol/Kermaria.ServiceProtocol.csproj" /></ItemGroup></Project>

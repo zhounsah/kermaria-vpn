@@ -15,6 +15,8 @@ internal sealed class BetaNetworkRoutes : IDisposable
     private readonly IPAddress transportAddress;
     private readonly Dictionary<string,NativeIpv4Route> owned=[];
     private bool disposed;
+    private readonly WindowsRouteChangeSource changes;
+    private readonly RouteValidationCache validation;
     [DllImport("iphlpapi.dll")] private static extern uint GetBestRoute(uint destination,uint source,out NativeIpv4Route row);
     internal BetaNetworkRoutes(uint index,IPAddress gateway,IPAddress transport,IWindowsRouteApi? api=null)
     {
@@ -29,6 +31,8 @@ internal sealed class BetaNetworkRoutes : IDisposable
         physical=candidates[0];
         physical.Destination=Number(transport);physical.Mask=uint.MaxValue;physical.Policy=0;physical.Protocol=3;physical.Age=0;physical.Metric1=Math.Max(256,physical.Metric1);
         transportRoute=physical;
+        changes=new WindowsRouteChangeSource();
+        validation=new RouteValidationCache(CheckNative,()=>changes.Generation);
     }
     private void ProtectTransport()
     {
@@ -44,7 +48,7 @@ internal sealed class BetaNetworkRoutes : IDisposable
     {
         if(disposed)throw new ObjectDisposedException(nameof(BetaNetworkRoutes));
         if(grant.AllowedPrefixes.Any(p=>NetworkGrantVerifier.Prefix(p).Contains(transportAddress)))ProtectTransport();
-        Check();var desired=grant.AllowedPrefixes.ToHashSet(StringComparer.Ordinal);
+        validation.Check(force:true);var desired=grant.AllowedPrefixes.ToHashSet(StringComparer.Ordinal);
         foreach(string prefix in desired.Except(owned.Keys,StringComparer.Ordinal)) {
             var network=NetworkGrantVerifier.Prefix(prefix);byte[] mask=new byte[4];
             for(int bit=0;bit<network.PrefixLength;bit++)mask[bit/8]|=(byte)(1<<(7-bit%8));
@@ -53,7 +57,7 @@ internal sealed class BetaNetworkRoutes : IDisposable
             Add(prefix,row);
         }
         foreach(string prefix in owned.Keys.Where(p=>p!="transport"&&!desired.Contains(p)).ToArray())Remove(prefix);
-        Check();
+        validation.Check(force:true);
     }
     private void Add(string key,NativeIpv4Route row)
     {
@@ -66,6 +70,11 @@ internal sealed class BetaNetworkRoutes : IDisposable
         owned[key]=created[0]; // Keep the exact kernel-normalized row for subsequent checks/removal.
     }
     internal void Check()
+    {
+        ObjectDisposedException.ThrowIf(disposed,this);
+        validation.Check();
+    }
+    private void CheckNative()
     {
         var rows=api.List();
         foreach(var row in owned.Values)if(rows.Count(r=>Same(r,row))!=1)throw new InvalidDataException("Route possédée absente ou ambiguë");
@@ -81,7 +90,8 @@ internal sealed class BetaNetworkRoutes : IDisposable
     public void Dispose()
     {
         if(disposed)return;disposed=true;
-        foreach(string key in owned.Keys.Reverse().ToArray())Remove(key);
+        try { foreach(string key in owned.Keys.Reverse().ToArray())Remove(key); }
+        finally { changes.Dispose(); }
     }
     private static uint Number(IPAddress ip)=>BitConverter.ToUInt32(ip.GetAddressBytes());
     private static bool Same(NativeIpv4Route a,NativeIpv4Route b)=>a.Destination==b.Destination&&a.Mask==b.Mask&&a.NextHop==b.NextHop&&a.InterfaceIndex==b.InterfaceIndex&&a.Protocol==b.Protocol&&a.Type==b.Type&&a.Policy==b.Policy&&a.Metric1==b.Metric1;

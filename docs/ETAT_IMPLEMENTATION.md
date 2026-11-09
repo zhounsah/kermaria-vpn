@@ -1,4 +1,8 @@
 
+## Réactivité Wintun/QUIC — correctif en source, 9 novembre 2026
+
+Attente Wintun sur événement, cache des routes invalidé par notifications Windows avec filet monotone d'une seconde, contrôles temporels des droits sans reconstruction de leur structure et codecs préparés par renouvellement. Tests locaux de droits/ACL, invalidation et échec terminal des routes, annulation/drainage Wintun et passerelle : PASS sur doubles et événements Windows locaux. Le microbanc natif en lecture seule réduit fortement le coût CPU des contrôles de routes ; il ne prouve aucun débit QUIC ni gain RDP réel. Aucune pose, reconnexion ou modification de réseau de production. [Mesures, portée et plan de retour arrière](PERFORMANCES_CHEMIN_DONNEES_20261109.md).
+
 ## Packaging client 0.5.0 — contrôle de structure, 9 novembre 2026
 
 Le packaging source vise désormais le produit unique **Kermaria VPN**, sous `Program Files\Kermaria VPN`, avec conservation de la famille MSI active et détection de l’ancien produit passif pour désinstallation transactionnelle. Les profils et journaux ProgramData ainsi que les clés CNG ne sont pas réinitialisés par ce changement MSI. Le contrôle de santé de l’updater vise les nouveaux chemins et identités ; le prévol historique distingue les composants 0.4.x de ceux de 0.5.0.
