@@ -8,9 +8,11 @@ param(
     [string]$QuicPackageDirectory,
     [string]$CrlPublishDirectory,
     [string]$ClientMsiPath,
+    [switch]$BetaClient,
     [switch]$AllowDirtyCandidate
 )
 $ErrorActionPreference='Stop'
+if($BetaClient -and $Role -ne 'client'){throw 'BetaClient est réservé au paquet client.'}
 $source=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $dirty=@(& git -C $source status --porcelain --untracked-files=no)
 if($LASTEXITCODE -ne 0 -or ($dirty.Count -and -not $AllowDirtyCandidate)){throw 'Sources suivies non propres ; candidat de développement explicite requis.'}
@@ -38,9 +40,18 @@ if($Role -eq 'server') {
     if($CandidateRemoteSigning){& (Join-Path $source 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory (Split-Path $ClientMsiPath) -ArtifactPath @($ClientMsiPath) -VerifyOnly|Out-Null}
     else{$msi=Get-AuthenticodeSignature -LiteralPath $ClientMsiPath;if($msi.Status -ne 'Valid' -or $msi.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'MSI client non signé par le signataire approuvé.'}}
     Copy-Item -LiteralPath $ClientMsiPath -Destination $output
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-CandidateClient.ps1') -Destination $output
+    if($BetaClient) {
+        foreach($name in @('Install-BetaClient.ps1','Prepare-BetaClientRequest.ps1','README-BetaClient.md')) {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $output
+        }
+    }else{Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-CandidateClient.ps1') -Destination $output}
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Common.ps1') -Destination $output
+if($BetaClient) {
+    foreach($scriptFile in Get-ChildItem -LiteralPath $output -File -Filter '*.ps1') {
+        [IO.File]::WriteAllText($scriptFile.FullName,[IO.File]::ReadAllText($scriptFile.FullName,[Text.Encoding]::UTF8),[Text.UTF8Encoding]::new($true))
+    }
+}
 if($CandidateRemoteSigning){Copy-Item -LiteralPath (Join-Path $source '../mission-v2-13/public/candidate-code-signer.cer') -Destination (Join-Path $output 'code-signer-public.cer')}
 else{Export-Certificate -Cert $cert -FilePath (Join-Path $output 'code-signer-public.cer')|Out-Null}
 $owned=@(Get-ChildItem -LiteralPath $output -Recurse -File|Where-Object {
