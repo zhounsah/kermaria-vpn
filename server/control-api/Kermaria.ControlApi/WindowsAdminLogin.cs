@@ -20,7 +20,7 @@ internal static class WindowsAdminLogin
             return null;
         try {
             return AuthorizeFixtureBoundary(identity.IsAuthenticated, identity.User?.Value, groupSid, organization,
-                sid => new WindowsPrincipal(identity).IsInRole(new SecurityIdentifier(sid)));
+                sid => OperatingSystem.IsWindows() && new WindowsPrincipal(identity).IsInRole(new SecurityIdentifier(sid)));
         } catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or ArgumentException) {
             return null;
         }

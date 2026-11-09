@@ -30,7 +30,7 @@ if (args.Length > 0 && args[0] is "--service-candidate" or "--initialize-update-
     using var update = UpdateStoreBootstrap.Open(config.UpdateRoot!, config.Organization, false, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, expectedMode: "PREPRODUCTION_CANDIDATE");
     await ControlApi.Build([], config.Settings(auditPath), updateStore: update.Store, machineJournal: update.MachineJournal, inventory: update.Inventory,
         machineUpdateDelivery: update.CreateDelivery(), renewal: update.CreateRenewal(), windowsService: true, auditGuard: CheckAudit,
-        windowsServiceName: "KermariaVpnControlApiCandidate").RunAsync();
+        windowsServiceName: "KermariaVpnControlApiCandidate", networkAuthorityFactory: (store,root) => new NetworkGrantAuthority(root,store,config.Organization,update.CreateNetworkSigner())).RunAsync();
     return;
 }
 
@@ -134,7 +134,7 @@ using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery(), renewal: updateBootstrap?.CreateRenewal()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null)
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null)
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -164,6 +164,7 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
         AdminHttps?.Validate(this);
+        if(NetworkAccessRoot is not null && (!Path.IsPathFullyQualified(NetworkAccessRoot)||NetworkAccessRoot.StartsWith(@"\\",StringComparison.Ordinal))) throw new InvalidDataException("Racine réseau locale explicite requise");
     }
 
     private static bool ValidIdentityToken(string token)
@@ -460,7 +461,7 @@ public static class ControlApi
         return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right);
     }
 
-    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null, string windowsServiceName = "KermariaVpnControlApiLab", UpdateRenewalService? renewal = null)
+    public static WebApplication Build(string[] args, LabSettings settings, TimeProvider? clock = null, UpdateStore? updateStore = null, UpdateMachineJournal? machineJournal = null, string? webRoot = null, bool windowsService = false, Action<string>? auditGuard = null, MachineUpdateDelivery? machineUpdateDelivery = null, MachineInventoryStore? inventory = null, string windowsServiceName = "KermariaVpnControlApiLab", UpdateRenewalService? renewal = null, Func<NetworkAccessStore,string,NetworkGrantAuthority>? networkAuthorityFactory = null)
     {
         settings.Validate();
         var machine = settings.Machine is null ? null : MachineEndpoint.Load(settings.Machine);
@@ -510,6 +511,7 @@ public static class ControlApi
         var state = new LabState(settings.AuditPath, auditGuard, enrollmentRoot is null ? null :
             certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"), settings.DeploymentScope);
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
+        NetworkGrantAuthority? networkAuthority=null;
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         if (enrollmentRoot is not null) app.Lifetime.ApplicationStopped.Register(enrollmentRoot.Dispose);
         // Le listener mTLS machine est traité avant le middleware d'authentification Windows.
@@ -520,7 +522,7 @@ public static class ControlApi
             var correlation = Guid.NewGuid().ToString("N");
             context.Items["correlation"] = correlation;
             context.Items["deploymentScope"] = settings.DeploymentScope;
-            await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System, renewal);
+            await machine.Handle(context, settings.Organization, engine, state, correlation, machineJournal, updateStore, machineUpdateDelivery, inventory, clock ?? TimeProvider.System, renewal, networkAuthority);
         });
         if (settings.AllowedWindowsAdminGroupSid is not null) app.UseAuthentication();
         app.Use(async (context, next) =>
@@ -612,6 +614,11 @@ public static class ControlApi
         });
 
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
+        var networkStore=NetworkAccessEndpoints.Map(app, state, settings.Organization, clock ?? TimeProvider.System, settings.NetworkAccessRoot);
+        if(networkStore is not null && settings.NetworkAccessRoot is not null && networkAuthorityFactory is not null) {
+            try { networkAuthority=networkAuthorityFactory(networkStore,settings.NetworkAccessRoot); app.Lifetime.ApplicationStopped.Register(networkAuthority.Dispose); }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or ArgumentException) { app.Logger.LogError("Network grant authority unavailable: {Type}",error.GetType().Name); }
+        }
         UpdateEnrollmentEndpoints.Map(app, state, clock ?? TimeProvider.System,
             machine is { FreshCrlEnabled: true } ? machine.VerifyFreshEnrollmentCrlAsync : null);
         app.MapGet("/api/v1/health", async (HttpContext c) => { var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted); return Results.Ok(new { mode = settings.DeploymentScope, engineState = snapshot is null ? "unavailable" : "available", apiState = "available" }); });

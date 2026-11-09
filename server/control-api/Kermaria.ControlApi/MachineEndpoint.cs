@@ -173,7 +173,7 @@ public sealed class MachineEndpoint : IDisposable
     public bool IsListener(HttpContext context) => context.Connection.LocalPort == settings.Port &&
         context.Connection.LocalIpAddress is { } local && addresses.Any(a => a.Equals(local));
 
-    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null, MachineInventoryStore? inventory = null, TimeProvider? clock = null, UpdateRenewalService? renewal = null)
+    public async Task Handle(HttpContext context, string organization, EngineStatusClient engine, LabState audit, string correlation, UpdateMachineJournal? machineJournal = null, UpdateStore? updateStore = null, MachineUpdateDelivery? delivery = null, MachineInventoryStore? inventory = null, TimeProvider? clock = null, UpdateRenewalService? renewal = null, NetworkGrantAuthority? networkAuthority = null)
     {
         if (settings.Mode == "PREPRODUCTION_CANDIDATE" || freshCrl is not null) {
             var crlActor = new Principal("machine", "machine", organization);
@@ -189,6 +189,23 @@ public sealed class MachineEndpoint : IDisposable
                 context.Response.StatusCode = 503; return;
             }
             if (!audit.Audit(crlActor, "machine.crl.fresh", "", "verified", correlation)) { context.Response.StatusCode = 503; return; }
+        }
+        if(context.Request.Path=="/machine/v1/network-access/grant" && context.Request.IsHttps && HttpMethods.IsGet(context.Request.Method)) {
+            var networkActor=new Principal("network-client","machine",organization);
+            if(!audit.Audit(networkActor,"machine.network.grant","","attempt",correlation)){context.Response.StatusCode=503;return;}
+            if(context.Request.Headers.ContainsKey("Authorization")||context.Request.Headers.ContainsKey("Cookie")||context.Request.Headers.ContainsKey("Origin")||
+                context.Request.Query.Count!=2||context.Request.Query["clientId"].Count!=1||context.Request.Query["gateway"].Count!=1||
+                !LabSettings.ValidId(context.Request.Query["clientId"].ToString())||context.Request.Query["gateway"].ToString() is not ("0" or "1")) {context.Response.StatusCode=400;return;}
+            if(networkAuthority is null){context.Response.StatusCode=503;return;}
+            try {
+                var certificate=await context.Connection.GetClientCertificateAsync(context.RequestAborted)??throw new MachineAuthorizationDeniedException();
+                string pin=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(certificate.RawData));
+                var grant=networkAuthority.Issue(context.Request.Query["clientId"].ToString(),pin,context.Request.Query["gateway"]=="1",(clock??TimeProvider.System).GetUtcNow());
+                if(!audit.Audit(networkActor,"machine.network.grant",context.Request.Query["clientId"].ToString(),"issued",correlation)){context.Response.StatusCode=503;return;}
+                await context.Response.WriteAsJsonAsync(grant,context.RequestAborted);
+            } catch(MachineAuthorizationDeniedException){audit.Audit(networkActor,"machine.network.grant","","denied",correlation);context.Response.StatusCode=403;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidDataException or JsonException or ArgumentException){audit.Audit(networkActor,"machine.network.grant","","unavailable",correlation);context.Response.StatusCode=503;}
+            return;
         }
         if (context.Request.IsHttps && context.Request.Path == "/machine/v1/updates/renew" && HttpMethods.IsPost(context.Request.Method))
         {

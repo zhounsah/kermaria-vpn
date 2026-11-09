@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Quic;
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography;
@@ -32,7 +33,7 @@ internal sealed class QuicTransportActive : IAsyncDisposable
         if (cert.RawData.AsSpan().SequenceEqual(root.RawData) || !chain.Build(cert)) throw new AuthenticationException("Certificat invalide ou révocation non vérifiable");
     }
     internal void CheckRevocation() { ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2"); ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1"); fresh?.CheckAsync(client,server,root,CancellationToken.None).GetAwaiter().GetResult(); }
-    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name)
+    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name, bool allowHostGateway = false)
     {
         static bool ValidAddress(IPAddress address)
         {
@@ -42,14 +43,22 @@ internal sealed class QuicTransportActive : IAsyncDisposable
                 !(b[0] == 255) && !address.Equals(IPAddress.Broadcast);
         }
         if (local is null || remote is null || local.Port != 0 || remote.Port is < 1 or > 65535 ||
-            !ValidAddress(local.Address) || !ValidAddress(remote.Address) || local.Address.Equals(remote.Address) ||
+            !ValidAddress(local.Address) || !ValidAddress(remote.Address) || (!allowHostGateway && local.Address.Equals(remote.Address)) ||
             string.IsNullOrWhiteSpace(name) || name.Length > 253 || name != name.Trim() || Uri.CheckHostName(name) != UriHostNameType.Dns)
             throw new ArgumentException("Paramètres de transport actif invalides");
     }
     internal static async Task<QuicTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
-        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop, CandidateVpnRevocation? fresh = null)
+        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop, CandidateVpnRevocation? fresh = null, bool allowHostGateway = false)
     {
-        ValidateEndpoint(local, remote, name);
+        ValidateEndpoint(local, remote, name, allowHostGateway);
+        if (allowHostGateway)
+        {
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Passerelle Windows requise");
+            int matches = NetworkInterface.GetAllNetworkInterfaces().Count(n =>
+                n.OperationalStatus == OperationalStatus.Up &&
+                n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(local.Address)));
+            if (matches != 1) throw new ArgumentException("Adresse locale de passerelle absente ou ambiguë");
+        }
         ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         X509Certificate2? server = null;
         var alpn = new SslApplicationProtocol("kermaria/3");

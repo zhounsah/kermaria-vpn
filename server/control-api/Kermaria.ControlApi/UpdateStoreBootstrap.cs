@@ -28,6 +28,8 @@ public sealed class UpdateStoreBootstrap : IDisposable
 
     internal UpdateRenewalService? CreateRenewal() => !enableRenewal ? null : new(Store, now =>
         UpdateOrderSigner.Open(orderSignerCertificateSha256 ?? throw new InvalidDataException("Signataire de renouvellement absent."), catalogKey, now));
+    internal Func<DateTimeOffset,UpdateOrderSigner> CreateNetworkSigner() => now =>
+        UpdateOrderSigner.Open(orderSignerCertificateSha256 ?? throw new InvalidDataException("Signataire réseau absent"),catalogKey,now);
 
     public static UpdateStoreBootstrap? FromEnvironment(LabSettings settings, bool initialize = false)
         => FromMode(settings, Environment.GetEnvironmentVariable("KVPN_LAB_UPDATE_STORE"), initialize);

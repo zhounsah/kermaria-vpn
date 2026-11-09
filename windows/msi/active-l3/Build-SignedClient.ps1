@@ -49,6 +49,7 @@ Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
 $sign = Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1'
 $owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'), (Join-Path $payload 'updater/Kermaria.Update.Service.exe'), (Join-Path $payload 'updater/Kermaria.Update.Service.dll'), (Join-Path $payload 'updater/Kermaria.Update.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.exe'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.dll'))
 $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.Crl.dll'|Select-Object -ExpandProperty FullName)
+$owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.NetworkAccess.dll'|Select-Object -ExpandProperty FullName)
 foreach($path in $owned){if([version]([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion) -ne [version]("1.$ProductVersion")){throw 'Version de fichier non conforme à la convention croissante ; paquet refusé.'}}
 if($CandidateRemoteSigning){& (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $payload -ArtifactPath $owned|Out-Null}
 else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}

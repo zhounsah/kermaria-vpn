@@ -22,6 +22,8 @@ p.add_argument('--private-directory', type=Path, required=True)
 p.add_argument('--public-directory', type=Path, required=True)
 p.add_argument('--revision', type=int, default=1)
 p.add_argument('--hours', type=int, default=24)
+p.add_argument('--reuse-existing-key', action='store_true')
+p.add_argument('--expected-public-key-sha256')
 args = p.parse_args()
 for value in (args.organization, args.hub):
     if not value or len(value) > 64 or any(not(c.isascii() and (c.isalnum() or c in '-_')) for c in value):
@@ -34,7 +36,7 @@ if public == private or private in public.parents or public in private.parents o
     raise ValueError('Sorties privée et publique distinctes et sortie publique neuve requises')
 key_file = private / 'vpn-policy-private.bin'
 journal = private / 'vpn-journal-key.bin'
-if key_file.exists() or journal.exists():
+if not args.reuse_existing_key and (key_file.exists() or journal.exists()):
     raise ValueError('Clés présentes ; aucune substitution')
 paths = [args.client_one] + ([args.client_two] if args.client_two else [])
 certs = [x509.load_der_x509_certificate(path.read_bytes()) for path in paths]
@@ -49,11 +51,20 @@ now = int(datetime.now(timezone.utc).timestamp())
 expires = min(now + args.hours*3600, *(int(c.not_valid_after_utc.timestamp()) for c in certs))
 if expires <= now:
     raise ValueError('Identité expirée')
-key = Ed25519PrivateKey.generate()
-with key_file.open('xb') as output:
-    output.write(key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()))
-with journal.open('xb') as output:
-    output.write(os.urandom(32))
+if args.reuse_existing_key:
+    seed = key_file.read_bytes()
+    if len(seed) != 32 or len(journal.read_bytes()) != 32 or not args.expected_public_key_sha256:
+        raise ValueError('Clés existantes et épingle explicite requises')
+    key = Ed25519PrivateKey.from_private_bytes(seed)
+    actual = hashlib.sha256(key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).hexdigest()
+    if actual != args.expected_public_key_sha256.lower():
+        raise ValueError('Clé existante différente de l’autorité approuvée')
+else:
+    key = Ed25519PrivateKey.generate()
+    with key_file.open('xb') as output:
+        output.write(key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption()))
+    with journal.open('xb') as output:
+        output.write(os.urandom(32))
 public.mkdir()
 policy = dict(version=2, lab_only=False, organization_id=args.organization, revision=args.revision,
               issued_at=now, expires_at=expires, revoked_subjects=[], max_sessions=len(certs), queue_capacity=8,
@@ -65,7 +76,8 @@ payload = json.dumps(policy, separators=(',',':')).encode()
 (public/'policy.json').write_bytes(payload)
 (public/'policy.sig').write_bytes(key.sign(payload))
 (public/'policy-public.bin').write_bytes(key.public_key().public_bytes(serialization.Encoding.Raw,serialization.PublicFormat.Raw))
-(public/'policy-state').write_bytes(b'')
+if not args.reuse_existing_key:
+    (public/'policy-state').write_bytes(b'')
 print(json.dumps(dict(scope='PREPRODUCTION_CANDIDATE',organization=args.organization,revision=args.revision,
                       public_key_sha256=hashlib.sha256((public/'policy-public.bin').read_bytes()).hexdigest(),
                       expires_at=expires, private_material_in_public_output=False)))

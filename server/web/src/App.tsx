@@ -5,6 +5,7 @@ import { ProviderConnectForm } from "./ProviderConnectForm";
 import { ProviderPlanForm } from "./ProviderPlanForm";
 import { ProviderRuntimePanel } from "./ProviderRuntimePanel";
 import { UpdateSection } from "./UpdateSection";
+import { NetworkAccessSection } from "./NetworkAccessSection";
 import { ProviderConnectAttempt } from "./api";
 import { deploymentLabel, loadDeploymentInfo, type DeploymentInfo } from "./deploymentMode";
 
@@ -325,6 +326,7 @@ export default function App() {
 
           {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void login(); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div>{deployment?.windowsAuthentication !== false && <button type="button" className="primary" disabled={busy} onClick={() => void loginWindows()}>{language === "fr" ? "Connexion Windows" : "Windows sign-in"}</button>}{!deployment?.windowsAuthentication && <><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></>}</form>}
 
+          {page === "policies" && token && data && <NetworkAccessSection csrf={token} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && token && data && <UpdateSection csrf={token} organization={data.organization} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && !token && <Panel title={t.updates} icon={<RefreshCw size={21}/>}><div className="empty">{t.unauth}</div></Panel>}
           {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "—"}</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}

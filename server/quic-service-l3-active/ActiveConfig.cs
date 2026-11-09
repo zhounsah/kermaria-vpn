@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Kermaria.QuicActive;
 
 public sealed record ActiveConfig(string Schema, string Mode, string BinarySha256, string Organization,
-    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds, string? CrlPath = null, string? CrlHealthUrl = null)
+    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds, string? CrlPath = null, string? CrlHealthUrl = null, bool AllowHostGateway = false)
 {
     private static bool IsPrivateHost(IPAddress ip)
     {
@@ -42,7 +42,7 @@ public sealed record ActiveConfig(string Schema, string Mode, string BinarySha25
             if (!IPEndPoint.TryParse(value, out var ep) || ep.Port == 0 || !IsPrivateHost(ep.Address) || !listeners.Add(ep)) throw new InvalidDataException("Adresse d'écoute invalide.");
         var peers = new HashSet<IPAddress>();
         foreach (string? value in c.AllowedPeers)
-            if (!IPAddress.TryParse(value, out var ip) || !IsPrivateHost(ip) || !peers.Add(ip) || listeners.Any(ep => ep.Address.Equals(ip))) throw new InvalidDataException("Pair invalide.");
+            if (!IPAddress.TryParse(value, out var ip) || !IsPrivateHost(ip) || !peers.Add(ip) || (!c.AllowHostGateway && listeners.Any(ep => ep.Address.Equals(ip)))) throw new InvalidDataException("Pair invalide.");
         return c;
     }
 }

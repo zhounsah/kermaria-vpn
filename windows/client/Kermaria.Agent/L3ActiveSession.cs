@@ -9,7 +9,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -44,18 +44,20 @@ internal static class L3ActiveSession
         using X509Certificate2 client = LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         var freshRevocation=CandidateVpnRevocation.Load(p);
+        using var network = p.NetworkAccessEndpoint is null ? null : await BetaNetworkClient.OpenAsync(p,client,root,freshRevocation,stop);
         await using var transport = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation);
         var a = transport.Admission;
-        void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || a.Revision != p.Revision) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); }
+        void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
         CheckAdmission();
         using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
         device.Open(p.AdapterName, true, "Kermaria", L3ActiveAdapterIdentity.ForProfile(p.Organization, p.Hub, p.Id)); device.Start();
         await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop);
+        using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
         CheckAdmission(); transport.CheckRevocation();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        async Task Tx() { await Task.Yield(); while (true) { linked.Token.ThrowIfCancellationRequested(); CheckAdmission(); var packet = device.TryReadPacket(); if (packet is null) { await Task.Delay(10, linked.Token); continue; } byte[] frame; try { frame = codec.EncodePacket(packet); } catch (InvalidDataException) { await Task.Delay(10, linked.Token); continue; } await transport.WriteAsync(frame, linked.Token); } }
-        async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
-        async Task Watch() { await Task.Yield(); while (true) { CheckAdmission(); transport.CheckRevocation(); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+        async Task Tx() { await Task.Yield(); while (true) { linked.Token.ThrowIfCancellationRequested(); CheckAdmission(); var packet = device.TryReadPacket(); if (packet is null) { await Task.Delay(10, linked.Token); continue; } byte[] frame; try { frame = network?.Encode(packet) ?? codec.EncodePacket(packet); } catch (InvalidDataException) { await Task.Delay(10, linked.Token); continue; } await transport.WriteAsync(frame, linked.Token); } }
+        async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
+        async Task Watch() { await Task.Yield(); while (true) { CheckAdmission(); transport.CheckRevocation(); if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
         Task tx = Tx(), rx = Rx(), watch = Watch();
         try { ready(true); await await Task.WhenAny(tx, rx, watch); }
         finally { ready(false); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }

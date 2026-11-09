@@ -30,6 +30,7 @@ if (args.SequenceEqual(new[] { "--v213-order-close" }))
 }
 
 ProviderAuthorityTests.Run();
+NetworkAccessStoreTests.Run();
 AdminHttpsSettingsTests.Run();
 UpdateAuthorityTests.Run();
 UpdateSigningTests.Run();
