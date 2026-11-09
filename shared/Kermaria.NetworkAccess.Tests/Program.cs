@@ -17,6 +17,7 @@ Deny(()=>NetworkGrantVerifier.Verify(signed,publicKey,grant.ClientId,grant.Clien
 var signature=Convert.FromBase64String(signed.Signature);signature[0]^=1;
 Deny(()=>NetworkGrantVerifier.Verify(signed with {Signature=Convert.ToBase64String(signature)},publicKey,grant.ClientId,grant.ClientCertificateSha256,now),"signature");
 Deny(()=>NetworkGrantVerifier.Sign(grant with {AllowedPrefixes=["0.0.0.0/0"]},key,now),"route par défaut");
+Deny(()=>NetworkGrantVerifier.Prefix("192.168.0.0/13"),"débordement privé 192.168");
 Deny(()=>NetworkGrantVerifier.Sign(grant with {AllowedPrefixes=["10.245.1.0/24"]},key,now),"recouvrement tunnel");
 Deny(()=>NetworkGrantVerifier.Sign(grant with {AllowedPrefixes=["192.168.50.0/24","192.168.50.0/25"]},key,now),"recouvrement catalogue");
 static byte[] Packet(string from,string to)
@@ -32,6 +33,7 @@ if(!decoded.AsSpan().SequenceEqual(outbound))throw new Exception("Paquet autoris
 var inbound=Packet("192.168.50.42",grant.ClientIp);
 if(!client.DecodeIncoming(gateway.EncodeReturn(inbound)).AsSpan().SequenceEqual(inbound))throw new Exception("Retour altéré");
 Deny(()=>client.EncodeOutgoing(Packet(grant.ClientIp,"192.168.51.42")),"destination interdite client");
+Deny(()=>client.EncodeOutgoing(Packet(grant.ClientIp,grant.GatewayIp)),"aucun accès implicite aux services de la passerelle");
 var forged=client.EncodeOutgoing(outbound);Packet(grant.ClientIp,"192.168.51.42").CopyTo(forged,14);
 Deny(()=>gateway.DecodeClient(forged),"destination interdite serveur malgré client forgé");
 var spoof=client.EncodeOutgoing(outbound);Packet("10.245.1.9","192.168.50.42").CopyTo(spoof,14);

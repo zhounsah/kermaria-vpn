@@ -63,11 +63,14 @@ public static class NetworkGrantVerifier
                 throw new InvalidDataException("Préfixes réseau superposés");
         }
     }
-    public static bool Allows(NetworkGrant grant, IPAddress address) => address.Equals(IPAddress.Parse(grant.GatewayIp)) || grant.AllowedPrefixes.Any(p=>Prefix(p).Contains(address));
+    public static bool Allows(NetworkGrant grant, IPAddress address) => grant.AllowedPrefixes.Any(p=>Prefix(p).Contains(address));
     public static IPNetwork Prefix(string value)
     {
         if(!IPNetwork.TryParse(value,out var network) || network.BaseAddress.AddressFamily!=AddressFamily.InterNetwork || network.PrefixLength is <8 or >32 ||
             network.ToString()!=value || !Private(network.BaseAddress)) throw new InvalidDataException("Préfixe privé canonique requis");
+        var bytes=network.BaseAddress.GetAddressBytes();
+        int minimum=bytes[0]==10?8:bytes[0]==172?12:16;
+        if(network.PrefixLength<minimum)throw new InvalidDataException("Le préfixe déborde des adresses privées");
         return network;
     }
     public static byte[] Mac(string value)
