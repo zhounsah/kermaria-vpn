@@ -44,6 +44,12 @@ function Assert-BetaRequestNew([bool]$KeyExists,[string[]]$Paths) {
     if($KeyExists) { throw 'Clé CNG déjà présente ; aucune reprise automatique.' }
     foreach($path in $Paths) { if(Test-Path -LiteralPath $path) { throw 'Répertoire de préparation, CSR ou requête déjà présent.' } }
 }
+function Assert-BetaPublicKitFile([string]$Name) {
+    $extension=[IO.Path]::GetExtension($Name)
+    if($extension -in @('.pfx','.p12','.key','.pem') -or $Name -match '(?i)password|secret|\.cred\.xml$|(?:^|[-_.])private\.(?:der|bin|json|txt)$') {
+        throw 'Matériel privé refusé dans le kit.'
+    }
+}
 function Convert-BetaCsrPemToDer([string]$Pem) {
     if($null -eq $Pem -or $Pem.Length -gt 65536 -or $Pem -cnotmatch '\A-----BEGIN CERTIFICATE REQUEST-----\r?\n([A-Za-z0-9+/=\r\n]+)\r?\n-----END CERTIFICATE REQUEST-----(?:\r?\n)?\z') { throw 'CSR PEM publique invalide.' }
     $encoded=$Matches[1].Replace("`r",'').Replace("`n",'')
@@ -104,7 +110,7 @@ function Invoke-BetaClientRequest {
             $relative=$item.FullName.Substring($BundleDirectory.Length+1)
             if($relative -notin @('manifest.json','manifest.p7s') -and -not $declared.ContainsKey($relative)) { throw 'Fichier de préparation non déclaré.' }
             if($relative -notin @('manifest.json','manifest.p7s','root.der') -and -not $relative.StartsWith('pki\',[StringComparison]::Ordinal)) { throw 'Fichier hors du kit public de préparation.' }
-            if($item.Extension -in @('.pfx','.p12','.key') -or $item.Name -match '(?i)private|password|secret') { throw 'Matériel privé refusé dans le kit.' }
+            Assert-BetaPublicKitFile $item.Name
         }
         $rootPath=Join-Path $BundleDirectory 'root.der'
         if((Get-Item -LiteralPath $rootPath).Length -gt 131072) { throw 'CA publique trop volumineuse.' }

@@ -132,7 +132,7 @@ try {
 $prepare=Join-Path (Split-Path $PSScriptRoot) 'Prepare-BetaClientRequest.ps1'
 $prepareAst=[Management.Automation.Language.Parser]::ParseFile($prepare,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw "Analyse PS5.1 préparation : $($errors[0].Message)"}
-foreach($name in @('Assert-BetaRequestContext','Assert-BetaRequestNew','Convert-BetaCsrPemToDer','New-BetaClientRequest')) {
+foreach($name in @('Assert-BetaRequestContext','Assert-BetaRequestNew','Assert-BetaPublicKitFile','Convert-BetaCsrPemToDer','New-BetaClientRequest')) {
     $def=$prepareAst.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true)
     if(-not $def){throw "Fonction de préparation absente : $name"}; Invoke-Expression $def.Extent.Text
 }
@@ -150,6 +150,8 @@ $context=New-RequestContext; $context.cngKeyName='../key'; Reject {Assert-BetaRe
 $context=New-RequestContext; $context.cngKeyName=123; Reject {Assert-BetaRequestContext $context $uuid $root} 'nom CNG exige une chaîne'
 $context=New-RequestContext; $context | Add-Member -NotePropertyName serverToken -NotePropertyValue 'fiction'; Reject {Assert-BetaRequestContext $context $uuid $root} 'secret hors contexte refusé'
 Assert-BetaRequestNew $false @('C:\fake-request'); Check $true 'préparation neuve acceptée'
+foreach($file in @('System.Private.CoreLib.dll','System.Private.Uri.dll','Kermaria.Pki.exe','root.der')) { Assert-BetaPublicKitFile $file; Check $true "fichier public $file" }
+foreach($file in @('key.pfx','client.p12','ca.key','private.pem','ca-private.der','client.cred.xml','password.txt','server-secret.json')) { Reject {Assert-BetaPublicKitFile $file} "matériel privé $file" }
 Reject {Assert-BetaRequestNew $true @('C:\fake-request')} 'clé CSR existante refusée'
 $script:pathCollision=$true; Reject {Assert-BetaRequestNew $false @('C:\fake-request')} 'sortie CSR existante refusée'; $script:pathCollision=$false
 # Synthetic bytes exercise only PEM transport and public metadata, never CSR cryptography.
