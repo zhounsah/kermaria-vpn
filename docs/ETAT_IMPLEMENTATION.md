@@ -927,3 +927,7 @@ Le serveur SRV-25 et sa passerelle sont déployés. Client signé HOME 0.4.2 ins
 
 **Console première vague, correction du 9 novembre à 13:32 Paris :** la racine statique manquante entraînait un 401 avant chargement de la page. Racine rétablie depuis les assets signés sur SRV-25, packaging serveur corrigé. Depuis RDC-07 : HTML/JS 200, connexion Windows 200, rôle admin ; API anonyme toujours 401. Authentification inchangée. Voir le complément du rapport BETA_SRV25_RDC07_DNS_20261109.md.
 
+
+## Produit unique et choix AD CS — 9 novembre 2026
+
+Kermaria VPN 0.5.0 est réinstallé sur RDC-07 : une entrée Windows, chemin et raccourci Kermaria VPN. Le contrôle IPC a répondu depuis la session normale autorisée, sans élévation, état Idle. L'ancienne configuration pilote est archivée et inactive ; aucune remise à zéro des clés/journaux ni connexion automatique. Le service updater est arrêté et manuel pendant la préparation de sa nouvelle configuration. La migration TLS vers AD CS est choisie pour tous les appareils HOME.BZH ; pour le produit générique, l'autorité reste un choix administratif. Authentik est retenu pour le SSO navigateur. Les parcours d'enrôlement Windows/Kerberos, compte utilisateur et Authentik ne sont pas encore livrés. Nouveaux modèles dédiés AD CS/SRV-22 à approuver ; aucune modification AD CS réalisée. Voir docs/PRODUIT_UNIQUE_ENROLEMENT_PKI.md pour l'état natif, la proposition, les droits et le retour arrière.
