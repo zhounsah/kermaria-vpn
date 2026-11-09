@@ -10,6 +10,7 @@
 .plan-form input:not([type=checkbox]),.plan-form select{width:100%;max-width:620px;font:inherit;border:1px solid #c4d8e8;border-radius:5px;padding:9px;color:#16294f;background:#fff}
 .plan-form .policy-grant{padding:12px 15px;margin:0;border:1px solid #dce9f2;border-radius:6px;overflow-wrap:anywhere}
 .plan-form .policy-grant h3{font-size:14px;margin:12px 0 8px}.plan-form .policy-grant p{margin:5px 0}
+.console-startup{max-width:760px;margin:10vh auto;padding:28px;font-family:"Segoe UI",Arial,sans-serif;line-height:1.6}.console-startup h1{color:#0875d5}.console-startup button{padding:10px 16px;border:1px solid #c4d8e8;border-radius:6px;background:white;color:#15254b}
 .plan-form .plan-option{display:flex;align-items:flex-start;gap:8px;margin:8px 0;line-height:1.5}.plan-form .plan-option input{flex:none;margin-top:3px}
 .plan-form button{justify-self:start}.plan-form+ [role=status]{padding:0 23px 18px}
 

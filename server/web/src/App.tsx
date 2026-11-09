@@ -120,7 +120,7 @@ export default function App() {
   const [selectedGrantKey, setSelectedGrantKey] = useState("");
   const [policyError, setPolicyError] = useState(false);
   const [policyBusy, setPolicyBusy] = useState(false);
-  const enrollmentKey = useRef(crypto.randomUUID());
+  const enrollmentKey = useRef("");
   const [pendingEnrollment, setPendingEnrollment] = useState<{ input: Enrollment; reason: string; key: string; organization: string } | null>(null);
   const [confirmedRevision, setConfirmedRevision] = useState<number | null>(null);
   const [deleteForm, setDeleteForm] = useState(false);
@@ -255,12 +255,12 @@ export default function App() {
     try {
       const input: Enrollment = { hubId: String(form.get("hubId")), portId: Number(form.get("portId")), vlanId: Number(form.get("vlanId")), clientId: String(form.get("clientId")), mac: String(form.get("mac")), certificateThumbprint: String(form.get("thumbprint")), certificateDerBase64: String(form.get("certificate")).trim(), acl: rules };
       const reason = String(form.get("reason"));
-      const key = enrollmentKey.current;
+      const key = enrollmentKey.current || (enrollmentKey.current = crypto.randomUUID());
       const result = await enrollClient(token, data.organization, input, reason, key);
       setPendingEnrollment({ input, reason, key, organization: data.organization });
       setConfirmedRevision(null);
       setEnrollmentNotice(`État confirmé : ${result.state} · révision ${result.revision}. La connexion est observée séparément.`);
-      enrollmentKey.current = crypto.randomUUID();
+      enrollmentKey.current = "";
       setData(await loadDashboard(token));
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
