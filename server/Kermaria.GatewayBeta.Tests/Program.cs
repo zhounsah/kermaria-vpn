@@ -2,6 +2,7 @@ using Kermaria.GatewayBeta;
 
 // Doubles : aucun accès réseau, pilote, service ou certificat réel.
 await PumpChecks.Run();
+RefusalLogChecks.Run();
 Console.WriteLine("Tests synthétiques de la pompe réussis");
 
 internal static class PumpChecks
@@ -11,15 +12,15 @@ internal static class PumpChecks
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var transport = new TestTransport();
         using var device = new TestDevice();
-        int valid = 1; bool ready = false;
+        int valid = 1; bool ready = false; int refused = 0;
         var running = GatewayPacketPump.RunAsync(transport, device,
             frame => frame[0] == 1 ? frame : throw new InvalidDataException(),
             packet => packet, () => { if (Volatile.Read(ref valid) == 0) throw new UnauthorizedAccessException(); },
-            state => ready = state, timeout.Token);
+            state => ready = state, timeout.Token, _ => Interlocked.Increment(ref refused));
         await transport.Frames.Writer.WriteAsync([0], timeout.Token);
         await transport.Frames.Writer.WriteAsync([1], timeout.Token);
         await device.Written.Task.WaitAsync(timeout.Token);
-        if (device.Writes != 1 || !ready) throw new Exception("Filtrage ou disponibilité incorrects");
+        if (device.Writes != 1 || refused != 1 || !ready) throw new Exception("Filtrage ou disponibilité incorrects");
         Volatile.Write(ref valid, 0);
         try { await running.WaitAsync(timeout.Token); throw new Exception("Expiration non détectée"); }
         catch (UnauthorizedAccessException) { }

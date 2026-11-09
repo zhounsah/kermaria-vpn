@@ -104,10 +104,11 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
         }
         await using var wire=new Transport(connection);
         using var adapter=new Device(device);
+        var refusals=new PacketRefusalLogLimiter(TimeProvider.System,TimeSpan.FromSeconds(30));
         var pump=GatewayPacketPump.RunAsync(wire,adapter,frame=>new GatewayPacketCodec(Volatile.Read(ref current)).DecodeClient(frame),
             packet=>new GatewayPacketCodec(Volatile.Read(ref current)).EncodeReturn(packet),Check,
             ready=>log.LogInformation("gateway_peer {Client} {Ready} {Revision}",peer.ClientId,ready,Volatile.Read(ref current).ConfigurationRevision),linked.Token,
-            reason=>log.LogWarning("gateway_packet_refused {Client} {Revision} {Reason}",peer.ClientId,Volatile.Read(ref current).ConfigurationRevision,reason));
+            reason=>refusals.Record(reason,(category,suppressed)=>log.LogWarning("gateway_packet_refused {Client} {Revision} {Reason} {SuppressedCount}",peer.ClientId,Volatile.Read(ref current).ConfigurationRevision,category,suppressed)));
         var refresh=Refresh();
         try {await await Task.WhenAny(pump,refresh);}
         finally {linked.Cancel();try{await Task.WhenAll(pump,refresh);}catch{}}
@@ -116,4 +117,30 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
     private static void CheckFile(string path){var f=new FileInfo(path);PilotProfilesLab.CheckAcl(f.GetAccessControl());L3ServiceLab.RequireDacl(f.GetAccessControl());if((f.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Fichier redirigé");}
     private sealed class Device(WintunDevice device):IGatewayDevice{public byte[]? Read()=>device.TryReadPacket();public bool Write(byte[] packet)=>device.TryWritePacket(packet);public void Dispose(){} }
     private sealed class Transport(QuicTransportActive transport):IGatewayTransport{public ValueTask<byte[]?> ReadAsync(CancellationToken token)=>transport.ReadAsync(token);public ValueTask WriteAsync(ReadOnlyMemory<byte> frame,CancellationToken token)=>transport.WriteAsync(frame,token);public ValueTask DisposeAsync()=>ValueTask.CompletedTask;}
+}
+
+// Une instance par pair ; les catégories fermées bornent aussi la mémoire en cas de nouvelle raison.
+internal sealed class PacketRefusalLogLimiter(TimeProvider clock, TimeSpan interval)
+{
+    private sealed class Bucket { internal bool Started; internal long Timestamp; internal long Suppressed; }
+    private readonly object gate=new();
+    private readonly Bucket incoming=new(), outgoing=new(), other=new();
+
+    internal void Record(string reason, Action<string,long> emit)
+    {
+        string category=reason is "incoming_policy_denied" or "outgoing_policy_denied" ? reason : "other";
+        lock(gate)
+        {
+            Bucket bucket=category=="incoming_policy_denied" ? incoming : category=="outgoing_policy_denied" ? outgoing : other;
+            long now=clock.GetTimestamp();
+            if(bucket.Started && clock.GetElapsedTime(bucket.Timestamp,now)<interval)
+            {
+                if(bucket.Suppressed<long.MaxValue) bucket.Suppressed++;
+                return;
+            }
+            long suppressed=bucket.Suppressed;
+            bucket.Started=true; bucket.Timestamp=now; bucket.Suppressed=0;
+            emit(category,suppressed);
+        }
+    }
 }

@@ -19,7 +19,7 @@ if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'Schedu
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $trackedChanges = @(& git -C $root status --porcelain --untracked-files=no)
 if ($LASTEXITCODE -ne 0) { throw 'État Git inaccessible.' }
-$untrackedPaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab')
+$untrackedPaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'shared/Kermaria.NetworkAccess')
 if ($QualificationRebootLabOnly) { $untrackedPaths += 'windows/msi/v213-reboot-tests' }
 $untrackedProduct = @(& git -C $root ls-files --others --exclude-standard -- @untrackedPaths)
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire Git inaccessible.' }
@@ -82,7 +82,7 @@ if($CandidateRemoteSigning){
 }
 $sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab')
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
-$sourcePaths+='server/pki/Kermaria.Crl'
+$sourcePaths+=@('server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess')
 $sourceFiles = @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }

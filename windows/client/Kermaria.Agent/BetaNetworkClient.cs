@@ -83,7 +83,7 @@ internal sealed class BetaNetworkClient : IDisposable
     internal IDisposable ApplyRoutes(uint index,IPAddress transport)
     {
         lock(gate) {
-            routes=new BetaNetworkRoutes(index,IPAddress.Parse(grant.GatewayIp),transport,grant.AllowedPrefixes.Any(p=>NetworkGrantVerifier.Prefix(p).Contains(transport)));
+            routes=new BetaNetworkRoutes(index,IPAddress.Parse(grant.GatewayIp),transport);
             try{routes.Apply(grant);return new RouteLease(this);}catch{Quarantine();try{routes.Dispose();}catch{};throw;}
         }
     }

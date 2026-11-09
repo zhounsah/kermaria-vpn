@@ -16,7 +16,7 @@ internal sealed class BetaNetworkRoutes : IDisposable
     private readonly Dictionary<string,NativeIpv4Route> owned=[];
     private bool disposed;
     [DllImport("iphlpapi.dll")] private static extern uint GetBestRoute(uint destination,uint source,out NativeIpv4Route row);
-    internal BetaNetworkRoutes(uint index,IPAddress gateway,IPAddress transport,bool protectTransport,IWindowsRouteApi? api=null)
+    internal BetaNetworkRoutes(uint index,IPAddress gateway,IPAddress transport,IWindowsRouteApi? api=null)
     {
         this.api=api??new WindowsRouteApi();this.index=index;this.gateway=gateway;this.transportAddress=transport;
         uint status=GetBestRoute(Number(transport),0,out var physical);
@@ -29,7 +29,6 @@ internal sealed class BetaNetworkRoutes : IDisposable
         physical=candidates[0];
         physical.Destination=Number(transport);physical.Mask=uint.MaxValue;physical.Policy=0;physical.Protocol=3;physical.Age=0;physical.Metric1=Math.Max(256,physical.Metric1);
         transportRoute=physical;
-        if(protectTransport)ProtectTransport();
     }
     private void ProtectTransport()
     {
