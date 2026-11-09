@@ -103,6 +103,16 @@ internal static class WindowsLoginTests
                 BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single())
             };
 
+            using (var metadata = await http.GetAsync("/deployment.json")) {
+                Check(metadata.StatusCode == HttpStatusCode.OK, "Mode avant connexion indisponible");
+                using var body = JsonDocument.Parse(await metadata.Content.ReadAsStringAsync());
+                Check(body.RootElement.GetProperty("mode").GetString() == "PREPRODUCTION_CANDIDATE" &&
+                    !body.RootElement.GetProperty("windowsAuthentication").GetBoolean(), "Mode ou méthode de connexion inventé");
+                Check(body.RootElement.EnumerateObject().Count() == 3, "Métadonnées publiques excessives");
+            }
+            using (var mutation = await http.PostAsync("/deployment.json", null))
+                Check(mutation.StatusCode == HttpStatusCode.MethodNotAllowed, "Métadonnées publiques modifiables");
+
             foreach (var forged in new[] { false, true })
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin-session/windows-login");

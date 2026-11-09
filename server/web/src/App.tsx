@@ -6,6 +6,7 @@ import { ProviderPlanForm } from "./ProviderPlanForm";
 import { ProviderRuntimePanel } from "./ProviderRuntimePanel";
 import { UpdateSection } from "./UpdateSection";
 import { ProviderConnectAttempt } from "./api";
+import { deploymentLabel, loadDeploymentInfo, type DeploymentInfo } from "./deploymentMode";
 
 import { loginAdmin, loginWindowsAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, type Enrollment, type EnrollmentList, type EffectiveSessionList, type EffectiveL3Summary, type EffectiveSession, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, type Capabilities, type SessionTarget, type Audit, type Hub, type EngineSnapshot, type ProviderInventory } from "./api";
 
@@ -14,26 +15,26 @@ import { loginAdmin, loginWindowsAdmin, restoreAdminSession, logoutAdmin, enroll
 const dictionaries = {
 
   fr: {
-    planTitle: "Planification consultative", planHint: "SÃ©lection explicite en lecture seule ; aucune route, rÃ¨gle DNS ou session nâ€™est modifiÃ©e. Aucun repli automatique.", planProvider: "Identifiant du provider", planProtocol: "Protocole", planLayer: "Couche", planRoutes: "PrÃ©fixes IPv4 (sÃ©parÃ©s par des virgules)", planDns: "Suffixes DNS (sÃ©parÃ©s par des virgules)", planSubmit: "Demander une planification", planUnavailable: "Planification indisponible : les droits signÃ©s ou le planificateur ne sont pas raccordÃ©s.", planError: "La rÃ©ponse de planification est indisponible ou a Ã©tÃ© refusÃ©e.",
-    providers: "Protocoles du moteur", providerHint: "CapacitÃ©s implÃ©mentÃ©es, sans preuve de configuration ni de connexion. DisponibilitÃ© QUIC non vÃ©rifiÃ©e ; aucun repli automatique.", providerUnavailable: "Inventaire des protocoles indisponible.", unsupported: "Non pris en charge", readinessUnknown: "DisponibilitÃ© non vÃ©rifiÃ©e", quicObserved: "Sessions QUIC admises observÃ©es", yes: "Oui", no: "Non",
-    closeClient: "DÃ©connecter", closeClientTitle: "DÃ©connecter cette session", closeClientHint: "Cette action ferme la session observÃ©e. En cas d'erreur, rÃ©essayez avec le mÃªme motif ; une nouvelle connexion ne sera pas fermÃ©e.", clientClosed: "DÃ©connexion confirmÃ©e ou demande dÃ©jÃ  traitÃ©e.",
-    realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent Ãªtre supprimÃ©s. AprÃ¨s une erreur, rÃ©essayez avec les mÃªmes champs.", deleted: "Suppression confirmÃ©e ou demande reprise par le moteur.", delete: "Supprimer",
+    planTitle: "Planification consultative", planHint: "Sélection explicite en lecture seule ; aucune route, règle DNS ou session n’est modifiée. Aucun repli automatique.", planProvider: "Identifiant du provider", planProtocol: "Protocole", planLayer: "Couche", planRoutes: "Préfixes IPv4 (séparés par des virgules)", planDns: "Suffixes DNS (séparés par des virgules)", planSubmit: "Demander une planification", planUnavailable: "Planification indisponible : les droits signés ou le planificateur ne sont pas raccordés.", planError: "La réponse de planification est indisponible ou a été refusée.",
+    providers: "Protocoles du moteur", providerHint: "Capacités implémentées, sans preuve de configuration ni de connexion. Disponibilité QUIC non vérifiée ; aucun repli automatique.", providerUnavailable: "Inventaire des protocoles indisponible.", unsupported: "Non pris en charge", readinessUnknown: "Disponibilité non vérifiée", quicObserved: "Sessions QUIC admises observées", yes: "Oui", no: "Non",
+    closeClient: "Déconnecter", closeClientTitle: "Déconnecter cette session", closeClientHint: "Cette action ferme la session observée. En cas d'erreur, réessayez avec le même motif ; une nouvelle connexion ne sera pas fermée.", clientClosed: "Déconnexion confirmée ou demande déjà traitée.",
+    realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent être supprimés. Après une erreur, réessayez avec les mêmes champs.", deleted: "Suppression confirmée ou demande reprise par le moteur.", delete: "Supprimer",
 
-    updates: "Mises Ã  jour", dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "IdentitÃ©s", policies: "Politiques", audit: "Journal", settings: "ParamÃ¨tres",
-    observedPorts: "Ports observÃ©s", noPorts: "Aucun port observÃ© dans cet instantanÃ©.", diagnosticsHint: "Ã‰tat de lâ€™API et du moteur Ã  la derniÃ¨re actualisation. Aucune mesure de connectivitÃ© ou de route Windows.", configured: "ConfigurÃ©", notConfigured: "Non configurÃ©", engineRead: "Lecture moteur", engineControl: "ContrÃ´le moteur", hubCount: "Hubs observÃ©s", portCount: "Ports observÃ©s", sessionCount: "Sessions observÃ©es", noEngineSnapshot: "InstantanÃ© moteur indisponible ; les nombres de ports et sessions ne sont pas connus.",
-    effectiveSessions: "Sessions authentifiÃ©es du moteur", policyRevision: "RÃ©vision appliquÃ©e", inspectGrant: "Lire le droit L3", noGrant: "Aucun droit L3 dÃ©montrÃ© pour cette session.", noEffectiveSessions: "Aucune session authentifiÃ©e observÃ©e.", policyHint: "Lecture seule du droit issu de la politique appliquÃ©e par le moteur. Une route affichÃ©e ne prouve pas sa prÃ©sence dans Windows.", signedRoutes: "Routes autorisÃ©es", splitDns: "DNS split tunnel autorisÃ©", policyHash: "Empreinte de politique", noSignedRoutes: "Aucune route autorisÃ©e", noSplitDns: "Aucun DNS autorisÃ©",
+    updates: "Mises à jour", dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
+    observedPorts: "Ports observés", noPorts: "Aucun port observé dans cet instantané.", diagnosticsHint: "État de l’API et du moteur à la dernière actualisation. Aucune mesure de connectivité ou de route Windows.", configured: "Configuré", notConfigured: "Non configuré", engineRead: "Lecture moteur", engineControl: "Contrôle moteur", hubCount: "Hubs observés", portCount: "Ports observés", sessionCount: "Sessions observées", noEngineSnapshot: "Instantané moteur indisponible ; les nombres de ports et sessions ne sont pas connus.",
+    effectiveSessions: "Sessions authentifiées du moteur", policyRevision: "Révision appliquée", inspectGrant: "Lire le droit L3", noGrant: "Aucun droit L3 démontré pour cette session.", noEffectiveSessions: "Aucune session authentifiée observée.", policyHint: "Lecture seule du droit issu de la politique appliquée par le moteur. Une route affichée ne prouve pas sa présence dans Windows.", signedRoutes: "Routes autorisées", splitDns: "DNS split tunnel autorisé", policyHash: "Empreinte de politique", noSignedRoutes: "Aucune route autorisée", noSplitDns: "Aucun DNS autorisé",
 
-    title: "Console dâ€™administration", subtitle: "Supervision et configuration de Kermaria VPN en laboratoire.", lab: "LAB uniquement", simulated: "DonnÃ©es simulÃ©es",
+    title: "Console d’administration", subtitle: "Supervision et configuration de Kermaria VPN en laboratoire.", lab: "LAB uniquement", simulated: "Données simulées",
 
-    engineAvailable: "Moteur disponible", engineAvailableText: "Ã‰tat observÃ© du moteur de laboratoire.", realHubs: "Hubs observÃ©s", trafficCounters: "Depuis reconstruction : trames reÃ§ues (octets) / livraisons dÃ©cidÃ©es (octets) / rejets du switch", observedSessions: "Sessions observÃ©es", noSessions: "Aucune session active dans cet instantanÃ©.", port: "Port", ports: "Ports", portConnected: "ConnectÃ©", portDisconnected: "DÃ©connectÃ©", portUnknown: "Inconnu", engine: "Moteur indisponible", engineText: "Le moteur ne rÃ©pond pas ou son Ã©tat ne peut pas Ãªtre vÃ©rifiÃ©.", organization: "Organisation", role: "RÃ´le", api: "API dâ€™administration", apiOnline: "Disponible", apiOffline: "Non authentifiÃ©e", sessions: "Sessions actives", connected: "Clients connectÃ©s", notMeasured: "Non mesurÃ©",
+    engineAvailable: "Moteur disponible", engineAvailableText: "État observé du moteur de laboratoire.", realHubs: "Hubs observés", trafficCounters: "Depuis reconstruction : trames reçues (octets) / livraisons décidées (octets) / rejets du switch", observedSessions: "Sessions observées", noSessions: "Aucune session active dans cet instantané.", port: "Port", ports: "Ports", portConnected: "Connecté", portDisconnected: "Déconnecté", portUnknown: "Inconnu", engine: "Moteur indisponible", engineText: "Le moteur ne répond pas ou son état ne peut pas être vérifié.", organization: "Organisation", role: "Rôle", api: "API d’administration", apiOnline: "Disponible", apiOffline: "Non authentifiée", sessions: "Sessions actives", connected: "Clients connectés", notMeasured: "Non mesuré",
 
-    login: "AccÃ©der Ã  lâ€™API de laboratoire", token: "Jeton dâ€™accÃ¨s", tokenHint: "Le jeton sert uniquement Ã  ouvrir une session dâ€™administration de 15 minutes.", connect: "Ouvrir la session", disconnect: "Fermer la session", refresh: "Actualiser",
+    login: "Accéder à l’API de laboratoire", token: "Jeton d’accès", tokenHint: "Le jeton sert uniquement à ouvrir une session d’administration de 15 minutes.", connect: "Ouvrir la session", disconnect: "Fermer la session", refresh: "Actualiser",
 
-    hubList: "Hubs simulÃ©s", addHub: "Ajouter un hub", id: "Identifiant", name: "Nom", status: "Ã‰tat", action: "Action", actor: "Utilisateur", date: "Date et heure", result: "RÃ©sultat", noHubs: "Aucun hub simulÃ©", noHubsDetail: "Les hubs crÃ©Ã©s ici existent uniquement dans le backend de laboratoire.", noAudit: "Aucun Ã©vÃ©nement pour cette organisation.", unauth: "Renseignez un jeton de laboratoire pour lire lâ€™API.",
+    hubList: "Hubs simulés", addHub: "Ajouter un hub", id: "Identifiant", name: "Nom", status: "État", action: "Action", actor: "Utilisateur", date: "Date et heure", result: "Résultat", noHubs: "Aucun hub simulé", noHubsDetail: "Les hubs créés ici existent uniquement dans le backend de laboratoire.", noAudit: "Aucun événement pour cette organisation.", unauth: "Renseignez un jeton de laboratoire pour lire l’API.",
 
-    unavailable: "Lâ€™API ne rÃ©pond pas ou sa rÃ©ponse est inattendue.", unauthorized: "Jeton refusÃ©.", forbidden: "Cette action nâ€™est pas autorisÃ©e pour votre rÃ´le.", conflict: "Cet identifiant existe dÃ©jÃ  ou la demande est en conflit.", retry: "RÃ©essayez aprÃ¨s vÃ©rification.",
+    unavailable: "L’API ne répond pas ou sa réponse est inattendue.", unauthorized: "Jeton refusé.", forbidden: "Cette action n’est pas autorisée pour votre rôle.", conflict: "Cet identifiant existe déjà ou la demande est en conflit.", retry: "Réessayez après vérification.",
 
-    realCreate: "CrÃ©er un hub moteur vide", newRealHub: "Nouveau hub moteur vide", realHint: "Le hub est crÃ©Ã© sans port ni permission. Une politique signÃ©e est nÃ©cessaire pour autoriser un accÃ¨s. AprÃ¨s un dÃ©lai ou une erreur, rÃ©essayez sans modifier les champs pour reprendre la mÃªme demande.", realCreated: "Hub moteur crÃ©Ã© ou demande reprise.", newHub: "Nouveau hub simulÃ©", reason: "Motif de lâ€™action", cancel: "Annuler", create: "CrÃ©er", creating: "CrÃ©ationâ€¦", created: "Hub simulÃ© crÃ©Ã©.", notAvailable: "Cette section nâ€™est pas encore dÃ©veloppÃ©e.", pending: "Chargementâ€¦", close: "Fermer", language: "Langue"
+    realCreate: "Créer un hub moteur vide", newRealHub: "Nouveau hub moteur vide", realHint: "Le hub est créé sans port ni permission. Une politique signée est nécessaire pour autoriser un accès. Après un délai ou une erreur, réessayez sans modifier les champs pour reprendre la même demande.", realCreated: "Hub moteur créé ou demande reprise.", newHub: "Nouveau hub simulé", reason: "Motif de l’action", cancel: "Annuler", create: "Créer", creating: "Création…", created: "Hub simulé créé.", notAvailable: "Cette section n’est pas encore développée.", pending: "Chargement…", close: "Fermer", language: "Langue"
 
   },
 
@@ -56,7 +57,7 @@ const dictionaries = {
 
     unavailable: "The API is unavailable or returned an unexpected response.", unauthorized: "Token rejected.", forbidden: "Your role does not permit this action.", conflict: "This identifier already exists or the request conflicts.", retry: "Check the details and try again.",
 
-    realDelete: "Delete an empty administrative hub", deleteHint: "Only empty administrative hubs can be deleted. After an error, retry with the same fields.", deleted: "Deletion confirmed or request replayed by the engine.", delete: "Delete", realCreate: "Create an empty engine hub", newRealHub: "New empty engine hub", realHint: "The hub is created without ports or permissions. A signed policy is required to allow access. After a timeout or error, retry without changing the fields to resume the same request.", realCreated: "Engine hub created or request resumed.", newHub: "New simulated hub", reason: "Reason for action", cancel: "Cancel", create: "Create", creating: "Creatingâ€¦", created: "Simulated hub created.", notAvailable: "This section is not implemented yet.", pending: "Loadingâ€¦", close: "Close", language: "Language"
+    realDelete: "Delete an empty administrative hub", deleteHint: "Only empty administrative hubs can be deleted. After an error, retry with the same fields.", deleted: "Deletion confirmed or request replayed by the engine.", delete: "Delete", realCreate: "Create an empty engine hub", newRealHub: "New empty engine hub", realHint: "The hub is created without ports or permissions. A signed policy is required to allow access. After a timeout or error, retry without changing the fields to resume the same request.", realCreated: "Engine hub created or request resumed.", newHub: "New simulated hub", reason: "Reason for action", cancel: "Cancel", create: "Create", creating: "Creating…", created: "Simulated hub created.", notAvailable: "This section is not implemented yet.", pending: "Loading…", close: "Close", language: "Language"
 
   }
 
@@ -98,6 +99,7 @@ export default function App() {
   const [token, setToken] = useState("");
 
   const [data, setData] = useState<Data | null>(null);
+  const [deployment, setDeployment] = useState<DeploymentInfo | null>(null);
 
   const [error, setError] = useState("");
 
@@ -125,11 +127,22 @@ export default function App() {
 
   const modalRef = useRef<HTMLElement>(null);
 
-  const t = dictionaries[language];
+  const mode = data?.capabilities.mode ?? deployment?.mode;
+  const modeLabel = deploymentLabel(mode, language);
+  const base = dictionaries[language];
+  const t = { ...base,
+    subtitle: language === "fr" ? (mode === "LAB_ONLY" ? base.subtitle : mode === "PREPRODUCTION_CANDIDATE" ? "Administration de Kermaria VPN — candidat de préproduction." : "Administration de Kermaria VPN.") : (mode === "LAB_ONLY" ? base.subtitle : "Kermaria VPN administration."),
+    login: language === "fr" ? "Connexion à l’administration" : "Administration sign-in",
+    tokenHint: deployment?.windowsAuthentication ? (language === "fr" ? "Utilisez votre compte Windows autorisé." : "Use your authorized Windows account.") : base.tokenHint,
+    unauth: language === "fr" ? "Connectez-vous pour consulter les données disponibles." : "Sign in to view available data.",
+    unauthorized: language === "fr" ? "Authentification refusée." : "Authentication refused.",
+    engineAvailableText: language === "fr" ? "État observé du moteur." : "Observed engine state."
+  };
 
-  const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "ParamÃ¨tres de profil ou certificat CA invalides." : key === "invalid_acl" ? "Saisissez des ACL valides ou choisissez le premier port isolÃ©." : t.unavailable;
+  const formatError = (key: string) => key === "unauthorized" ? t.unauthorized : key === "forbidden" ? t.forbidden : key === "conflict" ? t.conflict : key === "invalid_manifest" ? "Paramètres de profil ou certificat CA invalides." : key === "invalid_acl" ? "Saisissez des ACL valides ou choisissez le premier port isolé." : t.unavailable;
 
   useEffect(() => { let active = true; void restoreAdminSession().then(csrf => { if (active) void refresh(csrf); }).catch(() => {}); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; void loadDeploymentInfo().then(value => { if (active) setDeployment(value); }).catch(() => {}); return () => { active = false; }; }, []);
 
   useEffect(() => {
     let active = true;
@@ -245,7 +258,7 @@ export default function App() {
       const result = await enrollClient(token, data.organization, input, reason, key);
       setPendingEnrollment({ input, reason, key, organization: data.organization });
       setConfirmedRevision(null);
-      setEnrollmentNotice(`Ã‰tat confirmÃ© : ${result.state} Â· rÃ©vision ${result.revision}. La connexion est observÃ©e sÃ©parÃ©ment.`);
+      setEnrollmentNotice(`État confirmé : ${result.state} · révision ${result.revision}. La connexion est observée séparément.`);
       enrollmentKey.current = crypto.randomUUID();
       setData(await loadDashboard(token));
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
@@ -256,7 +269,7 @@ export default function App() {
     setBusy(true); setError(""); setConfirmedRevision(null);
     try {
       const result = await enrollClient(token, pendingEnrollment.organization, pendingEnrollment.input, pendingEnrollment.reason, pendingEnrollment.key, true);
-      setConfirmedRevision(result.revision); setEnrollmentNotice(`Politique appliquÃ©e confirmÃ©e : rÃ©vision ${result.revision}. La connexion est observÃ©e sÃ©parÃ©ment.`);
+      setConfirmedRevision(result.revision); setEnrollmentNotice(`Politique appliquée confirmée : révision ${result.revision}. La connexion est observée séparément.`);
       setData(await loadDashboard(token));
     } catch (e) { setError(e instanceof Error ? e.message : "unavailable"); }
     finally { setBusy(false); }
@@ -298,25 +311,25 @@ export default function App() {
 
   return <div className="app">
 
-    <header className="topbar"><div className="brand-mark"><ShieldCheck size={24} strokeWidth={2.6}/></div><strong>Kermaria VPN</strong><span className="lab-pill">{t.lab}</span></header>
+    <header className="topbar"><div className="brand-mark"><ShieldCheck size={24} strokeWidth={2.6}/></div><strong>Kermaria VPN</strong><span className="lab-pill">{modeLabel}</span></header>
 
-    <div className="shell"><aside className="sidebar"><nav aria-label={t.title}>{nav.map(({ id, icon: Icon }) => <button key={id} className={page === id ? "nav-item active" : "nav-item"} onClick={() => setPage(id)} aria-label={t[id]} aria-current={page === id ? "page" : undefined}><Icon size={20} aria-hidden="true"/><span>{t[id]}</span></button>)}</nav><div className="sidebar-foot">Kermaria VPN<br/><span>LAB_ONLY Â· 0.1</span></div></aside>
+    <div className="shell"><aside className="sidebar"><nav aria-label={t.title}>{nav.map(({ id, icon: Icon }) => <button key={id} className={page === id ? "nav-item active" : "nav-item"} onClick={() => setPage(id)} aria-label={t[id]} aria-current={page === id ? "page" : undefined}><Icon size={20} aria-hidden="true"/><span>{t[id]}</span></button>)}</nav><div className="sidebar-foot">Kermaria VPN<br/><span>{modeLabel}</span></div></aside>
 
-      <div className="workspace"><div className="utility"><label>{t.language} <select value={language} onChange={e => { const next = e.target.value as Lang; setLanguage(next); document.documentElement.lang = next; }}><option value="fr">FranÃ§ais</option><option value="en">English</option></select></label><span className="utility-divider"/><span>{t.organization} : <strong>{data?.organization ?? "â€”"}</strong></span><span>{t.role} : <strong>{data?.capabilities.role ?? "â€”"}</strong></span>{token && <button className="link-button" onClick={() => void disconnect()}><LogOut size={16}/>{t.disconnect}</button>}</div>
+      <div className="workspace"><div className="utility"><label>{t.language} <select value={language} onChange={e => { const next = e.target.value as Lang; setLanguage(next); document.documentElement.lang = next; }}><option value="fr">Français</option><option value="en">English</option></select></label><span className="utility-divider"/><span>{t.organization} : <strong>{data?.organization ?? "—"}</strong></span><span>{t.role} : <strong>{data?.capabilities.role ?? "—"}</strong></span>{token && <button className="link-button" onClick={() => void disconnect()}><LogOut size={16}/>{t.disconnect}</button>}</div>
 
-        <main><div className="page-title"><div><h1>{heading}</h1><p>{t.subtitle}</p></div><span className="mode-label">{t.lab}</span></div>
+        <main><div className="page-title"><div><h1>{heading}</h1><p>{t.subtitle}</p></div><span className="mode-label">{modeLabel}</span></div>
 
           {error && <div className="message error" role="alert"><CircleAlert size={18}/><span>{formatError(error)} {t.retry}</span><button aria-label={t.close} onClick={() => setError("")}><X size={16}/></button></div>}
 
           {notice && <div className="message success" role="status">{notice === "clientClosed" ? t.clientClosed : notice === "deleted" ? t.deleted : notice === "realCreated" ? t.realCreated : t.created}</div>}
 
-          {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void login(); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div><button type="button" className="primary" disabled={busy} onClick={() => void loginWindows()}>{language === "fr" ? "Connexion Windows" : "Windows sign-in"}</button><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></form>}
+          {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void login(); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div>{deployment?.windowsAuthentication !== false && <button type="button" className="primary" disabled={busy} onClick={() => void loginWindows()}>{language === "fr" ? "Connexion Windows" : "Windows sign-in"}</button>}{!deployment?.windowsAuthentication && <><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></>}</form>}
 
           {page === "updates" && token && data && <UpdateSection csrf={token} organization={data.organization} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && !token && <Panel title={t.updates} icon={<RefreshCw size={21}/>}><div className="empty">{t.unauth}</div></Panel>}
-          {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "â€”"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "â€”"}</dd></div><div><dt>{t.connected}</dt><dd>â€”</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
+          {page === "dashboard" && <section className="status-panel"><div className="status-head"><div className="status-icon">{data?.engine ? <Activity size={31}/> : <CloudOff size={31}/>}</div><div><h2>{data?.engine ? t.engineAvailable : t.engine}</h2><p>{data?.engine ? t.engineAvailableText : t.engineText}</p></div>{token && <button className="secondary refresh" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div><div className="status-details"><dl><div><dt>{t.organization}</dt><dd>{data?.organization ?? "—"}</dd></div><div><dt>{t.api}</dt><dd>{token ? t.apiOnline : t.apiOffline}</dd></div><div><dt>{t.status}</dt><dd>{data?.engine ? t.engineAvailable : t.engine}</dd></div></dl><dl><div><dt>{t.sessions}</dt><dd>{data?.engine ? data.engine.sessions.length : "—"}</dd></div><div><dt>{t.connected}</dt><dd>—</dd></div><div><dt>{t.result}</dt><dd>{t.notMeasured}</dd></div></dl></div></section>}
 
-          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<div className="actions"><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.hub.delete", true)} onClick={() => { setSessionTarget(null); setDeleteForm(true); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}>{t.realDelete}</button><button className="primary" disabled={busy || !canUse(data?.capabilities, "engine.hub.create", true)} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button></div>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th><th>{t.trafficCounters}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "â€”"}</td><td>{hub.counters.received} ({hub.counters.receivedBytes}) / {hub.counters.forwarded} ({hub.counters.forwardedBytes}) / {hub.counters.dropped}</td></tr>)}</tbody></table></div></Panel>}
+          {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<div className="actions"><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.hub.delete", true)} onClick={() => { setSessionTarget(null); setDeleteForm(true); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}>{t.realDelete}</button><button className="primary" disabled={busy || !canUse(data?.capabilities, "engine.hub.create", true)} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button></div>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th><th>{t.trafficCounters}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td><td>{hub.counters.received} ({hub.counters.receivedBytes}) / {hub.counters.forwarded} ({hub.counters.forwardedBytes}) / {hub.counters.dropped}</td></tr>)}</tbody></table></div></Panel>}
 
           {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>{t.action}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.session.disconnect", true)} onClick={() => void chooseSession(session.hubId, session.portId)}>{t.closeClient}</button></td></tr>) : <tr><td colSpan={4}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
 
@@ -331,8 +344,8 @@ export default function App() {
                 </tbody></table></div>
                 {selectedGrantKey && <div className="policy-grant"><h3>{selectedGrantKey}</h3>{policyBusy ? <p>{t.pending}</p> : effectiveGrant ? <>
                   <p>{t.policyHash} : <code>{effectiveGrant.policySha256}</code></p>
-                  <h4>{t.signedRoutes}</h4>{effectiveGrant.routes.length ? <ul>{effectiveGrant.routes.map(route => <li key={route.prefix}>{route.prefix} â†’ {route.nextHop}</li>)}</ul> : <p>{t.noSignedRoutes}</p>}
-                  <h4>{t.splitDns}</h4>{effectiveGrant.dns.length ? <ul>{effectiveGrant.dns.map(rule => <li key={rule.suffix}>{rule.suffix} â†’ {rule.servers.join(", ")}</li>)}</ul> : <p>{t.noSplitDns}</p>}
+                  <h4>{t.signedRoutes}</h4>{effectiveGrant.routes.length ? <ul>{effectiveGrant.routes.map(route => <li key={route.prefix}>{route.prefix} → {route.nextHop}</li>)}</ul> : <p>{t.noSignedRoutes}</p>}
+                  <h4>{t.splitDns}</h4>{effectiveGrant.dns.length ? <ul>{effectiveGrant.dns.map(rule => <li key={rule.suffix}>{rule.suffix} → {rule.servers.join(", ")}</li>)}</ul> : <p>{t.noSplitDns}</p>}
                 </> : !policyError && <p>{t.noGrant}</p>}</div>}
               </>}
             </>}
@@ -349,9 +362,9 @@ export default function App() {
               <tr><th scope="row">{t.engineRead}</th><td>{data.capabilities.engineReadConfigured ? t.configured : t.notConfigured}</td></tr>
               <tr><th scope="row">{t.engineControl}</th><td>{data.capabilities.engineControlConfigured ? t.configured : t.notConfigured}</td></tr>
               <tr><th scope="row">{t.status}</th><td>{data.engine ? t.engineAvailable : t.engine}</td></tr>
-              <tr><th scope="row">{t.hubCount}</th><td>{data.engine ? data.engine.hubs.length : "â€”"}</td></tr>
-              <tr><th scope="row">{t.portCount}</th><td>{data.engine ? observedPorts.length : "â€”"}</td></tr>
-              <tr><th scope="row">{t.sessionCount}</th><td>{data.engine ? data.engine.sessions.length : "â€”"}</td></tr>
+              <tr><th scope="row">{t.hubCount}</th><td>{data.engine ? data.engine.hubs.length : "—"}</td></tr>
+              <tr><th scope="row">{t.portCount}</th><td>{data.engine ? observedPorts.length : "—"}</td></tr>
+              <tr><th scope="row">{t.sessionCount}</th><td>{data.engine ? data.engine.sessions.length : "—"}</td></tr>
             </tbody></table></div>{!data.engine && <p className="panel-note">{t.noEngineSnapshot}</p>}</>}
           </Panel>}
 
@@ -369,7 +382,9 @@ export default function App() {
             {data && <ProviderPlanForm language={language} csrf={token} organization={data.organization} capabilities={data.capabilities} inventory={data.providers} disabled={busy} />}
           </Panel>}
 
-          {(page === "dashboard" || page === "hubs") && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={busy || !canUse(data?.capabilities, "simulate.hub.create")} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
+          {(page === "dashboard" || page === "hubs") && mode !== "LAB_ONLY" && !data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>}><div className="empty">{t.noEngineSnapshot}</div></Panel>}
+
+          {(page === "dashboard" || page === "hubs") && mode === "LAB_ONLY" && <Panel title={t.hubList} icon={<Server size={21}/>} actions={<div className="actions"><span className="mini-label">{t.simulated}</span><button className="primary" disabled={busy || !canUse(data?.capabilities, "simulate.hub.create")} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(false); setShowForm(true); }}><Plus size={17}/>{t.addHub}</button>{token && <button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>{t.refresh}</button>}</div>}>
 
             {!token ? <div className="empty">{t.unauth}</div> : data && data.hubs.length === 0 ? <div className="empty"><Boxes size={28}/><strong>{t.noHubs}</strong><span>{t.noHubsDetail}</span></div> : <div className="table-wrap"><table><thead><tr><th>{t.name}</th><th>{t.id}</th><th>{t.organization}</th><th>{t.status}</th></tr></thead><tbody>{data?.hubs.map(hub => <tr key={hub.id}><td>{hub.name}</td><td>{hub.id}</td><td>{hub.organization}</td><td>{t.simulated}</td></tr>)}</tbody></table></div>}
 
@@ -381,27 +396,27 @@ export default function App() {
 
           </Panel>}
 
-          {page === "clients" && token && <Panel title="EnrÃ´lements" icon={<Monitor size={21}/>} actions={<button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>Actualiser</button>}>
-            <p>La derniÃ¨re rÃ©ponse confirmÃ©e est historique. La connexion du client est attribuÃ©e uniquement aprÃ¨s vÃ©rification de son identitÃ© et de la gÃ©nÃ©ration de session par le moteur.</p>
-            {listError ? <p role="alert">Liste indisponible.</p> : !enrollmentList ? <p>Chargementâ€¦</p> : <><p>Moteur : {enrollmentList.engineState === "available" ? "disponible" : "indisponible"}</p><div className="table-wrap"><table><thead><tr><th>Client</th><th>Hub / port</th><th>Dernier Ã©tat confirmÃ©</th><th>RÃ©vision</th><th>Session du port</th><th>Session du client</th></tr></thead><tbody>{enrollmentList.enrollments.length ? enrollmentList.enrollments.map((entry, i) => <tr key={i}><td>{entry.clientId}</td><td>{entry.hubId} / {entry.portId}</td><td>{entry.lastConfirmedState === "requested" ? "DemandÃ©" : entry.lastConfirmedState === "signed" ? "SignÃ©" : "AppliquÃ©"} Â· {new Date(entry.updatedAt).toLocaleString(language)}</td><td>{entry.revision}</td><td>{entry.portSession === "connected" ? "Session connectÃ©e observÃ©e" : entry.portSession === "not_observed" ? "Aucune session observÃ©e" : "Indisponible"}</td><td>{entry.clientSession === "connected" ? "ConnectÃ©" : entry.clientSession === "not_observed" ? "Non observÃ©" : "Indisponible"}</td></tr>) : <tr><td colSpan={6}>Aucun enrÃ´lement enregistrÃ©.</td></tr>}</tbody></table></div></>}
+          {page === "clients" && token && <Panel title="Enrôlements" icon={<Monitor size={21}/>} actions={<button className="secondary" onClick={() => void refresh(token)} disabled={busy}><RefreshCw size={16}/>Actualiser</button>}>
+            <p>La dernière réponse confirmée est historique. La connexion du client est attribuée uniquement après vérification de son identité et de la génération de session par le moteur.</p>
+            {listError ? <p role="alert">Liste indisponible.</p> : !enrollmentList ? <p>Chargement…</p> : <><p>Moteur : {enrollmentList.engineState === "available" ? "disponible" : "indisponible"}</p><div className="table-wrap"><table><thead><tr><th>Client</th><th>Hub / port</th><th>Dernier état confirmé</th><th>Révision</th><th>Session du port</th><th>Session du client</th></tr></thead><tbody>{enrollmentList.enrollments.length ? enrollmentList.enrollments.map((entry, i) => <tr key={i}><td>{entry.clientId}</td><td>{entry.hubId} / {entry.portId}</td><td>{entry.lastConfirmedState === "requested" ? "Demandé" : entry.lastConfirmedState === "signed" ? "Signé" : "Appliqué"} · {new Date(entry.updatedAt).toLocaleString(language)}</td><td>{entry.revision}</td><td>{entry.portSession === "connected" ? "Session connectée observée" : entry.portSession === "not_observed" ? "Aucune session observée" : "Indisponible"}</td><td>{entry.clientSession === "connected" ? "Connecté" : entry.clientSession === "not_observed" ? "Non observé" : "Indisponible"}</td></tr>) : <tr><td colSpan={6}>Aucun enrôlement enregistré.</td></tr>}</tbody></table></div></>}
           </Panel>}
-          {page === "clients" && token && <Panel title="EnrÃ´ler un client de laboratoire" icon={<KeyRound size={21}/> }>
-            <p>Certificat public DER en Base64 uniquement. ACL directionnelles : port source:port destination, sÃ©parÃ©es par des virgules. Une politique signÃ©e doit Ãªtre appliquÃ©e par le moteur.</p>
-            <p>En cas de dÃ©lai ou erreur, conservez les mÃªmes champs pour reprendre la demande ; rechargez la page pour une nouvelle demande.</p>
+          {page === "clients" && token && mode === "LAB_ONLY" && <Panel title="Enrôler un client de laboratoire" icon={<KeyRound size={21}/> }>
+            <p>Certificat public DER en Base64 uniquement. ACL directionnelles : port source:port destination, séparées par des virgules. Une politique signée doit être appliquée par le moteur.</p>
+            <p>En cas de délai ou erreur, conservez les mêmes champs pour reprendre la demande ; rechargez la page pour une nouvelle demande.</p>
             {enrollmentNotice && <p role="status">{enrollmentNotice}</p>}
-            <p>La demande ci-dessous peut Ãªtre revÃ©rifiÃ©e aprÃ¨s signature tant que cet onglet reste ouvert.</p>
-            <button type="button" className="secondary" disabled={busy || !pendingEnrollment} onClick={() => void confirmEnrollment()}>VÃ©rifier la politique appliquÃ©e</button>
+            <p>La demande ci-dessous peut être revérifiée après signature tant que cet onglet reste ouvert.</p>
+            <button type="button" className="secondary" disabled={busy || !pendingEnrollment} onClick={() => void confirmEnrollment()}>Vérifier la politique appliquée</button>
             {confirmedRevision !== null && <form className="enrollment-form" onSubmit={e => void exportManifest(e)}>
-              <p>Profil public : vÃ©rifiez les coordonnÃ©es et la CA du serveur auprÃ¨s de lâ€™administrateur du laboratoire. La clÃ© privÃ©e du client reste sur sa machine.</p>
-              <label>Identifiant du profil <input name="profileId" required /></label><label>Nom affichÃ© <input name="displayName" required maxLength={80}/></label>
-              <label>SID utilisateur autorisÃ© <input name="sid" required placeholder="S-1-5-21-â€¦" /></label>
+              <p>Profil public : vérifiez les coordonnées et la CA du serveur auprès de l’administrateur du laboratoire. La clé privée du client reste sur sa machine.</p>
+              <label>Identifiant du profil <input name="profileId" required /></label><label>Nom affiché <input name="displayName" required maxLength={80}/></label>
+              <label>SID utilisateur autorisé <input name="sid" required placeholder="S-1-5-21-…" /></label>
               <label>IP locale LAB_ONLY <input name="localIp" required /></label><label>IP du serveur LAB_ONLY <input name="remoteIp" required /></label>
-              <label>Port UDP du serveur <input name="remotePort" required /></label><label>LUID de lâ€™adaptateur <input name="luid" required /></label>
-              <label>Identifiant miniport (32 chiffres hexadÃ©cimaux) <input name="instanceId" required /></label><label>Nom TLS du serveur <input name="serverName" required /></label>
+              <label>Port UDP du serveur <input name="remotePort" required /></label><label>LUID de l’adaptateur <input name="luid" required /></label>
+              <label>Identifiant miniport (32 chiffres hexadécimaux) <input name="instanceId" required /></label><label>Nom TLS du serveur <input name="serverName" required /></label>
               <label>Certificat CA public DER (Base64) <textarea name="ca" required maxLength={6000}/></label>
-              <label><input type="checkbox" name="l3Required" /> Exiger une autorisation rÃ©seau L3 signÃ©e pour ce profil</label>
-              <p>Cette exigence ne crÃ©e aucun droit rÃ©seau. Sans autorisation L3 effective et canal mTLS disponible, le service refusera la connexion de ce profil.</p>
-              <button className="primary" disabled={busy}>VÃ©rifier et exporter le profil public</button>
+              <label><input type="checkbox" name="l3Required" /> Exiger une autorisation réseau L3 signée pour ce profil</label>
+              <p>Cette exigence ne crée aucun droit réseau. Sans autorisation L3 effective et canal mTLS disponible, le service refusera la connexion de ce profil.</p>
+              <button className="primary" disabled={busy}>Vérifier et exporter le profil public</button>
             </form>}
             <form className="enrollment-form" onSubmit={e => void submitEnrollment(e)}>
               <label>Hub <input name="hubId" pattern="[A-Za-z0-9_\-]{1,64}" required /></label>
@@ -411,11 +426,11 @@ export default function App() {
               <label>Adresse MAC <input name="mac" pattern="([0-9a-f]{2}:){5}[0-9a-f]{2}" placeholder="02:00:00:00:00:01" required /></label>
               <label>Empreinte SHA-256 du certificat <input name="thumbprint" pattern="[0-9a-f]{64}" required /></label>
               <label>Certificat public DER (Base64) <textarea name="certificate" maxLength={6000} required /></label>
-              <label><input type="checkbox" checked={isolatedFirstPort} onChange={e => setIsolatedFirstPort(e.target.checked)} /> Premier port isolÃ©, aucune ACL</label>
-              <p>Pour un hub administratif vide uniquement. Aucune communication nâ€™est autorisÃ©e par dÃ©faut ; le moteur vÃ©rifie le hub et le VLAN.</p>
+              <label><input type="checkbox" checked={isolatedFirstPort} onChange={e => setIsolatedFirstPort(e.target.checked)} /> Premier port isolé, aucune ACL</label>
+              <p>Pour un hub administratif vide uniquement. Aucune communication n’est autorisée par défaut ; le moteur vérifie le hub et le VLAN.</p>
               <label>ACL directionnelles <input name="acl" placeholder="1:2, 2:1" disabled={isolatedFirstPort} required={!isolatedFirstPort} /></label>
               <label>Motif <input name="reason" minLength={3} maxLength={200} required /></label>
-              <button className="primary" disabled={busy || !data?.engine || !canUse(data?.capabilities, "engine.enrollment.create", true)}>Demander lâ€™enrÃ´lement</button>
+              <button className="primary" disabled={busy || !data?.engine || !canUse(data?.capabilities, "engine.enrollment.create", true)}>Demander l’enrôlement</button>
             </form>
           </Panel>}
           {page === "clients" && !data?.engine && <Panel title={t.observedSessions} icon={<CloudOff size={21}/>}><div className="empty">{t.engineText}</div></Panel>}
@@ -424,7 +439,7 @@ export default function App() {
 
         </main></div></div>
 
-    {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{sessionTarget ? t.closeClientTitle : deleteForm ? t.realDelete : realForm ? t.newRealHub : t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}{sessionTarget ? <p>{sessionTarget.hubId} / {sessionTarget.portId} / {sessionTarget.generation} â€” {t.closeClientHint}</p> : realForm && <p>{deleteForm ? t.deleteHint : t.realHint}</p>}<form onSubmit={e => void submitHub(e)}>{!sessionTarget && <label>{t.id}<input name="id" required pattern="[A-Za-z0-9_\-]{1,64}" maxLength={64}/></label>}{!sessionTarget && !deleteForm && <label>{t.name}<input name="name" required maxLength={128}/></label>}<label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.pending : sessionTarget ? t.closeClient : deleteForm ? t.delete : t.create}</button></div></form></section></div>}
+    {showForm && <div className="modal-backdrop"><section ref={modalRef} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-title"><h2 id="modal-title">{sessionTarget ? t.closeClientTitle : deleteForm ? t.realDelete : realForm ? t.newRealHub : t.newHub}</h2><button aria-label={t.close} onClick={() => setShowForm(false)}><X size={19}/></button></div>{error && <div className="message error" role="alert">{formatError(error)}</div>}{sessionTarget ? <p>{sessionTarget.hubId} / {sessionTarget.portId} / {sessionTarget.generation} — {t.closeClientHint}</p> : realForm && <p>{deleteForm ? t.deleteHint : t.realHint}</p>}<form onSubmit={e => void submitHub(e)}>{!sessionTarget && <label>{t.id}<input name="id" required pattern="[A-Za-z0-9_\-]{1,64}" maxLength={64}/></label>}{!sessionTarget && !deleteForm && <label>{t.name}<input name="name" required maxLength={128}/></label>}<label>{t.reason}<input name="reason" required minLength={3} maxLength={200}/></label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>{t.cancel}</button><button className="primary" disabled={busy}>{busy ? t.pending : sessionTarget ? t.closeClient : deleteForm ? t.delete : t.create}</button></div></form></section></div>}
 
   </div>;
 

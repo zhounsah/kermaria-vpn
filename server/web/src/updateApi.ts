@@ -161,7 +161,7 @@ export async function listUpdaterEnrollments(organization: string): Promise<Upda
   return entries.map(({clientId, requestId, status}) => ({clientId, requestId, status}));
 }
 
-// Seule une identitÃ© updater approuvÃ©e et unique peut Ãªtre prÃ©sentÃ©e comme cible.
+// Seule une identité updater approuvée et unique peut être présentée comme cible.
 export function eligibleUpdaterClients(entries: UpdaterEnrollment[]): string[] {
   const counts = new Map<string, number>();
   for (const entry of entries) if (entry.status === "approved") counts.set(entry.clientId, (counts.get(entry.clientId) ?? 0) + 1);

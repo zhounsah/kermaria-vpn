@@ -3,6 +3,20 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { loginAdmin, restoreAdminSession, logoutAdmin, enrollClient, parseEnrollmentAcl, listEnrollments, listEffectiveSessions, readEffectiveL3, validatePublicCa, publicManifest, createEngineHub, deleteEngineHub, createHub, loadDashboard, sessionTargets, disconnectSession, canUse, requestProviderPlan, requestProviderConnect } from "../src/api.ts";
 import { ProviderConnectAttempt, providerConnectInput, ProviderPlanAttempt } from "../src/api.ts";
+import { deploymentLabel, loadDeploymentInfo } from "../src/deploymentMode.ts";
+
+test("mode réel avant connexion : préproduction, laboratoire et indisponibilité distincts", async t => {
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
+  assert.equal(deploymentLabel("PREPRODUCTION_CANDIDATE", "fr"), "Préproduction");
+  assert.equal(deploymentLabel("LAB_ONLY", "fr"), "Laboratoire");
+  assert.equal(deploymentLabel(undefined, "fr"), "Mode indisponible");
+  globalThis.fetch = async (url, options) => { assert.equal(url, "/deployment.json"); assert.equal(options.cache, "no-store"); return json({schema:1, mode:"PREPRODUCTION_CANDIDATE",windowsAuthentication:true}); };
+  assert.equal((await loadDeploymentInfo()).windowsAuthentication, true);
+  for (const value of [{schema:1,mode:"PRODUCTION",windowsAuthentication:true}, {schema:1,mode:"LAB_ONLY"}, {schema:2,mode:"LAB_ONLY",windowsAuthentication:false}]) {
+    globalThis.fetch = async () => json(value);
+    await assert.rejects(loadDeploymentInfo(), /unexpected/);
+  }
+});
 
 test("liste isolée, observation du port et moteur indisponible", async t => {
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original; });
