@@ -1,4 +1,4 @@
-"""Generate deterministic WiX components for the passive WPF publish directory."""
+"""Generate deterministic WiX components for the Kermaria VPN publish directory."""
 import hashlib
 import pathlib
 import sys

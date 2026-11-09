@@ -1,3 +1,10 @@
+
+## Packaging client 0.5.0 — contrôle de structure, 9 novembre 2026
+
+Le packaging source vise désormais le produit unique **Kermaria VPN**, sous `Program Files\Kermaria VPN`, avec conservation de la famille MSI active et détection de l’ancien produit passif pour désinstallation transactionnelle. Les profils et journaux ProgramData ainsi que les clés CNG ne sont pas réinitialisés par ce changement MSI. Le contrôle de santé de l’updater vise les nouveaux chemins et identités ; le prévol historique distingue les composants 0.4.x de ceux de 0.5.0.
+
+**Compilé, contrôle de structure uniquement :** WiX avec le payload publié 0.4.2 préexistant, sans signature ; bibliothèque updater compilée séparément. **Tests synthétiques :** contrôles de prévol sans installation. Les assemblages du MSI de structure ne sont pas ceux du code 0.5.0 actuel : cet artefact n’est pas une livraison. Installation, migration, retour arrière, mises à jour et connectivité natives restent non vérifiés pour ce packaging. La sélection interactive du répertoire est supprimée car les contrôles de santé supposent le répertoire standard ; une modification externe de `INSTALLFOLDER` n’est pas qualifiée.
+
 # État d'implémentation — Core V0.1 et phase 10 en cours, 9 novembre 2026
 
 **Console V2-13 — étiquettes LAB et encodage, correction non déployée.** L'API de SRV-25 reste `PREPRODUCTION_CANDIDATE`, pas une édition de production qualifiée. Le frontend affichait LAB en dur et des textes corrompus. La correction en source lit le mode avant connexion depuis l'API, affiche Préproduction, privilégie Windows et masque les panneaux LAB hors laboratoire ; l'état moteur indisponible reste explicite. Suite API locale, build et 43 tests Web PASS. Assemblage/déploiement arrêté après rejet `blocked by policy` avant processus, sans rejeu par une autre voie ; la version servie sur SRV-25 n'est pas encore corrigée.

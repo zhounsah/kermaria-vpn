@@ -13,6 +13,7 @@ if (args.Length == 2 && args[0] == "--manifest-json")
 
 PilotProfilePortTests.Run();
 PilotProfileListTests.Run();
+ClientControlAccessTests.Run();
 
 const string sid = "S-1-5-21-1-2-3-1001";
 var identity = new AuthorizedSessionProfileLab(1, Enumerable.Repeat((byte)1, 16).ToArray(),

@@ -5,7 +5,7 @@ param(
  [switch]$AllowDirtyCandidate,
  [switch]$QualificationRebootLabOnly,
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
- [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "0.2.0",
+ [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$ProductVersion = "0.5.0",
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
  [string]$CertificatePath,
  [switch]$CandidateRemoteSigning
@@ -58,7 +58,7 @@ else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
 $rebootInclude = $null
-$msiName = "Kermaria-VPN-Client-L3-Active-Candidate-$ProductVersion.msi"
+$msiName = "Kermaria-VPN-$ProductVersion.msi"
 if ($QualificationRebootLabOnly) {
     $rebootDir = Join-Path $root 'windows/msi/v213-reboot-tests'
     $rebootInclude = Join-Path $rebootDir ("Client{0}.wxi" -f $QualificationRebootAction)

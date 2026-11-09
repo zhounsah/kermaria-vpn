@@ -47,7 +47,7 @@ function Assert-BetaProvisioning($Manifest,[guid]$Machine,[string]$RootPin) {
        $Machine -eq [guid]::Empty -or $Manifest.machineUuid -cne $Machine.ToString('D') -or
        $Manifest.cngKeyName -cnotmatch '^[A-Za-z0-9_.-]{1,128}$' -or $Manifest.rootSha256 -notmatch '^[a-fA-F0-9]{64}$' -or
        $Manifest.rootSha256 -ine $RootPin -or $Manifest.clientSha256 -notmatch '^[a-fA-F0-9]{64}$' -or
-       $Manifest.msiSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $Manifest.productVersion -cnotin @('0.4.0','0.4.1','0.4.2')) { throw 'Identité de provisioning invalide.' }
+       $Manifest.msiSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $Manifest.productVersion -cnotin @('0.4.0','0.4.1','0.4.2','0.5.0')) { throw 'Identité de provisioning invalide.' }
     $product=[guid]::Empty
     if(-not [guid]::TryParseExact($Manifest.productCode,'B',[ref]$product) -or $product -eq [guid]::Empty) { throw 'ProductCode invalide.' }
     $url=$null
@@ -76,10 +76,10 @@ function Assert-BetaConfigurations($Profiles,$Update,$Pipeline,$Renewal,$VpnTrus
     $p=$Profiles.Profiles[0]
     Assert-BetaFields $p @('Id','DisplayName','LocalMac','PeerMac','LocalIp','PeerIp','Port','Vlan','Revision','AdapterName','TransportLocalIp','TransportRemoteIp','TransportRemotePort','ServerName','Organization','Hub','RootSha256','ClientSha256','DeploymentScope') @('NetworkAccessEndpoint','DnsServers')
     $networkProperty=$p.PSObject.Properties['NetworkAccessEndpoint']
-    if($null -ne $networkProperty -and $Manifest.productVersion -cnotin @('0.4.1','0.4.2')) { throw 'Le profil Gateway exige le client 0.4.1.' }
+    if($null -ne $networkProperty -and $Manifest.productVersion -cnotin @('0.4.1','0.4.2','0.5.0')) { throw 'Le profil Gateway exige le client 0.4.1.' }
     $dnsProperty=$p.PSObject.Properties['DnsServers']
     if($null -ne $dnsProperty) {
-        if($Manifest.productVersion -cne '0.4.2' -or $dnsProperty.Value -isnot [array] -or $dnsProperty.Value.Count -gt 8) { throw 'DNS explicites : client 0.4.2 et liste bornée requis.' }
+        if($Manifest.productVersion -cnotin @('0.4.2','0.5.0') -or $dnsProperty.Value -isnot [array] -or $dnsProperty.Value.Count -gt 8) { throw 'DNS explicites : client 0.4.2 et liste bornée requis.' }
         if($dnsProperty.Value.Count -gt 0 -and ($null -eq $networkProperty -or [string]::IsNullOrWhiteSpace($networkProperty.Value))) { throw 'DNS explicites sans droits réseau signés.' }
         $seenDns=@{}
         foreach($address in $dnsProperty.Value) {
@@ -120,7 +120,7 @@ function Get-BetaMsiProperty($Database,[string]$Name) {
     finally { if($null -ne $record){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($record)}; [void]$view.Close(); [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
 }
 function Assert-BetaGatewayPayload([string]$Version,[string[]]$FileNames) {
-    if($Version -cnotin @('0.4.1','0.4.2')) { return }
+    if($Version -cnotin @('0.4.1','0.4.2','0.5.0')) { return }
     foreach($name in $FileNames) { if(($name -split '\|')[-1] -ieq 'Kermaria.NetworkAccess.dll') { return } }
     throw 'Dépendance Kermaria.NetworkAccess.dll absente du MSI Gateway.'
 }
@@ -299,7 +299,7 @@ function Invoke-BetaClient {
         $organization=$data['update-pipeline.json.jsonobj'].organization; $clientId=$data['update-config.json.jsonobj'].clientId
         if($organization -cnotmatch '^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?$' -or $clientId -cnotmatch '^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?$' -or $organization.Length -gt 64 -or $clientId.Length -gt 64 -or (Get-BetaClientUri $leaf) -cne "urn:kermaria:update:PREPRODUCTION_CANDIDATE:${organization}:${clientId}") { throw 'SAN du certificat différent de la configuration updater.' }
         if($data['update-config.json.jsonobj'].codeSignerCertificateSha256 -ine (Get-BetaSha256 (Get-AuthenticodeSignature -LiteralPath $msi).SignerCertificate.RawData)) { throw 'Signataire updater différent du MSI approuvé.' }
-        $program=Join-Path $env:ProgramFiles 'Kermaria VPN Client L3 actif'; $services=@('KermariaVpnL3ActiveClient','KermariaVpnL3ActiveUpdate')
+        $program=Join-Path $env:ProgramFiles $(if($m.productVersion -ceq '0.5.0'){'Kermaria VPN'}else{'Kermaria VPN Client L3 actif'}); $services=@('KermariaVpnL3ActiveClient','KermariaVpnL3ActiveUpdate')
         foreach($path in @($vpn,$up,$state,$program)) { Assert-CandidatePath $path; Assert-BetaAncestors $path }
         $flags=[Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly -bor [Security.Cryptography.X509Certificates.OpenFlags]::OpenExistingOnly -bor [Security.Cryptography.X509Certificates.OpenFlags]::IncludeArchived
         $my=[Security.Cryptography.X509Certificates.X509Store]::new('My','LocalMachine'); $my.Open($flags); $stores+= $my
@@ -335,7 +335,7 @@ public static class BetaMsiNative {
         $database=$installer.OpenDatabase($msi,0)
         $upgrade=Get-BetaMsiProperty $database 'UpgradeCode'; $product=Get-BetaMsiProperty $database 'ProductCode'; $version=Get-BetaMsiProperty $database 'ProductVersion'
         if([guid]$upgrade -ne [guid]'765DFBBE-AB8C-4849-BB07-126909B0BE96' -or [guid]$product -ne [guid]$m.productCode -or $version -cne $m.productVersion) { throw 'Identité MSI incompatible.' }
-        if($version -cin @('0.4.1','0.4.2')) { Assert-BetaGatewayPayload $version @(Get-BetaMsiFileNames $database) }
+        if($version -cin @('0.4.1','0.4.2','0.5.0')) { Assert-BetaGatewayPayload $version @(Get-BetaMsiFileNames $database) }
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($database); $database=$null
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer); $installer=$null
         foreach($s in $stores){$s.Close()}; $stores=@()
@@ -357,9 +357,9 @@ public static class BetaMsiNative {
         try { $exit=$process.ExitCode } finally { $process.Dispose() }
         Write-CandidateAudit $audit 'beta.msi' ('exit_'+$exit)
         if($exit -ne 0) { throw "MSI code $exit ; état conservé, aucune reprise automatique." }
-        Assert-BetaInstalledComponent $product '{B97100DD-6EB3-4207-B337-9E45E7BC723A}' (Join-Path $program 'service\Kermaria.Agent.exe')
-        Assert-BetaInstalledComponent $product '{44952C68-3376-472A-AC27-0E3BA52C5681}' (Join-Path $program 'updater\Kermaria.Update.Service.exe')
-        if($version -cin @('0.4.1','0.4.2')) {
+        Assert-BetaInstalledComponent $product $(if($version -ceq '0.5.0'){'{DC8ECB43-4619-477E-B9D7-7B55C84C5469}'}else{'{B97100DD-6EB3-4207-B337-9E45E7BC723A}'}) (Join-Path $program 'service\Kermaria.Agent.exe')
+        Assert-BetaInstalledComponent $product $(if($version -ceq '0.5.0'){'{EF93E3A4-9C6E-47CC-BB08-C8E9C6B4E843}'}else{'{44952C68-3376-472A-AC27-0E3BA52C5681}'}) (Join-Path $program 'updater\Kermaria.Update.Service.exe')
+        if($version -cin @('0.4.1','0.4.2','0.5.0')) {
             $networkDll=Join-Path $program 'service\Kermaria.NetworkAccess.dll'
             Assert-CandidatePath $networkDll
             if(-not (Test-Path -LiteralPath $networkDll -PathType Leaf)) { throw 'Dépendance Gateway absente du service installé.' }

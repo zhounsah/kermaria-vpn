@@ -1,27 +1,28 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Kermaria VPN Client L3 actif candidat" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="765DFBBE-AB8C-4849-BB07-126909B0BE96" Scope="perMachine" Language="1036">
-    <MajorUpgrade DowngradeErrorMessage="Une version plus récente est déjà installée." />
+  <Package Name="Kermaria VPN" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="765DFBBE-AB8C-4849-BB07-126909B0BE96" Scope="perMachine" Language="1036">
+    <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente est déjà installée." />
     <MediaTemplate EmbedCab="yes" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.UiAssetDirectory)\dialog.png" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.UiAssetDirectory)\banner.png" />
     <UIRef Id="KermariaActiveUI" />
-    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Kermaria VPN Client L3 actif"><Directory Id="SERVICEDIR" Name="service" /><Directory Id="UPDATERDIR" Name="updater" /></Directory></StandardDirectory>
-    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="PROGRAMMENUFOLDER" Name="Kermaria VPN Client L3 actif" /></StandardDirectory>
-    <Feature Id="Main" Title="Kermaria VPN Client L3 actif"><ComponentGroupRef Id="Payload" /><ComponentRef Id="ActiveService" /><ComponentRef Id="UpdateService" /><ComponentRef Id="Shortcut" /></Feature>
-    <Component Id="ActiveService" Directory="SERVICEDIR" Guid="B97100DD-6EB3-4207-B337-9E45E7BC723A">
+    <StandardDirectory Id="ProgramFiles64Folder"><Directory Id="INSTALLFOLDER" Name="Kermaria VPN"><Directory Id="SERVICEDIR" Name="service" /><Directory Id="UPDATERDIR" Name="updater" /></Directory></StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="PROGRAMMENUFOLDER" Name="Kermaria VPN" /></StandardDirectory>
+    <Feature Id="Main" Title="Kermaria VPN"><ComponentGroupRef Id="Payload" /><ComponentRef Id="ActiveService" /><ComponentRef Id="UpdateService" /><ComponentRef Id="Shortcut" /></Feature>
+    <Component Id="ActiveService" Directory="SERVICEDIR" Guid="DC8ECB43-4619-477E-B9D7-7B55C84C5469">
       <File Id="ServiceExe" Source="$(var.PayloadDir)\service\Kermaria.Agent.exe" KeyPath="yes" />
-      <ServiceInstall Id="InstallService" Name="KermariaVpnL3ActiveClient" DisplayName="Kermaria VPN Client L3 actif" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service-l3-active" />
+      <ServiceInstall Id="InstallService" Name="KermariaVpnL3ActiveClient" DisplayName="Kermaria VPN" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service-l3-active" />
       <ServiceControl Id="RemoveService" Name="KermariaVpnL3ActiveClient" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
-    <Component Id="UpdateService" Directory="UPDATERDIR" Guid="44952C68-3376-472A-AC27-0E3BA52C5681">
+    <Component Id="UpdateService" Directory="UPDATERDIR" Guid="EF93E3A4-9C6E-47CC-BB08-C8E9C6B4E843">
       <File Id="UpdateExe" Source="$(var.PayloadDir)\updater\Kermaria.Update.Service.exe" KeyPath="yes" />
-      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnL3ActiveUpdate" DisplayName="Kermaria VPN L3 Update candidat" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service-l3-active" />
+      <ServiceInstall Id="InstallUpdater" Name="KermariaVpnL3ActiveUpdate" DisplayName="Kermaria VPN — mises à jour" Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Arguments="--service-l3-active" />
       <ServiceControl Id="RemoveUpdater" Name="KermariaVpnL3ActiveUpdate" Stop="both" Remove="uninstall" Wait="yes" />
     </Component>
-    <Component Id="Shortcut" Directory="PROGRAMMENUFOLDER" Guid="971FE65C-4E0D-4F85-A785-90C0F4CFCFCE">
-      <Shortcut Id="ClientShortcut" Name="Kermaria VPN Client L3 actif" Target="[INSTALLFOLDER]Kermaria.L3Active.Client.exe" WorkingDirectory="INSTALLFOLDER" />
+    <Component Id="Shortcut" Directory="PROGRAMMENUFOLDER" Guid="E4106E9F-A98D-4D00-B1F6-DBAE2917D65C">
+      <Shortcut Id="ClientShortcut" Name="Kermaria VPN" Target="[INSTALLFOLDER]Kermaria.L3Active.Client.exe" WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveProgramMenu" On="uninstall" />
-      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnClientL3Active" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\Kermaria\VpnClient" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
     </Component>
   </Package>
 </Wix>

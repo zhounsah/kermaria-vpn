@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -7,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32.SafeHandles;
 
@@ -14,24 +16,24 @@ namespace Kermaria.L3Active.Client;
 
 internal static class ActivePipe
 {
-    const PipeAccessRights Rights = PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes |
-        PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
+    const PipeAccessRights Rights = PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes | PipeAccessRights.ReadExtendedAttributes | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize;
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
-    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint id);
-    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     static void VerifyServer(NamedPipeClientStream pipe)
     {
-        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid)) throw new IOException("Identité du service inconnue");
-        var process = OpenProcess(0x1000, false, pid);
-        if (process == IntPtr.Zero) throw new IOException("Processus du service inaccessible");
-        try
+        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid) || pid == 0) throw new IOException("Identité du service inconnue");
+        using var query = new ManagementObjectSearcher("SELECT ProcessId, StartName, State FROM Win32_Service WHERE Name = 'KermariaVpnL3ActiveClient'");
+        using var services = query.Get();
+        int count = 0;
+        foreach (ManagementObject service in services)
         {
-            if (!OpenProcessToken(process, 8, out var token)) throw new IOException("Jeton du service inaccessible");
-            try { using var identity = new WindowsIdentity(token); if (identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true) throw new IOException("Service non fiable"); }
-            finally { CloseHandle(token); }
+            using (service)
+            {
+                count++;
+                string? account = service["StartName"] as string;
+                if (!string.Equals(service["State"] as string, "Running", StringComparison.OrdinalIgnoreCase) || Convert.ToUInt32(service["ProcessId"]) != pid || !(string.Equals(account, "LocalSystem", StringComparison.OrdinalIgnoreCase) || string.Equals(account, @"NT AUTHORITY\SYSTEM", StringComparison.OrdinalIgnoreCase))) throw new IOException("Identité du service non fiable");
+            }
         }
-        finally { CloseHandle(process); }
+        if (count != 1) throw new IOException("Service introuvable");
     }
     static async Task<string> ReadLine(Stream stream, CancellationToken token)
     {
@@ -46,57 +48,139 @@ internal static class ActivePipe
     internal static async Task<Response> Send(string operation, string? profileId = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        await using var pipe = new NamedPipeClientStream(".", "KermariaVpnL3ActiveControlV1", Rights,
-            PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
-        await pipe.ConnectAsync(timeout.Token); VerifyServer(pipe);
+        await using var pipe = new NamedPipeClientStream(".", "KermariaVpnL3ActiveControlV1", Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
+        await pipe.ConnectAsync(timeout.Token);
+        await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        string request = ActiveProtocol.Request(operation, challenge, profileId) + "\n";
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(request), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
 
 internal sealed class ActiveWindow : Window
 {
-    readonly TextBlock state = new() { FontSize = 20, Margin = new Thickness(0, 18, 0, 12), Text = "Service indisponible" };
-    readonly TextBlock detail = new() { TextWrapping = TextWrapping.Wrap };
-    readonly ComboBox profiles = new() { DisplayMemberPath = "DisplayName", Margin = new Thickness(0, 10, 0, 0) };
-    readonly Button connect = new() { Content = "Connecter", MinWidth = 120, Margin = new Thickness(0, 16, 10, 0) };
-    readonly Button disconnect = new() { Content = "Déconnecter", MinWidth = 120, Margin = new Thickness(0, 16, 0, 0) };
-    bool busy; string currentState = "Unavailable";
+    static readonly Brush Ink = Brush("#182C3A"), Muted = Brush("#627582"), Accent = Brush("#176D70"), Line = Brush("#DCE7E7"), Paper = Brushes.White;
+    readonly StackPanel content = new();
+    readonly TextBlock status = new(), subtitle = new();
+    readonly StackPanel navigation = new();
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    ClientInfo? info;
+    string currentState = "Unavailable", page = "Connexion", selectedId = "", message = "";
+    bool busy;
+    static Brush Brush(string value) => (Brush)new BrushConverter().ConvertFromString(value)!;
     internal ActiveWindow()
     {
-        Title = "Kermaria VPN — client actif"; Width = 540; Height = 330; MinWidth = 480; MinHeight = 290;
-        var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(new TextBlock { Text = "Kermaria VPN", FontSize = 24, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(state); panel.Children.Add(detail); panel.Children.Add(profiles);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal }; buttons.Children.Add(connect); buttons.Children.Add(disconnect); panel.Children.Add(buttons); Content = panel;
-        connect.Click += async (_, _) => await Update("Connect"); disconnect.Click += async (_, _) => await Update("Disconnect");
-        profiles.SelectionChanged += (_, _) => RefreshButtons();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; timer.Tick += async (_, _) => await Update(currentState == "Unavailable" ? "ListProfiles" : "Status");
-        Loaded += async (_, _) => { timer.Start(); await Update("ListProfiles"); }; Closed += (_, _) => timer.Stop(); RefreshButtons();
+        Title = "Kermaria VPN"; Width = 1050; Height = 720; MinWidth = 760; MinHeight = 560; Background = Brush("#F3F7F6"); FontFamily = new FontFamily("Segoe UI"); Foreground = Ink;
+        var root = new Grid(); root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(224) }); root.ColumnDefinitions.Add(new ColumnDefinition()); Content = root;
+        var side = new Border { Background = Brush("#153943"), Padding = new Thickness(22, 30, 18, 24) }; root.Children.Add(side);
+        var sidePanel = new DockPanel(); side.Child = sidePanel;
+        var brand = new StackPanel { Margin = new Thickness(3, 0, 0, 34) }; DockPanel.SetDock(brand, Dock.Top); sidePanel.Children.Add(brand);
+        brand.Children.Add(new TextBlock { Text = "KERMARIA", FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brush("#A9DCD3"), FontFamily = new FontFamily("Segoe UI") });
+        brand.Children.Add(new TextBlock { Text = "VPN", FontSize = 29, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
+        DockPanel.SetDock(navigation, Dock.Top); sidePanel.Children.Add(navigation);
+        var footer = new TextBlock { Text = "Votre espace de connexion", Foreground = Brush("#ACCCC9"), FontSize = 12, VerticalAlignment = VerticalAlignment.Bottom, TextWrapping = TextWrapping.Wrap }; sidePanel.Children.Add(footer);
+        var main = new DockPanel { Margin = new Thickness(36, 28, 36, 24) }; Grid.SetColumn(main, 1); root.Children.Add(main);
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) }; DockPanel.SetDock(header, Dock.Top); main.Children.Add(header);
+        status.FontSize = 12; status.FontWeight = FontWeights.SemiBold; status.Foreground = Accent; status.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(status, Dock.Right); header.Children.Add(status);
+        subtitle.Text = "ESPACE PERSONNEL"; subtitle.FontSize = 11; subtitle.FontWeight = FontWeights.Bold; subtitle.Foreground = Muted; header.Children.Add(subtitle);
+        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content }; main.Children.Add(scroll);
+        timer.Tick += async (_, _) => await Refresh(); Loaded += async (_, _) => { Render(); timer.Start(); await Refresh(); }; Closed += (_, _) => timer.Stop();
     }
-    void RefreshButtons() { connect.IsEnabled = !busy && profiles.SelectedItem is Profile && currentState is "Idle" or "Faulted"; disconnect.IsEnabled = !busy && currentState is "Connecting" or "Connected"; profiles.IsEnabled = !busy && currentState is "Idle" or "Faulted"; }
-    async Task Update(string operation)
+    static TextBlock Text(string text, double size = 14, Brush? color = null, FontWeight? weight = null) => new() { Text = text, FontSize = size, Foreground = color ?? Ink, FontWeight = weight ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
+    static Border Card() => new() { Background = Paper, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22), Margin = new Thickness(0, 0, 0, 14) };
+    static string Value(string? value) => string.IsNullOrWhiteSpace(value) ? "Non disponible" : value;
+    void Heading(string title, string description)
     {
-        if (busy) return;
-        var selected = (profiles.SelectedItem as Profile)?.Id;
-        if (operation == "Connect" && selected is null) return;
-        busy = true; RefreshButtons();
+        content.Children.Add(Text(title, 30, Ink, FontWeights.SemiBold));
+        var descriptionText = Text(description, 14, Muted); descriptionText.Margin = new Thickness(0, 6, 0, 24); content.Children.Add(descriptionText);
+    }
+    StackPanel AddCard(string title, string? description = null)
+    {
+        var card = Card(); var stack = new StackPanel(); card.Child = stack; content.Children.Add(card);
+        var heading = Text(title, 17, Ink, FontWeights.SemiBold); heading.Margin = new Thickness(0, 0, 0, description is null ? 14 : 5); stack.Children.Add(heading);
+        if (description is not null) { var d = Text(description, 13, Muted); d.Margin = new Thickness(0, 0, 0, 16); stack.Children.Add(d); }
+        return stack;
+    }
+    static void Row(Panel panel, string label, string value)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 5, 0, 5) }; grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) }); grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(Text(label, 13, Muted)); var v = Text(value, 13, Ink, FontWeights.SemiBold); Grid.SetColumn(v, 1); grid.Children.Add(v); panel.Children.Add(grid);
+    }
+    static Button Button(string label, bool primary = false) => new() { Content = label, Background = primary ? Accent : Brushes.White, Foreground = primary ? Brushes.White : Ink, BorderBrush = primary ? Accent : Line, BorderThickness = new Thickness(1), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(0, 12, 10, 0), Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold };
+    void Render()
+    {
+        navigation.Children.Clear();
+        foreach (string name in new[] { "Connexion", "Enrôlement / Identité", "Mises à jour", "Paramètres / Diagnostic" })
+        {
+            var nav = new Button { Content = name, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 11, 8, 11), Margin = new Thickness(0, 2, 0, 2), Background = page == name ? Brush("#28555C") : Brushes.Transparent, Foreground = page == name ? Brushes.White : Brush("#C0D7D4"), BorderThickness = new Thickness(0), FontSize = 13, Cursor = System.Windows.Input.Cursors.Hand };
+            nav.Click += (_, _) => { page = name; Render(); }; navigation.Children.Add(nav);
+        }
+        status.Text = currentState == "Unavailable" ? "●  SERVICE INDISPONIBLE" : "●  " + ActiveProtocol.StateLabel(currentState).ToUpperInvariant();
+        status.Foreground = currentState == "Connected" ? Accent : Muted; content.Children.Clear();
+        if (page == "Connexion") Connection(); else if (page == "Enrôlement / Identité") Identity(); else if (page == "Mises à jour") Updates(); else Diagnostics();
+    }
+    void Connection()
+    {
+        Heading("Connexion", "Accédez à votre réseau depuis ce poste.");
+        var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState), currentState == "Connected" ? "État communiqué par le service VPN." : "Sélectionnez un profil pour établir votre connexion.");
+        var choices = new ComboBox { DisplayMemberPath = "Name", ItemsSource = info?.Profiles, MinHeight = 34, IsEnabled = !busy && currentState is "Idle" or "Faulted" };
+        choices.SelectedItem = info?.Profiles.FirstOrDefault(p => p.Id == selectedId); choices.SelectionChanged += (_, _) => { selectedId = (choices.SelectedItem as ClientProfile)?.Id ?? ""; Render(); }; summary.Children.Add(choices);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal }; summary.Children.Add(buttons);
+        var connect = Button("Connecter", true); connect.IsEnabled = !busy && selectedId != "" && currentState is "Idle" or "Faulted"; connect.Click += async (_, _) => await Command("Connect"); buttons.Children.Add(connect);
+        var disconnect = Button("Déconnecter"); disconnect.IsEnabled = !busy && currentState is "Connecting" or "Connected"; disconnect.Click += async (_, _) => await Command("Disconnect"); buttons.Children.Add(disconnect);
+        if (!string.IsNullOrEmpty(message)) { var note = Text(message, 13, Muted); note.Margin = new Thickness(0, 14, 0, 0); summary.Children.Add(note); }
+        var profile = info?.Profiles.FirstOrDefault(p => p.Id == selectedId);
+        var details = AddCard("Profil de connexion");
+        Row(details, "Serveur", Value(profile?.Server)); Row(details, "Organisation", Value(profile?.Organization)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
+        Row(details, "Adresse IP active", "Non communiquée par le service");
+        Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
+    }
+    void Identity()
+    {
+        Heading("Enrôlement et identité", "Informations de l’identité de ce poste communiquées par le service.");
+        var identity = AddCard("Identité du poste");
+        Row(identity, "Poste", Value(info?.DeviceName)); Row(identity, "Enrôlement", info?.EnrollmentState switch { "configured" => "Configuré", "unconfigured" => "Non configuré", _ => "Non disponible" });
+        Row(identity, "Certificat", Value(info?.CertificateSubject)); Row(identity, "Expiration", info?.CertificateExpiresAt?.ToLocalTime().ToString("g") ?? "Non disponible");
+        var auth = AddCard("Méthodes d’authentification", "Disponibilité déclarée par le service. L’interface ne lance aucune méthode non prise en charge.");
+        if (info?.AuthenticationMethods is not { Length: > 0 }) auth.Children.Add(Text("Aucune méthode communiquée.", 13, Muted));
+        else foreach (var method in info.AuthenticationMethods) Row(auth, method.Method switch { "Certificate" => "Certificat", "Windows" => "Windows / Kerberos", "Account" => "Compte utilisateur", "Sso" => "SSO par navigateur", _ => method.Method }, (method.Available ? "Disponible" : "Indisponible") + (string.IsNullOrWhiteSpace(method.Detail) ? "" : " — " + method.Detail));
+    }
+    void Updates()
+    {
+        Heading("Mises à jour", "État du service de mise à jour de ce poste.");
+        var update = AddCard("Service de mise à jour");
+        Row(update, "État", info?.UpdaterState switch { "Running" => "En cours d’exécution", "Stopped" => "Arrêté", "NotInstalled" => "Non installé", _ => "Non disponible" });
+        Row(update, "Version du produit", Value(info?.ProductVersion)); Row(update, "Nouvelle version", "Information non disponible");
+    }
+    void Diagnostics()
+    {
+        Heading("Paramètres et diagnostic", "Consultez les informations remontées par le service local.");
+        var diag = AddCard("État du service"); Row(diag, "Connexion", currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState)); Row(diag, "Poste", Value(info?.DeviceName)); Row(diag, "Version du produit", Value(info?.ProductVersion));
+        var refresh = Button("Actualiser"); refresh.IsEnabled = !busy; refresh.Click += async (_, _) => await Refresh(); diag.Children.Add(refresh);
+        var settings = AddCard("Paramètres"); settings.Children.Add(Text("Aucun paramètre modifiable n’est exposé par le service.", 13, Muted));
+    }
+    async Task Command(string operation)
+    {
+        if (busy) return; busy = true; message = ""; Render();
+        try { var response = await ActivePipe.Send(operation, selectedId); currentState = response.State; if (response.Result == "conflict") message = "Le service a refusé la commande dans son état actuel."; }
+        catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
+        finally { busy = false; Render(); }
+        await Refresh();
+    }
+    static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
+    void Unavailable() { currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }
+    async Task Refresh()
+    {
+        if (busy) return; busy = true;
         try
         {
-            var result = await ActivePipe.Send(operation, selected); currentState = result.State;
-            if (operation == "ListProfiles")
-            {
-                profiles.ItemsSource = result.Profiles; if (result.Profiles!.Length == 1) profiles.SelectedIndex = 0;
-            }
-            state.Text = ActiveProtocol.StateLabel(result.State);
-            detail.Text = result.Result == "conflict" ? "Le service a refusé la commande dans son état actuel." : "État communiqué par le service local.";
+            var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State;
+            if (!info.Profiles.Any(p => p.Id == selectedId)) selectedId = info.Profiles.Length == 1 ? info.Profiles[0].Id : "";
+            if (message == "Impossible de lire les informations du service local.") message = "";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception)
-        { currentState = "Unavailable"; profiles.ItemsSource = null; state.Text = "Service indisponible"; detail.Text = "Vérifiez le service actif et les droits d’administration."; }
-        finally { busy = false; RefreshButtons(); }
+        catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
+        finally { busy = false; Render(); }
     }
 }
 internal static class Program { [STAThread] static void Main() => new Application().Run(new ActiveWindow()); }
