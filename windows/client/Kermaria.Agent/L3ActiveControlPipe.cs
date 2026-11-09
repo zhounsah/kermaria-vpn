@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace Kermaria.Agent;
 
-internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, string? ProfileId = null);
+internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null);
 
 internal static class L3ActiveControlPipe

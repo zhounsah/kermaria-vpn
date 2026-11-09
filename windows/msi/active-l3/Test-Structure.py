@@ -73,18 +73,17 @@ try:
     actions = dict(rows('SELECT `Action`, `Sequence` FROM `InstallExecuteSequence`', 2))
     assert int(actions['InstallInitialize']) < int(actions['RemoveExistingProducts']) < int(actions['InstallServices'])
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
-    assert props['ProductVersion'] == '0.6.0'
+    assert props['ProductVersion'] == '0.6.1'
     assert props['UpgradeCode'].upper() == '{765DFBBE-AB8C-4849-BB07-126909B0BE96}'
     registry = rows('SELECT `Root`, `Key`, `Name`, `Value` FROM `Registry`', 4)
     assert ['2', r'Software\Microsoft\Windows\CurrentVersion\Run', 'Kermaria VPN', '"[INSTALLFOLDER]Kermaria.L3Active.Client.exe" --tray'] in registry
-    config = rows('SELECT `Name`, `Event`, `ResetPeriod`, `Actions`, `DelayActions`, `Component_` FROM `MsiServiceConfigFailureActions`', 6)
-    assert len(config) == 5
-    assert {row[0] for row in config} == {row[0] for row in services}
-    for name, event, reset, failure_actions, delays, component in config:
-        assert event == '5' and reset == '86400', (name, event, reset)
-        assert failure_actions == '1[~]1[~]1' and delays == '10000[~]30000[~]60000', (name, failure_actions, delays)
-        assert component == next(service[5] for service in services if service[0] == name)
-    assert int(actions['InstallServices']) < int(actions['MsiConfigureServices']) < int(actions['StartServices'])
+    custom = rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)
+    recovery = [row for row in custom if row[0] == 'ConfigureKermariaRecovery']
+    assert len(recovery) == 1
+    _, kind, source, target = recovery[0]
+    assert int(kind) & 3072 == 3072 and int(kind) & 63 == 18
+    assert source == 'HostExe' and target == '--configure-recovery'
+    assert int(actions['InstallServices']) < int(actions['ConfigureKermariaRecovery']) < int(actions['StartServices'])
     print('PASS : tables MSI, cinq services, dépendances, suppression majeure, Run et récupération ; aucune installation')
 finally:
     msi.MsiCloseHandle(db)
