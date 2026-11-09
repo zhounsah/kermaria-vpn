@@ -221,7 +221,7 @@ export async function sessionTargets(_token: string, organization: string): Prom
   return result.sessions;
 }
 export async function disconnectSession(token: string, target: SessionTarget, reason: string, key: string): Promise<void> {
-  const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key, "X-Action-Reason": reason }, body: JSON.stringify(target) });
+  const response = await fetch("/api/v1/engine/sessions/disconnect", { method: "POST", headers: { "X-KVPN-CSRF": token, "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify({ ...target, reason }) });
   if (!response.ok) throw new Error(response.status === 403 ? "forbidden" : response.status === 409 ? "conflict" : "unavailable");
   const result = await response.json() as {mode?: string; id?: string; result?: string};
   if (!isDeploymentMode(result.mode) || result.id !== target.hubId || !["disconnected", "replayed"].includes(result.result ?? "")) throw new Error("unexpected");

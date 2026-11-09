@@ -274,11 +274,12 @@ test("déconnexion : cible et clé restent liées à la génération", async t =
   };
   assert.deepEqual(await sessionTargets("token", "org-lab"), [target]);
   const key = "391a568f-bec0-4924-badd-94c5fa0b8caa";
-  await disconnectSession("token", target, "test lab", key);
-  await disconnectSession("token", target, "test lab", key);
+  await disconnectSession("token", target, "Déconnexion de contrôle — cible périmée", key);
+  await disconnectSession("token", target, "Déconnexion de contrôle — cible périmée", key);
   assert.equal(requests[1].options.headers["Idempotency-Key"], key);
   assert.equal(requests[1].options.body, requests[2].options.body);
-  assert.deepEqual(JSON.parse(requests[1].options.body), target);
+  assert.deepEqual(JSON.parse(requests[1].options.body), {...target,reason:"Déconnexion de contrôle — cible périmée"});
+  assert.equal(requests[1].options.headers["X-Action-Reason"],undefined);
   globalThis.fetch = async () => json({mode:"LAB_ONLY", organization:"other", sessions:[target]});
   await assert.rejects(sessionTargets("token", "org-lab"), /unexpected/);
 });

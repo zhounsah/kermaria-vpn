@@ -828,8 +828,8 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var adminCapabilities = await linkedClient.GetStringAsync("/api/v1/capabilities");
         Check(adminCapabilities.Contains("\"role\":\"admin\"") && adminCapabilities.Contains("engine.session.disconnect") && adminCapabilities.Contains("\"organization\":\"org-lab\""), "permissions administrateur liées à son organisation");
         Check((await linkedClient.GetStringAsync("/api/v1/engine/session-targets")).Contains(new string('a', 32)), "cibles visibles à l'administrateur");
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/sessions/disconnect") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, generation = new string('a', 32) }) };
-        request.Headers.Add("Idempotency-Key", "391a568f-bec0-4924-badd-94c5fa0b8caa"); request.Headers.Add("X-Action-Reason", "test lab");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/engine/sessions/disconnect") { Content = JsonContent.Create(new { hubId = "hub-a", portId = 1, generation = new string('a', 32),reason="Déconnexion de contrôle — motif utilisateur" }) };
+        request.Headers.Add("Idempotency-Key", "391a568f-bec0-4924-badd-94c5fa0b8caa");
         Check((await linkedClient.SendAsync(request)).StatusCode == HttpStatusCode.OK, "déconnexion transmise au moteur");
         linkedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auditor);
         var observed = await linkedClient.GetStringAsync("/api/v1/engine/status");

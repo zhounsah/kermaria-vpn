@@ -211,7 +211,7 @@ public sealed record EnrollmentRule(uint FromPort, uint ToPort);
 public sealed record EnrollmentInput(string HubId, uint PortId, ushort VlanId, string ClientId, string Mac, string CertificateThumbprint, string CertificateDerBase64, EnrollmentRule[] Acl);
 public sealed record EnrollmentResult(string Mode, string Organization, string ClientId, string State, [property: JsonRequired] ulong Revision);
 public sealed record EnrollmentEntry(string ClientId, string HubId, uint PortId, string State, ulong Revision, DateTimeOffset UpdatedAt, string? CertificateThumbprint = null);
-public sealed record DisconnectInput(string HubId, uint PortId, string Generation);
+public sealed record DisconnectInput(string HubId, uint PortId, string Generation,string? Reason=null);
 public sealed record ProviderPlanInput(string ProviderId, string Protocol, string Layer, string[] Routes, string[] DnsSuffixes, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SessionTarget? Target = null);
 public sealed record Hub(string Id, string Name, string Organization, string State);
 public sealed record AuditEvent(DateTimeOffset At, string Actor, string Organization, string Action, string Target, string Result, string CorrelationId,
@@ -938,8 +938,8 @@ public static class ControlApi
         DisconnectInput? input;
         try { input = await JsonSerializer.DeserializeAsync<DisconnectInput>(c.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }, c.RequestAborted); }
         catch (JsonException) { state.Audit(p, action, "", "invalid_json", correlation); return Results.BadRequest(); }
-        var reason = c.Request.Headers["X-Action-Reason"].ToString().Trim();
-        if (input is null || !LabSettings.ValidId(input.HubId ?? "") || input.PortId == 0 || !EngineStatusClient.ValidGeneration(input.Generation) || !Guid.TryParse(c.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty || reason.Length is < 3 or > 200) { state.Audit(p, action, "", "invalid_request", correlation); return Results.BadRequest(); }
+        var reason = (input?.Reason??c.Request.Headers["X-Action-Reason"].ToString()).Trim();
+        if (input is null || !LabSettings.ValidId(input.HubId ?? "") || input.PortId == 0 || !EngineStatusClient.ValidGeneration(input.Generation) || !Guid.TryParse(c.Request.Headers["Idempotency-Key"], out var key) || key == Guid.Empty || reason.Length is < 3 or > 200 || reason.Any(char.IsControl)) { state.Audit(p, action, "", "invalid_request", correlation); return Results.BadRequest(); }
         if (!state.Audit(p, action, $"{input.HubId}/{input.PortId}", "intent", correlation)) return Results.StatusCode(503);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason))).ToLowerInvariant();
         var (status, result) = await engine.Disconnect(p.Organization, input, hash, key, c.RequestAborted);
