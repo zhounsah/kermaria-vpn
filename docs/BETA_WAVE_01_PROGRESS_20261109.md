@@ -32,3 +32,19 @@ Preuves : `C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\beta-kernel-nat
 Le MSI 0.4.0 signé HOME a été construit avant le nouveau routage : il constitue une base, pas la bêta LAN qualifiée. Les essais clients ont utilisé des binaires de diagnostic et n'attestent pas l'installation d'un MSI 0.4.1. Ne pas annoncer la vague prête avant assemblage cohérent, qualification native du bootstrap et vérification du retour arrière. Les routes de transport et les mises à jour/reboots demandent encore des contrôles de cette version.
 
 Les nouveautés sont encore en source et en laboratoire ; SRV-25 reste à la version MGMT précédente. Le refus historique d'assemblage/déploiement du correctif d'affichage reste respecté ; les tests réseau natifs sont des expériences distinctes, pas une validation de ce déploiement refusé. Aucun poste réel n'a reçu le nouveau client automatiquement.
+
+## Actualisation du 9 novembre 2026, 09:52 UTC — supersède les limites précédentes
+
+La première vague sur SRV-25 n'est pas opérationnelle. Lecture native : quatre services historiques Kermaria Running ; aucune nouvelle passerelle GatewayBeta. Aucun client installé sur RDC-07. Le refus automatique antérieur du déploiement de la console reste respecté.
+
+Le client signé HOME 0.4.1 est construit depuis 58e37edf, sources propres : MSI SHA-256 AB9BDE233E6C2A230A73A151B0A20776D5BF67C1162613E8CE6585DF0373892D. Le bundle CMS beta-client-delivery-0.4.1.zip, packaging 4556d4a9, inclut la provenance du MSI : SHA-256 FD1C2B9DEBB2890CD2FF0BEA7031B8E75C168579E1A8E121AD8CE1526A2536E6. Ce sont des candidats, pas une vague livrée.
+
+Recette native du bootstrap sur Windows Server 2025 LAB, sans application cliente préexistante : CSR liée à l'UUID, clé CNG non exportable, émission par la CA LAB existante, association après CRL fraîche, MSI code 0, inventaire 0.4.1, fichiers installés signés HOME valides, services LocalSystem Auto/Running. Aucune connexion automatique. Identité de recette non admise au VPN. Retrait MSI code 0, services/programmes retirés, 11 fichiers d'état publics inchangés et clé conservée. Alias de transport de cet essai retiré. Cela ne prouve pas une installation neuve Windows 11, un nouvel update/reboot ou un poste réel connecté.
+
+Défauts trouvés et corrigés avant installation : filtre anti-secrets rejetant à tort System.Private.CoreLib.dll ; résultats COM parasites dans la lecture MSI PowerShell 5.1. Les 133 contrôles sur fixtures et un contrôle COM natif du vrai MSI passent.
+
+Recouvrement du transport testé nativement : droit incluant son réseau, exception /32 physique préexistante conservée, deux cibles ICMP 3/3 et Connected après plusieurs renouvellements. Création d'une exception neuve sur RDC-07 non qualifiée. Le dernier durcissement retire l'accès implicite aux services de la passerelle et borne intégralement les préfixes au RFC 1918 ; tests sur fixtures, sans nouvelle assertion de trafic natif pour ces derniers octets.
+
+Preuves : C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\beta-kernel-native-20261109\evidence ; transport-overlap-native.json, transport-overlap-status.json, bootstrap-client-request-native.json, bootstrap-install-native.json, bootstrap-installed-verification.json, bootstrap-uninstall-native.json.
+
+L'utilisateur a signalé la durée excessive du travail. Ne pas ouvrir de nouvelle campagne générale ; recentrer la reprise sur la mise en service de la première vague et le blocage exact de déploiement.

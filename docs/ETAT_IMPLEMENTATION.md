@@ -907,3 +907,8 @@ La distribution/console et le relais sont des services distincts sur la VM LAB a
 
 Voir le [rapport natif](V212_NATIVE_UPDATE_20261108.md) et les [procédures de livraison](V212_PROCEDURES_LIVRAISON_20261108.md). Computer Use n'a pas été relancé. Aucune suppression V2-11 refusée, aucun checkpoint de contournement ni mutation de production n'a été exécuté.
 **Clôture après reboot final :** le 8 novembre à 18:09 UTC, un ping natif par sens rend 0/0, avec les mêmes GUID Wintun sous A puis B et après reboot. La console et son JavaScript répondent 200 après reboot du paquet de distribution final ; le polling mTLS sans Wintun actif est observé à 18:07:57–58 UTC. Les preuves et les paquets sont référencés par le manifeste de livraison signé.
+
+## Bêta configurable — 9 novembre 2026
+
+Code et preuves LAB : catalogue/profils/affectations éditables, grants courts signés, QUIC vers passerelle Windows Wintun/WinNAT, deux réseaux 3/3, refus serveur d'un réseau retiré, recouvrement du transport éprouvé. Bootstrap et retrait natifs du client signé HOME 0.4.1 réussis sur Windows Server 2025 LAB, sans connexion automatique ; 133 contrôles sur fixtures et lecture COM du vrai MSI passent. Aucun nouveau client installé sur RDC-07, nouvelle passerelle non déployée sur SRV-25 : première vague non livrée. Voir docs/BETA_WAVE_01_PROGRESS_20261109.md, actualisation 09:52 UTC, pour sources, empreintes, preuves et limites.
+
