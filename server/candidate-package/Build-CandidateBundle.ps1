@@ -41,6 +41,12 @@ if($Role -eq 'server') {
     else{$msi=Get-AuthenticodeSignature -LiteralPath $ClientMsiPath;if($msi.Status -ne 'Valid' -or $msi.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'MSI client non signé par le signataire approuvé.'}}
     Copy-Item -LiteralPath $ClientMsiPath -Destination $output
     if($BetaClient) {
+        $buildPath=Join-Path (Split-Path -Parent $ClientMsiPath) 'manifest.json'
+        $build=Get-Content -LiteralPath $buildPath -Raw -Encoding UTF8|ConvertFrom-Json
+        if($build.schema -ne 1 -or $build.product_version -ne '0.4.1' -or $build.msi -cne [IO.Path]::GetFileName($ClientMsiPath) -or
+           $build.msi_sha256 -ine (Get-FileHash -LiteralPath $ClientMsiPath).Hash -or $build.source_commit -cnotmatch '^[0-9a-f]{40}$' -or
+           $build.source_worktree_dirty -ne $false){throw 'Provenance du MSI bêta absente ou incohérente.'}
+        Copy-Item -LiteralPath $buildPath -Destination (Join-Path $output 'client-build.json')
         foreach($name in @('Install-BetaClient.ps1','Prepare-BetaClientRequest.ps1','README-BetaClient.md')) {
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $output
         }
