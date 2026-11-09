@@ -24,6 +24,11 @@ p.add_argument('--revision', type=int, default=1)
 p.add_argument('--hours', type=int, default=24)
 p.add_argument('--reuse-existing-key', action='store_true')
 p.add_argument('--expected-public-key-sha256')
+p.add_argument('--certificate-identity', choices=['kermaria-uri', 'adcs-dns'], default='kermaria-uri')
+p.add_argument('--issuer-certificate', type=Path)
+p.add_argument('--expected-issuer-sha256')
+p.add_argument('--client-one-dns-name')
+p.add_argument('--client-two-dns-name')
 args = p.parse_args()
 for value in (args.organization, args.hub):
     if not value or len(value) > 64 or any(not(c.isascii() and (c.isalnum() or c in '-_')) for c in value):
@@ -42,11 +47,25 @@ paths = [args.client_one] + ([args.client_two] if args.client_two else [])
 certs = [x509.load_der_x509_certificate(path.read_bytes()) for path in paths]
 if len({c.fingerprint(hashes.SHA256()) for c in certs}) != len(certs):
     raise ValueError('Identités clientes confondues')
-for certificate in certs:
-    uris = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.UniformResourceIdentifier)
-    prefix = f'urn:kermaria:update:PREPRODUCTION_CANDIDATE:{args.organization}:'
-    if len(uris) != 1 or not uris[0].startswith(prefix):
-        raise ValueError('Identité cliente non approuvée pour cette organisation candidate')
+if args.certificate_identity == 'adcs-dns':
+    if not args.issuer_certificate or not args.expected_issuer_sha256 or not args.client_one_dns_name or (len(certs) == 2 and not args.client_two_dns_name):
+        raise ValueError('Émetteur épinglé et noms DNS explicites requis')
+    issuer = x509.load_der_x509_certificate(args.issuer_certificate.read_bytes())
+    if issuer.fingerprint(hashes.SHA256()).hex() != args.expected_issuer_sha256.lower() or not issuer.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
+        raise ValueError('Autorité AD CS différente')
+    for certificate, expected_name in zip(certs, [args.client_one_dns_name, args.client_two_dns_name]):
+        certificate.verify_directly_issued_by(issuer)
+        sans = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        names = sans.get_values_for_type(x509.DNSName)
+        usages = certificate.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
+        if len(sans) != 1 or len(names) != 1 or names[0].lower() != expected_name.lower() or list(usages) != [x509.oid.ExtendedKeyUsageOID.CLIENT_AUTH]:
+            raise ValueError('Identité DNS AD CS ou usage client incorrect')
+else:
+    for certificate in certs:
+        uris = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.UniformResourceIdentifier)
+        prefix = f'urn:kermaria:update:PREPRODUCTION_CANDIDATE:{args.organization}:'
+        if len(uris) != 1 or not uris[0].startswith(prefix):
+            raise ValueError('Identité cliente non approuvée pour cette organisation candidate')
 now = int(datetime.now(timezone.utc).timestamp())
 expires = min(now + args.hours*3600, *(int(c.not_valid_after_utc.timestamp()) for c in certs))
 if expires <= now:

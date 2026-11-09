@@ -7,8 +7,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
+public sealed record AdcsEnrollmentSettings(string RequiredTemplateOid,string DomainDnsSuffix)
+{
+    internal EnrollmentCertificateIdentityPolicy CreatePolicy()=>new(RequiredTemplateOid,DomainDnsSuffix);
+}
 public sealed record MachineEndpointSettings(string Mode, string Addresses, int Port, string ServerCertificateSha256, string RootCertificateSha256,
-    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null)
+    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null,string? FreshCrlSourceDistributionPoint=null,AdcsEnrollmentSettings? AdcsEnrollment=null)
 {
     public static MachineEndpointSettings? FromEnvironment()
     {
@@ -43,6 +47,8 @@ public sealed record MachineEndpointSettings(string Mode, string Addresses, int 
             (!Uri.TryCreate(FreshCrlUrl, UriKind.Absolute, out var crl) || crl.Scheme != "http" || crl.UserInfo.Length != 0 || crl.Fragment.Length != 0 ||
              FreshCrlStateDirectory is null || !Path.IsPathFullyQualified(FreshCrlStateDirectory)))
             throw new InvalidOperationException("Configuration CRL fraîche invalide.");
+        if(FreshCrlSourceDistributionPoint is not null&&(FreshCrlUrl is null||!Uri.TryCreate(FreshCrlSourceDistributionPoint,UriKind.Absolute,out var source)||source.Scheme is not ("http" or "ldap")||source.Fragment.Length!=0||source.UserInfo.Length!=0))throw new InvalidOperationException("Point source CRL invalide");
+        _=AdcsEnrollment?.CreatePolicy();
         _ = ParseAddresses();
     }
 }
@@ -54,11 +60,14 @@ public sealed class MachineEndpoint : IDisposable
     private readonly X509Certificate2 server;
     private readonly X509Certificate2 root;
     private readonly FreshCrlAdmission? freshCrl;
+    private readonly EnrollmentCertificateIdentityPolicy? identityPolicy;
     private MachineEndpoint(MachineEndpointSettings settings, X509Certificate2 server, X509Certificate2 root)
     {
         this.settings = settings; this.server = server; this.root = root; addresses = settings.ParseAddresses();
+        identityPolicy=settings.AdcsEnrollment?.CreatePolicy();
         if (settings.FreshCrlUrl is not null)
-            freshCrl = new(settings, root.RawData, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile, FreshCrlConsumer.VerifyAsync);
+            freshCrl = new(settings, root.RawData, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile,
+                (leaf,issuer,pin,url,state,token)=>Kermaria.Crl.FreshCrlVerifier.VerifyLeafAsync(leaf,issuer,pin,url.AbsoluteUri,state,TimeSpan.FromSeconds(10),token,settings.FreshCrlSourceDistributionPoint));
     }
 
     internal static X509Certificate2 LoadCertificate(StoreName name, string sha256)
@@ -334,7 +343,7 @@ public sealed class MachineEndpoint : IDisposable
             var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
             if (store is not null && certificate is not null)
                 envelope = audit.UpdateEnrollments.WithApproved(organization, entries => {
-                    if (UpdateMachineIdentity.Resolve(certificate, entries, DateTimeOffset.UtcNow) != client) throw new MachineAuthorizationDeniedException();
+                    if (UpdateMachineIdentity.Resolve(certificate, entries, DateTimeOffset.UtcNow,identityPolicy) != client) throw new MachineAuthorizationDeniedException();
                     return store.ReadAuthorizedCatalog(organization, client, Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), DateTimeOffset.UtcNow);
                 });
         } catch (MachineAuthorizationDeniedException) {
@@ -351,7 +360,7 @@ public sealed class MachineEndpoint : IDisposable
             context.Request.Headers.ContainsKey("Origin") || context.Request.Query.Count != 0) return null;
         var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
         return certificate is not null && ValidateChain(certificate, root, null, "1.3.6.1.5.5.7.3.2")
-            ? UpdateMachineIdentity.Resolve(certificate, audit.UpdateEnrollments.Read(organization), DateTimeOffset.UtcNow) : null;
+            ? UpdateMachineIdentity.Resolve(certificate, audit.UpdateEnrollments.Read(organization), DateTimeOffset.UtcNow,identityPolicy) : null;
     }
 
     private async Task HandleRenewal(HttpContext context, string organization, LabState audit, string correlation, UpdateRenewalService? renewal, TimeProvider clock)
@@ -378,7 +387,7 @@ public sealed class MachineEndpoint : IDisposable
                 var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted) ?? throw new MachineAuthorizationDeniedException();
                 var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
                 reply = audit.UpdateEnrollments.WithApproved(organization, entries => {
-                    if (UpdateMachineIdentity.Resolve(certificate, entries, clock.GetUtcNow()) != client) throw new MachineAuthorizationDeniedException();
+                    if (UpdateMachineIdentity.Resolve(certificate, entries, clock.GetUtcNow(),identityPolicy) != client) throw new MachineAuthorizationDeniedException();
                     return renewal.Renew(organization, client, thumb, request, entries, clock.GetUtcNow());
                 });
                 status = 200; outcome = "issued_or_replayed";
@@ -413,7 +422,7 @@ public sealed class MachineEndpoint : IDisposable
                 if (cert is null) throw new InvalidDataException("Certificat absent.");
                 try {
                     var created = audit.UpdateEnrollments.WithApproved(organization, entries => {
-                        if (UpdateMachineIdentity.Resolve(cert, entries, clock.GetUtcNow()) != client) throw new MachineAuthorizationDeniedException();
+                        if (UpdateMachineIdentity.Resolve(cert, entries, clock.GetUtcNow(),identityPolicy) != client) throw new MachineAuthorizationDeniedException();
                         return inventory.Record(organization, client, Convert.ToHexStringLower(SHA256.HashData(cert.RawData)), key, report, clock.GetUtcNow());
                     });
                     outcome = created ? "recorded" : "replay"; status = 200;
@@ -454,7 +463,7 @@ public sealed class MachineEndpoint : IDisposable
                 var thumb = Convert.ToHexStringLower(SHA256.HashData(certificate.RawData));
                 try {
                     var created = audit.UpdateEnrollments.WithApproved(organization, entries => {
-                        if (UpdateMachineIdentity.Resolve(certificate, entries, DateTimeOffset.UtcNow) != client) throw new MachineAuthorizationDeniedException();
+                        if (UpdateMachineIdentity.Resolve(certificate, entries, DateTimeOffset.UtcNow,identityPolicy) != client) throw new MachineAuthorizationDeniedException();
                         return store.RecordAuthorizedResult(journal, organization, client, thumb, bytes, key, DateTimeOffset.UtcNow);
                     });
                     result = created ? "recorded" : "replay"; status = 200;

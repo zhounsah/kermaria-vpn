@@ -46,4 +46,5 @@ File.Delete(crlPath);
 Check("CRL absente", () => CrlValidator.Read(settings, now), false);
 File.WriteAllBytes(crlPath, valid);
 Console.WriteLine($"{count} contrôles réussis ; clés éphémères de test uniquement.");
+await FreshCrlMirrorTests.RunAsync();
 

@@ -20,14 +20,16 @@ public sealed class UpdateEnrollmentStore : IDisposable
     private readonly Action<string>? guard;
     private readonly Func<X509Certificate2, bool>? validateClientCertificate;
     private readonly string deploymentScope;
+    private readonly EnrollmentCertificateIdentityPolicy? identityPolicy;
     private readonly Dictionary<Guid, UpdateEnrollmentEvent> operations = new();
     private readonly Dictionary<Guid, UpdateEnrollmentEntry> requests = new();
     private bool poisoned;
 
-    public UpdateEnrollmentStore(string path, Func<X509Certificate2, bool>? validateClientCertificate, Action<string>? guard = null, string deploymentScope = "LAB_ONLY")
+    public UpdateEnrollmentStore(string path, Func<X509Certificate2, bool>? validateClientCertificate, Action<string>? guard = null, string deploymentScope = "LAB_ONLY", EnrollmentCertificateIdentityPolicy? identityPolicy = null)
     {
         if (deploymentScope is not ("LAB_ONLY" or "PREPRODUCTION_CANDIDATE")) throw new InvalidDataException("Portée d'enrôlement invalide.");
         this.deploymentScope = deploymentScope;
+        this.identityPolicy = identityPolicy;
         this.path = path; this.guard = guard; this.validateClientCertificate = validateClientCertificate;
         guard?.Invoke(path);
         journal = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
@@ -89,8 +91,8 @@ public sealed class UpdateEnrollmentStore : IDisposable
         var extensions = signing.CertificateExtensions.Cast<X509Extension>().ToArray();
         bool ekuAllowed=HasOnlyClientAuthentication(extensions) ||
             (deploymentScope=="PREPRODUCTION_CANDIDATE" && extensions.Length==1 && extensions[0].Oid?.Value=="2.5.29.17");
-        if (!HasExactUri(extensions, actor.Organization, clientId, deploymentScope) || !ekuAllowed ||
-            !IsP256(signing.PublicKey))
+        if (!(identityPolicy is null ? HasExactUri(extensions, actor.Organization, clientId, deploymentScope) && ekuAllowed :
+                identityPolicy.ValidateRequest(signing, clientId, csr)) || !IsP256(signing.PublicKey))
             throw new InvalidDataException("Identité du CSR incompatible.");
         var publicKey = Convert.ToHexStringLower(SHA256.HashData(signing.PublicKey.ExportSubjectPublicKeyInfo()));
         var fingerprint = Fingerprint(new { clientId, requestId, csrSha256 = Convert.ToHexStringLower(SHA256.HashData(csr)) });
@@ -122,7 +124,8 @@ public sealed class UpdateEnrollmentStore : IDisposable
             if (!requests.TryGetValue(requestId, out var prior) || prior.Organization != actor.Organization || prior.State != "requested" ||
                 prior.PublicKeySha256 != publicKeySha256 || certificate.NotBefore.ToUniversalTime() > now.UtcDateTime ||
                 certificate.NotAfter.ToUniversalTime() <= now.UtcDateTime ||
-                !HasExactIdentity(certificate, actor.Organization, prior.ClientId, deploymentScope) || !IsP256(certificate.PublicKey) ||
+                !(identityPolicy is null ? HasExactIdentity(certificate, actor.Organization, prior.ClientId, deploymentScope) :
+                    identityPolicy.ValidateCertificate(certificate, prior.ClientId)) || !IsP256(certificate.PublicKey) ||
                 !validateClientCertificate(certificate) ||
                 requests.Values.Any(e => e.Organization == actor.Organization && e.State == "approved" &&
                     (e.ClientId == prior.ClientId || e.CertificateSha256 == certificateSha256)))

@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 using Kermaria.NetworkAccess;
 
 public sealed record NetworkPeerBinding(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,
-    string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan);
-public sealed record NetworkBindings(string Schema,string Organization,NetworkPeerBinding[] Peers);
+    string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan,string? ComputerSid=null);
+public sealed record NetworkBindings(string Schema,string Organization,NetworkPeerBinding[] Peers,string? AllowedComputerGroupSid=null);
 internal sealed record NetworkGrantSequence(string ClientId,long Sequence);
 
 public sealed class NetworkGrantAuthority : IDisposable
@@ -15,13 +15,15 @@ public sealed class NetworkGrantAuthority : IDisposable
     private readonly string organization;
     private readonly Func<DateTimeOffset,UpdateOrderSigner> signer;
     private readonly FileStream lease;
+    private readonly Func<string,string,bool> computerGroupAuthorization;
     private readonly object gate=new();
     private readonly Dictionary<string,long> sequences=[];
     private byte[] sequenceHash;
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){RespectRequiredConstructorParameters=true,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=8};
-    internal NetworkGrantAuthority(string root,NetworkAccessStore store,string organization,Func<DateTimeOffset,UpdateOrderSigner> signer)
+    internal NetworkGrantAuthority(string root,NetworkAccessStore store,string organization,Func<DateTimeOffset,UpdateOrderSigner> signer,Func<string,string,bool>? computerGroupAuthorization=null)
     {
         this.root=root;this.store=store;this.organization=organization;this.signer=signer;
+        this.computerGroupAuthorization=computerGroupAuthorization??WindowsComputerGroupAuthorization.IsAuthorized;
         UpdateStorageProtection.CheckDirectory(root);bindingsPath=Path.Combine(root,"bindings.json");sequencesPath=Path.Combine(root,"grant-sequences.json");
         UpdateStorageProtection.CheckFile(bindingsPath);
         string lockPath=Path.Combine(root,"grant-sequences.lock");bool prior=File.Exists(lockPath);
@@ -49,6 +51,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             var binding=bindings.Peers.SingleOrDefault(p=>p.ClientId==clientId)??throw new MachineAuthorizationDeniedException();
             string expected=gateway?binding.GatewayCertificateSha256:binding.ClientCertificateSha256;
             if(!expected.Equals(presentedCertificateSha256,StringComparison.OrdinalIgnoreCase))throw new MachineAuthorizationDeniedException();
+            WindowsComputerGroupAuthorization.RequireAuthorization(bindings.AllowedComputerGroupSid,binding.ComputerSid,computerGroupAuthorization);
             var resolved=store.Resolve(clientId,binding.ClientCertificateSha256,now);
             if(resolved.Status=="denied"||resolved.Prefixes.Length==0)throw new MachineAuthorizationDeniedException();
             long sequence=checked(sequences.GetValueOrDefault(clientId)+1);

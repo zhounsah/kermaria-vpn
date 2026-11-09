@@ -17,7 +17,7 @@ namespace Kermaria.GatewayBeta;
 public sealed record GatewayPeer(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,string GrantEndpoint);
 public sealed record GatewayConfiguration(string Schema,string Organization,Guid MachineUuid,string TransportAddress,
     ushort TransportPort,string ServerName,string RootSha256,string CrlUrl,string MetadataPublicKey,string PoolPrefix,
-    string NatName,string WintunPath,GatewayPeer[] Peers);
+    string NatName,string WintunPath,GatewayPeer[] Peers,string? SourceDistributionPoint=null);
 
 internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundService
 {
@@ -56,7 +56,7 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
         handler.ClientCertificates.Add(certificate);
         handler.ServerCertificateCustomValidationCallback=(_,server,_,errors)=>{
             if(errors!=SslPolicyErrors.None||server is null)return false;
-            FreshCrlVerifier.VerifyLeafAsync(server,root.RawData,cfg.RootSha256,cfg.CrlUrl,Path.Combine(trust,"gateway-http-crl.json"),TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            FreshCrlVerifier.VerifyLeafAsync(server,root.RawData,cfg.RootSha256,cfg.CrlUrl,Path.Combine(trust,"gateway-http-crl.json"),TimeSpan.FromSeconds(5),SourceDistributionPoint: cfg.SourceDistributionPoint).GetAwaiter().GetResult();
             return true;
         };
         using var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(15)};
@@ -76,7 +76,7 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
             return result;
         }
         NetworkGrant current=await Fetch();
-        await FreshCrlVerifier.VerifyLeafAsync(certificate,root.RawData,cfg.RootSha256,cfg.CrlUrl,Path.Combine(trust,"gateway-client-crl.json"),TimeSpan.FromSeconds(5),stop);
+        await FreshCrlVerifier.VerifyLeafAsync(certificate,root.RawData,cfg.RootSha256,cfg.CrlUrl,Path.Combine(trust,"gateway-client-crl.json"),TimeSpan.FromSeconds(5),stop,cfg.SourceDistributionPoint);
         await using var connection=await QuicTransportActive.ConnectAsync(new(IPAddress.Parse(cfg.TransportAddress),0),new(IPAddress.Parse(cfg.TransportAddress),cfg.TransportPort),
             cfg.ServerName,root,certificate,cfg.Organization,current.Hub,stop,allowHostGateway:true);
         var admission=connection.Admission;

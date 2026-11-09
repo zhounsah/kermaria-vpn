@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
+    <PackageReference Include="System.DirectoryServices" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
     <ProjectReference Include="..\..\pki\Kermaria.Crl\Kermaria.Crl.csproj" />

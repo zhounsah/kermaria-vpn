@@ -10,6 +10,22 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 
 using Microsoft.Extensions.DependencyInjection;
 
+if(args.Length==6&&args[0]=="--validate-adcs-native"){
+    byte[] csr=File.ReadAllBytes(args[1]);
+    string text=System.Text.Encoding.ASCII.GetString(csr);
+    if(text.Contains("-----BEGIN",StringComparison.Ordinal)){
+        text=System.Text.RegularExpressions.Regex.Replace(text,"-----BEGIN (?:NEW )?CERTIFICATE REQUEST-----|-----END (?:NEW )?CERTIFICATE REQUEST-----|\\s","");
+        csr=Convert.FromBase64String(text);
+    }
+    var request=System.Security.Cryptography.X509Certificates.CertificateRequest.LoadSigningRequest(csr,System.Security.Cryptography.HashAlgorithmName.SHA256,System.Security.Cryptography.X509Certificates.CertificateRequestLoadOptions.UnsafeLoadCertificateExtensions);
+    using var nativeLeaf=System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(File.ReadAllBytes(args[2]));
+    var policy=new EnrollmentCertificateIdentityPolicy(args[3],args[4]);
+    bool requestValid=policy.ValidateRequest(request,args[5],csr),certificateValid=policy.ValidateCertificate(nativeLeaf,args[5]);
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{nativeCertificate=true,requestValid,certificateValid,subject=nativeLeaf.Subject,issuer=nativeLeaf.Issuer}));
+    if(!requestValid||!certificateValid)throw new InvalidDataException("Identité AD CS native refusée");
+    return;
+}
+
 if (args.SequenceEqual(new[] { "--windows-authorization-boundary" }))
 {
     WindowsLoginTests.RunAuthorizationBoundary();
@@ -31,6 +47,8 @@ if (args.SequenceEqual(new[] { "--v213-order-close" }))
 
 ProviderAuthorityTests.Run();
 NetworkAccessStoreTests.Run();
+AdcsEnrollmentIdentityTests.Run();
+NetworkComputerGroupTests.Run();
 AdminHttpsSettingsTests.Run();
 UpdateAuthorityTests.Run();
 UpdateSigningTests.Run();

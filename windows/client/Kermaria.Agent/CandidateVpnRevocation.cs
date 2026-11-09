@@ -6,7 +6,7 @@ using Kermaria.Crl;
 
 namespace Kermaria.Agent;
 
-internal sealed record CandidateVpnTrust(string Schema,string Scope,string IssuerSha256,string CrlUrl,string CheckpointDirectory);
+internal sealed record CandidateVpnTrust(string Schema,string Scope,string IssuerSha256,string CrlUrl,string CheckpointDirectory,string? SourceDistributionPoint=null);
 internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
 {
     private readonly SemaphoreSlim gate=new(1,1);
@@ -33,8 +33,8 @@ internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
         await gate.WaitAsync(token).ConfigureAwait(false);
         try {
             string checkpoint=Path.Combine(settings.CheckpointDirectory,"vpn-crl.v1.json");
-            await FreshCrlVerifier.VerifyLeafAsync(client,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token).ConfigureAwait(false);
-            await FreshCrlVerifier.VerifyLeafAsync(server,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token).ConfigureAwait(false);
+            await FreshCrlVerifier.VerifyLeafAsync(client,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
+            await FreshCrlVerifier.VerifyLeafAsync(server,issuer.RawData,settings.IssuerSha256,settings.CrlUrl,checkpoint,TimeSpan.FromSeconds(3),token,settings.SourceDistributionPoint).ConfigureAwait(false);
         }finally{gate.Release();}
     }
 }

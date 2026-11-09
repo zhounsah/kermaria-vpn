@@ -230,7 +230,7 @@ public sealed class LabState : IDisposable
     private readonly string journalPath;
     private readonly Action<string>? auditGuard;
     private bool poisoned;
-    public LabState(string auditPath, Action<string>? auditGuard = null, Func<X509Certificate2, bool>? validateUpdateClientCertificate = null, string deploymentScope = "LAB_ONLY")
+    public LabState(string auditPath, Action<string>? auditGuard = null, Func<X509Certificate2, bool>? validateUpdateClientCertificate = null, string deploymentScope = "LAB_ONLY",EnrollmentCertificateIdentityPolicy? enrollmentIdentityPolicy=null)
     {
         journalPath = auditPath; this.auditGuard = auditGuard;
         auditGuard?.Invoke(auditPath);
@@ -269,7 +269,7 @@ public sealed class LabState : IDisposable
                 mutations.Add(key, new(item.Actor, item.Organization, item.Fingerprint, item.Hub));
             }
             journal.Seek(0, SeekOrigin.End);
-            UpdateEnrollments = new UpdateEnrollmentStore(auditPath + ".update-enrollments.jsonl", validateUpdateClientCertificate, auditGuard, deploymentScope);
+            UpdateEnrollments = new UpdateEnrollmentStore(auditPath + ".update-enrollments.jsonl", validateUpdateClientCertificate, auditGuard, deploymentScope,enrollmentIdentityPolicy);
         }
         catch { journal.Dispose(); throw; }
     }
@@ -509,7 +509,7 @@ public static class ControlApi
         var engine = new EngineStatusClient(settings, clock);
         app.Lifetime.ApplicationStopped.Register(engine.Dispose);
         var state = new LabState(settings.AuditPath, auditGuard, enrollmentRoot is null ? null :
-            certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"), settings.DeploymentScope);
+            certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"), settings.DeploymentScope,settings.Machine?.AdcsEnrollment?.CreatePolicy());
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
         NetworkGrantAuthority? networkAuthority=null;
         app.Lifetime.ApplicationStopped.Register(state.Dispose);

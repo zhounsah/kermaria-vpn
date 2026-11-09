@@ -8,12 +8,12 @@ internal static class ClientInformation
     internal static object Read()
     {
         L3ActiveProfile[] profiles=[];string enrollment="unconfigured";
-        string? subject=null;DateTimeOffset? expires=null;
+        string? subject=null,issuer=null;DateTimeOffset? expires=null;
         try{
-            profiles=L3ActiveProfiles.Load().ToArray();
+            if(File.Exists(Path.Combine(L3ActiveProfiles.DirectoryPath,"profiles.json")))profiles=L3ActiveProfiles.Load().ToArray();
             if(profiles.Length>0){
                 using var cert=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(profiles[0].ClientSha256),false);
-                subject=cert.GetNameInfo(X509NameType.SimpleName,false);expires=new DateTimeOffset(cert.NotAfter.ToUniversalTime());
+                subject=cert.GetNameInfo(X509NameType.SimpleName,false);issuer=cert.Issuer;expires=new DateTimeOffset(cert.NotAfter.ToUniversalTime());
                 enrollment=cert.HasPrivateKey?"configured":"unavailable";
             }
         }catch(FileNotFoundException){ }
@@ -26,10 +26,10 @@ internal static class ClientInformation
         }catch(System.Management.ManagementException){ }
         return new{
             ProductVersion=Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]??"Indisponible",
-            DeviceName=Environment.MachineName,EnrollmentState=enrollment,CertificateSubject=subject,CertificateExpiresAt=expires,UpdaterState=updater,
+            DeviceName=Environment.MachineName,EnrollmentState=enrollment,CertificateSubject=subject,CertificateIssuer=issuer,CertificateExpiresAt=expires,UpdaterState=updater,
             Profiles=profiles.Select(p=>new{p.Id,Name=p.DisplayName,Server=p.ServerName,p.Organization,ConfiguredAddress=p.LocalIp,DnsServers=p.DnsServers??[]}).ToArray(),
             AuthenticationMethods=new[]{
-                new{Method="Certificate",Available=enrollment=="configured",Detail="Identité du poste installée ; autorisation vérifiée par le serveur à la connexion."},
+                new{Method="Certificate",Available=enrollment=="configured",Detail=enrollment=="configured"?"Identité du poste installée ; autorisation vérifiée par le serveur à la connexion.":"Aucune identité VPN active pour ce poste."},
                 new{Method="Windows",Available=false,Detail="Authentification Windows automatique non disponible dans cette version."},
                 new{Method="Account",Available=false,Detail="Authentification par compte utilisateur non disponible dans cette version."},
                 new{Method="Sso",Available=false,Detail="Authentification SSO par navigateur non disponible dans cette version."}

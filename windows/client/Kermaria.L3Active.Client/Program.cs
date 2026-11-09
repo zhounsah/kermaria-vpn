@@ -132,7 +132,7 @@ internal sealed class ActiveWindow : Window
         if (!string.IsNullOrEmpty(message)) { var note = Text(message, 13, Muted); note.Margin = new Thickness(0, 14, 0, 0); summary.Children.Add(note); }
         var profile = info?.Profiles.FirstOrDefault(p => p.Id == selectedId);
         var details = AddCard("Profil de connexion");
-        Row(details, "Serveur", Value(profile?.Server)); Row(details, "Organisation", Value(profile?.Organization)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
+        Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
         Row(details, "Adresse IP active", "Non communiquée par le service");
         Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
     }
@@ -142,6 +142,7 @@ internal sealed class ActiveWindow : Window
         var identity = AddCard("Identité du poste");
         Row(identity, "Poste", Value(info?.DeviceName)); Row(identity, "Enrôlement", info?.EnrollmentState switch { "configured" => "Configuré", "unconfigured" => "Non configuré", _ => "Non disponible" });
         Row(identity, "Certificat", Value(info?.CertificateSubject)); Row(identity, "Expiration", info?.CertificateExpiresAt?.ToLocalTime().ToString("g") ?? "Non disponible");
+        Row(identity, "Autorité de certification", Value(info?.CertificateIssuer));
         var auth = AddCard("Méthodes d’authentification", "Disponibilité déclarée par le service. L’interface ne lance aucune méthode non prise en charge.");
         if (info?.AuthenticationMethods is not { Length: > 0 }) auth.Children.Add(Text("Aucune méthode communiquée.", 13, Muted));
         else foreach (var method in info.AuthenticationMethods) Row(auth, method.Method switch { "Certificate" => "Certificat", "Windows" => "Windows / Kerberos", "Account" => "Compte utilisateur", "Sso" => "SSO par navigateur", _ => method.Method }, (method.Available ? "Disponible" : "Indisponible") + (string.IsNullOrWhiteSpace(method.Detail) ? "" : " — " + method.Detail));

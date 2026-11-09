@@ -49,7 +49,7 @@ if($Role -eq 'server') {
     if($BetaClient) {
         $buildPath=Join-Path (Split-Path -Parent $ClientMsiPath) 'manifest.json'
         $build=Get-Content -LiteralPath $buildPath -Raw -Encoding UTF8|ConvertFrom-Json
-        if($build.schema -ne 1 -or $build.product_version -notin @('0.4.1','0.4.2','0.5.0') -or $build.msi -cne [IO.Path]::GetFileName($ClientMsiPath) -or
+        if($build.schema -ne 1 -or $build.product_version -notin @('0.4.1','0.4.2','0.5.0','0.5.1') -or $build.msi -cne [IO.Path]::GetFileName($ClientMsiPath) -or
            $build.msi_sha256 -ine (Get-FileHash -LiteralPath $ClientMsiPath).Hash -or $build.source_commit -cnotmatch '^[0-9a-f]{40}$' -or
            $build.source_worktree_dirty -ne $false){throw 'Provenance du MSI bêta absente ou incohérente.'}
         Copy-Item -LiteralPath $buildPath -Destination (Join-Path $output 'client-build.json')

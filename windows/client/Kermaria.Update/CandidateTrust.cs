@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Kermaria.Update;
 
-internal sealed record CandidateTrustConfig(string Schema, string Scope, string IssuerSha256, string CrlUrl, string CheckpointDirectory);
+internal sealed record CandidateTrustConfig(string Schema, string Scope, string IssuerSha256, string CrlUrl, string CheckpointDirectory,string? SourceDistributionPoint=null);
 
 // The issuer DER is public. Protected configuration and checkpoint paths are checked for every use.
 internal sealed class CandidateTrust
@@ -33,11 +33,11 @@ internal sealed class CandidateTrust
 
     internal static CandidateTrust? Load(string directory, UpdateServiceConfiguration service) =>
         Load(directory, service, ProtectedDirectory.Check, ProtectedDirectory.CheckFile, LoadIssuer,
-            (leaf, issuer, pin, url, state, ct) => Kermaria.Crl.FreshCrlVerifier.VerifyLeafAsync(leaf, issuer, pin, url, state, TimeSpan.FromSeconds(10), ct));
+            (leaf, issuer, pin, url, state, ct) => Kermaria.Crl.FreshCrlVerifier.VerifyLeafAsync(leaf, issuer, pin, url, state, TimeSpan.FromSeconds(10), ct),useSystemVerifier:true);
 
     internal static CandidateTrust? Load(string directory, UpdateServiceConfiguration service, Action<string> checkDirectory,
         Action<string> checkFile, Func<string, byte[]> loadIssuer,
-        Func<X509Certificate2, byte[], string, string, string, CancellationToken, Task> verify)
+        Func<X509Certificate2, byte[], string, string, string, CancellationToken, Task> verify,bool useSystemVerifier=false)
     {
         if (service.DeploymentScope is null) return null;
         if (service.DeploymentScope != "PREPRODUCTION_CANDIDATE") throw new InvalidDataException("Portée candidate invalide");
@@ -59,6 +59,7 @@ internal sealed class CandidateTrust
         var issuer = loadIssuer(config.IssuerSha256);
         if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(issuer), Convert.FromHexString(config.IssuerSha256)))
             throw new InvalidDataException("Émetteur différent de l'empreinte configurée");
+        if(useSystemVerifier)verify=(leaf,der,pin,url,state,ct)=>Kermaria.Crl.FreshCrlVerifier.VerifyLeafAsync(leaf,der,pin,url,state,TimeSpan.FromSeconds(10),ct,config.SourceDistributionPoint);
         return new(root, config, SHA256.HashData(bytes), issuer, checkDirectory, checkFile, verify);
     }
 

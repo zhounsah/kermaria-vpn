@@ -10,7 +10,7 @@ public static class UpdateMachineIdentityTests
         using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
         var hash = Convert.ToHexStringLower(SHA256.HashData(cert.RawData));
         var now = DateTimeOffset.UtcNow;
-        var approved = new UpdateEnrollmentEntry("org-lab", "client-a", Guid.NewGuid(), "approved", new string('b', 64), hash, now.AddHours(1), now);
+        var approved = new UpdateEnrollmentEntry("org-lab", "client-a", Guid.NewGuid(), "approved", Convert.ToHexStringLower(SHA256.HashData(cert.PublicKey.ExportSubjectPublicKeyInfo())), hash, now.AddHours(1), now);
         if (UpdateMachineIdentity.Resolve(cert, [approved], now) != "client-a" ||
             UpdateMachineIdentity.Resolve(cert, [], now) is not null ||
             UpdateMachineIdentity.Resolve(cert, [approved with { State = "requested" }], now) is not null ||

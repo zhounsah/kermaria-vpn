@@ -26,6 +26,7 @@ internal static class Program
                 case "revoke": Registry.Revoke(options); break;
                 case "renew": Registry.Renew(options); break;
                 case "selftest": SelfTest(); break;
+                case "verify-crl": VerifyPublicCrl(options); break;
                 default: throw new ArgumentException("Commande indisponible : " + args[0]);
             }
             return 0;
@@ -35,6 +36,16 @@ internal static class Program
             Console.Error.WriteLine($"Échec : {ex.Message}");
             return 1;
         }
+    }
+
+    // This command is intentionally not run as part of the test suite.
+    private static void VerifyPublicCrl(Options o)
+    {
+        string issuer=o.Required("issuer"),pin=o.Required("issuer-sha256"),crl=o.Required("crl");o.Complete();
+        if(!Path.IsPathFullyQualified(issuer)||!Path.IsPathFullyQualified(crl))throw new ArgumentException("Chemins publics absolus requis.");
+        var valid=CrlValidator.Read(new(crl,issuer,pin,1),DateTimeOffset.UtcNow);
+        CertificateRevocationListBuilder.Load(valid.Bytes,out var number);
+        Console.WriteLine(JsonSerializer.Serialize(new{issuerSha256=pin,crlSha256=Convert.ToHexString(SHA256.HashData(valid.Bytes)),thisUpdate=valid.ThisUpdate,nextUpdate=valid.NextUpdate,number=number.ToString(System.Globalization.CultureInfo.InvariantCulture)}));
     }
 
     // This command is intentionally not run as part of the test suite.
