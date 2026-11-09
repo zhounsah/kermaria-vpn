@@ -2,7 +2,7 @@ using System.IO;
 using System.Text.Json;
 namespace Kermaria.L3Active.Client;
 internal sealed record Profile(string Id, string DisplayName);
-internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers);
+internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
 internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null);
 internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null);

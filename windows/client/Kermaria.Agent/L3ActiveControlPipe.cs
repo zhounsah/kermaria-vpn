@@ -53,7 +53,11 @@ internal static class L3ActiveControlPipe
     {
         void Audit(string operation, string decision, string? sid = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid }));
         string? selected = null;
-        var controller = new L3ControllerLab((ready, token) => L3ActiveSession.RunAsync(selected ?? throw new InvalidDataException("Profil absent"), ready, token), result => Audit("session", result));
+        WindowsIdentity? selectedIdentity=null;
+        var controller = new L3ControllerLab(async (ready, token) => {
+            using var identity=selectedIdentity;selectedIdentity=null;
+            await L3ActiveSession.RunAsync(selected ?? throw new InvalidDataException("Profil absent"),ready,token,identity);
+        }, result => Audit("session", result));
         try
         {
             while (!stop.IsCancellationRequested)
@@ -112,7 +116,12 @@ internal static class L3ActiveControlPipe
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", profiles)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
-                    if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) selected = request.ProfileId;
+                    if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
+                        selected = request.ProfileId;
+                        selectedIdentity?.Dispose();selectedIdentity=null;
+                        if(L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
+                            pipe.RunAsClient(()=>selectedIdentity=WindowsIdentity.GetCurrent(true)??throw new UnauthorizedAccessException());
+                    }
                     try { state = controller.Execute(operation, true); }
                     catch (InvalidOperationException) { Audit(operation, "conflict", sid); await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false); continue; }
                     Audit(operation, "accepted", sid);
@@ -122,6 +131,6 @@ internal static class L3ActiveControlPipe
                 { if (!stop.IsCancellationRequested) Audit(operation, "denied", sid); }
             }
         }
-        finally { await controller.StopAsync().ConfigureAwait(false); }
+        finally { await controller.StopAsync().ConfigureAwait(false);selectedIdentity?.Dispose(); }
     }
 }

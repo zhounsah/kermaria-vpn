@@ -27,10 +27,10 @@ internal static class ClientInformation
         return new{
             ProductVersion=Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]??"Indisponible",
             DeviceName=Environment.MachineName,EnrollmentState=enrollment,CertificateSubject=subject,CertificateIssuer=issuer,CertificateExpiresAt=expires,UpdaterState=updater,
-            Profiles=profiles.Select(p=>new{p.Id,Name=p.DisplayName,Server=p.ServerName,p.Organization,ConfiguredAddress=p.LocalIp,DnsServers=p.DnsServers??[]}).ToArray(),
+            Profiles=profiles.Select(p=>new{p.Id,Name=p.DisplayName,Server=p.ServerName,p.Organization,ConfiguredAddress=p.LocalIp,DnsServers=p.DnsServers??[],Authentication=p.WindowsAuthenticationEndpoint is null?"Certificate":"Kerberos"}).ToArray(),
             AuthenticationMethods=new[]{
                 new{Method="Certificate",Available=enrollment=="configured",Detail=enrollment=="configured"?"Identité du poste installée ; autorisation vérifiée par le serveur à la connexion.":"Aucune identité VPN active pour ce poste."},
-                new{Method="Windows",Available=false,Detail="Authentification Windows automatique non disponible dans cette version."},
+                new{Method="Windows",Available=profiles.Any(p=>p.WindowsAuthenticationEndpoint is not null),Detail=profiles.Any(p=>p.WindowsAuthenticationEndpoint is not null)?"Session Windows de l’utilisateur ; Kerberos requis à la connexion et au renouvellement des droits.":"Authentification Windows non configurée."},
                 new{Method="Account",Available=false,Detail="Authentification par compte utilisateur non disponible dans cette version."},
                 new{Method="Sso",Available=false,Detail="Authentification SSO par navigateur non disponible dans cette version."}
             }

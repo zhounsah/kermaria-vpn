@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using Kermaria.NetworkAccess;
 
 public sealed record NetworkPeerBinding(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,
-    string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan,string? ComputerSid=null);
+    string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan,string? ComputerSid=null,string[]? AllowedWindowsUserSids=null);
 public sealed record NetworkBindings(string Schema,string Organization,NetworkPeerBinding[] Peers,string? AllowedComputerGroupSid=null);
 internal sealed record NetworkGrantSequence(string ClientId,long Sequence);
 
@@ -38,7 +38,20 @@ public sealed class NetworkGrantAuthority : IDisposable
             sequenceHash=SHA256.HashData(bytes);
         }catch{lease.Dispose();throw;}
     }
-    internal SignedNetworkGrant Issue(string clientId,string presentedCertificateSha256,bool gateway,DateTimeOffset now)
+    internal SignedNetworkGrant IssueWindows(string clientId,string userSid,DateTimeOffset now)
+    {
+        lock(gate) {
+            UpdateStorageProtection.CheckFile(bindingsPath);
+            byte[] data=File.ReadAllBytes(bindingsPath);
+            if(data.Length>1048576)throw new InvalidDataException();
+            using var document=JsonDocument.Parse(data);UpdateStore.NoDuplicates(document.RootElement);
+            var bindings=document.Deserialize<NetworkBindings>(Json)??throw new InvalidDataException();
+            var peer=bindings.Peers.SingleOrDefault(p=>p.ClientId==clientId)??throw new MachineAuthorizationDeniedException();
+            if(peer.AllowedWindowsUserSids is not {Length:>0})throw new MachineAuthorizationDeniedException();
+            return Issue(clientId,peer.ClientCertificateSha256,false,now,userSid);
+        }
+    }
+    internal SignedNetworkGrant Issue(string clientId,string presentedCertificateSha256,bool gateway,DateTimeOffset now,string? windowsUserSid=null)
     {
         lock(gate) {
             UpdateStorageProtection.CheckDirectory(root);UpdateStorageProtection.CheckFile(bindingsPath);UpdateStorageProtection.CheckFile(sequencesPath);
@@ -51,6 +64,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             var binding=bindings.Peers.SingleOrDefault(p=>p.ClientId==clientId)??throw new MachineAuthorizationDeniedException();
             string expected=gateway?binding.GatewayCertificateSha256:binding.ClientCertificateSha256;
             if(!expected.Equals(presentedCertificateSha256,StringComparison.OrdinalIgnoreCase))throw new MachineAuthorizationDeniedException();
+            RequireWindowsUser(binding.AllowedWindowsUserSids,windowsUserSid,gateway);
             WindowsComputerGroupAuthorization.RequireAuthorization(bindings.AllowedComputerGroupSid,binding.ComputerSid,computerGroupAuthorization);
             var resolved=store.Resolve(clientId,binding.ClientCertificateSha256,now);
             if(resolved.Status=="denied"||resolved.Prefixes.Length==0)throw new MachineAuthorizationDeniedException();
@@ -67,6 +81,10 @@ public sealed class NetworkGrantAuthority : IDisposable
             UpdateStorageProtection.CheckFile(temporary);File.Replace(temporary,sequencesPath,null);sequenceHash=SHA256.HashData(bytes);
             return signed;
         }
+    }
+    internal static void RequireWindowsUser(string[]? allowed,string? sid,bool gateway)
+    {
+        if(!gateway && allowed is not null && (sid is null || !allowed.Contains(sid,StringComparer.Ordinal)))throw new MachineAuthorizationDeniedException();
     }
     public void Dispose()=>lease.Dispose();
 }

@@ -533,6 +533,10 @@ public static class ControlApi
             context.Items["correlation"] = correlation;
             context.Items["deploymentScope"] = settings.DeploymentScope;
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }
+            if(context.Request.Path==WindowsNetworkLogin.Path) {
+                if(settings.AllowedWindowsAdminGroupSid is null){context.Response.StatusCode=404;return;}
+                await WindowsNetworkLogin.Handle(context,networkAuthority,state,settings.Organization,correlation,clock??TimeProvider.System);return;
+            }
             if (context.Request.Path == "/deployment.json") {
                 if (!HttpMethods.IsGet(context.Request.Method)) { context.Response.StatusCode = 405; return; }
                 await context.Response.WriteAsJsonAsync(new { schema = 1, mode = settings.DeploymentScope, windowsAuthentication = settings.AllowedWindowsAdminGroupSid is not null });

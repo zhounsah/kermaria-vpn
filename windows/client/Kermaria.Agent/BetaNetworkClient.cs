@@ -15,6 +15,7 @@ internal sealed class BetaNetworkClient : IDisposable
     private readonly HttpClient http;
     private readonly Uri endpoint;
     private readonly string clientId,key,statePath,quarantinePath;
+    private System.Security.Principal.WindowsIdentity? windowsIdentity;
     private readonly object gate=new();
     private NetworkGrant grant=null!;
     private ClientPacketCodec codec=null!;
@@ -29,7 +30,7 @@ internal sealed class BetaNetworkClient : IDisposable
         quarantinePath=Path.Combine(L3ActiveProfiles.DirectoryPath,"network-"+profile.Id+".quarantine");
         if(File.Exists(quarantinePath))throw new InvalidDataException("Routage en quarantaine ; contrôle manuel requis");
     }
-    internal static async Task<BetaNetworkClient> OpenAsync(L3ActiveProfile profile,X509Certificate2 certificate,X509Certificate2 root,CandidateVpnRevocation? revocation,CancellationToken stop)
+    internal static async Task<BetaNetworkClient> OpenAsync(L3ActiveProfile profile,X509Certificate2 certificate,X509Certificate2 root,CandidateVpnRevocation? revocation,CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null)
     {
         if(profile.DeploymentScope!="PREPRODUCTION_CANDIDATE"||revocation is null)throw new InvalidDataException("Confiance de bêta requise");
         string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","ActiveUpdate","update-config.json");
@@ -42,21 +43,36 @@ internal sealed class BetaNetworkClient : IDisposable
             throw new InvalidDataException("Origine des droits non autorisée");
         string clientId=Value("clientId");
         if(endpoint.Query!="?clientId="+Uri.EscapeDataString(clientId)+"&gateway=0")throw new InvalidDataException("Endpoint lié à un autre client");
+        bool windows=profile.WindowsAuthenticationEndpoint is not null;
+        if(windows) {
+            if(windowsIdentity?.IsAuthenticated!=true || windowsIdentity.IsSystem)throw new AuthenticationException("Session utilisateur Windows requise");
+            endpoint=new Uri(profile.WindowsAuthenticationEndpoint!);
+            if(endpoint.Scheme!="https"||!endpoint.IdnHost.Equals(profile.ServerName,StringComparison.OrdinalIgnoreCase)||endpoint.UserInfo.Length!=0||endpoint.Fragment.Length!=0||endpoint.AbsolutePath!="/api/v1/client/windows-network-grant"||endpoint.Query!="?clientId="+Uri.EscapeDataString(clientId))throw new InvalidDataException("Origine Kerberos invalide");
+        }
         var handler=new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false,CheckCertificateRevocationList=true,ClientCertificateOptions=ClientCertificateOption.Manual};
-        handler.ClientCertificates.Add(certificate);
+        if(windows)handler.UseDefaultCredentials=true;else handler.ClientCertificates.Add(certificate);
         handler.ServerCertificateCustomValidationCallback=(_,server,_,errors)=>{
             if(errors!=SslPolicyErrors.None||server is null)return false;
             QuicTransportActive.ValidateCertificate(server,root,"1.3.6.1.5.5.7.3.1");
-            revocation.CheckAsync(certificate,server,root,CancellationToken.None).GetAwaiter().GetResult();return true;
+            if(!windows)revocation.CheckAsync(certificate,server,root,CancellationToken.None).GetAwaiter().GetResult();return true;
         };
         var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(15)};
         var result=new BetaNetworkClient(profile,http,endpoint,clientId,Value("metadataPublicKey"));
+        result.windowsIdentity=windowsIdentity;
+        if(windows)http.DefaultRequestHeaders.Add("X-KVPN-Client","1");
         try {await result.RefreshIfDue(stop);return result;}catch{http.Dispose();throw;}
     }
     internal async Task RefreshIfDue(CancellationToken stop)
     {
         if(DateTimeOffset.UtcNow<nextRefresh)return;
-        var bytes=await http.GetByteArrayAsync(endpoint,stop);
+        byte[] bytes;
+        async Task<byte[]> Fetch() {
+            using var response=await http.GetAsync(endpoint,stop);response.EnsureSuccessStatusCode();
+            if(windowsIdentity is not null && (!response.Headers.TryGetValues("X-KVPN-Authentication",out var methods)||methods.SingleOrDefault()!="Kerberos"))throw new AuthenticationException("Kerberos non confirmé par le serveur");
+            return await response.Content.ReadAsByteArrayAsync(stop);
+        }
+        if(windowsIdentity is not null)bytes=await System.Security.Principal.WindowsIdentity.RunImpersonatedAsync(windowsIdentity.AccessToken,Fetch);
+        else bytes=await Fetch();
         if(bytes.Length>131072)throw new InvalidDataException("Droits réseau trop volumineux");
         using var document=JsonDocument.Parse(bytes);PilotProfilesLab.ValidateUnique(document.RootElement);
         var envelope=document.Deserialize<SignedNetworkGrant>(Json)??throw new InvalidDataException("Droits absents");

@@ -133,6 +133,7 @@ internal sealed class ActiveWindow : Window
         var profile = info?.Profiles.FirstOrDefault(p => p.Id == selectedId);
         var details = AddCard("Profil de connexion");
         Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
+        Row(details,"Authentification",profile?.Authentication=="Kerberos"?"Windows / Kerberos — session Windows actuelle":"Certificat du poste");
         Row(details, "Adresse IP active", "Non communiquée par le service");
         Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
     }

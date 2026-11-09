@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
 using Microsoft.Extensions.DependencyInjection;
+if(args.SequenceEqual(new[]{"--kerberos-policy"})) { NetworkComputerGroupTests.Run();return; }
 
 if(args.Length==6&&args[0]=="--validate-adcs-native"){
     byte[] csr=File.ReadAllBytes(args[1]);

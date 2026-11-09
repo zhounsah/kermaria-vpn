@@ -9,7 +9,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -31,7 +31,7 @@ internal static class L3ActiveProfiles
 }
 internal static class L3ActiveSession
 {
-    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop)
+    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null)
     {
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
         static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
@@ -44,7 +44,7 @@ internal static class L3ActiveSession
         using X509Certificate2 client = LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         var freshRevocation=CandidateVpnRevocation.Load(p);
-        using var network = p.NetworkAccessEndpoint is null ? null : await BetaNetworkClient.OpenAsync(p,client,root,freshRevocation,stop);
+        using var network = p.NetworkAccessEndpoint is null ? null : await BetaNetworkClient.OpenAsync(p,client,root,freshRevocation,stop,windowsIdentity);
         if(p.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
         await using var transport = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation);
         var a = transport.Admission;
