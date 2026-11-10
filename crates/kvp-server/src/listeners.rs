@@ -248,17 +248,21 @@ impl ListenerController {
         let mut temporary = manager.path.clone();
         temporary.set_extension(format!("revision-{}.tmp", current.config.revision));
         let data = serde_json::to_vec_pretty(&current.config).map_err(|e| e.to_string())?;
+        let mut temporary_owned = false;
         let persisted = (|| -> std::io::Result<()> {
             let mut file = std::fs::OpenOptions::new()
                 .create_new(true)
                 .write(true)
                 .open(&temporary)?;
+            temporary_owned = true;
             file.write_all(&data)?;
             file.sync_all()?;
             std::fs::rename(&temporary, &manager.path)
         })();
         if let Err(error) = persisted {
-            let _ = std::fs::remove_file(&temporary);
+            if temporary_owned {
+                let _ = std::fs::remove_file(&temporary);
+            }
             return Err(format!("configuration non activée : {error}"));
         }
         if let Some(runtime) = Arc::get_mut(&mut current) {
