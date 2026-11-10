@@ -1,6 +1,6 @@
 param([switch]$Install)
 $ErrorActionPreference='Stop'
-if($env:COMPUTERNAME -ne 'KVP-NATIVE-LAB'){throw 'Machine hors laboratoire'}
+if($env:COMPUTERNAME -cne '__MACHINE_NAME__'){throw 'Machine hors laboratoire'}
 $machine=(Get-CimInstance Win32_ComputerSystemProduct).UUID
 if($machine -ne '__MACHINE_ID__'){throw 'Identité de VM différente'}
 if($Install){

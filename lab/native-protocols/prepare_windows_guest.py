@@ -58,6 +58,6 @@ copy /y "%~dp0SetupComplete.cmd" C:\Windows\Setup\Scripts\SetupComplete.cmd >nul
 ''', encoding="utf-8")
     (target / "SetupComplete.cmd").write_text("@echo off\npowershell.exe -NoProfile -File C:\\LAB_ONLY\\bootstrap.ps1 -Install\n", encoding="utf-8")
     bootstrap = (Path(__file__).parent / "windows_bootstrap.ps1").read_text(encoding="utf-8")
-    bootstrap = bootstrap.replace("__PUBLIC_XML__", (runtime / "payload-signer-public.xml").read_text()).replace("__MACHINE_ID__", machine_id)
+    bootstrap = bootstrap.replace("__PUBLIC_XML__", (runtime / "payload-signer-public.xml").read_text()).replace("__MACHINE_ID__", machine_id).replace("__MACHINE_NAME__", "KVP-NATIVE-LAB")
     (target / "bootstrap.ps1").write_text(bootstrap, encoding="utf-8")
     print("LAB_ONLY private unattended material generated; password not printed; unique SMBIOS UUID")

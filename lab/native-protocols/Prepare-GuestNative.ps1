@@ -5,7 +5,10 @@ $payload = 'C:\LAB_ONLY\payload'
 $cfg = Get-Content -LiteralPath (Join-Path $payload 'lab-config.json') -Raw | ConvertFrom-Json
 $machine = Get-CimInstance Win32_ComputerSystem
 $uuid = [guid](Get-CimInstance Win32_ComputerSystemProduct).UUID
-if ($env:COMPUTERNAME -cne 'KVP-NATIVE-LAB' -or ($machine.Manufacturer -notmatch 'QEMU' -and $machine.Model -notmatch 'QEMU') -or $uuid -eq [guid]::Empty -or $uuid -ne [guid]$cfg.machineId -or [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'S-1-5-18') { throw 'Identité LAB_ONLY refusée.' }
+$expectedName=if($cfg.PSObject.Properties.Name -contains 'machineName'){$cfg.machineName}else{'KVP-NATIVE-LAB'}
+$kind=if($cfg.PSObject.Properties.Name -contains 'labHypervisor'){$cfg.labHypervisor}else{'QEMU'}
+$approved=($kind -ceq 'QEMU' -and $expectedName -ceq 'KVP-NATIVE-LAB' -and ($machine.Manufacturer -match 'QEMU' -or $machine.Model -match 'QEMU')) -or ($kind -ceq 'Hyper-V' -and $expectedName -ceq 'KVP-SPEED8-CLI' -and $machine.Manufacturer -ceq 'Microsoft Corporation' -and $machine.Model -ceq 'Virtual Machine')
+if ($env:COMPUTERNAME -cne $expectedName -or !$approved -or $uuid -eq [guid]::Empty -or $uuid -ne [guid]$cfg.machineId -or [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'S-1-5-18') { throw 'Identité LAB_ONLY refusée.' }
 if ($cfg.serverName -cne 'vpn-gw.lab.invalid' -or $cfg.serverAddress -cne '198.18.90.1') { throw 'Passerelle LAB_ONLY invalide.' }
 $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 $tag = '# KERMARIA-NATIVE-LAB-ONLY'
@@ -34,7 +37,9 @@ $acl.SetOwner($admins)
 foreach ($sid in @('S-1-5-18','S-1-5-32-544')) { $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'FullControl','ContainerInherit,ObjectInherit','None','Allow')) }
 Set-Acl -LiteralPath $dir -AclObject $acl
 [IO.File]::WriteAllText((Join-Path $dir 'campaign-token'),$CampaignToken)
-$adapters = @(Get-NetAdapter -IncludeHidden | Where-Object { ($_.MacAddress -replace '[:-]','').ToUpperInvariant() -ceq '5254004B5650' })
+$expectedMac=if($cfg.PSObject.Properties.Name -contains 'clientTransportMac'){$cfg.clientTransportMac.ToUpperInvariant()}else{'5254004B5650'}
+if($expectedMac -cnotmatch '^[0-9A-F]{12}$'){throw 'MAC de laboratoire invalide'}
+$adapters = @(Get-NetAdapter | Where-Object { ($_.MacAddress -replace '[:-]','').ToUpperInvariant() -ceq $expectedMac })
 if ($adapters.Count -ne 1) { throw 'Carte de laboratoire absente ou ambiguë.' }
 $idx = $adapters[0].ifIndex
 if (@(Get-NetRoute -InterfaceIndex $idx -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Passerelle par défaut interdite sur la carte de laboratoire.' }

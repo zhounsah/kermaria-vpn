@@ -9,7 +9,7 @@ using System.Text.Json;
 using Kermaria.Agent;
 using Kermaria.NativeVpn;
 
-internal sealed record LabConfig(Guid MachineId, string ServerName, string ServerAddress, string WireguardPublicKey, string WireguardLibrarySha256, string ServerCertificateThumbprint, string[]? Protocols = null, SpeedTestOptions? SpeedTest = null);
+internal sealed record LabConfig(Guid MachineId, string ServerName, string ServerAddress, string WireguardPublicKey, string WireguardLibrarySha256, string ServerCertificateThumbprint, string[]? Protocols = null, SpeedTestOptions? SpeedTest = null, string LabHypervisor = "QEMU", string MachineName = "KVP-NATIVE-LAB", string ClientTransportMac = "5254004B5650");
 internal sealed record Pbk(string Protocol, Guid CampaignId, Guid EntryId, string EntryName, string PhonebookPath, string PhonebookSha256);
 
 internal static class Program
@@ -71,7 +71,7 @@ internal static class Program
     static LabConfig Check(string[] args)
     {
         if (args.Length != 1 || args[0] != "--lab-only" || !string.Equals(AppContext.BaseDirectory.TrimEnd('\\'), Payload, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(Environment.MachineName, "KVP-NATIVE-LAB", StringComparison.Ordinal) || WindowsIdentity.GetCurrent().User?.Value != Sid)
+            Environment.MachineName is not ("KVP-NATIVE-LAB" or "KVP-SPEED8-CLI") || WindowsIdentity.GetCurrent().User?.Value != Sid)
             throw new UnauthorizedAccessException("Contexte LAB_ONLY refusé");
         using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Payload, "lab-config.json")));
         NativeGrantVerifier.NoDuplicates(json.RootElement);
@@ -83,7 +83,12 @@ internal static class Program
         if (config.Protocols is not null && (config.Protocols.Length is < 1 or > 3 || config.Protocols.Distinct(StringComparer.Ordinal).Count() != config.Protocols.Length || config.Protocols.Any(p => p is not ("wireguard" or "ikev2" or "l2tp_ipsec")))) throw new InvalidDataException("Périmètre des protocoles du banc invalide");
         using var search = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem");
         var systems = search.Get().Cast<ManagementObject>().ToArray();
-        if (systems.Length != 1 || !((string?)systems[0]["Manufacturer"] ?? "").Contains("QEMU", StringComparison.OrdinalIgnoreCase) && !((string?)systems[0]["Model"] ?? "").Contains("QEMU", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("QEMU requis");
+        bool qemu = config.LabHypervisor == "QEMU" && config.MachineName == "KVP-NATIVE-LAB" && systems.Length == 1 &&
+            (((string?)systems[0]["Manufacturer"] ?? "").Contains("QEMU", StringComparison.OrdinalIgnoreCase) || ((string?)systems[0]["Model"] ?? "").Contains("QEMU", StringComparison.OrdinalIgnoreCase));
+        bool hyperv = config.LabHypervisor == "Hyper-V" && config.MachineName == "KVP-SPEED8-CLI" && systems.Length == 1 &&
+            (string?)systems[0]["Manufacturer"] == "Microsoft Corporation" && (string?)systems[0]["Model"] == "Virtual Machine";
+        if ((!qemu && !hyperv) || Environment.MachineName != config.MachineName || config.ClientTransportMac.Length != 12 || !config.ClientTransportMac.All(Uri.IsHexDigit))
+            throw new UnauthorizedAccessException("Hyperviseur ou identité de laboratoire non approuvés");
         if (config.SpeedTest is { } s && (s.Seconds is < 10 or > 60 || s.Repetitions is < 1 or > 5 || s.WarmupSeconds is < 1 or > 5)) throw new InvalidDataException("Mesure de débit hors bornes");
         return config;
     }

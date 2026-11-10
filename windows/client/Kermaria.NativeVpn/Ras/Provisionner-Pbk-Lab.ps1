@@ -21,7 +21,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($ConfirmLab -cne 'LAB_ONLY') { throw 'Marque LAB_ONLY absente.' }
 $computer = Get-CimInstance -ClassName Win32_ComputerSystem
-if ($computer.Manufacturer -notmatch '(?i)QEMU' -and $computer.Model -notmatch '(?i)QEMU') {
+if (!(($env:COMPUTERNAME -ceq 'KVP-NATIVE-LAB' -and ($computer.Manufacturer -match '(?i)QEMU' -or $computer.Model -match '(?i)QEMU')) -or ($env:COMPUTERNAME -ceq 'KVP-SPEED8-CLI' -and $computer.Manufacturer -ceq 'Microsoft Corporation' -and $computer.Model -ceq 'Virtual Machine'))) {
     throw 'Invité QEMU non identifié ; aucune configuration créée.'
 }
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())

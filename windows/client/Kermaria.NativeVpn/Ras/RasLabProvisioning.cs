@@ -13,7 +13,7 @@ public static class RasLabProvisioning
 {
     public static unsafe void DisableImplicitReconnect(string path, string entryName, Guid entryId, Guid campaignId)
     {
-        if (!OperatingSystem.IsWindows() || Environment.MachineName != "KVP-NATIVE-LAB" ||
+        if (!OperatingSystem.IsWindows() || Environment.MachineName is not ("KVP-NATIVE-LAB" or "KVP-SPEED8-CLI") ||
             WindowsIdentity.GetCurrent().User?.IsWellKnown(WellKnownSidType.LocalSystemSid) != true)
             throw new UnauthorizedAccessException("Provisionnement réservé à SYSTEM dans la VM de laboratoire");
         string name = "KVPN-LAB-" + campaignId.ToString("N");
