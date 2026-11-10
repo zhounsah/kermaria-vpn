@@ -638,7 +638,7 @@ public static class ControlApi
         {
             var p = (Principal)c.Items["principal"]!;
             return Results.Ok(new { mode = settings.DeploymentScope, organization = p.Organization, role = p.Role,
-                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)&&(settings.EngineMode!="ACTIVE_CANDIDATE"||permission is "observe" or "engine.session.disconnect")),
+                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)&&(settings.EngineMode!="ACTIVE_CANDIDATE"||permission is "observe" or "engine.session.disconnect" or "engine.listeners.read" or "engine.listeners.write")),
                 engineReadConfigured = settings.EnginePort is not null,
                 engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });
         });
@@ -1057,7 +1057,7 @@ public sealed partial class EngineStatusClient : IDisposable
         _ => true
     };
     public EngineStatusClient(LabSettings settings, TimeProvider? clock = null) { this.settings = settings; this.clock = clock ?? TimeProvider.System; }
-    private string ExpectedMode=>settings.EngineMode??"LAB_ONLY";
+    internal string ExpectedMode=>settings.EngineMode??"LAB_ONLY";
     private string PublicMode(string mode)=>ExpectedMode=="ACTIVE_CANDIDATE"?settings.DeploymentScope:mode;
     public void Dispose() => client.Dispose();
     public async Task<ProviderPlanningEvidence?> ReadProviderPlanningEvidence(string organization, CancellationToken cancellation)

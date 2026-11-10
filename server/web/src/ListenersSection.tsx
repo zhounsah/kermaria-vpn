@@ -54,7 +54,7 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!config || !canWrite || busy || mock || !confirmed) return;
+    if (!config || !status || !canWrite || busy || mock || !confirmed) return;
     const operation = epoch.current;
     setBusy(true); setMessage("");
     try {
@@ -92,19 +92,19 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
     </section>
     <section className="panel" aria-labelledby="listener-config-title">
       <div className="panel-heading"><h2 id="listener-config-title">Proposition de remplacement intégral</h2></div>
-      <p className="panel-note">La proposition est préremplie depuis la configuration lue, y compris les listeners désactivés. Remplacement intégral : les entrées retirées seront supprimées. Entre 1 et 32 listeners dont au moins un actif ; types quic_udp ou tls_tcp, adresses IPv4 canoniques 127.0.0.0/8 ou 198.18.0.0/15, ou IPv6 ::1 uniquement ; certificat configured. La plage 198.18/15 ne prouve pas à elle seule l’isolation réseau.</p>
+      <p className="panel-note">La proposition est préremplie depuis la configuration lue, y compris les listeners désactivés. Remplacement intégral : les entrées retirées seront supprimées. Entre 1 et 32 listeners dont au moins un actif ; types quic_udp ou tls_tcp ; certificat configured. {status?.mode === "ACTIVE_CANDIDATE" ? "Mode actif : IPv4 unicast explicite, hors loopback, link-local et plage de laboratoire ; aucune adresse générique." : "Laboratoire : IPv4 127.0.0.0/8 ou 198.18.0.0/15, ou IPv6 ::1. La plage 198.18/15 ne prouve pas à elle seule l’isolation réseau."}</p>
       {!config && status && canWrite && <p className="panel-note"><button className="secondary" type="button" disabled={busy} onClick={() => setReload(v => v + 1)}>Nouvelle proposition</button></p>}
       {configMessage && <p className="panel-note" role="status">{configMessage}</p>}
       {message && <p className="panel-note" role="status">{message}</p>}
       {config && <form className="plan-form" onSubmit={event => void save(event)}>
-        <fieldset disabled={!canWrite || busy}><legend>Révision moteur attendue {config.revision}</legend>
-          {!canWrite && <p>Consultation seule.</p>}
+        <fieldset disabled={!canWrite || busy || !status || typeof config.revision !== "number" || config.revision >= Number.MAX_SAFE_INTEGER}><legend>Révision moteur attendue {config.revision}</legend>
+          {(!canWrite || typeof config.revision !== "number" || config.revision >= Number.MAX_SAFE_INTEGER) && <p>Consultation seule : droits ou révision modifiable indisponibles.</p>}
           {config.listeners.map((item, i) => <div className="policy-grant" key={rowKeys[i]}>
             <h3>Listener {i + 1}</h3>
             <label>Identifiant<input required value={item.id} onChange={e => update(i, { id: e.currentTarget.value })}/></label>
             <label className="plan-option"><input type="checkbox" checked={item.enabled} onChange={e => update(i, { enabled: e.currentTarget.checked })}/> Activé dans la configuration</label>
             <label>Type<select required value={item.type} onChange={e => update(i, { type: e.currentTarget.value })}><option value="">Sélectionner</option><option value="quic_udp">QUIC UDP</option><option value="tls_tcp">TLS TCP</option></select></label>
-            <label>Adresse d’écoute<input required value={item.bind} placeholder="127.0.0.1, 198.18.0.1 ou ::1" onChange={e => update(i, { bind: e.currentTarget.value })}/></label>
+            <label>Adresse d’écoute<input required value={item.bind} placeholder={status?.mode === "ACTIVE_CANDIDATE" ? "IPv4 unicast explicite" : "127.0.0.1, 198.18.0.1 ou ::1"} onChange={e => update(i, { bind: e.currentTarget.value })}/></label>
             <label>Port<input required type="number" min="1" max="65535" value={Number.isNaN(item.port) ? "" : item.port} onChange={e => update(i, { port: e.currentTarget.valueAsNumber })}/></label>
             <label>Référence du certificat<select required value={item.certificate_ref} onChange={e => update(i, { certificate_ref: e.currentTarget.value })}><option value="">Sélectionner</option><option value="configured">configured</option></select></label>
             <button type="button" className="secondary" onClick={() => { setConfig(c => c && ({ ...c, listeners: c.listeners.filter((_, j) => j !== i) })); setRowKeys(keys => keys.filter((_, j) => j !== i)); setDirty(true); }}>Supprimer</button>
