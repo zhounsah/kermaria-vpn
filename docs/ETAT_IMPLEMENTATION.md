@@ -1,3 +1,7 @@
+## SpeedTest natif en laboratoire — 10 novembre 2026
+
+Campagne TCP réelle Windows Server 2025 ↔ Linux isolé, 3 × 15 s par sens et protocole, échauffements exclus. Médianes client → serveur / serveur → client : **WireGuard 254.30 / 678.85 Mbit/s ; IKEv2 95.65 / 165.84 Mbit/s ; L2TP/IPsec 54.06 / 97.11 Mbit/s**. Comptages confirmés aux deux extrémités, 24 mesures utiles et huit échauffements, sortie zéro. Référence virtuelle asymétrique/variable et forte charge CPU de la VM : aucune transposition WAN ou production. Aucun changement HOME.BZH. [Méthode, plages et preuves](../lab/evidence/native-speedtest-20261110/README.md).
+
 ## Moteurs natifs au choix — recette locale achevée le 10 novembre 2026
 
 **PASS laboratoire Windows pour WireGuard, IKEv2 et L2TP/IPsec.** Source applicative figée `dd7dfcfda544efef87a549b4c9e759d9b0b44d50`. Une seule recette finale a exécuté les trois protocoles et six cycles sur les mêmes binaires : 3/3 pings dans chaque sens et par cycle, déconnexion normale, puis révocation du droit de session signé et fermeture confirmée. Sortie Windows zéro, aucune erreur de campagne. Le contrôle final relève zéro route de pair restante et zéro carte native active. Les trois protocoles ont aussi leurs preuves Linux distinctes.

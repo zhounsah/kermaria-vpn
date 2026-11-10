@@ -1,0 +1,27 @@
+{
+    "mode":  "LAB_ONLY",
+    "machine":  "02012172-1452-4F8C-B8A0-A782EBAC3B81",
+    "os":  "Microsoft Windows Server 2025 Standard",
+    "version":  "10.0.26100",
+    "build":  "26100",
+    "remainingPeerRoutes":  0,
+    "activeNativeAdapters":  0,
+    "afterDisconnectProbes":  [
+                                  {
+                                      "peer":  "10.254.84.1",
+                                      "success":  false,
+                                      "status":  "MethodInvocationException"
+                                  },
+                                  {
+                                      "peer":  "10.254.85.1",
+                                      "success":  false,
+                                      "status":  "MethodInvocationException"
+                                  },
+                                  {
+                                      "peer":  "10.254.86.1",
+                                      "success":  false,
+                                      "status":  "MethodInvocationException"
+                                  }
+                              ],
+    "nativeModuleVersion":  "1.0.0+085016d8f7264343ccac3f1873cdd972015afddd"
+}

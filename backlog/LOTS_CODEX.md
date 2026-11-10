@@ -1,5 +1,10 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+## SpeedTest des trois protocoles — campagne achevée
+
+Mesures TCP utiles dans les deux sens, 3 × 15 s : WG 254.30/678.85, IKEv2 95.65/165.84, L2TP-IPsec 54.06/97.11 Mbit/s médians. Données, CPU et limites du banc dans [le rapport](../lab/evidence/native-speedtest-20261110/README.md). Aucun déploiement HOME.BZH ni optimisation de production effectuée.
+
+
 ## Moteurs natifs — recette locale Windows achevée
 
 WireGuard, IKEv2 et L2TP/IPsec : six cycles réels regroupés PASS sur les binaires de `dd7dfcfd`, Windows Server 2025 x64 ↔ passerelle Linux isolée ; 3/3 pings dans les deux sens, déconnexion normale et révocation du droit signé. Zéro route de pair/carte native active après recette, sortie Windows zéro. Code, tests locaux, preuves et limites disponibles dans [le compte rendu](../lab/evidence/native-protocols-20261110/README.md). Aucun MSI ni déploiement HOME.BZH. Une éventuelle extension de qualification production/SCM/Windows 11/serveur RRAS demeure un lot distinct.
