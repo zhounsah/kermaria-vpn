@@ -1,5 +1,9 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+## SpeedTest SRV-01 — 8 vCPU / 4 Gio par VM : validé
+
+WireGuard **1 551,35 / 2 865,15 Mbit/s**, IKEv2 **571,64 / 638,87**, L2TP/IPsec **324,75 / 273,69** médians client → serveur / serveur → client. Recette native achevée, trois passages de quinze secondes par sens, comptages vérifiés aux deux extrémités, code zéro et nettoyage réseau client confirmé. VM arrêtées après collecte ; aucune modification du réseau L3 de l'hôte observée. [Rapport et limites du laboratoire](../lab/evidence/srv01-speed8-20261110/README.md).
+
 ## SpeedTest des trois protocoles — campagne achevée
 
 Mesures TCP utiles dans les deux sens, 3 × 15 s : WG 254.30/678.85, IKEv2 95.65/165.84, L2TP-IPsec 54.06/97.11 Mbit/s médians. Données, CPU et limites du banc dans [le rapport](../lab/evidence/native-speedtest-20261110/README.md). Aucun déploiement HOME.BZH ni optimisation de production effectuée.

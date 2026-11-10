@@ -1,0 +1,19 @@
+{
+  "timestampUtc": "2026-11-10T18:27:46.6462082Z",
+  "machines": [
+    {
+      "Name": "KVP-SPEED8-CLIENT-20261110",
+      "State": "Off",
+      "ProcessorCount": 8,
+      "MemoryStartup": 4294967296
+    },
+    {
+      "Name": "KVP-SPEED8-SERVER-20261110",
+      "State": "Off",
+      "ProcessorCount": 8,
+      "MemoryStartup": 4294967296
+    }
+  ],
+  "clientArtifactAclProtected": true,
+  "temporaryShareAbsent": true
+}

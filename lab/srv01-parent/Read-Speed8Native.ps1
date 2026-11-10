@@ -16,6 +16,12 @@ try{
             $events=if(Test-Path -LiteralPath C:\LAB_ONLY\native-results.json){Get-Content -LiteralPath C:\LAB_ONLY\native-results.json -Raw|ConvertFrom-Json}else{@()}
             $exit=if(Test-Path -LiteralPath C:\LAB_ONLY\native-exit.json){Get-Content -LiteralPath C:\LAB_ONLY\native-exit.json -Raw|ConvertFrom-Json}else{$null}
             $files=@{}
+            if($includeFiles){
+                $nativeIps=@('10.254.84.2','10.254.85.2','10.254.86.2')
+                $peers=@('10.254.84.1/32','10.254.85.1/32','10.254.86.1/32')
+                $final=[ordered]@{timestampUtc=[DateTime]::UtcNow.ToString('O');machineId=(Get-CimInstance Win32_ComputerSystemProduct).UUID;computer=$env:COMPUTERNAME;logicalProcessors=[int]$env:NUMBER_OF_PROCESSORS;memoryBytes=(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory;nativeAddresses=@(Get-NetIPAddress -AddressFamily IPv4|Where-Object IPAddress -in $nativeIps|Select-Object IPAddress,InterfaceIndex);peerRoutes=@(Get-NetRoute -AddressFamily IPv4|Where-Object DestinationPrefix -in $peers|Select-Object DestinationPrefix,InterfaceIndex,NextHop);activeWireGuardAdapters=@(Get-NetAdapter -IncludeHidden|Where-Object {$_.InterfaceDescription -match 'WireGuard' -and $_.Status -eq 'Up'}|Select-Object Name,InterfaceDescription,ifIndex);nativeProcessCount=@(Get-Process -Name Kermaria.NativeLab -ErrorAction SilentlyContinue).Count;scheduledTaskResult=(Get-ScheduledTaskInfo -TaskName KVPN-LAB-BOOT).LastTaskResult}
+                $files['final-network.json']=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($final|ConvertTo-Json -Depth 6)))
+            }
             if($includeFiles){foreach($name in @('native-results.json','native-exit.json','native-output.txt','native-error.txt','prepare-guest-error.txt','ready.json')){$p=Join-Path 'C:\LAB_ONLY' $name;if(Test-Path -LiteralPath $p){$files[$name]=[Convert]::ToBase64String([IO.File]::ReadAllBytes($p))}}}
             [pscustomobject]@{task=(Get-ScheduledTask -TaskName KVPN-LAB-BOOT).State.ToString();exit=$exit;eventCount=@($events).Count;lastEvents=@($events|Select-Object -Last 5);errorText=if($exit -and $exit.exitCode -ne 0){Get-Content -LiteralPath C:\LAB_ONLY\native-error.txt -Raw}else{$null};files=$files}
         }

@@ -1,0 +1,18 @@
+{
+    "timestampUtc":  "2026-11-10T18:23:12.3912812Z",
+    "machineId":  "AD8B4D49-9FC3-420A-885F-636D2980675C",
+    "computer":  "KVP-SPEED8-CLI",
+    "logicalProcessors":  8,
+    "memoryBytes":  4294496256,
+    "nativeAddresses":  [
+
+                        ],
+    "peerRoutes":  [
+
+                   ],
+    "activeWireGuardAdapters":  [
+
+                                ],
+    "nativeProcessCount":  0,
+    "scheduledTaskResult":  0
+}

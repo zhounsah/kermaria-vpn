@@ -1,0 +1,247 @@
+{
+  "scope": "LAB_ONLY_HYPERV_SRV01_8CPU_4GIB_FIXED_PRIVATE_SWITCH",
+  "method": "3 x 15 seconds each direction, 2 second warmups excluded, 256 KiB random payload frames",
+  "results": {
+    "baseline": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "baseline",
+        "localAddress": "198.18.90.2",
+        "serverAddress": "198.18.90.1",
+        "interfaceIndex": 11,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 8
+      },
+      "upload": {
+        "medianMbitPerSecond": 4149.040294564156,
+        "minimumMbitPerSecond": 3877.081272097562,
+        "maximumMbitPerSecond": 4362.292713676616,
+        "samplesMbitPerSecond": [
+          4362.292713676616,
+          3877.081272097562,
+          4149.040294564156
+        ],
+        "receivedBytes": 23237230592,
+        "medianClientVmCpuPercent": 4.268610098906819
+      },
+      "download": {
+        "medianMbitPerSecond": 9645.818391858409,
+        "minimumMbitPerSecond": 8705.179520486654,
+        "maximumMbitPerSecond": 12953.649877578722,
+        "samplesMbitPerSecond": [
+          8705.179520486654,
+          9645.818391858409,
+          12953.649877578722
+        ],
+        "receivedBytes": 58695352320,
+        "medianClientVmCpuPercent": 13.2421875
+      }
+    },
+    "wireguard": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "wireguard",
+        "localAddress": "10.254.86.2",
+        "serverAddress": "10.254.86.1",
+        "interfaceIndex": 26,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 8
+      },
+      "upload": {
+        "medianMbitPerSecond": 1551.3477386791676,
+        "minimumMbitPerSecond": 1529.3941052995528,
+        "maximumMbitPerSecond": 1592.1435168672283,
+        "samplesMbitPerSecond": [
+          1592.1435168672283,
+          1551.3477386791676,
+          1529.3941052995528
+        ],
+        "receivedBytes": 8766357504,
+        "medianClientVmCpuPercent": 19.908854166666668
+      },
+      "download": {
+        "medianMbitPerSecond": 2865.1518122561915,
+        "minimumMbitPerSecond": 2761.7525369994555,
+        "maximumMbitPerSecond": 2907.3589907238725,
+        "samplesMbitPerSecond": [
+          2907.3589907238725,
+          2865.1518122561915,
+          2761.7525369994555
+        ],
+        "receivedBytes": 16001269760,
+        "medianClientVmCpuPercent": 27.955729166666668
+      }
+    },
+    "ikev2": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "ikev2",
+        "localAddress": "10.254.84.2",
+        "serverAddress": "10.254.84.1",
+        "interfaceIndex": 26,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 8
+      },
+      "upload": {
+        "medianMbitPerSecond": 571.6424347877115,
+        "minimumMbitPerSecond": 567.4229562781353,
+        "maximumMbitPerSecond": 579.5866164910386,
+        "samplesMbitPerSecond": [
+          579.5866164910386,
+          567.4229562781353,
+          571.6424347877115
+        ],
+        "receivedBytes": 3225681920,
+        "medianClientVmCpuPercent": 11.774655217278168
+      },
+      "download": {
+        "medianMbitPerSecond": 638.8710245655168,
+        "minimumMbitPerSecond": 593.7896218584231,
+        "maximumMbitPerSecond": 660.8782918026503,
+        "samplesMbitPerSecond": [
+          593.7896218584231,
+          638.8710245655168,
+          660.8782918026503
+        ],
+        "receivedBytes": 3551264768,
+        "medianClientVmCpuPercent": 26.64323831836522
+      }
+    },
+    "l2tp_ipsec": {
+      "latency": {
+        "stage": "speed_latency",
+        "protocol": "l2tp_ipsec",
+        "localAddress": "10.254.85.2",
+        "serverAddress": "10.254.85.1",
+        "interfaceIndex": 26,
+        "samples": 10,
+        "minMs": 0,
+        "meanMs": 0,
+        "maxMs": 0,
+        "logicalProcessors": 8
+      },
+      "upload": {
+        "medianMbitPerSecond": 324.7517952441576,
+        "minimumMbitPerSecond": 311.29264417908746,
+        "maximumMbitPerSecond": 329.2091715210577,
+        "samplesMbitPerSecond": [
+          324.7517952441576,
+          311.29264417908746,
+          329.2091715210577
+        ],
+        "receivedBytes": 1813774336,
+        "medianClientVmCpuPercent": 14.177939646201873
+      },
+      "download": {
+        "medianMbitPerSecond": 273.69493752598044,
+        "minimumMbitPerSecond": 257.14312633757373,
+        "maximumMbitPerSecond": 274.60694579332585,
+        "samplesMbitPerSecond": [
+          273.69493752598044,
+          257.14312633757373,
+          274.60694579332585
+        ],
+        "receivedBytes": 1511784448,
+        "medianClientVmCpuPercent": 18.80853277835588
+      }
+    }
+  },
+  "hostL3ObservationsUnchanged": true,
+  "clientMachineId": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+  "serverResources": {
+    "smbiosUuid": "ee094c5c-0dd3-49cc-b040-d5a3a8811dea",
+    "logicalProcessors": 8,
+    "memoryBytes": 4103315456
+  },
+  "completion": {
+    "exitCode": 0,
+    "machineId": "AD8B4D49-9FC3-420A-885F-636D2980675C",
+    "computer": "KVP-SPEED8-CLI",
+    "completedUtc": "2026-11-10T18:21:26.9670159Z"
+  },
+  "topologyBefore": {
+    "host": "KERMARIA-SRV-01",
+    "hostSmbiosUuid": "4c4c4544-004c-4e10-8053-b7c04f563333",
+    "timestampUtc": "2026-11-10T17:50:02.0995218Z",
+    "machines": [
+      {
+        "name": "KVP-SPEED8-CLIENT-20261110",
+        "id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "state": "Off",
+        "logicalProcessors": 8,
+        "memoryStartupBytes": 4294967296,
+        "dynamicMemory": false,
+        "mac": "00155D77AA10",
+        "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+        "switchType": "Private"
+      },
+      {
+        "name": "KVP-SPEED8-SERVER-20261110",
+        "id": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+        "state": "Running",
+        "logicalProcessors": 8,
+        "memoryStartupBytes": 4294967296,
+        "dynamicMemory": false,
+        "mac": "00155D00D468",
+        "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+        "switchType": "Private"
+      }
+    ],
+    "hostL3Sha256": "111DBEE906AC68FF10CFF576D6A9ED5F7E175C697D0278125A4F03D3A191A1DB",
+    "hostAddressCount": 12,
+    "hostRouteCount": 46
+  },
+  "topologyAfter": {
+    "host": "KERMARIA-SRV-01",
+    "hostSmbiosUuid": "4c4c4544-004c-4e10-8053-b7c04f563333",
+    "timestampUtc": "2026-11-10T18:22:28.2053157Z",
+    "machines": [
+      {
+        "name": "KVP-SPEED8-CLIENT-20261110",
+        "id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "state": "Running",
+        "logicalProcessors": 8,
+        "memoryStartupBytes": 4294967296,
+        "dynamicMemory": false,
+        "mac": "00155D77AA10",
+        "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+        "switchType": "Private"
+      },
+      {
+        "name": "KVP-SPEED8-SERVER-20261110",
+        "id": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+        "state": "Running",
+        "logicalProcessors": 8,
+        "memoryStartupBytes": 4294967296,
+        "dynamicMemory": false,
+        "mac": "00155D00D468",
+        "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+        "switchType": "Private"
+      }
+    ],
+    "hostL3Sha256": "111DBEE906AC68FF10CFF576D6A9ED5F7E175C697D0278125A4F03D3A191A1DB",
+    "hostAddressCount": 12,
+    "hostRouteCount": 46
+  },
+  "finalNetwork": {
+    "timestampUtc": "2026-11-10T18:23:12.3912812Z",
+    "machineId": "AD8B4D49-9FC3-420A-885F-636D2980675C",
+    "computer": "KVP-SPEED8-CLI",
+    "logicalProcessors": 8,
+    "memoryBytes": 4294496256,
+    "nativeAddresses": [],
+    "peerRoutes": [],
+    "activeWireGuardAdapters": [],
+    "nativeProcessCount": 0,
+    "scheduledTaskResult": 0
+  }
+}

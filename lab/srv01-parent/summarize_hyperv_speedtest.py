@@ -41,16 +41,22 @@ def summarize(args):
     if (uuid.UUID(resources["smbiosUuid"]) != uuid.UUID("ee094c5c-0dd3-49cc-b040-d5a3a8811dea")
             or resources["logicalProcessors"] != 8 or not 3.5 * 1024**3 <= resources["memoryBytes"] <= 4.1 * 1024**3):
         raise ValueError("Linux guest resources/identity rejected")
+    final = load(args.final_network)
+    if (uuid.UUID(final["machineId"]) != args.client_machine_id or final["computer"] != "KVP-SPEED8-CLI"
+            or final["logicalProcessors"] != 8 or not 3.5 * 1024**3 <= final["memoryBytes"] <= 4.1 * 1024**3
+            or final["nativeAddresses"] or final["peerRoutes"] or final["activeWireGuardAdapters"]
+            or final["nativeProcessCount"] != 0 or final["scheduledTaskResult"] != 0):
+        raise ValueError("Native cleanup/resource proof rejected")
     report = summarize_events(events, server)
     report.update(scope="LAB_ONLY_HYPERV_SRV01_8CPU_4GIB_FIXED_PRIVATE_SWITCH", hostL3ObservationsUnchanged=True,
                   clientMachineId=str(args.client_machine_id), serverResources=resources,
-                  completion=completion, topologyBefore=before, topologyAfter=after)
+                  completion=completion, topologyBefore=before, topologyAfter=after, finalNetwork=final)
     return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for name in ("before", "after", "completion", "client", "gateway", "output"):
+    for name in ("before", "after", "completion", "client", "gateway", "final-network", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--client-machine-id", type=uuid.UUID, required=True)
     args = parser.parse_args()

@@ -1,6 +1,6 @@
 ## Banc SRV-01 8 vCPU / 4 Gio et nettoyage — 10 novembre 2026
 
-Deux VM dédiées Speed8 sont créées avec 8 vCPU et 4 Gio fixes chacune sur un switch Hyper-V privé. **Aucun SpeedTest de cette nouvelle campagne n'est encore validé** : transfert et préparation de l'invité Windows et finalisation de la passerelle Linux en cours. Les résultats ci-dessous restent ceux du précédent banc QEMU.
+**PASS : SpeedTest réel sur SRV-01, 8 vCPU et 4 Gio fixes par invité, switch Hyper-V privé.** Médianes TCP utiles client → serveur / serveur → client : WireGuard **1 551,35 / 2 865,15 Mbit/s**, IKEv2 **571,64 / 638,87**, L2TP/IPsec **324,75 / 273,69**. Trois passages de quinze secondes par sens, huit échauffements exclus ; 32 enregistrements appariés exactement, code natif zéro, trois pings réussis par protocole et déconnexion normale. Zéro adresse native, route de pair, carte WireGuard active ou processus de test restant ; empreinte L3 de l'hôte identique avant/après. Les deux VM ont ensuite été arrêtées proprement. [Méthode, preuves, plages et limites](../lab/evidence/srv01-speed8-20261110/README.md). Les résultats de la section suivante sont ceux du précédent banc QEMU.
 
 Nettoyage réalisé : treize anciennes VM P10/RC2 supprimées ; absence confirmée des 62 fichiers VHDX/AVHDX recensés. WDK/V213 et les VM Speed8 conservées. [Preuves et limites](../lab/evidence/srv01-cleanup-20261110/README.md).
 

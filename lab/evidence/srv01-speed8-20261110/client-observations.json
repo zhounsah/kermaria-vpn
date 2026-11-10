@@ -1,0 +1,35 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "Lectures PowerShell Direct et Hyper-V de la campagne en cours",
+  "hyperV": {
+    "name": "KVP-SPEED8-CLIENT-20261110",
+    "id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+    "stateAtStart": "Running",
+    "processorCount": 8,
+    "memoryStartupBytes": 4294967296,
+    "dynamicMemoryEnabled": false
+  },
+  "guest": {
+    "nameAfterRestart": "KVP-SPEED8-CLI",
+    "manufacturer": "Microsoft Corporation",
+    "model": "Virtual Machine",
+    "smbiosUuid": "AD8B4D49-9FC3-420A-885F-636D2980675C",
+    "logicalProcessors": 8,
+    "totalPhysicalMemoryBytes": 4294496256,
+    "adapter": "Ethernet 2",
+    "macAddress": "00-15-5D-77-AA-10",
+    "adapterState": "Up",
+    "ipv4": "198.18.90.2/30"
+  },
+  "beforeBootstrap": {
+    "oldPayloadPresent": false,
+    "nativeLabProcesses": 0,
+    "oldScheduledTaskState": "Ready"
+  },
+  "bootstrap": {
+    "iso": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\native-speed8-01.iso",
+    "scheduledTask": "KVPN-LAB-BOOT",
+    "taskStateObservedAfterInstall": "Running",
+    "nativeResultObserved": false
+  }
+}

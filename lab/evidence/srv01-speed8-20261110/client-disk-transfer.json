@@ -1,0 +1,8 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "D:\\KermariaVPN-Speed8-20261110\\client.vhdx",
+  "destination": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client.vhdx",
+  "lengthBytes": 18681430016,
+  "sha256": "4173DC2F0E0B1DF83B085B5AE867E04F9CCD5CB4DF43FE23B0F692BF93A1E518",
+  "sourceAndDestinationHashesMatched": true
+}
