@@ -1,0 +1,32 @@
+{
+  "host": "KERMARIA-SRV-01",
+  "hostSmbiosUuid": "4c4c4544-004c-4e10-8053-b7c04f563333",
+  "timestampUtc": "2026-11-10T17:50:02.0995218Z",
+  "machines": [
+    {
+      "name": "KVP-SPEED8-CLIENT-20261110",
+      "id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "state": "Off",
+      "logicalProcessors": 8,
+      "memoryStartupBytes": 4294967296,
+      "dynamicMemory": false,
+      "mac": "00155D77AA10",
+      "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+      "switchType": "Private"
+    },
+    {
+      "name": "KVP-SPEED8-SERVER-20261110",
+      "id": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+      "state": "Running",
+      "logicalProcessors": 8,
+      "memoryStartupBytes": 4294967296,
+      "dynamicMemory": false,
+      "mac": "00155D00D468",
+      "switchId": "610823e6-33aa-49dd-9772-bb9251439b64",
+      "switchType": "Private"
+    }
+  ],
+  "hostL3Sha256": "111DBEE906AC68FF10CFF576D6A9ED5F7E175C697D0278125A4F03D3A191A1DB",
+  "hostAddressCount": 12,
+  "hostRouteCount": 46
+}

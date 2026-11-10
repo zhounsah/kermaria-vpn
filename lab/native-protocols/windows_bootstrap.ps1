@@ -47,8 +47,9 @@ while((Get-Date) -lt $end){
         }
         if(!(Test-Path (Join-Path $destination 'Kermaria.NativeLab.exe'))){throw 'Exécutable du banc absent'}
         $process=Start-Process (Join-Path $destination 'Kermaria.NativeLab.exe') -ArgumentList '--lab-only' -Wait -PassThru -RedirectStandardOutput C:\LAB_ONLY\native-output.txt -RedirectStandardError C:\LAB_ONLY\native-error.txt
+        [ordered]@{exitCode=$process.ExitCode;machineId=$machine;computer=$env:COMPUTERNAME;completedUtc=[DateTime]::UtcNow.ToString('O')} | ConvertTo-Json | Set-Content -LiteralPath C:\LAB_ONLY\native-exit.json -Encoding UTF8
         cmd.exe /c ('echo KVPN_NATIVE_EXIT_'+$process.ExitCode+' > COM1')
-        break
+        exit $process.ExitCode
     } catch {
         $_.Exception.GetType().Name | Set-Content C:\LAB_ONLY\bootstrap-error.txt
         cmd.exe /c 'echo KVPN_LAB_PAYLOAD_REJECTED > COM1'
