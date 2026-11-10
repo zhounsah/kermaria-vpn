@@ -68,6 +68,25 @@ using (var payload = new WireGuardConfigurationBuffer(Config("192.0.2.1")))
     Check(serialized[216] == 10 && serialized[232] == 2 && serialized[234] == 8, "allowed IP");
 }
 Check(serialized.All(b => b == 0), "secret buffer not cleared");
+using (var listener = new WireGuardConfigurationBuffer(Config("192.0.2.1"), 51820))
+{
+    Check(BinaryPrimitives.ReadUInt32LittleEndian(listener.Bytes) == 14, "listener interface flags");
+    Check(BinaryPrimitives.ReadUInt16LittleEndian(listener.Bytes.AsSpan(4)) == 51820, "listener port must use native byte order");
+    Check(listener.Bytes[6] == 2 && listener.Bytes[88] == 3 && listener.Bytes.Length == 240, "listener keys/ABI changed");
+}
+using (var client = new WireGuardConfigurationBuffer(Config("192.0.2.1")))
+    Check(BinaryPrimitives.ReadUInt32LittleEndian(client.Bytes) == 10 && BinaryPrimitives.ReadUInt16LittleEndian(client.Bytes.AsSpan(4)) == 0, "client local port changed");
+WireGuardManagedConfiguration Managed() => new()
+{
+    LibraryPath = Path.GetFullPath("wireguard.dll"), LibrarySha256 = Enumerable.Repeat((byte)1, 32).ToArray(),
+    PrivateKey = Enumerable.Repeat((byte)2, 32).ToArray(), PeerPublicKey = Enumerable.Repeat((byte)3, 32).ToArray(),
+    Endpoint = new IPEndPoint(IPAddress.Parse("192.0.2.1"), 51820), LocalAddress = IPAddress.Parse("172.16.0.1"),
+    LocalPrefixLength = 32, AllowedIps = [new WireGuardAllowedIp(IPAddress.Parse("10.0.0.0"), 8)]
+};
+try { await WindowsWireGuardListeningEngine.StartWithManagedNetworkAsync(Managed(), 0, new DeniedAuthorization(), CancellationToken.None); throw new Exception("ephemeral listener accepted"); }
+catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "listenPort") { }
+try { await WindowsWireGuardListeningEngine.StartWithManagedNetworkAsync(Managed(), 51820, new DeniedAuthorization(), CancellationToken.None); throw new Exception("listener authorization bypassed"); }
+catch (UnauthorizedAccessException) { }
 Throws(() => Config("127.0.0.1").Validate());
 Throws(() => Config("192.0.2.1", prefix: 8).Validate());
 Throws(() => Config("192.0.2.1", keepalive: 3601).Validate());

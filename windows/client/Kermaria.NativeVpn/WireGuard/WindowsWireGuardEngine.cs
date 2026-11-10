@@ -7,8 +7,49 @@ namespace Kermaria.NativeVpn.WireGuard;
 /// <summary>WireGuardNT backend. The caller supplies the signed-grant authorization and network callback.</summary>
 public static class WindowsWireGuardEngine
 {
+    public static Task<WireGuardKernelKeyPair> CreateKeyPairAsync(string libraryPath, byte[] librarySha256,
+        INativeAuthorization authorization, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(authorization);
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        cancellationToken.ThrowIfCancellationRequested(); authorization.Check();
+        if (!Path.IsPathFullyQualified(libraryPath) || librarySha256 is not { Length: 32 }) throw new ArgumentException("Bibliotheque WireGuard invalide");
+        // No Curve25519 implementation here: the official driver derives its
+        // public key from OS-generated secret bytes on a DOWN, addressless adapter.
+        byte[] input = new byte[80], output = new byte[80];
+        SecureWireGuardLibrary? library = null; Api? api = null; IntPtr adapter = IntPtr.Zero;
+        try
+        {
+            library = SecureWireGuardLibrary.Load(libraryPath, Convert.ToHexString(librarySha256)); api = new Api(library);
+            authorization.Check(); cancellationToken.ThrowIfCancellationRequested();
+            Guid guid = Guid.NewGuid(); adapter = api.Create("Kermaria keygen " + guid.ToString("N"), "Kermaria VPN", ref guid);
+            if (adapter == IntPtr.Zero) throw NativeError("Creation de la carte de derivation impossible");
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(input, 2 | 8);
+            RandomNumberGenerator.Fill(input.AsSpan(6, 32));
+            authorization.Check(); cancellationToken.ThrowIfCancellationRequested();
+            if (!api.SetConfiguration(adapter, input, 80)) throw NativeError("Derivation WireGuard impossible");
+            uint size = 80;
+            if (!api.GetConfiguration(adapter, output, ref size) || size != 80 ||
+                (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(output) & 1) == 0 ||
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(output.AsSpan(72)) != 0 ||
+                !output.AsSpan(38, 32).ContainsAnyExcept((byte)0))
+                throw new InvalidDataException("Cle publique WireGuard non prouvee par le pilote");
+            authorization.Check(); cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new WireGuardKernelKeyPair(input.AsSpan(6, 32).ToArray(), output.AsSpan(38, 32).ToArray()));
+        }
+        finally
+        {
+            try { if (adapter != IntPtr.Zero && api is not null) api.Close(adapter); }
+            finally { library?.Dispose(); CryptographicOperations.ZeroMemory(input); CryptographicOperations.ZeroMemory(output); }
+        }
+    }
+
     public static Task<INativeSession> StartAsync(WireGuardConfiguration configuration,
         INativeAuthorization authorization, CancellationToken cancellationToken)
+        => StartCoreAsync(configuration, authorization, 0, cancellationToken);
+
+    internal static Task<INativeSession> StartCoreAsync(WireGuardConfiguration configuration,
+        INativeAuthorization authorization, ushort listenPort, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(authorization);
@@ -35,7 +76,7 @@ public static class WindowsWireGuardEngine
             if (adapter == IntPtr.Zero) throw NativeError("Création de la carte WireGuard impossible");
             authorization.Check();
             cancellationToken.ThrowIfCancellationRequested();
-            using (var payload = new WireGuardConfigurationBuffer(configuration))
+            using (var payload = new WireGuardConfigurationBuffer(configuration, listenPort))
             {
                 if (!api.SetConfiguration(adapter, payload.Bytes, checked((uint)payload.Bytes.Length)))
                     throw NativeError("Configuration WireGuard impossible");

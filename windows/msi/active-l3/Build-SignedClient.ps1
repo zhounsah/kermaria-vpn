@@ -57,6 +57,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Publication updater échouée.' }
 if ($LASTEXITCODE -ne 0) { throw 'Publication helper échouée.' }
 Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
 Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
+$managedRasScript = Join-Path $payload 'service/Provisionner-Pbk-Managed.ps1'
+Copy-Item -LiteralPath (Join-Path $root 'windows/client/Kermaria.NativeVpn/Ras/Provisionner-Pbk-Managed.ps1') -Destination $managedRasScript
 Copy-Item -LiteralPath $wgDll -Destination (Join-Path $payload 'service/wireguard.dll')
 Copy-Item -LiteralPath $wgLicense -Destination (Join-Path $payload 'service/WireGuardNT-LICENSE.txt')
 if (-not (Test-Path -LiteralPath (Join-Path $payload 'service/Kermaria.NativeVpn.dll') -PathType Leaf)) { throw 'Moteurs natifs .NET absents du service.' }
@@ -68,6 +70,7 @@ $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.C
 $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.NetworkAccess.dll'|Select-Object -ExpandProperty FullName)
 $owned = @($owned | Select-Object -Unique)
 foreach($path in $owned){if([version]([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion) -ne [version]("1.$ProductVersion")){throw 'Version de fichier non conforme à la convention croissante ; paquet refusé.'}}
+$owned += $managedRasScript
 if($CandidateRemoteSigning){& (Join-Path $root 'lab/v2-13/Invoke-CandidateSigning.ps1') -RootDirectory $payload -ArtifactPath $owned|Out-Null}
 else{& $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null}
 & (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/New-HelperManifest.ps1') -PublishDirectory (Join-Path $payload 'updater/ApplyLabHelper')

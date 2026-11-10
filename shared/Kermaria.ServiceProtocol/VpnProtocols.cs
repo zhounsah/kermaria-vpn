@@ -17,9 +17,9 @@ public static class VpnProtocols
     public static VpnProtocolInfo[] Catalog() =>
     [
         new(Kermaria, Label(Kermaria), "implemented", "Connexion Kermaria disponible selon les profils et les autorisations de votre organisation."),
-        new(Ikev2, Label(Ikev2), "native_lab", "IKEv2 disponible uniquement avec un profil de laboratoire signé et une identité autorisée."),
-        new(L2tpIpsec, Label(L2tpIpsec), "native_lab", "L2TP/IPsec disponible uniquement avec un profil de laboratoire signé et une identité autorisée."),
-        new(WireGuard, Label(WireGuard), "native_lab", "WireGuard disponible uniquement avec un profil de laboratoire signé et une identité autorisée.")
+        new(Ikev2, Label(Ikev2), "implemented", "Connexion IKEv2 selon le profil du hub, l'identité Kerberos et l'autorisation du serveur."),
+        new(L2tpIpsec, Label(L2tpIpsec), "implemented", "Connexion L2TP protégée par IPsec selon le profil du hub, l'identité Kerberos et l'autorisation du serveur."),
+        new(WireGuard, Label(WireGuard), "implemented", "Connexion WireGuard selon le profil du hub, l'identité Kerberos et l'autorisation du serveur.")
     ];
     public static bool TransportMatches(string protocol, string transport) => protocol switch
     {

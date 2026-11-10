@@ -1,0 +1,171 @@
+using System.IO.Pipes;
+using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Kermaria.NativeGateway.Host;
+using Kermaria.NativeGateway.Policy;
+using Kermaria.NetworkAccess;
+
+int checks=0;
+void Check(bool ok,string name){if(!ok)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
+void Reject(Action action,string name){try{action();}catch(Exception e)when(e is ArgumentException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or JsonException or OverflowException){Check(true,name);return;}throw new Exception("Refus attendu: "+name);}
+async Task RejectAsync(Func<Task> action,string name){try{await action();}catch(Exception e)when(e is ArgumentException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or JsonException or EndOfStreamException){Check(true,name);return;}throw new Exception("Refus attendu: "+name);}
+NativeBackendReply Reply(byte[] bytes)=>TestReply.Read(bytes);
+var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
+Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
+Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=443}),"contrôle autre que5093 refusé");
+Reject(()=>HostConfiguration.Validate(cfg with{WireGuardFirstClientIp=cfg.WireGuardGatewayIp}),"gateway dans allocation refusée");
+Check(HostCommand.Parse(new[]{"--prepare-baseline","--config",@"C:\LAB_ONLY\runtime.json"}).PrepareBaseline,"CLI préparation explicite seule exception hors SCM");
+Check(!HostCommand.Parse(new[]{"--config",@"C:\LAB_ONLY\runtime.json"}).PrepareBaseline,"CLI service distincte de la préparation");
+Reject(()=>HostCommand.Parse(new[]{"--prepare-baseline","--config",@"C:\LAB_ONLY\runtime.json","--shell","x"}),"CLI aucune commande additionnelle");
+Check(WindowsHostTransport.AcceptStoppedMpr(1062,System.ServiceProcess.ServiceControllerStatus.Stopped,0),"MPR1062 accepté seulement avec SCMStopped et zéroPPP");
+Check(!WindowsHostTransport.AcceptStoppedMpr(1722,System.ServiceProcess.ServiceControllerStatus.Stopped,0),"MPRautreerreur pas assimilée à absence");
+Check(!WindowsHostTransport.AcceptStoppedMpr(1062,System.ServiceProcess.ServiceControllerStatus.Running,0),"MPR1062 refusé si SCMrunning");
+Check(!WindowsHostTransport.AcceptStoppedMpr(1062,System.ServiceProcess.ServiceControllerStatus.Stopped,1),"MPR1062 refusé si PPPactif");
+var request=new NativeBackendRequest("status",Guid.NewGuid(),Guid.Empty);
+byte[]json=JsonSerializer.SerializeToUtf8Bytes(request,ManagedNativeContract.Json);
+Check(NativeHostFrames.Parse(json)==request,"DTO Shared strict sans duplication");
+Reject(()=>NativeHostFrames.Parse(Encoding.UTF8.GetBytes("{\"operation\":\"status\",\"Operation\":\"open\",\"requestId\":\""+Guid.NewGuid()+"\",\"leaseId\":\""+Guid.Empty+"\"}")),"doublon JSON variant la casse refusé");
+Reject(()=>NativeHostFrames.Parse(Encoding.UTF8.GetBytes("{\"operation\":\"status\",\"requestId\":\""+Guid.NewGuid()+"\",\"leaseId\":\""+Guid.Empty+"\",\"arbitraryShell\":\"x\"}")),"champ non contractuel refusé");
+Reject(()=>NativeHostFrames.Parse(new byte[131073]),"taille JSON bornée");
+using(var stream=new MemoryStream()){await NativeHostFrames.WriteAsync(stream,json,default);Check(BinaryPrimitives.ReadUInt32LittleEndian(stream.ToArray())==(uint)json.Length,"frame longueur UInt32 little-endian");stream.Position=0;Check((await NativeHostFrames.ReadAsync(stream,default)).SequenceEqual(json),"frame aller-retour");}
+using(var stream=new MemoryStream(new byte[]{1,0,2,0})){await RejectAsync(()=>NativeHostFrames.ReadAsync(stream,default),"longueur surdimensionnée refusée avant allocation");}
+using(var stream=new MemoryStream(new byte[]{10,0,0,0,1})){await RejectAsync(()=>NativeHostFrames.ReadAsync(stream,default),"frame tronquée refusée");}
+var acl=LocalHostPipe.Security();
+var rules=acl.GetAccessRules(true,true,typeof(System.Security.Principal.SecurityIdentifier)).Cast<PipeAccessRule>().ToArray();
+Check(rules.Count(r=>r.AccessControlType==AccessControlType.Allow)==2&&rules.Any(r=>r.IdentityReference.Value=="S-1-5-2"&&r.AccessControlType==AccessControlType.Deny),"pipe ACL privés SYSTEM/Admins et Network refusé");
+
+var store=new MemoryStore();string digest=new('A',64);var ledger=new HostLedger(store,digest);
+Check(ledger.Epoch==1&&ledger.Sequence==0,"première identité durable");
+Guid req=Guid.NewGuid();Check(ledger.Begin(req,digest) is null,"intention persistée avant effet");
+Reject(()=>ledger.Begin(req,digest),"reprise pending ambiguë refusée");
+byte[]material=Encoding.UTF8.GetBytes("LAB_ONLY_private_response");ledger.Complete(req,digest,material);
+Check(!Encoding.UTF8.GetString(store.Files["host-ledger.json"]).Contains("LAB_ONLY_private_response",StringComparison.Ordinal),"réponse protégée DPAPI dans le journal");
+Check(ledger.Begin(req,digest)!.SequenceEqual(material),"réponse idempotente déchiffrée");
+Reject(()=>ledger.Begin(req,new string('B',64)),"RequestId autre digest refusé");
+long sequence=ledger.Sequence;ledger=new(store,digest);Check(ledger.Epoch==2&&ledger.Sequence==sequence,"epoch avancée et compteur conservé au redémarrage");
+Guid lease=Guid.NewGuid();ledger.Lease(lease,"client1","opening");
+Reject(()=>ledger.Lease(Guid.NewGuid(),"client1","opening"),"un bail par client");
+ledger.Lease(lease,"client1","closed");Reject(()=>ledger.Lease(lease,"client1","opening"),"tombstone non réouvrable");
+var missing=store.Clone();missing.Files.Remove("host-ledger.json");Reject(()=>new HostLedger(missing,digest),"journal manquant après ancre interdit le reset");
+var changed=store.Clone();changed.Files["host-ledger.json"][10]^=1;Reject(()=>new HostLedger(changed,digest),"journal altéré refusé");
+var torn=store.Clone();var tornLedger=new HostLedger(torn,digest);torn.FailLedger=true;
+try{tornLedger.Begin(Guid.NewGuid(),digest);throw new Exception("échec E/S attendu");}catch(IOException){Check(true,"échec injecté après ancre");}
+Reject(()=>new HostLedger(torn,digest),"écriture partielle entre ancre et journal refusée");
+Reject(()=>tornLedger.Begin(Guid.NewGuid(),digest),"instance non durable définitivement fermée");
+
+var clock=new FixtureClock();var events=new ConcurrentQueue<string>();var policy=new FixtureAdmission(events);var provider=new FixtureTransport(cfg,clock,events);
+var hostLedger=new HostLedger(new MemoryStore(),digest);
+await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
+{
+    var statusRequest=new NativeBackendRequest("status",Guid.NewGuid(),Guid.Empty);
+    var status=Reply(await host.HandleAsync(statusRequest,true,default));Check(status is{Success:true,State:"ready"},"ready seulement après initialisation des fournisseurs");
+    var context=Fixture.Context(clock,Guid.NewGuid());var open=new NativeBackendRequest("open",Guid.NewGuid(),context.LeaseId,context);
+    await RejectAsync(()=>host.HandleAsync(open,false,default),"mutation broker nonSYSTEM refusée");
+    var openedBytes=await host.HandleAsync(open,true,default);var staged=Reply(openedBytes);
+    Check(staged is{Success:true,State:"staged",Stage:not null}&&provider.Opens==1,"stage réel via frontière transport injectée");
+    Check(policy.Permits==0&&policy.Bootstraps==1,"stage ne permet que le bootstrap");
+    var competing=context with{LeaseId=Guid.NewGuid(),ClientId="clientOther",Protocol="ikev2"};
+    var capacity=Reply(await host.HandleAsync(new("open",Guid.NewGuid(),competing.LeaseId,competing),true,default));
+    Check(!capacity.Success&&capacity.State=="native-capacity-one-lease"&&provider.Opens==1,"une seule lease globale même entre protocoles");
+    Check(provider.LastSecret!.All(b=>b==0),"secret fournisseur effacé après sérialisation");
+    var retry=await host.HandleAsync(open,true,default);Check(retry.SequenceEqual(openedBytes)&&provider.Opens==1,"RetryOpen ne recrée pas de transport");
+    var active=context with{ExpiresAt=clock.GetUtcNow().AddSeconds(50)};
+    var confirmed=Reply(await host.HandleAsync(new("confirm",Guid.NewGuid(),context.LeaseId,active,"10.244.25.130",cfg.WireGuardGatewayIp),true,default));
+    Check(confirmed is{Success:true,State:"active"}&&policy.Permits==1,"confirm de source native ouvre le LAN");
+    clock.Advance(TimeSpan.FromSeconds(5));var fresh=active with{ExpiresAt=clock.GetUtcNow().AddSeconds(55)};
+    var renewed=Reply(await host.HandleAsync(new("renew",Guid.NewGuid(),context.LeaseId,fresh,"10.244.25.130",cfg.WireGuardGatewayIp),true,default));
+    Check(renewed is{Success:true,State:"active"}&&provider.Renews==1&&policy.Permits==2,"renew remplace la permission avec nouvelle échéance");
+    var closed=Reply(await host.HandleAsync(new("close",Guid.NewGuid(),context.LeaseId),true,default));
+    Check(closed is{Success:true,State:"closed"}&&hostLedger.IsClosed(context.LeaseId),"close actif durable");
+    var ordered=events.ToArray();Check(Array.LastIndexOf(ordered,"permit.close")<Array.LastIndexOf(ordered,"transport.close"),"permissions fermées avant transport");
+    await RejectAsync(()=>host.HandleAsync(open,true,default),"ancien RetryOpen ne remet pas un secret après fermeture");
+    var stageContext=Fixture.Context(clock,Guid.NewGuid()) with{ClientId="client2"};
+    _=await host.HandleAsync(new("open",Guid.NewGuid(),stageContext.LeaseId,stageContext),true,default);
+    var stageClose=Reply(await host.HandleAsync(new("close",Guid.NewGuid(),stageContext.LeaseId),true,default));Check(stageClose.Success&&hostLedger.IsClosed(stageContext.LeaseId),"close d'un stage sans grant actif");
+    var invalidContext=Fixture.Context(clock,Guid.NewGuid())with{DnsServers=["10.1.1.1"]};
+    var denied=Reply(await host.HandleAsync(new("open",Guid.NewGuid(),invalidContext.LeaseId,invalidContext),true,default));Check(!denied.Success,"DNS non transposé refusé");
+    var shutdown=Reply(await host.HandleAsync(new("prepare-shutdown",Guid.NewGuid(),Guid.Empty),true,default));Check(shutdown.State=="prepared-shutdown","préparation arrêt quiescente");
+    Check(!Reply(await host.HandleAsync(new("status",Guid.NewGuid(),Guid.Empty),true,default)).Success,"pas ready après préparation arrêt");
+    Check(!Reply(await host.HandleAsync(statusRequest,true,default)).Success,"status idempotent ne rejoue pas un ancien ready");
+}
+
+clock=new();events=new();policy=new(events);provider=new(cfg,clock,events);hostLedger=new(new MemoryStore(),digest);
+await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
+{
+    var ctx=Fixture.Context(clock,Guid.NewGuid());_=await host.HandleAsync(new("open",Guid.NewGuid(),ctx.LeaseId,ctx),true,default);
+    var active=ctx with{ExpiresAt=clock.GetUtcNow().AddSeconds(50)};
+    var mismatch=Reply(await host.HandleAsync(new("confirm",Guid.NewGuid(),ctx.LeaseId,active,"10.244.25.131",cfg.WireGuardGatewayIp),true,default));
+    Check(!mismatch.Success&&policy.Permits==0&&provider.Closes==1,"source HTTP prétendue différente : aucun LAN, transport fermé");
+}
+clock=new();events=new();policy=new(events);provider=new(cfg,clock,events);hostLedger=new(new MemoryStore(),digest);
+await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
+{
+    var ctx=Fixture.Context(clock,Guid.NewGuid());_=await host.HandleAsync(new("open",Guid.NewGuid(),ctx.LeaseId,ctx),true,default);
+    clock.Advance(TimeSpan.FromSeconds(116));
+    await Fixture.Until(()=>provider.Closes==1);
+    Check(policy.Disposals>0&&hostLedger.IsClosed(ctx.LeaseId),"expiration monotone ferme bootstrap puis transport");
+}
+clock=new();events=new();policy=new(events);provider=new(cfg,clock,events);hostLedger=new(new MemoryStore(),digest);
+await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
+{
+    var ctx=Fixture.Context(clock,Guid.NewGuid());_=await host.HandleAsync(new("open",Guid.NewGuid(),ctx.LeaseId,ctx),true,default);
+    policy.Intact=false;await Fixture.Until(()=>provider.Closes==1);
+    Check(!Reply(await host.HandleAsync(new("status",Guid.NewGuid(),Guid.Empty),true,default)).Success,"baseline perdue : gates fermées et ready false");
+}
+Console.WriteLine($"PASS HOST : {checks} assertions ciblées ; fournisseurs réseau/WFP simulés, DPAPI Windows réel ; aucun service, pilote, réseau ou serveur modifié.");
+
+internal static class TestReply
+{
+    internal static NativeBackendReply Read(byte[]bytes){using var d=JsonDocument.Parse(bytes);return d.Deserialize<NativeBackendReply>(ManagedNativeContract.Json)!;}
+}
+internal sealed class MemoryStore:IHostLedgerStore
+{
+    internal readonly Dictionary<string,byte[]>Files=new(StringComparer.Ordinal);internal bool FailLedger;
+    public bool Exists(string name)=>Files.ContainsKey(name);
+    public byte[]Read(string name)=>(byte[])Files[name].Clone();
+    public void Write(string name,byte[]bytes){if(name=="host-ledger.json"&&FailLedger){FailLedger=false;throw new IOException("fixture write failure");}Files[name]=(byte[])bytes.Clone();}
+    public byte[]Protect(byte[]bytes)=>ProtectedData.Protect(bytes,null,DataProtectionScope.LocalMachine);
+    public byte[]Unprotect(byte[]bytes)=>ProtectedData.Unprotect(bytes,null,DataProtectionScope.LocalMachine);
+    internal MemoryStore Clone(){var result=new MemoryStore();foreach(var entry in Files)result.Files[entry.Key]=(byte[])entry.Value.Clone();return result;}
+}
+internal sealed class FixtureClock:TimeProvider
+{
+    private long ticks;public override long TimestampFrequency=>TimeSpan.TicksPerSecond;public override long GetTimestamp()=>Interlocked.Read(ref ticks);
+    public override DateTimeOffset GetUtcNow()=>new DateTimeOffset(2026,11,10,22,0,0,TimeSpan.Zero).AddTicks(GetTimestamp());
+    internal void Advance(TimeSpan amount)=>Interlocked.Add(ref ticks,amount.Ticks);
+}
+internal static class Fixture
+{
+    internal static NativeGatewayRuntimeConfig Config()=>new(HostConfiguration.Schema,ManagedNativeContract.Mode,Guid.NewGuid(),"LAB","hub","gateway.example.test","198.18.90.1","KermariaVpnNativeGateway-v1",@"C:\LAB_ONLY\host-unit",5093,new('A',40),"10.244.25.64/26","10.244.25.65","10.244.25.66","10.244.25.126","10.244.25.128/26","10.244.25.129","10.244.25.130","10.244.25.190",51820,@"C:\LAB_ONLY\wireguard.dll",new('A',64),"","","LAB_Borrowed","10.244.25.0/24",["10.244.25.0/30"]);
+    internal static NativeBackendContext Context(TimeProvider clock,Guid id)=>new(id,"LAB","client1","hub","wireguard",Guid.NewGuid(),"S-1-5-21-1-2-3-1001",new('B',64),1,["192.168.77.0/24"],[],clock.GetUtcNow().AddSeconds(110),"198.18.90.2");
+    internal static async Task Until(Func<bool> predicate){using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));while(!predicate())await Task.Delay(20,deadline.Token);}
+}
+internal sealed class FixtureAdmission(ConcurrentQueue<string>events):IHostAdmission
+{
+    internal bool Intact=true;internal int Bootstraps,Permits,Disposals;
+    public void EnsureIntact(){if(!Intact)throw new UnauthorizedAccessException("fixture baseline gone");}
+    public void EnsureLease(IDisposable lease){}
+    public IDisposable Bootstrap(NativeHostCryptoBinding binding,IServerBootstrapAuthorization auth,TimeSpan ttl){auth.CheckBinding(Ipv4Prefix.Parse(binding.ClientIp+"/32"),binding.InterfaceLuid,new('B',64));Bootstraps++;events.Enqueue("bootstrap.open");return new Tracked(()=>{Disposals++;events.Enqueue("bootstrap.close");});}
+    public IDisposable Permit(NativeHostCryptoBinding binding,NativeBackendContext ctx,IServerPeerAuthorization auth,TimeSpan ttl){auth.CheckBinding(Ipv4Prefix.Parse(binding.ClientIp+"/32"),binding.InterfaceLuid,ctx.ClientCertificateSha256);Permits++;events.Enqueue("permit.open");return new Tracked(()=>{Disposals++;events.Enqueue("permit.close");});}
+    public void Dispose()=>events.Enqueue("policy.close");
+    private sealed class Tracked(Action close):IDisposable{private int closed;public void Dispose(){if(Interlocked.Exchange(ref closed,1)==0)close();}}
+}
+internal sealed class FixtureTransport(NativeGatewayRuntimeConfig config,TimeProvider clock,ConcurrentQueue<string>events):INativeHostTransport
+{
+    internal int Opens,Closes,Renews;internal byte[]?LastSecret;
+    public void EnsureRuntimeReady(){}
+    public Task<NativeHostTransportOpen>OpenAsync(NativeBackendContext ctx,CancellationToken token)
+    {Opens++;events.Enqueue("transport.open");LastSecret=Enumerable.Repeat((byte)7,32).ToArray();return Task.FromResult(new NativeHostTransportOpen(ctx.LeaseId,new(config.WireGuardGatewayIp,config.WireGuardPoolPrefix,config.WireGuardFirstClientIp,51820,config.ServerCertificateThumbprint,null,null,Convert.ToBase64String(new byte[32]),LastSecret)));}
+    public Task<NativeHostCryptoBinding?>ObserveAsync(object holder,string?client,CancellationToken token)=>Task.FromResult<NativeHostCryptoBinding?>(new((Guid)holder,config.WireGuardFirstClientIp,config.WireGuardGatewayIp,1,new Guid("11111111-1111-1111-1111-111111111111"),"wireguard","fixture-crypto-owned",true,true,clock.GetUtcNow()));
+    public Task ConfirmAsync(object holder,NativeBackendContext ctx,NativeHostCryptoBinding binding,CancellationToken token){events.Enqueue("transport.confirm");return Task.CompletedTask;}
+    public Task RenewAsync(object holder,NativeBackendContext ctx,NativeHostCryptoBinding binding,CancellationToken token){Renews++;events.Enqueue("transport.renew");return Task.CompletedTask;}
+    public Task CloseAsync(object holder,CancellationToken token){Interlocked.Increment(ref Closes);events.Enqueue("transport.close");return Task.CompletedTask;}
+    public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+}
+
+
+

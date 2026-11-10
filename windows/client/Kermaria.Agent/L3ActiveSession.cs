@@ -34,6 +34,12 @@ internal static class L3ActiveSession
     internal static bool RequirePolicyService;
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null)
     {
+        var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
+        if (managed is not null)
+        {
+            await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus);
+            return;
+        }
         var native = NativeClientProfiles.Load().SingleOrDefault(p => p.Id == id);
         if (native is not null)
         {

@@ -26,6 +26,10 @@ public static class WindowsWireGuardManagedEngine
 {
     public static Task<INativeSession> StartWithManagedNetworkAsync(WireGuardManagedConfiguration configuration,
         INativeAuthorization authorization, CancellationToken cancellationToken)
+        => StartCoreAsync(configuration, authorization, 0, cancellationToken);
+
+    internal static Task<INativeSession> StartCoreAsync(WireGuardManagedConfiguration configuration,
+        INativeAuthorization authorization, ushort listenPort, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(authorization);
@@ -46,7 +50,7 @@ public static class WindowsWireGuardManagedEngine
             PersistentKeepaliveSeconds = configuration.PersistentKeepaliveSeconds,
             ConfigureNetwork = index => WindowsWireGuardNetwork.Configure(index, address, prefix, routes, authorization)
         };
-        return WindowsWireGuardEngine.StartAsync(copy, authorization, cancellationToken);
+        return WindowsWireGuardEngine.StartCoreAsync(copy, authorization, listenPort, cancellationToken);
     }
 }
 

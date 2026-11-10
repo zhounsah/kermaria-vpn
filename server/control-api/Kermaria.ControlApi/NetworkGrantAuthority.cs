@@ -86,5 +86,51 @@ public sealed class NetworkGrantAuthority : IDisposable
     {
         if(!gateway && allowed is not null && (sid is null || !allowed.Contains(sid,StringComparer.Ordinal)))throw new MachineAuthorizationDeniedException();
     }
+    internal NativeWindowsAccess ResolveNativeUser(System.Security.Principal.WindowsIdentity identity, string clientId, string protocol, DateTimeOffset now)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        lock (gate)
+        {
+            var bindings = ReadNativeBindings();
+            var peer = bindings.Peers.SingleOrDefault(p => p.ClientId == clientId) ?? throw new MachineAuthorizationDeniedException();
+            return NativeWindowsAuthorization.Resolve(identity, organization, bindings, store, clientId,
+                peer.ClientCertificateSha256, protocol, now, computerGroupAuthorization);
+        }
+    }
+    internal NativeWindowsAccess ResolveNativeAssertion(ManagedNativeUserAuthorization user, string peerCertificateSha256, DateTimeOffset now)
+    {
+        // Called only after the assertion signature/schema/lifetime and mTLS have been verified.
+        lock (gate)
+            return NativeWindowsAuthorization.ResolveCore(true, false, "Kerberos", user.SubjectSid, organization,
+                ReadNativeBindings(), store, user.ClientId, peerCertificateSha256, user.Protocol, now, computerGroupAuthorization);
+    }
+    internal (NativeWindowsAccess Access, long Sequence) SequenceNativeUser(System.Security.Principal.WindowsIdentity identity,
+        string clientId, string protocol, DateTimeOffset now)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        lock (gate)
+        {
+            var access = ResolveNativeUser(identity, clientId, protocol, now);
+            var signed = IssueWindows(clientId, access.SubjectSid, now);
+            using var key = signer(now);
+            var verified = NetworkGrantVerifier.Verify(signed, Convert.ToBase64String(key.RenewalKey.ExportSubjectPublicKeyInfo()),
+                clientId, access.ClientCertificateSha256, now);
+            if (verified.Hub != access.Hub || verified.ConfigurationRevision != access.PolicyRevision || !verified.AllowedPrefixes.SequenceEqual(access.AllowedPrefixes))
+                throw new MachineAuthorizationDeniedException();
+            return (access, verified.GrantSequence);
+        }
+    }
+    internal ManagedNativeEnvelope SignNative<T>(T value, DateTimeOffset now)
+    { lock (gate) { using var key = signer(now); return ManagedNativeContract.Sign(value, key.RenewalKey); } }
+    internal string NativePublicKey(DateTimeOffset now)
+    { lock (gate) { using var key = signer(now); return Convert.ToBase64String(key.RenewalKey.ExportSubjectPublicKeyInfo()); } }
+    private NetworkBindings ReadNativeBindings()
+    {
+        UpdateStorageProtection.CheckDirectory(root); UpdateStorageProtection.CheckFile(bindingsPath);
+        byte[] bytes = File.ReadAllBytes(bindingsPath);
+        if (bytes.Length > 1048576) throw new InvalidDataException("Rattachements natifs trop grands");
+        using var document = JsonDocument.Parse(bytes); UpdateStore.NoDuplicates(document.RootElement);
+        return document.Deserialize<NetworkBindings>(Json) ?? throw new InvalidDataException("Rattachements natifs absents");
+    }
     public void Dispose()=>lease.Dispose();
 }

@@ -134,7 +134,7 @@ using var updateBootstrap = UpdateStoreBootstrap.FromEnvironment(settings);
 await ControlApi.Build(args, settings, updateStore: updateBootstrap?.Store, machineJournal: updateBootstrap?.MachineJournal, inventory: updateBootstrap?.Inventory,
     machineUpdateDelivery: settings.Machine is null ? null : updateBootstrap?.CreateDelivery(), renewal: updateBootstrap?.CreateRenewal()).RunAsync();
 
-public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null,string? EngineMode=null)
+public sealed record LabSettings(string AdminToken, string AuditorToken, string Organization, string AuditPath, int Port, int? EnginePort = null, string EngineToken = "", string ControlToken = "", string WebOrigin = "", MachineEndpointSettings? Machine = null, string UpdateEnrollmentRootSha256 = "", string DeploymentScope = "LAB_ONLY", string? AllowedWindowsAdminGroupSid = null, AdminHttpsSettings? AdminHttps = null, string? NetworkAccessRoot = null,string? EngineMode=null, ManagedNativeApiSettings? NativeGateway=null)
 {
     public static LabSettings FromEnvironment() => new(
         Environment.GetEnvironmentVariable("KVPN_LAB_ADMIN_TOKEN") ?? "",
@@ -165,6 +165,12 @@ public sealed record LabSettings(string AdminToken, string AuditorToken, string 
             throw new InvalidOperationException("LAB_ONLY : définissez deux jetons distincts de 32 caractères minimum, une organisation valide et le chemin d'audit.");
         Machine?.Validate(this);
         AdminHttps?.Validate(this);
+        if (NativeGateway is not null)
+        {
+            if (DeploymentScope != "PREPRODUCTION_CANDIDATE" || AllowedWindowsAdminGroupSid is null || NetworkAccessRoot is null)
+                throw new InvalidDataException("API native reservee au candidat Kerberos configure");
+            NativeGateway.Validate();
+        }
         if(NetworkAccessRoot is not null && (!Path.IsPathFullyQualified(NetworkAccessRoot)||NetworkAccessRoot.StartsWith(@"\\",StringComparison.Ordinal))) throw new InvalidDataException("Racine réseau locale explicite requise");
     }
 
@@ -480,6 +486,8 @@ public static class ControlApi
         if (settings.AllowedWindowsAdminGroupSid is not null)
             builder.Services.AddAuthentication().AddNegotiate();
         var adminCertificate = settings.AdminHttps?.LoadCertificate();
+        var nativeCertificate = settings.NativeGateway?.Certificate(StoreName.My, settings.NativeGateway.ServerCertificateSha256, true);
+        var nativeClientRoot = settings.NativeGateway?.Certificate(StoreName.Root, settings.NativeGateway.ClientRootSha256, false);
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, settings.Port);
@@ -489,11 +497,14 @@ public static class ControlApi
                     listener.UseHttps(adminCertificate!);
                 });
             machine?.Configure(options);
+            if (settings.NativeGateway is { } native) native.Configure(options, nativeCertificate!, nativeClientRoot!);
             options.Limits.MaxRequestBodySize = 8192;
         });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
         if (adminCertificate is not null) app.Lifetime.ApplicationStopped.Register(adminCertificate.Dispose);
+        if (nativeCertificate is not null) app.Lifetime.ApplicationStopped.Register(nativeCertificate.Dispose);
+        if (nativeClientRoot is not null) app.Lifetime.ApplicationStopped.Register(nativeClientRoot.Dispose);
         if (settings.AdminHttps is { } networkAdmin) app.Use(async (context, next) => {
             if (networkAdmin.IsListener(context) && !networkAdmin.Allows(context)) { context.Response.StatusCode = 403; return; }
             await next();
@@ -518,6 +529,18 @@ public static class ControlApi
             certificate => MachineEndpoint.ValidateChain(certificate, enrollmentRoot, null, "1.3.6.1.5.5.7.3.2"), settings.DeploymentScope,settings.Machine?.AdcsEnrollment?.CreatePolicy());
         var sessions = new AdminSessions(clock ?? TimeProvider.System);
         NetworkGrantAuthority? networkAuthority=null;
+        ManagedNativeApi? managedNative = null;
+        if (settings.NativeGateway is { } nativeSettings)
+        {
+            managedNative = new ManagedNativeApi(nativeSettings, settings.Organization);
+            app.Lifetime.ApplicationStopped.Register(managedNative.Dispose);
+            app.Use(async (context, next) =>
+            {
+                if (!nativeSettings.IsListener(context)) { await next(context); return; }
+                context.Response.Headers.CacheControl = "no-store";
+                await managedNative.HandleMachine(context, networkAuthority, state, Guid.NewGuid().ToString("N"), clock ?? TimeProvider.System);
+            });
+        }
         app.Lifetime.ApplicationStopped.Register(state.Dispose);
         if (enrollmentRoot is not null) app.Lifetime.ApplicationStopped.Register(enrollmentRoot.Dispose);
         // Le listener mTLS machine est traité avant le middleware d'authentification Windows.
@@ -539,6 +562,11 @@ public static class ControlApi
             context.Items["correlation"] = correlation;
             context.Items["deploymentScope"] = settings.DeploymentScope;
             if (context.Request.Path.StartsWithSegments("/machine")) { context.Response.StatusCode = 404; return; }
+            if (context.Request.Path == ManagedNativeApi.CapabilitiesPath || context.Request.Path == ManagedNativeApi.UserPath)
+            {
+                if (managedNative is null || settings.AdminHttps?.IsListener(context) != true) { context.Response.StatusCode = 404; return; }
+                await managedNative.HandleUser(context, networkAuthority, state, correlation, clock ?? TimeProvider.System); return;
+            }
             if(context.Request.Path==WindowsNetworkLogin.Path) {
                 if(settings.AllowedWindowsAdminGroupSid is null){context.Response.StatusCode=404;return;}
                 await WindowsNetworkLogin.Handle(context,networkAuthority,state,settings.Organization,correlation,clock??TimeProvider.System);return;
@@ -625,6 +653,14 @@ public static class ControlApi
 
         ListenerEndpoints.Map(app, state, engine);
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
+        app.MapGet("/api/v1/native/status", async (HttpContext c) =>
+        {
+            if (!LabAuthorization.Allows((Principal)c.Items["principal"]!, "observe")) return Results.StatusCode(403);
+            if (managedNative is null) return Results.Json(new { ready = false, state = "unconfigured" }, statusCode: 503);
+            try { return Results.Ok(await managedNative.AdminStatus(c.RequestAborted)); }
+            catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException or InvalidDataException)
+            { return Results.Json(new { ready = false, state = "unavailable" }, statusCode: 503); }
+        });
         var networkStore=NetworkAccessEndpoints.Map(app, state, settings.Organization, clock ?? TimeProvider.System, settings.NetworkAccessRoot);
         if(networkStore is not null && settings.NetworkAccessRoot is not null && networkAuthorityFactory is not null) {
             try { networkAuthority=networkAuthorityFactory(networkStore,settings.NetworkAccessRoot); app.Lifetime.ApplicationStopped.Register(networkAuthority.Dispose); }

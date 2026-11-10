@@ -33,6 +33,38 @@ internal static class LifecycleTests
             await session.DisposeAsync();
             if (!d.Released || !lease.Disposed || d.Hangups != 1) throw new Exception("fermeture");
         });
+        await Check("publication 1168 liée au callback puis statut réel", async () =>
+        {
+            var progress = new RasDialProgress();
+            if (progress.Record(42, 1, 0) != 1) throw new Exception("callback arrêté");
+            var d = new FakeDriver { Progress = progress, StatusSequence = new([new(1168, 0, 0), new(0, 0x2000, 0)]) };
+            var lease = new FakeLease();
+            await using var session = await Start(d, lease);
+            if (!(await session.ObserveAsync(default)).Negotiated) throw new Exception("statut réel absent");
+        });
+        await Check("1168 sans callback correspondant refusé", async () =>
+        {
+            var progress = new RasDialProgress(); progress.Record(99, 1, 0);
+            var d = new FakeDriver { Progress = progress, StatusSequence = new([new(1168, 0, 0)]) }; var lease = new FakeLease();
+            try { await Start(d, lease); throw new Exception("accepté"); } catch (InvalidOperationException) { }
+            if (!d.Released || !lease.Disposed) throw new Exception("fermeture absente");
+        });
+        await Check("publication absente atteint délai original", async () =>
+        {
+            var progress = new RasDialProgress(); progress.Record(42, 1, 0);
+            var d = new FakeDriver { Progress = progress, ApiError = 1168 }; var lease = new FakeLease();
+            try { await Start(d, lease); throw new Exception("accepté"); } catch (TimeoutException) { }
+            if (!d.Released || !lease.Disposed) throw new Exception("fermeture absente");
+        });
+        await Check("callback établi erreur pause ou terminal interdit réouverture", () =>
+        {
+            foreach (var (state, error) in new[] { (0x2000u, 0u), (0x2001u, 0u), (0x1000u, 0u), (1u, 691u) })
+            {
+                var progress = new RasDialProgress(); progress.Record(42, state, error); progress.Record(42, 1, 0);
+                if (progress.AwaitingPublication(42)) throw new Exception("transition terminale masquée");
+            }
+            return Task.CompletedTask;
+        });
         await Check("échec natif avec handle ferme la référence", async () =>
         {
             var d = new FakeDriver { Result = new(633, 42) }; var lease = new FakeLease();
@@ -129,11 +161,15 @@ internal static class LifecycleTests
         public bool Started, Released, RefuseTeardown;
         public int Hangups;
         public uint StatusError;
+        public uint ApiError;
+        public RasDialProgress? Progress;
+        public Queue<NativeDialStatus>? StatusSequence;
         public uint DialState = 0x2000;
         public NativeDialResult Result = new(0, 42);
         public TaskCompletionSource<NativeDialResult>? Pending;
         public Task<NativeDialResult> StartAsync(RasConfiguration _) { Started = true; return Pending?.Task ?? Task.FromResult(Result); }
-        public NativeDialStatus Status(nint _) => Hangups > 0 && !RefuseTeardown ? new(6, 0, 0) : new(0, DialState, StatusError);
+        public NativeDialStatus Status(nint _) => Hangups > 0 && !RefuseTeardown ? new(6, 0, 0) : StatusSequence is { Count: > 0 } ? StatusSequence.Dequeue() : new(ApiError, DialState, StatusError);
+        public bool AwaitingStatusPublication(nint handle) => Progress?.AwaitingPublication(handle) ?? false;
         public bool TryProjection(nint _, RasVpnProtocol __, out RasProjection result) { result = default; return false; }
         public uint HangUp(nint _) { Hangups++; return RefuseTeardown ? 5u : 0u; }
         public void ReleaseAfterConfirmedTeardown() => Released = true;

@@ -14,5 +14,7 @@
     <Compile Include="../Kermaria.NativeVpn/WireGuard/SecureWireGuardLibrary.cs" Link="SecureWireGuardLibrary.cs" />
     <Compile Include="../Kermaria.NativeVpn/WireGuard/WindowsWireGuardEngine.cs" Link="WindowsWireGuardEngine.cs" />
     <Compile Include="../Kermaria.NativeVpn/WireGuard/WindowsWireGuardNetwork.cs" Link="WindowsWireGuardNetwork.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WindowsWireGuardListeningEngine.cs" Link="WindowsWireGuardListeningEngine.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WireGuardKernelKeyPair.cs" Link="WireGuardKernelKeyPair.cs" />
   </ItemGroup>
 </Project>

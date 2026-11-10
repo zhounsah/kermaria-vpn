@@ -6,6 +6,8 @@ using Windows.Win32.NetworkManagement.WindowsFilteringPlatform;
 using System.Security;
 
 var errors = new List<string>();
+if (typeof(RASDIALFUNC2).GetMethod("Invoke")!.ReturnType != typeof(uint))
+    throw new Exception("ABI RASDIALFUNC2 DWORD incorrecte");
 var validator = new RasProfileValidator();
 int count = 0;
 void Check(string description, Func<bool> check)
@@ -15,12 +17,12 @@ void Check(string description, Func<bool> check)
     catch (Exception ex) { errors.Add($"{description}: {ex.GetType().Name}"); }
 }
 RasConfiguration Profile(string path = @"C:\lab\client.pbk", string name = "client-lab",
-    string server = "vpn.lab.example", string hash = "", Guid? id = null, RasVpnProtocol protocol = RasVpnProtocol.Ikev2) => new()
+    string server = "vpn.lab.example", string hash = "", Guid? id = null, RasVpnProtocol protocol = RasVpnProtocol.Ikev2, RasAuthentication? authentication = null) => new()
 {
     PhonebookPath = path, EntryName = name, EntryId = id ?? Guid.Parse("412c936f-8c0e-4d67-9885-8fac8d12ae30"), CampaignId = Guid.NewGuid(),
     Protocol = protocol, ServerName = server, PhonebookSha256 = hash.Length == 0 ? new string('a', 64) : hash,
     TrustedSids = ["S-1-5-18"],
-    Authentication = protocol == RasVpnProtocol.L2tp ? RasAuthentication.LabMschapV2 : RasAuthentication.MachineCertificate,
+    Authentication = authentication ?? (protocol == RasVpnProtocol.L2tp ? RasAuthentication.LabMschapV2 : RasAuthentication.MachineCertificate),
     UserName = protocol == RasVpnProtocol.L2tp ? "lab-user" : null,
     Password = protocol == RasVpnProtocol.L2tp ? FakePassword() : null,
     ExpectedPeerCertificateThumbprint = protocol == RasVpnProtocol.L2tp ? new string('A', 40) : null
@@ -31,6 +33,9 @@ var validRequest = typeof(RasProfileValidator).GetMethod("ValidRequest", Binding
 bool Valid(RasConfiguration? c) => (bool)validRequest.Invoke(null, [c])!;
 Check("configuration IKEv2", () => Valid(Profile()));
 Check("configuration L2TP", () => Valid(Profile(protocol: RasVpnProtocol.L2tp)));
+Check("authentification broker distincte", () => (int)RasAuthentication.BrokeredMschapV2 == 2 && RasAuthentication.BrokeredMschapV2 != RasAuthentication.LabMschapV2);
+Check("configuration L2TP broker", () => Valid(Profile(protocol: RasVpnProtocol.L2tp, authentication: RasAuthentication.BrokeredMschapV2)));
+Check("authentification broker refusée IKE", () => !Valid(Profile(authentication: RasAuthentication.BrokeredMschapV2)));
 Check("configuration absente", () => !Valid(null));
 Check("protocole invalide", () => !Valid(Profile(protocol: (RasVpnProtocol)42)));
 Check("GUID vide", () => !Valid(Profile(id: Guid.Empty)));

@@ -173,7 +173,7 @@ internal static class L3ActiveControlPipe
                         lock(intentGate) {
                             selected = request.ProfileId;
                             selectedIdentity?.Dispose();selectedIdentity=null;
-                            if(NativeClientProfiles.Load().Any(p=>p.Id==selected) || L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
+                            if(ManagedNativeTemplates.Load().Any(p=>p.Id==selected) || NativeClientProfiles.Load().Any(p=>p.Id==selected) || L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
                                 pipe.RunAsClient(()=>selectedIdentity=WindowsIdentity.GetCurrent(true)??throw new UnauthorizedAccessException());
                             desired=L3ActiveSession.RequirePolicyService;retries=0;retryable=false;retryAt=DateTimeOffset.UtcNow.AddSeconds(5);
                         }

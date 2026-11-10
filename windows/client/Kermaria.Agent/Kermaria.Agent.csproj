@@ -4,6 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><Compile Remove="AlwaysOn.Tests/**/*.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="ManagedNativeTests.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../Kermaria.Client/Agent.cs" Link="Agent.cs" /></ItemGroup>
   <ItemGroup><PackageReference Include="System.Management" Version="10.0.14" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../../server/pki/Kermaria.Crl/Kermaria.Crl.csproj" /></ItemGroup>

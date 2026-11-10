@@ -19,6 +19,7 @@ internal interface IRasDialDriver
     NativeDialStatus Status(nint handle);
     bool TryProjection(nint handle, RasVpnProtocol protocol, out RasProjection projection);
     uint HangUp(nint handle);
+    bool AwaitingStatusPublication(nint handle) => false;
     void ReleaseAfterConfirmedTeardown();
 }
 
@@ -26,13 +27,12 @@ internal sealed unsafe class RasNativeAdapter : IRasDialDriver
 {
     private readonly ManualResetEventSlim release = new(false);
     private readonly TaskCompletionSource<NativeDialResult> started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private RASDIALFUNC? callback;
+    private RASDIALFUNC2? callback;
     private RASDIALPARAMSW* parameters;
     private RASDIALEXTENSIONS* extensions;
-    private int noticeError;
-    private int noticeCount;
-    private int noticeState;
-    internal string NoticeDiagnostic => $"callbacks={Volatile.Read(ref noticeCount)};last_state={Volatile.Read(ref noticeState)};last_error={Volatile.Read(ref noticeError)}";
+    private readonly RasDialProgress progress = new();
+    internal string NoticeDiagnostic => progress.Diagnostic;
+    public bool AwaitingStatusPublication(nint handle) => progress.AwaitingPublication(handle);
     private Thread? thread;
     internal string ProjectionDiagnostic { get; private set; } = "not_read";
     internal string StatusDiagnostic { get; private set; } = "not_read";
@@ -85,7 +85,7 @@ internal sealed unsafe class RasNativeAdapter : IRasDialDriver
             extensions->dwSize = (uint)sizeof(RASDIALEXTENSIONS);
             if (c.EntryName.Length >= parameters->szEntryName.AsSpan().Length) throw new ArgumentException("Nom RAS trop long.");
             c.EntryName.AsSpan().CopyTo(parameters->szEntryName.AsSpan());
-            if (c.Authentication == RasAuthentication.LabMschapV2)
+            if (c.Authentication is RasAuthentication.LabMschapV2 or RasAuthentication.BrokeredMschapV2)
             {
                 if (c.UserName is null || c.Password is null || c.UserName.Length >= parameters->szUserName.AsSpan().Length ||
                     (c.Domain?.Length ?? 0) >= parameters->szDomain.AsSpan().Length || c.Password.Length >= parameters->szPassword.AsSpan().Length)
@@ -96,13 +96,13 @@ internal sealed unsafe class RasNativeAdapter : IRasDialDriver
                 try { new ReadOnlySpan<char>((void*)secret, c.Password.Length).CopyTo(parameters->szPassword.AsSpan()); }
                 finally { Marshal.ZeroFreeGlobalAllocUnicode(secret); }
             }
-            callback = (_, state, error) => { Interlocked.Increment(ref noticeCount); Interlocked.Exchange(ref noticeState, (int)state); if (error != 0) Interlocked.CompareExchange(ref noticeError, (int)error, 0); };
+            callback = (_, _, connection, _, state, error, _) => progress.Record((nint)connection.Value, (uint)state, error);
             HRASCONN handle = default;
             uint status;
             try
             {
                 fixed (char* path = c.PhonebookPath)
-                    status = PInvoke.RasDial(extensions, new PCWSTR(path), parameters, 0,
+                    status = PInvoke.RasDial(extensions, new PCWSTR(path), parameters, 2,
                         (void*)Marshal.GetFunctionPointerForDelegate(callback), &handle);
             }
             finally { CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(parameters->szPassword.AsSpan())); }
@@ -174,7 +174,7 @@ internal sealed unsafe class RasNativeAdapter : IRasDialDriver
         var status = new RASCONNSTATUSW { dwSize = (uint)sizeof(RASCONNSTATUSW) };
         uint result = PInvoke.RasGetConnectStatus(new HRASCONN((void*)handle), &status);
         StatusDiagnostic = $"api={result};state={(uint)status.rasconnstate};error={status.dwError};local_type={status.localEndPoint.dwType};remote_type={status.remoteEndPoint.dwType}";
-        uint callbackError = (uint)Volatile.Read(ref noticeError);
+        uint callbackError = progress.Error;
         return new(result, (uint)status.rasconnstate, status.dwError != 0 ? status.dwError : callbackError,
             Endpoint(status.localEndPoint), Endpoint(status.remoteEndPoint));
     }

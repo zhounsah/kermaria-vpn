@@ -10,6 +10,9 @@ public sealed class WireGuardConfigurationBuffer : IDisposable
     public byte[] Bytes => buffer ?? throw new ObjectDisposedException(nameof(WireGuardConfigurationBuffer));
 
     public WireGuardConfigurationBuffer(WireGuardConfiguration configuration)
+        : this(configuration, 0) { }
+
+    internal WireGuardConfigurationBuffer(WireGuardConfiguration configuration, ushort listenPort)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         configuration.Validate();
@@ -17,7 +20,8 @@ public sealed class WireGuardConfigurationBuffer : IDisposable
         try
         {
             // Interface: private key and replace peers.
-            BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(0), 2 | 8);
+            BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(0), (uint)(2 | 8 | (listenPort == 0 ? 0 : 4)));
+            BinaryPrimitives.WriteUInt16LittleEndian(result.AsSpan(4), listenPort);
             configuration.PrivateKey.CopyTo(result, 6);
             BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(72), 1);
             // Peer: public key, endpoint, keepalive and replace allowed IPs.

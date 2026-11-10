@@ -73,7 +73,7 @@ public sealed class RasProfileValidator
             c.PollInterval < TimeSpan.FromMilliseconds(50) || c.PollInterval > TimeSpan.FromSeconds(5) ||
             (c.Authentication == RasAuthentication.MachineCertificate &&
                 (c.Protocol != RasVpnProtocol.Ikev2 || c.UserName is not null || c.Password is not null || c.Domain is not null)) ||
-            (c.Authentication == RasAuthentication.LabMschapV2 &&
+            (c.Authentication is RasAuthentication.LabMschapV2 or RasAuthentication.BrokeredMschapV2 &&
                 (c.Protocol != RasVpnProtocol.L2tp || !Token(c.UserName, 256) || c.Password is null || c.Password.Length is < 1 or > 256 ||
                  c.ExpectedPeerCertificateThumbprint is not { Length: 40 } || !c.ExpectedPeerCertificateThumbprint.All(Uri.IsHexDigit) ||
                  (c.Domain is not null && !Token(c.Domain, 15)))) ||
@@ -198,7 +198,7 @@ public sealed class RasProfileValidator
             (e.dwfOptions & (PInvoke.RASEO_RemoteDefaultGateway | PInvoke.RASEO_UseLogonCredentials | PInvoke.RASEO_Custom |
                 PInvoke.RASEO_CustomScript | PInvoke.RASEO_RequirePAP | PInvoke.RASEO_RequireSPAP | PInvoke.RASEO_RequireCHAP |
                 PInvoke.RASEO_RequireMsCHAP | PInvoke.RASEO_RequireEAP)) == 0 &&
-            ((e.dwfOptions & PInvoke.RASEO_RequireMsCHAP2) != 0) == (c.Authentication == RasAuthentication.LabMschapV2) &&
+            ((e.dwfOptions & PInvoke.RASEO_RequireMsCHAP2) != 0) == (c.Authentication is RasAuthentication.LabMschapV2 or RasAuthentication.BrokeredMschapV2) &&
             (e.dwfOptions2 & (PInvoke.RASEO2_ReconnectIfDropped | PInvoke.RASEO2_UsePreSharedKey |
                 PInvoke.RASEO2_IPv6RemoteDefaultGateway)) == 0;
     }

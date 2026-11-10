@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 
 using Microsoft.Extensions.DependencyInjection;
+if(args.SequenceEqual(new[]{"--native-windows-policy"})) { NativeWindowsAuthorizationTests.Run(); return; }
+if(args.SequenceEqual(new[]{"--native-hub-address-plan"})) { NativeHubAddressPlanTests.Run(); return; }
 ActiveEngineMetadataTests.Run();
 await ActiveEngineBridgeTests.Run();
 if(args.SequenceEqual(new[]{"--kerberos-policy"})) { NetworkComputerGroupTests.Run();return; }

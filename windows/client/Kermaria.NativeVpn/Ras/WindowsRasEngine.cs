@@ -127,20 +127,22 @@ public static class WindowsRasEngine
             }
             if (start.Error != 0) throw new InvalidOperationException($"RasDial a échoué ({start.Error}).");
             var timer = Stopwatch.StartNew();
-            bool statusPublished = false;
             while (true)
             {
                 auth.Check();
                 cancellationToken.ThrowIfCancellationRequested();
                 var status = driver.Status(start.Handle);
-                if (!statusPublished && driver is RasNativeAdapter && status.Error == 6 && status.ConnectionError == 0 && timer.Elapsed < TimeSpan.FromSeconds(2))
+                if (status.Error is 6 or 1168 && status.ConnectionError == 0 &&
+                    driver.AwaitingStatusPublication(start.Handle))
                 {
+                    // Callback-bound negotiation, bounded by the original dial deadline.
+                    // A connected/error/paused/disconnected callback closes this path forever.
+                    if (timer.Elapsed >= c.DialTimeout) throw new TimeoutException("Publication du statut RAS non confirmée.");
                     await Task.Delay(c.PollInterval, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 if (status.Error != 0 || status.ConnectionError != 0)
                     throw new InvalidOperationException($"Connexion RAS en erreur ({status.Error}/{status.ConnectionError}) : " + (driver is RasNativeAdapter native ? native.StatusDiagnostic + ";" + native.NoticeDiagnostic : "fixture"));
-                statusPublished = true;
                 if (status.State == 0x2000)
                 {
                     var remaining = c.DialTimeout - timer.Elapsed;

@@ -4,7 +4,7 @@ namespace Kermaria.NativeVpn.Ras;
 
 // Les valeurs proviennent d'une politique authentifiée externe ; elles ne constituent pas une autorisation.
 public enum RasVpnProtocol { Ikev2, L2tp }
-public enum RasAuthentication { MachineCertificate, LabMschapV2 }
+public enum RasAuthentication { MachineCertificate = 0, LabMschapV2 = 1, BrokeredMschapV2 = 2 }
 
 public sealed class RasConfiguration
 {
