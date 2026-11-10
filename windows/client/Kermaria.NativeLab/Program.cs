@@ -27,8 +27,7 @@ internal static class Program
         Events.Add(item); string line = JsonSerializer.Serialize(item, NativeGrantVerifier.Json);
         Console.WriteLine(line);
         if (serial is not null) { serial.Write(Encoding.UTF8.GetBytes(line + "\n")); serial.Flush(); }
-        File.WriteAllText(@"C:\LAB_ONLY
-ative-results.json", JsonSerializer.Serialize(Events, NativeGrantVerifier.Json));
+        File.WriteAllText(Path.Combine(@"C:\LAB_ONLY", "native-results.json"), JsonSerializer.Serialize(Events, NativeGrantVerifier.Json));
     }
     static void Emit(string stage, string? protocol = null, int? cycle = null, string? errorType = null, int? pingSuccess = null)
     {
@@ -166,7 +165,7 @@ ative-results.json", JsonSerializer.Serialize(Events, NativeGrantVerifier.Json))
             foreach (var profile in profiles.Where(p => c.Protocols is null || c.Protocols.Contains(p.Protocol, StringComparer.Ordinal))) for (int cycle = 1; cycle <= (speed is null ? 2 : 1); cycle++) if (!await Run(profile, key, c.MachineId, cycle)) throw new TimeoutException("Nettoyage natif non confirmé");
             result = 0;
         }
-        catch (Exception ex) { if (prepared) Emit("failed", errorType: ex.GetType().Name); else Console.Error.WriteLine("Contexte ou configuration LAB_ONLY refusé : " + ex.GetType().Name); }
+        catch (Exception ex) { Console.Error.WriteLine(ex.ToString()); if (prepared) Emit("failed", errorType: ex.GetType().Name); else Console.Error.WriteLine("Contexte ou configuration LAB_ONLY refusé : " + ex.GetType().Name); }
         finally { if (prepared) try { await Script("Cleanup"); } catch { Emit("failed", errorType: "CleanupFailed"); } }
         if (result == 0 && failureCount == 0) Emit("complete");
         serial?.Dispose();

@@ -63,12 +63,14 @@ class SpeedServer:
                 break
             with connection:
                 if remote[0] != self.expected_client:
+                    with self.lock:
+                        self.results.append({"protocol": self.protocol, "error_type": "UnexpectedClient", "client": remote[0], "expected": self.expected_client})
                     continue
-                connection.settimeout(80)
-                connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1048576)
-                connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1048576)
-                connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 try:
+                    connection.settimeout(80)
+                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1048576)
+                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1048576)
+                    connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                     self.handle(connection)
                 except Exception as error:
                     with self.lock:
