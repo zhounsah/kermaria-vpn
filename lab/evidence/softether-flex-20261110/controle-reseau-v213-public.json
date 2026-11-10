@@ -1,0 +1,28 @@
+{
+    "Timestamp":  "2026-11-10T06:38:52.0152452+01:00",
+    "HostIdentityVerified":  true,
+    "VmIdVerified":  true,
+    "GuestIdentityVerified":  true,
+    "Before":  {
+                   "TemporaryMacPresent":  false,
+                   "TemporaryMacActive":  false,
+                   "AddressPresent":  false,
+                   "RoutePresent":  false,
+                   "AddressOnTemporaryMac":  false,
+                   "RouteOnTemporaryMac":  false,
+                   "OtherInterfaceAddress":  false,
+                   "OtherInterfaceRoute":  false
+               },
+    "AddressRemoved":  false,
+    "RouteRemoved":  false,
+    "After":  {
+                  "TemporaryMacPresent":  false,
+                  "TemporaryMacActive":  false,
+                  "AddressPresent":  false,
+                  "RoutePresent":  false,
+                  "AddressOnTemporaryMac":  false,
+                  "RouteOnTemporaryMac":  false,
+                  "OtherInterfaceAddress":  false,
+                  "OtherInterfaceRoute":  false
+              }
+}

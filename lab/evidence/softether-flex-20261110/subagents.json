@@ -1,0 +1,17 @@
+[
+  {
+    "agent_id": "01a1c3cf-58a0-7f23-9254-4b9bd208995a",
+    "model": "gpt-6.1-terra",
+    "effort": "high"
+  },
+  {
+    "agent_id": "01a1c3cf-e58e-7e23-8ba4-0c42375b7166",
+    "model": "gpt-6.1-terra",
+    "effort": "high"
+  },
+  {
+    "agent_id": "01a1c3d0-9397-7bf2-9264-ea10e8773bc3",
+    "model": "gpt-6.1-terra",
+    "effort": "high"
+  }
+]
