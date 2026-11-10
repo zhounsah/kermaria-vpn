@@ -1,0 +1,93 @@
+using System.Text.Json;
+using Kermaria.ManagedAdapters;
+
+var scope = new MachineScope("org-lab", "poste-lab", Guid.NewGuid());
+var adapter = new ManagedAdapter(Guid.NewGuid(), 1, "Carte VPN", AdapterKind.L3);
+var profile = new MachineProfile(Guid.NewGuid(), "Accès laboratoire", AdapterKind.L3, adapter.Id, "profil-lab",
+    new(AddressMode.Assigned, ["192.0.2.5/24"], ["198.51.100.0/24"], ["192.0.2.53"]),
+    [TrafficMode.AllowedNetworks], TrafficMode.AllowedNetworks);
+var desired = new DesiredConfiguration(1, scope, 1, [adapter], [profile, profile with { Id = Guid.NewGuid() }],
+    profile.Id, new(true, false, false, false, false),
+    new(3600, 7200, [OverrideAction.SuspendConnection], 1, null));
+
+byte[] document = ManagedJson.WriteConfiguration(desired, scope);
+var received = ManagedJson.ReadConfiguration(document, scope);
+Check(ManagedValidation.CompareRevision(null, received, scope) == RevisionDecision.NewRevision);
+Check(ManagedValidation.CompareRevision(desired, received, scope) == RevisionDecision.Duplicate);
+Reject(() => ManagedJson.ReadConfiguration(document, scope with { EnrollmentId = Guid.NewGuid() }));
+Reject(() => ManagedJson.ReadConfiguration("""{"version":1,"version":1}"""u8, scope));
+Reject(() => ManagedValidation.Validate(desired with { Profiles = [profile with { Kind = AdapterKind.L2 }] }, scope));
+
+var renamed = received with { Revision = 2, Adapters = [adapter with { Name = "Carte VPN du poste" }] };
+Check(ManagedValidation.CompareRevision(received, renamed, scope) == RevisionDecision.NewRevision);
+Check(renamed.Adapters[0].Id == renamed.Profiles[0].AdapterId);
+Reject(() => ManagedValidation.CompareRevision(received, renamed with { Revision = 1 }, scope));
+Reject(() => ManagedValidation.CompareRevision(renamed, received, scope));
+Reject(() => ManagedValidation.CompareRevision(received, renamed with
+{
+    Profiles = [], AlwaysOnProfileId = null, Adapters = [adapter with { Kind = AdapterKind.L2 }]
+}, scope));
+
+var now = DateTimeOffset.UtcNow;
+var operation = new ManagedOperation(1, scope, Guid.NewGuid(), 2, OperationKind.Disconnect,
+    new(adapter.Id, adapter.Generation, profile.Id), Guid.NewGuid(), false, now.AddMinutes(1));
+ManagedValidation.Validate(operation, renamed, scope, now);
+Reject(() => ManagedValidation.Validate(operation with { ExpectedSessionId = null }, renamed, scope, now));
+Reject(() => ManagedValidation.Validate(operation with { ConfigurationRevision = 1 }, renamed, scope, now));
+Reject(() => ManagedValidation.Validate(operation, renamed, scope, now.AddMinutes(2)));
+
+var observation = new ObservedState(1, scope, 2, 1, ApplicationStatus.Pending, now,
+    [new(adapter.Id, adapter.Generation, AdapterStatus.Missing, null, null, [])], null);
+ManagedValidation.Validate(observation, scope);
+Reject(() => ManagedValidation.Validate(observation with { Status = ApplicationStatus.Applied }, scope));
+Reject(() => ManagedValidation.Validate(observation with
+{
+    Adapters = [observation.Adapters[0] with { WindowsInterfaceId = Guid.NewGuid() }]
+}, scope));
+
+var result = new OperationResult(1, scope, operation.Id, 2, OperationStatus.Failed, now, "adapter_missing");
+ManagedValidation.Validate(result, operation);
+Reject(() => ManagedValidation.Validate(result with { OperationId = Guid.NewGuid() }, operation));
+
+var live = new ActiveAdapterSession(operation.Target!, operation.ExpectedSessionId!.Value);
+var plan = AdapterReconciliation.Plan(received, renamed, observation, [], false, scope);
+Check(plan.Changes is [{ Kind: AdapterChangeKind.Create, WindowsInterfaceId: null }] &&
+    plan.Changes[0].Adapter.Id == adapter.Id);
+var windowsId = Guid.NewGuid();
+var present = observation with
+{
+    Adapters = [new(adapter.Id, adapter.Generation, AdapterStatus.Present, windowsId, adapter.Name, ["192.0.2.5/24"])]
+};
+try
+{
+    AdapterReconciliation.Plan(received, renamed, present, [live], false, scope);
+    throw new Exception("La modification d’une carte active devait être refusée.");
+}
+catch (InvalidOperationException)
+{
+    // Le même inventaire peut être rapproché après autorisation explicite de déconnecter.
+}
+var approved = AdapterReconciliation.Plan(received, renamed, present, [live], true, scope);
+Check(approved.SessionsToDisconnect is [var session] && session.SessionId == live.SessionId &&
+    approved.Changes is [{ Kind: AdapterChangeKind.Rename }] && approved.Changes[0].WindowsInterfaceId == windowsId);
+
+Console.WriteLine("PASS AG01 — cycle de configuration, commande et observation du poste (LAB_ONLY).");
+
+static void Check(bool condition)
+{
+    if (!condition)
+        throw new InvalidOperationException("Résultat inattendu dans le scénario AG01.");
+}
+
+static void Reject(Action action)
+{
+    try
+    {
+        action();
+    }
+    catch (Exception error) when (error is InvalidDataException or JsonException)
+    {
+        return;
+    }
+    throw new InvalidOperationException("Le contrat a accepté une donnée invalide.");
+}

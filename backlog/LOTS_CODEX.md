@@ -324,3 +324,9 @@ Le [contrat Core V0.1](../docs/CORE_V0_1.md) remplace l'ordre des lots historiqu
 # Diagnostic exécuteur HOME.BZH — préparation hors ligne
 
 Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; comparer les deux sources cibles, revoir et qualifier avant tout déploiement séparément autorisé. Cause du 502 et propagation de corrélation par la passerelle non vérifiées.
+
+## Adaptateurs administrés L2/L3 — 11 novembre 2026
+
+- **AG00** : base installée identifiée en lecture seule. Développement isolé à partir de `3fb95089`, descendant de `e608af8b`.
+- **AG01** : contrats v1 et règles de cohérence implémentés. Un scénario local `LAB_ONLY` a compilé et vérifié le cycle de configuration, de commande, d'observation et de rapprochement calculé.
+- **AG02–AG08** : [plan et dépendances](../docs/PLAN_ADAPTATEURS_GERES.md). AG02 est le prochain raccordement produit. Le calcul préparé pour AG03 doit être alimenté par un inventaire de propriété vérifié avant toute exécution.

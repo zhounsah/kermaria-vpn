@@ -1,0 +1,24 @@
+# Contrats des adaptateurs administrés
+
+La bibliothèque .NET définit une configuration versionnée par organisation, poste et enrôlement. Le profil machine référence un profil d'accès déjà provisionné et une carte compatible. Plusieurs profils peuvent référencer la même carte. Le contrat historique d'adaptateur v1/v2 et les profils utilisateur existants gardent leurs formats. Un profil local peut être proposé au serveur pour enrôlement explicite dans une étape ultérieure.
+
+## Réception et observation
+
+- `ManagedJson` lit les configurations v1 en JSON UTF-8, noms en `snake_case`, taille maximale de 1 Mio. Les champs inconnus, manquants ou dupliqués sont refusés. La comparaison à révision égale tient compte de l'ordre des listes et ignore la mise en forme du JSON. Le producteur doit retransmettre les listes dans le même ordre.
+- Le périmètre attendu vient de l'appelant authentifié. Le validateur vérifie les références et la compatibilité L2/L3. Le mode DHCP L2 reçoit ses paramètres du réseau. Les modes statique L2 et assigné L3 exigent une adresse avec préfixe.
+- Une carte garde son identifiant et sa génération pendant son existence logique. Un remplacement d'interface Windows après suppression externe conserve ces deux valeurs et actualise l'observation Windows. Une nouvelle carte a une génération supérieure à la précédente révision centrale. Le futur magasin devra interdire la réutilisation d'identifiants retirés.
+- L'observation rapporte la dernière révision appliquée, la révision demandée et son état courant. Une carte présente exige un GUID et un nom Windows effectivement relevés. Une carte manquante ou indisponible ne publie aucune interface ni adresse. Les codes d'erreur sont des identifiants sans détails libres.
+- Un ordre de session cible une révision, un profil et une génération de carte. Une déconnexion vise aussi une session exacte. L'agent doit vérifier ces références et l'expiration au moment d'exécuter l'ordre. Le résultat cible l'ordre et la révision d'origine.
+- La politique de dérogation contient une durée par défaut, un plafond, des droits et des révisions de vérificateurs. À réception, `NewRevision` doit annuler une dérogation active, tandis que `Duplicate` conserve son échéance. Le stockage des vérificateurs, l'horloge et la consommation du code de secours relèvent d'AG06.
+
+## Rapprochement calculé
+
+`AdapterReconciliation.Plan` prend le dernier état appliqué, la configuration désirée, les observations des cartes détenues par le produit et les réservations de session, y compris celles en cours de connexion. Il produit des déconnexions ciblées avant les suppressions, créations et renommages. L'option explicite de déconnexion est exigée si une carte active ou les paramètres de sa connexion changent. Le calcul refuse un inventaire incomplet, une réservation incohérente et un nom encore porté par une autre carte administrée conservée.
+
+Avant de passer à l'exécution, AG02 doit fournir la politique authentifiée et les délégations. AG03 doit conserver les révisions et résultats de façon durable, verrouiller l'application avec les réservations de session, inventorier les effets partiels après redémarrage et confirmer la propriété de l'interface par son identité exacte. Les fournisseurs AG04 doivent vérifier les collisions avec les interfaces Windows existantes. AG05 doit encore arbitrer les conflits de routes et de DNS.
+
+Le scénario local unique compile et vérifie ces règles sans démarrer le service Windows.
+
+```powershell
+dotnet run --project shared/Kermaria.ManagedAdapters.Tests/Kermaria.ManagedAdapters.Tests.csproj --configuration Release
+```

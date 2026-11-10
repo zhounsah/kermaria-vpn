@@ -1,0 +1,63 @@
+# Adaptateurs L2/L3 et administration des postes — plan validé
+
+Date : 10 novembre 2026. Statut : conception confirmée par l'utilisateur ; implémentation non réalisée par ce document.
+
+## Base vérifiée et portée
+
+Dépôt principal, branche `main`, HEAD observé `47346a82`. La reprise phase 10 et son état distinguent PnP/IPC validés en laboratoire et données NDIS non validées. `UnavailableAdapterProvider` ne fournit aucune ouverture réussie ; `VpnProfile` est un profil utilisateur local sans autorité machine. Les interfaces simulées ne prouvent aucune connexion. Le client actif plus récent décrit par l'utilisateur (identité machine, Always On, reconnexion) doit être retrouvé et comparé avant toute modification du moteur : son équivalence avec ce checkout n'est pas démontrée.
+
+Le document non suivi `Kermaria_VPN_Integration_Modele_SoftEther_2026-11-09.md` et les autres travaux existants sont préservés. Ce plan n'autorise aucune mutation HOME.BZH, installation de pilote ou nouvelle campagne VM.
+
+## Décisions fonctionnelles
+
+- Fenêtre WPF « Adaptateurs réseau VPN » obligatoire : nom, type L2/L3, état réel, adresses, diagnostics, profils affectés et actions selon permissions. Sélecteur de carte compatible dans chaque profil. Parcours inspiré de la gestion SoftEther ; aucune revendication de compatibilité protocolaire générale.
+- Cartes persistantes, type immuable, identité logique Kermaria stable ; GUID Windows observé séparément. Recréation après suppression externe avec restauration des affectations et signalement des écarts.
+- Plusieurs profils par carte, une session active par carte. Connexions simultanées sur cartes différentes si routes et DNS compatibles ; conflit refusé explicitement. Suppression/réaffectation active : action explicite « Déconnecter puis appliquer ».
+- Console admin : inventaire, cartes, profils, affectations, connexion/déconnexion, Always On, permissions, résultats et audit. Délégations séparées : usage/mode de trafic, gestion des cartes, profils/affectations et Always On. Aucun droit privilégié déduit de l'affichage d'un bouton.
+- Enrôlement explicite et identité machine révocable. Canal de gestion persistant authentifié bidirectionnel ouvert par le client, indépendant du tunnel ; commandes poussées par le serveur. Pas de port entrant client requis par ce choix.
+- Configuration centrale versionnée, états demandé/en attente/appliqué/en échec, retour d'exécution obligatoire. Opérations différées hors ligne, rapprochement des états au retour.
+- Always On : tunnel machine avant session et maintenu après ouverture de session, sans tunnel utilisateur ajouté. Pas d'ACL supplémentaire propre à la préconnexion ; conserver authentification, autorisation du hub, isolation et politique serveur existantes. Ne pas interpréter le VLAN comme une autorisation universelle.
+- L2 : DHCP par défaut ou IP statique administrée. Cible déclarée par l'utilisateur : SRV-17 DHCP, UCG-Fiber relais ; chemin, bridge et portée DHCP à vérifier, sans valeurs actives de production.
+- L3 : adresse, routes et DNS autorisés fournis centralement ; retrait des paramètres appartenant à la session à sa fermeture.
+- Modes réseaux autorisés/tout Internet sélectionnables par l'utilisateur dans les permissions centrales ; choix persistant au niveau machine, visible par l'admin. Reconnexion sans blocage Internet hors VPN ; aucune option de blocage prévue.
+
+## Dérogation et récupération
+
+- Un mot de passe alphanumérique commun au parc, défini depuis l'admin et synchronisé par canal authentifié ; minimum 12 caractères, temporisation progressive, aucun secret dans les journaux. Conserver un vérificateur protégé localement pour usage hors ligne, pas une copie lisible ; bibliothèques cryptographiques éprouvées uniquement. Ce mot de passe n'authentifie ni tunnel ni console admin distante.
+- Rotation versionnée avec réception par poste ; hors ligne, ancienne version utilisable jusqu'à synchronisation. Audit : poste, identité Windows observée, motif, opération, valeurs avant/après expurgées, durée et résultat. Le secret partagé ne prouve pas l'identité humaine.
+- Dérogation : déconnexion/suspension reconnexion, profil déjà provisionné, affectation compatible, IP/DNS/routes VPN et mode de trafic, selon droits autorisés. Aucun contournement des droits serveur. Création/suppression de cartes non ajoutées aux droits de dérogation retenus ; délégation normale distincte.
+- Durée par défaut d'une heure ; défaut et maximum configurables par poste/groupe depuis l'admin, expiration obligatoire, redémarrage sans prolongation.
+- **Toute nouvelle configuration centrale valide reçue met fin immédiatement à toute dérogation**, même sans conflit de paramètres. Même version retransmise : pas de changement. Hors ligne : expiration locale ou application à réception ; aucune annulation distante instantanée prétendue.
+- À expiration/annulation : dernière configuration centrale valide reçue. Bouton local sans mot de passe « Annuler la dérogation et réappliquer la configuration centrale ». Le service et le canal de gestion restent actifs lorsque le VPN est désactivé.
+- Code de secours distinct par poste, préparé/synchronisé avant panne, usage unique persistant après reboot, renouvellement suivi après utilisation. Sans réseau, aucune distribution serveur instantanée possible.
+- Interface de dérogation après ouverture de session ; accès Windows local de secours à préparer. Pas d'intégration à l'écran de connexion dans ce périmètre.
+
+## Lots d'implémentation et dépendances
+
+| Lot | Travail et points d'intégration | Dépendances et preuve attendue |
+|---|---|---|
+| AG00 | Identifier checkout et version réellement actifs, politique machine, Always On et fournisseur L3 ; cartographier écarts avec ce HEAD | Premier préalable ; chemins, commits et preuves reproductibles, sans mutation distante |
+| AG01 | Contrats versionnés : ManagedAdapter, MachineProfile, Enrollment, DesiredConfiguration, ObservedState, ManagedOperation, OverridePolicy ; identité organisation/poste, révisions et générations | AG00 ; validation type/carte, références, transitions et migration sans transformer les profils locaux en autorisations |
+| AG02 | Enrôlement, canal de gestion et commandes typées dans service/API ; authentification, autorisation serveur, révocation, anti-rejeu, idempotence durable et audit | AG01 ; faux serveur, mauvais poste/organisation, ordre périmé, doublon après crash, perte réseau et reconnexion ; aucun shell arbitraire |
+| AG03 | Configuration désirée/observée, stockage machine protégé, application sérialisée et réconciliation après panne | AG02 ; reprise sur crash, version périmée refusée, état en attente distinct du succès, suppression externe détectée |
+| AG04 | Fournisseurs L2/L3 dans `windows/client/Kermaria.Agent`, cycle de vie par identité exacte ; packaging et signatures séparés | AG01, AG03 et moteur qualifié ; deux cartes, reboot, retrait, échecs partiels, coexistence NIC physiques ; L2 bloqué tant que données NDIS non prouvées |
+| AG05 | Affectations, réservation exclusive, routes/DNS, conflits, Always On machine et choix de trafic persistant | AG03–AG04 ; connexion avant session, exclusivité concurrente, nettoyage ciblé, panne et reconnexion sans blocage Internet |
+| AG06 | Dérogation, secret commun/rotation, secours à usage unique, expiration et priorité centrale | AG02–AG03 ; hors ligne, reboot, recul horloge, rotation, replay secours, changement central sans conflit, restauration échouée signalée |
+| AG07 | Fenêtre WPF et propriétés des profils ; écrans Web postes/cartes/politiques/opérations dans `server/web`, API dans `server/control-api` | AG01–AG06 pour commandes réelles ; maquettes intermédiaires LAB_ONLY, refus autorisation côté service/API, états accessibles et sans faux succès |
+| AG08 | Recette isolée complète et documentation opérateur/récupération | Tous ; preuves natives indexées et écarts explicites avant toute déclaration de livraison |
+
+## Critères de recette et retour arrière
+
+Créer, renommer, supprimer et recréer réellement L2/L3 ; conserver identité/affectations après reboot ; prouver trafic L2 et L3 bidirectionnel, DHCP de laboratoire et DNS/routes, sans accès direct contournant le tunnel. Vérifier Always On avant session, fonctionnement après session, modes de trafic, conflits et non-altération des NIC physiques.
+
+Prouver commande admin et résultat client, application différée, permissions locales, dérogation hors ligne, secours consommé une seule fois, expiration locale, réception de nouvelle politique annulant immédiatement la dérogation et restauration sans mot de passe. Injecter erreurs d'application : ne jamais annoncer un retour réussi si la configuration n'est pas rétablie. Vérifier borne temporelle malgré reboot/changement horloge avec primitives système et stockage protégés à concevoir dans AG06.
+
+Avant toute intervention native autorisée : inventorier identités exactes et paramètres possédés par Kermaria, définir retrait ciblé et récupération locale. Revenir uniquement sur les ressources créées/modifiées par l'opération ; ne pas restaurer silencieusement une politique centrale révoquée. Réseau DHCP réel, signature, HVCI, Windows Server 2025 et performances restent à vérifier sur les cibles prévues.
+
+## État à cette livraison
+
+Plan et décisions documentés. Aucun contrat nouveau compilé, aucune fonctionnalité nouvelle testée, aucun pilote compilé/installé, aucune modification HOME.BZH. Prochaine étape : AG00, puis AG01 sur la base de code réellement destinée au produit.
+
+## Avancement du 11 novembre 2026
+
+AG00 vérifié sur le poste de travail. AG01 implémenté dans une bibliothèque commune et validé par un scénario local unique. Le calcul du rapprochement d'AG03 est disponible pour les cartes déjà identifiées par une future source d'inventaire fiable. Le canal authentifié AG02, le stockage et l'exécution d'AG03, puis AG04–AG08 restent à livrer. Voir [l'état d'implémentation](ETAT_IMPLEMENTATION.md#adaptateurs-administrés-l2l3--11-novembre-2026).
