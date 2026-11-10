@@ -1,0 +1,15 @@
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling serde_path_to_error v0.1.20
+   Compiling serde_urlencoded v0.7.1
+   Compiling kvp-protocol v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/softether-flex-20261110/source/crates/kvp-protocol)
+   Compiling axum v0.8.9
+   Compiling kvp-policy v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/softether-flex-20261110/source/crates/kvp-policy)
+   Compiling kvp-core v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/softether-flex-20261110/source/crates/kvp-core)
+   Compiling kvp-server v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/softether-flex-20261110/source/crates/kvp-server)
+    Finished `release` profile [optimized] target(s) in 1m 12s
+   Compiling serde_core v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling kvp-tap-linux v0.1.0 (/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/softether-flex-20261110/source/crates/kvp-tap-linux)
+    Finished `release` profile [optimized] target(s) in 34.79s

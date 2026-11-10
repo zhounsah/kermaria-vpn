@@ -1,0 +1,5 @@
+    Checking kvp-transport-quic v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-transport-quic)
+    Checking kvp-server v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-server)
+    Checking kvp-tap-linux v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-tap-linux)
+    Checking kvp-switch v0.1.0 (C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\softether-flex-20261110\source\crates\kvp-switch)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.96s
