@@ -179,28 +179,48 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }) {
         return Err("CRL signature, freshness or client chain invalid".into());
     }
-    let mut endpoints = Vec::new();
-    let mut addresses = vec![address];
-    if args.len() == 10 {
-        let second: SocketAddr = args[9].parse()?;
-        if !kvp_transport_quic::is_active_candidate_ip(second.ip())
-            || second.port() == 0
-            || second.ip() == address.ip()
-        {
-            return Err("invalid second listener".into());
+    let mut server = if let Some(path) = optional_env("KVPN_ACTIVE_LISTENERS_FILE")? {
+        if args.len() != 8 {
+            return Err("listener JSON and second-listen are mutually exclusive".into());
         }
-        addresses.push(second);
-    }
-    for addr in addresses {
-        endpoints.push(kvp_transport_quic::server_endpoint_active_candidate(
-            addr,
-            vec![cert.clone()],
-            key.clone_key(),
-            ca.clone(),
-            crl.clone(),
-        )?);
-    }
-    let mut server = Server::new_active_candidate(endpoints, policy, peers)?;
+        Server::with_listener_config(
+            path.into(),
+            kvp_server::listeners::Identity {
+                chain: vec![cert.clone()],
+                key,
+                ca: ca.clone(),
+                crl: Some(crl.clone()),
+                active: true,
+            },
+            policy,
+            Some(peers),
+        )
+        .await
+        .map_err(|e| e.to_string())?
+    } else {
+        let mut endpoints = Vec::new();
+        let mut addresses = vec![address];
+        if args.len() == 10 {
+            let second: SocketAddr = args[9].parse()?;
+            if !kvp_transport_quic::is_active_candidate_ip(second.ip())
+                || second.port() == 0
+                || second.ip() == address.ip()
+            {
+                return Err("invalid second listener".into());
+            }
+            addresses.push(second);
+        }
+        for addr in addresses {
+            endpoints.push(kvp_transport_quic::server_endpoint_active_candidate(
+                addr,
+                vec![cert.clone()],
+                key.clone_key(),
+                ca.clone(),
+                crl.clone(),
+            )?);
+        }
+        Server::new_active_candidate(endpoints, policy, peers)?
+    };
     server.set_policy_source(source);
     let mut status_stop = None;
     let mut status_task = if let Some((port, status_token, control_token, journal)) = admin {

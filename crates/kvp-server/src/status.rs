@@ -59,6 +59,8 @@ struct SessionStatus {
     hub_id: String,
     port_id: u32,
     state: &'static str,
+    transport: &'static str,
+    listener_id: String,
 }
 
 #[derive(Serialize)]
@@ -163,6 +165,10 @@ impl StatusService {
             ));
         }
         let app = Router::new()
+            .route(
+                "/internal/v1/listeners",
+                get(listener_status).put(update_listeners),
+            )
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/providers", get(providers))
             .route("/internal/v1/session-targets", get(session_targets))
@@ -961,6 +967,94 @@ async fn request_enrollment(
     ))
 }
 
+fn listener_read_authorized(
+    source: &StatusState,
+    query: &StatusQuery,
+    headers: &HeaderMap,
+) -> Result<(), StatusCode> {
+    let token = headers
+        .get(AUTHORIZATION)
+        .and_then(|x| x.to_str().ok())
+        .and_then(|x| x.strip_prefix("Bearer "))
+        .unwrap_or("");
+    if token.as_bytes().ct_eq(source.token.as_bytes()).unwrap_u8() != 1 {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    if query.organization != source.organization_id {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(())
+}
+async fn listener_status(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    listener_read_authorized(&source, &query, &headers)?;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if super::unix_now()
+        .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let controller = engine
+        .listeners
+        .as_ref()
+        .ok_or(StatusCode::NOT_IMPLEMENTED)?;
+    let runtime = controller.runtime();
+    let listeners:Vec<_>=runtime.live.iter().map(|x|(x,"listening")).chain(runtime.draining.iter().map(|x|(x,"draining"))).map(|(entry,state)|{
+        let counts=entry.metrics.snapshot();
+        let active=engine.sessions.values().filter(|x|x.admitted&&x.listener_id==entry.instance_id&&x.transport==entry.spec.transport).count();
+        serde_json::json!({"id":entry.spec.id,"instance_id":entry.instance_id,"type":entry.spec.transport,"bind":entry.spec.bind,"port":entry.spec.port,"state":state,"last_error":null,"active_sessions":active,"frames_sent":counts[0],"frames_received":counts[1],"bytes_sent":counts[2],"bytes_received":counts[3]})
+    }).chain(runtime.config.listeners.iter().filter(|x|!x.enabled).map(|x|serde_json::json!({"id":x.id,"instance_id":format!("disabled-{}",x.id),"type":x.transport,"bind":x.bind,"port":x.port,"state":"disabled","last_error":null,"active_sessions":0,"frames_sent":0,"frames_received":0,"bytes_sent":0,"bytes_received":0}))).collect();
+    Ok(Json(
+        serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,"revision":runtime.config.revision,"listeners":listeners,"configuration":runtime.config}),
+    ))
+}
+async fn update_listeners(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+    Json(config): Json<crate::listeners::ListenerConfig>,
+) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
+    let controller = {
+        let engine = source.engine.lock().map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error":"engine_unavailable"})),
+            )
+        })?;
+        authorize_control(&engine, &headers, &query.organization).map_err(|code| {
+            (
+                code,
+                Json(serde_json::json!({"error":"authorization_denied"})),
+            )
+        })?;
+        if query.organization != source.organization_id {
+            return Err((
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error":"organization_denied"})),
+            ));
+        }
+        engine.listeners.clone().ok_or((
+            StatusCode::NOT_IMPLEMENTED,
+            Json(serde_json::json!({"error":"listeners_not_configured"})),
+        ))?
+    };
+    let runtime = controller.apply(config).await.map_err(|error| {
+        (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error":"listener_configuration_rejected","detail":error})),
+        )
+    })?;
+    Ok(Json(
+        serde_json::json!({"version":1,"mode":source.mode,"organization_id":source.organization_id,"revision":runtime.config.revision,"configuration":runtime.config}),
+    ))
+}
+
 async fn status(
     AxumState(source): AxumState<Arc<StatusState>>,
     Query(query): Query<StatusQuery>,
@@ -1059,10 +1153,12 @@ async fn status(
         .filter(|((organization, _, _), session)| {
             organization == &source.organization_id && session.admitted
         })
-        .map(|((_, hub_id, port_id), _)| SessionStatus {
+        .map(|((_, hub_id, port_id), session)| SessionStatus {
             hub_id: hub_id.clone(),
             port_id: *port_id,
             state: "connected",
+            transport: session.transport,
+            listener_id: session.listener_id.clone(),
         })
         .collect();
     Ok(Json(Snapshot {
@@ -1642,6 +1738,8 @@ mod tests {
                 certificate_sha256: None,
                 admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         let mut fabric = crate::Fabric::new(2);
@@ -1667,6 +1765,7 @@ mod tests {
             control: None,
             router: None,
             provider_runs: BTreeMap::new(),
+            listeners: None,
         }));
         let dir = tempfile::tempdir().unwrap();
         #[cfg(windows)]
@@ -1786,6 +1885,8 @@ mod tests {
                 certificate_sha256: None,
                 admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         let service = StatusService::new(

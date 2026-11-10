@@ -12,10 +12,8 @@ use std::{
 };
 
 use kvp_switch::{Fabric, Limits, Port, PortKind};
-use kvp_transport_quic::{
-    accept_policy_with_identity, is_isolated_lab_ip, AdmissionBindingV3, AdmissionRequest, Grant,
-    Session,
-};
+use kvp_transport_quic::transport::Session;
+use kvp_transport_quic::{is_isolated_lab_ip, AdmissionBindingV3, AdmissionRequest, Grant};
 use quinn::Endpoint;
 use rustls::pki_types::CertificateDer;
 use thiserror::Error;
@@ -25,6 +23,7 @@ mod control;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
 pub mod global_resource_owner_lab;
+pub mod listeners;
 #[cfg(target_os = "linux")]
 pub mod machine_owner_lab;
 pub mod policy_authority_lab;
@@ -65,7 +64,9 @@ struct ActiveSession {
     generation: [u8; 16],
     certificate_sha256: Option<[u8; 32]>,
     admitted: bool,
-    closer: Option<kvp_transport_quic::SessionCloseHandle>,
+    closer: Option<kvp_transport_quic::transport::CloseHandle>,
+    transport: &'static str,
+    listener_id: String,
 }
 impl Drop for ActiveSession {
     fn drop(&mut self) {
@@ -87,6 +88,7 @@ pub(crate) struct State {
     pub(crate) control: Option<control::ControlStore>,
     pub(crate) router: Option<router::RouterEngine>,
     pub(crate) provider_runs: BTreeMap<String, provider_runtime::RuntimeObservation>,
+    pub(crate) listeners: Option<listeners::ListenerController>,
 }
 
 // Doit être appelé sous le verrou moteur ; un ordre ancien ne retire jamais une nouvelle admission.
@@ -114,6 +116,7 @@ pub struct Server {
     allowed_lab_peers: Option<Vec<IpAddr>>,
     active_candidate: bool,
     source: Option<PolicySource>,
+    listeners: Option<listeners::ListenerController>,
 }
 
 #[derive(Clone, Copy)]
@@ -454,13 +457,13 @@ impl PolicySource {
 const PENDING_ADMISSIONS_PER_ENDPOINT: usize = 4;
 
 fn start_accepts(
-    endpoints: &[Endpoint],
+    endpoints: &[listeners::BoundListener],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
     active: bool,
 ) -> tokio::task::JoinSet<(
     usize,
-    Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
+    Result<kvp_transport_quic::transport::AuthenticatedSession, kvp_transport_quic::Error>,
 )> {
     let mut accepting = tokio::task::JoinSet::new();
     for index in 0..endpoints.len() {
@@ -470,14 +473,13 @@ fn start_accepts(
     }
     accepting
 }
-
 fn restart_accept(
     accepting: &mut tokio::task::JoinSet<(
         usize,
-        Result<kvp_transport_quic::AuthenticatedSession, kvp_transport_quic::Error>,
+        Result<kvp_transport_quic::transport::AuthenticatedSession, kvp_transport_quic::Error>,
     )>,
     index: usize,
-    endpoints: &[Endpoint],
+    endpoints: &[listeners::BoundListener],
     grants: &[Grant],
     peers: &Option<Vec<IpAddr>>,
     active: bool,
@@ -488,16 +490,7 @@ fn restart_accept(
     accepting.spawn(async move {
         (
             index,
-            if active {
-                kvp_transport_quic::accept_active_candidate_policy_with_identity(
-                    &endpoint,
-                    &grants,
-                    peers.as_deref().unwrap_or(&[]),
-                )
-                .await
-            } else {
-                accept_policy_with_identity(&endpoint, &grants, peers.as_deref()).await
-            },
+            endpoint.accept(&grants, peers.as_deref(), active).await,
         )
     });
 }
@@ -543,7 +536,7 @@ impl Server {
         )
     }
     pub fn new(endpoint: Endpoint, verified: VerifiedPolicy) -> Result<Self, ServerError> {
-        Self::new_inner(vec![endpoint], verified, None, false)
+        Self::new_inner(vec![endpoint], verified, None, false, None)
     }
 
     /// Uniquement dans un namespace/VM isolé, avec des pairs exacts 198.18/15.
@@ -558,7 +551,7 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(vec![endpoint], verified, Some(allowed_peers), false)
+        Self::new_inner(vec![endpoint], verified, Some(allowed_peers), false, None)
     }
 
     /// Plusieurs points d'écoute explicites, partageant un seul commutateur LAB_ONLY.
@@ -566,7 +559,7 @@ impl Server {
         endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
     ) -> Result<Self, ServerError> {
-        Self::new_inner(endpoints, verified, None, false)
+        Self::new_inner(endpoints, verified, None, false, None)
     }
 
     /// Variante isolée : chaque adresse et chaque pair doit appartenir à 198.18/15.
@@ -581,7 +574,7 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(endpoints, verified, Some(allowed_peers), false)
+        Self::new_inner(endpoints, verified, Some(allowed_peers), false, None)
     }
 
     pub fn new_active_candidate(
@@ -598,14 +591,51 @@ impl Server {
         {
             return Err(ServerError::InvalidPolicy);
         }
-        Self::new_inner(endpoints, verified, Some(peers), true)
+        Self::new_inner(endpoints, verified, Some(peers), true, None)
     }
 
+    pub async fn with_listener_config(
+        path: PathBuf,
+        identity: listeners::Identity,
+        verified: VerifiedPolicy,
+        peers: Option<Vec<IpAddr>>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let active = identity.active;
+        if peers.as_ref().is_some_and(|p| {
+            p.is_empty()
+                || p.len() > 32
+                || !p.iter().all(|ip| {
+                    if active {
+                        kvp_transport_quic::is_active_candidate_ip(*ip)
+                    } else {
+                        is_isolated_lab_ip(*ip)
+                    }
+                })
+        }) {
+            return Err(ServerError::InvalidPolicy.into());
+        }
+        if active && peers.is_none() {
+            return Err(ServerError::InvalidPolicy.into());
+        }
+        let controller = listeners::ListenerController::open(path, identity).await?;
+        if controller
+            .runtime()
+            .config
+            .listeners
+            .iter()
+            .any(|x| x.enabled && !x.bind.is_loopback())
+            && peers.is_none()
+        {
+            return Err(ServerError::InvalidPolicy.into());
+        }
+        Self::new_inner(vec![], verified, peers, active, Some(controller)).map_err(Into::into)
+    }
     fn new_inner(
         endpoints: Vec<Endpoint>,
         verified: VerifiedPolicy,
         allowed_lab_peers: Option<Vec<IpAddr>>,
         active_candidate: bool,
+        listeners: Option<listeners::ListenerController>,
     ) -> Result<Self, ServerError> {
         let mut addresses = Vec::with_capacity(endpoints.len());
         for endpoint in &endpoints {
@@ -614,15 +644,17 @@ impl Server {
                 .map_err(|_| ServerError::InvalidPolicy)?;
             addresses.push(address);
         }
-        if if active_candidate {
-            addresses.is_empty()
-                || addresses.len() > 2
-                || !addresses
-                    .iter()
-                    .all(|a| a.port() != 0 && kvp_transport_quic::is_active_candidate_ip(a.ip()))
-        } else {
-            !valid_listener_addresses(&addresses, allowed_lab_peers.is_some())
-        } {
+        if listeners.is_none()
+            && if active_candidate {
+                addresses.is_empty()
+                    || addresses.len() > 2
+                    || !addresses.iter().all(|a| {
+                        a.port() != 0 && kvp_transport_quic::is_active_candidate_ip(a.ip())
+                    })
+            } else {
+                !valid_listener_addresses(&addresses, allowed_lab_peers.is_some())
+            }
+        {
             return Err(ServerError::InvalidPolicy);
         }
         let policy = verified.policy();
@@ -648,10 +680,12 @@ impl Server {
                 control: None,
                 router,
                 provider_runs: BTreeMap::new(),
+                listeners: listeners.clone(),
             })),
             allowed_lab_peers,
             active_candidate,
             source: None,
+            listeners,
         })
     }
 
@@ -673,6 +707,21 @@ impl Server {
         Ok(())
     }
 
+    pub fn listener_addresses(&self) -> Vec<std::net::SocketAddr> {
+        if let Some(controller) = &self.listeners {
+            controller
+                .runtime()
+                .live
+                .iter()
+                .map(|x| std::net::SocketAddr::new(x.spec.bind, x.spec.port))
+                .collect()
+        } else {
+            self.endpoints
+                .iter()
+                .filter_map(|e| e.local_addr().ok())
+                .collect()
+        }
+    }
     pub fn set_policy_source(&mut self, source: PolicySource) {
         if let Ok(mut state) = self.state.lock() {
             state.revision_store = Some(source.store.clone());
@@ -684,16 +733,37 @@ impl Server {
         let audit_mode = AuditMode::from_verified(&self.policy);
         tokio::pin!(shutdown);
         let mut timer = tokio::time::interval(Duration::from_secs(1));
+        let mut configured = self.listeners.as_ref().map(|x| x.subscribe());
+        let mut live = self
+            .listeners
+            .as_ref()
+            .map(|x| x.runtime().live.clone())
+            .unwrap_or_else(|| listeners::legacy(&self.endpoints));
         let mut accepting = start_accepts(
-            &self.endpoints,
+            &live,
             &self.grants,
             &self.allowed_lab_peers,
             self.active_candidate,
         );
         'server: loop {
-            let mut authenticated = tokio::select! {
+            let (listener_index, mut authenticated) = tokio::select! {
+                biased;
                 _ = &mut shutdown => break,
+                changed=async {
+                    if let Some(receiver)=&mut configured {receiver.changed().await.is_ok()}
+                    else {std::future::pending::<bool>().await}
+                }=>{
+                    if !changed {break}
+                    live=configured.as_mut().expect("listener watch").borrow_and_update().live.clone();
+                    accepting.abort_all();
+                    accepting=start_accepts(&live,&self.grants,&self.allowed_lab_peers,self.active_candidate);
+                    continue;
+                },
                 _ = timer.tick() => {
+                    if let Some(controller)=&self.listeners {
+                        let active=self.state.lock().expect("state lock").sessions.values().map(|x|x.listener_id.clone()).collect();
+                        controller.retire_idle(&active);
+                    }
                     if let Some(source) = &mut self.source {
                         // Garde le même verrou du contrôle jusqu'à l'application : une commande
                         // de création ne peut pas introduire une collision après validation.
@@ -722,7 +792,7 @@ impl Server {
                                     self.grants = grants;
                                     self.policy = next;
                                     accepting.abort_all();
-                                    accepting = start_accepts(&self.endpoints, &self.grants, &self.allowed_lab_peers, self.active_candidate);
+                                    accepting = start_accepts(&live, &self.grants, &self.allowed_lab_peers, self.active_candidate);
                                     event(audit_mode, "policy_applied", "", "", 0);
                                 }
                                 _ => { event(audit_mode, "policy_build_failed", "", "", 0); break; }
@@ -739,9 +809,9 @@ impl Server {
                 result = accepting.join_next() => {
                     match result {
                         Some(Ok((index, result))) => {
-                            restart_accept(&mut accepting, index, &self.endpoints, &self.grants, &self.allowed_lab_peers, self.active_candidate);
+                            restart_accept(&mut accepting, index, &live, &self.grants, &self.allowed_lab_peers, self.active_candidate);
                             match result {
-                                Ok(session) => session,
+                                Ok(session) => (index,session),
                                 Err(kvp_transport_quic::Error::Timeout) => continue,
                                 _ => { event(audit_mode, "session_refused", "", "", 0); continue; }
                             }
@@ -797,6 +867,8 @@ impl Server {
                                 certificate_sha256: Some(certificate_sha256),
                                 admitted: false,
                                 closer: Some(authenticated.session.close_handle()),
+                                transport: authenticated.session.kind().as_str(),
+                                listener_id: live[listener_index].instance_id.clone(),
                             },
                         );
                         Some(state.epoch)
@@ -876,6 +948,7 @@ impl Server {
             }
         }
         accepting.abort_all();
+        self.state.lock().expect("state lock").sessions.clear();
         for endpoint in &self.endpoints {
             endpoint.close(0u8.into(), b"shutdown");
         }
@@ -1237,6 +1310,8 @@ mod generation_tests {
                 certificate_sha256: Some([1; 32]),
                 admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         assert!(remove_session_generation(&mut sessions, &key, [1; 16]));
@@ -1253,6 +1328,8 @@ mod generation_tests {
                 certificate_sha256: Some([2; 32]),
                 admitted: true,
                 closer: None,
+                transport: "quic_udp",
+                listener_id: "quic-0".into(),
             },
         );
         assert!(!remove_session_generation(&mut sessions, &key, [1; 16]));

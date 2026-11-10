@@ -220,36 +220,66 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         addresses.push((args[9].parse()?, second_chain, second_key));
     }
-    let mut endpoints = Vec::new();
-    for (address, chain, key) in addresses {
-        let endpoint = match (allowed_peers.is_some(), client_crl.as_ref()) {
-            (true, Some(crl)) => server_endpoint_policy_isolated_lab_with_client_crl(
-                address,
+    let (mut server, local_addresses) = if let Some(path) = optional_env("KVPN_LAB_LISTENERS_FILE")?
+    {
+        if args.len() != 8 {
+            return Err(
+                "LAB_ONLY : listeners JSON et arguments second-listen incompatibles".into(),
+            );
+        }
+        let server = Server::with_listener_config(
+            path.into(),
+            kvp_server::listeners::Identity {
                 chain,
                 key,
-                ca.clone(),
-                crl.clone(),
-            )?,
-            (false, Some(crl)) => server_endpoint_policy_lab_with_client_crl(
-                address,
-                chain,
-                key,
-                ca.clone(),
-                crl.clone(),
-            )?,
-            (true, None) => server_endpoint_policy_isolated_lab(address, chain, key, ca.clone())?,
-            (false, None) => server_endpoint_policy_lab(address, chain, key, ca.clone())?,
-        };
-        endpoints.push(endpoint);
-    }
-    let local_addresses = endpoints
-        .iter()
-        .map(|endpoint| endpoint.local_addr())
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut server = if let Some(peers) = allowed_peers {
-        Server::new_isolated_multi_lab(endpoints, policy, peers)?
+                ca,
+                crl: client_crl.clone(),
+                active: false,
+            },
+            policy,
+            allowed_peers.clone(),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        {
+            let addresses = server.listener_addresses();
+            (server, addresses)
+        }
     } else {
-        Server::new_multi_lab(endpoints, policy)?
+        let mut endpoints = Vec::new();
+        for (address, chain, key) in addresses {
+            let endpoint = match (allowed_peers.is_some(), client_crl.as_ref()) {
+                (true, Some(crl)) => server_endpoint_policy_isolated_lab_with_client_crl(
+                    address,
+                    chain,
+                    key,
+                    ca.clone(),
+                    crl.clone(),
+                )?,
+                (false, Some(crl)) => server_endpoint_policy_lab_with_client_crl(
+                    address,
+                    chain,
+                    key,
+                    ca.clone(),
+                    crl.clone(),
+                )?,
+                (true, None) => {
+                    server_endpoint_policy_isolated_lab(address, chain, key, ca.clone())?
+                }
+                (false, None) => server_endpoint_policy_lab(address, chain, key, ca.clone())?,
+            };
+            endpoints.push(endpoint);
+        }
+        let local_addresses = endpoints
+            .iter()
+            .map(|endpoint| endpoint.local_addr())
+            .collect::<Result<Vec<_>, _>>()?;
+        let server = if let Some(peers) = allowed_peers.clone() {
+            Server::new_isolated_multi_lab(endpoints, policy, peers)?
+        } else {
+            Server::new_multi_lab(endpoints, policy)?
+        };
+        (server, local_addresses)
     };
     server.set_policy_source(source);
     eprintln!(
