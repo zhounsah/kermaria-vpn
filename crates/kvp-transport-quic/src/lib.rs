@@ -3,6 +3,8 @@
 //! L'authentification mutuelle TLS et l'association certificat/organisation/hub sont
 //! obligatoires. Ce module n'expose aucune interface vers une carte réseau.
 pub mod datagram;
+pub mod tls_tcp;
+pub mod transport;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -44,6 +46,8 @@ pub enum Error {
     Transport,
     #[error("délai de connexion ou d'entrée dépassé")]
     Timeout,
+    #[error("chemin réseau indisponible avant authentification")]
+    Connectivity,
     #[error("protocole ou version incompatible")]
     Protocol,
     #[error("association certificat/organisation/hub refusée")]
@@ -717,8 +721,11 @@ async fn connect_from(
         .map_err(|_| Error::Transport)?;
     let connection = tokio::time::timeout(DEADLINE, connecting)
         .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(|_| Error::Transport)?;
+        .map_err(|_| Error::Connectivity)?
+        .map_err(|error| match error {
+            quinn::ConnectionError::TimedOut | quinn::ConnectionError::Reset => Error::Connectivity,
+            _ => Error::Transport,
+        })?;
     let (mut send, mut recv) = tokio::time::timeout(DEADLINE, connection.open_bi())
         .await
         .map_err(|_| Error::Timeout)?
