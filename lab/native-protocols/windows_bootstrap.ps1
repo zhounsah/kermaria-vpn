@@ -19,7 +19,7 @@ foreach($sid in @('S-1-5-18','S-1-5-32-544')){
 }
 Set-Acl C:\LAB_ONLY $acl
 [ordered]@{mode='LAB_ONLY';machine=$machine;computer=$env:COMPUTERNAME;os=(Get-CimInstance Win32_OperatingSystem).Caption} | ConvertTo-Json | Set-Content C:\LAB_ONLY\ready.json -Encoding UTF8
-cmd.exe /c 'echo KVPN_LAB_WINDOWS_READY > COM1'
+if($env:COMPUTERNAME -ceq 'KVP-NATIVE-LAB'){cmd.exe /c 'echo KVPN_LAB_WINDOWS_READY > COM1'}
 $end=(Get-Date).AddHours(2)
 while((Get-Date) -lt $end){
     $media=Get-Volume | Where-Object {$_.DriveLetter -and (Test-Path ($_.DriveLetter+':\KVPN-NATIVE-TEST.txt'))} | Select-Object -First 1
@@ -48,11 +48,11 @@ while((Get-Date) -lt $end){
         if(!(Test-Path (Join-Path $destination 'Kermaria.NativeLab.exe'))){throw 'Exécutable du banc absent'}
         $process=Start-Process (Join-Path $destination 'Kermaria.NativeLab.exe') -ArgumentList '--lab-only' -Wait -PassThru -RedirectStandardOutput C:\LAB_ONLY\native-output.txt -RedirectStandardError C:\LAB_ONLY\native-error.txt
         [ordered]@{exitCode=$process.ExitCode;machineId=$machine;computer=$env:COMPUTERNAME;completedUtc=[DateTime]::UtcNow.ToString('O')} | ConvertTo-Json | Set-Content -LiteralPath C:\LAB_ONLY\native-exit.json -Encoding UTF8
-        cmd.exe /c ('echo KVPN_NATIVE_EXIT_'+$process.ExitCode+' > COM1')
+        if($env:COMPUTERNAME -ceq 'KVP-NATIVE-LAB'){cmd.exe /c ('echo KVPN_NATIVE_EXIT_'+$process.ExitCode+' > COM1')}
         exit $process.ExitCode
     } catch {
         $_.Exception.GetType().Name | Set-Content C:\LAB_ONLY\bootstrap-error.txt
-        cmd.exe /c 'echo KVPN_LAB_PAYLOAD_REJECTED > COM1'
+        if($env:COMPUTERNAME -ceq 'KVP-NATIVE-LAB'){cmd.exe /c 'echo KVPN_LAB_PAYLOAD_REJECTED > COM1'}
         break
     }
 }

@@ -154,7 +154,8 @@ internal static class Program
                 return 0;
             }
             LabConfig c = Check(args);
-            try { serial = new FileStream(@"\\.\COM1", FileMode.Open, FileAccess.Write, FileShare.ReadWrite); } catch (IOException) { }
+            if (c.LabHypervisor == "QEMU")
+                try { serial = new FileStream(@"\\.\COM1", FileMode.Open, FileAccess.Write, FileShare.ReadWrite); } catch (IOException) { }
             Console.WriteLine("LAB_PROTOCOL_SCOPE=" + string.Join(",", c.Protocols ?? ["wireguard", "ikev2", "l2tp_ipsec"]));
             Emit("preparing"); prepared = true; await Script("Prepare");
             speed = c.SpeedTest;
