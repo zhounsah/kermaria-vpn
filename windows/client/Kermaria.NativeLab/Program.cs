@@ -9,7 +9,7 @@ using System.Text.Json;
 using Kermaria.Agent;
 using Kermaria.NativeVpn;
 
-internal sealed record LabConfig(Guid MachineId, string ServerName, string ServerAddress, string WireguardPublicKey, string WireguardLibrarySha256, string ServerCertificateThumbprint, string[]? Protocols = null);
+internal sealed record LabConfig(Guid MachineId, string ServerName, string ServerAddress, string WireguardPublicKey, string WireguardLibrarySha256, string ServerCertificateThumbprint, string[]? Protocols = null, SpeedTestOptions? SpeedTest = null);
 internal sealed record Pbk(string Protocol, Guid CampaignId, Guid EntryId, string EntryName, string PhonebookPath, string PhonebookSha256);
 
 internal static class Program
@@ -21,6 +21,15 @@ internal static class Program
     static readonly string CampaignToken = Guid.NewGuid().ToString("N");
     static FileStream? serial;
     static string Dir => L3ActiveProfiles.DirectoryPath;
+    static SpeedTestOptions? speed;
+    static void SpeedRecord(object item)
+    {
+        Events.Add(item); string line = JsonSerializer.Serialize(item, NativeGrantVerifier.Json);
+        Console.WriteLine(line);
+        if (serial is not null) { serial.Write(Encoding.UTF8.GetBytes(line + "\n")); serial.Flush(); }
+        File.WriteAllText(@"C:\LAB_ONLY
+ative-results.json", JsonSerializer.Serialize(Events, NativeGrantVerifier.Json));
+    }
     static void Emit(string stage, string? protocol = null, int? cycle = null, string? errorType = null, int? pingSuccess = null)
     {
         if (stage == "failed") failureCount++;
@@ -76,6 +85,7 @@ internal static class Program
         using var search = new ManagementObjectSearcher("SELECT Manufacturer, Model FROM Win32_ComputerSystem");
         var systems = search.Get().Cast<ManagementObject>().ToArray();
         if (systems.Length != 1 || !((string?)systems[0]["Manufacturer"] ?? "").Contains("QEMU", StringComparison.OrdinalIgnoreCase) && !((string?)systems[0]["Model"] ?? "").Contains("QEMU", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("QEMU requis");
+        if (config.SpeedTest is { } s && (s.Seconds is < 10 or > 60 || s.Repetitions is < 1 or > 5 || s.WarmupSeconds is < 1 or > 5)) throw new InvalidDataException("Mesure de débit hors bornes");
         return config;
     }
     static async Task<bool> Run(NativeClientProfile profile, ECDsa key, Guid machine, int cycle)
@@ -100,7 +110,8 @@ internal static class Program
             }
             Emit("probe", profile.Protocol, cycle, pingSuccess: success);
             if (success != 3) throw new IOException("Sondes ICMP incomplètes");
-            await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15)));
+            if (speed is not null) await TcpSpeedTest.RunAsync(profile.Protocol, profile.LocalIp, profile.PeerIp, speed, SpeedRecord, stop.Token);
+            else await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15)));
             if (task.IsCompleted) await task;
             if (cycle == 2)
             {
@@ -142,6 +153,8 @@ internal static class Program
             try { serial = new FileStream(@"\\.\COM1", FileMode.Open, FileAccess.Write, FileShare.ReadWrite); } catch (IOException) { }
             Console.WriteLine("LAB_PROTOCOL_SCOPE=" + string.Join(",", c.Protocols ?? ["wireguard", "ikev2", "l2tp_ipsec"]));
             Emit("preparing"); prepared = true; await Script("Prepare");
+            speed = c.SpeedTest;
+            if (speed is not null) await TcpSpeedTest.RunAsync("baseline", "198.18.90.2", c.ServerAddress, speed, SpeedRecord, CancellationToken.None);
             var pbks = JsonSerializer.Deserialize<Pbk[]>(File.ReadAllText(Path.Combine(Dir, "pbk.json")), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidDataException();
             NativeRasProfile Ras(string protocol) { var p = pbks.Single(x => x.Protocol == protocol); return new(p.PhonebookPath, p.PhonebookSha256, p.EntryName, p.EntryId, p.CampaignId, protocol == "ikev2" ? "MachineCertificate" : "LabMschapV2", protocol == "ikev2" ? null : "lab-client", null, protocol == "ikev2" ? null : Path.Combine(Dir, "native-ppp.key"), c.ServerCertificateThumbprint.ToUpperInvariant()); }
             NativeClientProfile Profile(string id, string protocol, ushort port, string local, string peer, NativeRasProfile? ras = null, NativeWireGuardProfile? wg = null) => new(id, "LAB_ONLY " + protocol, protocol, "org-lab", "hub-lab", c.ServerAddress, port, c.ServerName, local, peer, [peer + "/32"], ras, wg);
@@ -150,7 +163,7 @@ internal static class Program
             WriteJson("native-trust.json", new NativeTrustDocument("kermaria-native-trust-v1", "LAB_ONLY", c.MachineId, Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())));
             WriteJson("native-profiles.json", new NativeProfileDocument("kermaria-native-profiles-v1", "LAB_ONLY", c.MachineId, profiles));
             WriteJson("invalid-grant.json", new { invalid = true });
-            foreach (var profile in profiles.Where(p => c.Protocols is null || c.Protocols.Contains(p.Protocol, StringComparer.Ordinal))) for (int cycle = 1; cycle <= 2; cycle++) if (!await Run(profile, key, c.MachineId, cycle)) throw new TimeoutException("Nettoyage natif non confirmé");
+            foreach (var profile in profiles.Where(p => c.Protocols is null || c.Protocols.Contains(p.Protocol, StringComparer.Ordinal))) for (int cycle = 1; cycle <= (speed is null ? 2 : 1); cycle++) if (!await Run(profile, key, c.MachineId, cycle)) throw new TimeoutException("Nettoyage natif non confirmé");
             result = 0;
         }
         catch (Exception ex) { if (prepared) Emit("failed", errorType: ex.GetType().Name); else Console.Error.WriteLine("Contexte ou configuration LAB_ONLY refusé : " + ex.GetType().Name); }

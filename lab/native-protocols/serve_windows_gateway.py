@@ -16,6 +16,7 @@ import subprocess as sp
 import threading
 import time
 from run_linux_lab import BASE, RUNTIME, run, write, snapshot
+from speedtest_server import SpeedServer
 
 
 def qmp(command):
@@ -47,6 +48,7 @@ def main():
     parser.add_argument("--lab-only", action="store_true", required=True)
     parser.add_argument("--minutes", type=int, default=30)
     parser.add_argument("--resume-owned", action="store_true")
+    parser.add_argument("--speedtest", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.minutes <= 60 or os.geteuid() != 0:
         raise RuntimeError("Invalid lab scope")
@@ -65,6 +67,9 @@ def main():
     root = mount / "windows-gateway-01/root"
     processes = []
     summary = {"mode": "LAB_ONLY_WINDOWS_INTEROP", "guest_pid": pid, "server_to_client": []}
+    speed_servers = []
+    speed_lock = threading.Lock()
+    summary["speedtests"] = []
     httpd = None
     mounted = False
     tap_created = False
@@ -117,6 +122,13 @@ def main():
             for subnet, interface in [("10.254.85.0/30", "ppp+"), ("10.254.86.0/30", "kvpwg")]:
                 firewall("-A", chain, "-i" if chain == "INPUT" else "-o", interface, "-p", "icmp", "-s", subnet, "-d", subnet, "-j", "ACCEPT")
             firewall("-A", chain, "-p", "icmp", "-s", "10.254.84.0/30", "-d", "10.254.84.0/30", "-m", "policy", "--dir", direction, "--pol", "ipsec", "-j", "ACCEPT")
+        if args.speedtest:
+            firewall("-A", "INPUT", "-s", "198.18.90.2", "-d", "198.18.90.1", "-p", "tcp", "--dport", "5201", "-j", "ACCEPT")
+            firewall("-A", "INPUT", "-s", "198.18.90.2", "-p", "icmp", "-j", "ACCEPT")
+            for chain, direction in [("INPUT", "in"), ("OUTPUT", "out")]:
+                for subnet, interface in [("10.254.85.0/30", "ppp+"), ("10.254.86.0/30", "kvpwg")]:
+                    firewall("-A", chain, "-i" if chain == "INPUT" else "-o", interface, "-p", "tcp", "-s", subnet, "-d", subnet, "-j", "ACCEPT")
+                firewall("-A", chain, "-p", "tcp", "-s", "10.254.84.0/30", "-d", "10.254.84.0/30", "-m", "policy", "--dir", direction, "--pol", "ipsec", "-j", "ACCEPT")
         if not args.resume_owned:
             run(["ip", "link", "add", "kvpwg", "type", "wireguard"])
             tool("/usr/bin/wg", "setconf", "kvpwg", "/run/wg.conf")
@@ -143,6 +155,9 @@ def main():
                 pass
         httpd = http.server.ThreadingHTTPServer(("198.18.90.1", 8080), functools.partial(Quiet, directory=str(root / "run/pki-public")))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        if args.speedtest:
+            for protocol, server, client in [("baseline", "198.18.90.1", "198.18.90.2"), ("wireguard", "10.254.86.1", "10.254.86.2"), ("ikev2", "10.254.84.1", "10.254.84.2"), ("l2tp_ipsec", "10.254.85.1", "10.254.85.2")]:
+                speed_servers.append(SpeedServer(server, client, protocol, summary["speedtests"], speed_lock))
         print("LAB_ONLY gateway ready: 198.18.90.1; three engines; deny-default; no uplink", flush=True)
         serial = RUNTIME / "windows-serial-02.log"
         offset = 0
@@ -175,6 +190,8 @@ def main():
             time.sleep(0.5)
         raise TimeoutError("Bounded Windows lab deadline")
     finally:
+        for speed_server in speed_servers:
+            speed_server.close()
         if httpd:
             httpd.shutdown()
         for process in reversed(processes):
