@@ -13,6 +13,16 @@ def summarize(client, gateway):
         raise ValueError("Benchmark did not complete successfully")
     if server.get("host_network_unchanged") is not True or any("error_type" in x for x in server.get("speedtests", [])):
         raise ValueError("Server/scope evidence contains errors")
+    report = summarize_events(events, server)
+    report["scope"] = "LAB_ONLY_TCP_SINGLE_STREAM_WINDOWS_VM_TO_ISOLATED_LINUX_GATEWAY"
+    report["host_network_unchanged"] = True
+    return report
+
+
+def summarize_events(events, server):
+    """Validate paired observations; caller must separately validate execution scope and completion."""
+    if any(e.get("stage") == "failed" for e in events) or any("error_type" in x for x in server.get("speedtests", [])):
+        raise ValueError("Benchmark records contain errors")
     observations = [e for e in events if e.get("stage") == "speed_result"]
     peers = server["speedtests"]
     if len(observations) != 32 or len(peers) != 32:
@@ -33,9 +43,9 @@ def summarize(client, gateway):
         rate = item["bytes"] * 8 / item["receiverSeconds"] / 1000000
         if abs(rate - item["receiverMbitPerSecond"]) > 0.00001 or abs(rate - other["receiverMbitPerSecond"]) > 0.00001:
             raise ValueError("Useful receiver rate arithmetic mismatch")
-    report = {"scope": "LAB_ONLY_TCP_SINGLE_STREAM_WINDOWS_VM_TO_ISOLATED_LINUX_GATEWAY",
+    report = {"scope": "LAB_ONLY_TCP_SINGLE_STREAM",
               "method": "3 x 15 seconds each direction, 2 second warmups excluded, 256 KiB random payload frames",
-              "host_network_unchanged": True, "results": {}}
+              "results": {}}
     addresses = {"baseline": ("198.18.90.2", "198.18.90.1"), "wireguard": ("10.254.86.2", "10.254.86.1"),
                  "ikev2": ("10.254.84.2", "10.254.84.1"), "l2tp_ipsec": ("10.254.85.2", "10.254.85.1")}
     for protocol, pair in addresses.items():
