@@ -34,6 +34,10 @@ internal sealed class RelayService : IHostedService
             foreach (var name in new[] { "service.json", "kvp-server-lab.exe", "server.der", "server-key.der", "client-ca.der", "client.crl", "policy.json", "policy.sig", "policy-public.bin", "journal-key.bin", "policy-state", "stdout.log", "stderr.log" })
                 Protection.File(P(name), name is "service.json" or "server-key.der" or "journal-key.bin" or "policy-state" or "stdout.log" or "stderr.log");
             var config = RelayConfig.Parse(System.IO.File.ReadAllBytes(P("service.json")));
+            if (config.ListenerConfigFile is { } listenerConfigFile) {
+                Protection.Directory(Path.GetDirectoryName(listenerConfigFile)!);
+                Protection.File(listenerConfigFile, true);
+            }
             shutdownSeconds = config.ShutdownSeconds;
             binaryLock = new FileStream(P("kvp-server-lab.exe"), FileMode.Open, FileAccess.Read, FileShare.Read);
             config.VerifyBinary(binaryLock);
@@ -48,8 +52,9 @@ internal sealed class RelayService : IHostedService
             info.Environment["KVPN_LAB_POLICY_STATE"] = P("policy-state");
             info.Environment["KVPN_LAB_POLICY_JOURNAL_KEY"] = P("journal-key.bin");
             info.Environment["KVPN_LAB_ALLOWED_PEERS"] = string.Join(',', config.AllowedPeers);
+            if (config.ListenerConfigFile is { } listenersFile) info.Environment["KVPN_LAB_LISTENERS_FILE"] = listenersFile;
             foreach (var arg in new[] { config.Listeners[0], P("server.der"), P("server-key.der"), P("client-ca.der"), P("policy.json"), P("policy.sig"), P("policy-public.bin") }) info.ArgumentList.Add(arg);
-            if (config.Listeners.Length == 2) { info.ArgumentList.Add("--second-listen"); info.ArgumentList.Add(config.Listeners[1]); }
+            if (config.ListenerConfigFile is null && config.Listeners.Length == 2) { info.ArgumentList.Add("--second-listen"); info.ArgumentList.Add(config.Listeners[1]); }
             job = Job.Create();
             process = Process.Start(info) ?? throw new InvalidOperationException("Création du relais impossible.");
             try { Job.Assign(job, process); } catch { process.Kill(true); throw; }

@@ -6,6 +6,7 @@ import { ProviderPlanForm } from "./ProviderPlanForm";
 import { ProviderRuntimePanel } from "./ProviderRuntimePanel";
 import { UpdateSection } from "./UpdateSection";
 import { NetworkAccessSection } from "./NetworkAccessSection";
+import { ListenersSection } from "./ListenersSection";
 import { ProviderConnectAttempt } from "./api";
 import { deploymentLabel, deploymentSubtitle, loadDeploymentInfo, type DeploymentInfo } from "./deploymentMode";
 
@@ -21,7 +22,7 @@ const dictionaries = {
     workstation: "Poste", gateway: "Passerelle", closeClient: "Déconnecter", closeClientTitle: "Déconnecter cette session", closeClientHint: "Cette action ferme la session observée. En cas d'erreur, réessayez avec le même motif ; une nouvelle connexion ne sera pas fermée.", clientClosed: "Déconnexion confirmée ou demande déjà traitée.",
     realDelete: "Supprimer un hub administratif vide", deleteHint: "Seuls les hubs administratifs vides peuvent être supprimés. Après une erreur, réessayez avec les mêmes champs.", deleted: "Suppression confirmée ou demande reprise par le moteur.", delete: "Supprimer",
 
-    updates: "Mises à jour", dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
+    updates: "Mises à jour", dashboard: "Tableau de bord", servers: "Serveurs et HA", hubs: "Hubs", portsPage: "Ports", listeners: "Listeners VPN", diagnostics: "Diagnostics", clients: "Clients", identities: "Identités", policies: "Politiques", audit: "Journal", settings: "Paramètres",
     observedPorts: "Ports observés", noPorts: "Aucun port observé dans cet instantané.", diagnosticsHint: "État de l’API et du moteur à la dernière actualisation. Aucune mesure de connectivité ou de route Windows.", configured: "Configuré", notConfigured: "Non configuré", engineRead: "Lecture moteur", engineControl: "Contrôle moteur", hubCount: "Hubs observés", portCount: "Ports observés", sessionCount: "Sessions observées", noEngineSnapshot: "Instantané moteur indisponible ; les nombres de ports et sessions ne sont pas connus.",
     effectiveSessions: "Sessions authentifiées du moteur", policyRevision: "Révision appliquée", inspectGrant: "Lire le droit L3", noGrant: "Aucun droit L3 démontré pour cette session.", noEffectiveSessions: "Aucune session authentifiée observée.", policyHint: "Lecture seule du droit issu de la politique appliquée par le moteur. Une route affichée ne prouve pas sa présence dans Windows.", signedRoutes: "Routes autorisées", splitDns: "DNS split tunnel autorisé", policyHash: "Empreinte de politique", noSignedRoutes: "Aucune route autorisée", noSplitDns: "Aucun DNS autorisé",
 
@@ -44,7 +45,7 @@ const dictionaries = {
     providers: "Engine protocols", providerHint: "Implemented capabilities do not prove configuration or connectivity. QUIC readiness is unverified; no automatic fallback.", providerUnavailable: "Protocol inventory unavailable.", unsupported: "Unsupported", readinessUnknown: "Availability unverified", quicObserved: "Observed admitted QUIC sessions", yes: "Yes", no: "No",
 
     workstation: "Device", gateway: "Gateway", closeClient: "Disconnect", closeClientTitle: "Disconnect this session", closeClientHint: "This closes the observed session. If an error occurs, retry with the same reason; a new connection will not be closed.", clientClosed: "Disconnection confirmed or request already processed.",
-    updates: "Updates", dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", portsPage: "Ports", diagnostics: "Diagnostics", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
+    updates: "Updates", dashboard: "Dashboard", servers: "Servers and HA", hubs: "Hubs", portsPage: "Ports", listeners: "Listeners VPN", diagnostics: "Diagnostics", clients: "Clients", identities: "Identities", policies: "Policies", audit: "Audit log", settings: "Settings",
     observedPorts: "Observed ports", noPorts: "No ports observed in this snapshot.", diagnosticsHint: "API and engine state at the last refresh. This is not a Windows route or connectivity measurement.", configured: "Configured", notConfigured: "Not configured", engineRead: "Engine read", engineControl: "Engine control", hubCount: "Observed hubs", portCount: "Observed ports", sessionCount: "Observed sessions", noEngineSnapshot: "Engine snapshot unavailable; port and session counts are unknown.",
     effectiveSessions: "Authenticated engine sessions", policyRevision: "Applied revision", inspectGrant: "Read L3 grant", noGrant: "No L3 grant demonstrated for this session.", noEffectiveSessions: "No authenticated sessions observed.", policyHint: "Read-only grant from the policy applied by the engine. A displayed route does not prove its presence in Windows.", signedRoutes: "Authorized routes", splitDns: "Authorized split DNS", policyHash: "Policy fingerprint", noSignedRoutes: "No authorized routes", noSplitDns: "No authorized DNS",
 
@@ -66,13 +67,13 @@ const dictionaries = {
 
 type Lang = keyof typeof dictionaries;
 
-type Page = "updates" | "dashboard" | "servers" | "hubs" | "portsPage" | "diagnostics" | "clients" | "identities" | "policies" | "audit" | "settings";
+type Page = "updates" | "dashboard" | "servers" | "hubs" | "portsPage" | "listeners" | "diagnostics" | "clients" | "identities" | "policies" | "audit" | "settings";
 
 type Data = { organization: string; hubs: Hub[]; audit: Audit[]; engine: EngineSnapshot | null; providers: ProviderInventory | null; capabilities: Capabilities };
 
 const nav: { id: Page; icon: typeof Server }[] = [
 
-  { id: "dashboard", icon: LayoutDashboard }, { id: "servers", icon: Server }, { id: "hubs", icon: Boxes }, { id: "portsPage", icon: Activity }, { id: "clients", icon: Monitor },
+  { id: "dashboard", icon: LayoutDashboard }, { id: "servers", icon: Server }, { id: "hubs", icon: Boxes }, { id: "portsPage", icon: Activity }, { id: "listeners", icon: Server }, { id: "clients", icon: Monitor },
 
   { id: "updates", icon: RefreshCw }, { id: "identities", icon: KeyRound }, { id: "policies", icon: ShieldCheck }, { id: "diagnostics", icon: CircleAlert }, { id: "audit", icon: ClipboardList }, { id: "settings", icon: Settings }
 
@@ -326,6 +327,8 @@ export default function App() {
 
           {!token && <form className="login-bar" onSubmit={e => { e.preventDefault(); void login(); }}><div className="login-intro"><LockKeyhole size={22}/><div><strong>{t.login}</strong><p>{t.tokenHint}</p></div></div>{deployment?.windowsAuthentication !== false && <button type="button" className="primary" disabled={busy} onClick={() => void loginWindows()}>{language === "fr" ? "Connexion Windows" : "Windows sign-in"}</button>}{!deployment?.windowsAuthentication && <><label className="token-field"><span>{t.token}</span><input type="password" value={tokenInput} onChange={e => setTokenInput(e.target.value)} autoComplete="off" required minLength={32}/></label><button className="primary" disabled={busy}>{busy ? t.pending : t.connect}</button></>}</form>}
 
+          {page === "listeners" && token && data && <ListenersSection key={`${data.organization}:${token}`} csrf={token} organization={data.organization} canRead={data.capabilities.role === "admin" && canUse(data.capabilities, "engine.listeners.read")} canWrite={data.capabilities.role === "admin" && canUse(data.capabilities, "engine.listeners.write")} />}
+          {page === "listeners" && !token && <Panel title={t.listeners} icon={<Server size={21}/>}><div className="empty">{t.unauth}</div></Panel>}
           {page === "policies" && token && data && <NetworkAccessSection csrf={token} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && token && data && <UpdateSection csrf={token} organization={data.organization} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && !token && <Panel title={t.updates} icon={<RefreshCw size={21}/>}><div className="empty">{t.unauth}</div></Panel>}
@@ -333,7 +336,7 @@ export default function App() {
 
           {(page === "dashboard" || page === "hubs") && data?.engine && <Panel title={t.realHubs} icon={<Server size={21}/>} actions={<div className="actions"><button className="secondary" disabled={busy || !canUse(data?.capabilities, "engine.hub.delete", true)} onClick={() => { setSessionTarget(null); setDeleteForm(true); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}>{t.realDelete}</button><button className="primary" disabled={busy || !canUse(data?.capabilities, "engine.hub.create", true)} onClick={() => { setSessionTarget(null); setDeleteForm(false); setRealForm(true); operationKey.current = crypto.randomUUID(); setShowForm(true); }}><Plus size={17}/>{t.realCreate}</button></div>}><div className="table-wrap"><table><thead><tr><th>{t.id}</th><th>{t.ports}</th><th>{t.trafficCounters}</th></tr></thead><tbody>{data.engine.hubs.map(hub => <tr key={hub.id}><td>{hub.id}</td><td>{hub.ports.map(port => `${port.id}: ${port.state === "connected" ? t.portConnected : port.state === "disconnected" ? t.portDisconnected : t.portUnknown}`).join(", ") || "—"}</td><td>{hub.counters.received} ({hub.counters.receivedBytes}) / {hub.counters.forwarded} ({hub.counters.forwardedBytes}) / {hub.counters.dropped}</td></tr>)}</tbody></table></div></Panel>}
 
-          {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>{t.workstation}</th><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>{t.action}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.clientId || "—"}{session.role === "gateway" && <> · {t.gateway}</>}</td><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td><button className="secondary" disabled={busy || session.role === "gateway" || !canUse(data?.capabilities, "engine.session.disconnect", true)} onClick={() => void chooseSession(session.hubId, session.portId)}>{t.closeClient}</button></td></tr>) : <tr><td colSpan={5}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
+          {(page === "dashboard" || page === "clients") && data?.engine && <Panel title={t.observedSessions} icon={<Monitor size={21}/>}><div className="table-wrap"><table><thead><tr><th>{t.workstation}</th><th>Hub</th><th>{t.port}</th><th>{t.status}</th><th>Transport</th><th>Listener</th><th>{t.action}</th></tr></thead><tbody>{data.engine.sessions.length ? data.engine.sessions.map(session => <tr key={`${session.hubId}/${session.portId}`}><td>{session.clientId || "—"}{session.role === "gateway" && <> · {t.gateway}</>}</td><td>{session.hubId}</td><td>{session.portId}</td><td>{t.portConnected}</td><td>{session.transport ?? (language === "fr" ? "Indisponible" : "Unavailable")}</td><td>{session.listenerId ?? (language === "fr" ? "Indisponible" : "Unavailable")}</td><td><button className="secondary" disabled={busy || session.role === "gateway" || !canUse(data?.capabilities, "engine.session.disconnect", true)} onClick={() => void chooseSession(session.hubId, session.portId)}>{t.closeClient}</button></td></tr>) : <tr><td colSpan={7}>{t.noSessions}</td></tr>}</tbody></table></div></Panel>}
 
           {page === "policies" && <Panel title={t.effectiveSessions} icon={<ShieldCheck size={21}/>} actions={token ? <button className="secondary" onClick={() => void refresh(token)} disabled={busy || policyBusy}><RefreshCw size={16}/>{t.refresh}</button> : undefined}>
             {!token ? <div className="empty">{t.unauth}</div> : data?.capabilities.role !== "admin" ? <div className="empty">{t.forbidden}</div> : <>
@@ -437,7 +440,7 @@ export default function App() {
           </Panel>}
           {page === "clients" && !data?.engine && <Panel title={t.observedSessions} icon={<CloudOff size={21}/>}><div className="empty">{t.engineText}</div></Panel>}
 
-          {!["dashboard", "hubs", "portsPage", "policies", "diagnostics", "audit", "clients", "updates"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
+          {!["dashboard", "hubs", "portsPage", "listeners", "policies", "diagnostics", "audit", "clients", "updates"].includes(page) && <Panel title={heading} icon={<Activity size={21}/>}><div className="empty"><CircleAlert size={26}/>{t.notAvailable}</div></Panel>}
 
         </main></div></div>
 

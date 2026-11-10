@@ -47,6 +47,10 @@ internal sealed class RelayService : IHostedService
             foreach (var name in new[] { "service.json", "kvp-server-active.exe", "server.der", "server-key.der", "client-ca.der", "client.crl", "policy.json", "policy.sig", "policy-public.bin", "journal-key.bin", "policy-state", "stdout.log", "stderr.log", "admin-audit.jsonl" })
                 Protection.File(P(name), name is "service.json" or "server-key.der" or "journal-key.bin" or "policy-state" or "stdout.log" or "stderr.log" or "admin-audit.jsonl");
             var config = ActiveConfig.Parse(System.IO.File.ReadAllBytes(P("service.json")));
+            if (config.ListenerConfigFile is { } listenerConfigFile) {
+                Protection.Directory(Path.GetDirectoryName(listenerConfigFile)!);
+                Protection.File(listenerConfigFile, true);
+            }
             crlPath = config.CrlPath ?? P("client.crl");
             crlHealthUri = config.CrlHealthUrl is null ? null : new Uri(config.CrlHealthUrl);
             Protection.Directory(Path.GetDirectoryName(crlPath)!);
@@ -65,9 +69,10 @@ internal sealed class RelayService : IHostedService
             info.Environment["KVPN_ACTIVE_POLICY_STATE"] = P("policy-state");
             info.Environment["KVPN_ACTIVE_POLICY_JOURNAL_KEY"] = P("journal-key.bin");
             info.Environment["KVPN_ACTIVE_ALLOWED_PEERS"] = string.Join(',', config.AllowedPeers);
+            if (config.ListenerConfigFile is { } listenersFile) info.Environment["KVPN_ACTIVE_LISTENERS_FILE"] = listenersFile;
             if(config.AdministrationFile is not null)ActiveAdministration.Load(config.AdministrationFile).Apply(info);
             foreach (var arg in new[] { config.Listeners[0], P("server.der"), P("server-key.der"), P("client-ca.der"), P("policy.json"), P("policy.sig"), P("policy-public.bin") }) info.ArgumentList.Add(arg);
-            if (config.Listeners.Length == 2) { info.ArgumentList.Add("--second-listen"); info.ArgumentList.Add(config.Listeners[1]); }
+            if (config.ListenerConfigFile is null && config.Listeners.Length == 2) { info.ArgumentList.Add("--second-listen"); info.ArgumentList.Add(config.Listeners[1]); }
             relayInfo = info;
             byte[] crlHash = ReadCrl();
             await RequireCrlEndpointAsync(crlHash,cancellationToken);

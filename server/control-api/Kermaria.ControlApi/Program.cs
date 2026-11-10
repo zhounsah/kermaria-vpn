@@ -191,7 +191,7 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
-    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read"]);
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read", "engine.listeners.read", "engine.listeners.write"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
         ("admin" or "auditor", "observe") => true,
@@ -201,7 +201,7 @@ public static class LabAuthorization
         ("admin", "engine.session.disconnect") => true,
         ("admin", "engine.enrollment.create") => true,
         ("admin", "engine.provider.plan" or "engine.provider.connect") => true,
-        ("admin", "engine.provider.runtime.read") => true,
+        ("admin", "engine.provider.runtime.read" or "engine.listeners.read" or "engine.listeners.write") => true,
         _ => false
     };
 }
@@ -243,7 +243,7 @@ public sealed class LabState : IDisposable
             while (reader.ReadLine() is { } line)
             {
                 var item = JsonSerializer.Deserialize<AuditEvent>(line) ?? throw new InvalidDataException("Journal invalide.");
-                if ((item.Action is "engine.provider.plan" or "engine.provider.connect") && item.Result == "intent")
+                if ((item.Action is "engine.provider.plan" or "engine.provider.connect" or "engine.listeners.write") && item.Result == "intent")
                 {
                     if (item.Key is not { } planKey || item.Fingerprint is null || providerPlanIntents.Count >= 10000 ||
                         !providerPlanIntents.TryAdd(planKey, (item.Actor, item.Organization, item.Fingerprint, item.Action)))
@@ -306,16 +306,21 @@ public sealed class LabState : IDisposable
         }
     }
 
-    public int BeginProviderPlan(Principal actor, Guid key, string fingerprint, string target, string correlationId, string action)
+    public int BeginProviderPlan(Principal actor, Guid key, string fingerprint, string target, string correlationId, string action) =>
+        BeginProviderPlan(actor, key, fingerprint, target, correlationId, action, out _);
+
+    public int BeginProviderPlan(Principal actor, Guid key, string fingerprint, string target, string correlationId, string action, out bool retry)
     {
         lock (sync)
         {
+            retry = false;
             if (mutations.ContainsKey(key) || enrollmentIntents.ContainsKey(key)) return 409;
             if (providerPlanIntents.TryGetValue(key, out var prior))
             {
                 var result = prior == (actor.Name, actor.Organization, fingerprint, action) ? "retry" : "replay_conflict";
                 if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, action, target, result, correlationId))) return 503;
-                return result == "retry" ? 200 : 409;
+                retry = result == "retry";
+                return retry ? 200 : 409;
             }
             if (providerPlanIntents.Count >= 10000) return 429;
             if (!Append(new(DateTimeOffset.UtcNow, actor.Name, actor.Organization, action, target, "intent", correlationId, key, fingerprint))) return 503;
@@ -618,6 +623,7 @@ public static class ControlApi
             state.Audit(principal, "api.request", context.Request.Path, context.Response.StatusCode.ToString(), correlation);
         });
 
+        ListenerEndpoints.Map(app, state, engine);
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
         var networkStore=NetworkAccessEndpoints.Map(app, state, settings.Organization, clock ?? TimeProvider.System, settings.NetworkAccessRoot);
         if(networkStore is not null && settings.NetworkAccessRoot is not null && networkAuthorityFactory is not null) {
@@ -1020,7 +1026,7 @@ public sealed record EngineCreateResult(string Mode, string Organization, string
 public sealed record EnginePort(uint Id, string State);
 public sealed record EngineCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
 public sealed record EngineHub(string Id, EnginePort[] Ports, EngineCounters Counters);
-public sealed record EngineSession(string HubId, uint PortId, string State,string? ClientId=null,string? Role=null);
+public sealed record EngineSession(string HubId, uint PortId, string State,string? ClientId=null,string? Role=null,string? Transport=null,string? ListenerId=null);
 public sealed record SessionTarget(string HubId, uint PortId, string Generation);
 public sealed record SessionTargets(string Mode, string Organization, SessionTarget[] Sessions);
 public sealed record EffectiveSession(string HubId, uint PortId, string Generation, string State, string? CertificateThumbprint);
@@ -1312,7 +1318,7 @@ public sealed partial class EngineStatusClient : IDisposable
             if (snapshot.Hubs.Any(h => h.Counters is null || !Counter(h.Counters.Received) || !Counter(h.Counters.ReceivedBytes) || !Counter(h.Counters.Forwarded) || !Counter(h.Counters.ForwardedBytes) || !Counter(h.Counters.Dropped) || !Counter(h.Counters.RateLimited) || !Counter(h.Counters.MacFlaps))) return null;
             // Ces deux compteurs sont des sous-ensembles des rejets du switch.
             if (snapshot.Hubs.Any(h => ulong.Parse(h.Counters.RateLimited, System.Globalization.CultureInfo.InvariantCulture) > ulong.Parse(h.Counters.Dropped, System.Globalization.CultureInfo.InvariantCulture) || ulong.Parse(h.Counters.MacFlaps, System.Globalization.CultureInfo.InvariantCulture) > ulong.Parse(h.Counters.Dropped, System.Globalization.CultureInfo.InvariantCulture))) return null;
-            if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
+            if (snapshot.Sessions.Any(s => s is null || s.State != "connected" || s.Transport is not (null or "quic_udp" or "tls_tcp") || (s.ListenerId is not null && !ListenerContract.ValidInstanceId(s.ListenerId)) || !snapshot.Hubs.Any(h => h.Id == s.HubId && h.Ports.Any(p => p.Id == s.PortId && p.State == "connected"))) || snapshot.Sessions.Select(s => (s.HubId, s.PortId)).Distinct().Count() != snapshot.Sessions.Length) return null;
             // Chaque port connecté doit correspondre à une session unique dans le même instantané.
             if (snapshot.Hubs.Sum(h => h.Ports.Count(p => p.State == "connected")) != snapshot.Sessions.Length) return null;
             snapshot=snapshot with{Mode=PublicMode(snapshot.Mode)};

@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Kermaria.QuicLab;
 
 public sealed record RelayConfig(string Schema, string Mode, string BinarySha256, string Organization,
-    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds)
+    string[] Listeners, string[] AllowedPeers, int ShutdownSeconds, string? ListenerConfigFile = null)
 {
     private static bool IsLabAddress(IPAddress address)
     {
@@ -18,6 +18,19 @@ public sealed record RelayConfig(string Schema, string Mode, string BinarySha256
     {
         byte[] bytes = address.GetAddressBytes();
         return (bytes[0] << 16) | (bytes[1] << 8) | bytes[2];
+    }
+
+    // Explicit local JSON under the application's protected ProgramData tree; no default path.
+    private static bool ValidListenerConfigPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFullPath(path), path, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetExtension(path), ".json", StringComparison.OrdinalIgnoreCase) ||
+            path.AsSpan(2).Contains(':')) return false;
+        var data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        if (string.IsNullOrWhiteSpace(data)) return false;
+        var root = Path.Combine(data, "KermariaVPN") + Path.DirectorySeparatorChar;
+        return path.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
     public static RelayConfig Parse(byte[] bytes)
@@ -34,6 +47,8 @@ public sealed record RelayConfig(string Schema, string Mode, string BinarySha256
             string.IsNullOrWhiteSpace(c.Organization) || c.Organization.Length > 128 || c.Organization.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.')) ||
             c.Listeners is null || c.Listeners.Length is < 1 or > 2 || c.AllowedPeers is null || c.AllowedPeers.Length is < 1 or > 32 || c.ShutdownSeconds is < 1 or > 30)
             throw new InvalidDataException("Configuration LAB_ONLY invalide.");
+        if (c.ListenerConfigFile is not null && !ValidListenerConfigPath(c.ListenerConfigFile))
+            throw new InvalidDataException("Chemin JSON listeners local absolu sous ProgramData KermariaVPN requis.");
         var listeners = new HashSet<IPEndPoint>();
         foreach (string? value in c.Listeners)
         {
