@@ -1,0 +1,27 @@
+{
+  "sourceCommit": "dd7dfcfda544efef87a549b4c9e759d9b0b44d50",
+  "scope": "LAB_ONLY_WINDOWS_SERVER_2025_NATIVE_CLIENT_WITH_LINUX_GATEWAY",
+  "target": "net10.0-windows/win-x64",
+  "files": [
+    {
+      "path": "Kermaria.NativeVpn.dll",
+      "sha256": "201D73AAC9F0639BBC3279806FECC3D9BF142B0C5BB79DEFD5E3B5D2F0F33D35"
+    },
+    {
+      "path": "Kermaria.Agent.dll",
+      "sha256": "0C3B37EC1174F0A9998CDCCBB8854901E0AFFEBD1C6CC1C8BB9577206A870563"
+    },
+    {
+      "path": "Kermaria.NativeLab.dll",
+      "sha256": "137920B003D0927F464AAF720BAC22B829579FF0173DBDABB5489E195F9F5DF0"
+    },
+    {
+      "path": "Kermaria.NativeLab.exe",
+      "sha256": "86C27F9660A4E24B03D88845560FEA84BC36D3DD84A0E6CF18D0CBE36ED34E22"
+    },
+    {
+      "path": "wireguard.dll",
+      "sha256": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3"
+    }
+  ]
+}

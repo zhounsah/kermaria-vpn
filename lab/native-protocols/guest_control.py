@@ -57,6 +57,14 @@ foreach($p in $pbks){[ordered]@{protocol=$p.Protocol;fields=[RasFields]::Inspect
 $c=Get-CimClass -Namespace root/StandardCimv2 -ClassName MSFT_NetQuickModeSA
 $c.CimClassProperties | Where-Object {$_.Name -match 'Direction|Cipher|Integrity|MmSaId|LocalEndpoint|RemoteEndpoint|IpProtocol|LocalPort|RemotePort'} | ForEach-Object {[ordered]@{name=$_.Name;type=$_.CimType.ToString();valueMap=@($_.Qualifiers | Where-Object Name -eq 'ValueMap' | Select-Object -ExpandProperty Value);values=@($_.Qualifiers | Where-Object Name -eq 'Values' | Select-Object -ExpandProperty Value)}} | ConvertTo-Json -Depth 5
 """,
+    "inspect-final": r"""
+$peers=@('10.254.84.1','10.254.85.1','10.254.86.1')
+$remaining=@(Get-NetRoute -AddressFamily IPv4 | Where-Object {$_.DestinationPrefix -in @('10.254.84.1/32','10.254.85.1/32','10.254.86.1/32')})
+$active=@(Get-NetAdapter -IncludeHidden | Where-Object {($_.Name -like 'Kermaria VPN *' -or $_.Name -like 'KVPN-LAB-*') -and $_.Status -eq 'Up'})
+$probes=@(foreach($peer in $peers){$ping=New-Object Net.NetworkInformation.Ping;try{$reply=$ping.Send($peer,1000);[ordered]@{peer=$peer;success=($reply.Status -eq [Net.NetworkInformation.IPStatus]::Success);status=$reply.Status.ToString()}}catch{[ordered]@{peer=$peer;success=$false;status=$_.Exception.GetType().Name}}finally{$ping.Dispose()}})
+$os=Get-CimInstance Win32_OperatingSystem
+[ordered]@{mode='LAB_ONLY';machine=(Get-CimInstance Win32_ComputerSystemProduct).UUID;os=$os.Caption;version=$os.Version;build=$os.BuildNumber;remainingPeerRoutes=$remaining.Count;activeNativeAdapters=$active.Count;afterDisconnectProbes=$probes;nativeModuleVersion=[Diagnostics.FileVersionInfo]::GetVersionInfo('C:\LAB_ONLY\payload\Kermaria.NativeVpn.dll').ProductVersion} | ConvertTo-Json -Depth 5
+""",
     "inspect-prepare-error": r"""
 $path='C:\LAB_ONLY\prepare-guest-error.txt'
 if(Test-Path $path){Get-Content -LiteralPath $path | Select-Object -Last 45}
@@ -123,6 +131,8 @@ if($env:COMPUTERNAME -cne 'KVP-NATIVE-LAB' -or [guid](Get-CimInstance Win32_Comp
              "script_sha256": hashlib.sha256(script.encode()).hexdigest(), "exit_code": result.status_code}
     with (RUNTIME / "guest-control-audit.jsonl").open("a") as output:
         output.write(json.dumps(audit) + "\n")
+    if args.operation == "inspect-final" and result.status_code == 0:
+        (RUNTIME / "windows-final-inspection.json").write_bytes(result.std_out)
     print(json.dumps(audit))
     print(result.std_out.decode("utf-8", errors="replace"))
     if result.status_code:
