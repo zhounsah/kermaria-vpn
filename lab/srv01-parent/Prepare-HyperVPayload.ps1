@@ -20,12 +20,10 @@ foreach($sid in @($user.Value,'S-1-5-18','S-1-5-32-544')){$acl.AddAccessRule([Se
 Set-Acl -LiteralPath $out -AclObject $acl
 & dotnet publish (Join-Path $repo 'windows\client\Kermaria.NativeLab\Kermaria.NativeLab.csproj') -c Release -r win-x64 --self-contained true -o $payload --nologo -v minimal
 if($LASTEXITCODE -ne 0){throw 'Publication echouee'}
-foreach($name in @('wireguard.dll','client.pfx','client-pfx-password.secret','ca.crt','ppp-password.secret','wireguard-private.key','lab-signer-private.pk8')){
+foreach($name in @('wireguard.dll','client.pfx','client-pfx-password.secret','ca.crt','ppp-password.secret','wg-client.key')){
     $source=Join-Path $sourcePayload $name
     if(Test-Path -LiteralPath $source){Copy-Item -LiteralPath $source -Destination (Join-Path $payload $name) -Force}
 }
-# Preserve the exact private payload filenames used by the already validated harness.
-foreach($f in Get-ChildItem -LiteralPath $sourcePayload -File){if($f.Extension -in @('.secret','.pfx','.crt','.key','.pk8') -or $f.Name -match 'signer') {Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $payload $f.Name) -Force}}
 $cfg=Get-Content -LiteralPath (Join-Path $sourcePayload 'lab-config.json') -Raw|ConvertFrom-Json
 $cfg.machineId=$MachineId.ToString()
 foreach($pair in @(@('labHypervisor','Hyper-V'),@('machineName','KVP-SPEED8-CLI'),@('clientTransportMac','00155D77AA10'))){$cfg|Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force}
