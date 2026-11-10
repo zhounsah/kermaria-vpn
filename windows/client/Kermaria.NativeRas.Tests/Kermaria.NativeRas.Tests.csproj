@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CsWin32PlatformTarget>x64</CsWin32PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="verify-native-obj/**/*.cs" />
+    <Compile Include="../Kermaria.NativeVpn/Ras/*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../Kermaria.NativeVpn/NativeSession.cs" Link="NativeSession.cs" />
+    <AdditionalFiles Include="NativeMethods.txt" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367" PrivateAssets="all" />
+    <PackageReference Include="System.Management" Version="10.0.14" />
+  </ItemGroup>
+</Project>

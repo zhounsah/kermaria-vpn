@@ -153,14 +153,14 @@ internal static class L3ActiveControlPipe
                     }
                     if (operation == "ListProfiles")
                     {
-                        var profiles = L3ActiveProfiles.Load().Select(p => new { p.Id, p.DisplayName, p.Protocol }).ToArray();
+                        var profiles = ClientConnectionProfiles.Load().Select(p => new { p.Id, DisplayName = p.Name, p.Protocol }).ToArray();
                         Audit(operation, "accepted", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", profiles)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "Connect")
                     {
-                        var profile = L3ActiveProfiles.Load().SingleOrDefault(p => p.Id == request.ProfileId);
+                        var profile = ClientConnectionProfiles.Load().SingleOrDefault(p => p.Id == request.ProfileId);
                         string decision = ActiveProtocolSelection.Decide(profile?.Protocol, request.Protocol);
                         if (decision != "accepted")
                         {
@@ -173,7 +173,7 @@ internal static class L3ActiveControlPipe
                         lock(intentGate) {
                             selected = request.ProfileId;
                             selectedIdentity?.Dispose();selectedIdentity=null;
-                            if(L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
+                            if(NativeClientProfiles.Load().Any(p=>p.Id==selected) || L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
                                 pipe.RunAsClient(()=>selectedIdentity=WindowsIdentity.GetCurrent(true)??throw new UnauthorizedAccessException());
                             desired=L3ActiveSession.RequirePolicyService;retries=0;retryable=false;retryAt=DateTimeOffset.UtcNow.AddSeconds(5);
                         }

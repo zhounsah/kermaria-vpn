@@ -1,0 +1,45 @@
+{
+  "scope": "LAB_ONLY_LINUX_PROTOCOL_INTEROP_NOT_WINDOWS_CLIENT",
+  "results": [
+    {
+      "protocol": "wireguard",
+      "implementation": "Linux kernel WireGuard + official wg",
+      "passed": true,
+      "bidirectional_icmp": "3/3 each way",
+      "observations": [
+        {
+          "handshake_age_s": 4,
+          "rx": 980,
+          "tx": 1072
+        },
+        {
+          "handshake_age_s": 4,
+          "rx": 924,
+          "tx": 980
+        }
+      ],
+      "revoked_traffic_denied": true,
+      "cleanup": true
+    },
+    {
+      "protocol": "ikev2",
+      "implementation": "strongSwan 6 + Linux XFRM",
+      "passed": true,
+      "negotiated": "IKEv2 + ESP tunnel",
+      "bidirectional_icmp": "3/3 each way",
+      "protected_bytes_observed": true,
+      "rejected_without_session": true,
+      "cleanup": true
+    },
+    {
+      "protocol": "l2tp_ipsec",
+      "implementation": "strongSwan 6 + Linux XFRM + xl2tpd/pppd",
+      "passed": true,
+      "negotiated": "IKEv1 + ESP transport",
+      "bidirectional_icmp": "3/3 each way",
+      "protected_bytes_observed": true,
+      "rejected_without_session": true,
+      "cleanup": true
+    }
+  ]
+}

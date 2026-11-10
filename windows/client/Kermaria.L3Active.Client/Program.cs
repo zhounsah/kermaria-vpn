@@ -68,7 +68,7 @@ internal sealed class ActiveWindow : Window
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
     ClientInfo? info;
     string? actualTransport;
-    string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP",_=>"Non communiqué par le service"}:"Non applicable";
+    string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP","ikev2"=>"IKEv2","l2tp_ipsec"=>"L2TP/IPsec","wireguard"=>"WireGuard",_=>"Non communiqué par le service"}:"Non applicable";
     string currentState = "Unavailable", page = "Connexion", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
     bool busy;
     readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
@@ -153,7 +153,7 @@ internal sealed class ActiveWindow : Window
         var details = AddCard("Profil de connexion");
         Row(details, "Protocole du profil", profile is null ? "Non disponible" : VpnProtocols.Label(profile.Protocol));
         Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
-        Row(details,"Authentification",profile is null || profile.Authentication=="Unavailable" ? "Non disponible" : profile.Authentication=="Kerberos"?"Windows / Kerberos — session Windows actuelle":"Certificat du poste");
+        Row(details,"Authentification",profile?.Authentication switch { "Kerberos" => "Windows / Kerberos — session Windows actuelle", "Certificate" or "MachineCertificate" => "Certificat du poste", "ProtectedCredentials" => "Compte de laboratoire protégé", "WireGuardKey" => "Clé WireGuard autorisée", _ => "Non disponible" });
         Row(details,"Transport utilisé",TransportLabel);
         Row(details, "Adresse IP active", "Non communiquée par le service");
         Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");

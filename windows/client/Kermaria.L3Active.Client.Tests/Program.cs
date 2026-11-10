@@ -32,7 +32,7 @@ foreach (var protocol in catalog)
     var configured = info with { Profiles = [new ClientProfile("lab-profile", "LAB_ONLY", "vpn.example", "lab", null, [], Protocol: protocol.Id)], Protocols = catalog };
     var parsed = ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:configured)),"ClientInfo");
     Check(parsed.Info!.Profiles[0].Protocol == protocol.Id);
-    Check(ActiveProtocol.CanConnect(parsed.Info, "lab-profile", protocol.Id) == (protocol.Id == "kermaria"));
+    Check(ActiveProtocol.CanConnect(parsed.Info, "lab-profile", protocol.Id) == true);
     Check(!ActiveProtocol.CanConnect(parsed.Info, "missing-profile", protocol.Id));
     foreach (var other in catalog.Where(p => p.Id != protocol.Id)) Check(!ActiveProtocol.CanConnect(parsed.Info, "lab-profile", other.Id));
 }
@@ -45,5 +45,5 @@ foreach (string decision in new[] { "invalid_protocol", "protocol_mismatch", "un
     var refused = ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle",decision,null)),"Connect");
     Check(refused.State != "Connected" && ActiveProtocol.ResultLabel(decision).Length > 10);
 }
-Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Connected","accepted",null,Transport:"wireguard")),"Status"));
+Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Connected","accepted",null,Transport:"pptp")),"Status"));
 Console.WriteLine("PASS : sélection explicite des quatre protocoles, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).");

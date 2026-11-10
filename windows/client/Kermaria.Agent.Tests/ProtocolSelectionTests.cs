@@ -21,7 +21,7 @@ internal static class ProtocolSelectionTests
             {
                 string decision = ActiveProtocolSelection.Decide(configured, requested);
                 Check(decision == (configured != requested ? "protocol_mismatch" :
-                    configured == VpnProtocols.Kermaria ? "accepted" : "unsupported_protocol"));
+                    "accepted"));
             }
             var request = new L3ActiveControlRequest(1, nonce, "Connect", "lab-profile", configured);
             Check(L3ActiveControlPipe.Parse(JsonSerializer.Serialize(request), nonce).Protocol == configured);

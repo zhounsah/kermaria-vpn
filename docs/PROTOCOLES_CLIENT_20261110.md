@@ -1,5 +1,8 @@
 # Choix de protocole client — 10 novembre 2026
 
+> **Mise à jour de la campagne native :** les moteurs Windows RAS et WireGuardNT sont maintenant implémentés et compilés dans `Kermaria.NativeVpn`, avec intégration dans le service. WireGuard a réussi les deux cycles réels Windows Server 2025 ↔ Linux (trafic dans les deux sens, fermeture normale et révocation). Les trois protocoles passent le banc Linux ; la qualification Windows IKEv2/L2TP reste en cours. Les paragraphes suivants décrivent la première livraison `c4af5bcd` et ses limites historiques, pas l’état courant complet. Voir `ETAT_IMPLEMENTATION.md` et `lab/evidence/native-protocols-20261110/`.
+
+
 **Livraison partielle : sélection et contrôles compilés/testés localement ; moteurs natifs IKEv2, L2TP/IPsec et WireGuard non raccordés. Aucun tunnel de ces trois protocoles validé.**
 
 Branche `feat/client-protocols-20261110`, issue du commit `4d555087` de l’intégration récente du client actif et des listeners. Le dépôt principal, les autres worktrees, les installations clientes et HOME.BZH ne sont pas modifiés par ce lot. Aucune installation, identité, route, règle DNS, passerelle, écoute réseau ou configuration RRAS/WireGuard créée.

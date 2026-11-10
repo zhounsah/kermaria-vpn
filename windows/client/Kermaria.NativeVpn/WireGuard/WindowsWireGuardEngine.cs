@@ -1,0 +1,172 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
+namespace Kermaria.NativeVpn.WireGuard;
+
+/// <summary>WireGuardNT backend. The caller supplies the signed-grant authorization and network callback.</summary>
+public static class WindowsWireGuardEngine
+{
+    public static Task<INativeSession> StartAsync(WireGuardConfiguration configuration,
+        INativeAuthorization authorization, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(authorization);
+        cancellationToken.ThrowIfCancellationRequested();
+        authorization.Check();
+        configuration.Validate();
+        // Freeze the input used by the native configuration and the expected-peer check.
+        // The caller keeps ownership of its own key arrays.
+        configuration = Snapshot(configuration);
+        var peer = (byte[])configuration.PeerPublicKey.Clone();
+        SecureWireGuardLibrary? library = null;
+        IntPtr adapter = IntPtr.Zero;
+        IDisposable? network = null;
+        Api? api = null;
+        try
+        {
+            configuration.Validate();
+            library = SecureWireGuardLibrary.Load(configuration.LibraryPath, Convert.ToHexString(configuration.LibrarySha256));
+            api = new Api(library);
+            authorization.Check();
+            cancellationToken.ThrowIfCancellationRequested();
+            Guid guid = Guid.NewGuid();
+            adapter = api.Create("Kermaria VPN " + guid.ToString("N"), "Kermaria VPN", ref guid);
+            if (adapter == IntPtr.Zero) throw NativeError("Création de la carte WireGuard impossible");
+            authorization.Check();
+            cancellationToken.ThrowIfCancellationRequested();
+            using (var payload = new WireGuardConfigurationBuffer(configuration))
+            {
+                if (!api.SetConfiguration(adapter, payload.Bytes, checked((uint)payload.Bytes.Length)))
+                    throw NativeError("Configuration WireGuard impossible");
+            }
+            api.GetLuid(adapter, out ulong luid);
+            uint error = ConvertInterfaceLuidToIndex(ref luid, out uint index);
+            if (error != 0 || index == 0) throw new Win32Exception((int)error, "Index d'interface indisponible");
+            authorization.Check();
+            cancellationToken.ThrowIfCancellationRequested();
+            network = configuration.ConfigureNetwork(index) ?? throw new InvalidOperationException("Le callback réseau doit fournir un objet de retour arrière.");
+            authorization.Check();
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!api.SetState(adapter, 1)) throw NativeError("Activation de la carte WireGuard impossible");
+            var session = new Session(library, api, adapter, network, authorization, index, configuration.LocalAddress.ToString(), peer);
+            library = null; adapter = IntPtr.Zero; network = null;
+            return Task.FromResult<INativeSession>(session);
+        }
+        catch
+        {
+            if (adapter != IntPtr.Zero && api is not null) { api.SetState(adapter, 0); }
+            try { network?.Dispose(); }
+            finally
+            {
+                try { if (adapter != IntPtr.Zero && api is not null) api.Close(adapter); }
+                finally { library?.Dispose(); CryptographicOperations.ZeroMemory(peer); }
+            }
+            throw;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(configuration.PrivateKey);
+            if (configuration.PresharedKey is not null) CryptographicOperations.ZeroMemory(configuration.PresharedKey);
+        }
+    }
+
+    private static WireGuardConfiguration Snapshot(WireGuardConfiguration value) => new()
+    {
+        LibraryPath = value.LibraryPath,
+        LibrarySha256 = (byte[])value.LibrarySha256.Clone(),
+        PrivateKey = (byte[])value.PrivateKey.Clone(),
+        PeerPublicKey = (byte[])value.PeerPublicKey.Clone(),
+        PresharedKey = value.PresharedKey is null ? null : (byte[])value.PresharedKey.Clone(),
+        Endpoint = new System.Net.IPEndPoint(new System.Net.IPAddress(value.Endpoint.Address.GetAddressBytes()), value.Endpoint.Port),
+        LocalAddress = new System.Net.IPAddress(value.LocalAddress.GetAddressBytes()),
+        LocalPrefixLength = value.LocalPrefixLength,
+        AllowedIps = value.AllowedIps.Select(p => new WireGuardAllowedIp(new System.Net.IPAddress(p.Network.GetAddressBytes()), p.PrefixLength)).ToArray(),
+        PersistentKeepaliveSeconds = value.PersistentKeepaliveSeconds,
+        ConfigureNetwork = value.ConfigureNetwork
+    };
+
+    private static Win32Exception NativeError(string message) => new(Marshal.GetLastPInvokeError(), message);
+
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode, SetLastError = true)]
+    private delegate IntPtr CreateAdapter(string name, string tunnelType, ref Guid guid);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void CloseAdapter(IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void GetAdapterLuid(IntPtr adapter, out ulong luid);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool SetAdapterState(IntPtr adapter, int state);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool SetConfig(IntPtr adapter, byte[] config, uint bytes);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool GetConfig(IntPtr adapter, [Out] byte[] config, ref uint bytes);
+
+    private sealed class Api
+    {
+        public readonly CreateAdapter Create;
+        public readonly CloseAdapter Close;
+        public readonly GetAdapterLuid GetLuid;
+        public readonly SetAdapterState SetState;
+        public readonly SetConfig SetConfiguration;
+        public readonly GetConfig GetConfiguration;
+        public Api(SecureWireGuardLibrary library)
+        {
+            Create = Marshal.GetDelegateForFunctionPointer<CreateAdapter>(library.GetExport("WireGuardCreateAdapter"));
+            Close = Marshal.GetDelegateForFunctionPointer<CloseAdapter>(library.GetExport("WireGuardCloseAdapter"));
+            GetLuid = Marshal.GetDelegateForFunctionPointer<GetAdapterLuid>(library.GetExport("WireGuardGetAdapterLUID"));
+            SetState = Marshal.GetDelegateForFunctionPointer<SetAdapterState>(library.GetExport("WireGuardSetAdapterState"));
+            SetConfiguration = Marshal.GetDelegateForFunctionPointer<SetConfig>(library.GetExport("WireGuardSetConfiguration"));
+            GetConfiguration = Marshal.GetDelegateForFunctionPointer<GetConfig>(library.GetExport("WireGuardGetConfiguration"));
+        }
+    }
+
+    private sealed class Session(SecureWireGuardLibrary library, Api api, IntPtr adapter, IDisposable network,
+        INativeAuthorization authorization, uint index, string address, byte[] expectedPeer) : INativeSession
+    {
+        private readonly object gate = new();
+        private bool disposed;
+        public Task<NativeObservation> ObserveAsync(CancellationToken cancellationToken)
+        {
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                cancellationToken.ThrowIfCancellationRequested();
+                authorization.Check();
+                byte[] bytes = new byte[216 + 256 * 24];
+                try
+                {
+                    uint size = (uint)bytes.Length;
+                    if (!api.GetConfiguration(adapter, bytes, ref size)) throw NativeError("Lecture de la configuration WireGuard impossible");
+                    if (size > bytes.Length) throw new InvalidDataException("Réponse WireGuard trop longue.");
+                    return Task.FromResult(WireGuardObservationParser.Parse(bytes.AsSpan(0, checked((int)size)), expectedPeer,
+                        index, address, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(3)));
+                }
+                finally { CryptographicOperations.ZeroMemory(bytes); }
+            }
+        }
+        public ValueTask DisposeAsync()
+        {
+            lock (gate)
+            {
+                if (disposed) return ValueTask.CompletedTask;
+                disposed = true;
+                try
+                {
+                    bool down = api.SetState(adapter, 0);
+                    int error = down ? 0 : Marshal.GetLastPInvokeError();
+                    try { network.Dispose(); }
+                    finally { api.Close(adapter); }
+                    if (!down) throw new Win32Exception(error, "Désactivation de la carte WireGuard impossible.");
+                }
+                finally { CryptographicOperations.ZeroMemory(expectedPeer); library.Dispose(); }
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+}

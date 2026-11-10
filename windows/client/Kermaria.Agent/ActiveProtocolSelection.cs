@@ -16,7 +16,7 @@ internal static class ActiveProtocolSelection
 
     internal static void RequireImplemented(string protocol)
     {
-        if (!VpnProtocols.Known(protocol) || !VpnProtocols.ImplementedInActiveClient(protocol))
+        if (protocol != VpnProtocols.Kermaria)
             throw new InvalidDataException("Fournisseur VPN non disponible dans le client actif");
     }
 }

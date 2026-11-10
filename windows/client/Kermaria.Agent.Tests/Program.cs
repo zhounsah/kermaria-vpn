@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--native-grants"))
+{
+    NativeGrantTests.Run();
+    return;
+}
 if (args.Contains("--protocol-selection"))
 {
     ProtocolSelectionTests.Run();

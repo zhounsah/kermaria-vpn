@@ -1,0 +1,13 @@
+KVPN_LAB_WINDOWS_READY 
+{"timestamp":"2026-11-10T13:18:33.3969746+00:00","stage":"preparing","protocol":null,"cycle":null,"errorType":null,"pingSuccess":null,"actualNative":false,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:18:55.9414357+00:00","stage":"connected","protocol":"wireguard","cycle":1,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:18:56.0719666+00:00","stage":"probe","protocol":"wireguard","cycle":1,"errorType":null,"pingSuccess":3,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:11.3603557+00:00","stage":"disconnected","protocol":"wireguard","cycle":1,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:14.8507162+00:00","stage":"connected","protocol":"wireguard","cycle":2,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:14.9347129+00:00","stage":"probe","protocol":"wireguard","cycle":2,"errorType":null,"pingSuccess":3,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:30.3006409+00:00","stage":"revoked","protocol":"wireguard","cycle":2,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:30.4077234+00:00","stage":"disconnected","protocol":"wireguard","cycle":2,"errorType":null,"pingSuccess":null,"actualNative":true,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:30.9977449+00:00","stage":"failed","protocol":"ikev2","cycle":1,"errorType":"InvalidOperationException","pingSuccess":null,"actualNative":false,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:31.0851342+00:00","stage":"failed","protocol":"ikev2","cycle":1,"errorType":"InvalidOperationException","pingSuccess":null,"actualNative":false,"delegation":"LAB_ONLY"}
+{"timestamp":"2026-11-10T13:19:31.1770015+00:00","stage":"failed","protocol":null,"cycle":null,"errorType":"TimeoutException","pingSuccess":null,"actualNative":false,"delegation":"LAB_ONLY"}
+KVPN_NATIVE_EXIT_1 

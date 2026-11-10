@@ -1,5 +1,10 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+## Moteurs natifs — validation Windows en cours
+
+Bibliothèque `Kermaria.NativeVpn`, orchestrateur client et banc isolé implémentés. Linux : IKEv2/L2TP-IPsec/WireGuard réels PASS. Windows Server 2025 : WireGuard, IKEv2 et L2TP/IPsec ont passé leurs cycles individuels bidirectionnels, fermeture normale et révocation. Regrouper maintenant la recette sur un jeu de binaires figé. Terminer les projections/authentification RAS et les deux cycles de chaque protocole, puis figer les preuves et le commit. Aucune modification HOME.BZH ni pose de MSI.
+
+
 ## Lot protocoles au choix — 10 novembre 2026
 
 Branche `feat/client-protocols-20261110` : choix Kermaria/IKEv2/L2TP-IPsec/WireGuard, liaison profil/requête/politique et refus sans repli implémentés ; build et tests locaux PASS. **Demande globale non terminée :** raccorder les moteurs Windows IKEv2, WireGuard et L2TP/IPsec, les identités et droits L3 côté passerelle, puis qualifier chaque protocole sur VM isolées nommées. Aucun protocole natif nouveau activé, aucun déploiement HOME.BZH. [Détail et critères de recette](../docs/PROTOCOLES_CLIENT_20261110.md).

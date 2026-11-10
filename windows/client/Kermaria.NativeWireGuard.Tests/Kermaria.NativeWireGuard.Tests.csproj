@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Kermaria.NativeVpn/NativeSession.cs" Link="NativeSession.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WireGuardConfiguration.cs" Link="WireGuardConfiguration.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WireGuardAbi.cs" Link="WireGuardAbi.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WireGuardConfigurationBuffer.cs" Link="WireGuardConfigurationBuffer.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/SecureWireGuardLibrary.cs" Link="SecureWireGuardLibrary.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WindowsWireGuardEngine.cs" Link="WindowsWireGuardEngine.cs" />
+    <Compile Include="../Kermaria.NativeVpn/WireGuard/WindowsWireGuardNetwork.cs" Link="WindowsWireGuardNetwork.cs" />
+  </ItemGroup>
+</Project>

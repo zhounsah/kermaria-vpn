@@ -24,7 +24,7 @@ internal static class L3ActiveProfiles
         if (stream.Length is <= 0 or > 65536) throw new InvalidDataException("Taille de profils invalide");
         using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 5 }); PilotProfilesLab.ValidateUnique(json.RootElement);
         var doc = json.Deserialize<L3ActiveProfileDocument>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
-        if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || !Kermaria.ServiceProtocol.VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
+        if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || p.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
         return doc.Profiles;
     }
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
@@ -34,6 +34,13 @@ internal static class L3ActiveSession
     internal static bool RequirePolicyService;
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null)
     {
+        var native = NativeClientProfiles.Load().SingleOrDefault(p => p.Id == id);
+        if (native is not null)
+        {
+            string sid = windowsIdentity?.User?.Value ?? throw new UnauthorizedAccessException("Identité Windows explicite requise pour le laboratoire natif");
+            await NativeClientSession.RunAsync(native, sid, ready, stop, transportStatus);
+            return;
+        }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
         ActiveProtocolSelection.RequireImplemented(p.Protocol);
         if(RequirePolicyService)await InstalledPolicy.Require(p,stop);

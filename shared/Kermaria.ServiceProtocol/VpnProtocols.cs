@@ -8,7 +8,7 @@ public static class VpnProtocols
 {
     public const string Kermaria = "kermaria", Ikev2 = "ikev2", L2tpIpsec = "l2tp_ipsec", WireGuard = "wireguard";
     public static bool Known(string? protocol) => protocol is Kermaria or Ikev2 or L2tpIpsec or WireGuard;
-    public static bool ImplementedInActiveClient(string protocol) => protocol == Kermaria;
+    public static bool ImplementedInActiveClient(string protocol) => Known(protocol);
     public static string Label(string protocol) => protocol switch
     {
         Kermaria => "Kermaria (QUIC / TLS)", Ikev2 => "IKEv2", L2tpIpsec => "L2TP/IPsec", WireGuard => "WireGuard",
@@ -17,9 +17,9 @@ public static class VpnProtocols
     public static VpnProtocolInfo[] Catalog() =>
     [
         new(Kermaria, Label(Kermaria), "implemented", "Connexion Kermaria disponible selon les profils et les autorisations de votre organisation."),
-        new(Ikev2, Label(Ikev2), "unavailable", "La connexion IKEv2 n’est pas encore disponible dans cette version du client."),
-        new(L2tpIpsec, Label(L2tpIpsec), "unavailable", "La connexion L2TP/IPsec n’est pas encore disponible dans cette version du client. La protection IPsec est obligatoire."),
-        new(WireGuard, Label(WireGuard), "unavailable", "La connexion WireGuard n’est pas encore disponible dans cette version du client.")
+        new(Ikev2, Label(Ikev2), "native_lab", "IKEv2 disponible uniquement avec un profil de laboratoire signé et une identité autorisée."),
+        new(L2tpIpsec, Label(L2tpIpsec), "native_lab", "L2TP/IPsec disponible uniquement avec un profil de laboratoire signé et une identité autorisée."),
+        new(WireGuard, Label(WireGuard), "native_lab", "WireGuard disponible uniquement avec un profil de laboratoire signé et une identité autorisée.")
     ];
     public static bool TransportMatches(string protocol, string transport) => protocol switch
     {
