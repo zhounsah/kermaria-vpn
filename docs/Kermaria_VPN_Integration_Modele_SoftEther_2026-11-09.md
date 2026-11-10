@@ -1,8 +1,8 @@
 # Kermaria VPN — intégrer la souplesse de connexion de SoftEther VPN
 
-**Spécification d'implémentation / passation Codex — 9 novembre 2026 (Europe/Paris)**  
-**Statut :** préparation technique ; **aucune modification du dépôt ni déploiement effectué** depuis cette conversation.  
-**Dépôt cible :** `C:\Users\zhounsah\Documents\Dev\Kermaria VPN` (copie courante à auditer avant toute modification).  
+**Spécification d'implémentation / passation Codex — 9 novembre 2026 (Europe/Paris)**\
+**Statut :** préparation technique ; **aucune modification du dépôt ni déploiement effectué** depuis cette conversation.\
+**Dépôt cible :** `C:\Users\zhounsah\Documents\Dev\Kermaria VPN` (copie courante à auditer avant toute modification).\
 **Référence comportementale :** SoftEther VPN Stable 4.44 build 9807, tag `v4.44-9807-rtm`.
 
 ## Mission opérationnelle

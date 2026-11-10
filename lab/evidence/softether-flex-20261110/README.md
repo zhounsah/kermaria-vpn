@@ -20,3 +20,6 @@ Le [rapport d'intégration](../../../docs/INTEGRATION_TRANSPORTS_20261110.md) d�
 Aucune suite Rust/.NET/Web n'a été exécutée. Des contrôles synthétiques du collecteur PCAP ont été effectués pendant sa préparation ; ils ne valident ni VPN, ni débit, ni captures réelles. Aucun GO ne découle d'une compilation.
 
 Le manifeste et le diff livrés hors dépôt dans le répertoire du run donnent les empreintes des binaires et le commit de code. Ils ne sont ni une signature de provenance ni un paquet déclaré installable.
+
+
+Les lignes blanches du journal d'échec `build-linux-release-01.log` sont normalisées pour le contrôle de whitespace Git ; le journal brut reste dans le répertoire du run hors dépôt. Les retours forcés Markdown de la copie du contrat sont écrits avec un antislash plutôt que deux espaces. Le fichier utilisateur original sur `main` est inchangé (SHA-256 `A721B545D1E6FCCFF8E4D7A45F37CA0EAECB486B5B99D95489D68BDA2A86E401`).
