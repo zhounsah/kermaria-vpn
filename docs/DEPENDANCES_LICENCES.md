@@ -247,3 +247,8 @@ Entrées externes du lockfile : **121** ; dépendances directes : **8**. Les dé
 | yallist | 3.1.1 | transitive | ISC |
 
 À compléter avant commercialisation : fichiers de licence et notices, dépendances du runtime .NET et composants Windows/WDK, SBOM versionné, analyse de compatibilité avec la licence choisie pour Kermaria VPN et veille des vulnérabilités.
+
+
+## Ajout du lot transports du 10 novembre 2026
+
+`tokio-rustls` **0.26.6**, résolution figée dans `Cargo.lock`, ajouté à `kvp-transport-quic` pour les flux TCP asynchrones TLS 1.3. Expression de licence déclarée dans le manifeste du paquet effectivement téléchargé : **MIT OR Apache-2.0**. Fonctionnalité `ring`, fonctionnalités par défaut désactivées ; aucune primitive cryptographique locale. Les comptages historiques de cet inventaire ne constituent pas un nouveau SBOM de ce lot. Les binaires locaux ne sont pas déclarés distribuables ni installables.

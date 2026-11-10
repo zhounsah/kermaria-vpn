@@ -1,3 +1,13 @@
+## Lot transports QUIC / TLS-TCP — 10 novembre 2026, branche de fonctionnalité
+
+**Code compilé ; recette E2E non exécutée ; 100 Mbit/s dans les deux sens NON PROUVÉS.** La branche `feat/softether-transport-20261110` issue de RC2 ajoute un transport de session commun, TLS 1.3/mTLS sur TCP, le secours Windows et TAP explicite, les listeners versionnés et leur administration LAB. Les mécanismes d'admission, politiques signées, L2/L3 et démonstrations existants sont conservés. Aucun pilote modifié ni déploiement production.
+
+La préparation Hyper-V / F: a été interrompue par un refus automatique `blocked by policy` sur le transfert de clé SSH temporaire et la connexion au Linux. Aucun test VPN ni débit n'a été mesuré. Les VM/switch neufs ont été retirés et l'interface de gestion temporaire du relais vérifiée absente. Un écart de procédure `ExecutionPolicy Bypass` au niveau processus, arrêté, est documenté avec ses limites de preuve.
+
+Voir [le rapport d'intégration](INTEGRATION_TRANSPORTS_20261110.md) et [les preuves de ce lot](../lab/evidence/softether-flex-20261110/README.md). **Les résultats de débit historiques ci-dessous portent sur d'autres sources et ne valident pas ce lot.**
+
+---
+
 
 ## Débit QUIC — seuil de 100 Mbit/s mesuré, 10 novembre 2026
 

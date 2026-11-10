@@ -1,5 +1,10 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+## Lot connexion multi-transport — point du 10 novembre 2026
+
+Implémentation en branche `feat/softether-transport-20261110` : sessions communes QUIC/TLS-TCP, listeners versionnés, secours et observabilité client/administration compilés. Une seule recette finale prévue selon correction utilisateur, sur Hyper-V/F:, avec seuil utile 100 Mbit/s dans chaque sens. **Recette non exécutée et seuil non prouvé** à cause du refus automatique du transfert SSH du banc. NO GO fonctionnel. Voir `docs/INTEGRATION_TRANSPORTS_20261110.md` ; conserver les limites UI `failed`, la reprise/heartbeat TCP et l'administration ACTIVE non qualifiées.
+
+
 > **Revue PKI ciblée :** dossier unique `ops/review/pki-call-826dc79-20261104`, commande et refus originaux retrouvés, distinction explicite avec initialiseur persistant `UpdateMtls` sans nettoyage. Profil P-256 préparé et testé sur fixtures ; les deux CSR réelles ont passé le validateur sans émission. Aucun opérateur ni autorisation du contrôle confirmé, aucune CA/certificat de campagne créé. Correctif de diagnostic exécuteur disponible hors ligne sous `ops/production/executor-diagnostic`, sept tests locaux réussis, sans déploiement backend. Les refus Veeam et de publication/déploiement conservent leur portée propre ; aucun GO 1 ni restauration/coexistence native acquis.
 
 > **Repli groupes qualifié localement :** DLL publiées normale et repli de `5ce566d8` alternées dans quatre processus sur les mêmes journaux de fixture ; refus et persistance vérifiés. Les deux DLL ont relu une copie du registre pending DEV sans la modifier. Bascule SCM, autres données et ACL DEV non vérifiées ; `f7b11c06` ne sait toujours pas relire les événements de groupe. [Contrat](../server/control-api/GROUPES_UPDATER_LAB.md).
