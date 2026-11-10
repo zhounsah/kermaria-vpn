@@ -48,6 +48,8 @@ pub enum Error {
     Timeout,
     #[error("chemin réseau indisponible avant authentification")]
     Connectivity,
+    #[error("conflit ou échec de bind : {0}")]
+    Bind(String),
     #[error("protocole ou version incompatible")]
     Protocol,
     #[error("association certificat/organisation/hub refusée")]
@@ -390,7 +392,7 @@ fn build_server_endpoint(
     transport.max_concurrent_uni_streams(0u8.into());
     transport.keep_alive_interval(Some(Duration::from_secs(5)));
     config.transport_config(Arc::new(transport));
-    Endpoint::server(config, addr).map_err(|_| Error::Transport)
+    Endpoint::server(config, addr).map_err(|error| Error::Bind(format!("quic_udp {addr}: {error}")))
 }
 
 /// Valide la chaîne TLS, puis l'association certificat/organisation/hub.

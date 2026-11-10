@@ -920,7 +920,11 @@ impl Server {
                         authenticated.session.close();
                         continue;
                     }
-                    event(audit_mode, "session_open", &key.0, &key.1, key.2);
+                    let mut record =
+                        event_record(audit_mode, "session_open", &key.0, &key.1, key.2);
+                    record["transport"] = authenticated.session.kind().as_str().into();
+                    record["listener_id"] = live[listener_index].instance_id.clone().into();
+                    eprintln!("{record}");
                     tokio::spawn(serve_session(
                         authenticated.session,
                         audit_mode,
@@ -964,10 +968,15 @@ fn dispatch_frame(
     generation: [u8; 16],
     frame: Vec<u8>,
     now: u64,
+    transport: &'static str,
 ) {
     trace_frame(
         audit_mode,
-        "quic_read_local",
+        if transport == "tls_tcp" {
+            "tls_read_local"
+        } else {
+            "quic_read_local"
+        },
         org,
         hub,
         port,
@@ -1041,6 +1050,7 @@ async fn serve_session(
     state: Arc<Mutex<State>>,
     mut outgoing: mpsc::Receiver<Vec<u8>>,
 ) {
+    let transport = session.kind().as_str();
     let (mut sender, mut receiver) = session.split();
     {
         let incoming = async {
@@ -1068,6 +1078,7 @@ async fn serve_session(
                     generation,
                     frame,
                     now,
+                    transport,
                 );
             }
         };

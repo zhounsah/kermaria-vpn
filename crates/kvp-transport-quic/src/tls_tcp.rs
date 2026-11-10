@@ -77,9 +77,11 @@ impl Endpoint {
             vec![crate::ALPN_V3.to_vec(), crate::ALPN.to_vec()]
         };
         tls.max_early_data_size = 0;
+        tls.send_tls13_tickets = 0;
+        tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
         let listener = TcpListener::bind(address)
             .await
-            .map_err(|_| Error::Transport)?;
+            .map_err(|error| Error::Bind(format!("tls_tcp {address}: {error}")))?;
         Ok(Self {
             listener: Arc::new(listener),
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(tls)),
@@ -194,6 +196,7 @@ pub async fn connect(
             .map_err(|_| Error::TlsConfiguration)?;
     config.alpn_protocols = vec![crate::ALPN.to_vec()];
     config.enable_early_data = false;
+    config.resumption = rustls::client::Resumption::disabled();
     let socket = if address.is_ipv4() {
         TcpSocket::new_v4()
     } else {
