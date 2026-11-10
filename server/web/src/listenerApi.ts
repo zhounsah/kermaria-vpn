@@ -2,7 +2,8 @@ type ListenerMode = "LAB_ONLY" | "ACTIVE_CANDIDATE";
 
 type Counter = number | string;
 export type Listener = { id: string; instance_id: string; type: string; bind: string; port: number; state: string; last_error: string | null; active_sessions: Counter; frames_sent: Counter; frames_received: Counter; bytes_sent: Counter; bytes_received: Counter };
-export type ListenerStatus = { version: 1; mode: ListenerMode; organization_id: string; revision: Counter; listeners: Listener[]; configuration: ListenerConfig };
+export type ListenerAttempt = { revision: Counter; listener: ListenerConfigEntry; state: "starting" | "failed" | "cancelled"; phase: "bind" | "audit" | "drain" | "persist"; last_error: string | null };
+export type ListenerStatus = { version: 1; mode: ListenerMode; organization_id: string; revision: Counter; listeners: Listener[]; configuration: ListenerConfig; last_attempts?: ListenerAttempt[]; audit_error?: string | null };
 export type ListenerConfigEntry = { id: string; enabled: boolean; type: string; bind: string; port: number; certificate_ref: string };
 export type ListenerConfig = { schema_version: 1; revision: Counter; listeners: ListenerConfigEntry[] };
 const base = "/api/v1/engine/listeners";
@@ -12,6 +13,8 @@ export const isListenerInstanceId = (v: unknown): v is string => typeof v === "s
 const port = (v: unknown): v is number => integer(v) && v > 0 && v <= 65535;
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const keys = (v: Record<string, unknown>, expected: string[]) => Object.keys(v).length === expected.length && expected.every(k => Object.hasOwn(v, k));
+const validError = (v: unknown): v is string | null => v === null || typeof v === "string" && Array.from(v).length <= 512 && !/[\x00-\x1f\x7f-\x9f]/.test(v);
+const validEntry = (v: unknown, mode: ListenerMode): v is ListenerConfigEntry => object(v) && keys(v, ["id", "enabled", "type", "bind", "port", "certificate_ref"]) && typeof v.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) && typeof v.enabled === "boolean" && ["quic_udp", "tls_tcp"].includes(String(v.type)) && isAllowedListenerIp(v.bind, mode) && port(v.port) && v.certificate_ref === "configured";
 const unique = (items: { id: string }[]) => new Set(items.map(v => v.id)).size === items.length;
 
 // Correspond aux règles Rust de chaque mode, en notation canonique.
@@ -28,8 +31,10 @@ export function isAllowedListenerIp(value: unknown, mode: ListenerMode = "LAB_ON
 export function parseListenerStatus(value: unknown, organization: string): ListenerStatus {
   if (!object(value) || value.version !== 1 || !(value.mode === "LAB_ONLY" || value.mode === "ACTIVE_CANDIDATE") || value.organization_id !== organization || !counter(value.revision) || !Array.isArray(value.listeners) || value.listeners.length > 160) throw new Error("Réponse d’état moteur invalide.");
   const items = value.listeners;
-  if (!items.every(v => object(v) && typeof v.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) && typeof v.instance_id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v.instance_id) && ["quic_udp", "tls_tcp"].includes(String(v.type)) && isAllowedListenerIp(v.bind, value.mode as ListenerMode) && port(v.port) && ["starting", "listening", "failed", "draining", "disabled", "stopped"].includes(String(v.state)) && (v.last_error === null || typeof v.last_error === "string") && [v.active_sessions, v.frames_sent, v.frames_received, v.bytes_sent, v.bytes_received].every(counter))) throw new Error("Réponse d’état moteur invalide.");
+  if (!items.every(v => object(v) && typeof v.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) && typeof v.instance_id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v.instance_id) && ["quic_udp", "tls_tcp"].includes(String(v.type)) && isAllowedListenerIp(v.bind, value.mode as ListenerMode) && port(v.port) && ["starting", "listening", "failed", "draining", "disabled", "stopped"].includes(String(v.state)) && validError(v.last_error) && [v.active_sessions, v.frames_sent, v.frames_received, v.bytes_sent, v.bytes_received].every(counter))) throw new Error("Réponse d’état moteur invalide.");
   if (new Set((items as Listener[]).map(item => item.instance_id)).size !== items.length) throw new Error("Identifiants d’instance listener dupliqués dans l’état moteur.");
+  if (Object.hasOwn(value, "audit_error") && !validError(value.audit_error)) throw new Error("Erreur de journal moteur invalide.");
+  if (Object.hasOwn(value, "last_attempts") && (!Array.isArray(value.last_attempts) || value.last_attempts.length > 32 || !value.last_attempts.every(a => object(a) && keys(a, ["revision", "listener", "state", "phase", "last_error"]) && counter(a.revision) && BigInt(a.revision) > 0n && validEntry(a.listener, value.mode as ListenerMode) && ["starting", "failed", "cancelled"].includes(String(a.state)) && ["bind", "audit", "drain", "persist"].includes(String(a.phase)) && validError(a.last_error)))) throw new Error("Tentatives moteur invalides.");
   const config = parseListenerConfig(value.configuration, value.mode as ListenerMode);
   if (BigInt(value.revision) !== BigInt(config.revision)) throw new Error("Révisions de l’état et de la configuration incohérentes.");
   return value as ListenerStatus;
@@ -38,7 +43,7 @@ export function parseListenerConfig(value: unknown, mode: ListenerMode = "LAB_ON
   if (!object(value) || !keys(value, ["schema_version", "revision", "listeners"]) || value.schema_version !== 1) throw new Error("Structure de configuration invalide.");
   if (!counter(value.revision) || BigInt(value.revision) < 1n) throw new Error("Révision invalide ou trop grande pour une modification sûre dans ce navigateur.");
   if (!Array.isArray(value.listeners) || value.listeners.length < 1 || value.listeners.length > 32 || !value.listeners.some(v => object(v) && v.enabled === true)) throw new Error("La configuration doit contenir entre 1 et 32 listeners, dont au moins un actif.");
-  if (!value.listeners.every(v => object(v) && keys(v, ["id", "enabled", "type", "bind", "port", "certificate_ref"]) && typeof v.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.id) && typeof v.enabled === "boolean" && ["quic_udp", "tls_tcp"].includes(String(v.type)) && isAllowedListenerIp(v.bind, mode) && port(v.port) && v.certificate_ref === "configured") || !unique(value.listeners as ListenerConfigEntry[]) || new Set((value.listeners as ListenerConfigEntry[]).map(v => JSON.stringify([v.type, v.bind, v.port]))).size !== value.listeners.length) throw new Error("Réponse de configuration invalide.");
+  if (!value.listeners.every(v => validEntry(v, mode)) || !unique(value.listeners as ListenerConfigEntry[]) || new Set((value.listeners as ListenerConfigEntry[]).map(v => JSON.stringify([v.type, v.bind, v.port]))).size !== value.listeners.length) throw new Error("Réponse de configuration invalide.");
   return value as ListenerConfig;
 }
 export function sameListenerEntries(a: ListenerConfig, b: ListenerConfig): boolean {
@@ -66,23 +71,25 @@ function parseExactJson(text: string): unknown {
 export class ListenerRequests {
   private previous: { signature: string; key: string } | null = null;
   private verifiedMode: ListenerMode | null = null;
+  private auditUncertain = false;
   constructor(private readonly csrf: string, private readonly organization: string) {}
   async status(signal?: AbortSignal) {
-    try { const status = parseListenerStatus(await read(base, signal), this.organization); this.verifiedMode = status.mode; return status; }
+    try { const status = parseListenerStatus(await read(base, signal), this.organization); this.verifiedMode = status.mode; this.auditUncertain = typeof status.audit_error === "string"; return status; }
     catch (error) { this.verifiedMode = null; throw error; }
   }
   async save(config: ListenerConfig, reason: string) {
     if (!this.verifiedMode) throw new Error("Relisez l’état moteur avant l’enregistrement.");
+    if (this.auditUncertain) throw new Error("Journal moteur incertain : configuration en lecture seule.");
     const mode = this.verifiedMode;
     parseListenerConfig(config, mode);
     if (typeof config.revision !== "number" || config.revision >= Number.MAX_SAFE_INTEGER) throw new Error("Révision trop grande pour un enregistrement sûr dans ce navigateur.");
     if (!this.csrf || reason !== reason.trim() || reason.length < 3 || reason.length > 200 || /[\x00-\x1f\x7f-\x9f]/.test(reason)) throw new Error("Le motif doit contenir entre 3 et 200 caractères valides.");
-    const body = JSON.stringify(config);
+    const body = JSON.stringify({ configuration: config, reason });
     const signature = JSON.stringify([this.organization, body, reason]);
     if (!this.previous || this.previous.signature !== signature) this.previous = { signature, key: crypto.randomUUID() };
     let response: Response;
     try {
-      response = await fetch(`${base}/config`, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-KVPN-CSRF": this.csrf, "X-Action-Reason": reason, "Idempotency-Key": this.previous.key }, body });
+      response = await fetch(`${base}/config`, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json", "X-KVPN-CSRF": this.csrf, "Idempotency-Key": this.previous.key }, body });
     } catch {
       throw new Error("La réponse à la demande envoyée est indisponible : son application est incertaine. Vérifiez l’état ; pour réessayer, conservez les mêmes champs et le même motif.");
     }
@@ -99,7 +106,7 @@ export class ListenerRequests {
       if (response.status === 503) {
         const details: Record<string, string> = {
           audit_unavailable: "Audit indisponible.", status_unavailable: "État moteur indisponible.",
-          unconfirmed: "Enregistrement non confirmé.", engine_unavailable: "Moteur indisponible."
+          unconfirmed: "Enregistrement non confirmé.", audit_uncertain: "Journal moteur incertain : configuration en lecture seule.", engine_unavailable: "Moteur indisponible."
         };
         const detail = typeof code === "string" ? details[code] : undefined;
         throw new Error(`${detail ?? "Service indisponible (HTTP 503)."} L’application peut être incertaine ; vérifiez l’état. Pour réessayer, conservez les mêmes champs et le même motif.`);
@@ -111,7 +118,7 @@ export class ListenerRequests {
       // Validate both the observed status and its configuration before confirming.
       const text = await response.text();
       result = parseListenerStatus(parseExactJson(text), this.organization);
-      if (result.mode !== mode) throw new Error();
+      if (result.mode !== mode || typeof result.audit_error === "string") throw new Error();
       if (BigInt(result.revision) !== BigInt(config.revision) + 1n || !sameListenerEntries(result.configuration, config)) throw new Error();
     } catch { throw new Error("Enregistrement non confirmé : son application est incertaine. Vérifiez l’état ; pour réessayer, conservez les mêmes champs et le même motif."); }
     this.previous = null;

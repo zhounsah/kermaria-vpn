@@ -54,7 +54,7 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!config || !status || !canWrite || busy || mock || !confirmed) return;
+    if (!config || !status || typeof status.audit_error === "string" || !canWrite || busy || mock || !confirmed) return;
     const operation = epoch.current;
     setBusy(true); setMessage("");
     try {
@@ -77,7 +77,14 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
       if (operation !== epoch.current) return;
       const detail = error instanceof Error ? error.message : "Enregistrement indisponible.";
       setMessage(detail);
-
+      // La tentative et le journal peuvent avoir changé même après un refus ou une réponse perdue.
+      try {
+        const latest = await api.status();
+        if (operation === epoch.current) {
+          setStatus(latest); setStatusMessage("");
+          if (latest.configuration.revision !== config.revision) setConfigMessage("La révision a changé : votre proposition est conservée, rechargez avant de l’enregistrer.");
+        }
+      } catch { if (operation === epoch.current) { setStatus(null); setStatusMessage("Relecture de l’état moteur indisponible ; actualisez avant de poursuivre."); } }
     } finally { if (operation === epoch.current) setBusy(false); }
   }
   return <>
@@ -86,9 +93,17 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
       {dirty && <p className="panel-note">L’actualisation de l’état conserve votre proposition et sa révision initiale.</p>}
       {statusMessage && <p className="panel-note" role="status">{statusMessage}</p>}
       {status && <><p className="panel-note">Mode {status.mode} · Organisation {status.organization_id} · Révision moteur {status.revision}. Instantané, sans preuve de connectivité.</p>
+        {typeof status.audit_error === "string" && <p role="alert">Journal moteur incertain : {status.audit_error || "erreur non détaillée"}. Résultat précédent potentiellement incertain ; configuration en lecture seule.</p>}
+        {status.audit_error === undefined && <p className="panel-note">État du journal moteur non fourni.</p>}
+        <h3>Instances effectives et entrées désactivées</h3>
         <div className="table-wrap"><table><thead><tr><th>Identifiant</th><th>Instance</th><th>Type</th><th>Adresse / port</th><th>État</th><th>Dernière erreur</th><th>Sessions actives</th><th>Trames émises / reçues</th><th>Octets émis / reçus</th></tr></thead><tbody>
           {status.listeners.length ? status.listeners.map(l => <tr key={l.instance_id}><td>{l.id}</td><td>{l.instance_id}</td><td>{l.type}</td><td>{l.bind} : {l.port}</td><td>{l.state}</td><td>{l.last_error ?? "—"}</td><td>{l.active_sessions}</td><td>{l.frames_sent} / {l.frames_received}</td><td>{l.bytes_sent} / {l.bytes_received}</td></tr>) : <tr><td colSpan={9}>Aucun listener dans cet instantané.</td></tr>}
-        </tbody></table></div></>}
+        </tbody></table></div>
+        <h3>Dernières tentatives de configuration</h3>
+        <p className="panel-note">Ces tentatives décrivent des définitions candidates, séparées des instances effectives ci-dessus.</p>
+        {status.last_attempts === undefined ? <p>Dernières tentatives non fournies par le moteur.</p> : <div className="table-wrap"><table><thead><tr><th>Révision candidate</th><th>Identifiant</th><th>Type</th><th>Adresse / port</th><th>Activé</th><th>Certificat</th><th>État</th><th>Phase</th><th>Dernière erreur</th></tr></thead><tbody>
+          {status.last_attempts.length ? status.last_attempts.map((attempt, index) => <tr key={`${attempt.revision}:${attempt.listener.id}:${index}`}><td>{attempt.revision}</td><td>{attempt.listener.id}</td><td>{attempt.listener.type}</td><td>{attempt.listener.bind} : {attempt.listener.port}</td><td>{attempt.listener.enabled ? "Oui" : "Non"}</td><td>{attempt.listener.certificate_ref}</td><td>{attempt.state}</td><td>{attempt.phase}</td><td>{attempt.last_error ?? "—"}</td></tr>) : <tr><td colSpan={9}>Aucune tentative dans cet instantané.</td></tr>}
+        </tbody></table></div>}</>}
     </section>
     <section className="panel" aria-labelledby="listener-config-title">
       <div className="panel-heading"><h2 id="listener-config-title">Proposition de remplacement intégral</h2></div>
@@ -97,7 +112,8 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
       {configMessage && <p className="panel-note" role="status">{configMessage}</p>}
       {message && <p className="panel-note" role="status">{message}</p>}
       {config && <form className="plan-form" onSubmit={event => void save(event)}>
-        <fieldset disabled={!canWrite || busy || !status || typeof config.revision !== "number" || config.revision >= Number.MAX_SAFE_INTEGER}><legend>Révision moteur attendue {config.revision}</legend>
+        <fieldset disabled={!canWrite || busy || !status || typeof status.audit_error === "string" || typeof config.revision !== "number" || config.revision >= Number.MAX_SAFE_INTEGER}><legend>Révision moteur attendue {config.revision}</legend>
+          {typeof status?.audit_error === "string" && <p>Modification désactivée : journal moteur incertain.</p>}
           {(!canWrite || typeof config.revision !== "number" || config.revision >= Number.MAX_SAFE_INTEGER) && <p>Consultation seule : droits ou révision modifiable indisponibles.</p>}
           {config.listeners.map((item, i) => <div className="policy-grant" key={rowKeys[i]}>
             <h3>Listener {i + 1}</h3>

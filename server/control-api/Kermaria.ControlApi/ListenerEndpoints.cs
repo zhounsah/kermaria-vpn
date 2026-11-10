@@ -32,10 +32,14 @@ public static class ListenerContract
             bytes[0] is < 224 or > 239 && !ip.Equals(IPAddress.Broadcast) &&
             !(bytes[0] == 169 && bytes[1] == 254) && !(bytes[0] == 198 && bytes[1] is 18 or 19);
     }
+    internal static bool ValidError(JsonElement error) => error.ValueKind == JsonValueKind.Null ||
+        (error.ValueKind == JsonValueKind.String && error.GetString()!.EnumerateRunes().Count() <= 512 && !error.GetString()!.Any(char.IsControl));
+    internal static bool ValidDefinition(ListenerDefinition? x, string mode) => x is not null && LabSettings.ValidId(x.Id ?? "") &&
+        x.Type is "quic_udp" or "tls_tcp" && ValidAddress(x.Bind, mode) && x.Port != 0 && x.CertificateRef == "configured";
+    internal static bool HasAuditError(JsonElement snapshot) => snapshot.TryGetProperty("audit_error", out var error) && error.ValueKind == JsonValueKind.String;
     internal static bool Valid(ListenerConfig? c, string mode) => c is { SchemaVersion: 1, Listeners.Length: >= 1 and <= 32 } &&
         c.Listeners.Any(x => x is not null && x.Enabled) &&
-        c.Revision > 0 && c.Listeners.All(x => x is not null && LabSettings.ValidId(x.Id ?? "") &&
-            x.Type is "quic_udp" or "tls_tcp" && ValidAddress(x.Bind, mode) && x.Port != 0 && x.CertificateRef == "configured") &&
+        c.Revision > 0 && c.Listeners.All(x => ValidDefinition(x, mode)) &&
         c.Listeners.Select(x => x.Id).Distinct(StringComparer.Ordinal).Count() == c.Listeners.Length &&
         c.Listeners.Select(x => (x.Type, x.Bind, x.Port)).Distinct().Count() == c.Listeners.Length;
     internal static ListenerConfig? ParseConfig(byte[] bytes, string mode) {
@@ -63,9 +67,21 @@ public static class ListenerContract
                 if (!LabSettings.ValidId(id ?? "") || !ValidInstanceId(instanceId) || !instanceIds.Add(instanceId!) || item.GetProperty("type").GetString() is not ("quic_udp" or "tls_tcp") ||
                     !ValidAddress(item.GetProperty("bind").GetString(), mode) || !item.GetProperty("port").TryGetUInt16(out var port) || port == 0 ||
                     item.GetProperty("state").GetString() is not ("starting" or "listening" or "failed" or "draining" or "disabled" or "stopped") ||
-                    (error.ValueKind != JsonValueKind.Null && (error.ValueKind != JsonValueKind.String || error.GetString()!.Length > 512 || error.GetString()!.Any(char.IsControl))) ||
+                    !ValidError(error) ||
                     !item.GetProperty("active_sessions").TryGetUInt64(out _) || !item.GetProperty("frames_sent").TryGetUInt64(out _) ||
                     !item.GetProperty("frames_received").TryGetUInt64(out _) || !item.GetProperty("bytes_sent").TryGetUInt64(out _) || !item.GetProperty("bytes_received").TryGetUInt64(out _)) return null;
+            }
+            if (root.TryGetProperty("audit_error", out var auditError) && !ValidError(auditError)) return null;
+            if (root.TryGetProperty("last_attempts", out var attempts)) {
+                if (attempts.ValueKind != JsonValueKind.Array || attempts.GetArrayLength() > 32) return null;
+                foreach (var attempt in attempts.EnumerateArray()) {
+                    if (attempt.ValueKind != JsonValueKind.Object || attempt.EnumerateObject().Count() != 5 ||
+                        !attempt.GetProperty("revision").TryGetUInt64(out var revision) || revision == 0 ||
+                        attempt.GetProperty("state").GetString() is not ("starting" or "failed" or "cancelled") ||
+                        attempt.GetProperty("phase").GetString() is not ("bind" or "audit" or "drain" or "persist") ||
+                        !ValidError(attempt.GetProperty("last_error")) ||
+                        !ValidDefinition(attempt.GetProperty("listener").Deserialize<ListenerDefinition>(Options), mode)) return null;
+                }
             }
             return root.Clone();
         } catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException or ArgumentException) { return null; }
@@ -93,16 +109,34 @@ public static class ListenerEndpoints
         IResult Finish(string result, IResult response) => state.Audit(p, action, "config", result, correlation) ? response : Results.StatusCode(503);
         if (!LabAuthorization.Allows(p, action)) return Finish("forbidden", Results.StatusCode(403));
         if (!c.Request.HasJsonContentType()) return Finish("invalid_content_type", Results.StatusCode(415));
-        var reason = c.Request.Headers["X-Action-Reason"].ToString();
+        var reasonHeaders = c.Request.Headers["X-Action-Reason"];
         if (c.Request.Query.Count != 0 || c.Request.Headers["Idempotency-Key"].Count != 1 ||
             !Guid.TryParseExact(c.Request.Headers["Idempotency-Key"].ToString(), "D", out var key) || key == Guid.Empty ||
-            c.Request.Headers["X-Action-Reason"].Count != 1 || reason != reason.Trim() || reason.Length is < 3 or > 200 || reason.Any(char.IsControl)) return Finish("invalid_request", Results.BadRequest());
+            reasonHeaders.Count > 1 || (reasonHeaders.Count == 1 && reasonHeaders.ToString().Any(ch => ch > 127))) return Finish("invalid_request", Results.BadRequest());
         if (c.Request.ContentLength is > 8192) return Finish("too_large", Results.StatusCode(413));
         byte[] body;
         using (var buffer = new MemoryStream()) { var chunk = new byte[1024]; int count;
             while ((count = await c.Request.Body.ReadAsync(chunk, c.RequestAborted)) != 0) { if (buffer.Length + count > 8192) return Finish("too_large", Results.StatusCode(413)); buffer.Write(chunk, 0, count); }
             body = buffer.ToArray(); }
-        var input = ListenerContract.ParseConfig(body, engine.ExpectedMode); if (input is null || input.Revision == ulong.MaxValue) return Finish("invalid_request", Results.BadRequest());
+        ListenerConfig? input; string? reason;
+        try {
+            using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 6 });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !ListenerContract.Unique(root)) return Finish("invalid_request", Results.BadRequest());
+            if (root.TryGetProperty("configuration", out var configuration)) {
+                if (root.EnumerateObject().Count() != 2 || !root.TryGetProperty("reason", out var reasonValue) || reasonValue.ValueKind != JsonValueKind.String)
+                    return Finish("invalid_request", Results.BadRequest());
+                reason = reasonValue.GetString();
+                if (reasonHeaders.Count == 1 && reasonHeaders.ToString() != reason) return Finish("invalid_request", Results.BadRequest());
+                input = ListenerContract.ParseConfig(Encoding.UTF8.GetBytes(configuration.GetRawText()), engine.ExpectedMode);
+            } else {
+                if (reasonHeaders.Count != 1) return Finish("invalid_request", Results.BadRequest());
+                reason = reasonHeaders.ToString();
+                input = ListenerContract.ParseConfig(body, engine.ExpectedMode);
+            }
+        } catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException) { return Finish("invalid_request", Results.BadRequest()); }
+        if (input is null || input.Revision == ulong.MaxValue || reason is null || reason != reason.Trim() || reason.Length is < 3 or > 200 || reason.Any(char.IsControl))
+            return Finish("invalid_request", Results.BadRequest());
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(reason)));
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { p.Organization, input, hash })));
         var begin = state.BeginProviderPlan(p, key, fingerprint, "config", correlation, action, out var retry);
@@ -112,6 +146,7 @@ public static class ListenerEndpoints
         var target = input with { Revision = input.Revision + 1 };
         var prior = await engine.ReadListeners(p.Organization, c.RequestAborted);
         if (prior is null) return Finish("status_unavailable", Results.Json(new { error = "status_unavailable" }, statusCode: 503));
+        if (ListenerContract.HasAuditError(prior.Value)) return Finish("audit_uncertain", Results.Json(new { error = "audit_uncertain" }, statusCode: 503));
         var current = prior.Value.GetProperty("configuration").Deserialize<ListenerConfig>(ListenerContract.Options)!;
         var sameTarget = current.Revision == target.Revision && current.Listeners.SequenceEqual(target.Listeners);
         if (current.Revision != input.Revision && !(retry && sameTarget))
@@ -121,6 +156,7 @@ public static class ListenerEndpoints
             // Rust may report an audit failure after swapping the configuration. Re-read before calling it rejected.
             var afterFailure = await engine.ReadListeners(p.Organization, c.RequestAborted);
             if (afterFailure is null) return Finish("unconfirmed", Results.Json(new { error = "unconfirmed" }, statusCode: 503));
+            if (ListenerContract.HasAuditError(afterFailure.Value)) return Finish("unconfirmed", Results.Json(new { error = "audit_uncertain" }, statusCode: 503));
             var afterConfig = afterFailure.Value.GetProperty("configuration").Deserialize<ListenerConfig>(ListenerContract.Options)!;
             if (sameTarget || afterConfig.Revision != current.Revision || !afterConfig.Listeners.SequenceEqual(current.Listeners))
                 return Finish("unconfirmed", Results.Json(new { error = "unconfirmed" }, statusCode: 503));
@@ -129,6 +165,7 @@ public static class ListenerEndpoints
         if (result.Status != 200) return Finish("unconfirmed", Results.Json(new { error = "unconfirmed" }, statusCode: 503));
         var observed = await engine.ReadListeners(p.Organization, c.RequestAborted);
         if (observed is null) return Finish("unconfirmed", Results.Json(new { error = "unconfirmed" }, statusCode: 503));
+        if (ListenerContract.HasAuditError(observed.Value)) return Finish("unconfirmed", Results.Json(new { error = "audit_uncertain" }, statusCode: 503));
         var actual = observed.Value.GetProperty("configuration").Deserialize<ListenerConfig>(ListenerContract.Options)!;
         if (actual.Revision != target.Revision || !actual.Listeners.SequenceEqual(target.Listeners))
             return Finish("unconfirmed", Results.Json(new { error = "unconfirmed" }, statusCode: 503));
@@ -149,9 +186,9 @@ public sealed partial class EngineStatusClient
             if (config is not null) { request.Content = new StringContent(JsonSerializer.Serialize(config, ListenerContract.Options), Encoding.UTF8, "application/json"); request.Headers.Add("Idempotency-Key", key!.Value.ToString("D")); }
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             if (method == HttpMethod.Get && response.StatusCode == HttpStatusCode.NotImplemented) return (501, null);
-            if ((!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Conflict) || response.Content.Headers.ContentLength is > 65536) return (503, null);
+            if ((!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Conflict) || response.Content.Headers.ContentLength is > 131072) return (503, null);
             await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token); using var buffer = new MemoryStream(); var chunk = new byte[4096]; int count;
-            while ((count = await stream.ReadAsync(chunk, deadline.Token)) != 0) { if (buffer.Length + count > 65536) return (503, null); buffer.Write(chunk, 0, count); }
+            while ((count = await stream.ReadAsync(chunk, deadline.Token)) != 0) { if (buffer.Length + count > 131072) return (503, null); buffer.Write(chunk, 0, count); }
             return ((int)response.StatusCode, buffer.ToArray());
         } catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException) { return (503, null); }
     }
