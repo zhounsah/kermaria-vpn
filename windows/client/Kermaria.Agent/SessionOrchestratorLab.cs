@@ -753,6 +753,8 @@ internal static class SessionOrchestratorLab
             token.ThrowIfCancellationRequested();
             if (verifyAdmission is not null)
                 binding = verifyAdmission(transport, profile, bound, binding);
+            if (transport is QuicTransportLab selectedTransport)
+                report?.Invoke("transport_admitted=" + selectedTransport.Kind);
             if (!binding.Valid || binding.Instance != Convert.ToHexString(bound.InstanceId.Span) ||
                 binding.Organization != profile.Organization || binding.Hub != profile.Hub ||
                 binding.Generation != bound.Generation)

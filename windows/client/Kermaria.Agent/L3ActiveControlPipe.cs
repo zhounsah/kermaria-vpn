@@ -8,7 +8,8 @@ using System.Text.Json;
 namespace Kermaria.Agent;
 
 internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null);
-internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null);
+internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null);
 
 internal static class L3ActiveControlPipe
 {
@@ -54,6 +55,7 @@ internal static class L3ActiveControlPipe
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stop);stop=lifetime.Token;
         void Audit(string operation, string decision, string? sid = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid }));
         string? selected = null;
+        string? actualTransport = null;
         WindowsIdentity? selectedIdentity=null;
         var intentGate=new object();bool desired=false,retryable=false;int retries=0;DateTimeOffset retryAt=DateTimeOffset.MinValue;
         var runtime=L3ActiveSession.RequirePolicyService?ActiveConnectionPolicy.Load():new ActiveConnectionPolicy("kermaria-service-runtime-v1",Reconnect:false);
@@ -61,7 +63,7 @@ internal static class L3ActiveControlPipe
             WindowsIdentity? caller;string profile;
             lock(intentGate){token.ThrowIfCancellationRequested();caller=selectedIdentity is null?null:new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle());profile=selected??throw new InvalidDataException("Profil absent");}
             using var identity=caller;
-            try{await L3ActiveSession.RunAsync(profile,ready,token,identity);}
+            try{await L3ActiveSession.RunAsync(profile,ready,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); });}
             catch(Exception e){lock(intentGate){retryable=!token.IsCancellationRequested&&ActiveConnectionPolicy.Retryable(e);retryAt=DateTimeOffset.UtcNow+ActiveConnectionPolicy.RetryDelay(retries);}throw;}
         }, result => Audit("session", result));
         async Task Reconnect() {
@@ -133,7 +135,9 @@ internal static class L3ActiveControlPipe
                     }
                     if(operation=="ClientInfo"){
                         Audit(operation,"accepted",sid);
-                        await WriteLine(pipe,JsonSerializer.Serialize(new L3ActiveControlResponse(1,"ACTIVE_CANDIDATE",controller.Status.ToString(),"accepted",Info:ClientInformation.Read())),deadline.Token).ConfigureAwait(false);
+                        var info = ClientInformation.Read();
+                        var infoState = controller.Status;
+                        await WriteLine(pipe,JsonSerializer.Serialize(new L3ActiveControlResponse(1,"ACTIVE_CANDIDATE",infoState.ToString(),"accepted",Info:info,Transport:infoState == L3ControlState.Connected ? Volatile.Read(ref actualTransport) : null)),deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "ListProfiles")
@@ -156,7 +160,7 @@ internal static class L3ActiveControlPipe
                     try { state = controller.Execute(operation, true); }
                     catch (InvalidOperationException) { Audit(operation, "conflict", sid); await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false); continue; }
                     Audit(operation, "accepted", sid);
-                    await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", state.ToString(), "accepted")), deadline.Token).ConfigureAwait(false);
+                    await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", state.ToString(), "accepted", Transport: operation == "Status" && state == L3ControlState.Connected ? Volatile.Read(ref actualTransport) : null)), deadline.Token).ConfigureAwait(false);
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or JsonException or UnauthorizedAccessException or DecoderFallbackException or ArgumentException)
                 { if (!stop.IsCancellationRequested) Audit(operation, "denied", sid); }

@@ -6,7 +6,8 @@ namespace Kermaria.Agent;
 internal sealed record PilotRequest(int version, string challenge, Guid requestId, string operation, string? profileId, Guid? commandId, Guid? sessionId);
 internal sealed record PilotPublicProfile(string id, string displayName, string organization, string hub, uint port, string serverName, string mac, string readiness);
 internal sealed record PilotResponse(int version, Guid requestId, string result, string state, DateTimeOffset observedAtUtc,
-    PilotPublicProfile[]? profiles = null, Guid? sessionId = null, string? errorCode = null, DateTimeOffset? errorAtUtc = null, string? profileId = null);
+    PilotPublicProfile[]? profiles = null, Guid? sessionId = null, string? errorCode = null, DateTimeOffset? errorAtUtc = null, string? profileId = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? transport = null);
 
 // All state, commands, replay records and session transitions share one lock.
 internal sealed class PilotControllerLab
@@ -23,6 +24,7 @@ internal sealed class PilotControllerLab
     private readonly Dictionary<(string, Guid), (string fingerprint, string result, string? error)> commands = new();
     private string state = "Disconnected";
     private string? errorCode;
+    private string? actualTransport;
     private DateTimeOffset? errorAt;
     private PilotProfile? current;
     private Guid? sessionId;
@@ -59,7 +61,8 @@ internal sealed class PilotControllerLab
     }
 
     private PilotResponse Reply(PilotRequest request, string result, string? code = null, PilotPublicProfile[]? list = null)
-        => new(1, request.requestId, result, state, DateTimeOffset.UtcNow, list, sessionId, code ?? errorCode, code is null ? errorAt : DateTimeOffset.UtcNow, current?.Id);
+        => new(1, request.requestId, result, state, DateTimeOffset.UtcNow, list, sessionId, code ?? errorCode, code is null ? errorAt : DateTimeOffset.UtcNow, current?.Id,
+            request.operation == "status" && state == "Connected" ? actualTransport : null);
 
     private PilotPublicProfile Public(PilotProfile p) => new(p.Id, p.DisplayName, p.Settings.Profile.Organization,
         p.Settings.Profile.Hub, p.Settings.Profile.Port, p.Settings.ServerName, BitConverter.ToString(p.Settings.Profile.Mac.ToArray()), readiness(p));
@@ -100,7 +103,7 @@ internal sealed class PilotControllerLab
                         else if (readiness(selected) != "ready") { result = "denied"; code = "profile_not_ready"; }
                         else
                         {
-                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; cleanNoLease = false; unconfirmed = false;
+                            current = selected; sessionId = Guid.NewGuid(); finalAck = false; cleanNoLease = false; unconfirmed = false; actualTransport = null;
                             cancellation = new CancellationTokenSource(); State("Connecting");
                             var id = sessionId.Value; var token = cancellation.Token;
                             sessionTask = Task.Run(() => RunSession(selected, id, token));
@@ -145,6 +148,11 @@ internal sealed class PilotControllerLab
         lock (gate)
         {
             if (sessionId != id) return;
+            if (message is "transport_admitted=quic_udp" or "transport_admitted=tls_tcp")
+            {
+                actualTransport = message["transport_admitted=".Length..];
+                try { audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "pilot_transport_admitted", transport = actualTransport })); } catch { }
+            }
             // Persist the bounded, internal revoke result before a state change
             // collapses distinct KVX1 failures into revoke_unconfirmed.
             if (message.StartsWith("early_revoke_failure error_kind=", StringComparison.Ordinal) ||

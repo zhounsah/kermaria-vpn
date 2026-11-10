@@ -9,7 +9,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -32,7 +32,7 @@ internal static class L3ActiveProfiles
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
-    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null)
+    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null)
     {
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
         if(RequirePolicyService)await InstalledPolicy.Require(p,stop);
@@ -48,7 +48,34 @@ internal static class L3ActiveSession
         var freshRevocation=CandidateVpnRevocation.Load(p);
         using var network = p.NetworkAccessEndpoint is null ? null : await BetaNetworkClient.OpenAsync(p,client,root,freshRevocation,stop,windowsIdentity);
         if(p.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
-        await using var transport = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation);
+        var tlsEndpoints = p.TlsEndpoints ?? [];
+        if (tlsEndpoints.Length > 8 || tlsEndpoints.Any(e => e is null || e.Port == 0) ||
+            tlsEndpoints.Select(e => (Ip(e.Address), e.Port)).Distinct().Count() != tlsEndpoints.Length)
+            throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
+        foreach (var endpoint in tlsEndpoints)
+        {
+            var address = Ip(endpoint.Address);
+            QuicTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName);
+        }
+        IActiveTransport connected;
+        try { connected = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation); }
+        catch (ActiveConnectivityException) when (tlsEndpoints.Length > 0 && !stop.IsCancellationRequested)
+        {
+            connected = null!;
+            foreach (var endpoint in tlsEndpoints)
+            {
+                var address = Ip(endpoint.Address);
+                var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, address) : lip;
+                try
+                {
+                    connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, stop);
+                    lip = binding; rip = address;
+                    break;
+                }
+                catch (ActiveConnectivityException) when (!stop.IsCancellationRequested && endpoint != tlsEndpoints[^1]) { }
+            }
+        }
+        await using var transport = connected;
         var a = transport.Admission;
         void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
         CheckAdmission();
@@ -84,7 +111,7 @@ internal static class L3ActiveSession
         async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
         async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,p.AdapterName))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
         Task tx = Tx(), rx = Rx(), watch = Watch();
-        try { ready(true); await await Task.WhenAny(tx, rx, watch); }
-        finally { ready(false); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }
+        try { transportStatus?.Invoke(transport.Kind); ready(true); await await Task.WhenAny(tx, rx, watch); }
+        finally { ready(false); transportStatus?.Invoke(null); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }
     }
 }

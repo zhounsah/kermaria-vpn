@@ -11,7 +11,7 @@ namespace Kermaria.Agent;
 internal sealed record LabServiceSettings(
     AuthorizedSessionProfileLab Profile, IPEndPoint Local, IPEndPoint Remote,
     string ServerName, byte[] RootSha256, byte[] ClientSha256,
-    bool PresenceProbeEnabled = false, bool ActiveTrialEnabled = false)
+    bool PresenceProbeEnabled = false, bool ActiveTrialEnabled = false, IPEndPoint[]? TlsEndpoints = null)
 {
     internal static LabServiceSettings? Read(Func<string, string?> get)
     {
@@ -154,7 +154,7 @@ internal static class LabServiceSession
             await WithRetainedResourceAsync(certificates, async () => {
                 var binding = new FrameBridgeBinding("pending", settings.Profile.Organization, settings.Profile.Hub, "pending", 1);
                 var options = new QuicTransportOptionsLab(settings.Local, settings.Remote, settings.ServerName,
-                    certificates.Root, certificates.Client, binding);
+                    certificates.Root, certificates.Client, binding, settings.TlsEndpoints);
                 _ = await (settings.ActiveTrialEnabled
                     ? SessionOrchestratorLab.RunActiveTrialAsync(settings.Profile, options, stop, report, accepted)
                     : settings.PresenceProbeEnabled

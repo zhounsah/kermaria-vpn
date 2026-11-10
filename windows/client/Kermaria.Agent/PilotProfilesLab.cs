@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -10,7 +11,7 @@ namespace Kermaria.Agent;
 
 // The only input to this loader is administrator-provisioned machine data.
 internal sealed record PilotProfileFile(int Version, PilotProfileEntry[] Profiles, long Revision = 0, string? Organization = null);
-internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null, bool L3Required = false);
+internal sealed record PilotProfileEntry(string Id, string DisplayName, string[] AuthorizedSids, Dictionary<string, string> Settings, string? CertificateDerBase64 = null, string? CaDerBase64 = null, bool L3Required = false, ActiveTlsEndpoint[]? TlsEndpoints = null);
 internal sealed record PilotProfile(string Id, string DisplayName, HashSet<string> AuthorizedSids, LabServiceSettings Settings, bool L3Required = false);
 
 internal static class PilotProfilesLab
@@ -99,6 +100,21 @@ internal static class PilotProfilesLab
                 _ when key.StartsWith("KVPN_LAB_SESSION_", StringComparison.Ordinal) => entry.Settings.GetValueOrDefault(key[17..]),
                 _ => null
             }) ?? throw new InvalidDataException("Profil inactif");
+            if (entry.TlsEndpoints is { } endpoints)
+            {
+                if (endpoints.Length > 8) throw new InvalidDataException("Trop d'endpoints TLS LAB_ONLY");
+                var parsed = new List<IPEndPoint>();
+                foreach (var endpoint in endpoints)
+                {
+                    if (endpoint is null || endpoint.Port == 0 || !IPAddress.TryParse(endpoint.Address, out var address))
+                        throw new InvalidDataException("Endpoint TLS LAB_ONLY invalide");
+                    var remote = new IPEndPoint(address, endpoint.Port);
+                    if (!QuicTransportLab.IsLabPair(settings.Local, remote) || parsed.Contains(remote))
+                        throw new InvalidDataException("Endpoint TLS LAB_ONLY hors périmètre ou dupliqué");
+                    parsed.Add(remote);
+                }
+                settings = settings with { TlsEndpoints = parsed.ToArray() };
+            }
             if (entry.L3Required && document.Version != 2) throw new InvalidDataException("L3 exige un profil machine versionné");
             if (document.Version == 2 && (settings.Profile.Organization != document.Organization ||
                 entry.CertificateDerBase64 is null || entry.CaDerBase64 is null))
