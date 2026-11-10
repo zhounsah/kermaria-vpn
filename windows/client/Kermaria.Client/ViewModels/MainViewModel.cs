@@ -98,8 +98,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedProfileHub => SelectedProfile?.Hub ?? UnavailableText;
     public string SelectedProfileServer => SelectedProfile is { } p ? $"{p.ServerName}:{p.Port}" : UnavailableText;
     public string SelectedProfileMac => SelectedProfile?.Mac ?? UnavailableText;
+    public string TransportText => State=="Connected" ? snapshot?.Transport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP",_=>UnavailableText}:UnavailableText;
     public string DetailText => snapshot is null ? T("Service inaccessible ou réponse non vérifiable.", "Service unreachable or response cannot be verified.") :
-        T("État observé à ", "State observed at ") + snapshot.ObservedAtUtc.ToLocalTime().ToString("T") + (snapshot.ErrorCode is null ? "" : " — " + snapshot.ErrorCode);
+        T("État observé à ", "State observed at ") + snapshot.ObservedAtUtc.ToLocalTime().ToString("T") + (snapshot.ErrorCode is null ? "" : " — " + snapshot.ErrorCode) + (State=="Connected" ? T(" — Transport utilisé : "," — Active transport: ")+TransportText : "");
     public string ProfileDetailText
     {
         get

@@ -67,6 +67,8 @@ internal sealed class ActiveWindow : Window
     readonly StackPanel navigation = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
     ClientInfo? info;
+    string? actualTransport;
+    string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP",_=>"Non communiqué par le service"}:"Non applicable";
     string currentState = "Unavailable", page = "Connexion", selectedId = "", message = "";
     bool busy;
     readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
@@ -141,6 +143,7 @@ internal sealed class ActiveWindow : Window
         var details = AddCard("Profil de connexion");
         Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
         Row(details,"Authentification",profile?.Authentication=="Kerberos"?"Windows / Kerberos — session Windows actuelle":"Certificat du poste");
+        Row(details,"Transport utilisé",TransportLabel);
         Row(details, "Adresse IP active", "Non communiquée par le service");
         Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
     }
@@ -166,6 +169,7 @@ internal sealed class ActiveWindow : Window
     {
         Heading("Paramètres et diagnostic", "Consultez les informations remontées par le service local.");
         var diag = AddCard("État du service"); Row(diag, "Connexion", currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState)); Row(diag, "Poste", Value(info?.DeviceName)); Row(diag, "Version du produit", Value(info?.ProductVersion));
+        Row(diag,"Transport utilisé",TransportLabel);
         var services=AddCard("Services Windows","L’état du service, la réponse IPC et le trafic VPN sont des observations distinctes.");
         if(info?.ServicesHealth is {} health) {
             foreach(var service in health.Services)Row(services,service.Name,service.ScmState+(service.IpcResponsive is null?" — IPC non mesuré":service.IpcResponsive.Value?" — IPC joignable":" — IPC indisponible"));
@@ -183,13 +187,13 @@ internal sealed class ActiveWindow : Window
         await Refresh();
     }
     static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
-    void Unavailable() { currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }
+    void Unavailable() { actualTransport=null; currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }
     async Task Refresh()
     {
         if (busy) return; busy = true;
         try
         {
-            var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State;
+            var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State; actualTransport=response.Transport;
             if(DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15)) {
                 try {using var heartbeat=new CancellationTokenSource(TimeSpan.FromSeconds(2));await LocalServicePipe.Call(ServiceNames.Tray,ServiceNames.TrayPipe,"Heartbeat",null,heartbeat.Token);lastHeartbeat=DateTimeOffset.UtcNow;}catch(Exception e)when(IsServiceError(e)){ }
             }

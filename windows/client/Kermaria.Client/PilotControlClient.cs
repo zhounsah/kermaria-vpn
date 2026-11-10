@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Kermaria.Client;
 
 public sealed record PilotProfile(string Id, string DisplayName, string Organization, string Hub, uint Port, string ServerName, string Mac, string Readiness);
-public sealed record PilotReply(string Result, string State, DateTimeOffset ObservedAtUtc, PilotProfile[] Profiles, Guid? SessionId, string? ErrorCode, string? ProfileId);
+public sealed record PilotReply(string Result, string State, DateTimeOffset ObservedAtUtc, PilotProfile[] Profiles, Guid? SessionId, string? ErrorCode, string? ProfileId, string? Transport = null);
 
 // The service owns all connection settings and authorization. This client only sends opaque IDs.
 public static class PilotControlClient
@@ -146,7 +146,12 @@ public static class PilotControlClient
         }
         string? error = null;
         if (root.TryGetProperty("errorCode", out var err) && err.ValueKind != JsonValueKind.Null) error = Text(root, "errorCode");
-        return new(result, state, observed, profiles.ToArray(), session, error, activeProfile);
+        string? transport=null;
+        if(root.TryGetProperty("transport",out var transportValue)&&transportValue.ValueKind!=JsonValueKind.Null){
+            transport=Text(root,"transport",16);
+            if(state!="Connected"||transport is not ("quic_udp" or "tls_tcp"))throw new InvalidDataException("Invalid observed transport");
+        }
+        return new(result, state, observed, profiles.ToArray(), session, error, activeProfile,transport);
     }
 
     public static async Task<PilotReply> SendAsync(string operation, string? profileId = null, Guid? commandId = null, Guid? sessionId = null)
