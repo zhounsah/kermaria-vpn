@@ -1,3 +1,7 @@
+## Mise à jour cliente 0.7.0 publiée — 10 novembre 2026
+
+Candidat MSI signé publié dans le catalogue SRV-25, révision 1 / séquence 1 ; approbation et publication enregistrées par l'API. Aucun rollout ni installation sur le poste utilisateur : essai de mise à jour laissé à l'administrateur. **Les trois protocoles ne sont pas déployés sur le serveur Windows** : client natif encore LAB_ONLY, admission et filtrage serveur à intégrer. Les qualifications Windows supplémentaires ont été arrêtées à la demande de limiter le chantier ; VM de travail arrêtées. [Paquet, publication et limites](MISE_A_JOUR_PROTOCOL_NATIVE_CANDIDATE_20261110.md).
+
 ## Banc SRV-01 8 vCPU / 4 Gio et nettoyage — 10 novembre 2026
 
 **PASS : SpeedTest réel sur SRV-01, 8 vCPU et 4 Gio fixes par invité, switch Hyper-V privé.** Médianes TCP utiles client → serveur / serveur → client : WireGuard **1 551,35 / 2 865,15 Mbit/s**, IKEv2 **571,64 / 638,87**, L2TP/IPsec **324,75 / 273,69**. Trois passages de quinze secondes par sens, huit échauffements exclus ; 32 enregistrements appariés exactement, code natif zéro, trois pings réussis par protocole et déconnexion normale. Zéro adresse native, route de pair, carte WireGuard active ou processus de test restant ; empreinte L3 de l'hôte identique avant/après. Les deux VM ont ensuite été arrêtées proprement. [Méthode, preuves, plages et limites](../lab/evidence/srv01-speed8-20261110/README.md). Les résultats de la section suivante sont ceux du précédent banc QEMU.

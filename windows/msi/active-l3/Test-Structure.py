@@ -73,7 +73,7 @@ try:
     actions = dict(rows('SELECT `Action`, `Sequence` FROM `InstallExecuteSequence`', 2))
     assert int(actions['InstallInitialize']) < int(actions['RemoveExistingProducts']) < int(actions['InstallServices'])
     props = dict(rows('SELECT `Property`, `Value` FROM `Property`', 2))
-    assert props['ProductVersion'] == '0.6.1'
+    assert props['ProductVersion'] == (sys.argv[2] if len(sys.argv) > 2 else '0.6.1')
     assert props['UpgradeCode'].upper() == '{765DFBBE-AB8C-4849-BB07-126909B0BE96}'
     registry = rows('SELECT `Root`, `Key`, `Name`, `Value` FROM `Registry`', 4)
     assert ['2', r'Software\Microsoft\Windows\CurrentVersion\Run', 'Kermaria VPN', '"[INSTALLFOLDER]Kermaria.L3Active.Client.exe" --tray'] in registry
@@ -84,6 +84,14 @@ try:
     assert int(kind) & 3072 == 3072 and int(kind) & 63 == 18
     assert source == 'HostExe' and target == '--configure-recovery'
     assert int(actions['InstallServices']) < int(actions['ConfigureKermariaRecovery']) < int(actions['StartServices'])
+    files = rows('SELECT `FileName` FROM `File`', 1)
+    names = [row[0].split('|')[-1].lower() for row in files]
+    if props['ProductVersion'] == '0.7.0':
+        for name in ('wireguard.dll', 'wireguardnt-license.txt', 'kermaria.nativevpn.dll', 'wintun.dll', 'kermaria.l3active.client.exe'):
+            assert name in names, name
+        assert not any('nativelab' in name or name.endswith(('.pfx', '.p12')) for name in names)
+    directories = rows('SELECT `DefaultDir` FROM `Directory`', 1)
+    assert not any('programdata' in row[0].lower() for row in directories)
     print('PASS : tables MSI, cinq services, dépendances, suppression majeure, Run et récupération ; aucune installation')
 finally:
     msi.MsiCloseHandle(db)

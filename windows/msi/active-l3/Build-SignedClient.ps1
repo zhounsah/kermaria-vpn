@@ -2,6 +2,7 @@ param(
  [Parameter(Mandatory)][string]$OutputDirectory,
  [Parameter(Mandatory)][string]$WixExe,
  [Parameter(Mandatory)][string]$WintunDirectory,
+ [string]$WireGuardSdkDirectory,
  [switch]$AllowDirtyCandidate,
  [switch]$QualificationRebootLabOnly,
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
@@ -19,7 +20,7 @@ if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'Schedu
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $trackedChanges = @(& git -C $root status --porcelain --untracked-files=no)
 if ($LASTEXITCODE -ne 0) { throw 'État Git inaccessible.' }
-$untrackedPaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'shared/Kermaria.NetworkAccess', 'shared/Kermaria.ServiceProtocol')
+$untrackedPaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'shared/Kermaria.NetworkAccess', 'shared/Kermaria.ServiceProtocol')
 if ($QualificationRebootLabOnly) { $untrackedPaths += 'windows/msi/v213-reboot-tests' }
 $untrackedProduct = @(& git -C $root ls-files --others --exclude-standard -- @untrackedPaths)
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire Git inaccessible.' }
@@ -32,6 +33,14 @@ if ((Get-FileHash $dll -Algorithm SHA256).Hash -ne 'E5DA8447DC2C320EDC0FC52FA018
 if ((Get-FileHash $license -Algorithm SHA256).Hash -ne '183ADAC21E7D96C508C8FD34D394B7B6708BC81564AD1BAD61AB66143A008CD2') { throw 'Licence Wintun incorrecte.' }
 $wsig = Get-AuthenticodeSignature $dll
 if ($wsig.Status -ne 'Valid' -or $wsig.SignerCertificate.Thumbprint -ne 'DF98E075A012ED8C86FBCF14854B8F9555CB3D45') { throw 'Signature Wintun non valide.' }
+if (-not $WireGuardSdkDirectory) { throw 'SDK WireGuardNT explicite requis pour inclure le moteur natif.' }
+$wgSdk = (Resolve-Path -LiteralPath $WireGuardSdkDirectory).Path
+$wgDll = Join-Path $wgSdk 'bin/amd64/wireguard.dll'
+$wgLicense = Join-Path $wgSdk 'LICENSE.txt'
+if ((Get-FileHash -LiteralPath $wgDll -Algorithm SHA256).Hash -ne 'B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3') { throw 'Empreinte WireGuardNT incorrecte.' }
+if ((Get-FileHash -LiteralPath $wgLicense -Algorithm SHA256).Hash -ne '899D95154986F755D02FEA5DA6781C6054C83F8B1D32BF28EADEB9FBCE0E9003') { throw 'Licence WireGuardNT SDK 1.1 incorrecte.' }
+$wgSig = Get-AuthenticodeSignature -LiteralPath $wgDll
+if ($wgSig.Status -ne 'Valid' -or $wgSig.SignerCertificate.Thumbprint -ne '1B3AFA5E2A76BB51F00020002DCCADB165689C33' -or $wgSig.SignerCertificate.Subject -notmatch '(^|, )CN=WireGuard LLC(,|$)') { throw 'Signature WireGuard LLC non valide.' }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path $output) { throw 'Répertoire de sortie neuf requis.' }
 New-Item -ItemType Directory $output | Out-Null
@@ -48,6 +57,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Publication updater échouée.' }
 if ($LASTEXITCODE -ne 0) { throw 'Publication helper échouée.' }
 Copy-Item $dll (Join-Path $payload 'service/wintun.dll')
 Copy-Item $license (Join-Path $payload 'service/Wintun-LICENSE.txt')
+Copy-Item -LiteralPath $wgDll -Destination (Join-Path $payload 'service/wireguard.dll')
+Copy-Item -LiteralPath $wgLicense -Destination (Join-Path $payload 'service/WireGuardNT-LICENSE.txt')
+if (-not (Test-Path -LiteralPath (Join-Path $payload 'service/Kermaria.NativeVpn.dll') -PathType Leaf)) { throw 'Moteurs natifs .NET absents du service.' }
+if (@(Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object { $_.Name -match 'NativeLab|LAB_ONLY|\.(pfx|p12|key|pem)$|(^|[-_])private([-_.]|$)' }).Count -gt 0) { throw 'Artefact de laboratoire ou clé interdite dans le paquet.' }
 $sign = Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1'
 $owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'), (Join-Path $payload 'updater/Kermaria.Update.Service.exe'), (Join-Path $payload 'updater/Kermaria.Update.Service.dll'), (Join-Path $payload 'updater/Kermaria.Update.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.exe'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.dll'))
 $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object { ($_.Name -like 'Kermaria.*.dll' -or $_.Name -like 'Kermaria.*.exe') } | Select-Object -ExpandProperty FullName)
@@ -84,7 +97,7 @@ if($CandidateRemoteSigning){
     $sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
     if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
 }
-$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab')
+$sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab')
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
 $sourcePaths+=@('server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ServiceProtocol')
 $sourceFiles = @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
