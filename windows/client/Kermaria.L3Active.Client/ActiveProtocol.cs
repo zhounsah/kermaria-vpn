@@ -1,34 +1,53 @@
 using System.IO;
 using System.Text.Json;
+using Kermaria.ServiceProtocol;
 namespace Kermaria.L3Active.Client;
-internal sealed record Profile(string Id, string DisplayName);
-internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null);
+internal sealed record Profile(string Id, string DisplayName, string Protocol = VpnProtocols.Kermaria);
+internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
-internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null);
+internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
 internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null)
     {
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo")) throw new InvalidDataException("Requête invalide");
         if (operation == "Connect")
         {
-            if (!ValidId(profileId)) throw new InvalidDataException("Profil invalide");
+            if (!ValidId(profileId) || (protocol is not null && !VpnProtocols.Known(protocol))) throw new InvalidDataException("Profil invalide");
+            if (protocol is not null)
+                return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, ProfileId = profileId, Protocol = protocol });
             return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, ProfileId = profileId });
         }
+        if (protocol is not null) throw new InvalidDataException("Protocole réservé à la connexion");
         return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation });
     }
     static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
-        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("accepted" or "conflict")) throw new InvalidDataException("Réponse invalide");
+        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("accepted" or "conflict" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol")) throw new InvalidDataException("Réponse invalide");
         if(result.Transport is not null&&(result.State!="Connected"||result.Transport is not ("quic_udp" or "tls_tcp")))throw new InvalidDataException("Transport observé invalide");
-        if (operation == "ListProfiles" && (result.Profiles is null || result.Profiles.Length > 128 || result.Profiles.Any(p => p is null || !ValidId(p.Id) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || result.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != result.Profiles.Length)) throw new InvalidDataException("Liste de profils invalide");
-        if (operation == "ClientInfo" && (result.Result != "accepted" || result.Info is not { Profiles: not null, AuthenticationMethods: not null } info || info.EnrollmentState is not ("configured" or "unconfigured" or "unavailable") || info.UpdaterState is not ("Running" or "Stopped" or "NotInstalled" or "Unavailable") || info.Profiles.Length > 128 || info.Profiles.Any(p => p is null || !ValidId(p.Id) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 100 || p.Name.Any(char.IsControl) || p.DnsServers is null) || info.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != info.Profiles.Length || info.AuthenticationMethods.Length > 128 || info.AuthenticationMethods.Any(m => m is null || string.IsNullOrWhiteSpace(m.Method)))) throw new InvalidDataException("Informations client invalides");
+        if (operation == "ListProfiles" && (result.Profiles is null || result.Profiles.Length > 128 || result.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || result.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != result.Profiles.Length)) throw new InvalidDataException("Liste de profils invalide");
+        if (operation == "ClientInfo" && (result.Result != "accepted" || result.Info is not { Profiles: not null, AuthenticationMethods: not null } info || info.EnrollmentState is not ("configured" or "unconfigured" or "unavailable") || info.UpdaterState is not ("Running" or "Stopped" or "NotInstalled" or "Unavailable") || info.Profiles.Length > 128 || info.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 100 || p.Name.Any(char.IsControl) || p.DnsServers is null) || info.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != info.Profiles.Length || info.AuthenticationMethods.Length > 128 || info.AuthenticationMethods.Any(m => m is null || string.IsNullOrWhiteSpace(m.Method)))) throw new InvalidDataException("Informations client invalides");
         if(result.Info?.ServicesHealth is {} health &&
             (health.Services is null||health.Services.Length!=5||health.Services.Any(s=>s is null||!Kermaria.ServiceProtocol.ServiceNames.Valid(s.Name)||s.ScmState is not ("Running" or "Stopped" or "Start Pending" or "Stop Pending" or "Paused" or "Pause Pending" or "Continue Pending" or "NotInstalled" or "Unavailable"))||health.Services.Select(s=>s.Name).Distinct(StringComparer.Ordinal).Count()!=5||health.TunnelState!=result.State||health.DataPlaneState!="NotMeasured"))throw new InvalidDataException("État des services incohérent");
+        if (result.Info?.Protocols is { } protocols &&
+            (protocols.Length != 4 || protocols.Any(p => p is null || !VpnProtocols.Known(p.Id) ||
+                p.Label != VpnProtocols.Label(p.Id) || p.State != (p.Id == VpnProtocols.Kermaria ? "implemented" : "unavailable") ||
+                string.IsNullOrWhiteSpace(p.Detail) || p.Detail.Length > 512 || p.Detail.Any(char.IsControl)) ||
+                protocols.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != 4))
+            throw new InvalidDataException("Catalogue des protocoles invalide");
         return result;
     }
+    internal static bool CanConnect(ClientInfo? info, string profileId, string protocol) =>
+        VpnProtocols.ImplementedInActiveClient(protocol) && info?.Profiles.Any(p => p.Id == profileId && p.Protocol == protocol) == true;
+    internal static string ResultLabel(string result) => result switch
+    {
+        "protocol_mismatch" => "Le protocole demandé ne correspond pas au profil autorisé. Actualisez les profils.",
+        "unsupported_protocol" => "Le moteur de ce protocole n’est pas disponible dans le client actif.",
+        "invalid_protocol" => "Le protocole demandé est invalide ou le profil a été retiré.",
+        _ => "Le service a refusé la commande dans son état actuel."
+    };
     internal static string StateLabel(string state) => state switch { "Idle" => "Déconnecté", "Connecting" => "Connexion en cours", "Connected" => "Connecté", "Disconnecting" => "Déconnexion en cours", "Faulted" => "Échec de la session", _ => throw new InvalidDataException("État inconnu") };
 }

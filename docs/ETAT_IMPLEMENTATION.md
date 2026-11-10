@@ -1,3 +1,7 @@
+## Choix de protocole client — 10 novembre 2026
+
+**Sélection et contrôles locaux implémentés ; tunnels IKEv2/L2TP-IPsec/WireGuard non développés ou non raccordés au client actif, non testés.** La branche `feat/client-protocols-20261110`, fondée sur `4d555087`, ajoute le choix explicite Kermaria/IKEv2/L2TP-IPsec/WireGuard dans le client actif, le filtrage par profil, le protocole lié à la requête IPC et au hash de politique, les refus sans repli et le catalogue fidèle. Les profils historiques restent Kermaria. Tests locaux de la matrice des 16 choix, régressions agent/client et catalogue WPF PASS ; aucun tunnel natif, MSI, déploiement ou changement HOME.BZH. Les fournisseurs Windows natifs, leur autorité serveur et leur recette restent nécessaires ; voir [état et raccordements](PROTOCOLES_CLIENT_20261110.md).
+
 ## Lot transports QUIC / TLS-TCP — 10 novembre 2026, branche de fonctionnalité
 
 **Code compilé ; recette E2E non exécutée ; 100 Mbit/s dans les deux sens NON PROUVÉS.** La branche `feat/softether-transport-20261110` issue de RC2 ajoute un transport de session commun, TLS 1.3/mTLS sur TCP, le secours Windows et TAP explicite, les listeners versionnés et leur administration LAB. Les mécanismes d'admission, politiques signées, L2/L3 et démonstrations existants sont conservés. Aucun pilote modifié ni déploiement production.

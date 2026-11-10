@@ -1,5 +1,10 @@
 # Backlog de réalisation — lots autonomes pour Codex
 
+## Lot protocoles au choix — 10 novembre 2026
+
+Branche `feat/client-protocols-20261110` : choix Kermaria/IKEv2/L2TP-IPsec/WireGuard, liaison profil/requête/politique et refus sans repli implémentés ; build et tests locaux PASS. **Demande globale non terminée :** raccorder les moteurs Windows IKEv2, WireGuard et L2TP/IPsec, les identités et droits L3 côté passerelle, puis qualifier chaque protocole sur VM isolées nommées. Aucun protocole natif nouveau activé, aucun déploiement HOME.BZH. [Détail et critères de recette](../docs/PROTOCOLES_CLIENT_20261110.md).
+
+
 ## Lot connexion multi-transport — point du 10 novembre 2026
 
 Implémentation en branche `feat/softether-transport-20261110` : sessions communes QUIC/TLS-TCP, listeners versionnés, secours et observabilité client/administration compilés. Une seule recette finale prévue selon correction utilisateur, sur Hyper-V/F:, avec seuil utile 100 Mbit/s dans chaque sens. **Recette non exécutée et seuil non prouvé** à cause du refus automatique du transfert SSH du banc. NO GO fonctionnel. Voir `docs/INTEGRATION_TRANSPORTS_20261110.md` ; conserver les limites UI `failed`, la reprise/heartbeat TCP et l'administration ACTIVE non qualifiées.

@@ -47,8 +47,8 @@ public static class ProviderCatalogTests
                 view.Measure(new Size(900, 500)); view.Arrange(new Rect(0, 0, 900, 500)); view.UpdateLayout();
                 var list = (ItemsControl)view.FindName("protocols");
                 var description = (TextBlock)view.FindName("explanation");
-                Check(list.Items.Count == 5 && vm.ProtocolCatalog.SequenceEqual(["QUIC", "IKEv2", "OpenVPN", "SSTP", "WireGuard"]), "Catalogue labels");
-                Check(description.Text.Contains("ne fournit pas") && Descendants<TextBlock>(view).Count(t => t.Text == "Indisponible") == 5, "Unavailable rendered for every protocol");
+                Check(list.Items.Count == 6 && vm.ProtocolCatalog.SequenceEqual(["QUIC", "IKEv2", "L2TP/IPsec", "OpenVPN", "SSTP", "WireGuard"]), "Catalogue labels");
+                Check(description.Text.Contains("ne fournit pas") && Descendants<TextBlock>(view).Count(t => t.Text == "Indisponible") == 6, "Unavailable rendered for every protocol");
                 Check(!Descendants<Button>(view).Any(), "No provider switch controls");
                 vm.RefreshAsync().GetAwaiter().GetResult();
                 Check(vm.State == "Connected" && vm.ProtocolUnavailableText == "Indisponible" && vm.Profiles.Count == 0, "Session status must not become a provider observation");
@@ -58,7 +58,7 @@ public static class ProviderCatalogTests
                 Check(vm.State == "Unavailable" && vm.ProtocolUnavailableText == "Indisponible" && vm.Profiles.Count == 0 && !vm.ConnectCommand.CanExecute(null), "Unavailable service fails closed");
                 vm.IsEnglish = true;
                 view.UpdateLayout();
-                Check(description.Text.Contains("does not report") && Descendants<TextBlock>(view).Count(t => t.Text == "Unavailable") == 5, "English bindings");
+                Check(description.Text.Contains("does not report") && Descendants<TextBlock>(view).Count(t => t.Text == "Unavailable") == 6, "English bindings");
                 done.SetResult();
             }
             catch (Exception ex) { done.SetException(ex); }

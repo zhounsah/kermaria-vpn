@@ -7,7 +7,8 @@ using System.Text.Json;
 
 namespace Kermaria.Agent;
 
-internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null);
+internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? Protocol = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null);
 
@@ -31,12 +32,22 @@ internal static class L3ActiveControlPipe
     {
         using var json = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 3 });
         PilotProfilesLab.ValidateUnique(json.RootElement);
-        if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.EnumerateObject().Count() is < 3 or > 4 ||
+        if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.EnumerateObject().Count() is < 3 or > 5 ||
             !json.RootElement.TryGetProperty("Version", out _) || !json.RootElement.TryGetProperty("Challenge", out _) || !json.RootElement.TryGetProperty("Operation", out _))
             throw new InvalidDataException("Requête invalide");
-        var request = json.Deserialize<L3ActiveControlRequest>() ?? throw new InvalidDataException("Requête absente");
-        if (request.Version != 1 || request.Challenge != challenge || request.Operation is not ("ListProfiles" or "ClientInfo" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit") || (request.Operation == "Connect" ? !L3ActiveProfiles.ValidId(request.ProfileId) || json.RootElement.EnumerateObject().Count() != 4 : request.ProfileId is not null || json.RootElement.EnumerateObject().Count() != 3))
+        var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
+        if (request.Version != 1 || request.Challenge != challenge ||
+            request.Operation is not ("ListProfiles" or "ClientInfo" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
+        int fields = json.RootElement.EnumerateObject().Count();
+        if (request.Operation == "Connect")
+        {
+            if (!L3ActiveProfiles.ValidId(request.ProfileId) || fields != (request.Protocol is null ? 4 : 5) ||
+                (request.Protocol is not null && !Kermaria.ServiceProtocol.VpnProtocols.Known(request.Protocol)))
+                throw new InvalidDataException("Protocole ou profil de connexion invalide");
+        }
+        else if (request.ProfileId is not null || request.Protocol is not null || fields != 3)
+            throw new InvalidDataException("Paramètre de connexion interdit pour cette opération");
         return request;
     }
     private static async Task<string> ReadLine(Stream stream, CancellationToken token)
@@ -53,7 +64,7 @@ internal static class L3ActiveControlPipe
     internal static async Task RunAsync(Action<string> writeAudit, CancellationToken stop)
     {
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stop);stop=lifetime.Token;
-        void Audit(string operation, string decision, string? sid = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid }));
+        void Audit(string operation, string decision, string? sid = null, string? protocol = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid, protocol }));
         string? selected = null;
         string? actualTransport = null;
         WindowsIdentity? selectedIdentity=null;
@@ -142,10 +153,21 @@ internal static class L3ActiveControlPipe
                     }
                     if (operation == "ListProfiles")
                     {
-                        var profiles = L3ActiveProfiles.Load().Select(p => new { p.Id, p.DisplayName }).ToArray();
+                        var profiles = L3ActiveProfiles.Load().Select(p => new { p.Id, p.DisplayName, p.Protocol }).ToArray();
                         Audit(operation, "accepted", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", profiles)), deadline.Token).ConfigureAwait(false);
                         continue;
+                    }
+                    if (operation == "Connect")
+                    {
+                        var profile = L3ActiveProfiles.Load().SingleOrDefault(p => p.Id == request.ProfileId);
+                        string decision = ActiveProtocolSelection.Decide(profile?.Protocol, request.Protocol);
+                        if (decision != "accepted")
+                        {
+                            Audit(operation, decision, sid, request.Protocol);
+                            await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), decision)), deadline.Token).ConfigureAwait(false);
+                            continue;
+                        }
                     }
                     if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
                         lock(intentGate) {
@@ -159,7 +181,7 @@ internal static class L3ActiveControlPipe
                     if(operation=="Disconnect"||operation=="MaintenanceEnter")lock(intentGate){desired=false;selectedIdentity?.Dispose();selectedIdentity=null;}
                     try { state = controller.Execute(operation, true); }
                     catch (InvalidOperationException) { Audit(operation, "conflict", sid); await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false); continue; }
-                    Audit(operation, "accepted", sid);
+                    Audit(operation, "accepted", sid, operation == "Connect" ? request.Protocol ?? Kermaria.ServiceProtocol.VpnProtocols.Kermaria : null);
                     await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", state.ToString(), "accepted", Transport: operation == "Status" && state == L3ControlState.Connected ? Volatile.Read(ref actualTransport) : null)), deadline.Token).ConfigureAwait(false);
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or JsonException or UnauthorizedAccessException or DecoderFallbackException or ArgumentException)

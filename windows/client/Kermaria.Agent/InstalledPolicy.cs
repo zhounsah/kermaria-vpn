@@ -14,6 +14,7 @@ internal static class InstalledPolicy
             if(!L3ActiveProfiles.ValidId(id)||L3ActiveMaintenance.IsBlocked())return new(false,null,"maintenance_or_invalid_profile",now);
             var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==id);
             if(p is null)return new(false,null,"unconfigured",now);
+            if(!VpnProtocols.ImplementedInActiveClient(p.Protocol))return new(false,null,"unsupported_protocol",now);
             using var issuer=LabServiceCertificates.Find(StoreName.Root,Convert.FromHexString(p.RootSha256),false);
             using var client=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(p.ClientSha256),false);
             QuicTransportActive.ValidateCertificate(client,issuer,"1.3.6.1.5.5.7.3.2");

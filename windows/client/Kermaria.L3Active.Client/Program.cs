@@ -46,7 +46,7 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
@@ -54,7 +54,7 @@ internal static class ActivePipe
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
@@ -69,7 +69,7 @@ internal sealed class ActiveWindow : Window
     ClientInfo? info;
     string? actualTransport;
     string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP",_=>"Non communiqué par le service"}:"Non applicable";
-    string currentState = "Unavailable", page = "Connexion", selectedId = "", message = "";
+    string currentState = "Unavailable", page = "Connexion", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
     bool busy;
     readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
     bool exitRequested;
@@ -133,16 +133,27 @@ internal sealed class ActiveWindow : Window
     {
         Heading("Connexion", "Accédez à votre réseau depuis ce poste.");
         var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState), currentState == "Connected" ? "État communiqué par le service VPN." : "Sélectionnez un profil pour établir votre connexion.");
-        var choices = new ComboBox { DisplayMemberPath = "Name", ItemsSource = info?.Profiles, MinHeight = 34, IsEnabled = !busy && currentState is "Idle" or "Faulted" };
+        summary.Children.Add(Text("Protocole VPN", 13, Muted));
+        var protocolItems = VpnProtocols.Catalog();
+        var protocolChoices = new ComboBox { DisplayMemberPath = "Label", ItemsSource = protocolItems, MinHeight = 34, Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted" };
+        protocolChoices.SelectedItem = protocolItems.First(p => p.Id == selectedProtocol);
+        protocolChoices.SelectionChanged += (_, _) => { selectedProtocol = (protocolChoices.SelectedItem as VpnProtocolInfo)?.Id ?? VpnProtocols.Kermaria; selectedId = ""; message = ""; Render(); };
+        summary.Children.Add(protocolChoices);
+        var advertised = info?.Protocols?.FirstOrDefault(p => p.Id == selectedProtocol);
+        summary.Children.Add(Text(advertised?.Detail ?? "Disponibilité de ce protocole non communiquée par le service.", 13, Muted));
+        var matchingProfiles = info?.Profiles.Where(p => p.Protocol == selectedProtocol).ToArray();
+        if (matchingProfiles is not { Length: > 0 }) summary.Children.Add(Text("Aucun profil autorisé pour ce protocole.", 13, Muted));
+        var choices = new ComboBox { DisplayMemberPath = "Name", ItemsSource = matchingProfiles, MinHeight = 34, IsEnabled = !busy && currentState is "Idle" or "Faulted" };
         choices.SelectedItem = info?.Profiles.FirstOrDefault(p => p.Id == selectedId); choices.SelectionChanged += (_, _) => { selectedId = (choices.SelectedItem as ClientProfile)?.Id ?? ""; Render(); }; summary.Children.Add(choices);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal }; summary.Children.Add(buttons);
-        var connect = Button("Connecter", true); connect.IsEnabled = !busy && selectedId != "" && currentState is "Idle" or "Faulted"; connect.Click += async (_, _) => await Command("Connect"); buttons.Children.Add(connect);
+        var connect = Button("Connecter", true); connect.IsEnabled = !busy && ActiveProtocol.CanConnect(info, selectedId, selectedProtocol) && currentState is "Idle" or "Faulted"; connect.Click += async (_, _) => await Command("Connect"); buttons.Children.Add(connect);
         var disconnect = Button("Déconnecter"); disconnect.IsEnabled = !busy && currentState is "Connecting" or "Connected"; disconnect.Click += async (_, _) => await Command("Disconnect"); buttons.Children.Add(disconnect);
         if (!string.IsNullOrEmpty(message)) { var note = Text(message, 13, Muted); note.Margin = new Thickness(0, 14, 0, 0); summary.Children.Add(note); }
         var profile = info?.Profiles.FirstOrDefault(p => p.Id == selectedId);
         var details = AddCard("Profil de connexion");
+        Row(details, "Protocole du profil", profile is null ? "Non disponible" : VpnProtocols.Label(profile.Protocol));
         Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
-        Row(details,"Authentification",profile?.Authentication=="Kerberos"?"Windows / Kerberos — session Windows actuelle":"Certificat du poste");
+        Row(details,"Authentification",profile is null || profile.Authentication=="Unavailable" ? "Non disponible" : profile.Authentication=="Kerberos"?"Windows / Kerberos — session Windows actuelle":"Certificat du poste");
         Row(details,"Transport utilisé",TransportLabel);
         Row(details, "Adresse IP active", "Non communiquée par le service");
         Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
@@ -181,7 +192,7 @@ internal sealed class ActiveWindow : Window
     async Task Command(string operation)
     {
         if (busy) return; busy = true; message = ""; Render();
-        try { var response = await ActivePipe.Send(operation, selectedId); currentState = response.State; if (response.Result == "conflict") message = "Le service a refusé la commande dans son état actuel."; }
+        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null); currentState = response.State; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { busy = false; Render(); }
         await Refresh();
@@ -197,7 +208,7 @@ internal sealed class ActiveWindow : Window
             if(DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15)) {
                 try {using var heartbeat=new CancellationTokenSource(TimeSpan.FromSeconds(2));await LocalServicePipe.Call(ServiceNames.Tray,ServiceNames.TrayPipe,"Heartbeat",null,heartbeat.Token);lastHeartbeat=DateTimeOffset.UtcNow;}catch(Exception e)when(IsServiceError(e)){ }
             }
-            if (!info.Profiles.Any(p => p.Id == selectedId)) selectedId = info.Profiles.Length == 1 ? info.Profiles[0].Id : "";
+            if (!info.Profiles.Any(p => p.Id == selectedId && p.Protocol == selectedProtocol)) { var matching = info.Profiles.Where(p => p.Protocol == selectedProtocol).ToArray(); selectedId = matching.Length == 1 ? matching[0].Id : ""; }
             if (message == "Impossible de lire les informations du service local.") message = "";
         }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }

@@ -1,0 +1,54 @@
+Validation locale — 2026-11-10T11:58:31.4454461+00:00 — base 4d555087
+
+dotnet build windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj -c Release --nologo -v minimal
+  Identification des projets à restaurer...
+  Tous les projets sont à jour pour la restauration.
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.L3Active.Client -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\windows\client\Kermaria.L3Active.Client\bin\Release\net10.0-windows\Kermaria.L3Active.Client.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:01.11
+exit=0
+
+dotnet build windows/client/Kermaria.ServiceHost/Kermaria.ServiceHost.csproj -c Release --nologo -v minimal
+  Identification des projets à restaurer...
+  Restauration effectuée de C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\windows\client\Kermaria.ServiceHost\Kermaria.ServiceHost.csproj (en 331 ms).
+  Sur l'ensemble des projets, 4 sur 5 sont à jour pour la restauration.
+  Kermaria.Crl -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\server\pki\Kermaria.Crl\bin\Release\net10.0\Kermaria.Crl.dll
+  Kermaria.ServiceProtocol -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\shared\Kermaria.ServiceProtocol\bin\Release\net10.0-windows\Kermaria.ServiceProtocol.dll
+  Kermaria.NetworkAccess -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\shared\Kermaria.NetworkAccess\bin\Release\net10.0\Kermaria.NetworkAccess.dll
+  Kermaria.Agent -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\windows\client\Kermaria.Agent\bin\Release\net10.0-windows\Kermaria.Agent.dll
+  Kermaria.ServiceHost -> C:\Users\zhounsah\AppData\Local\KermariaVPN\BuildRuns\client-protocols-20261110\source\windows\client\Kermaria.ServiceHost\bin\Release\net10.0-windows\Kermaria.ServiceHost.dll
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:02.02
+exit=0
+
+dotnet run --project windows/client/Kermaria.L3Active.Client.Tests/Kermaria.L3Active.Client.Tests.csproj -c Release
+PASS : contrat JSON, profils, états et refus
+PASS : cinq services Running ne deviennent pas Connected ; santé distincte et cohérente avec le tunnel (fixtures).
+PASS : sélection explicite des quatre protocoles, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).
+exit=0
+
+dotnet run --project windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release -- --protocol-selection
+PASS : matrice des 16 choix, profil faisant autorité, conservation IPC, refus inconnus/doublons/null, compatibilité historique et absence de repli (tests locaux, aucun tunnel natif).
+exit=0
+
+dotnet run --project windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj -c Release --no-build
+PASS architecture : cinq rôles, messages bornés, politique liée/fraîche, refus sans politique, reprises bornées sans repli d’authentification (fixtures ; aucun service installé).
+OK: 6 ports virtuels uint service → client, 36 entrées invalides refusées, sans session ni réseau (LAB_ONLY).
+OK: huit profils v2 et réponse IPC supérieure à 8192 octets (doubles, sans connexion)
+PASS contrôle local : compte explicitement autorisé, UUID, refus réseau/anonyme/autre compte sur fixtures.
+OK: le service LAB_ONLY exige une admission structurée et refuse un ACK diagnostique ou expiré (doubles, sans NDIS).
+exit=0
+
+dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --sprint12-7-provider-catalog
+Sprint 12.7 : catalogue WPF indisponible et refus IPC OK (doubles)
+exit=0
+PASS git diff --check

@@ -9,7 +9,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -24,7 +24,7 @@ internal static class L3ActiveProfiles
         if (stream.Length is <= 0 or > 65536) throw new InvalidDataException("Taille de profils invalide");
         using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 5 }); PilotProfilesLab.ValidateUnique(json.RootElement);
         var doc = json.Deserialize<L3ActiveProfileDocument>(new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException();
-        if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
+        if (doc.Mode != "ACTIVE_CANDIDATE" || doc.Profiles is null || doc.Profiles.Length > 128 || doc.Profiles.Any(p => p is null || !ValidId(p.Id) || !Kermaria.ServiceProtocol.VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || doc.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != doc.Profiles.Length) throw new InvalidDataException("Profils invalides");
         return doc.Profiles;
     }
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
@@ -35,6 +35,7 @@ internal static class L3ActiveSession
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null)
     {
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        ActiveProtocolSelection.RequireImplemented(p.Protocol);
         if(RequirePolicyService)await InstalledPolicy.Require(p,stop);
         static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
         static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");

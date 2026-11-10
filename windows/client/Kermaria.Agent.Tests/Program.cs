@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--protocol-selection"))
+{
+    ProtocolSelectionTests.Run();
+    return;
+}
 if (args.Contains("--quic-throughput"))
 {
     await NativeQuicThroughput.Run();

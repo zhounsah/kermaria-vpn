@@ -48,7 +48,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string RefreshText => T("Actualiser", "Refresh");
     public string ProfilesTitle => T("Profils autorisés par le service", "Profiles authorized by the service");
     // Static labels, not an inventory returned by the service. IPC v1 has no provider operation.
-    public IReadOnlyList<string> ProtocolCatalog { get; } = Array.AsReadOnly(new[] { "QUIC", "IKEv2", "OpenVPN", "SSTP", "WireGuard" });
+    public IReadOnlyList<string> ProtocolCatalog { get; } = Array.AsReadOnly(new[] { "QUIC", "IKEv2", "L2TP/IPsec", "OpenVPN", "SSTP", "WireGuard" });
     public string ProtocolCatalogTitle => T("Protocoles", "Protocols");
     public string ProtocolCatalogExplanation => T("Liste indicative. Le service ne fournit pas l’état des protocoles ; leur disponibilité et leur configuration ne sont pas vérifiées.", "Reference list. The service does not report protocol states; availability and configuration are unverified.");
     public string ProtocolUnavailableText => T("Indisponible", "Unavailable");

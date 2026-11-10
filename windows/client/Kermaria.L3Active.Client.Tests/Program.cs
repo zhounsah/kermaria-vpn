@@ -21,3 +21,29 @@ Check(idle.State=="Idle"&&idle.Info!.ServicesHealth!.DataPlaneState=="NotMeasure
 Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:info with{ServicesHealth=health with{TunnelState="Connected"}})),"ClientInfo"));
 Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:info with{ServicesHealth=health with{Services=health.Services[..4]}})),"ClientInfo"));
 Console.WriteLine("PASS : cinq services Running ne deviennent pas Connected ; santé distincte et cohérente avec le tunnel (fixtures).");
+
+var catalog = Kermaria.ServiceProtocol.VpnProtocols.Catalog();
+Check(catalog.Select(p => p.Id).SequenceEqual(new[] { "kermaria", "ikev2", "l2tp_ipsec", "wireguard" }));
+foreach (var protocol in catalog)
+{
+    using var request = JsonDocument.Parse(ActiveProtocol.Request("Connect", nonce, "lab-profile", protocol.Id));
+    Check(request.RootElement.GetProperty("Protocol").GetString() == protocol.Id);
+    Reject(() => ActiveProtocol.Request("Status", nonce, null, protocol.Id));
+    var configured = info with { Profiles = [new ClientProfile("lab-profile", "LAB_ONLY", "vpn.example", "lab", null, [], Protocol: protocol.Id)], Protocols = catalog };
+    var parsed = ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:configured)),"ClientInfo");
+    Check(parsed.Info!.Profiles[0].Protocol == protocol.Id);
+    Check(ActiveProtocol.CanConnect(parsed.Info, "lab-profile", protocol.Id) == (protocol.Id == "kermaria"));
+    Check(!ActiveProtocol.CanConnect(parsed.Info, "missing-profile", protocol.Id));
+    foreach (var other in catalog.Where(p => p.Id != protocol.Id)) Check(!ActiveProtocol.CanConnect(parsed.Info, "lab-profile", other.Id));
+}
+Reject(() => ActiveProtocol.Request("Connect", nonce, "lab-profile", "l2tp"));
+var nativeCatalog = info with { Protocols = catalog };
+Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:nativeCatalog with {Protocols=[catalog[0],catalog[1],catalog[1],catalog[3]]})),"ClientInfo"));
+Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:nativeCatalog with {Protocols=[catalog[0],catalog[1] with { State="implemented" },catalog[2],catalog[3]]})),"ClientInfo"));
+foreach (string decision in new[] { "invalid_protocol", "protocol_mismatch", "unsupported_protocol" })
+{
+    var refused = ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle",decision,null)),"Connect");
+    Check(refused.State != "Connected" && ActiveProtocol.ResultLabel(decision).Length > 10);
+}
+Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Connected","accepted",null,Transport:"wireguard")),"Status"));
+Console.WriteLine("PASS : sélection explicite des quatre protocoles, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).");
