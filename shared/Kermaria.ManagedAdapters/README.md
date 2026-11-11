@@ -28,3 +28,9 @@ dotnet run --project shared/Kermaria.ManagedAdapters.Tests/Kermaria.ManagedAdapt
 `ManagedMachineJournal` réserve un ordre avant son exécution et conserve son résultat par identifiant. Il refuse un même identifiant avec un contenu divergent, un résultat terminal contradictoire et la réutilisation d'une carte retirée. Après réouverture, un ordre en attente est retourné avec `MayStart=false`. Le futur exécuteur doit vérifier l'état natif avant de publier un résultat pour cet ordre. La dernière révision appliquée reste distincte de la configuration centrale la plus récente si une nouvelle révision arrive pendant une application.
 
 Le journal exige un répertoire local déjà provisionné, des contrôles de chemin et d'ACL fournis par l'appelant et un verrou exclusif. Il remplace le fichier dans le même répertoire après une écriture vidée sur disque. Le scénario utilise un répertoire sous la sortie du projet et des contrôles d'existence. La protection Windows, l'autorisation côté API et le canal d'ordres restent à raccorder.
+
+## Canal de gestion
+
+Le client ouvre une WebSocket WSS sortante vers le chemin de gestion prévu. Il présente un certificat machine et vérifie TLS 1.3, la chaîne et la révocation du certificat serveur, ainsi que son empreinte provisionnée. Le sous-protocole v1 borne et valide les trames JSON, distingue réception de configuration et résultat d'exécution, et vérifie le poste et la révision des réponses. Le journal empêche deux boucles concurrentes pour le même poste.
+
+Le scénario unique échange les trames sur la boucle locale avec un exécuteur simulé. Il contrôle que la répétition d'un ordre déjà terminé ne rappelle pas cet exécuteur. L'authentification TLS n'est pas exercée dans ce scénario. Le chargement d'identité en service Windows et le raccordement au listener machine de l'API restent nécessaires pour ouvrir un canal produit.

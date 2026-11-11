@@ -26,6 +26,7 @@ public sealed class ManagedMachineJournal : IDisposable
     private readonly FileStream fileLock;
     private MachineJournalState state;
     private byte[]? hash;
+    private int channelRunning;
     private bool disposed;
     private bool poisoned;
 
@@ -73,6 +74,21 @@ public sealed class ManagedMachineJournal : IDisposable
         }
     }
 
+    internal async Task RunChannelAsync(Func<Task> work)
+    {
+        if (Interlocked.CompareExchange(ref channelRunning, 1, 0) != 0)
+            throw new InvalidOperationException("Un canal de gestion est déjà actif pour le poste.");
+
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            Volatile.Write(ref channelRunning, 0);
+        }
+    }
+
     public MachineJournalState Read()
     {
         lock (gate)
@@ -87,6 +103,7 @@ public sealed class ManagedMachineJournal : IDisposable
         lock (gate)
         {
             CheckReady();
+            _ = ManagedJson.WriteConfiguration(desired, scope);
             var decision = ManagedValidation.CompareRevision(state.Desired, desired, scope);
             if (decision == RevisionDecision.Duplicate)
                 return decision;

@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Text.Json;
 using Kermaria.ManagedAdapters;
 
@@ -99,6 +102,7 @@ try
         var removed = renamed with { Revision = 3, Adapters = [], Profiles = [], AlwaysOnProfileId = null };
         Check(reopened.AcceptConfiguration(removed) == RevisionDecision.NewRevision);
         Reject(() => reopened.AcceptConfiguration(renamed with { Revision = 4, Adapters = [adapter with { Generation = 4 }] }));
+        await RunChannelAsync(reopened, removed);
     }
 }
 finally
@@ -128,4 +132,45 @@ static void Reject(Action action)
         return;
     }
     throw new InvalidOperationException("Le contrat a accepté une donnée invalide.");
+}
+
+static async Task RunChannelAsync(ManagedMachineJournal journal, DesiredConfiguration desired)
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+    var stop = timeout.Token;
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    using var outbound = new TcpClient();
+    await outbound.ConnectAsync((IPEndPoint)listener.LocalEndpoint, stop);
+    using var inbound = await listener.AcceptTcpClientAsync(stop);
+    using var agent = WebSocket.CreateFromStream(outbound.GetStream(), false, ManagementChannel.Subprotocol, Timeout.InfiniteTimeSpan);
+    using var server = WebSocket.CreateFromStream(inbound.GetStream(), true, ManagementChannel.Subprotocol, Timeout.InfiniteTimeSpan);
+    var executor = new TestExecutor();
+    var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System);
+    var processing = worker.RunAsync(agent, stop);
+    var peer = new ManagedChannelPeer(server, desired.Scope);
+    var newer = desired with { Revision = desired.Revision + 1 };
+    var receipt = await peer.SendConfigurationAsync(newer, stop);
+    Check(receipt.Revision == newer.Revision && receipt.Decision == RevisionDecision.NewRevision);
+    var operation = new ManagedOperation(1, desired.Scope, Guid.NewGuid(), newer.Revision,
+        OperationKind.ApplyConfiguration, null, null, false, DateTimeOffset.UtcNow.AddMinutes(1));
+    var result = await peer.SendOperationAsync(operation, stop);
+    Check(result.Status == OperationStatus.Applied && journal.Read().Applied?.Revision == newer.Revision);
+    Check(await peer.SendOperationAsync(operation, stop) == result && executor.Executions == 1);
+    await server.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, stop);
+    await processing;
+}
+
+sealed class TestExecutor : IManagedOperationExecutor
+{
+    internal int Executions { get; private set; }
+
+    public Task<OperationResult> ExecuteAsync(JournaledOperation entry, CancellationToken stop)
+    {
+        Executions++;
+        return Task.FromResult(entry.Result with { Status = OperationStatus.Applied });
+    }
+
+    public Task<OperationResult?> RecoverAsync(JournaledOperation entry, CancellationToken stop) =>
+        throw new InvalidOperationException("Un résultat déjà enregistré ne doit pas être rejoué.");
 }
