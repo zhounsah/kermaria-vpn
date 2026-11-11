@@ -1034,3 +1034,8 @@ Sources 1195b85b et 90a68acb ; relais/wrapper 0.6.2 et API/Web 0.6.3 déployés,
 - [Contrats et règles du module](../shared/Kermaria.ManagedAdapters/README.md). Le scénario local unique compile la bibliothèque et vérifie le cycle d'une configuration, d'une commande et d'une observation ainsi que le calcul des actions pour une carte manquante ou active.
 - AG02 : enrôlement dédié, WebSocket machine, API d’administration, ordres idempotents et accusés raccordés dans le code. API et agent compilés. Le scénario local utilise une boucle WebSocket et un exécuteur simulé. Le handshake mTLS Windows et l’application distante restent à qualifier.
 - AG03 reste à raccorder à un magasin machine protégé, à l'inventaire natif et à un exécuteur sérialisé. AG04–AG08 restent ouverts. Aucun pilote, service, tunnel, carte, route, DNS ni paramètre HOME.BZH n'a été modifié pendant ce lot.
+
+
+## Complément ciblé du 11 novembre — code sans exécution
+
+Ajout de l’acquisition DHCP coordonnée avec interruption explicitement autorisée, restauration des sessions et annulation d’un nouveau bail incompatible. Ajout des commandes de réenrôlement L2 avec nouveau CSR, finalisation du manifeste et mise à jour du rattachement Windows. Ajout de l’adressage statique IPv4 L2 avec journal durable, vérification de propriété, retrait et reprise après interruption. Le chemin statique commence sur un miniport propre ; une configuration étrangère n’est pas écrasée. Aucun build ni test exécuté à la demande de l’utilisateur. Voir PASSATION_RECETTE_ADAPTATEURS_CHAT.md pour la recette et les limites exactes. Les preuves antérieures ne couvrent pas ces modifications.

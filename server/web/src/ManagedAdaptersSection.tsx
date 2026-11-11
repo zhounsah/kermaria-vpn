@@ -143,7 +143,10 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
       method: "POST", headers: { ...headers, "Idempotency-Key": attempt.id }, body: JSON.stringify({
         version: 1, scope: wireScope(snapshot.scope), id: attempt.id, configuration_revision: revision, kind,
         target: target === null ? null : { adapter_id: target.adapterId, adapter_generation: target.adapterGeneration, profile_id: target.profileId },
-        expected_session_id: expected, disconnect_before_apply: kind === "apply_configuration" && disconnect, expires_at: attempt.expiresAt
+        expected_session_id: expected, disconnect_before_apply: !!(disconnect && (kind === "apply_configuration" ||
+          kind === "connect" && desired?.profiles.some(profile => profile.id === target?.profileId &&
+            (detail?.configurationDocument?.profiles as { id: string; network?: { address_mode?: string } }[] | undefined)
+              ?.some(item => item.id === profile.id && item.network?.address_mode === "dhcp")))), expires_at: attempt.expiresAt
       })
     });
     if (reply.operationId !== attempt.id || reply.configurationRevision !== revision) throw new Error("Résultat d’un autre ordre.");
@@ -288,7 +291,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
         </form>
       </details> : null}
       {canOperate && desired ? <div className="panel-note">
-        <label><input type="checkbox" checked={disconnect} onChange={event => setDisconnect(event.target.checked)} /> Déconnecter puis appliquer</label>
+        <label><input type="checkbox" checked={disconnect} onChange={event => setDisconnect(event.target.checked)} /> Autoriser la déconnexion avant application, ou la suspension des autres sessions pendant l’acquisition DHCP</label>
         <button className="secondary" disabled={!operationsEnabled} onClick={() => void perform(() => order("apply_configuration", null, null))}>Mettre l’application en attente</button>
       </div> : null}
       {snapshot.operations.length ? <div className="table-wrap"><table><thead><tr><th>Ordre</th><th>Révision</th><th>Résultat du poste</th></tr></thead><tbody>

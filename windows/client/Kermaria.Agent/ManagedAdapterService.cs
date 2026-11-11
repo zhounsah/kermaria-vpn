@@ -44,6 +44,36 @@ internal static class ManagedAdapterService
         using var journal = new ManagedMachineJournal(DirectoryPath, settings.Scope, CheckDirectory, CheckFile, initialize: true);
     }
 
+    internal static void RefreshEthernetBinding(PilotMiniport port, string organization)
+    {
+        var settings = Load();
+        if (settings.Scope.OrganizationId != organization || settings.LabGuestSmbiosUuid is not Guid guest)
+            throw new InvalidDataException("Canal LAB_ONLY d’une autre organisation ou sans UUID.");
+        L3ServiceLab.ValidateCurrentGuest(guest);
+        var configured = settings.LabEthernetBindings ?? [];
+        var matching = configured.Where(item => item.InstanceHex.Equals(port.InstanceHex, StringComparison.OrdinalIgnoreCase) &&
+            item.MacHex.Equals(port.MacHex, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (matching.Length != 1) throw new InvalidDataException("Rattachement Ethernet absent ou ambigu.");
+        var prior = matching[0];
+        if (prior.CreatePackage is not null && port.PnpId != ManagedEthernetPnP.ManagedInstance(prior.AdapterId))
+            throw new InvalidDataException("Le nouveau nœud ne correspond pas à l’identité logique administrée.");
+        var replacement = prior with { PnpInstanceId = port.PnpId,
+            WindowsInterfaceId = prior.CreatePackage is null ? port.InterfaceGuid : null };
+        var bindings = configured.Select(item => item.AdapterId == prior.AdapterId ? replacement : item).ToArray();
+        _ = new ManagedEthernetLab(bindings);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(settings with { LabEthernetBindings = bindings }, Json);
+        if (bytes.Length > 8192) throw new InvalidDataException("Configuration du canal réenrôlé trop volumineuse.");
+        string temporary = Path.Combine(DirectoryPath, ".reenrollment-" + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            { stream.Write(bytes); stream.Flush(true); }
+            CheckFile(temporary);
+            File.Move(temporary, SettingsPath, overwrite: true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     internal static async Task RunIfConfiguredAsync(Action<string> audit, CancellationToken stop)
     {
         if (!File.Exists(SettingsPath))

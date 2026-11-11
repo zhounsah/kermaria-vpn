@@ -63,7 +63,17 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     !configuration.Adapters.Any(adapter => adapter.Id == target.AdapterId && adapter.Generation == target.AdapterGeneration))
                     return Result(entry, "assignment_changed");
                 if (operation.Kind == OperationKind.Connect)
-                    await ConnectAsync(state, configuration, target, operation.Id, stop);
+                {
+                    var profile = configuration.Profiles.Single(item => item.Id == target.ProfileId);
+                    if (profile.Kind == AdapterKind.L2 && profile.Network.AddressMode == AddressMode.Dhcp && !Reservations.IsEmpty)
+                    {
+                        if (!operation.DisconnectBeforeApply || profileOverride is not null)
+                            return Result(entry, "dhcp_acquisition_interruption_required");
+                        await AcquireDhcpAsync(state, configuration, target, operation.Id, stop);
+                    }
+                    else
+                        await ConnectAsync(state, configuration, target, operation.Id, stop);
+                }
                 else
                 {
                     await DisconnectAsync(target, operation.ExpectedSessionId!.Value, stop);
@@ -143,6 +153,65 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private ImmutableArray<ActiveAdapterSession> Reservations =>
         [.. sessions.Reservations, .. ethernet.Leases.Select(lease => new ActiveAdapterSession(lease.Target, lease.Id))];
 
+    private async Task AcquireDhcpAsync(MachineJournalState state, DesiredConfiguration configuration,
+        SessionTarget target, Guid sessionId, CancellationToken stop)
+    {
+        var prior = sessions.Leases.Concat(ethernet.Leases).ToArray();
+        if (prior.Any(item => item.Target.AdapterId == target.AdapterId))
+            throw new InvalidOperationException("La carte demandée est déjà réservée.");
+        var profile = configuration.Profiles.Single(item => item.Id == target.ProfileId);
+        var mode = state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
+        _ = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, []);
+        _ = ethernet.ValidateProfile(profile, scope);
+        audit("dhcp_acquisition_drain_started");
+        Exception? acquisitionFailure = null;
+        try
+        {
+            if (!await DrainAllAsync(stop))
+                throw new InvalidOperationException("Fermeture préalable non confirmée.");
+            await ConnectAsync(state, configuration, target, sessionId, stop);
+        }
+        catch (Exception error) { acquisitionFailure = error; }
+        // Restore through the ordinary admission and conflict checks; never override the acquired lease.
+        bool restoreFailed = false;
+        using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        foreach (var previous in prior)
+        {
+            try
+            {
+                if (journal.Read().Desired?.Revision != configuration.Revision || journal.ReadOverride(Clock()).Active is not null)
+                    throw new InvalidOperationException("La politique a changé pendant l’acquisition DHCP.");
+                if (Reservations.Any(item => item.SessionId == previous.Id && item.Target == previous.Target))
+                    continue;
+                await ConnectAsync(state, configuration, previous.Target, previous.Id, recovery.Token,
+                    requestedMode: previous.Mode);
+            }
+            catch (Exception error) when (NativeError(error) || error is OperationCanceledException)
+            {
+                restoreFailed = true;
+                audit("dhcp_acquisition_session_restore_failed");
+            }
+        }
+        if (restoreFailed)
+        {
+            // Do not retain the new lease at the expense of sessions it displaced.
+            if (ethernet.Uses(target.AdapterId))
+                await DisconnectAsync(target, sessionId, recovery.Token);
+            foreach (var previous in prior.Where(item => !UsesAdapter(item.Target.AdapterId)))
+            {
+                if (journal.Read().Desired?.Revision != configuration.Revision || journal.ReadOverride(Clock()).Active is not null)
+                    break;
+                try { await ConnectAsync(state, configuration, previous.Target, previous.Id, recovery.Token, requestedMode: previous.Mode); }
+                catch (Exception error) when (NativeError(error) || error is OperationCanceledException)
+                { audit("dhcp_acquisition_rollback_restore_failed"); }
+            }
+            throw new InvalidOperationException("Acquisition annulée ; vérifier la restauration des sessions précédentes.");
+        }
+        if (acquisitionFailure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(acquisitionFailure).Throw();
+        audit("dhcp_acquisition_coexistence_restored");
+    }
+
     private bool UsesAdapter(Guid adapterId) => sessions.Uses(adapterId) || ethernet.Uses(adapterId);
 
     private void PruneSessions()
@@ -197,6 +266,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             await gate.WaitAsync(stop);
             try
             {
+                await ethernet.RecoverNetworksAsync(stop);
                 await ethernet.StopIfUnexpectedGatewayAsync(stop);
                 var networkState = journal.Read();
                 if (networkState.EffectiveApplied() is { } appliedNetwork)

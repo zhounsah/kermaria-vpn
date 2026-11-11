@@ -12,7 +12,7 @@ internal sealed record MachineEnrollmentRequest(int Version, string Organization
     string InstanceHex, string MacHex, string RootSha256);
 internal sealed record MachineEnrollmentState(MachineEnrollmentRequest Request, string KeyName, string? PublicKeySha256, string? InstalledCertificateSha256);
 
-internal static class MachineEnrollmentLab
+internal static partial class MachineEnrollmentLab
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { MaxDepth = 8, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     private const string Prefix = "KermariaVpnLab-enrollment-";

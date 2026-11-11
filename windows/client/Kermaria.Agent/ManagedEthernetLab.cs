@@ -16,7 +16,7 @@ internal sealed class ManagedEthernetLab
     private static readonly SecurityIdentifier TunnelServiceSid =
         new("S-1-5-80-1107441238-1123046810-916690085-3504379696-1910670467");
     private sealed record Active(ManagedSessionLease Lease, PilotProfile Profile, MachineProfile Managed,
-        ManagedAdapter Adapter, PilotControllerLab Controller);
+        ManagedAdapter Adapter, PilotControllerLab Controller, ManagedEthernetNetwork? Network);
     private readonly Dictionary<Guid, ManagedEthernetBinding> bindings;
     private readonly Dictionary<Guid, Active> sessions = [];
     private readonly Dictionary<Guid, Guid> lastWindowsInterfaces = [];
@@ -179,7 +179,7 @@ internal sealed class ManagedEthernetLab
             !Convert.ToHexString(access.Settings.Profile.Mac).Equals(miniport.MacHex, StringComparison.OrdinalIgnoreCase) ||
             !profile.AllowedTrafficModes.SequenceEqual([TrafficMode.AllowedNetworks]))
             throw new InvalidDataException("Profil Ethernet machine LAB_ONLY incompatible.");
-        if (!MatchesNetwork(profile.Network, nic.GetIPProperties(), requireLease: false))
+        if (profile.Network.AddressMode != AddressMode.Static && !MatchesNetwork(profile.Network, nic.GetIPProperties(), requireLease: false))
             throw new InvalidDataException("La configuration IPv4 Windows du miniport diffère du profil.");
 
         MachineEnrollmentLab.ValidateProfile(access);
@@ -200,10 +200,25 @@ internal sealed class ManagedEthernetLab
             LabServiceSession.RunOnceAsync(settings, report, token, accepted => controller!.ObserveAccepted(settings, accepted)),
             PilotProfilesLab.MachineReadiness, requireAcceptedProof: true);
 
-        var reply = controller.Handle(SystemSid, new(1, "", Guid.NewGuid(), "connect", access.Id, id, null));
-        if (reply.result != "accepted")
-            throw new InvalidOperationException("Admission Ethernet refusée.");
-        var session = new Active(new(id, target, mode), access, profile, adapter, controller);
+        var miniport = Resolve(adapter.Id)?.Miniport ?? throw new InvalidOperationException("Miniport disparu avant configuration.");
+        await ManagedEthernetNetwork.RecoverAsync(miniport, stop);
+        var currentNic = Resolve(adapter.Id)?.Nic ?? throw new InvalidOperationException("Interface disparue avant configuration.");
+        var network = profile.Network.AddressMode == AddressMode.Static &&
+            !MatchesNetwork(profile.Network, currentNic.GetIPProperties(), requireLease: false)
+            ? await ManagedEthernetNetwork.ApplyAsync(miniport, profile.Network, stop) : null;
+        try
+        {
+            var reply = controller.Handle(SystemSid, new(1, "", Guid.NewGuid(), "connect", access.Id, id, null));
+            if (reply.result != "accepted")
+                throw new InvalidOperationException("Admission Ethernet refusée.");
+        }
+        catch
+        {
+            await controller.StopAsync();
+            if (network is not null) await network.DisposeAsync();
+            throw;
+        }
+        var session = new Active(new(id, target, mode), access, profile, adapter, controller, network);
         sessions.Add(adapter.Id, session);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -319,8 +334,19 @@ internal sealed class ManagedEthernetLab
     internal async Task StopIfUnexpectedGatewayAsync(CancellationToken stop)
     {
         foreach (var session in sessions.Values.ToArray())
-            if (Resolve(session.Adapter.Id) is { } match && HasIpv4Gateway(match.Nic.GetIPProperties()))
+            if (session.Controller.ManagedCleanupConfirmed || Phase(session) == ManagedSessionPhase.Faulted ||
+                Resolve(session.Adapter.Id) is { } match && HasIpv4Gateway(match.Nic.GetIPProperties()))
                 await StopAsync(session, stop);
+    }
+
+    internal async Task RecoverNetworksAsync(CancellationToken stop)
+    {
+        foreach (var id in bindings.Keys.Where(id => !sessions.ContainsKey(id)))
+            if (Resolve(id) is { } match)
+            {
+                RequireTunnelToken();
+                await ManagedEthernetNetwork.RecoverAsync(match.Miniport, stop);
+            }
     }
 
     internal bool Connected(SessionTarget target, Guid id) =>
@@ -349,7 +375,7 @@ internal sealed class ManagedEthernetLab
 
     internal void Prune()
     {
-        foreach (var session in sessions.Values.Where(session => session.Controller.ManagedCleanupConfirmed).ToArray())
+        foreach (var session in sessions.Values.Where(session => session.Network is null && session.Controller.ManagedCleanupConfirmed).ToArray())
             sessions.Remove(session.Lease.Target.AdapterId);
     }
 
@@ -358,6 +384,8 @@ internal sealed class ManagedEthernetLab
         await session.Controller.StopAsync().WaitAsync(stop);
         if (!session.Controller.ManagedCleanupConfirmed)
             throw new IOException("Révocation ou fermeture Ethernet non confirmée.");
+        if (session.Network is not null)
+            await session.Network.DisposeAsync();
         sessions.Remove(session.Lease.Target.AdapterId);
     }
 
@@ -415,7 +443,7 @@ internal sealed class ManagedEthernetLab
             return ipv4.IsDhcpEnabled && (!requireLease || Addresses(properties).Any(address =>
                 address.PrefixOrigin == PrefixOrigin.Dhcp && address.DhcpLeaseLifetime > 0));
 
-        return network.AddressMode == AddressMode.Static && !ipv4.IsDhcpEnabled && network.Routes.IsEmpty &&
+        return network.AddressMode == AddressMode.Static && !ipv4.IsDhcpEnabled &&
 
             StaticRoutesAreLocal(network, ipv4.Index) &&
             properties.UnicastAddresses.Where(address => address.Address.AddressFamily == AddressFamily.InterNetwork &&
@@ -430,7 +458,13 @@ internal sealed class ManagedEthernetLab
     private static bool StaticRoutesAreLocal(NetworkSettings network, int index)
     {
         var local = ManagedSessionPolicy.NetworkPrefixes(network);
-        return new WindowsRouteApi().List().Where(route => route.InterfaceIndex == (uint)index).All(route =>
+        var requested = network.Routes.Select(IPNetwork.Parse).ToArray();
+        var rows = new WindowsRouteApi().List().Where(route => route.InterfaceIndex == (uint)index).ToArray();
+        if (requested.Any(prefix => !rows.Any(row => row.NextHop == 0 &&
+            prefix.BaseAddress.Equals(new IPAddress(BitConverter.GetBytes(row.Destination))) &&
+            prefix.PrefixLength == System.Numerics.BitOperations.PopCount(row.Mask))))
+            return false;
+        return rows.All(route =>
         {
             var destination = new IPAddress(BitConverter.GetBytes(route.Destination));
             int length = System.Numerics.BitOperations.PopCount(route.Mask);

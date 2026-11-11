@@ -43,16 +43,51 @@ Le scénario natif a créé une carte Wintun, l’a renommée sans changer son G
 7. Pour L2, obtenir d’abord un paquet dont la signature est acceptée par la cible. Vérifier SID du service, cycle PnP ciblé, profil enrôlé pour le LUID observé, trafic Ethernet puis DHCP isolé. Ne pas utiliser une signature historique comme preuve pour ce nouveau binaire.
 8. Collecter les traces expurgées et les GUID, fermer les seules sessions du lot, vérifier les interfaces de référence puis nettoyer les artefacts temporaires identifiés. Conserver les sources, preuves utiles et le dernier MSI vérifié. Ne pas supprimer les autres changements du dépôt ni les identifiants.
 
-## Limites de code encore explicites
+## Complément de code — DHCP, réenrôlement et statique L2
 
-- DHCP — l’ouverture initiale en coexistence reste refusée sans bail observé. Le code accepte l’ajout de sessions après un bail vérifiable. Lever ce refus nécessite un mécanisme d’isolement de l’acquisition ; retirer le contrôle seul serait incorrect.
-- L2 recréé — le changement de LUID peut exiger un nouvel enrôlement authentifié. Le service signale `ethernet_enrollment_required`. Il ne réécrit pas silencieusement une autorisation liée à l’ancien LUID.
-- IP temporaire — l’adresse L3 est celle du profil autorisé et de l’admission. Une autre adresse exige un profil ou une admission autorisant cette adresse. Le formulaire et la dérogation ne peuvent pas accorder ce droit.
-- Adressage statique L2 — le fournisseur actuel vérifie les paramètres Windows préconfigurés. Le formulaire de configuration ne constitue pas un moteur d’application de ces paramètres.
-- IPv6 — non qualifié ; Tout Internet vise IPv4.
-- Signature NDIS — dépendance extérieure au code. Aucun certificat ni portail de signature n’est fabriqué par la préparation du canal.
+Les trois chemins sont désormais implémentés dans la source. **Aucune compilation, aucun test et aucune mutation du laboratoire n’ont été exécutés pour ce complément.** Les résultats PASS du rapport Chat antérieur ne qualifient pas ce nouveau code.
 
-Ces limites ne sont pas des tests manquants et ne doivent pas être requalifiées comme implémentées par une recette réussie sur un cas plus restreint.
+### DHCP en coexistence avec acquisition coordonnée
+
+La commande de connexion DHCP peut utiliser `disconnect_before_apply: true` pour autoriser explicitement une interruption des autres sessions. La console affiche cette autorisation. Sans elle, une acquisition avec sessions actives répond `dhcp_acquisition_interruption_required`, sans drainage implicite.
+
+Avec cette autorisation, le service mémorise les sessions et leurs modes, confirme leur fermeture, acquiert le bail puis les reconnecte à travers les contrôles ordinaires d’admission et de coexistence. Leurs identités de session sont conservées. Une nouvelle politique ou une dérogation empêche une restauration devenue périmée. Si le bail ne permet pas de restaurer une session précédente, la nouvelle connexion DHCP est retirée et la restauration des anciennes sessions est de nouveau tentée ; l’ordre reste en échec et les erreurs de récupération sont auditées.
+
+Cette stratégie fournit une coexistence après acquisition **avec interruption consentie**, pas une acquisition DHCP sans coupure. Une deuxième session DHCP inconnue peut encore être refusée lors de la restauration ; le service annule alors la nouvelle acquisition au lieu de forcer un chevauchement. Le renouvellement d’un bail actif garde les contrôles périodiques déjà présents.
+
+### Réenrôlement L2 après changement du LUID
+
+Sur le client, service Tunnel arrêté et sous administrateur local élevé :
+
+```powershell
+& '<chemin-local>\Kermaria.Agent.exe' --reenrollment-csr '<profil-acces>' --organization '<organisation>'
+```
+
+La commande conserve l’ancien état d’enrôlement dans un historique protégé, vérifie l’organisation, le MAC et l’identité noyau, observe le nouveau LUID, crée une nouvelle clé machine non exportable et produit un CSR public. Le fichier protégé `reenrollment-request-<profil>.json` indique le LUID à approuver. La CA de laboratoire et l’autorité d’admission doivent approuver cette nouvelle demande selon leur politique habituelle ; aucune autorisation distante n’est fabriquée localement.
+
+Après délivrance du certificat public DER approuvé :
+
+```powershell
+& '<chemin-local>\Kermaria.Agent.exe' --reenrollment-complete '<profil-acces>' '<certificat-public.der>' --organization '<organisation>'
+```
+
+La commande vérifie le certificat et sa clé, publie une nouvelle révision du manifeste machine avec le LUID et le certificat, et actualise le rattachement Windows du canal protégé. L’identité logique de carte reste identique. Un nœud créé depuis un paquet géré doit conserver son identifiant PnP déterministe. Le service ne redémarre pas automatiquement. Une étape partiellement échouée conserve les fichiers de diagnostic et interdit une connexion avec des identités incohérentes ; rejouer la finalisation après correction. Ne pas supprimer l’historique ou les anciennes clés pendant la recette.
+
+### Adressage statique IPv4 L2
+
+Le service peut configurer les adresses, routes IPv4 sur lien et DNS du profil central sur le miniport exact. Il journalise son intention avant les commandes natives, vérifie l’identité GUID/LUID/instance/MAC avant et après ces commandes, et utilise le magasin actif pour les adresses et routes. Le DNS est explicite à l’interface. Les commandes ont un délai borné et leurs sorties ne sont pas recopiées dans les journaux.
+
+Le chemin automatique commence sur un miniport DHCP sans adresse IPv4 utilisable, DNS IPv4 ou passerelle préexistants. Une configuration statique déjà exactement conforme peut être empruntée et reste intacte à la déconnexion. Une configuration étrangère différente est refusée. Les paramètres créés par le service sont retirés après fermeture confirmée de la session ; le miniport revient à DHCP. Le journal est conservé si le nettoyage est ambigu. Après interruption du processus, il est repris sur le même miniport avant une nouvelle connexion. Les interfaces physiques ne sont jamais des cibles.
+
+### Vérifications confiées à ChatGPT Chat
+
+1. Compiler le HEAD courant de l’agent, de l’API et du Web. Aucun résultat de compilation n’est fourni pour ce complément.
+2. Étendre le scénario existant avec une session L3 active, une demande DHCP sans consentement puis avec consentement. Vérifier l’échec sans consentement, le drainage explicite, le bail observé et la restauration des sessions. Inclure un bail incompatible : annulation du nouveau DHCP et état réel des sessions précédentes. Vérifier la révocation de politique pendant l’acquisition et le renouvellement DHCP.
+3. Recréer le miniport L2, relever l’ancien et le nouveau LUID, faire la demande de réenrôlement, approuver avec la PKI isolée puis finaliser. Refuser un autre MAC, une autre organisation et un certificat lié à une autre clé. Vérifier le manifeste et le rattachement du canal avant redémarrage du service.
+4. Sur une carte L2 propre, appliquer une adresse statique avec DNS et route distincte, attendre DAD et l’admission, vérifier le trafic puis le retrait des seuls paramètres créés. Vérifier un préfixe directement connecté, un échec partiel, une interruption du service et une configuration étrangère qui doit rester intacte.
+5. Une restauration réseau ou de session non confirmée reste un échec. Ne pas en déduire une livraison complète du lot ni une signature valide du pilote NDIS.
+
+La signature NDIS, la PKI et l’autorisation du nouveau LUID restent des prérequis externes. IPv6 reste non qualifié. L’adresse temporaire L3 reste celle autorisée par le profil et le relais.
 
 ## Nettoyage à terminer après recette
 

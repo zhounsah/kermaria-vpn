@@ -175,7 +175,8 @@ public static class ManagedValidation
         }
 
         var target = operation.Target ?? throw new InvalidDataException("Cible d’opération manquante.");
-        Require(!operation.DisconnectBeforeApply &&
+        Require((!operation.DisconnectBeforeApply || operation.Kind == OperationKind.Connect &&
+                desired.Profiles.Any(profile => profile.Id == target.ProfileId && profile.Kind == AdapterKind.L2 && profile.Network.AddressMode == AddressMode.Dhcp)) &&
             desired.Profiles.Any(profile => profile.Id == target.ProfileId &&
                 (profile.AdapterId == target.AdapterId || allowDelegatedTarget && desired.Permissions.ManageProfilesAndAssignments ||
                     allowTemporaryDisconnect && operation.Kind == OperationKind.Disconnect && CanUseAlternateAdapter(desired)) &&

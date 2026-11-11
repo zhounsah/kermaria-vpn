@@ -4,6 +4,17 @@ using Kermaria.Client;
 using Kermaria.Agent;
 
 // LAB_ONLY: pilot mode can bind the NDIS miniport and open a QUIC session on explicit IPC connect.
+if (args.Length == 4 && args[0] == "--reenrollment-csr" && args[2] == "--organization")
+{
+    Console.WriteLine("CSR public : " + MachineEnrollmentLab.RequestReenrollment(args[1], args[3]));
+    return;
+}
+if (args.Length == 5 && args[0] == "--reenrollment-complete" && args[3] == "--organization")
+{
+    MachineEnrollmentLab.CompleteReenrollment(args[1], args[2], args[4]);
+    Console.WriteLine("Réenrôlement L2 terminé ; manifeste actualisé pour le miniport observé.");
+    return;
+}
 if (args.Length == 2 && args[0] == "--enrollment-csr")
 {
     Console.WriteLine("CSR public : " + MachineEnrollmentLab.RequestCsr(args[1]));
