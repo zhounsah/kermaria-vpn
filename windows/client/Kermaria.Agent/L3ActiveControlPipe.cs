@@ -61,8 +61,9 @@ internal static class L3ActiveControlPipe
                 request.Override is not { Secret.Length: >= 12 and <= 128, Reason.Length: > 0 and <= 256 } input ||
                 !input.Secret.All(char.IsAsciiLetterOrDigit) || input.Reason.Contains(input.Secret, StringComparison.Ordinal) ||
                 (request.Operation == "ConnectManagedOverrideProfile"
-                    ? input.ProfileId is null || input.ProfileId == Guid.Empty || input.Revision is not > 0 || input.AdapterId == Guid.Empty
-                    : input.ProfileId is not null || input.Revision is not null || input.AdapterId is not null))
+                    ? input.ProfileId is null || input.ProfileId == Guid.Empty || input.Revision is not > 0 || input.AdapterId == Guid.Empty ||
+                        !ValidOverrideList(input.Routes, 128) || !ValidOverrideList(input.DnsServers, 16)
+                    : input.ProfileId is not null || input.Revision is not null || input.AdapterId is not null || input.Routes is not null || input.DnsServers is not null))
                 throw new InvalidDataException("Demande locale de dérogation invalide.");
         }
         else if (request.Override is not null)
@@ -77,6 +78,9 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Paramètre de connexion interdit pour cette opération");
         return request;
     }
+    private static bool ValidOverrideList(string[]? values, int maximum) =>
+        values is null || values.Length <= maximum && values.All(value => value is { Length: > 0 and <= 64 });
+
     private static async Task<string> ReadLine(Stream stream, CancellationToken token)
     {
         byte[] bytes = new byte[4097];

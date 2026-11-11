@@ -119,3 +119,9 @@ Le service, l’API et le WPF compilent. Le scénario local ciblé couvre un pro
 Le WPF propose les cartes présentes, libres et de type compatible lors de la connexion temporaire d’un profil provisionné. Le choix d’une autre carte exige le droit de dérogation `AssignCompatibleAdapter` en plus de `UseProvisionedProfile`. Le service revérifie la disponibilité et la politique. Le choix reste lié à la session de dérogation et ne modifie pas l’affectation ordinaire du profil. La console distingue cette session et peut demander sa fermeture par son identifiant et sa génération exacts.
 
 Le scénario local ciblé couvre le refus sans délégation, la conservation de l’affectation ordinaire et le rejet d’une connexion ordinaire ou d’une déconnexion visant une autre session. Les builds du service, du WPF, de l’API et du Web réussissent. Le cycle natif Windows reste à qualifier.
+
+### Routes et DNS sous dérogation
+
+Lors d’une connexion temporaire, le WPF permet de remplacer les routes ou les DNS si la politique accorde aussi `ChangeNetworkSettings`. Les paramètres sont réservés dans le journal pour cette session. La politique centrale et le profil ordinaire restent intacts. Pour un profil L3 à droit réseau signé, le service contrôle que chaque préfixe demandé est inclus dans un préfixe signé et que chaque DNS appartient aux routes retenues. Il répète ces contrôles à chaque renouvellement du droit. L’adresse d’interface reste celle du profil provisionné et liée à l’admission du tunnel.
+
+Le scénario local couvre le refus sans délégation, le refus de changer l’adresse liée au profil, le rejet d’un préfixe qui dépasse le droit signé et le rejet d’un DNS hors du sous-ensemble retenu. Il reste à qualifier la configuration et le retrait réels des routes et DNS sous Windows. La modification d’adresse sous dérogation exige une adresse autorisée par l’admission du relais. Le L2 avec DHCP et le mode Tout Internet restent ouverts.

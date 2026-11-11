@@ -24,6 +24,11 @@ internal sealed class ManagedAdaptersWindow : Window
     private readonly ComboBox overrideProfiles = new() { DisplayMemberPath = nameof(ManagedOverrideProfile.Name), MinWidth = 155 };
     private readonly Button useProfile = new() { Content = "Connecter temporairement", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button suspend = new() { Content = "Suspendre la connexion", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly CheckBox changeRoutes = new() { Content = "Remplacer les routes" };
+    private readonly CheckBox changeDns = new() { Content = "Remplacer les DNS" };
+    private readonly TextBox overrideRoutes = new() { MaxLength = 2500, MinWidth = 245, IsEnabled = false };
+    private readonly TextBox overrideDns = new() { MaxLength = 300, MinWidth = 245, IsEnabled = false };
+    private readonly Expander overrideNetwork = new() { Header = "Réseau temporaire", Visibility = Visibility.Collapsed };
     private readonly PasswordBox secret = new() { MaxLength = 128, MinWidth = 150 };
     private readonly TextBox reason = new() { MaxLength = 256, MinWidth = 170 };
     private readonly TextBox minutes = new() { MaxLength = 8, Width = 85 };
@@ -145,6 +150,11 @@ internal sealed class ManagedAdaptersWindow : Window
         AddField(fields, "Profil provisionné", overrideProfiles);
         AddField(fields, "Carte VPN", overrideCards);
         overridePanel.Children.Add(fields);
+        var networkFields = new StackPanel { Margin = new Thickness(0, 4, 0, 8) };
+        AddNetworkField(networkFields, changeRoutes, overrideRoutes, "Préfixes CIDR séparés par des virgules");
+        AddNetworkField(networkFields, changeDns, overrideDns, "Adresses DNS séparées par des virgules");
+        overrideNetwork.Content = networkFields;
+        overridePanel.Children.Add(overrideNetwork);
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
 
         var cancel = new Button { Content = "Annuler la dérogation et réappliquer la configuration centrale", Padding = new Thickness(12, 5, 12, 5) };
@@ -161,7 +171,9 @@ internal sealed class ManagedAdaptersWindow : Window
                 inventory?.OverrideProfileRevision is long revision && ReadOverrideInput() is { } input)
                 await ExecuteOverrideAsync(actions, "ConnectManagedOverrideProfile", input with
                 {
-                    ProfileId = profile.Id, Revision = revision, AdapterId = card.AdapterId
+                    ProfileId = profile.Id, Revision = revision, AdapterId = card.AdapterId,
+                    Routes = profile.CanChangeNetwork && changeRoutes.IsChecked == true ? SplitNetworkValues(overrideRoutes.Text) : null,
+                    DnsServers = profile.CanChangeNetwork && changeDns.IsChecked == true ? SplitNetworkValues(overrideDns.Text) : null
                 });
         };
         cancel.Click += async (_, _) => await ExecuteOverrideAsync(actions, "CancelManagedOverride", null);
@@ -172,9 +184,28 @@ internal sealed class ManagedAdaptersWindow : Window
         overridePanel.Children.Add(overrideFeedback);
     }
 
+    private static void AddNetworkField(Panel panel, CheckBox change, TextBox input, string description)
+    {
+        change.Checked += (_, _) => input.IsEnabled = true;
+        change.Unchecked += (_, _) => input.IsEnabled = false;
+        panel.Children.Add(change);
+        var label = new Label { Content = description, Target = input, Padding = new Thickness(0, 0, 0, 3) };
+        panel.Children.Add(label);
+        panel.Children.Add(input);
+    }
+
+    private static string[] SplitNetworkValues(string value) =>
+        value.Split([',', ' ', '\t', '\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     private void RefreshOverrideCards()
     {
         var selected = overrideProfiles.SelectedItem as ManagedOverrideProfile;
+        overrideNetwork.Visibility = selected?.CanChangeNetwork == true ? Visibility.Visible : Visibility.Collapsed;
+        overrideNetwork.IsExpanded = false;
+        changeRoutes.IsChecked = false;
+        changeDns.IsChecked = false;
+        overrideRoutes.Clear();
+        overrideDns.Clear();
         var cards = selected is null ? [] : inventory?.OverrideCards?.Where(card =>
             card.Kind == selected.Kind && (card.AdapterId == selected.AdapterId || selected.CanChooseAlternate)).ToArray() ?? [];
         overrideCards.ItemsSource = cards;

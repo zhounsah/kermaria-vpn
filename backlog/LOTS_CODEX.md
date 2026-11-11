@@ -340,3 +340,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG06, profil provisionné** : dérogation de connexion temporaire raccordée au WPF et à l’agent. Journal et signal de révocation sur nouvelle révision vérifiés dans le scénario local. Qualification du tunnel et de sa fermeture en attente.
 
 - **AG06, carte temporaire** : la connexion sous dérogation peut utiliser une carte compatible autorisée. L’affectation ordinaire est conservée et la console cible la session temporaire pour sa fermeture. Scénario local réussi. Validation native en attente.
+
+- **AG06, routes et DNS temporaires** : options WPF et journal de dérogation raccordés. Contrôle de sous-ensemble sur un droit signé exercé par le scénario ciblé. Changement d’adresse et qualification Windows en attente.

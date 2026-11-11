@@ -193,7 +193,7 @@ public sealed class ManagedMachineJournal : IDisposable
     }
 
     public OverrideAttempt TryStartOverride(OverrideAction action, int? durationSeconds, string windowsSid,
-        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null, Guid? adapterId = null)
+        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null, Guid? adapterId = null, NetworkSettings? network = null)
     {
         ArgumentNullException.ThrowIfNull(verify);
         ValidateClock(clock);
@@ -217,6 +217,8 @@ public sealed class ManagedMachineJournal : IDisposable
                     throw new UnauthorizedAccessException("Carte temporaire non autorisée ou incompatible.");
             }
 
+            if (network is not null)
+                ValidateOverrideNetwork(state.Applied, profileId, network);
             int duration = durationSeconds ?? policy.DefaultDurationSeconds;
             if (duration <= 0 || duration > policy.MaximumDurationSeconds)
                 throw new InvalidDataException("Durée de dérogation interdite.");
@@ -248,7 +250,7 @@ public sealed class ManagedMachineJournal : IDisposable
 
             var grant = new LocalOverrideGrant(Guid.NewGuid(), action, desired.Revision, windowsSid, reason,
                 clock.UtcNow.AddSeconds(duration), clock.ServiceEpoch,
-                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId, adapterId);
+                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId, adapterId, network);
             long used = proof!.Kind == OverrideCredentialKind.RecoveryCode ? proof.Revision : local.UsedRecoveryRevision;
             Save(state with { LocalOverride = local with { Grant = grant, FailedAttempts = 0, RetryAt = null,
                 LastAttemptAt = clock.UtcNow, UsedRecoveryRevision = used } });
@@ -437,6 +439,8 @@ public sealed class ManagedMachineJournal : IDisposable
                     !candidate.Applied.Profiles.Any(profile => profile.Id == grant.ProfileId))) ||
                 local.LastAttemptAt is null || grant.ExpiresAt <= local.LastAttemptAt || !ValidOverrideIdentity(grant.WindowsSid, grant.Reason)))
                 throw new InvalidDataException("Dérogation journalisée incohérente.");
+            if (local.Grant is { Network: { } overrideNetwork } networkGrant)
+                ValidateOverrideNetwork(candidate.Applied, networkGrant.ProfileId, overrideNetwork);
         }
 
         var ids = new HashSet<Guid>();
@@ -486,6 +490,19 @@ public sealed class ManagedMachineJournal : IDisposable
         if (observation.SelectedTrafficModes is { } modes && modes.Any(choice =>
             !desired.Profiles.Any(profile => profile.Id == choice.Key && profile.AllowedTrafficModes.Contains(choice.Value))))
             throw new InvalidDataException("Mode de trafic observé incompatible.");
+    }
+
+    private static void ValidateOverrideNetwork(DesiredConfiguration? configuration, Guid? profileId, NetworkSettings network)
+    {
+        var profile = configuration?.Profiles.SingleOrDefault(item => item.Id == profileId);
+        if (profile is null || configuration!.OverridePolicy?.AllowedActions.Contains(OverrideAction.ChangeNetworkSettings) != true ||
+            network.AddressMode != profile.Network.AddressMode || !network.Addresses.SequenceEqual(profile.Network.Addresses))
+            throw new UnauthorizedAccessException("Paramètres réseau temporaires non autorisés.");
+
+        ManagedValidation.Validate(configuration with
+        {
+            Profiles = [.. configuration.Profiles.Select(item => item.Id == profileId ? item with { Network = network } : item)]
+        }, configuration.Scope);
     }
 
     private static void ValidateSelections(DesiredConfiguration? configuration, ImmutableDictionary<Guid, Guid>? selections)

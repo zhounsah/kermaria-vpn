@@ -182,7 +182,8 @@ internal static class ManagedAdapterService
         var overrideProfiles = overrideCards is null ? null : effective!.Profiles.Where(profile =>
                 sessions?.Values.Any(session => session.Target.ProfileId == profile.Id) != true &&
                 overrideCards.Any(card => card.AdapterId == profile.AdapterId || canChooseAlternate && card.Kind == profile.Kind.ToString()))
-            .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name, profile.Kind.ToString(), profile.AdapterId, canChooseAlternate))
+            .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name, profile.Kind.ToString(), profile.AdapterId,
+                canChooseAlternate, desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.ChangeNetworkSettings) == true))
             .ToArray();
         return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil,
             assignments is null ? null : effective!.Revision, assignments, assignmentCards,

@@ -82,13 +82,7 @@ internal sealed class BetaNetworkClient : IDisposable
             next.ClientIp!=profile.LocalIp||next.GatewayIp!=profile.PeerIp||!next.ClientMac.Equals(profile.LocalMac,StringComparison.OrdinalIgnoreCase)||!next.GatewayMac.Equals(profile.PeerMac,StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("Droits non liés au profil/admission");
         if (managedPrefixes is not null)
-        {
-            var approved = next.AllowedPrefixes.Select(NetworkGrantVerifier.Prefix).ToArray();
-            foreach (var requested in managedPrefixes.Select(NetworkGrantVerifier.Prefix))
-                if (!approved.Any(prefix => prefix.PrefixLength <= requested.PrefixLength && prefix.Contains(requested.BaseAddress)))
-                    throw new AuthenticationException("Route administrée absente des droits réseau signés.");
-            next = next with { AllowedPrefixes = managedPrefixes };
-        }
+            next = NetworkGrantVerifier.RestrictVerifiedPrefixes(next, managedPrefixes);
         _=NetworkGrantVerifier.ValidateDnsServers(next,profile.DnsServers);
         string digest=Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(envelope.Payload)));
         lock(gate) {

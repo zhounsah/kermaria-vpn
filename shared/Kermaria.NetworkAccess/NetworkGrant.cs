@@ -71,6 +71,19 @@ public static class NetworkGrantVerifier
             now < grant.NotBefore || now >= grant.ExpiresAt)
             throw new InvalidDataException("Droit réseau incohérent ou expiré");
     }
+    public static NetworkGrant RestrictVerifiedPrefixes(NetworkGrant grant, IReadOnlyList<string> requestedPrefixes)
+    {
+        if (requestedPrefixes.Count > 128 || requestedPrefixes.Distinct(StringComparer.Ordinal).Count() != requestedPrefixes.Count)
+            throw new InvalidDataException("Préfixes demandés invalides ou dupliqués.");
+
+        var approved = grant.AllowedPrefixes.Select(Prefix).ToArray();
+        foreach (var requested in requestedPrefixes.Select(Prefix))
+            if (!approved.Any(prefix => prefix.PrefixLength <= requested.PrefixLength && prefix.Contains(requested.BaseAddress)))
+                throw new System.Security.Authentication.AuthenticationException("Route administrée absente des droits réseau signés.");
+
+        return grant with { AllowedPrefixes = [.. requestedPrefixes] };
+    }
+
     public static bool Allows(NetworkGrant grant, IPAddress address) => grant.AllowedPrefixes.Any(p=>Prefix(p).Contains(address));
     public static IPAddress[] ValidateDnsServers(NetworkGrant grant, IReadOnlyList<string>? servers)
     {

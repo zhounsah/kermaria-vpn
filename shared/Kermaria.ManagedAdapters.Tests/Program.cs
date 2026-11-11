@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Kermaria.ManagedAdapters;
+using Kermaria.NetworkAccess;
 
 var scope = new MachineScope("org-lab", "poste-lab", Guid.NewGuid());
 var adapter = new ManagedAdapter(Guid.NewGuid(), 1, "Carte VPN", AdapterKind.L3);
@@ -212,6 +213,36 @@ try
         Check(reopened.Begin(stopTemporary, now).MayStart);
         reopened.Complete(reopened.Read().Operations.Last().Result with { Status = OperationStatus.Applied });
         Check(reopened.CancelOverride(profileClock).Active is null && reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
+
+        var requestedNetwork = assignedProfile.Network with { Routes = ["10.48.0.0/25"], DnsServers = ["10.48.0.53"] };
+        RejectUnauthorized(() => reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Réseau laboratoire", profileClock, Permit, assignedProfile.Id, 7, network: requestedNetwork));
+        var networkPolicy = alternatePolicy with { Revision = 8, OverridePolicy = alternatePolicy.OverridePolicy! with
+            { AllowedActions = [OverrideAction.UseProvisionedProfile, OverrideAction.ChangeNetworkSettings] } };
+        reopened.AcceptConfiguration(networkPolicy);
+        ApplyConfiguration(reopened, networkPolicy, now);
+        RejectUnauthorized(() => reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Réseau laboratoire", profileClock, Permit, assignedProfile.Id, 8,
+            network: requestedNetwork with { Addresses = ["192.0.2.40/24"] }));
+        var networkGrant = reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Réseau laboratoire", profileClock, Permit, assignedProfile.Id, 8, network: requestedNetwork).Grant;
+        Check(networkGrant?.Network == requestedNetwork && reopened.Read().EffectiveApplied()!.Profiles.Single().Network == assignedProfile.Network);
+
+        var signedRights = new NetworkGrant("kermaria-vpn-network-grant-v1", scope.OrganizationId, scope.MachineId,
+            new string('a', 64), new string('b', 64), 8, 1, now.AddMinutes(-1), now.AddMinutes(3),
+            "10.200.0.1", "10.200.0.2", "020000000001", "020000000002", "hub-lab", 1, 2, 10, ["10.48.0.0/24"]);
+        using var authority = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var verified = NetworkGrantVerifier.Verify(NetworkGrantVerifier.Sign(signedRights, authority, now),
+            Convert.ToBase64String(authority.ExportSubjectPublicKeyInfo()), scope.MachineId, signedRights.ClientCertificateSha256, now);
+        var limited = NetworkGrantVerifier.RestrictVerifiedPrefixes(verified, requestedNetwork.Routes);
+        Check(NetworkGrantVerifier.ValidateDnsServers(limited, requestedNetwork.DnsServers).Single().Equals(IPAddress.Parse("10.48.0.53")));
+        Reject(() => NetworkGrantVerifier.ValidateDnsServers(limited, ["10.48.0.200"]));
+        try
+        {
+            NetworkGrantVerifier.RestrictVerifiedPrefixes(verified, ["10.48.0.0/23"]);
+            throw new InvalidOperationException("Le filtre a étendu les droits signés.");
+        }
+        catch (System.Security.Authentication.AuthenticationException) { }
     }
 }
 finally
@@ -244,6 +275,13 @@ static void RejectConflict(Action action)
     try { action(); }
     catch (InvalidOperationException) { return; }
     throw new Exception("Conflit de session non détecté.");
+}
+
+static void RejectUnauthorized(Action action)
+{
+    try { action(); }
+    catch (UnauthorizedAccessException) { return; }
+    throw new InvalidOperationException("Une dérogation a été acceptée sans délégation.");
 }
 
 static void Reject(Action action)

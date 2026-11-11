@@ -559,8 +559,16 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
             Guid? alternate = card.Adapter.Id != profile.AdapterId ? card.Adapter.Id : null;
             var target = new SessionTarget(card.Adapter.Id, card.Adapter.Generation, profile.Id);
+            var requestedNetwork = input.Routes is not null || input.DnsServers is not null
+                ? profile.Network with
+                {
+                    Routes = input.Routes is null ? profile.Network.Routes : [.. input.Routes],
+                    DnsServers = input.DnsServers is null ? profile.Network.DnsServers : [.. input.DnsServers]
+                } : null;
+            var temporaryProfile = profile with { AdapterId = target.AdapterId, Network = requestedNetwork ?? profile.Network };
+            ManagedWintunSessions.ValidateAccess(temporaryProfile, scope);
             var attempt = journal.TryStartOverride(OverrideAction.UseProvisionedProfile, input.DurationSeconds, windowsSid,
-                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision, alternate);
+                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision, alternate, requestedNetwork);
             if (attempt.Grant is not { } grant)
                 return new("denied", RetryAt: attempt.RetryAt);
 
@@ -574,10 +582,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     return new("restore_pending");
                 }
                 _ = WatchProfileDeadlineAsync(temporary, temporary.Lifetime.Token);
-                var temporaryConfig = alternate is Guid id ? config with
+                var temporaryConfig = config with
                 {
-                    Profiles = [.. config.Profiles.Select(item => item.Id == profile.Id ? item with { AdapterId = id } : item)]
-                } : config;
+                    Profiles = [.. config.Profiles.Select(item => item.Id == profile.Id ? temporaryProfile : item)]
+                };
                 await ConnectAsync(state, temporaryConfig, target, grant.Id, stop, temporary.Lifetime.Token);
                 if (temporary.Lifetime.IsCancellationRequested || journal.ReadOverride(Clock()).Active?.Id != grant.Id)
                 {
