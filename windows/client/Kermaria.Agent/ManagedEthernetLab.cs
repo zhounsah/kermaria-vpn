@@ -8,7 +8,7 @@ using Kermaria.ManagedAdapters;
 namespace Kermaria.Agent;
 
 internal sealed record ManagedEthernetBinding(Guid AdapterId, string InstanceHex, string MacHex,
-    string? PnpInstanceId = null, Guid? WindowsInterfaceId = null, bool AllowRename = false, bool AllowRemoval = false);
+    string? PnpInstanceId = null, Guid? WindowsInterfaceId = null, bool AllowRename = false, bool AllowRemoval = false, ManagedEthernetPackage? CreatePackage = null);
 
 internal sealed class ManagedEthernetLab
 {
@@ -19,16 +19,14 @@ internal sealed class ManagedEthernetLab
         ManagedAdapter Adapter, PilotControllerLab Controller);
     private readonly Dictionary<Guid, ManagedEthernetBinding> bindings;
     private readonly Dictionary<Guid, Active> sessions = [];
+    private readonly Dictionary<Guid, Guid> lastWindowsInterfaces = [];
 
     internal ManagedEthernetLab(ManagedEthernetBinding[]? configured)
     {
         configured ??= [];
         if (configured.Length > 32 || configured.Any(binding => binding is null || binding.AdapterId == Guid.Empty ||
             !Hex(binding.InstanceHex, 32) || !Hex(binding.MacHex, 12) ||
-            (binding.PnpInstanceId is null) != (binding.WindowsInterfaceId is null) ||
-            binding.WindowsInterfaceId == Guid.Empty ||
-            binding.PnpInstanceId is not null && !ManagedEthernetPnP.ValidRootInstance(binding.PnpInstanceId) ||
-            (binding.AllowRename || binding.AllowRemoval) && binding.PnpInstanceId is null) ||
+            !ValidLifecycleBinding(binding)) ||
             configured.Select(binding => binding.AdapterId).Distinct().Count() != configured.Length ||
             configured.Select(binding => binding.InstanceHex).Distinct(StringComparer.OrdinalIgnoreCase).Count() != configured.Length ||
             configured.Select(binding => binding.MacHex).Distinct(StringComparer.OrdinalIgnoreCase).Count() != configured.Length ||
@@ -59,6 +57,51 @@ internal sealed class ManagedEthernetLab
             [.. Addresses(nic.GetIPProperties()).Select(address => $"{address.Address}/{address.PrefixLength}")]);
     }
 
+    private static bool ValidLifecycleBinding(ManagedEthernetBinding binding) =>
+        binding.WindowsInterfaceId != Guid.Empty &&
+        (binding.CreatePackage is { } package
+            ? package.Valid() && binding.WindowsInterfaceId is null &&
+                string.Equals(binding.PnpInstanceId, ManagedEthernetPnP.ManagedInstance(binding.AdapterId), StringComparison.Ordinal)
+            : (binding.PnpInstanceId is null) == (binding.WindowsInterfaceId is null) &&
+                (binding.PnpInstanceId is not null ? ManagedEthernetPnP.ValidRootInstance(binding.PnpInstanceId)
+                    : !binding.AllowRename && !binding.AllowRemoval));
+
+    internal void RequireCreation(ManagedAdapter adapter)
+    {
+        RequireTunnelToken();
+        if (!bindings.TryGetValue(adapter.Id, out var binding) || binding.CreatePackage is null || !ConfirmedAbsent(binding))
+            throw new InvalidOperationException("Création Ethernet non autorisée ou présence PnP incertaine.");
+        if (PilotMiniports.Discover().Any(miniport =>
+            miniport.InstanceHex.Equals(binding.InstanceHex, StringComparison.OrdinalIgnoreCase) ||
+            miniport.MacHex.Equals(binding.MacHex, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("L’identité ou le MAC du miniport est déjà utilisé.");
+        ManagedEthernetPnP.VerifyPackage(binding.CreatePackage);
+    }
+
+    internal async Task<AdapterObservation> CreateAsync(ManagedAdapter adapter, CancellationToken stop)
+    {
+        RequireCreation(adapter);
+        var binding = bindings[adapter.Id];
+        ManagedEthernetPnP.Create(adapter.Id, binding.InstanceHex, binding.MacHex, binding.CreatePackage!, stop);
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            stop.ThrowIfCancellationRequested();
+            var observation = Observe(adapter);
+            if (observation.Status == AdapterStatus.Present)
+                return observation;
+            await Task.Delay(TimeSpan.FromMilliseconds(250), stop);
+        }
+        throw new IOException("Le nouveau miniport ou son interface Windows reste à confirmer.");
+    }
+
+    internal Guid RequireCreatedInterface(ManagedAdapter adapter, Guid? observedWindowsId)
+    {
+        RequireTunnelToken();
+        if (bindings[adapter.Id].CreatePackage is null)
+            throw new InvalidOperationException("Création Ethernet non autorisée.");
+        return RequireTarget(new(AdapterChangeKind.Create, adapter, observedWindowsId)).InterfaceGuid;
+    }
+
     internal void RequireRetirement(ManagedAdapter adapter)
     {
         _ = RequireLifecycleBinding(adapter.Id, remove: true);
@@ -78,24 +121,30 @@ internal sealed class ManagedEthernetLab
         ManagedEthernetPnP.RemoveLeaf(miniport.PnpId);
         for (int attempt = 0; attempt < 12; attempt++)
         {
-            if (ConfirmedAbsent(binding))
+            if (ConfirmedAbsent(binding, miniport.InterfaceGuid))
                 return;
             await Task.Delay(TimeSpan.FromMilliseconds(250), stop);
         }
         throw new IOException("Le retrait du miniport ou de son interface Windows reste à confirmer.");
     }
 
-    private static bool ConfirmedAbsent(ManagedEthernetBinding binding) =>
-        ManagedEthernetPnP.IsAbsent(binding.PnpInstanceId!) &&
-        NetworkInterface.GetAllNetworkInterfaces().All(item =>
-            !Guid.TryParse(item.Id, out var id) || id != binding.WindowsInterfaceId);
+    private bool ConfirmedAbsent(ManagedEthernetBinding binding, Guid? observed = null)
+    {
+        Guid? previous = observed ?? binding.WindowsInterfaceId ??
+            (lastWindowsInterfaces.TryGetValue(binding.AdapterId, out var id) ? id : null);
+        return ManagedEthernetPnP.IsAbsent(binding.PnpInstanceId!) &&
+            NetworkInterface.GetAllNetworkInterfaces().All(item =>
+                !Guid.TryParse(item.Id, out var current) || current != previous);
+    }
 
     private ManagedEthernetBinding RequireLifecycleBinding(Guid id, bool remove)
     {
         RequireTunnelToken();
-        if (!bindings.TryGetValue(id, out var binding) || binding.PnpInstanceId is null || binding.WindowsInterfaceId is null ||
+        if (!bindings.TryGetValue(id, out var binding) || binding.PnpInstanceId is null || (binding.WindowsInterfaceId is null && binding.CreatePackage is null) ||
             (remove ? !binding.AllowRemoval : !binding.AllowRename))
             throw new UnauthorizedAccessException("Cycle PnP non autorisé pour ce miniport.");
+        if (binding.CreatePackage is { } package)
+            ManagedEthernetPnP.VerifyPackage(package);
         return binding;
     }
 
@@ -119,6 +168,8 @@ internal sealed class ManagedEthernetLab
         RequireTunnelToken();
 
         var (miniport, nic) = Resolve(profile.AdapterId) ?? throw new InvalidDataException("Miniport Ethernet absent.");
+        if (bindings[profile.AdapterId].CreatePackage is { } package)
+            ManagedEthernetPnP.VerifyPackage(package);
         var (manifest, profiles) = PilotProfilesLab.LoadVersioned(MachineManifestLab.ProfilePath);
         var access = profiles.SingleOrDefault(item => item.Id == profile.AccessProfileId);
         if (manifest.Version != 2 || manifest.Organization != scope.OrganizationId || access is null ||
@@ -175,6 +226,20 @@ internal sealed class ManagedEthernetLab
             if (error is OperationCanceledException && !stop.IsCancellationRequested)
                 throw new TimeoutException("Délai d’admission ou de bail DHCP dépassé.", error);
             throw;
+        }
+    }
+
+    internal bool ProfileReady(MachineProfile profile, MachineScope scope)
+    {
+        try
+        {
+            _ = ValidateProfile(profile, scope);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or
+            NetworkInformationException or System.Security.Cryptography.CryptographicException or System.Security.SecurityException)
+        {
+            return false;
         }
     }
 
@@ -259,11 +324,17 @@ internal sealed class ManagedEthernetLab
             return null;
         if (binding.PnpInstanceId is not null &&
             (!binding.PnpInstanceId.Equals(match.PnpId, StringComparison.OrdinalIgnoreCase) ||
-                binding.WindowsInterfaceId != match.InterfaceGuid))
+                binding.WindowsInterfaceId is Guid expected && expected != match.InterfaceGuid))
             throw new InvalidDataException("Le miniport ne correspond plus au rattachement PnP protégé.");
+        if (binding.CreatePackage is { } package &&
+            !string.Equals(match.PublishedInf, package.PublishedInf, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Le miniport n’utilise pas le paquet protégé attendu.");
         var nic = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(item =>
             Guid.TryParse(item.Id, out var guid) && guid == match.InterfaceGuid);
-        return nic is null ? null : (match, nic);
+        if (nic is null)
+            return null;
+        lastWindowsInterfaces[id] = match.InterfaceGuid;
+        return (match, nic);
     }
 
     private static IEnumerable<UnicastIPAddressInformation> Addresses(IPInterfaceProperties properties) =>

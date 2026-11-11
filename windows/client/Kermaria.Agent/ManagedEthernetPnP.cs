@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Kermaria.Agent;
 
-internal static class ManagedEthernetPnP
+internal static partial class ManagedEthernetPnP
 {
     private const uint NoSuchDevNode = 0x0D;
     private const uint LocatePhantom = 0x01;

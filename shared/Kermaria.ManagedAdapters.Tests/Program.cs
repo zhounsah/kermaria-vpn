@@ -62,6 +62,16 @@ var retiredEthernet = mixed with { Revision = 3, Adapters = [secondAdapter], Pro
 var retirementPlan = AdapterReconciliation.Plan(mixed, retiredEthernet, mixedWindows, [], false, scope);
 Check(retirementPlan.Changes is [{ Kind: AdapterChangeKind.Remove }] &&
     retirementPlan.Changes[0].WindowsInterfaceId == ethernetWindowsId);
+var missingEthernet = mixedWindows with { DesiredRevision = 2, Adapters = mixedWindows.Adapters.SetItem(0,
+    new(ethernetAdapter.Id, ethernetAdapter.Generation, AdapterStatus.Missing, null, null, [])) };
+RejectConflict(() => AdapterReconciliation.Plan(mixed, mixed, missingEthernet, [liveEthernet], false, scope));
+var recreation = AdapterReconciliation.Plan(mixed, mixed, missingEthernet, [], false, scope);
+Check(recreation.Changes is [{ Kind: AdapterChangeKind.Create, WindowsInterfaceId: null }] &&
+    recreation.Changes[0].Adapter.Id == ethernetAdapter.Id &&
+    recreation.Changes[0].Adapter.Generation == ethernetAdapter.Generation);
+var recoveredEthernet = missingEthernet with { Adapters = missingEthernet.Adapters.SetItem(0,
+    new(ethernetAdapter.Id, ethernetAdapter.Generation, AdapterStatus.Present, Guid.NewGuid(), ethernetAdapter.Name, [])) };
+Check(AdapterReconciliation.Plan(mixed, mixed, recoveredEthernet, [], false, scope).Changes.IsEmpty);
 Check(ManagedSessionPolicy.CoversTransport(ethernetProfile.Network, [IPAddress.Parse("10.71.0.80")]));
 Check(!ManagedSessionPolicy.CoversTransport(ethernetProfile.Network, [IPAddress.Parse("10.72.0.80")]));
 var dhcpProfile = ethernetProfile with { Network = new(AddressMode.Dhcp, [], [], []) };

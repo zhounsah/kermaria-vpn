@@ -48,7 +48,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     return Result(entry, "native_provider_unavailable");
                 var prior = state.EffectiveApplied();
                 var next = prior?.Revision == entry.Configuration!.Revision ? prior : entry.Configuration!;
-                await ApplyAsync(prior, next, operation.DisconnectBeforeApply, stop);
+                if (!await ApplyAsync(prior, next, operation.DisconnectBeforeApply, stop))
+                    return Result(entry, "ethernet_enrollment_required");
             }
             else
             {
@@ -99,6 +100,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             var next = prior?.Revision == entry.Configuration!.Revision ? prior : entry.Configuration!;
             var plan = Plan(prior, next);
             ValidateEthernetLifecycle(prior, next, plan);
+            if (!EthernetProfilesReady(next))
+                return Result(entry, "ethernet_enrollment_required");
             return Result(entry, plan.Changes.IsEmpty && plan.SessionsToDisconnect.IsEmpty ? null : "native_state_unconfirmed");
         }
         catch (Exception error) when (NativeError(error))
@@ -161,6 +164,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             var latest = state.Operations.LastOrDefault(entry => entry.Operation.Kind == OperationKind.ApplyConfiguration &&
                 entry.Operation.ConfigurationRevision == desired.Revision)?.Result;
             bool matches = Supported(desired) && state.Applied?.Revision == desired.Revision &&
+                EthernetProfilesReady(desired) &&
                 observations.Zip(desired.Adapters).All(pair => pair.First.Status == AdapterStatus.Present &&
                     pair.First.WindowsName == pair.Second.Name);
             var status = latest?.Status == OperationStatus.Failed ? ApplicationStatus.Failed :
@@ -206,11 +210,16 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 PruneSessions();
                 var config = state.EffectiveApplied()!;
                 var plan = Plan(config, config);
-                foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create && change.Adapter.Kind == AdapterKind.L3))
+                foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create))
                 {
-                    await CreateAsync(change.Adapter, stop);
+                    if (change.Adapter.Kind == AdapterKind.L2)
+                        await CreateEthernetAsync(change.Adapter, stop);
+                    else
+                        await CreateAsync(change.Adapter, stop);
                     audit("adapter_recreated");
                 }
+                if (!EthernetProfilesReady(config))
+                    continue;
                 if (config.Revision != bootRevision)
                 {
                     bootRevision = config.Revision;
@@ -266,6 +275,16 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         return AdapterReconciliation.Plan(prior, desired, observed, Reservations, disconnect, scope);
     }
 
+    private bool EthernetProfilesReady(DesiredConfiguration configuration) =>
+        configuration.Profiles.Where(profile => profile.Kind == AdapterKind.L2).All(profile => ethernet.ProfileReady(profile, scope));
+
+    private async Task CreateEthernetAsync(ManagedAdapter adapter, CancellationToken stop)
+    {
+        var observed = await ethernet.CreateAsync(adapter, stop);
+        if (!string.Equals(observed.WindowsName, adapter.Name, StringComparison.Ordinal))
+            await RenameExactAsync(ethernet.RequireCreatedInterface(adapter, observed.WindowsInterfaceId), adapter.Name, stop);
+    }
+
     private void ValidateEthernetLifecycle(DesiredConfiguration? prior, DesiredConfiguration desired, AdapterReconciliationPlan plan)
     {
         foreach (var retired in (prior?.Adapters ?? []).Where(adapter => adapter.Kind == AdapterKind.L2 &&
@@ -275,7 +294,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             switch (change.Kind)
             {
                 case AdapterChangeKind.Create:
-                    throw new InvalidOperationException("Le miniport Ethernet doit être préinstallé avec son identité.");
+                    ethernet.RequireCreation(change.Adapter);
+                    break;
                 case AdapterChangeKind.Rename:
                     _ = ethernet.RequireRename(change);
                     break;
@@ -285,16 +305,20 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             }
     }
 
-    private async Task ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect, CancellationToken stop)
+    private async Task<bool> ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect, CancellationToken stop)
     {
-        foreach (var profile in desired.Profiles)
-            if (profile.Kind == AdapterKind.L2)
-                ethernet.ValidateProfile(profile, scope);
-            else
-                ManagedWintunSessions.ValidateAccess(profile, scope);
         PruneSessions();
         var plan = Plan(prior, desired, disconnect);
         ValidateEthernetLifecycle(prior, desired, plan);
+        var creatingEthernet = plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create && change.Adapter.Kind == AdapterKind.L2)
+            .Select(change => change.Adapter.Id).ToHashSet();
+        foreach (var profile in desired.Profiles)
+        {
+            if (profile.Kind == AdapterKind.L3)
+                ManagedWintunSessions.ValidateAccess(profile, scope);
+            else if (!creatingEthernet.Contains(profile.AdapterId) && !ethernet.ProfileReady(profile, scope))
+                return false;
+        }
         var requestedNames = desired.Adapters.Select(adapter => adapter.Name).ToArray();
         if (requestedNames.Any(name => name.Length > 127 || name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0))
             throw new InvalidDataException("Nom d’interface Windows invalide.");
@@ -311,7 +335,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 switch (change.Kind)
                 {
                     case AdapterChangeKind.Create:
-                        created.Add(await CreateAsync(change.Adapter, stop));
+                        if (change.Adapter.Kind == AdapterKind.L2)
+                            await CreateEthernetAsync(change.Adapter, stop);
+                        else
+                            created.Add(await CreateAsync(change.Adapter, stop));
                         break;
                     case AdapterChangeKind.Rename:
                         if (change.Adapter.Kind == AdapterKind.L2)
@@ -329,6 +356,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             }
             if (!Plan(prior, desired).Changes.IsEmpty)
                 throw new InvalidOperationException("État natif final non confirmé.");
+            return EthernetProfilesReady(desired);
         }
         catch
         {

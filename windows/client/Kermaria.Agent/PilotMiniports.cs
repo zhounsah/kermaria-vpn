@@ -5,8 +5,8 @@ using Microsoft.Win32;
 
 namespace Kermaria.Agent;
 
-internal sealed record PilotMiniport(string PnpId, Guid InterfaceGuid, int InterfaceIndex, ulong Luid, string InstanceHex, string MacHex);
-internal sealed record MiniportAssignment(string ProfileId, ulong Luid, string InstanceHex, string MacHex);
+internal sealed record PilotMiniport(string PnpId, Guid InterfaceGuid, int InterfaceIndex, ulong Luid, string InstanceHex, string MacHex, string? PublishedInf = null);
+internal sealed record MiniportAssignment(string ProfileId, ulong Luid, string InstanceHex, string MacHex, string? PublishedInf = null);
 
 internal static class PilotMiniports
 {
@@ -42,7 +42,7 @@ internal static class PilotMiniports
             var properties = nic.GetIPProperties().GetIPv4Properties();
             if (mac.Length != 6 || properties is null || properties.Index <= 0 || ConvertInterfaceGuidToLuid(ref guid, out ulong luid) != 0 || luid == 0)
                 throw new InvalidDataException("Propriétés miniport invalides");
-            found.Add(new(pnp, guid, properties.Index, luid, Convert.ToHexString(instance), Convert.ToHexString(mac)));
+            found.Add(new(pnp, guid, properties.Index, luid, Convert.ToHexString(instance), Convert.ToHexString(mac), key.GetValue("InfPath") as string));
         }
         ValidateInventory(found);
         return found.ToArray();
