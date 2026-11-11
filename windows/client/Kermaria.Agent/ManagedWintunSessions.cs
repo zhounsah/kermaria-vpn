@@ -12,6 +12,8 @@ internal sealed class ManagedWintunSessions
         CancellationTokenSource Stop, Task Ready, Task Run);
     private readonly Dictionary<Guid, Active> active = [];
 
+    internal ImmutableArray<ManagedSessionLease> Leases => [.. active.Values.Select(item => item.Lease)];
+
     internal ImmutableArray<ActiveAdapterSession> Reservations =>
         [.. active.Values.Select(item => new ActiveAdapterSession(item.Lease.Target, item.Lease.Id))];
 
@@ -20,6 +22,14 @@ internal sealed class ManagedWintunSessions
             item.Run.IsCompleted ? ManagedSessionPhase.Faulted :
             item.Stop.IsCancellationRequested ? ManagedSessionPhase.Stopping :
             item.Ready.IsCompletedSuccessfully ? ManagedSessionPhase.Connected : ManagedSessionPhase.Connecting, item.Lease.Mode))];
+
+    internal bool ConflictsWithTransport(NetworkSettings network, IReadOnlyList<IPAddress> endpoints) =>
+        active.Values.Any(item => ManagedSessionPolicy.CoversTransport(item.Binding.Network, endpoints) ||
+            ManagedSessionPolicy.CoversTransport(network, Endpoints(item.Access)));
+
+    internal static IPAddress[] Endpoints(L3ActiveProfile profile) =>
+        [IPAddress.Parse(profile.TransportLocalIp), IPAddress.Parse(profile.TransportRemoteIp),
+            .. (profile.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address))];
 
     internal bool Uses(Guid adapterId) => active.ContainsKey(adapterId);
     internal bool Connected(SessionTarget target, Guid id) => active.TryGetValue(target.AdapterId, out var session) &&

@@ -344,3 +344,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG06, routes et DNS temporaires** : options WPF et journal de dérogation raccordés. Contrôle de sous-ensemble sur un droit signé exercé par le scénario ciblé. Changement d’adresse et qualification Windows en attente.
 
 - **AG05/AG06, mode de trafic** : choix WPF persistant et choix temporaire séparé. Sortie IPv4 publique soumise au droit signé et à l’opt-in de la passerelle. Compilation et scénario local réussis. Routage/NAT Windows, IPv6 et recette native en attente.
+
+- **AG04/AG05, Ethernet préinstallé** : inventaire par identité, admission DATA_TRIAL et observation DHCP raccordés au service Tunnel LAB_ONLY. Variante WDK distincte préparée en source pour le SID exact. Scénario local mixte réussi. Build WDK, signature, installation, DHCP natif et cycle PnP restent ouverts.

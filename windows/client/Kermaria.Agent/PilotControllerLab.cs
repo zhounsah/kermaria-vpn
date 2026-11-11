@@ -41,6 +41,12 @@ internal sealed class PilotControllerLab
       this.network = network; this.networkPolicy = networkPolicy; this.effectiveNetworkPolicy = effectiveNetworkPolicy;
       this.requireAcceptedProof = requireAcceptedProof; }
 
+    internal string ManagedState { get { lock (gate) return state; } }
+    internal bool ManagedCleanupConfirmed
+    {
+        get { lock (gate) return sessionTask is { IsCompleted: true } && !unconfirmed && (finalAck || cleanNoLease); }
+    }
+
     internal IReadOnlyList<PilotProfile> ProfilesSnapshot() { lock (gate) return profiles; }
     internal bool ReplaceProfiles(IReadOnlyList<PilotProfile> replacement)
     {

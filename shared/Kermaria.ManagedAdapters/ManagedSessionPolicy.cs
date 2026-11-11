@@ -60,8 +60,17 @@ public static class ManagedSessionPolicy
         return profile;
     }
 
-    private static IPNetwork[] Networks(MachineProfile profile) =>
-        [.. profile.Network.Routes.Select(IPNetwork.Parse), .. profile.Network.Addresses.Select(InterfaceNetwork)];
+    public static bool CoversTransport(NetworkSettings network, IEnumerable<IPAddress> endpoints)
+    {
+        var prefixes = NetworkPrefixes(network);
+        return endpoints.Any(endpoint => prefixes.Any(prefix => prefix.BaseAddress.AddressFamily == endpoint.AddressFamily &&
+            prefix.Contains(endpoint)));
+    }
+
+    private static IPNetwork[] Networks(MachineProfile profile) => NetworkPrefixes(profile.Network);
+
+    public static IPNetwork[] NetworkPrefixes(NetworkSettings network) =>
+        [.. network.Routes.Select(IPNetwork.Parse), .. network.Addresses.Select(InterfaceNetwork)];
 
     private static IPNetwork InterfaceNetwork(string value)
     {

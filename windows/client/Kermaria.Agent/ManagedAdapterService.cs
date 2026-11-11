@@ -12,7 +12,7 @@ namespace Kermaria.Agent;
 internal static class ManagedAdapterService
 {
     private sealed record Settings(string Schema, MachineScope Scope, string Endpoint,
-        string ServerCertificateSha256, string ClientCertificateSha256, Guid? LabGuestSmbiosUuid = null);
+        string ServerCertificateSha256, string ClientCertificateSha256, Guid? LabGuestSmbiosUuid = null, ManagedEthernetBinding[]? LabEthernetBindings = null);
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -54,7 +54,7 @@ internal static class ManagedAdapterService
             var initial = Load();
             using var journal = new ManagedMachineJournal(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
             using var native = initial.LabGuestSmbiosUuid is Guid guestUuid
-                ? new ManagedWintunExecutor(journal, initial.Scope, guestUuid) : null;
+                ? new ManagedWintunExecutor(journal, initial.Scope, guestUuid, new(initial.LabEthernetBindings), audit) : null;
             if (initial.LabGuestSmbiosUuid is Guid expectedGuest)
                 L3ServiceLab.ValidateCurrentGuest(expectedGuest);
             Volatile.Write(ref nativeLifecycleEnabled, native is null ? 0 : 1);
@@ -108,7 +108,8 @@ internal static class ManagedAdapterService
             try
             {
                 var settings = Load();
-                if (settings.Scope != initial.Scope || settings.LabGuestSmbiosUuid != initial.LabGuestSmbiosUuid)
+                if (settings.Scope != initial.Scope || settings.LabGuestSmbiosUuid != initial.LabGuestSmbiosUuid ||
+                    !(settings.LabEthernetBindings ?? []).SequenceEqual(initial.LabEthernetBindings ?? []))
                     throw new InvalidDataException("Périmètre machine modifié depuis le démarrage.");
                 using var certificate = LabServiceCertificates.Find(StoreName.My, Hash(settings.ClientCertificateSha256),
                     requirePrivateKey: true);
@@ -185,7 +186,7 @@ internal static class ManagedAdapterService
                     new ManagedAssignmentChoice(adapter.Id, adapter.Name, adapter.Kind.ToString(), true)).ToArray()
             : null;
         bool canChooseAlternate = desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.AssignCompatibleAdapter) == true;
-        var overrideProfiles = overrideCards is null ? null : effective!.Profiles.Where(profile =>
+        var overrideProfiles = overrideCards is null ? null : effective!.Profiles.Where(profile => profile.Kind == AdapterKind.L3 &&
                 sessions?.Values.Any(session => session.Target.ProfileId == profile.Id) != true &&
                 overrideCards.Any(card => card.AdapterId == profile.AdapterId || canChooseAlternate && card.Kind == profile.Kind.ToString()))
             .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name, profile.Kind.ToString(), profile.AdapterId,
@@ -221,7 +222,8 @@ internal static class ManagedAdapterService
             ?? throw new InvalidDataException("Configuration du canal machine absente.");
         if (settings.Schema != "kermaria-managed-adapters-v1" ||
             !L3ActiveProfiles.ValidId(settings.Scope.OrganizationId) || !L3ActiveProfiles.ValidId(settings.Scope.MachineId) ||
-            settings.Scope.EnrollmentId == Guid.Empty)
+            settings.Scope.EnrollmentId == Guid.Empty ||
+            settings.LabEthernetBindings is { Length: > 0 } && settings.LabGuestSmbiosUuid is null)
             throw new InvalidDataException("Périmètre de gestion machine invalide.");
         _ = Hash(settings.ServerCertificateSha256);
         _ = Hash(settings.ClientCertificateSha256);

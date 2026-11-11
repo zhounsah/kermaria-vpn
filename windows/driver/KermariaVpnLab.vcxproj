@@ -22,6 +22,7 @@
     <TargetName>KermariaVpnLabScaffold</TargetName>
     <TargetName Condition="'$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataCandidate</TargetName>
     <TargetName Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabDataCandidate)' == 'true'">KermariaVpnLabDataTrial</TargetName>
+    <TargetName Condition="'$(KvpLabManagedTunnelService)' == 'true'">KermariaVpnLabManagedDataTrial</TargetName>
     <SignMode>Off</SignMode>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -34,6 +35,10 @@
     <IntDir>$(ProjectDir)LAB_ONLY_DATA_TRIAL\obj\$(Platform)\$(Configuration)\</IntDir>
     <OutDir>$(ProjectDir)LAB_ONLY_DATA_TRIAL\bin\$(Platform)\$(Configuration)\</OutDir>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KvpLabManagedTunnelService)' == 'true'">
+    <IntDir>$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\obj\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\bin\$(Platform)\$(Configuration)\</OutDir>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
@@ -41,6 +46,7 @@
       <PreprocessorDefinitions>NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PreprocessorDefinitions Condition="'$(KvpLabDataCandidate)' == 'true' and '$(KvpLabRealDataTrial)' == 'true'">NDIS_SUPPORT_NDIS6=1;KVP_LAB_LINK_MODEL_WIRED=1;KVP_LAB_DATA_CANDIDATE=1;KVP_LAB_CANDIDATE_ISOLATED=1;KVP_LAB_REALDATA_TRIAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(KvpLabManagedTunnelService)' == 'true'">KVP_LAB_MANAGED_TUNNEL_SERVICE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link><AdditionalDependencies>ndis.lib;Cng.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
@@ -115,7 +121,12 @@
     <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : sortie candidate non isolee ; build refuse." />
     <Error Condition="'$(IntDir)' != '$(ProjectDir)LAB_ONLY_CANDIDATE\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : intermediaires candidats non isoles ; build refuse." />
   </Target>
-  <Target Name="KvpVerifyTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabRealDataTrial)' == 'true'">
+  <Target Name="KvpVerifyManagedTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabManagedTunnelService)' == 'true'">
+    <Error Condition="'$(KvpLabDataCandidate)' != 'true' or '$(KvpLabRealDataTrial)' != 'true'" Text="LAB_ONLY : managed service requires DATA_TRIAL." />
+    <Error Condition="'$(TargetName)' != 'KermariaVpnLabManagedDataTrial'" Text="LAB_ONLY : unexpected managed trial target." />
+    <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\bin\$(Platform)\$(Configuration)\' or '$(IntDir)' != '$(ProjectDir)LAB_ONLY_MANAGED_DATA_TRIAL\obj\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : managed trial output not isolated." />
+  </Target>
+  <Target Name="KvpVerifyTrialIsolation" BeforeTargets="PrepareForBuild" Condition="'$(KvpLabRealDataTrial)' == 'true' and '$(KvpLabManagedTunnelService)' != 'true'">
     <Error Condition="'$(KvpLabDataCandidate)' != 'true'" Text="LAB_ONLY : trial without candidate refused." />
     <Error Condition="'$(TargetName)' != 'KermariaVpnLabDataTrial'" Text="LAB_ONLY : unexpected trial target." />
     <Error Condition="'$(OutDir)' != '$(ProjectDir)LAB_ONLY_DATA_TRIAL\bin\$(Platform)\$(Configuration)\'" Text="LAB_ONLY : trial output not isolated." />

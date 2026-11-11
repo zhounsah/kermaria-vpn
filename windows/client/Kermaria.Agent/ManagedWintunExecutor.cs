@@ -10,7 +10,8 @@ using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
-internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, MachineScope scope, Guid guestUuid) :
+internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, MachineScope scope, Guid guestUuid,
+    ManagedEthernetLab ethernet, Action<string> audit) :
     IManagedOperationExecutor, IDisposable
 {
     private sealed record Owned(ManagedAdapter Adapter, Guid WindowsId, string InternalName, WintunDevice Device);
@@ -64,7 +65,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     await ConnectAsync(state, configuration, target, operation.Id, stop);
                 else
                 {
-                    await sessions.DisconnectAsync(target, operation.ExpectedSessionId!.Value, stop);
+                    await DisconnectAsync(target, operation.ExpectedSessionId!.Value, stop);
                     if (profileOverride?.Grant.Id == operation.ExpectedSessionId)
                     {
                         _ = journal.CancelOverride(Clock());
@@ -91,7 +92,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
             await ReconcileProfileOverrideAsync(stop);
             if (entry.Operation.Kind == OperationKind.Connect && entry.Operation.Target is { } target)
-                return Result(entry, sessions.Connected(target, entry.Operation.Id) ? null : "native_state_unconfirmed");
+                return Result(entry, (sessions.Connected(target, entry.Operation.Id) || ethernet.Connected(target, entry.Operation.Id)) ? null : "native_state_unconfirmed");
             if (!Supported(entry.Configuration))
                 return Result(entry, "native_state_unconfirmed");
             var prior = journal.Read().EffectiveApplied();
@@ -109,14 +110,44 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private async Task ConnectAsync(MachineJournalState state, DesiredConfiguration configuration, SessionTarget target,
         Guid sessionId, CancellationToken stop, CancellationToken sessionLifetime = default, TrafficMode? requestedMode = null)
     {
+        PruneSessions();
+        var adapter = configuration.Adapters.Single(item => item.Id == target.AdapterId);
+        var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
+        var mode = requestedMode ?? state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
+        _ = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, [.. sessions.Leases, .. ethernet.Leases]);
+        if (adapter.Kind == AdapterKind.L2)
+        {
+            await ethernet.ConnectAsync(configuration, adapter, target, sessionId, mode, audit, sessions, stop);
+            return;
+        }
+
         if (!owned.TryGetValue(target.AdapterId, out var item) || item.Adapter.Generation != target.AdapterGeneration ||
             item.Device.GetInterfaceGuid() != item.WindowsId)
             throw new InvalidOperationException("Propriété de la carte de session non confirmée.");
-        var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
-        var mode = requestedMode ?? state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
+        if (!ethernet.Leases.IsEmpty && ethernet.ConflictsWithTransport(profile.Network,
+            ManagedWintunSessions.Endpoints(ManagedWintunSessions.ValidateAccess(profile, scope))))
+            throw new InvalidOperationException("Les routes Wintun recouvrent un chemin de contrôle Ethernet.");
+
         await sessions.ConnectAsync(configuration, target, sessionId, mode,
             new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId, profile.Network, mode), stop, sessionLifetime);
     }
+
+    private ImmutableArray<ActiveAdapterSession> Reservations =>
+        [.. sessions.Reservations, .. ethernet.Leases.Select(lease => new ActiveAdapterSession(lease.Target, lease.Id))];
+
+    private bool UsesAdapter(Guid adapterId) => sessions.Uses(adapterId) || ethernet.Uses(adapterId);
+
+    private void PruneSessions()
+    {
+        sessions.Prune();
+        ethernet.Prune();
+    }
+
+    private Task DisconnectAsync(SessionTarget target, Guid id, CancellationToken stop) =>
+        ethernet.Uses(target.AdapterId) ? ethernet.DisconnectAsync(target, id, stop) : sessions.DisconnectAsync(target, id, stop);
+
+    private async Task<bool> DrainAllAsync(CancellationToken stop) =>
+        (await Task.WhenAll(sessions.DrainAsync(stop), ethernet.DrainAsync(stop))).All(complete => complete);
 
     internal async Task<ObservedState> ObserveAsync(MachineJournalState state, CancellationToken stop)
     {
@@ -135,7 +166,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 matches ? ApplicationStatus.Applied : ApplicationStatus.Pending;
             var clock = Clock();
             var overrideUntil = journal.ReadOverride(clock).Active?.ExpiresAt;
-            var observedSessions = sessions.Observe();
+            PruneSessions();
+            ImmutableArray<ManagedSessionObservation> observedSessions = [.. sessions.Observe(), .. ethernet.ObserveSessions()];
             Guid? temporaryId = profileOverride is { } temporary && observedSessions.Any(session => session.Id == temporary.Grant.Id)
                 ? temporary.Grant.Id : null;
             return new(ManagedValidation.Version, scope, desired.Revision, state.Applied?.Revision, status,
@@ -152,6 +184,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             await gate.WaitAsync(stop);
             try
             {
+                await ethernet.StopIfUnexpectedGatewayAsync(stop);
                 var grant = await ReconcileProfileOverrideAsync(stop);
                 if (grant is not null)
                 {
@@ -159,7 +192,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     {
                         using var drainTimeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                         drainTimeout.CancelAfter(TimeSpan.FromSeconds(5));
-                        try { await sessions.DrainAsync(drainTimeout.Token); }
+                        try { await DrainAllAsync(drainTimeout.Token); }
                         catch (OperationCanceledException) when (!stop.IsCancellationRequested) { audit("override_drain_pending"); }
                     }
                     continue;
@@ -169,10 +202,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
                     continue;
                 L3ServiceLab.ValidateCurrentGuest(guestUuid);
-                sessions.Prune();
+                PruneSessions();
                 var config = state.EffectiveApplied()!;
                 var plan = Plan(config, config);
-                foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create))
+                foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create && change.Adapter.Kind == AdapterKind.L3))
                 {
                     await CreateAsync(change.Adapter, stop);
                     audit("adapter_recreated");
@@ -188,7 +221,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 {
                     var profile = config.Profiles.Single(candidate => candidate.Id == profileId);
                     var adapter = config.Adapters.Single(candidate => candidate.Id == profile.AdapterId);
-                    if (!sessions.Uses(adapter.Id))
+                    if (!UsesAdapter(adapter.Id))
                     {
                         try
                         {
@@ -215,9 +248,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         }
     }
 
-    private static bool Supported(DesiredConfiguration? configuration) =>
+    private bool Supported(DesiredConfiguration? configuration) =>
         configuration is not null &&
-        configuration.Adapters.All(adapter => adapter.Kind == AdapterKind.L3);
+        configuration.Adapters.All(adapter => adapter.Kind == AdapterKind.L3 ||
+            adapter.Kind == AdapterKind.L2 && ethernet.CanObserve(adapter.Id));
 
     private AdapterReconciliationPlan Plan(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect = false)
     {
@@ -228,15 +262,20 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         var observed = new ObservedState(ManagedValidation.Version, scope, desired.Revision, prior?.Revision,
             ApplicationStatus.Pending, DateTimeOffset.UtcNow,
             [.. known.Select(adapter => Observe(adapter, windows))], null);
-        return AdapterReconciliation.Plan(prior, desired, observed, sessions.Reservations, disconnect, scope);
+        return AdapterReconciliation.Plan(prior, desired, observed, Reservations, disconnect, scope);
     }
 
     private async Task ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect, CancellationToken stop)
     {
         foreach (var profile in desired.Profiles)
-            ManagedWintunSessions.ValidateAccess(profile, scope);
-        sessions.Prune();
+            if (profile.Kind == AdapterKind.L2)
+                ethernet.ValidateProfile(profile, scope);
+            else
+                ManagedWintunSessions.ValidateAccess(profile, scope);
+        PruneSessions();
         var plan = Plan(prior, desired, disconnect);
+        if (plan.Changes.Any(change => change.Adapter.Kind == AdapterKind.L2))
+            throw new InvalidOperationException("Le cycle PnP des miniports Ethernet préinstallés exige une préparation distincte.");
         var requestedNames = desired.Adapters.Select(adapter => adapter.Name).ToArray();
         if (requestedNames.Any(name => name.Length > 127 || name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0))
             throw new InvalidDataException("Nom d’interface Windows invalide.");
@@ -245,7 +284,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         try
         {
             foreach (var session in plan.SessionsToDisconnect)
-                await sessions.DisconnectAsync(session.Target, session.SessionId, stop);
+                await DisconnectAsync(session.Target, session.SessionId, stop);
             foreach (var change in plan.Changes)
             {
                 stop.ThrowIfCancellationRequested();
@@ -372,6 +411,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     private AdapterObservation Observe(ManagedAdapter adapter, WindowsAdapter[] windows)
     {
+        if (adapter.Kind == AdapterKind.L2)
+            return ethernet.Observe(adapter);
         if (adapter.Kind != AdapterKind.L3)
             return new(adapter.Id, adapter.Generation, AdapterStatus.Unavailable, null, null, []);
         if (owned.TryGetValue(adapter.Id, out var own))
@@ -487,13 +528,15 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 != AdapterStatus.Present)
                 return "assignment_refused";
 
-            sessions.Prune();
-            var session = sessions.Reservations.SingleOrDefault(item => item.Target.ProfileId == profile.Id);
+            if (profile.Kind == AdapterKind.L2)
+                ethernet.ValidateProfile(profile with { AdapterId = input.AdapterId }, scope);
+            PruneSessions();
+            var session = Reservations.SingleOrDefault(item => item.Target.ProfileId == profile.Id);
             if (session is not null)
             {
                 if (!input.DisconnectBeforeApply || input.ExpectedSessionId != session.SessionId)
                     return "disconnect_required";
-                await sessions.DisconnectAsync(session.Target, session.SessionId, stop);
+                await DisconnectAsync(session.Target, session.SessionId, stop);
             }
 
             journal.SelectAdapter(input.ProfileId, input.ExpectedAdapterId, input.AdapterId, input.Revision);
@@ -571,8 +614,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 Observe(card.Adapter, ReadWindowsAdapters()).Status != AdapterStatus.Present)
                 return new("unavailable");
 
-            sessions.Prune();
-            if (sessions.Uses(card.Adapter.Id) || sessions.Reservations.Any(session => session.Target.ProfileId == profile.Id))
+            PruneSessions();
+            if (UsesAdapter(card.Adapter.Id) || Reservations.Any(session => session.Target.ProfileId == profile.Id))
                 return new("unavailable");
 
             Guid? alternate = card.Adapter.Id != profile.AdapterId ? card.Adapter.Id : null;
@@ -649,7 +692,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 input.Reason, clock, policy => vault.Verify(policy, input.Secret));
             if (attempt.Grant is not { } grant)
                 return new("denied", RetryAt: attempt.RetryAt);
-            if (!await sessions.DrainAsync(stop))
+            if (!await DrainAllAsync(stop))
                 return new("drain_pending", grant.ExpiresAt);
             return journal.ReadOverride(Clock()).Active?.Id == grant.Id
                 ? new("suspended", grant.ExpiresAt) : new("restore_pending");
@@ -675,11 +718,19 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     internal async Task<bool> DrainSessionsAsync(CancellationToken stop)
     {
         await gate.WaitAsync(stop);
-        try { return await sessions.DrainAsync(stop); }
+        try { return await DrainAllAsync(stop); }
         finally { gate.Release(); }
     }
 
-    internal Task StopSessionsAsync() => sessions.StopAllAsync();
+    internal async Task StopSessionsAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
+        {
+            await Task.WhenAll(sessions.StopAllAsync(), ethernet.DrainAsync(timeout.Token));
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+    }
 
     public void Dispose()
     {

@@ -42,6 +42,17 @@ var twoCards = renamed with { Adapters = [renamed.Adapters[0], secondAdapter], P
 ManagedValidation.Validate(twoCards, scope);
 var firstLease = new ManagedSessionLease(Guid.NewGuid(), new(adapter.Id, adapter.Generation, profile.Id), TrafficMode.AllowedNetworks);
 var secondTarget = new SessionTarget(secondAdapter.Id, secondAdapter.Generation, secondProfile.Id);
+var ethernetAdapter = adapter with { Kind = AdapterKind.L2 };
+var ethernetProfile = profile with { Kind = AdapterKind.L2, Network = new(AddressMode.Static, ["10.71.0.2/24"], [], []) };
+var mixed = twoCards with { Adapters = [ethernetAdapter, secondAdapter], Profiles = [ethernetProfile, secondProfile] };
+ManagedValidation.Validate(mixed, scope);
+Check(ManagedSessionPolicy.RequireCompatible(mixed, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
+Check(ManagedSessionPolicy.CoversTransport(ethernetProfile.Network, [IPAddress.Parse("10.71.0.80")]));
+Check(!ManagedSessionPolicy.CoversTransport(ethernetProfile.Network, [IPAddress.Parse("10.72.0.80")]));
+var dhcpProfile = ethernetProfile with { Network = new(AddressMode.Dhcp, [], [], []) };
+var dhcpMixed = mixed with { Profiles = [dhcpProfile, secondProfile] };
+ManagedValidation.Validate(dhcpMixed, scope);
+RejectConflict(() => ManagedSessionPolicy.RequireCompatible(dhcpMixed, secondTarget, TrafficMode.AllowedNetworks, [firstLease]));
 Check(ManagedSessionPolicy.RequireCompatible(twoCards, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
 RejectConflict(() => ManagedSessionPolicy.RequireCompatible(twoCards, secondTarget, TrafficMode.FullTunnel, [firstLease]));
 RejectConflict(() => ManagedSessionPolicy.RequireCompatible(twoCards with
