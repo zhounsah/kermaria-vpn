@@ -98,6 +98,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             var prior = journal.Read().EffectiveApplied();
             var next = prior?.Revision == entry.Configuration!.Revision ? prior : entry.Configuration!;
             var plan = Plan(prior, next);
+            ValidateEthernetLifecycle(prior, next, plan);
             return Result(entry, plan.Changes.IsEmpty && plan.SessionsToDisconnect.IsEmpty ? null : "native_state_unconfirmed");
         }
         catch (Exception error) when (NativeError(error))
@@ -265,6 +266,25 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         return AdapterReconciliation.Plan(prior, desired, observed, Reservations, disconnect, scope);
     }
 
+    private void ValidateEthernetLifecycle(DesiredConfiguration? prior, DesiredConfiguration desired, AdapterReconciliationPlan plan)
+    {
+        foreach (var retired in (prior?.Adapters ?? []).Where(adapter => adapter.Kind == AdapterKind.L2 &&
+            !desired.Adapters.Any(current => current.Id == adapter.Id)))
+            ethernet.RequireRetirement(retired);
+        foreach (var change in plan.Changes.Where(change => change.Adapter.Kind == AdapterKind.L2))
+            switch (change.Kind)
+            {
+                case AdapterChangeKind.Create:
+                    throw new InvalidOperationException("Le miniport Ethernet doit être préinstallé avec son identité.");
+                case AdapterChangeKind.Rename:
+                    _ = ethernet.RequireRename(change);
+                    break;
+                case AdapterChangeKind.Remove:
+                    ethernet.RequireRetirement(change.Adapter);
+                    break;
+            }
+    }
+
     private async Task ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect, CancellationToken stop)
     {
         foreach (var profile in desired.Profiles)
@@ -274,8 +294,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 ManagedWintunSessions.ValidateAccess(profile, scope);
         PruneSessions();
         var plan = Plan(prior, desired, disconnect);
-        if (plan.Changes.Any(change => change.Adapter.Kind == AdapterKind.L2))
-            throw new InvalidOperationException("Le cycle PnP des miniports Ethernet préinstallés exige une préparation distincte.");
+        ValidateEthernetLifecycle(prior, desired, plan);
         var requestedNames = desired.Adapters.Select(adapter => adapter.Name).ToArray();
         if (requestedNames.Any(name => name.Length > 127 || name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0))
             throw new InvalidDataException("Nom d’interface Windows invalide.");
@@ -285,7 +304,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         {
             foreach (var session in plan.SessionsToDisconnect)
                 await DisconnectAsync(session.Target, session.SessionId, stop);
-            foreach (var change in plan.Changes)
+            // Finish reversible work before retiring Ethernet devices.
+            foreach (var change in plan.Changes.OrderBy(change => change.Adapter.Kind == AdapterKind.L2 && change.Kind == AdapterChangeKind.Remove))
             {
                 stop.ThrowIfCancellationRequested();
                 switch (change.Kind)
@@ -294,10 +314,16 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                         created.Add(await CreateAsync(change.Adapter, stop));
                         break;
                     case AdapterChangeKind.Rename:
-                        await RenameAsync(change, stop);
+                        if (change.Adapter.Kind == AdapterKind.L2)
+                            await RenameExactAsync(ethernet.RequireRename(change), change.Adapter.Name, stop);
+                        else
+                            await RenameAsync(change, stop);
                         break;
                     case AdapterChangeKind.Remove:
-                        await RemoveAsync(change, stop);
+                        if (change.Adapter.Kind == AdapterKind.L2)
+                            await ethernet.RemoveAsync(change, stop);
+                        else
+                            await RemoveAsync(change, stop);
                         break;
                 }
             }

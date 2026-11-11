@@ -47,6 +47,21 @@ var ethernetProfile = profile with { Kind = AdapterKind.L2, Network = new(Addres
 var mixed = twoCards with { Adapters = [ethernetAdapter, secondAdapter], Profiles = [ethernetProfile, secondProfile] };
 ManagedValidation.Validate(mixed, scope);
 Check(ManagedSessionPolicy.RequireCompatible(mixed, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
+var ethernetWindowsId = Guid.NewGuid();
+var mixedWindows = new ObservedState(1, scope, 3, 2, ApplicationStatus.Pending, DateTimeOffset.UtcNow,
+    [new(ethernetAdapter.Id, ethernetAdapter.Generation, AdapterStatus.Present, ethernetWindowsId, ethernetAdapter.Name, []),
+     new(secondAdapter.Id, secondAdapter.Generation, AdapterStatus.Present, Guid.NewGuid(), secondAdapter.Name, [])], null);
+var renamedEthernet = mixed with { Revision = 3, Adapters = [ethernetAdapter with { Name = "Ethernet administré" }, secondAdapter] };
+var liveEthernet = new ActiveAdapterSession(firstLease.Target, firstLease.Id);
+RejectConflict(() => AdapterReconciliation.Plan(mixed, renamedEthernet, mixedWindows, [liveEthernet], false, scope));
+var renameEthernetPlan = AdapterReconciliation.Plan(mixed, renamedEthernet, mixedWindows, [liveEthernet], true, scope);
+Check(renameEthernetPlan.Changes is [{ Kind: AdapterChangeKind.Rename }] &&
+    renameEthernetPlan.Changes[0].WindowsInterfaceId == ethernetWindowsId &&
+    renameEthernetPlan.SessionsToDisconnect is [var renamedSession] && renamedSession.SessionId == firstLease.Id);
+var retiredEthernet = mixed with { Revision = 3, Adapters = [secondAdapter], Profiles = [secondProfile], AlwaysOnProfileId = null };
+var retirementPlan = AdapterReconciliation.Plan(mixed, retiredEthernet, mixedWindows, [], false, scope);
+Check(retirementPlan.Changes is [{ Kind: AdapterChangeKind.Remove }] &&
+    retirementPlan.Changes[0].WindowsInterfaceId == ethernetWindowsId);
 Check(ManagedSessionPolicy.CoversTransport(ethernetProfile.Network, [IPAddress.Parse("10.71.0.80")]));
 Check(!ManagedSessionPolicy.CoversTransport(ethernetProfile.Network, [IPAddress.Parse("10.72.0.80")]));
 var dhcpProfile = ethernetProfile with { Network = new(AddressMode.Dhcp, [], [], []) };
