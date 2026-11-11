@@ -7,6 +7,7 @@ import { ProviderRuntimePanel } from "./ProviderRuntimePanel";
 import { UpdateSection } from "./UpdateSection";
 import { NetworkAccessSection } from "./NetworkAccessSection";
 import { ListenersSection } from "./ListenersSection";
+import { ManagedAdaptersSection } from "./ManagedAdaptersSection";
 import { ProviderConnectAttempt } from "./api";
 import { deploymentLabel, deploymentSubtitle, loadDeploymentInfo, type DeploymentInfo } from "./deploymentMode";
 
@@ -329,6 +330,11 @@ export default function App() {
 
           {page === "listeners" && token && data && <ListenersSection key={`${data.organization}:${token}`} csrf={token} organization={data.organization} canRead={data.capabilities.role === "admin" && canUse(data.capabilities, "engine.listeners.read")} canWrite={data.capabilities.role === "admin" && canUse(data.capabilities, "engine.listeners.write")} />}
           {page === "listeners" && !token && <Panel title={t.listeners} icon={<Server size={21}/>}><div className="empty">{t.unauth}</div></Panel>}
+          {page === "clients" && token && data && canUse(data.capabilities, "managed.adapter.observe") &&
+            <ManagedAdaptersSection key={data.organization + ":" + token} csrf={token} organization={data.organization}
+              canConfigure={canUse(data.capabilities, "managed.adapter.configuration")}
+              canOperate={canUse(data.capabilities, "managed.adapter.operation")}
+              canEnroll={canUse(data.capabilities, "managed.adapter.enrollment")} />}
           {page === "policies" && token && data && <NetworkAccessSection csrf={token} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && token && data && <UpdateSection csrf={token} organization={data.organization} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && !token && <Panel title={t.updates} icon={<RefreshCw size={21}/>}><div className="empty">{t.unauth}</div></Panel>}

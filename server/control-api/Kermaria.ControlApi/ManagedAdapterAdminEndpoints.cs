@@ -5,7 +5,8 @@ using Microsoft.AspNetCore.Http.Features;
 
 internal static class ManagedAdapterAdminEndpoints
 {
-    private const string BasePath = "/api/v1/managed-adapters/{client}";
+    private const string RootPath = "/api/v1/managed-adapters";
+    private const string BasePath = RootPath + "/{client}";
 
     private sealed record EnrollmentRequest(Guid CertificateRequestId, DateTimeOffset ExpiresAt);
     private static readonly JsonSerializerOptions EnrollmentJson = new()
@@ -16,14 +17,39 @@ internal static class ManagedAdapterAdminEndpoints
         AllowDuplicateProperties = false
     };
 
+    private static readonly JsonSerializerOptions OutputJson = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+    };
+
     internal static void Map(WebApplication app, ManagedAdapterEndpoint authority, LabState audit, TimeProvider clock)
     {
+        Func<HttpContext, Task<IResult>> list = context =>
+            ExecuteAsync(context, null, "managed.adapter.observe", audit, actor =>
+                Task.FromResult<IResult>(Results.Json(new
+                {
+                    organization = actor.Organization,
+                    devices = authority.List(actor.Organization, clock.GetUtcNow())
+                }, OutputJson)));
+        app.MapGet(RootPath, list);
+
         app.MapGet(BasePath, (HttpContext context, string client) =>
             ExecuteAsync(context, client, "managed.adapter.observe", audit, actor =>
             {
                 var snapshot = authority.WithEnrollment(actor.Organization, client, clock.GetUtcNow(),
                     (journal, _) => journal.Read());
-                return Task.FromResult<IResult>(Results.Ok(new { online = authority.IsOnline(actor.Organization, client), snapshot }));
+                JsonElement? configurationDocument = null;
+                if (snapshot.Desired is { } desired)
+                {
+                    using var document = JsonDocument.Parse(ManagedJson.WriteConfiguration(desired, snapshot.Scope));
+                    configurationDocument = document.RootElement.Clone();
+                }
+                return Task.FromResult<IResult>(Results.Json(new
+                {
+                    online = authority.IsOnline(actor.Organization, client),
+                    snapshot,
+                    configurationDocument
+                }, OutputJson));
             }));
 
         app.MapPut(BasePath + "/enrollment/{enrollmentId:guid}", (HttpContext context, string client, Guid enrollmentId) =>
@@ -76,18 +102,19 @@ internal static class ManagedAdapterAdminEndpoints
                     throw new IOException("Audit indisponible.");
                 var result = authority.WithEnrollment(actor.Organization, client, clock.GetUtcNow(),
                     (journal, _) => journal.Begin(operation, clock.GetUtcNow()));
-                return Results.Json(result.Result, statusCode: result.MayStart ? 202 : 200);
+                return Results.Json(result.Result, OutputJson, statusCode: result.MayStart ? 202 : 200);
             }));
     }
 
-    private static async Task<IResult> ExecuteAsync(HttpContext context, string client, string action, LabState audit,
+    private static async Task<IResult> ExecuteAsync(HttpContext context, string? client, string action, LabState audit,
         Func<Principal, Task<IResult>> operation)
     {
         var actor = (Principal)context.Items["principal"]!;
         if (!LabAuthorization.Allows(actor, action))
             return Finish(context, actor, "", action, audit, "denied", Results.StatusCode(403));
-        if (!LabSettings.ValidId(client))
+        if (client is not null && !LabSettings.ValidId(client))
             return Finish(context, actor, "", action, audit, "invalid", Results.BadRequest());
+        client ??= "";
         if (!audit.Audit(actor, action, client, "attempt", Correlation(context)))
             return Results.StatusCode(503);
         try

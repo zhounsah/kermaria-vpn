@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.ManagedAdapters;
 
+internal sealed record ManagedDeviceSummary(string ClientId, Guid EnrollmentId, string State, DateTimeOffset ExpiresAt, bool Online);
 internal sealed record ManagedAdapterBinding(Enrollment Enrollment, string CertificateSha256, DateTimeOffset ExpiresAt);
 
 internal sealed class ManagedAdapterEndpoint(string root)
@@ -156,6 +157,34 @@ internal sealed class ManagedAdapterEndpoint(string root)
         }
     }
 
+    internal ManagedDeviceSummary[] List(string organization, DateTimeOffset now)
+    {
+        UpdateStorageProtection.CheckDirectory(root);
+        var devices = new List<ManagedDeviceSummary>();
+        int checkedDirectories = 0;
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            if (!EngineStatusClient.ValidThumbprint(Path.GetFileName(directory)))
+                continue;
+            if (++checkedDirectories > 4096)
+                throw new InvalidDataException("Inventaire des postes trop volumineux.");
+            UpdateStorageProtection.CheckDirectory(directory);
+            if (!File.Exists(Path.Combine(directory, "enrollment.json")))
+                continue;
+            var binding = ReadBinding(directory);
+            var scope = binding.Enrollment.Scope;
+            if (!string.Equals(Path.GetFullPath(directory), Path.GetFullPath(MachineDirectory(scope.OrganizationId, scope.MachineId)), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Emplacement d’enrôlement incohérent.");
+            if (scope.OrganizationId != organization)
+                continue;
+            var status = binding.Enrollment.Status == EnrollmentStatus.Revoked ? "revoked" :
+                binding.ExpiresAt <= now ? "expired" : binding.Enrollment.Status == EnrollmentStatus.Enrolled ? "enrolled" : "pending";
+            devices.Add(new(scope.MachineId, scope.EnrollmentId, status, binding.ExpiresAt,
+                status == "enrolled" && online.ContainsKey(directory)));
+        }
+        return [.. devices.OrderBy(device => device.ClientId, StringComparer.Ordinal)];
+    }
+
     internal bool IsOnline(string organization, string client) => online.ContainsKey(MachineDirectory(organization, client));
 
     internal T WithEnrollment<T>(string organization, string client, DateTimeOffset now,
@@ -254,6 +283,14 @@ internal sealed class ManagedAdapterEndpoint(string root)
 
     private static ManagedAdapterBinding ReadBinding(string directory, string organization, string client)
     {
+        var binding = ReadBinding(directory);
+        if (binding.Enrollment.Scope.OrganizationId != organization || binding.Enrollment.Scope.MachineId != client)
+            throw new InvalidDataException("Enrôlement d’un autre poste.");
+        return binding;
+    }
+
+    private static ManagedAdapterBinding ReadBinding(string directory)
+    {
         UpdateStorageProtection.CheckDirectory(directory);
         var file = Path.Combine(directory, "enrollment.json");
         UpdateStorageProtection.CheckFile(file);
@@ -264,7 +301,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
             ?? throw new InvalidDataException("Enrôlement administré absent.");
         var scope = binding.Enrollment.Scope;
         ManagedValidation.Validate(binding.Enrollment, scope);
-        if (scope.OrganizationId != organization || scope.MachineId != client ||
+        if (!LabSettings.ValidId(scope.OrganizationId) || !LabSettings.ValidId(scope.MachineId) ||
             !EngineStatusClient.ValidThumbprint(binding.CertificateSha256) || binding.ExpiresAt == default)
             throw new InvalidDataException("Enrôlement administré incohérent.");
         return binding;

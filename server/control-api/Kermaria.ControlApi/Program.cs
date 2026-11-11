@@ -678,7 +678,9 @@ public static class ControlApi
         {
             var p = (Principal)c.Items["principal"]!;
             return Results.Ok(new { mode = settings.DeploymentScope, organization = p.Organization, role = p.Role,
-                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission)&&(settings.EngineMode!="ACTIVE_CANDIDATE"||permission is "observe" or "engine.session.disconnect" or "engine.listeners.read" or "engine.listeners.write")),
+                permissions = LabAuthorization.Permissions.Where(permission => LabAuthorization.Allows(p, permission) && (permission.StartsWith("managed.adapter.", StringComparison.Ordinal)
+                    ? machine?.ManagedAdapters is not null
+                    : settings.EngineMode != "ACTIVE_CANDIDATE" || permission is "observe" or "engine.session.disconnect" or "engine.listeners.read" or "engine.listeners.write")),
                 engineReadConfigured = settings.EnginePort is not null,
                 engineControlConfigured = settings.EnginePort is not null && settings.ControlToken.Length != 0 });
         });

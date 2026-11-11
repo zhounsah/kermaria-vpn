@@ -83,3 +83,7 @@ Les règles de coexistence contrôlent les réservations, les recouvrements de p
 Le fournisseur de laboratoire accepte les profils d'accès machine déjà provisionnés, en IPv4 /30 direct. Il conserve la carte entre deux sessions, contrôle l'exclusivité, vérifie les recouvrements d'adresses et de transport et publie la génération de session observée. La déconnexion cible cette génération et vérifie le retrait des paramètres associés. Un profil Always On appliqué peut être lancé depuis le service sans ouvrir la session Windows. Les connexions locales historiques sont écartées quand ce fournisseur LAB_ONLY est explicitement activé afin que les deux contrôleurs ne se concurrencent pas sur le même poste.
 
 Les routes supplémentaires, DNS administrés, Tout Internet et DHCP ne sont pas pris en charge par ce fournisseur. La connexion réelle, le pré-logon, le retrait et la coexistence n'ont pas été qualifiés sur une VM.
+
+### Console Web des postes
+
+La rubrique Clients affiche l'inventaire des postes enrôlés, la dernière observation, les cartes, profils et résultats d'ordres. La capacité dépend du listener de gestion activé et des droits du rôle. Les actions comprennent l'enrôlement, la révocation, la publication du document JSON, la mise en attente d'une application et les ordres de connexion ou déconnexion. La déconnexion cible l'identifiant de session observé. Le build TypeScript/Vite et l'API Release sont réussis. Le parcours Web n'a pas été essayé avec un service déployé.

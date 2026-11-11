@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+type Scope = { organizationId: string; machineId: string; enrollmentId: string };
+type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number };
+type Profile = { id: string; name: string; adapterId: string; accessProfileId: string };
+type Policy = { scope: Scope; revision: number; adapters: Adapter[]; profiles: Profile[]; alwaysOnProfileId: string | null };
+type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "revoked" | "expired" | "pending"; online: boolean };
+type Target = { adapterId: string; adapterGeneration: number; profileId: string };
+type Session = { id: string; target: Target; phase: string };
+type Operation = { operationId: string; configurationRevision: number; status: string; errorCode: string | null };
+type Observation = { desiredRevision: number; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null };
+type DeviceDetail = {
+  online: boolean; configurationDocument: Record<string, unknown> | null;
+  snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
+    lastObservation: Observation | null; lastObservationReceivedAt: string | null };
+};
+type OperationKind = "apply_configuration" | "connect" | "disconnect";
+type Rights = { csrf: string; organization: string; canConfigure: boolean; canOperate: boolean; canEnroll: boolean };
+
+const base = "/api/v1/managed-adapters";
+const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
+const states: Record<string, string> = {
+  enrolled: "Enrôlé", revoked: "Révoqué", expired: "Expiré", requested: "Demandé", pending: "En attente",
+  applied: "Appliqué", failed: "Échec", present: "Présent", missing: "Manquant", unavailable: "Indisponible",
+  connecting: "Connexion", connected: "Connectée", stopping: "Déconnexion", faulted: "Échec"
+};
+const label = (state: string) => states[state] ?? "Indisponible";
+const urlFor = (client: string) => base + "/" + encodeURIComponent(client);
+const wireScope = (scope: Scope) => ({
+  organization_id: scope.organizationId, machine_id: scope.machineId, enrollment_id: scope.enrollmentId
+});
+
+async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, { ...options, credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) {
+    const message = response.status === 403 ? "Action non autorisée." :
+      response.status === 409 ? "La révision, la session ou l’enrôlement a changé. Actualisez le poste." :
+      "La gestion des postes est indisponible (HTTP " + response.status + ").";
+    throw new Error(message);
+  }
+  return await response.json() as T;
+}
+
+export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOperate, canEnroll }: Rights) {
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [selected, setSelected] = useState("");
+  const [detail, setDetail] = useState<DeviceDetail | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [document, setDocument] = useState("");
+  const [disconnect, setDisconnect] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const retry = useRef<{ fingerprint: string; id: string; expiresAt?: string } | null>(null);
+  const selectedDevice = devices?.find(device => device.clientId === selected);
+
+  useEffect(() => {
+    const stop = new AbortController();
+    void request<{ organization: string; devices: Device[] }>(base, { signal: stop.signal }).then(result => {
+      if (stop.signal.aborted) return;
+      if (result.organization !== organization || !Array.isArray(result.devices) ||
+          result.devices.some(device => !idPattern.test(device.clientId))) throw new Error("Inventaire des postes incohérent.");
+      setDevices(result.devices);
+    }).catch(reason => { if (!stop.signal.aborted) setError(message(reason)); });
+    return () => stop.abort();
+  }, [organization, refresh]);
+
+  const selectedEnrollment = selectedDevice?.state === "enrolled" ? selectedDevice.enrollmentId : "";
+  useEffect(() => {
+    if (!selected || !selectedEnrollment) return;
+    const stop = new AbortController();
+    void request<DeviceDetail>(urlFor(selected), { signal: stop.signal }).then(result => {
+      if (stop.signal.aborted) return;
+      const scope = result.snapshot?.scope;
+      if (!scope || scope.organizationId !== organization || scope.machineId !== selected ||
+          scope.enrollmentId !== selectedEnrollment) throw new Error("Détail d’un autre poste ou enrôlement.");
+      setDetail(result);
+    }).catch(reason => {
+      if (!stop.signal.aborted) { setDetail(null); setError(message(reason)); }
+    });
+    return () => stop.abort();
+  }, [organization, selected, selectedEnrollment, refresh]);
+
+  function choose(client: string) {
+    setSelected(client); setDetail(null); setDocument(""); setDisconnect(false); setError(""); setNotice("");
+    retry.current = null;
+  }
+
+  async function perform(action: () => Promise<string>) {
+    setBusy(true); setError(""); setNotice("");
+    try { setNotice(await action()); setRefresh(value => value + 1); }
+    catch (reason) { setError(message(reason)); }
+    finally { setBusy(false); }
+  }
+
+  const snapshot = selectedDevice?.state === "enrolled" && detail?.snapshot.scope.machineId === selected &&
+    detail.snapshot.scope.enrollmentId === selectedEnrollment ? detail.snapshot : null;
+  const desired = snapshot?.desired ?? null;
+  const applied = snapshot?.applied ?? null;
+  const revision = desired?.revision;
+  const pending = snapshot?.operations.some(item => item.result.status === "pending") ?? false;
+  const observed = snapshot?.lastObservation?.desiredRevision === revision ? snapshot?.lastObservation ?? null : null;
+  const operationsEnabled = canOperate && !!snapshot && Number.isSafeInteger(revision) && !pending && !busy;
+  const sessionEnabled = operationsEnabled && applied?.revision === revision;
+  const headers = { "Content-Type": "application/json", "X-KVPN-CSRF": csrf };
+
+  function createDraft() {
+    if (!snapshot) return;
+    if (detail?.configurationDocument) {
+      setDocument(JSON.stringify(detail.configurationDocument, null, 2));
+    } else {
+      setDocument(JSON.stringify({
+        version: 1, scope: wireScope(snapshot.scope), revision: 1, adapters: [], profiles: [], always_on_profile_id: null,
+        permissions: { use_vpn: false, select_traffic_mode: false, manage_adapters: false, manage_profiles_and_assignments: false, manage_always_on: false },
+        override_policy: null
+      }, null, 2));
+    }
+  }
+
+  async function publish() {
+    if (!snapshot || !canConfigure) throw new Error("Publication non autorisée.");
+    await request(urlFor(selected) + "/configuration", { method: "PUT", headers, body: document });
+    return "Configuration enregistrée. L’application attend un ordre.";
+  }
+
+  async function order(kind: OperationKind, target: Target | null, expected: string | null) {
+    if (!snapshot || !operationsEnabled || (kind !== "apply_configuration" && !sessionEnabled))
+      throw new Error("Ordre indisponible pour cette révision.");
+    const fingerprint = JSON.stringify([selected, snapshot.scope.enrollmentId, revision, kind, target, expected, disconnect]);
+    if (retry.current?.fingerprint !== fingerprint) {
+      retry.current = { fingerprint, id: crypto.randomUUID(), expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() };
+    }
+    const attempt = retry.current;
+    const reply = await request<Operation>(urlFor(selected) + "/operations", {
+      method: "POST", headers: { ...headers, "Idempotency-Key": attempt.id }, body: JSON.stringify({
+        version: 1, scope: wireScope(snapshot.scope), id: attempt.id, configuration_revision: revision, kind,
+        target: target === null ? null : { adapter_id: target.adapterId, adapter_generation: target.adapterGeneration, profile_id: target.profileId },
+        expected_session_id: expected, disconnect_before_apply: kind === "apply_configuration" && disconnect, expires_at: attempt.expiresAt
+      })
+    });
+    if (reply.operationId !== attempt.id || reply.configurationRevision !== revision) throw new Error("Résultat d’un autre ordre.");
+    retry.current = null;
+    return reply.status === "pending" ? "Ordre en attente d’un résultat du poste." : "Résultat relu · " + label(reply.status);
+  }
+
+  function enroll(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const client = String(values.get("client"));
+    const certificate = String(values.get("certificate"));
+    const expiration = String(values.get("expiresAt"));
+    void perform(async () => {
+      if (!idPattern.test(client)) throw new Error("Identifiant de poste invalide.");
+      const expires = new Date(expiration).toISOString();
+      const fingerprint = JSON.stringify(["enroll", client, certificate, expires]);
+      if (retry.current?.fingerprint !== fingerprint) retry.current = { fingerprint, id: crypto.randomUUID() };
+      await request(urlFor(client) + "/enrollment/" + retry.current.id, {
+        method: "PUT", headers, body: JSON.stringify({ certificate_request_id: certificate, expires_at: expires })
+      });
+      choose(client);
+      return "Enrôlement enregistré.";
+    });
+  }
+
+  return <section className="panel" aria-labelledby="managed-adapter-title">
+    <div className="panel-heading">
+      <h2 id="managed-adapter-title">Postes et adaptateurs administrés</h2>
+      <button className="secondary" disabled={busy} onClick={() => { setError(""); setRefresh(value => value + 1); }}>Actualiser</button>
+    </div>
+    {error ? <p role="alert" className="panel-note">{error}</p> : null}
+    {notice ? <p role="status" className="panel-note">{notice}</p> : null}
+    {devices === null ? <p className="panel-note">{error ? "Inventaire indisponible." : "Lecture des postes…"}</p> :
+      <label className="panel-note">Poste <select value={selected} disabled={busy} onChange={event => choose(event.target.value)}>
+        <option value="">Sélectionner un poste</option>
+        {devices.map(device => <option key={device.clientId} value={device.clientId}>
+          {device.clientId} · {device.online ? "En ligne" : label(device.state)}
+        </option>)}
+      </select></label>}
+    {canEnroll ? <details className="panel-note"><summary>Enrôler un poste</summary>
+      <form onSubmit={enroll}>
+        <label>Identifiant du poste <input name="client" required maxLength={64} /></label>
+        <label>Demande de certificat approuvée <input name="certificate" required maxLength={36} /></label>
+        <label>Expiration <input name="expiresAt" type="datetime-local" required /></label>
+        <button className="secondary" disabled={busy}>Enrôler</button>
+      </form>
+    </details> : null}
+    {selectedDevice?.state === "enrolled" && canEnroll ? <p className="panel-note"><button className="secondary" disabled={busy}
+      onClick={() => {
+        if (window.confirm("Révoquer l’enrôlement de " + selected + " ?")) void perform(async () => {
+          await request(urlFor(selected) + "/enrollment/" + selectedEnrollment, { method: "DELETE", headers });
+          setDetail(null);
+          return "Enrôlement révoqué.";
+        });
+      }}>Révoquer l’enrôlement</button></p> : null}
+    {snapshot ? <>
+      <p className="panel-note">{detail?.online ? "Canal en ligne" : "Canal hors ligne"} · Révision demandée {revision ?? "—"} ·
+        Révision appliquée {applied?.revision ?? "—"} · {observed ? label(observed.status) : "Observation indisponible"}</p>
+      {snapshot.lastObservationReceivedAt ? <p className="panel-note">Dernier relevé reçu {new Date(snapshot.lastObservationReceivedAt).toLocaleString("fr-FR")}</p> : null}
+      {desired ? <div className="table-wrap"><table><thead><tr>
+        <th>Carte</th><th>État Windows</th><th>Adresses</th><th>Profils et sessions</th>
+      </tr></thead><tbody>
+        {desired.adapters.map(adapter => {
+          const native = observed?.adapters.find(item => item.adapterId === adapter.id);
+          const session = observed?.sessions?.find(item => item.target.adapterId === adapter.id);
+          return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}</td>
+            <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td>
+            <td>{desired.profiles.filter(profile => profile.adapterId === adapter.id).map(profile => <div key={profile.id}>
+              {profile.name}{desired.alwaysOnProfileId === profile.id ? " · Always On" : ""}
+              {session?.target.profileId === profile.id ? " · " + label(session.phase) : ""}
+              {canOperate ? session?.target.profileId === profile.id ?
+                <button className="secondary" disabled={!sessionEnabled} onClick={() => void perform(() => order("disconnect", session.target, session.id))}>Déconnecter</button> :
+                <button className="secondary" disabled={!sessionEnabled || !!session}
+                  onClick={() => void perform(() => order("connect", { adapterId: adapter.id, adapterGeneration: adapter.generation, profileId: profile.id }, null))}>Connecter</button> : null}
+            </div>)}</td></tr>;
+        })}
+        {!desired.adapters.length ? <tr><td colSpan={4}>Aucune carte demandée.</td></tr> : null}
+      </tbody></table></div> : null}
+      {canConfigure ? <details className="panel-note"><summary>Configuration du poste</summary>
+        <button className="secondary" disabled={busy} onClick={createDraft}>Charger le brouillon</button>
+        <form onSubmit={event => { event.preventDefault(); void perform(publish); }}>
+          <label>Document JSON <textarea rows={12} value={document} maxLength={1048576} onChange={event => setDocument(event.target.value)} required /></label>
+          <button className="primary" disabled={busy || pending || !document.trim()}>Publier la configuration</button>
+        </form>
+      </details> : null}
+      {canOperate && desired ? <div className="panel-note">
+        <label><input type="checkbox" checked={disconnect} onChange={event => setDisconnect(event.target.checked)} /> Déconnecter puis appliquer</label>
+        <button className="secondary" disabled={!operationsEnabled} onClick={() => void perform(() => order("apply_configuration", null, null))}>Mettre l’application en attente</button>
+      </div> : null}
+      {snapshot.operations.length ? <div className="table-wrap"><table><thead><tr><th>Ordre</th><th>Révision</th><th>Résultat du poste</th></tr></thead><tbody>
+        {snapshot.operations.slice(-10).reverse().map(({ result }) => <tr key={result.operationId}><td>{result.operationId}</td><td>{result.configurationRevision}</td><td>{label(result.status)}{result.errorCode ? " · " + result.errorCode : ""}</td></tr>)}
+      </tbody></table></div> : null}
+    </> : selectedDevice?.state === "enrolled" && !error ? <p className="panel-note">Lecture du poste…</p> : null}
+  </section>;
+}
+
+function message(reason: unknown) {
+  return reason instanceof Error ? reason.message : "Gestion des adaptateurs indisponible.";
+}
