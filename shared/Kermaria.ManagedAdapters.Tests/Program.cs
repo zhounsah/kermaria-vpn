@@ -141,6 +141,32 @@ try
         Check(reopened.Read().UserTrafficModes!.Count == 0);
         Reject(() => reopened.AcceptConfiguration(renamed with { Revision = 4, Adapters = [adapter with { Generation = 4 }] }));
         await RunChannelAsync(reopened, removed);
+        var delegated = twoCards with { Revision = 5,
+            Adapters = [.. twoCards.Adapters.Select(item => item with { Id = Guid.NewGuid(), Generation = 5 })],
+            Profiles = [], AlwaysOnProfileId = null,
+            Permissions = twoCards.Permissions with { ManageProfilesAndAssignments = true } };
+        var assignedProfile = profile with { AdapterId = delegated.Adapters[0].Id };
+        delegated = delegated with { Profiles = [assignedProfile] };
+        var replacement = delegated.Adapters[1].Id;
+        reopened.AcceptConfiguration(delegated);
+        ApplyConfiguration(reopened, delegated, now);
+        reopened.SelectAdapter(assignedProfile.Id, assignedProfile.AdapterId, replacement, delegated.Revision);
+        Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == replacement);
+        Check(reopened.Read().Applied!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
+        Reject(() => reopened.SelectAdapter(assignedProfile.Id, assignedProfile.AdapterId, replacement, delegated.Revision));
+        var observedSelection = new ObservedState(1, scope, 5, 5, ApplicationStatus.Applied, now, [], null,
+            SelectedAdapters: reopened.Read().SelectedAdapters);
+        Check(reopened.RecordObservation(observedSelection, now));
+        var connect = new ManagedOperation(1, scope, Guid.NewGuid(), 5, OperationKind.Connect,
+            new(replacement, 5, assignedProfile.Id), null, false, now.AddMinutes(1));
+        Reject(() => reopened.Begin(connect with { Target = new(assignedProfile.AdapterId, 5, assignedProfile.Id) }, now));
+        Check(reopened.Begin(connect, now).MayStart);
+        reopened.Complete(reopened.Read().Operations.Last().Result with { Status = OperationStatus.Applied });
+        var newerPolicy = delegated with { Revision = 6 };
+        reopened.AcceptConfiguration(newerPolicy);
+        Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == replacement);
+        ApplyConfiguration(reopened, newerPolicy, now);
+        Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
     }
 }
 finally
@@ -149,6 +175,15 @@ finally
 }
 
 Console.WriteLine("PASS — cycle de gestion du poste, rapprochement et reprise du journal (LAB_ONLY).");
+
+static void ApplyConfiguration(ManagedMachineJournal journal, DesiredConfiguration configuration, DateTimeOffset now)
+{
+    var order = new ManagedOperation(1, configuration.Scope, Guid.NewGuid(), configuration.Revision,
+        OperationKind.ApplyConfiguration, null, null, false, now.AddMinutes(1));
+    var receipt = journal.Begin(order, now);
+    Check(receipt.MayStart);
+    journal.Complete(receipt.Result with { Status = OperationStatus.Applied });
+}
 
 static void CheckDirectory(string path) => Check(Directory.Exists(path));
 static void CheckFile(string path) => Check(File.Exists(path));

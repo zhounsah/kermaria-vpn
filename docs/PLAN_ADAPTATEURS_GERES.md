@@ -101,3 +101,9 @@ Le scénario local unique couvre les vérificateurs, la temporisation, le secour
 Les profils L3 de laboratoire acceptent les routes IPv4 privées et les DNS de leur configuration centrale quand le profil d'accès préprovisionné reçoit un droit réseau signé compatible. Chaque route est vérifiée à chaque renouvellement du droit. Le filtre effectif et le gestionnaire de routes utilisent le sous-ensemble demandé. Le retrait vérifie aussi la disparition des routes de session. Le mode Tout Internet reste indisponible avec le format de droit réseau actuel, qui borne l'accès aux préfixes privés.
 
 Le [scénario natif court](RECETTE_ADAPTATEURS_GERES.md) est prêt pour une VM et une installation explicitement autorisées. Le sélecteur WPF de carte par profil, le cycle produit L2 et DHCP, le mode Tout Internet, les dérogations autres que la suspension et la recette native restent ouverts.
+
+### Sélecteur de carte par profil dans WPF
+
+La fenêtre des adaptateurs expose les cartes compatibles quand la révision machine est appliquée et délègue la gestion des affectations. Le service vérifie de nouveau la délégation, la carte observée et l'affectation précédente. Une session active exige l'action « Déconnecter puis appliquer » sur la génération observée. Le choix local est journalisé pour la révision appliquée et remonte dans l'observation de la console Web. Quand une nouvelle révision centrale est appliquée, ses affectations reprennent la priorité. Un ordre arrivé avec une affectation périmée est refusé sans connexion sur une autre carte.
+
+Les builds WPF, service, API et Web ainsi que le scénario local ciblé ont réussi. Le clic WPF et la réaffectation d'une carte réelle restent à qualifier en VM. Le sélecteur utilise la délégation normale. L'affectation temporaire par mot de passe de dérogation reste à implémenter.

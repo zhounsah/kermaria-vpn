@@ -62,7 +62,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
         {
             observation = await observe(state, stop);
         }
-        observation = observation with { SelectedTrafficModes = state.UserTrafficModes };
+        observation = observation with { SelectedTrafficModes = state.UserTrafficModes, SelectedAdapters = state.SelectedAdapters };
         ManagedValidation.Validate(observation, state.Scope);
         if (observation.DesiredRevision != desired.Revision)
             throw new InvalidDataException("Observation liée à une autre révision.");
@@ -90,7 +90,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
 
     private async Task<ManagementReply> ReceiveOperationAsync(ManagedOperation operation, CancellationToken stop)
     {
-        var reservation = journal.Begin(operation, clock.GetUtcNow(), recordExpired: true);
+        var reservation = journal.Begin(operation, clock.GetUtcNow(), recordExpired: true, acceptStaleAssignment: true);
         var result = reservation.Result;
         if (result.Status == OperationStatus.Pending)
         {

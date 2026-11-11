@@ -27,6 +27,7 @@ internal static class ManagedAdapterService
     private static Func<CancellationToken, Task<ManagedAdapterInventory>>? localInventory;
     private static Func<CancellationToken, Task<bool>>? drainSessions;
     private static LocalOverrideActions? overrideActions;
+    private static Func<ManagedAssignmentInput, CancellationToken, Task<string>>? assignAdapter;
     private sealed record LocalOverrideActions(Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> Suspend,
         Func<CancellationToken, Task<ManagedOverrideReply>> Cancel);
     private static int nativeLifecycleEnabled;
@@ -65,6 +66,7 @@ internal static class ManagedAdapterService
             if (native is not null)
             {
                 Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
+                Volatile.Write(ref assignAdapter, native.AssignAdapterAsync);
                 Volatile.Write(ref overrideActions, new LocalOverrideActions(
                     (input, sid, token) => native.SuspendAsync(vault, input, sid, token), native.CancelOverrideAsync));
             }
@@ -76,6 +78,7 @@ internal static class ManagedAdapterService
             {
                 Volatile.Write(ref localInventory, null);
                 Volatile.Write(ref drainSessions, null);
+                Volatile.Write(ref assignAdapter, null);
                 Volatile.Write(ref overrideActions, null);
                 await lifetime.CancelAsync();
                 if (restoring is not null)
@@ -118,6 +121,9 @@ internal static class ManagedAdapterService
     internal static Task<bool> DrainForMaintenanceAsync(CancellationToken stop) =>
         Volatile.Read(ref drainSessions)?.Invoke(stop) ?? Task.FromResult(!NativeLifecycleEnabled);
 
+    internal static Task<string> AssignLocallyAsync(ManagedAssignmentInput input, CancellationToken stop) =>
+        Volatile.Read(ref assignAdapter)?.Invoke(input, stop) ?? Task.FromResult("assignment_refused");
+
     internal static Task<ManagedOverrideReply> SuspendLocallyAsync(ManagedOverrideInput input, string sid, CancellationToken stop) =>
         Volatile.Read(ref overrideActions)?.Suspend(input, sid, stop) ?? Task.FromResult(new ManagedOverrideReply("unavailable"));
 
@@ -142,16 +148,26 @@ internal static class ManagedAdapterService
         var observed = await worker.ReadObservationAsync(state, stop);
         var indexed = observed.Adapters.ToDictionary(adapter => adapter.AdapterId);
         var sessions = observed.Sessions?.ToDictionary(session => session.Target.AdapterId);
+        var effective = state.EffectiveApplied();
+        var displayedProfiles = effective?.Revision == desired.Revision ? effective!.Profiles : desired.Profiles;
         var cards = desired.Adapters.Select(adapter =>
         {
             indexed.TryGetValue(adapter.Id, out var native);
             return new ManagedAdapterRow(adapter.Name, adapter.Kind.ToString(), native?.Status.ToString() ?? "Unavailable",
                 native?.Addresses.ToArray() ?? [],
-                desired.Profiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray(),
+                displayedProfiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray(),
                 sessions?.GetValueOrDefault(adapter.Id)?.Phase.ToString());
         }).ToArray();
         bool canSuspend = NativeLifecycleEnabled && desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.SuspendConnection) == true;
-        return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil);
+        var assignments = NativeLifecycleEnabled && effective?.Revision == desired.Revision && desired.Permissions.ManageProfilesAndAssignments
+            ? effective!.Profiles.Select(profile => new ManagedProfileAssignment(profile.Id, profile.Name, profile.Kind.ToString(),
+                profile.AdapterId, sessions?.Values.Any(session => session.Target.ProfileId == profile.Id) == true)).ToArray()
+            : null;
+        var assignmentCards = assignments is null ? null : effective!.Adapters.Select(adapter =>
+            new ManagedAssignmentChoice(adapter.Id, adapter.Name, adapter.Kind.ToString(),
+                indexed.GetValueOrDefault(adapter.Id)?.Status == AdapterStatus.Present)).ToArray();
+        return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil,
+            assignments is null ? null : effective!.Revision, assignments, assignmentCards);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

@@ -41,14 +41,19 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             {
                 if (!Supported(entry.Configuration))
                     return Result(entry, "native_provider_unavailable");
-                await ApplyAsync(state.Applied, entry.Configuration!, operation.DisconnectBeforeApply, stop);
+                var prior = state.EffectiveApplied();
+                var next = prior?.Revision == entry.Configuration!.Revision ? prior : entry.Configuration!;
+                await ApplyAsync(prior, next, operation.DisconnectBeforeApply, stop);
             }
             else
             {
-                var configuration = state.Applied;
+                var configuration = state.EffectiveApplied();
                 if (!Supported(configuration) || configuration!.Revision != operation.ConfigurationRevision)
                     return Result(entry, "native_provider_unavailable");
                 var target = operation.Target!;
+                if (!configuration.Profiles.Any(profile => profile.Id == target.ProfileId && profile.AdapterId == target.AdapterId) ||
+                    !configuration.Adapters.Any(adapter => adapter.Id == target.AdapterId && adapter.Generation == target.AdapterGeneration))
+                    return Result(entry, "assignment_changed");
                 if (operation.Kind == OperationKind.Connect)
                     await ConnectAsync(state, configuration, target, operation.Id, stop);
                 else
@@ -77,7 +82,9 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 return Result(entry, sessions.Connected(target, entry.Operation.Id) ? null : "native_state_unconfirmed");
             if (!Supported(entry.Configuration))
                 return Result(entry, "native_state_unconfirmed");
-            var plan = Plan(journal.Read().Applied, entry.Configuration!);
+            var prior = journal.Read().EffectiveApplied();
+            var next = prior?.Revision == entry.Configuration!.Revision ? prior : entry.Configuration!;
+            var plan = Plan(prior, next);
             return Result(entry, plan.Changes.IsEmpty && plan.SessionsToDisconnect.IsEmpty ? null : "native_state_unconfirmed");
         }
         catch (Exception error) when (NativeError(error))
@@ -144,7 +151,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     continue;
                 L3ServiceLab.ValidateCurrentGuest(guestUuid);
                 sessions.Prune();
-                var config = state.Applied!;
+                var config = state.EffectiveApplied()!;
                 var plan = Plan(config, config);
                 foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create))
                 {
@@ -417,6 +424,46 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     private OverrideClock Clock() => new(DateTimeOffset.UtcNow, overrideEpoch,
         TimeProvider.System.GetElapsedTime(overrideStart).Ticks);
+
+    internal async Task<string> AssignAdapterAsync(ManagedAssignmentInput input, CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            var state = journal.Read();
+            var config = state.EffectiveApplied();
+            if (L3ActiveMaintenance.IsBlocked() || state.Desired?.Revision != input.Revision || config is null ||
+                config.Revision != input.Revision || !config.Permissions.ManageProfilesAndAssignments ||
+                state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
+                return "assignment_refused";
+
+            var profile = config.Profiles.SingleOrDefault(candidate => candidate.Id == input.ProfileId);
+            if (profile is null || profile.AdapterId != input.ExpectedAdapterId ||
+                !config.Adapters.Any(adapter => adapter.Id == input.AdapterId && adapter.Kind == profile.Kind))
+                return "assignment_refused";
+            if (profile.AdapterId == input.AdapterId)
+                return "assigned";
+
+            if (Observe(config.Adapters.Single(adapter => adapter.Id == input.AdapterId), ReadWindowsAdapters()).Status
+                != AdapterStatus.Present)
+                return "assignment_refused";
+
+            sessions.Prune();
+            var session = sessions.Reservations.SingleOrDefault(item => item.Target.ProfileId == profile.Id);
+            if (session is not null)
+            {
+                if (!input.DisconnectBeforeApply)
+                    return "disconnect_required";
+                await sessions.DisconnectAsync(session.Target, session.SessionId, stop);
+            }
+
+            journal.SelectAdapter(input.ProfileId, input.ExpectedAdapterId, input.AdapterId, input.Revision);
+            return "assigned";
+        }
+        catch (Exception error) when (NativeError(error)) { return "assignment_refused"; }
+        finally { gate.Release(); }
+    }
 
     internal async Task<ManagedOverrideReply> SuspendAsync(ManagedOverrideVault vault, ManagedOverrideInput input,
         string windowsSid, CancellationToken stop)

@@ -34,7 +34,7 @@ public sealed record AdapterObservation(Guid AdapterId, long AdapterGeneration, 
 public sealed record ObservedState(int Version, MachineScope Scope, long DesiredRevision, long? AppliedRevision,
     ApplicationStatus Status, DateTimeOffset ObservedAt, ImmutableArray<AdapterObservation> Adapters, string? ErrorCode,
     ImmutableArray<ManagedSessionObservation>? Sessions = null, ImmutableDictionary<Guid, TrafficMode>? SelectedTrafficModes = null,
-    DateTimeOffset? OverrideUntil = null);
+    DateTimeOffset? OverrideUntil = null, ImmutableDictionary<Guid, Guid>? SelectedAdapters = null);
 
 public sealed record SessionTarget(Guid AdapterId, long AdapterGeneration, Guid ProfileId);
 public sealed record ManagedSessionObservation(Guid Id, SessionTarget Target, ManagedSessionPhase Phase);

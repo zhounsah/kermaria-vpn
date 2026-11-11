@@ -9,9 +9,17 @@ internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, st
 internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "CancelManagedOverride")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "CancelManagedOverride" or "AssignManagedAdapter")) throw new InvalidDataException("Requête invalide");
+        if (operation == "AssignManagedAdapter")
+        {
+            if (assignment is null || localOverride is not null || profileId is not null || protocol is not null)
+                throw new InvalidDataException("Demande d’affectation invalide.");
+            return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, Assignment = assignment });
+        }
+        if (assignment is not null)
+            throw new InvalidDataException("Affectation inattendue.");
         if (operation == "SuspendManagedConnection")
         {
             if (localOverride is null || profileId is not null || protocol is not null)
@@ -33,7 +41,7 @@ internal static class ActiveProtocol
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
-        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("accepted" or "conflict" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol")) throw new InvalidDataException("Réponse invalide");
+        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("accepted" or "conflict" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required")) throw new InvalidDataException("Réponse invalide");
         if(result.Transport is not null&&(result.State!="Connected"||result.Transport is not ("quic_udp" or "tls_tcp" or "ikev2" or "l2tp_ipsec" or "wireguard")))throw new InvalidDataException("Transport observé invalide");
         if (operation == "ListProfiles" && (result.Profiles is null || result.Profiles.Length > 128 || result.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || result.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != result.Profiles.Length)) throw new InvalidDataException("Liste de profils invalide");
         if (operation == "ClientInfo" && (result.Result != "accepted" || result.Info is not { Profiles: not null, AuthenticationMethods: not null } info || info.EnrollmentState is not ("configured" or "unconfigured" or "unavailable") || info.UpdaterState is not ("Running" or "Stopped" or "NotInstalled" or "Unavailable") || info.Profiles.Length > 128 || info.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 100 || p.Name.Any(char.IsControl) || p.DnsServers is null) || info.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != info.Profiles.Length || info.AuthenticationMethods.Length > 128 || info.AuthenticationMethods.Any(m => m is null || string.IsNullOrWhiteSpace(m.Method)))) throw new InvalidDataException("Informations client invalides");
@@ -45,6 +53,8 @@ internal static class ActiveProtocol
                 string.IsNullOrWhiteSpace(p.Detail) || p.Detail.Length > 512 || p.Detail.Any(char.IsControl)) ||
                 protocols.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != 4))
             throw new InvalidDataException("Catalogue des protocoles invalide");
+        if ((operation == "AssignManagedAdapter") != (result.Result is "assigned" or "assignment_refused" or "disconnect_required"))
+            throw new InvalidDataException("Résultat d’affectation inattendu.");
         if (operation == "ManagedAdapters" && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
             throw new InvalidDataException("Inventaire des adaptateurs invalide");
         if (operation is "SuspendManagedConnection" or "CancelManagedOverride")
@@ -64,7 +74,7 @@ internal static class ActiveProtocol
             inventory.Adapters is null || inventory.Adapters.Length > 32)
             return false;
         if (inventory.State != "available")
-            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null;
+            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null && ValidAssignments(inventory);
         return inventory.ObservedAt is not null && inventory.ObservedAt != default(DateTimeOffset) &&
             (inventory.ErrorCode is null || inventory.ErrorCode is { Length: <= 128 } error &&
                 error.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-')) &&
@@ -74,7 +84,21 @@ internal static class ActiveProtocol
                 (adapter.State == "Present" || adapter.Addresses.Length == 0) &&
                 adapter.Session is null or "Connecting" or "Connected" or "Stopping" or "Faulted" &&
                 adapter.Profiles is { Length: <= 128 } && adapter.Profiles.All(value => ValidText(value, 128))) &&
-            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128;
+            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128 && ValidAssignments(inventory);
+    }
+
+    private static bool ValidAssignments(ManagedAdapterInventory inventory)
+    {
+        if (inventory.Assignments is null)
+            return inventory.AssignmentRevision is null && inventory.AssignmentCards is null;
+        if (inventory.State != "available" || inventory.AssignmentRevision is not > 0 ||
+            inventory.Assignments.Length > 128 || inventory.AssignmentCards is not { Length: <= 32 } cards ||
+            cards.Any(card => card is null || card.AdapterId == Guid.Empty || !ValidText(card.Name, 128) ||
+                card.Kind is not ("L2" or "L3")) || cards.Select(card => card.AdapterId).Distinct().Count() != cards.Length)
+            return false;
+        return inventory.Assignments.All(profile => profile is not null && profile.ProfileId != Guid.Empty &&
+            ValidText(profile.Name, 128) && cards.Any(card => card.AdapterId == profile.AdapterId && card.Kind == profile.Kind)) &&
+            inventory.Assignments.Select(profile => profile.ProfileId).Distinct().Count() == inventory.Assignments.Length;
     }
 
     private static bool ValidText(string? value, int limit) =>

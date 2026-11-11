@@ -10,7 +10,18 @@ public sealed record JournaledOperation(ManagedOperation Operation, OperationRes
 public sealed record MachineJournalState(int Version, MachineScope Scope, DesiredConfiguration? Desired,
     DesiredConfiguration? Applied, ImmutableArray<Guid> RetiredAdapters, ImmutableArray<JournaledOperation> Operations,
     ObservedState? LastObservation = null, DateTimeOffset? LastObservationReceivedAt = null,
-    ImmutableDictionary<Guid, TrafficMode>? UserTrafficModes = null, LocalOverrideState? LocalOverride = null);
+    ImmutableDictionary<Guid, TrafficMode>? UserTrafficModes = null, LocalOverrideState? LocalOverride = null,
+    ImmutableDictionary<Guid, Guid>? SelectedAdapters = null)
+{
+    public DesiredConfiguration? EffectiveApplied() => Applied is { } applied ? ApplySelections(applied, SelectedAdapters) : null;
+
+    internal static DesiredConfiguration ApplySelections(DesiredConfiguration configuration, ImmutableDictionary<Guid, Guid>? selections) =>
+        selections is { Count: > 0 } ? configuration with
+        {
+            Profiles = [.. configuration.Profiles.Select(profile => selections.TryGetValue(profile.Id, out var adapter)
+                ? profile with { AdapterId = adapter } : profile)]
+        } : configuration;
+}
 
 public sealed record OperationReceipt(OperationResult Result, bool MayStart);
 
@@ -142,6 +153,27 @@ public sealed class ManagedMachineJournal : IDisposable
         }
     }
 
+    public void SelectAdapter(Guid profileId, Guid expectedAdapterId, Guid adapterId, long revision)
+    {
+        lock (gate)
+        {
+            CheckReady();
+            if (state.Desired?.Revision != revision || state.Applied?.Revision != revision ||
+                state.Applied.Permissions.ManageProfilesAndAssignments != true || state.Operations.Any(IsPending))
+                throw new UnauthorizedAccessException("Affectation locale non autorisée ou révision en attente.");
+            var profile = state.EffectiveApplied()!.Profiles.SingleOrDefault(item => item.Id == profileId);
+            if (profile is null || profile.AdapterId != expectedAdapterId ||
+                !state.Applied.Adapters.Any(adapter => adapter.Id == adapterId && adapter.Kind == profile.Kind))
+                throw new InvalidDataException("Profil ou carte compatible modifié.");
+            if (profile.AdapterId == adapterId)
+                return;
+            var selected = state.SelectedAdapters ?? ImmutableDictionary<Guid, Guid>.Empty;
+            var central = state.Applied.Profiles.Single(item => item.Id == profileId);
+            Save(state with { SelectedAdapters = adapterId == central.AdapterId
+                ? selected.Remove(profileId) : selected.SetItem(profileId, adapterId) });
+        }
+    }
+
     public TrafficMode SelectTrafficMode(Guid profileId, TrafficMode mode, long revision)
     {
         lock (gate)
@@ -261,7 +293,7 @@ public sealed class ManagedMachineJournal : IDisposable
         }
     }
 
-    public OperationReceipt Begin(ManagedOperation operation, DateTimeOffset now, bool recordExpired = false)
+    public OperationReceipt Begin(ManagedOperation operation, DateTimeOffset now, bool recordExpired = false, bool acceptStaleAssignment = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
         lock (gate)
@@ -277,7 +309,12 @@ public sealed class ManagedMachineJournal : IDisposable
 
             var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
             bool expired = recordExpired && operation.ExpiresAt <= now && operation.ExpiresAt > DateTimeOffset.MinValue;
-            ManagedValidation.Validate(operation, desired, scope, expired ? operation.ExpiresAt.AddTicks(-1) : now);
+            var selected = state.LastObservation is { } last &&
+                last.AppliedRevision == desired.Revision && last.DesiredRevision == desired.Revision
+                ? last.SelectedAdapters : null;
+            var targets = acceptStaleAssignment ? desired : MachineJournalState.ApplySelections(desired, selected);
+            ManagedValidation.Validate(operation, targets, scope, expired ? operation.ExpiresAt.AddTicks(-1) : now,
+                allowDelegatedTarget: acceptStaleAssignment);
             if (state.Operations.Any(IsPending))
                 throw new InvalidOperationException("Un ordre attend encore son résultat.");
             if (operation.Kind != OperationKind.ApplyConfiguration && state.Applied?.Revision != desired.Revision)
@@ -315,6 +352,7 @@ public sealed class ManagedMachineJournal : IDisposable
             var updated = entry with { Result = result, Configuration = null };
             bool changed = applied?.Revision != state.Applied?.Revision;
             Save(state with { Applied = applied, Operations = state.Operations.Replace(entry, updated),
+                SelectedAdapters = changed ? null : state.SelectedAdapters,
                 LastObservation = changed ? null : state.LastObservation,
                 LastObservationReceivedAt = changed ? null : state.LastObservationReceivedAt });
             return result;
@@ -356,6 +394,8 @@ public sealed class ManagedMachineJournal : IDisposable
             if (observation.DesiredRevision == candidate.Desired.Revision)
                 ValidateObservation(observation, candidate);
         }
+
+        ValidateSelections(candidate.Applied, candidate.SelectedAdapters);
 
         if (candidate.UserTrafficModes is { Count: > 0 } modes &&
             (candidate.Desired is not { Permissions.UseVpn: true, Permissions.SelectTrafficMode: true } policy ||
@@ -410,7 +450,10 @@ public sealed class ManagedMachineJournal : IDisposable
         if (observation.Adapters.Any(adapter => !known.Any(item =>
             item.Id == adapter.AdapterId && item.Generation == adapter.AdapterGeneration)))
             throw new InvalidDataException("Observation liée à une autre carte ou génération.");
-        var profiles = desired.Profiles.Concat(current.Applied?.Profiles ?? []);
+        var applied = current.Applied?.Revision == observation.AppliedRevision ? current.Applied : null;
+        ValidateSelections(applied, observation.SelectedAdapters);
+        var effective = applied is null ? null : MachineJournalState.ApplySelections(applied, observation.SelectedAdapters);
+        var profiles = desired.Profiles.Concat(effective?.Profiles ?? []);
         if (observation.Sessions is { } sessions && sessions.Any(session =>
             !known.Any(adapter => adapter.Id == session.Target.AdapterId && adapter.Generation == session.Target.AdapterGeneration) ||
             !profiles.Any(profile => profile.Id == session.Target.ProfileId && profile.AdapterId == session.Target.AdapterId)))
@@ -418,6 +461,17 @@ public sealed class ManagedMachineJournal : IDisposable
         if (observation.SelectedTrafficModes is { } modes && modes.Any(choice =>
             !desired.Profiles.Any(profile => profile.Id == choice.Key && profile.AllowedTrafficModes.Contains(choice.Value))))
             throw new InvalidDataException("Mode de trafic observé incompatible.");
+    }
+
+    private static void ValidateSelections(DesiredConfiguration? configuration, ImmutableDictionary<Guid, Guid>? selections)
+    {
+        if (selections is not { Count: > 0 })
+            return;
+        if (configuration is null || !configuration.Permissions.ManageProfilesAndAssignments ||
+            selections.Count > configuration.Profiles.Length || selections.Any(choice =>
+                !configuration.Profiles.Any(profile => profile.Id == choice.Key && configuration.Adapters.Any(adapter =>
+                    adapter.Id == choice.Value && adapter.Kind == profile.Kind))))
+            throw new InvalidDataException("Affectations locales sans délégation ou incompatibles.");
     }
 
     private byte[] ReadBytes()

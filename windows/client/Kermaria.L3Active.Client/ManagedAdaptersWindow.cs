@@ -15,6 +15,9 @@ internal sealed class ManagedAdaptersWindow : Window
         AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, CanUserDeleteRows = false,
         SelectionMode = DataGridSelectionMode.Single, HeadersVisibility = DataGridHeadersVisibility.Column
     };
+    private readonly Button assignments = new() { Content = "Affectation des profils", Margin = new Thickness(0, 0, 8, 0),
+        Padding = new Thickness(12, 6, 12, 6), Visibility = Visibility.Collapsed };
+    private ManagedAdapterInventory? inventory;
     private readonly Button refresh = new() { Content = "Actualiser", Padding = new Thickness(14, 6, 14, 6) };
     private readonly StackPanel overridePanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
     private readonly PasswordBox secret = new() { MaxLength = 128, MinWidth = 150 };
@@ -42,6 +45,9 @@ internal sealed class ManagedAdaptersWindow : Window
         layout.Children.Add(header);
         DockPanel.SetDock(refresh, Dock.Right);
         header.Children.Add(refresh);
+        DockPanel.SetDock(assignments, Dock.Right);
+        header.Children.Add(assignments);
+        assignments.Click += (_, _) => ShowAssignments();
         header.Children.Add(new TextBlock { Text = Title, FontSize = 23, FontWeight = FontWeights.SemiBold });
         DockPanel.SetDock(state, Dock.Top);
         layout.Children.Add(state);
@@ -59,6 +65,71 @@ internal sealed class ManagedAdaptersWindow : Window
 
         Loaded += async (_, _) => await RefreshAsync();
         refresh.Click += async (_, _) => await RefreshAsync();
+    }
+
+    private void ShowAssignments()
+    {
+        if (inventory is not { AssignmentRevision: long revision, Assignments: { } profiles, AssignmentCards: { } cards })
+            return;
+        var window = new Window { Title = "Affectation des profils VPN", Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Width = 680, Height = 430,
+            MinWidth = 560, MinHeight = 300, FontFamily = FontFamily };
+        var layout = new DockPanel { Margin = new Thickness(24) };
+        var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+        DockPanel.SetDock(feedback, Dock.Bottom);
+        layout.Children.Add(feedback);
+        var rows = new StackPanel();
+        layout.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        foreach (var profile in profiles)
+        {
+            var field = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+            field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+            field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var choices = cards.Where(card => card.Kind == profile.Kind && (card.Present || card.AdapterId == profile.AdapterId)).ToArray();
+            var selector = new ComboBox { Margin = new Thickness(8, 0, 8, 0) };
+            foreach (var card in choices)
+                selector.Items.Add(new ComboBoxItem { Tag = card.AdapterId, Content = card.Present ? card.Name : card.Name + " (indisponible)" });
+            selector.SelectedIndex = Array.FindIndex(choices, card => card.AdapterId == profile.AdapterId);
+            var label = new Label { Content = profile.Name, Target = selector };
+            var save = new Button { Content = profile.HasSession ? "Déconnecter puis appliquer" : "Appliquer",
+                Padding = new Thickness(10, 4, 10, 4), IsEnabled = false };
+            selector.SelectionChanged += (_, _) => save.IsEnabled = selector.SelectedItem is ComboBoxItem { Tag: Guid id } &&
+                id != profile.AdapterId;
+            save.Click += async (_, _) =>
+            {
+                if (selector.SelectedItem is not ComboBoxItem { Tag: Guid id })
+                    return;
+                rows.IsEnabled = false;
+                try
+                {
+                    var result = await ActivePipe.Send("AssignManagedAdapter",
+                        assignment: new(profile.ProfileId, profile.AdapterId, id, revision, profile.HasSession));
+                    if (result.Result == "assigned")
+                    {
+                        window.Close();
+                        await RefreshAsync();
+                        return;
+                    }
+                    feedback.Text = result.Result == "disconnect_required"
+                        ? "Une session a démarré. Rouvrez cette fenêtre pour confirmer sa déconnexion."
+                        : "Affectation refusée. Vérifiez la carte, la révision et les droits du poste.";
+                }
+                catch (Exception error) when (ServiceError(error))
+                {
+                    feedback.Text = "Le service n’a pas confirmé l’affectation.";
+                }
+                finally { rows.IsEnabled = true; }
+            };
+            Grid.SetColumn(selector, 1);
+            Grid.SetColumn(save, 2);
+            field.Children.Add(label);
+            field.Children.Add(selector);
+            field.Children.Add(save);
+            rows.Children.Add(field);
+        }
+        window.Content = layout;
+        window.ShowDialog();
     }
 
     private void ConfigureOverrideControls()
@@ -141,7 +212,8 @@ internal sealed class ManagedAdaptersWindow : Window
         state.Text = "Lecture de l’inventaire du service…";
         try
         {
-            var inventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters!;
+            inventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters!;
+            assignments.Visibility = inventory.Assignments is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             table.ItemsSource = inventory.Adapters.Select(ToDisplay).ToArray();
             overridePanel.Visibility = inventory.CanSuspend || inventory.OverrideUntil is not null ? Visibility.Visible : Visibility.Collapsed;
             state.Text = inventory.State switch
@@ -159,6 +231,8 @@ internal sealed class ManagedAdaptersWindow : Window
         }
         catch (Exception error) when (ServiceError(error))
         {
+            inventory = null;
+            assignments.Visibility = Visibility.Collapsed;
             table.ItemsSource = null;
             overridePanel.Visibility = Visibility.Collapsed;
             state.Text = "Le service VPN n’a pas fourni d’inventaire des adaptateurs.";

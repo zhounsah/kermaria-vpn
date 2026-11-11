@@ -8,7 +8,7 @@ type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "rev
 type Target = { adapterId: string; adapterGeneration: number; profileId: string };
 type Session = { id: string; target: Target; phase: string };
 type Operation = { operationId: string; configurationRevision: number; status: string; errorCode: string | null };
-type Observation = { desiredRevision: number; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null };
+type Observation = { desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null };
 type DeviceDetail = {
   online: boolean; configurationDocument: Record<string, unknown> | null;
   snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
@@ -102,6 +102,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
   const revision = desired?.revision;
   const pending = snapshot?.operations.some(item => item.result.status === "pending") ?? false;
   const observed = snapshot?.lastObservation?.desiredRevision === revision ? snapshot?.lastObservation ?? null : null;
+  const assignments = observed?.appliedRevision === revision ? observed?.selectedAdapters : null;
   const operationsEnabled = canOperate && !!snapshot && Number.isSafeInteger(revision) && !pending && !busy;
   const sessionEnabled = operationsEnabled && applied?.revision === revision;
   const headers = { "Content-Type": "application/json", "X-KVPN-CSRF": csrf };
@@ -243,7 +244,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
           const session = observed?.sessions?.find(item => item.target.adapterId === adapter.id);
           return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}</td>
             <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td>
-            <td>{desired.profiles.filter(profile => profile.adapterId === adapter.id).map(profile => <div key={profile.id}>
+            <td>{desired.profiles.filter(profile => (assignments?.[profile.id] ?? profile.adapterId) === adapter.id).map(profile => <div key={profile.id}>
               {profile.name}{desired.alwaysOnProfileId === profile.id ? " · Always On" : ""}
               {session?.target.profileId === profile.id ? " · " + label(session.phase) : ""}
               {canOperate ? session?.target.profileId === profile.id ?

@@ -108,6 +108,10 @@ public static class ManagedValidation
         ValidateResult(state.Status == ApplicationStatus.Failed, state.ErrorCode);
         Require(state.OverrideUntil is null || state.OverrideUntil > state.ObservedAt, "Expiration de dérogation observée invalide.");
         ValidateList(state.Adapters, MaxAdapters * 2);
+        if (state.SelectedAdapters is { } assignments)
+            Require(assignments.Count <= MaxProfiles && state.AppliedRevision is not null &&
+                assignments.All(choice => choice.Key != Guid.Empty && choice.Value != Guid.Empty),
+                "Affectations locales observées invalides.");
         if (state.Sessions is { } sessions)
         {
             ValidateList(sessions, MaxAdapters);
@@ -142,7 +146,7 @@ public static class ManagedValidation
     }
 
     public static void Validate(ManagedOperation operation, DesiredConfiguration desired, MachineScope expectedScope,
-        DateTimeOffset now)
+        DateTimeOffset now, bool allowDelegatedTarget = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
         Validate(desired, expectedScope);
@@ -158,8 +162,10 @@ public static class ManagedValidation
 
         var target = operation.Target ?? throw new InvalidDataException("Cible d’opération manquante.");
         Require(!operation.DisconnectBeforeApply &&
-            desired.Profiles.Any(profile => profile.Id == target.ProfileId && profile.AdapterId == target.AdapterId) &&
-            desired.Adapters.Any(adapter => adapter.Id == target.AdapterId && adapter.Generation == target.AdapterGeneration),
+            desired.Profiles.Any(profile => profile.Id == target.ProfileId &&
+                (profile.AdapterId == target.AdapterId || allowDelegatedTarget && desired.Permissions.ManageProfilesAndAssignments) &&
+                desired.Adapters.Any(adapter => adapter.Id == target.AdapterId &&
+                    adapter.Generation == target.AdapterGeneration && adapter.Kind == profile.Kind)),
             "Affectation ou génération de carte périmée.");
         Require(operation.Kind == OperationKind.Disconnect
             ? operation.ExpectedSessionId is Guid session && session != Guid.Empty
