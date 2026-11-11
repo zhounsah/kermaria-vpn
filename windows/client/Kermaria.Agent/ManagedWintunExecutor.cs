@@ -36,7 +36,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             var state = journal.Read();
             await ReconcileProfileOverrideAsync(stop);
             var operation = entry.Operation;
-            if (operation.Kind == OperationKind.Connect && journal.ReadOverride(Clock()).Active is not null)
+            if (operation.Kind == OperationKind.Connect && journal.ReadOverride(Clock()).Active is not null ||
+                operation.Kind == OperationKind.ApplyConfiguration && profileOverride is not null)
                 return Result(entry, "override_active");
             if (L3ActiveMaintenance.IsBlocked() && operation.Kind != OperationKind.Disconnect)
                 return Result(entry, "maintenance");
@@ -54,7 +55,9 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 if (!Supported(configuration) || configuration!.Revision != operation.ConfigurationRevision)
                     return Result(entry, "native_provider_unavailable");
                 var target = operation.Target!;
-                if (!configuration.Profiles.Any(profile => profile.Id == target.ProfileId && profile.AdapterId == target.AdapterId) ||
+                bool temporaryDisconnect = operation.Kind == OperationKind.Disconnect && profileOverride is { } temporary &&
+                    temporary.Grant.Id == operation.ExpectedSessionId && temporary.Target == target;
+                if ((!temporaryDisconnect && !configuration.Profiles.Any(profile => profile.Id == target.ProfileId && profile.AdapterId == target.AdapterId)) ||
                     !configuration.Adapters.Any(adapter => adapter.Id == target.AdapterId && adapter.Generation == target.AdapterGeneration))
                     return Result(entry, "assignment_changed");
                 if (operation.Kind == OperationKind.Connect)
@@ -132,8 +135,11 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 matches ? ApplicationStatus.Applied : ApplicationStatus.Pending;
             var clock = Clock();
             var overrideUntil = journal.ReadOverride(clock).Active?.ExpiresAt;
+            var observedSessions = sessions.Observe();
+            Guid? temporaryId = profileOverride is { } temporary && observedSessions.Any(session => session.Id == temporary.Grant.Id)
+                ? temporary.Grant.Id : null;
             return new(ManagedValidation.Version, scope, desired.Revision, state.Applied?.Revision, status,
-                clock.UtcNow, observations, latest?.ErrorCode, sessions.Observe(), OverrideUntil: overrideUntil);
+                clock.UtcNow, observations, latest?.ErrorCode, observedSessions, OverrideUntil: overrideUntil, TemporarySessionId: temporaryId);
         }
         finally { gate.Release(); }
     }
@@ -542,13 +548,19 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 return new("unavailable");
 
             var profile = config.Profiles.SingleOrDefault(item => item.Id == input.ProfileId);
-            if (profile is null || !owned.TryGetValue(profile.AdapterId, out var card) ||
+            if (profile is null || !owned.TryGetValue(input.AdapterId ?? profile.AdapterId, out var card) ||
+                card.Adapter.Kind != profile.Kind ||
                 Observe(card.Adapter, ReadWindowsAdapters()).Status != AdapterStatus.Present)
                 return new("unavailable");
 
+            sessions.Prune();
+            if (sessions.Uses(card.Adapter.Id) || sessions.Reservations.Any(session => session.Target.ProfileId == profile.Id))
+                return new("unavailable");
+
+            Guid? alternate = card.Adapter.Id != profile.AdapterId ? card.Adapter.Id : null;
             var target = new SessionTarget(card.Adapter.Id, card.Adapter.Generation, profile.Id);
             var attempt = journal.TryStartOverride(OverrideAction.UseProvisionedProfile, input.DurationSeconds, windowsSid,
-                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision);
+                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision, alternate);
             if (attempt.Grant is not { } grant)
                 return new("denied", RetryAt: attempt.RetryAt);
 
@@ -562,7 +574,11 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     return new("restore_pending");
                 }
                 _ = WatchProfileDeadlineAsync(temporary, temporary.Lifetime.Token);
-                await ConnectAsync(state, config, target, grant.Id, stop, temporary.Lifetime.Token);
+                var temporaryConfig = alternate is Guid id ? config with
+                {
+                    Profiles = [.. config.Profiles.Select(item => item.Id == profile.Id ? item with { AdapterId = id } : item)]
+                } : config;
+                await ConnectAsync(state, temporaryConfig, target, grant.Id, stop, temporary.Lifetime.Token);
                 if (temporary.Lifetime.IsCancellationRequested || journal.ReadOverride(Clock()).Active?.Id != grant.Id)
                 {
                     SignalProfileCancellation(temporary);

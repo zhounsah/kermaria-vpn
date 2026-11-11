@@ -108,6 +108,10 @@ public static class ManagedValidation
         ValidateResult(state.Status == ApplicationStatus.Failed, state.ErrorCode);
         Require(state.OverrideUntil is null || state.OverrideUntil > state.ObservedAt, "Expiration de dérogation observée invalide.");
         ValidateList(state.Adapters, MaxAdapters * 2);
+        if (state.TemporarySessionId is Guid temporary)
+            Require(temporary != Guid.Empty && state.AppliedRevision is not null &&
+                state.Sessions is { IsDefault: false } observed && observed.Any(session => session?.Id == temporary),
+                "Session temporaire observée invalide.");
         if (state.SelectedAdapters is { } assignments)
             Require(assignments.Count <= MaxProfiles && state.AppliedRevision is not null &&
                 assignments.All(choice => choice.Key != Guid.Empty && choice.Value != Guid.Empty),
@@ -146,7 +150,7 @@ public static class ManagedValidation
     }
 
     public static void Validate(ManagedOperation operation, DesiredConfiguration desired, MachineScope expectedScope,
-        DateTimeOffset now, bool allowDelegatedTarget = false)
+        DateTimeOffset now, bool allowDelegatedTarget = false, bool allowTemporaryDisconnect = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
         Validate(desired, expectedScope);
@@ -163,7 +167,8 @@ public static class ManagedValidation
         var target = operation.Target ?? throw new InvalidDataException("Cible d’opération manquante.");
         Require(!operation.DisconnectBeforeApply &&
             desired.Profiles.Any(profile => profile.Id == target.ProfileId &&
-                (profile.AdapterId == target.AdapterId || allowDelegatedTarget && desired.Permissions.ManageProfilesAndAssignments) &&
+                (profile.AdapterId == target.AdapterId || allowDelegatedTarget && desired.Permissions.ManageProfilesAndAssignments ||
+                    allowTemporaryDisconnect && operation.Kind == OperationKind.Disconnect && CanUseAlternateAdapter(desired)) &&
                 desired.Adapters.Any(adapter => adapter.Id == target.AdapterId &&
                     adapter.Generation == target.AdapterGeneration && adapter.Kind == profile.Kind)),
             "Affectation ou génération de carte périmée.");
@@ -171,6 +176,17 @@ public static class ManagedValidation
             ? operation.ExpectedSessionId is Guid session && session != Guid.Empty
             : operation.ExpectedSessionId is null, "Identité de session invalide.");
     }
+
+    internal static bool CanUseAlternateAdapter(DesiredConfiguration configuration) =>
+        configuration.OverridePolicy is { } policy &&
+        policy.AllowedActions.Contains(OverrideAction.UseProvisionedProfile) &&
+        policy.AllowedActions.Contains(OverrideAction.AssignCompatibleAdapter);
+
+    internal static bool MatchesTemporaryTarget(DesiredConfiguration configuration, SessionTarget target) =>
+        configuration.Profiles.Any(profile => profile.Id == target.ProfileId &&
+            (profile.AdapterId == target.AdapterId || CanUseAlternateAdapter(configuration)) &&
+            configuration.Adapters.Any(adapter => adapter.Id == target.AdapterId && adapter.Generation == target.AdapterGeneration &&
+                adapter.Kind == profile.Kind));
 
     public static void Validate(OperationResult result, ManagedOperation operation)
     {

@@ -193,7 +193,7 @@ public sealed class ManagedMachineJournal : IDisposable
     }
 
     public OverrideAttempt TryStartOverride(OverrideAction action, int? durationSeconds, string windowsSid,
-        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null)
+        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null, Guid? adapterId = null)
     {
         ArgumentNullException.ThrowIfNull(verify);
         ValidateClock(clock);
@@ -208,6 +208,14 @@ public sealed class ManagedMachineJournal : IDisposable
                 (profileId is not null && (expectedRevision != desired.Revision || state.Applied?.Revision != desired.Revision ||
                     !state.Applied.Profiles.Any(profile => profile.Id == profileId) || state.Operations.Any(IsPending))))
                 throw new InvalidDataException("Profil provisionné absent ou révision modifiée.");
+            if (adapterId is Guid requested)
+            {
+                var effective = state.EffectiveApplied();
+                var profile = effective?.Profiles.SingleOrDefault(item => item.Id == profileId);
+                if (profile is null || !ManagedValidation.CanUseAlternateAdapter(desired) ||
+                    !effective!.Adapters.Any(item => item.Id == requested && item.Kind == profile.Kind))
+                    throw new UnauthorizedAccessException("Carte temporaire non autorisée ou incompatible.");
+            }
 
             int duration = durationSeconds ?? policy.DefaultDurationSeconds;
             if (duration <= 0 || duration > policy.MaximumDurationSeconds)
@@ -240,7 +248,7 @@ public sealed class ManagedMachineJournal : IDisposable
 
             var grant = new LocalOverrideGrant(Guid.NewGuid(), action, desired.Revision, windowsSid, reason,
                 clock.UtcNow.AddSeconds(duration), clock.ServiceEpoch,
-                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId);
+                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId, adapterId);
             long used = proof!.Kind == OverrideCredentialKind.RecoveryCode ? proof.Revision : local.UsedRecoveryRevision;
             Save(state with { LocalOverride = local with { Grant = grant, FailedAttempts = 0, RetryAt = null,
                 LastAttemptAt = clock.UtcNow, UsedRecoveryRevision = used } });
@@ -314,12 +322,14 @@ public sealed class ManagedMachineJournal : IDisposable
 
             var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
             bool expired = recordExpired && operation.ExpiresAt <= now && operation.ExpiresAt > DateTimeOffset.MinValue;
-            var selected = state.LastObservation is { } last &&
-                last.AppliedRevision == desired.Revision && last.DesiredRevision == desired.Revision
-                ? last.SelectedAdapters : null;
-            var targets = acceptStaleAssignment ? desired : MachineJournalState.ApplySelections(desired, selected);
+            var last = state.LastObservation is { } observed &&
+                observed.AppliedRevision == desired.Revision && observed.DesiredRevision == desired.Revision ? observed : null;
+            var targets = acceptStaleAssignment ? desired : MachineJournalState.ApplySelections(desired, last?.SelectedAdapters);
+            bool temporaryDisconnect = operation.Kind == OperationKind.Disconnect && operation.ExpectedSessionId is Guid expected &&
+                last?.TemporarySessionId == expected &&
+                last.Sessions is { } sessions && sessions.Any(session => session.Id == expected && session.Target == operation.Target);
             ManagedValidation.Validate(operation, targets, scope, expired ? operation.ExpiresAt.AddTicks(-1) : now,
-                allowDelegatedTarget: acceptStaleAssignment);
+                allowDelegatedTarget: acceptStaleAssignment, allowTemporaryDisconnect: acceptStaleAssignment || temporaryDisconnect);
             if (state.Operations.Any(IsPending))
                 throw new InvalidOperationException("Un ordre attend encore son résultat.");
             if (operation.Kind != OperationKind.ApplyConfiguration && state.Applied?.Revision != desired.Revision)
@@ -418,6 +428,10 @@ public sealed class ManagedMachineJournal : IDisposable
             if (local.Grant is { } grant && (candidate.Desired?.OverridePolicy is not { } activePolicy ||
                 candidate.Desired.Revision != grant.ConfigurationRevision || !activePolicy.AllowedActions.Contains(grant.Action) ||
                 grant.Id == Guid.Empty || grant.ServiceEpoch == Guid.Empty || grant.DeadlineTicks <= 0 ||
+                (grant.AdapterId is Guid temporaryAdapter && (grant.ProfileId is null ||
+                    !ManagedValidation.CanUseAlternateAdapter(candidate.Desired) ||
+                    !candidate.Desired.Profiles.Any(profile => profile.Id == grant.ProfileId &&
+                        candidate.Desired.Adapters.Any(adapter => adapter.Id == temporaryAdapter && adapter.Kind == profile.Kind)))) ||
                 (grant.Action == OverrideAction.UseProvisionedProfile) != (grant.ProfileId is not null) ||
                 (grant.ProfileId is not null && (candidate.Applied?.Revision != grant.ConfigurationRevision ||
                     !candidate.Applied.Profiles.Any(profile => profile.Id == grant.ProfileId))) ||
@@ -464,7 +478,10 @@ public sealed class ManagedMachineJournal : IDisposable
         var profiles = desired.Profiles.Concat(effective?.Profiles ?? []);
         if (observation.Sessions is { } sessions && sessions.Any(session =>
             !known.Any(adapter => adapter.Id == session.Target.AdapterId && adapter.Generation == session.Target.AdapterGeneration) ||
-            !profiles.Any(profile => profile.Id == session.Target.ProfileId && profile.AdapterId == session.Target.AdapterId)))
+            (session.Id == observation.TemporarySessionId
+                ? effective is null || effective.OverridePolicy?.AllowedActions.Contains(OverrideAction.UseProvisionedProfile) != true ||
+                    !ManagedValidation.MatchesTemporaryTarget(effective, session.Target)
+                : !profiles.Any(profile => profile.Id == session.Target.ProfileId && profile.AdapterId == session.Target.AdapterId))))
             throw new InvalidDataException("Observation liée à une session inconnue.");
         if (observation.SelectedTrafficModes is { } modes && modes.Any(choice =>
             !desired.Profiles.Any(profile => profile.Id == choice.Key && profile.AllowedTrafficModes.Contains(choice.Value))))

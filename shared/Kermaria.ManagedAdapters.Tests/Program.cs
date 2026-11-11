@@ -174,12 +174,44 @@ try
         Check(temporaryProfile?.ProfileId == assignedProfile.Id && temporaryProfile.ConfigurationRevision == delegated.Revision);
         Check(reopened.AcceptConfiguration(delegated) == RevisionDecision.Duplicate);
         Check(reopened.ReadOverride(profileClock).Active?.Id == temporaryProfile!.Id);
-        var newerPolicy = delegated with { Revision = 6 };
+        var newerPolicy = delegated with { Revision = 6, Permissions = delegated.Permissions with { ManageProfilesAndAssignments = false } };
         reopened.AcceptConfiguration(newerPolicy);
         Check(reopened.ReadOverride(profileClock).Active is null);
         Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == replacement);
         ApplyConfiguration(reopened, newerPolicy, now);
         Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
+
+        bool verifierCalled = false;
+        try
+        {
+            reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+                "Carte laboratoire", profileClock, _ => { verifierCalled = true; return Permit(_); },
+                assignedProfile.Id, newerPolicy.Revision, replacement);
+            throw new InvalidOperationException("Une carte temporaire a été autorisée sans délégation.");
+        }
+        catch (UnauthorizedAccessException) { Check(!verifierCalled); }
+
+        var alternatePolicy = newerPolicy with { Revision = 7, OverridePolicy = newerPolicy.OverridePolicy! with
+            { AllowedActions = [OverrideAction.UseProvisionedProfile, OverrideAction.AssignCompatibleAdapter] } };
+        reopened.AcceptConfiguration(alternatePolicy);
+        ApplyConfiguration(reopened, alternatePolicy, now);
+        var alternateGrant = reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Carte laboratoire", profileClock, Permit, assignedProfile.Id, alternatePolicy.Revision, replacement).Grant;
+        Check(alternateGrant?.AdapterId == replacement && reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
+
+        var temporaryTarget = new SessionTarget(replacement, 5, assignedProfile.Id);
+        var temporarySession = new ManagedSessionObservation(alternateGrant!.Id, temporaryTarget, ManagedSessionPhase.Connected);
+        var temporaryObservation = new ObservedState(1, scope, 7, 7, ApplicationStatus.Applied, now, [], null,
+            [temporarySession], TemporarySessionId: temporarySession.Id);
+        Reject(() => reopened.RecordObservation(temporaryObservation with { TemporarySessionId = null }, now));
+        Check(reopened.RecordObservation(temporaryObservation, now));
+        var stopTemporary = new ManagedOperation(1, scope, Guid.NewGuid(), 7, OperationKind.Disconnect,
+            temporaryTarget, temporarySession.Id, false, now.AddMinutes(1));
+        Reject(() => reopened.Begin(stopTemporary with { ExpectedSessionId = Guid.NewGuid() }, now));
+        Reject(() => reopened.Begin(stopTemporary with { Kind = OperationKind.Connect, ExpectedSessionId = null }, now));
+        Check(reopened.Begin(stopTemporary, now).MayStart);
+        reopened.Complete(reopened.Read().Operations.Last().Result with { Status = OperationStatus.Applied });
+        Check(reopened.CancelOverride(profileClock).Active is null && reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
     }
 }
 finally

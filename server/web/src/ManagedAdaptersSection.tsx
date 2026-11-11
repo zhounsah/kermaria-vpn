@@ -8,7 +8,7 @@ type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "rev
 type Target = { adapterId: string; adapterGeneration: number; profileId: string };
 type Session = { id: string; target: Target; phase: string };
 type Operation = { operationId: string; configurationRevision: number; status: string; errorCode: string | null };
-type Observation = { desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null };
+type Observation = { desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null; temporarySessionId?: string | null };
 type DeviceDetail = {
   online: boolean; configurationDocument: Record<string, unknown> | null;
   snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
@@ -242,14 +242,20 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
         {desired.adapters.map(adapter => {
           const native = observed?.adapters.find(item => item.adapterId === adapter.id);
           const session = observed?.sessions?.find(item => item.target.adapterId === adapter.id);
+          const temporary = session?.id === observed?.temporarySessionId ? session : undefined;
           return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}</td>
             <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td>
-            <td>{desired.profiles.filter(profile => (assignments?.[profile.id] ?? profile.adapterId) === adapter.id).map(profile => <div key={profile.id}>
+            <td>{temporary ? <div>
+              {applied?.profiles.find(profile => profile.id === temporary.target.profileId)?.name ?? "Profil provisionné"}
+              {" · Session temporaire · " + label(temporary.phase)}
+              {canOperate ? <button className="secondary" disabled={!sessionEnabled}
+                onClick={() => void perform(() => order("disconnect", temporary.target, temporary.id))}>Déconnecter</button> : null}
+            </div> : null}{desired.profiles.filter(profile => (assignments?.[profile.id] ?? profile.adapterId) === adapter.id && profile.id !== temporary?.target.profileId).map(profile => <div key={profile.id}>
               {profile.name}{desired.alwaysOnProfileId === profile.id ? " · Always On" : ""}
               {session?.target.profileId === profile.id ? " · " + label(session.phase) : ""}
               {canOperate ? session?.target.profileId === profile.id ?
                 <button className="secondary" disabled={!sessionEnabled} onClick={() => void perform(() => order("disconnect", session.target, session.id))}>Déconnecter</button> :
-                <button className="secondary" disabled={!sessionEnabled || !!session}
+                <button className="secondary" disabled={!sessionEnabled || !!session || !!observed?.sessions?.some(item => item.target.profileId === profile.id)}
                   onClick={() => void perform(() => order("connect", { adapterId: adapter.id, adapterGeneration: adapter.generation, profileId: profile.id }, null))}>Connecter</button> : null}
             </div>)}</td></tr>;
         })}

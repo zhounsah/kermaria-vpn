@@ -113,3 +113,9 @@ Les builds WPF, service, API et Web ainsi que le scénario local ciblé ont réu
 La fenêtre WPF expose « Connecter temporairement » quand la politique appliquée autorise l’usage d’un profil provisionné. L’agent vérifie le profil, sa carte présente, la révision et le vérificateur local avant d’engager la connexion. Le tunnel conserve les contrôles ordinaires d’admission et de coexistence. Le journal lie la dérogation au profil exact et le service lie sa fermeture à l’identifiant de cette session. L’échéance monotone et l’échéance UTC, l’annulation et la réception d’une nouvelle révision centrale signalent la fermeture de cette seule session. La reprise de la politique centrale attend que le nettoyage de la session temporaire soit confirmé.
 
 Le service, l’API et le WPF compilent. Le scénario local ciblé couvre un profil inconnu, une révision périmée et la différence entre une nouvelle révision et un doublon sur le canal. La connexion et la fermeture natives restent à vérifier. L’affectation temporaire à une autre carte, les changements locaux d’IP/DNS/routes et le mode de trafic sous dérogation restent ouverts.
+
+### Carte de session temporaire
+
+Le WPF propose les cartes présentes, libres et de type compatible lors de la connexion temporaire d’un profil provisionné. Le choix d’une autre carte exige le droit de dérogation `AssignCompatibleAdapter` en plus de `UseProvisionedProfile`. Le service revérifie la disponibilité et la politique. Le choix reste lié à la session de dérogation et ne modifie pas l’affectation ordinaire du profil. La console distingue cette session et peut demander sa fermeture par son identifiant et sa génération exacts.
+
+Le scénario local ciblé couvre le refus sans délégation, la conservation de l’affectation ordinaire et le rejet d’une connexion ordinaire ou d’une déconnexion visant une autre session. Les builds du service, du WPF, de l’API et du Web réussissent. Le cycle natif Windows reste à qualifier.

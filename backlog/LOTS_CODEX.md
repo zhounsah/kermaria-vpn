@@ -338,3 +338,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG07, affectation locale** : sélection WPF d'une carte compatible par profil, sous délégation de la révision appliquée. Le choix est journalisé et visible depuis la console. Contrats et règles vérifiés par le scénario local. Validation native en attente.
 
 - **AG06, profil provisionné** : dérogation de connexion temporaire raccordée au WPF et à l’agent. Journal et signal de révocation sur nouvelle révision vérifiés dans le scénario local. Qualification du tunnel et de sa fermeture en attente.
+
+- **AG06, carte temporaire** : la connexion sous dérogation peut utiliser une carte compatible autorisée. L’affectation ordinaire est conservée et la console cible la session temporaire pour sa fermeture. Scénario local réussi. Validation native en attente.

@@ -20,6 +20,7 @@ internal sealed class ManagedAdaptersWindow : Window
     private ManagedAdapterInventory? inventory;
     private readonly Button refresh = new() { Content = "Actualiser", Padding = new Thickness(14, 6, 14, 6) };
     private readonly StackPanel overridePanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly ComboBox overrideCards = new() { DisplayMemberPath = nameof(ManagedAssignmentChoice.Name), MinWidth = 155 };
     private readonly ComboBox overrideProfiles = new() { DisplayMemberPath = nameof(ManagedOverrideProfile.Name), MinWidth = 155 };
     private readonly Button useProfile = new() { Content = "Connecter temporairement", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button suspend = new() { Content = "Suspendre la connexion", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
@@ -142,6 +143,7 @@ internal sealed class ManagedAdaptersWindow : Window
         AddField(fields, "Motif", reason);
         AddField(fields, "Durée en minutes (facultative)", minutes);
         AddField(fields, "Profil provisionné", overrideProfiles);
+        AddField(fields, "Carte VPN", overrideCards);
         overridePanel.Children.Add(fields);
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
 
@@ -151,12 +153,16 @@ internal sealed class ManagedAdaptersWindow : Window
             if (ReadOverrideInput() is { } input)
                 await ExecuteOverrideAsync(actions, "SuspendManagedConnection", input);
         };
-        overrideProfiles.SelectionChanged += (_, _) => useProfile.IsEnabled = overrideProfiles.SelectedItem is ManagedOverrideProfile;
+        overrideProfiles.SelectionChanged += (_, _) => RefreshOverrideCards();
+        overrideCards.SelectionChanged += (_, _) => useProfile.IsEnabled = overrideCards.SelectedItem is ManagedAssignmentChoice;
         useProfile.Click += async (_, _) =>
         {
-            if (overrideProfiles.SelectedItem is ManagedOverrideProfile profile && inventory?.OverrideProfileRevision is long revision &&
-                ReadOverrideInput() is { } input)
-                await ExecuteOverrideAsync(actions, "ConnectManagedOverrideProfile", input with { ProfileId = profile.Id, Revision = revision });
+            if (overrideProfiles.SelectedItem is ManagedOverrideProfile profile && overrideCards.SelectedItem is ManagedAssignmentChoice card &&
+                inventory?.OverrideProfileRevision is long revision && ReadOverrideInput() is { } input)
+                await ExecuteOverrideAsync(actions, "ConnectManagedOverrideProfile", input with
+                {
+                    ProfileId = profile.Id, Revision = revision, AdapterId = card.AdapterId
+                });
         };
         cancel.Click += async (_, _) => await ExecuteOverrideAsync(actions, "CancelManagedOverride", null);
         actions.Children.Add(suspend);
@@ -164,6 +170,16 @@ internal sealed class ManagedAdaptersWindow : Window
         actions.Children.Add(cancel);
         overridePanel.Children.Add(actions);
         overridePanel.Children.Add(overrideFeedback);
+    }
+
+    private void RefreshOverrideCards()
+    {
+        var selected = overrideProfiles.SelectedItem as ManagedOverrideProfile;
+        var cards = selected is null ? [] : inventory?.OverrideCards?.Where(card =>
+            card.Kind == selected.Kind && (card.AdapterId == selected.AdapterId || selected.CanChooseAlternate)).ToArray() ?? [];
+        overrideCards.ItemsSource = cards;
+        overrideCards.SelectedItem = cards.SingleOrDefault(card => card.AdapterId == selected?.AdapterId);
+        useProfile.IsEnabled = overrideCards.SelectedItem is ManagedAssignmentChoice;
     }
 
     private ManagedOverrideInput? ReadOverrideInput()
@@ -238,8 +254,10 @@ internal sealed class ManagedAdaptersWindow : Window
             overrideProfiles.ItemsSource = inventory.OverrideProfiles;
             if (overrideProfiles.Parent is StackPanel profileField)
                 profileField.Visibility = hasProfiles ? Visibility.Visible : Visibility.Collapsed;
+            if (overrideCards.Parent is StackPanel cardField)
+                cardField.Visibility = hasProfiles ? Visibility.Visible : Visibility.Collapsed;
             useProfile.Visibility = hasProfiles ? Visibility.Visible : Visibility.Collapsed;
-            useProfile.IsEnabled = false;
+            RefreshOverrideCards();
             suspend.Visibility = inventory.CanSuspend ? Visibility.Visible : Visibility.Collapsed;
             overridePanel.Visibility = inventory.CanSuspend || hasProfiles || inventory.OverrideUntil is not null
                 ? Visibility.Visible : Visibility.Collapsed;

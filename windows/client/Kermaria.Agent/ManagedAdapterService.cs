@@ -172,14 +172,21 @@ internal static class ManagedAdapterService
         var assignmentCards = assignments is null ? null : effective!.Adapters.Select(adapter =>
             new ManagedAssignmentChoice(adapter.Id, adapter.Name, adapter.Kind.ToString(),
                 indexed.GetValueOrDefault(adapter.Id)?.Status == AdapterStatus.Present)).ToArray();
-        var overrideProfiles = NativeLifecycleEnabled && effective?.Revision == desired.Revision &&
+        var overrideCards = NativeLifecycleEnabled && effective?.Revision == desired.Revision &&
             desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.UseProvisionedProfile) == true
-            ? effective!.Profiles.Where(profile => indexed.GetValueOrDefault(profile.AdapterId)?.Status == AdapterStatus.Present)
-                .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name)).ToArray()
+            ? effective!.Adapters.Where(adapter => indexed.GetValueOrDefault(adapter.Id)?.Status == AdapterStatus.Present &&
+                sessions?.ContainsKey(adapter.Id) != true).Select(adapter =>
+                    new ManagedAssignmentChoice(adapter.Id, adapter.Name, adapter.Kind.ToString(), true)).ToArray()
             : null;
+        bool canChooseAlternate = desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.AssignCompatibleAdapter) == true;
+        var overrideProfiles = overrideCards is null ? null : effective!.Profiles.Where(profile =>
+                sessions?.Values.Any(session => session.Target.ProfileId == profile.Id) != true &&
+                overrideCards.Any(card => card.AdapterId == profile.AdapterId || canChooseAlternate && card.Kind == profile.Kind.ToString()))
+            .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name, profile.Kind.ToString(), profile.AdapterId, canChooseAlternate))
+            .ToArray();
         return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil,
             assignments is null ? null : effective!.Revision, assignments, assignmentCards,
-            overrideProfiles is null ? null : effective!.Revision, overrideProfiles);
+            overrideProfiles is null ? null : effective!.Revision, overrideProfiles, overrideCards);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

@@ -88,9 +88,15 @@ internal static class ActiveProtocol
     }
 
     private static bool ValidOverrideProfiles(ManagedAdapterInventory inventory) =>
-        inventory.OverrideProfiles is null ? inventory.OverrideProfileRevision is null :
+        inventory.OverrideProfiles is null ? inventory.OverrideProfileRevision is null && inventory.OverrideCards is null :
         inventory.State == "available" && inventory.OverrideProfileRevision is > 0 && inventory.OverrideProfiles.Length <= 128 &&
-        inventory.OverrideProfiles.All(profile => profile is not null && profile.Id != Guid.Empty && ValidText(profile.Name, 128)) &&
+        inventory.OverrideCards is { Length: <= 32 } cards &&
+        cards.All(card => card is not null && card.AdapterId != Guid.Empty && card.Present &&
+            card.Kind is "L2" or "L3" && ValidText(card.Name, 128)) &&
+        cards.Select(card => card.AdapterId).Distinct().Count() == cards.Length &&
+        inventory.OverrideProfiles.All(profile => profile is not null && profile.Id != Guid.Empty &&
+            profile.AdapterId != Guid.Empty && profile.Kind is "L2" or "L3" && ValidText(profile.Name, 128) &&
+            cards.Any(card => card.Kind == profile.Kind && (card.AdapterId == profile.AdapterId || profile.CanChooseAlternate))) &&
         inventory.OverrideProfiles.Select(profile => profile.Id).Distinct().Count() == inventory.OverrideProfiles.Length;
 
     private static bool ValidAssignments(ManagedAdapterInventory inventory)
