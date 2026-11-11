@@ -22,3 +22,9 @@ Le scénario local unique compile et vérifie ces règles sans démarrer le serv
 ```powershell
 dotnet run --project shared/Kermaria.ManagedAdapters.Tests/Kermaria.ManagedAdapters.Tests.csproj --configuration Release
 ```
+
+## Journal machine
+
+`ManagedMachineJournal` réserve un ordre avant son exécution et conserve son résultat par identifiant. Il refuse un même identifiant avec un contenu divergent, un résultat terminal contradictoire et la réutilisation d'une carte retirée. Après réouverture, un ordre en attente est retourné avec `MayStart=false`. Le futur exécuteur doit vérifier l'état natif avant de publier un résultat pour cet ordre. La dernière révision appliquée reste distincte de la configuration centrale la plus récente si une nouvelle révision arrive pendant une application.
+
+Le journal exige un répertoire local déjà provisionné, des contrôles de chemin et d'ACL fournis par l'appelant et un verrou exclusif. Il remplace le fichier dans le même répertoire après une écriture vidée sur disque. Le scénario utilise un répertoire sous la sortie du projet et des contrôles d'existence. La protection Windows, l'autorisation côté API et le canal d'ordres restent à raccorder.

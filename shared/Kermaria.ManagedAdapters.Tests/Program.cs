@@ -71,7 +71,45 @@ var approved = AdapterReconciliation.Plan(received, renamed, present, [live], tr
 Check(approved.SessionsToDisconnect is [var session] && session.SessionId == live.SessionId &&
     approved.Changes is [{ Kind: AdapterChangeKind.Rename }] && approved.Changes[0].WindowsInterfaceId == windowsId);
 
-Console.WriteLine("PASS AG01 — cycle de configuration, commande et observation du poste (LAB_ONLY).");
+var journalPath = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "managed-journal-" + Guid.NewGuid().ToString("N"))).FullName;
+try
+{
+    var apply = new ManagedOperation(1, scope, Guid.NewGuid(), 1, OperationKind.ApplyConfiguration,
+        null, null, false, now.AddMinutes(1));
+    using (var journal = new ManagedMachineJournal(journalPath, scope, CheckDirectory, CheckFile, initialize: true))
+    {
+        Check(journal.AcceptConfiguration(received) == RevisionDecision.NewRevision);
+        var receipt = journal.Begin(apply, now);
+        Check(receipt.MayStart && receipt.Result.Status == OperationStatus.Pending);
+        Check(!journal.Begin(apply, now).MayStart);
+        Reject(() => journal.Begin(apply with { DisconnectBeforeApply = true }, now));
+    }
+
+    using (var reopened = new ManagedMachineJournal(journalPath, scope, CheckDirectory, CheckFile))
+    {
+        Check(reopened.Read().Applied is null);
+        var pending = reopened.Begin(apply, now.AddMinutes(2));
+        Check(!pending.MayStart && pending.Result.Status == OperationStatus.Pending);
+        Check(reopened.AcceptConfiguration(renamed) == RevisionDecision.NewRevision);
+        var completed = pending.Result with { Status = OperationStatus.Applied, ReportedAt = now.AddSeconds(15) };
+        Check(reopened.Complete(completed) == completed);
+        Check(reopened.Complete(completed) == completed);
+        Check(reopened.Read().Applied?.Revision == 1 && reopened.Read().Desired?.Revision == 2);
+        Reject(() => reopened.Complete(completed with { Status = OperationStatus.Failed, ErrorCode = "interrupted" }));
+        var removed = renamed with { Revision = 3, Adapters = [], Profiles = [], AlwaysOnProfileId = null };
+        Check(reopened.AcceptConfiguration(removed) == RevisionDecision.NewRevision);
+        Reject(() => reopened.AcceptConfiguration(renamed with { Revision = 4, Adapters = [adapter with { Generation = 4 }] }));
+    }
+}
+finally
+{
+    Directory.Delete(journalPath, recursive: true);
+}
+
+Console.WriteLine("PASS — cycle de gestion du poste, rapprochement et reprise du journal (LAB_ONLY).");
+
+static void CheckDirectory(string path) => Check(Directory.Exists(path));
+static void CheckFile(string path) => Check(File.Exists(path));
 
 static void Check(bool condition)
 {

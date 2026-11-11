@@ -330,3 +330,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG00** : base installée identifiée en lecture seule. Développement isolé à partir de `3fb95089`, descendant de `e608af8b`.
 - **AG01** : contrats v1 et règles de cohérence implémentés. Un scénario local `LAB_ONLY` a compilé et vérifié le cycle de configuration, de commande, d'observation et de rapprochement calculé.
 - **AG02–AG08** : [plan et dépendances](../docs/PLAN_ADAPTATEURS_GERES.md). AG02 est le prochain raccordement produit. Le calcul préparé pour AG03 doit être alimenté par un inventaire de propriété vérifié avant toute exécution.
+
+- **AG02–AG03, reprise du 11 novembre** : le journal machine persistant réserve les ordres et reprend leur état sans les redémarrer automatiquement. Une validation locale unique couvre les révisions, le rapprochement, un ordre interrompu et son résultat. L'identité machine authentifiée, le canal, les ACL Windows et l'exécuteur restent à raccorder.

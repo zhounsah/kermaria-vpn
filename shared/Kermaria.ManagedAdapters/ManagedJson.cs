@@ -7,7 +7,7 @@ public static class ManagedJson
 {
     public const int MaxDocumentBytes = 1024 * 1024;
 
-    private static readonly JsonSerializerOptions Options = new()
+    internal static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
