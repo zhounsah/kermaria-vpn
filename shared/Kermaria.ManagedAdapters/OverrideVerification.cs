@@ -12,7 +12,7 @@ public sealed record OverrideMaterialReceipt(MachineScope Scope, long Configurat
     long PasswordRevision, long? RecoveryRevision);
 public sealed record OverrideClock(DateTimeOffset UtcNow, Guid ServiceEpoch, long ElapsedTicks);
 public sealed record LocalOverrideGrant(Guid Id, OverrideAction Action, long ConfigurationRevision, string WindowsSid,
-    string Reason, DateTimeOffset ExpiresAt, Guid ServiceEpoch, long DeadlineTicks);
+    string Reason, DateTimeOffset ExpiresAt, Guid ServiceEpoch, long DeadlineTicks, Guid? ProfileId = null);
 public sealed record LocalOverrideState(LocalOverrideGrant? Grant, int FailedAttempts, DateTimeOffset? RetryAt,
     DateTimeOffset? LastAttemptAt, long UsedRecoveryRevision, long PasswordFloor, long RecoveryFloor);
 public sealed record OverrideTransition(LocalOverrideGrant? Active, DesiredConfiguration? ConfigurationToRestore);

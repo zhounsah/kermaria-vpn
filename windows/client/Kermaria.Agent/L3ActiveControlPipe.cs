@@ -41,7 +41,7 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "CancelManagedOverride" or "AssignManagedAdapter" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
         if (request.Operation == "AssignManagedAdapter")
@@ -55,11 +55,14 @@ internal static class L3ActiveControlPipe
         }
         else if (request.Assignment is not null)
             throw new InvalidDataException("Affectation inattendue.");
-        else if (request.Operation == "SuspendManagedConnection")
+        else if (request.Operation is "SuspendManagedConnection" or "ConnectManagedOverrideProfile")
         {
             if (fields != 4 || request.ProfileId is not null || request.Protocol is not null ||
                 request.Override is not { Secret.Length: >= 12 and <= 128, Reason.Length: > 0 and <= 256 } input ||
-                !input.Secret.All(char.IsAsciiLetterOrDigit) || input.Reason.Contains(input.Secret, StringComparison.Ordinal))
+                !input.Secret.All(char.IsAsciiLetterOrDigit) || input.Reason.Contains(input.Secret, StringComparison.Ordinal) ||
+                (request.Operation == "ConnectManagedOverrideProfile"
+                    ? input.ProfileId is null || input.ProfileId == Guid.Empty || input.Revision is not > 0
+                    : input.ProfileId is not null || input.Revision is not null))
                 throw new InvalidDataException("Demande locale de dérogation invalide.");
         }
         else if (request.Override is not null)
@@ -76,7 +79,7 @@ internal static class L3ActiveControlPipe
     }
     private static async Task<string> ReadLine(Stream stream, CancellationToken token)
     {
-        byte[] bytes = new byte[1025];
+        byte[] bytes = new byte[4097];
         for (int i = 0; i < bytes.Length; i++)
         {
             if (await stream.ReadAsync(bytes.AsMemory(i, 1), token).ConfigureAwait(false) != 1) throw new EndOfStreamException();
@@ -185,11 +188,16 @@ internal static class L3ActiveControlPipe
                             controller.Status.ToString(), result)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
-                    if (operation is "SuspendManagedConnection" or "CancelManagedOverride")
+                    if (operation == "ConnectManagedOverrideProfile")
+                        deadline.CancelAfter(TimeSpan.FromSeconds(55));
+                    if (operation is "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride")
                     {
-                        var result = operation == "SuspendManagedConnection"
-                            ? await ManagedAdapterService.SuspendLocallyAsync(request.Override!, sid!, deadline.Token)
-                            : await ManagedAdapterService.CancelLocallyAsync(deadline.Token);
+                        var result = operation switch
+                        {
+                            "SuspendManagedConnection" => await ManagedAdapterService.SuspendLocallyAsync(request.Override!, sid!, deadline.Token),
+                            "ConnectManagedOverrideProfile" => await ManagedAdapterService.ConnectProfileLocallyAsync(request.Override!, sid!, deadline.Token),
+                            _ => await ManagedAdapterService.CancelLocallyAsync(deadline.Token)
+                        };
                         Audit(operation, result.State, sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
                             controller.Status.ToString(), "accepted", Override: result)), deadline.Token).ConfigureAwait(false);

@@ -146,7 +146,8 @@ try
             Profiles = [], AlwaysOnProfileId = null,
             Permissions = twoCards.Permissions with { ManageProfilesAndAssignments = true } };
         var assignedProfile = profile with { AdapterId = delegated.Adapters[0].Id };
-        delegated = delegated with { Profiles = [assignedProfile] };
+        delegated = delegated with { Profiles = [assignedProfile],
+            OverridePolicy = delegated.OverridePolicy! with { AllowedActions = [OverrideAction.SuspendConnection, OverrideAction.UseProvisionedProfile] } };
         var replacement = delegated.Adapters[1].Id;
         reopened.AcceptConfiguration(delegated);
         ApplyConfiguration(reopened, delegated, now);
@@ -162,8 +163,20 @@ try
         Reject(() => reopened.Begin(connect with { Target = new(assignedProfile.AdapterId, 5, assignedProfile.Id) }, now));
         Check(reopened.Begin(connect, now).MayStart);
         reopened.Complete(reopened.Read().Operations.Last().Result with { Status = OperationStatus.Applied });
+        var profileClock = new OverrideClock(now.AddMinutes(1), Guid.NewGuid(), 0);
+        OverrideProof Permit(OverridePolicy _) => new(OverrideCredentialKind.Password, 1);
+        Reject(() => reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Profil laboratoire", profileClock, Permit, Guid.NewGuid(), delegated.Revision));
+        Reject(() => reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Profil laboratoire", profileClock, Permit, assignedProfile.Id, delegated.Revision - 1));
+        var temporaryProfile = reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Profil laboratoire", profileClock, Permit, assignedProfile.Id, delegated.Revision).Grant;
+        Check(temporaryProfile?.ProfileId == assignedProfile.Id && temporaryProfile.ConfigurationRevision == delegated.Revision);
+        Check(reopened.AcceptConfiguration(delegated) == RevisionDecision.Duplicate);
+        Check(reopened.ReadOverride(profileClock).Active?.Id == temporaryProfile!.Id);
         var newerPolicy = delegated with { Revision = 6 };
         reopened.AcceptConfiguration(newerPolicy);
+        Check(reopened.ReadOverride(profileClock).Active is null);
         Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == replacement);
         ApplyConfiguration(reopened, newerPolicy, now);
         Check(reopened.Read().EffectiveApplied()!.Profiles.Single().AdapterId == assignedProfile.AdapterId);
@@ -227,13 +240,16 @@ static async Task RunChannelAsync(ManagedMachineJournal journal, DesiredConfigur
     using var server = WebSocket.CreateFromStream(inbound.GetStream(), true, ManagementChannel.Subprotocol, Timeout.InfiniteTimeSpan);
     var executor = new TestExecutor();
     OverrideMaterial? receivedMaterial = null;
-    var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System, storeOverrideMaterial: material => receivedMaterial = material);
+    int revisions = 0;
+    var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
+        storeOverrideMaterial: material => receivedMaterial = material, onNewConfiguration: () => revisions++);
     var processing = worker.RunAsync(agent, stop);
     var peer = new ManagedChannelPeer(server, desired.Scope);
     await peer.PingAsync(stop);
     var newer = desired with { Revision = desired.Revision + 1 };
     var receipt = await peer.SendConfigurationAsync(newer, stop);
-    Check(receipt.Revision == newer.Revision && receipt.Decision == RevisionDecision.NewRevision);
+    Check(receipt.Revision == newer.Revision && receipt.Decision == RevisionDecision.NewRevision && revisions == 1);
+    Check((await peer.SendConfigurationAsync(newer, stop)).Decision == RevisionDecision.Duplicate && revisions == 1);
     var verifier = OverrideVerifier.FromPassword("Laboratoire123456", newer.OverridePolicy!.PasswordRevision);
     var materialReceipt = await peer.SendOverrideMaterialAsync(new(1, newer.Scope, newer.Revision, verifier, null), newer, stop);
     Check(materialReceipt.PasswordRevision == verifier.Revision && receivedMaterial?.Password.Verify("Laboratoire123456") is not null);

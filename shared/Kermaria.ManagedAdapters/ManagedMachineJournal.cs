@@ -193,7 +193,7 @@ public sealed class ManagedMachineJournal : IDisposable
     }
 
     public OverrideAttempt TryStartOverride(OverrideAction action, int? durationSeconds, string windowsSid,
-        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify)
+        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null)
     {
         ArgumentNullException.ThrowIfNull(verify);
         ValidateClock(clock);
@@ -204,6 +204,11 @@ public sealed class ManagedMachineJournal : IDisposable
             var policy = desired.OverridePolicy ?? throw new UnauthorizedAccessException("Dérogation désactivée.");
             if (!policy.AllowedActions.Contains(action) || !ValidOverrideIdentity(windowsSid, reason))
                 throw new UnauthorizedAccessException("Action locale non autorisée.");
+            if ((action == OverrideAction.UseProvisionedProfile) != (profileId is not null) ||
+                (profileId is not null && (expectedRevision != desired.Revision || state.Applied?.Revision != desired.Revision ||
+                    !state.Applied.Profiles.Any(profile => profile.Id == profileId) || state.Operations.Any(IsPending))))
+                throw new InvalidDataException("Profil provisionné absent ou révision modifiée.");
+
             int duration = durationSeconds ?? policy.DefaultDurationSeconds;
             if (duration <= 0 || duration > policy.MaximumDurationSeconds)
                 throw new InvalidDataException("Durée de dérogation interdite.");
@@ -235,7 +240,7 @@ public sealed class ManagedMachineJournal : IDisposable
 
             var grant = new LocalOverrideGrant(Guid.NewGuid(), action, desired.Revision, windowsSid, reason,
                 clock.UtcNow.AddSeconds(duration), clock.ServiceEpoch,
-                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks));
+                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId);
             long used = proof!.Kind == OverrideCredentialKind.RecoveryCode ? proof.Revision : local.UsedRecoveryRevision;
             Save(state with { LocalOverride = local with { Grant = grant, FailedAttempts = 0, RetryAt = null,
                 LastAttemptAt = clock.UtcNow, UsedRecoveryRevision = used } });
@@ -413,6 +418,9 @@ public sealed class ManagedMachineJournal : IDisposable
             if (local.Grant is { } grant && (candidate.Desired?.OverridePolicy is not { } activePolicy ||
                 candidate.Desired.Revision != grant.ConfigurationRevision || !activePolicy.AllowedActions.Contains(grant.Action) ||
                 grant.Id == Guid.Empty || grant.ServiceEpoch == Guid.Empty || grant.DeadlineTicks <= 0 ||
+                (grant.Action == OverrideAction.UseProvisionedProfile) != (grant.ProfileId is not null) ||
+                (grant.ProfileId is not null && (candidate.Applied?.Revision != grant.ConfigurationRevision ||
+                    !candidate.Applied.Profiles.Any(profile => profile.Id == grant.ProfileId))) ||
                 local.LastAttemptAt is null || grant.ExpiresAt <= local.LastAttemptAt || !ValidOverrideIdentity(grant.WindowsSid, grant.Reason)))
                 throw new InvalidDataException("Dérogation journalisée incohérente.");
         }

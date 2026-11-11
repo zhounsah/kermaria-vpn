@@ -42,7 +42,7 @@ internal sealed class ManagedWintunSessions
     }
 
     internal async Task ConnectAsync(DesiredConfiguration configuration, SessionTarget target, Guid id,
-        TrafficMode mode, ManagedWintunBinding binding, CancellationToken stop)
+        TrafficMode mode, ManagedWintunBinding binding, CancellationToken stop, CancellationToken sessionLifetime = default)
     {
         Prune();
         var profile = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, [.. active.Values.Select(item => item.Lease)]);
@@ -51,7 +51,7 @@ internal sealed class ManagedWintunSessions
             CarriesTransport(item.Binding.Network, item.Access, access) || CarriesTransport(binding.Network, access, item.Access)))
             throw new InvalidOperationException("Conflit de port ou de transport entre sessions.");
 
-        var source = new CancellationTokenSource();
+        var source = CancellationTokenSource.CreateLinkedTokenSource(sessionLifetime);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = L3ActiveSession.RunAsync(access.Id, running =>
         {
@@ -83,6 +83,10 @@ internal sealed class ManagedWintunSessions
             throw new InvalidOperationException("La session ciblée a changé.");
         await StopAsync(session, stop);
     }
+
+    internal Task DisconnectIfPresentAsync(SessionTarget target, Guid id, CancellationToken stop) =>
+        active.TryGetValue(target.AdapterId, out var session) && session.Lease.Target == target && session.Lease.Id == id
+            ? StopAsync(session, stop) : Task.CompletedTask;
 
     internal void Prune()
     {

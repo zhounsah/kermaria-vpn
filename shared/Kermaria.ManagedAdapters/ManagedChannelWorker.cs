@@ -10,7 +10,7 @@ public interface IManagedOperationExecutor
 
 // A service supplies an already authenticated socket and its native executor.
 public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManagedOperationExecutor executor, TimeProvider clock,
-    Func<MachineJournalState, CancellationToken, Task<ObservedState>>? observe = null, Action<OverrideMaterial>? storeOverrideMaterial = null)
+    Func<MachineJournalState, CancellationToken, Task<ObservedState>>? observe = null, Action<OverrideMaterial>? storeOverrideMaterial = null, Action? onNewConfiguration = null)
 {
     public Task RunAsync(WebSocket socket, CancellationToken stop) =>
         journal.RunChannelAsync(() => ProcessAsync(socket, stop));
@@ -84,6 +84,8 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
     private ManagementReply ReceiveConfiguration(DesiredConfiguration configuration)
     {
         var decision = journal.AcceptConfiguration(configuration);
+        if (decision == RevisionDecision.NewRevision)
+            onNewConfiguration?.Invoke();
         var receipt = new ConfigurationReceipt(configuration.Scope, configuration.Revision, decision);
         return new(ManagedValidation.Version, ManagementReplyKind.ConfigurationReceipt, receipt, null);
     }

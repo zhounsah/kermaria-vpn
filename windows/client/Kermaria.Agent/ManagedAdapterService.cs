@@ -29,6 +29,7 @@ internal static class ManagedAdapterService
     private static LocalOverrideActions? overrideActions;
     private static Func<ManagedAssignmentInput, CancellationToken, Task<string>>? assignAdapter;
     private sealed record LocalOverrideActions(Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> Suspend,
+        Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> ConnectProfile,
         Func<CancellationToken, Task<ManagedOverrideReply>> Cancel);
     private static int nativeLifecycleEnabled;
     internal static bool NativeLifecycleEnabled => Volatile.Read(ref nativeLifecycleEnabled) != 0;
@@ -61,14 +62,16 @@ internal static class ManagedAdapterService
             var vault = new ManagedOverrideVault(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
             IManagedOperationExecutor executor = native is null ? new UnavailableExecutor() : native;
             var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
-                native is null ? null : native.ObserveAsync, vault.Store);
+                native is null ? null : native.ObserveAsync, vault.Store, native is null ? null : native.CancelProfileOnCentralRevision);
             Volatile.Write(ref localInventory, token => ReadInventoryAsync(journal, worker, token));
             if (native is not null)
             {
                 Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
                 Volatile.Write(ref assignAdapter, native.AssignAdapterAsync);
                 Volatile.Write(ref overrideActions, new LocalOverrideActions(
-                    (input, sid, token) => native.SuspendAsync(vault, input, sid, token), native.CancelOverrideAsync));
+                    (input, sid, token) => native.SuspendAsync(vault, input, sid, token),
+                    (input, sid, token) => native.ConnectProfileOverrideAsync(vault, input, sid, token),
+                    native.CancelOverrideAsync));
             }
             try
             {
@@ -127,6 +130,9 @@ internal static class ManagedAdapterService
     internal static Task<ManagedOverrideReply> SuspendLocallyAsync(ManagedOverrideInput input, string sid, CancellationToken stop) =>
         Volatile.Read(ref overrideActions)?.Suspend(input, sid, stop) ?? Task.FromResult(new ManagedOverrideReply("unavailable"));
 
+    internal static Task<ManagedOverrideReply> ConnectProfileLocallyAsync(ManagedOverrideInput input, string sid, CancellationToken stop) =>
+        Volatile.Read(ref overrideActions)?.ConnectProfile(input, sid, stop) ?? Task.FromResult(new ManagedOverrideReply("unavailable"));
+
     internal static Task<ManagedOverrideReply> CancelLocallyAsync(CancellationToken stop) =>
         Volatile.Read(ref overrideActions)?.Cancel(stop) ?? Task.FromResult(new ManagedOverrideReply("unavailable"));
 
@@ -166,8 +172,14 @@ internal static class ManagedAdapterService
         var assignmentCards = assignments is null ? null : effective!.Adapters.Select(adapter =>
             new ManagedAssignmentChoice(adapter.Id, adapter.Name, adapter.Kind.ToString(),
                 indexed.GetValueOrDefault(adapter.Id)?.Status == AdapterStatus.Present)).ToArray();
+        var overrideProfiles = NativeLifecycleEnabled && effective?.Revision == desired.Revision &&
+            desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.UseProvisionedProfile) == true
+            ? effective!.Profiles.Where(profile => indexed.GetValueOrDefault(profile.AdapterId)?.Status == AdapterStatus.Present)
+                .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name)).ToArray()
+            : null;
         return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil,
-            assignments is null ? null : effective!.Revision, assignments, assignmentCards);
+            assignments is null ? null : effective!.Revision, assignments, assignmentCards,
+            overrideProfiles is null ? null : effective!.Revision, overrideProfiles);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

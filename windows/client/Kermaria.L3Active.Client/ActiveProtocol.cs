@@ -11,7 +11,7 @@ internal static class ActiveProtocol
 {
     internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "CancelManagedOverride" or "AssignManagedAdapter")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter")) throw new InvalidDataException("Requête invalide");
         if (operation == "AssignManagedAdapter")
         {
             if (assignment is null || localOverride is not null || profileId is not null || protocol is not null)
@@ -20,7 +20,7 @@ internal static class ActiveProtocol
         }
         if (assignment is not null)
             throw new InvalidDataException("Affectation inattendue.");
-        if (operation == "SuspendManagedConnection")
+        if (operation is "SuspendManagedConnection" or "ConnectManagedOverrideProfile")
         {
             if (localOverride is null || profileId is not null || protocol is not null)
                 throw new InvalidDataException("Demande de suspension invalide");
@@ -57,12 +57,12 @@ internal static class ActiveProtocol
             throw new InvalidDataException("Résultat d’affectation inattendu.");
         if (operation == "ManagedAdapters" && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
             throw new InvalidDataException("Inventaire des adaptateurs invalide");
-        if (operation is "SuspendManagedConnection" or "CancelManagedOverride")
+        if (operation is "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride")
         {
             var reply = result.Override;
             if (result.Result != "accepted" || reply is null ||
-                reply.State is not ("suspended" or "denied" or "drain_pending" or "restore_pending" or "unavailable") ||
-                (reply.State is "suspended" or "drain_pending") != (reply.Until is not null) ||
+                reply.State is not ("suspended" or "profile_connected" or "denied" or "drain_pending" or "restore_pending" or "unavailable") ||
+                (reply.State is "suspended" or "profile_connected" or "drain_pending") != (reply.Until is not null) ||
                 reply.RetryAt is not null && reply.State != "denied")
                 throw new InvalidDataException("Résultat de dérogation invalide");
         }
@@ -74,7 +74,7 @@ internal static class ActiveProtocol
             inventory.Adapters is null || inventory.Adapters.Length > 32)
             return false;
         if (inventory.State != "available")
-            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null && ValidAssignments(inventory);
+            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null && ValidAssignments(inventory) && ValidOverrideProfiles(inventory);
         return inventory.ObservedAt is not null && inventory.ObservedAt != default(DateTimeOffset) &&
             (inventory.ErrorCode is null || inventory.ErrorCode is { Length: <= 128 } error &&
                 error.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-')) &&
@@ -84,8 +84,14 @@ internal static class ActiveProtocol
                 (adapter.State == "Present" || adapter.Addresses.Length == 0) &&
                 adapter.Session is null or "Connecting" or "Connected" or "Stopping" or "Faulted" &&
                 adapter.Profiles is { Length: <= 128 } && adapter.Profiles.All(value => ValidText(value, 128))) &&
-            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128 && ValidAssignments(inventory);
+            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128 && ValidAssignments(inventory) && ValidOverrideProfiles(inventory);
     }
+
+    private static bool ValidOverrideProfiles(ManagedAdapterInventory inventory) =>
+        inventory.OverrideProfiles is null ? inventory.OverrideProfileRevision is null :
+        inventory.State == "available" && inventory.OverrideProfileRevision is > 0 && inventory.OverrideProfiles.Length <= 128 &&
+        inventory.OverrideProfiles.All(profile => profile is not null && profile.Id != Guid.Empty && ValidText(profile.Name, 128)) &&
+        inventory.OverrideProfiles.Select(profile => profile.Id).Distinct().Count() == inventory.OverrideProfiles.Length;
 
     private static bool ValidAssignments(ManagedAdapterInventory inventory)
     {

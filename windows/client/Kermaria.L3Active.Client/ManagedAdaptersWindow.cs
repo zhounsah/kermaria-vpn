@@ -20,6 +20,9 @@ internal sealed class ManagedAdaptersWindow : Window
     private ManagedAdapterInventory? inventory;
     private readonly Button refresh = new() { Content = "Actualiser", Padding = new Thickness(14, 6, 14, 6) };
     private readonly StackPanel overridePanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly ComboBox overrideProfiles = new() { DisplayMemberPath = nameof(ManagedOverrideProfile.Name), MinWidth = 155 };
+    private readonly Button useProfile = new() { Content = "Connecter temporairement", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button suspend = new() { Content = "Suspendre la connexion", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
     private readonly PasswordBox secret = new() { MaxLength = 128, MinWidth = 150 };
     private readonly TextBox reason = new() { MaxLength = 256, MinWidth = 170 };
     private readonly TextBox minutes = new() { MaxLength = 8, Width = 85 };
@@ -138,36 +141,51 @@ internal sealed class ManagedAdaptersWindow : Window
         AddField(fields, "Mot de passe ou code de secours", secret);
         AddField(fields, "Motif", reason);
         AddField(fields, "Durée en minutes (facultative)", minutes);
+        AddField(fields, "Profil provisionné", overrideProfiles);
         overridePanel.Children.Add(fields);
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        var suspend = new Button { Content = "Suspendre la connexion", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
+
         var cancel = new Button { Content = "Annuler la dérogation et réappliquer la configuration centrale", Padding = new Thickness(12, 5, 12, 5) };
         suspend.Click += async (_, _) =>
         {
-            string value = secret.Password;
-            secret.Clear();
-            if (value.Length < 12 || !value.All(char.IsAsciiLetterOrDigit) || string.IsNullOrWhiteSpace(reason.Text))
-            {
-                overrideFeedback.Text = "Renseignez le mot de passe ou le code de secours et le motif.";
-                return;
-            }
-            int? duration = null;
-            if (!string.IsNullOrWhiteSpace(minutes.Text))
-            {
-                if (!int.TryParse(minutes.Text, out var valueMinutes) || valueMinutes <= 0 || valueMinutes > int.MaxValue / 60)
-                {
-                    overrideFeedback.Text = "Durée invalide.";
-                    return;
-                }
-                duration = valueMinutes * 60;
-            }
-            await ExecuteOverrideAsync(actions, "SuspendManagedConnection", new(value, reason.Text.Trim(), duration));
+            if (ReadOverrideInput() is { } input)
+                await ExecuteOverrideAsync(actions, "SuspendManagedConnection", input);
+        };
+        overrideProfiles.SelectionChanged += (_, _) => useProfile.IsEnabled = overrideProfiles.SelectedItem is ManagedOverrideProfile;
+        useProfile.Click += async (_, _) =>
+        {
+            if (overrideProfiles.SelectedItem is ManagedOverrideProfile profile && inventory?.OverrideProfileRevision is long revision &&
+                ReadOverrideInput() is { } input)
+                await ExecuteOverrideAsync(actions, "ConnectManagedOverrideProfile", input with { ProfileId = profile.Id, Revision = revision });
         };
         cancel.Click += async (_, _) => await ExecuteOverrideAsync(actions, "CancelManagedOverride", null);
         actions.Children.Add(suspend);
+        actions.Children.Add(useProfile);
         actions.Children.Add(cancel);
         overridePanel.Children.Add(actions);
         overridePanel.Children.Add(overrideFeedback);
+    }
+
+    private ManagedOverrideInput? ReadOverrideInput()
+    {
+        string value = secret.Password;
+        secret.Clear();
+        if (value.Length < 12 || !value.All(char.IsAsciiLetterOrDigit) || string.IsNullOrWhiteSpace(reason.Text))
+        {
+            overrideFeedback.Text = "Renseignez le mot de passe ou le code de secours et le motif.";
+            return null;
+        }
+        int? duration = null;
+        if (!string.IsNullOrWhiteSpace(minutes.Text))
+        {
+            if (!int.TryParse(minutes.Text, out var valueMinutes) || valueMinutes <= 0 || valueMinutes > int.MaxValue / 60)
+            {
+                overrideFeedback.Text = "Durée invalide.";
+                return null;
+            }
+            duration = valueMinutes * 60;
+        }
+        return new(value, reason.Text.Trim(), duration);
     }
 
     private static void AddField(Panel fields, string title, Control value)
@@ -186,6 +204,7 @@ internal sealed class ManagedAdaptersWindow : Window
             var reply = (await ActivePipe.Send(operation, localOverride: input)).Override!;
             overrideFeedback.Text = reply.State switch
             {
+                "profile_connected" => "Profil connecté temporairement jusqu’à " + reply.Until!.Value.ToLocalTime().ToString("HH:mm:ss") + ".",
                 "suspended" => "Connexion suspendue jusqu’à " + reply.Until!.Value.ToLocalTime().ToString("HH:mm:ss") + ".",
                 "denied" when reply.RetryAt is { } retry => "Identifiant refusé. Nouvelle tentative à partir de " + retry.ToLocalTime().ToString("HH:mm:ss") + ".",
                 "denied" => "Dérogation refusée.",
@@ -215,7 +234,15 @@ internal sealed class ManagedAdaptersWindow : Window
             inventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters!;
             assignments.Visibility = inventory.Assignments is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             table.ItemsSource = inventory.Adapters.Select(ToDisplay).ToArray();
-            overridePanel.Visibility = inventory.CanSuspend || inventory.OverrideUntil is not null ? Visibility.Visible : Visibility.Collapsed;
+            bool hasProfiles = inventory.OverrideProfiles is { Length: > 0 };
+            overrideProfiles.ItemsSource = inventory.OverrideProfiles;
+            if (overrideProfiles.Parent is StackPanel profileField)
+                profileField.Visibility = hasProfiles ? Visibility.Visible : Visibility.Collapsed;
+            useProfile.Visibility = hasProfiles ? Visibility.Visible : Visibility.Collapsed;
+            useProfile.IsEnabled = false;
+            suspend.Visibility = inventory.CanSuspend ? Visibility.Visible : Visibility.Collapsed;
+            overridePanel.Visibility = inventory.CanSuspend || hasProfiles || inventory.OverrideUntil is not null
+                ? Visibility.Visible : Visibility.Collapsed;
             state.Text = inventory.State switch
             {
                 "unconfigured" => "La gestion des adaptateurs n’est pas configurée sur ce poste.",

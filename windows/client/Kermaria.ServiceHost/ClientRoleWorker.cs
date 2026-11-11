@@ -59,6 +59,8 @@ internal sealed class ClientRoleWorker(RoleConfiguration role,ILogger<ClientRole
                 if(role.Name==ServiceNames.Supervisor) {
                     var request=L3ActiveControlPipe.Parse(line,challenge);operation=request.Operation;
                     if(operation.StartsWith("Maintenance",StringComparison.Ordinal))throw new UnauthorizedAccessException();
+                    if (operation == "ConnectManagedOverrideProfile")
+                        deadline.CancelAfter(TimeSpan.FromSeconds(60));
                     reply=await WindowsIdentity.RunImpersonatedAsync(identity.AccessToken,()=>LocalServicePipe.Exchange(ServiceNames.Tunnel,ServiceNames.TunnelPipe,c=>JsonSerializer.Serialize(request with{Challenge=c}),deadline.Token));
                     if(operation=="ClientInfo") {
                         var node=JsonNode.Parse(reply)??throw new InvalidDataException();

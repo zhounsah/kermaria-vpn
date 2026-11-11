@@ -336,3 +336,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **Adaptateurs administrés, état au 11 novembre** : canal machine et journal, fournisseur Wintun LAB_ONLY, sessions L3 IPv4 et droits signés, dérogation de suspension, console Web et inventaire WPF compilés. Scénario local unique réussi. Le périmètre produit complet, le fournisseur L2 signé, le mode Tout Internet et la recette native restent ouverts. Voir le [plan](../docs/PLAN_ADAPTATEURS_GERES.md) et la [recette courte](../docs/RECETTE_ADAPTATEURS_GERES.md).
 
 - **AG07, affectation locale** : sélection WPF d'une carte compatible par profil, sous délégation de la révision appliquée. Le choix est journalisé et visible depuis la console. Contrats et règles vérifiés par le scénario local. Validation native en attente.
+
+- **AG06, profil provisionné** : dérogation de connexion temporaire raccordée au WPF et à l’agent. Journal et signal de révocation sur nouvelle révision vérifiés dans le scénario local. Qualification du tunnel et de sa fermeture en attente.

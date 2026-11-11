@@ -22,6 +22,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private long bootRevision;
     private DateTimeOffset nextBootAttempt;
     private int bootFailures;
+    private sealed record ProfileOverrideSession(LocalOverrideGrant Grant, SessionTarget Target, CancellationTokenSource Lifetime);
+    private ProfileOverrideSession? profileOverride;
     private readonly Guid overrideEpoch = Guid.NewGuid();
     private readonly long overrideStart = TimeProvider.System.GetTimestamp();
 
@@ -32,6 +34,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         {
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
             var state = journal.Read();
+            await ReconcileProfileOverrideAsync(stop);
             var operation = entry.Operation;
             if (operation.Kind == OperationKind.Connect && journal.ReadOverride(Clock()).Active is not null)
                 return Result(entry, "override_active");
@@ -59,6 +62,11 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 else
                 {
                     await sessions.DisconnectAsync(target, operation.ExpectedSessionId!.Value, stop);
+                    if (profileOverride?.Grant.Id == operation.ExpectedSessionId)
+                    {
+                        _ = journal.CancelOverride(Clock());
+                        await ReconcileProfileOverrideAsync(stop);
+                    }
                     if (configuration.AlwaysOnProfileId == target.ProfileId)
                         suppressedBootRevision = configuration.Revision;
                 }
@@ -78,6 +86,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         try
         {
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            await ReconcileProfileOverrideAsync(stop);
             if (entry.Operation.Kind == OperationKind.Connect && entry.Operation.Target is { } target)
                 return Result(entry, sessions.Connected(target, entry.Operation.Id) ? null : "native_state_unconfirmed");
             if (!Supported(entry.Configuration))
@@ -95,7 +104,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     }
 
     private async Task ConnectAsync(MachineJournalState state, DesiredConfiguration configuration, SessionTarget target,
-        Guid sessionId, CancellationToken stop)
+        Guid sessionId, CancellationToken stop, CancellationToken sessionLifetime = default)
     {
         if (!owned.TryGetValue(target.AdapterId, out var item) || item.Adapter.Generation != target.AdapterGeneration ||
             item.Device.GetInterfaceGuid() != item.WindowsId)
@@ -103,7 +112,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
         var mode = state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
         await sessions.ConnectAsync(configuration, target, sessionId, mode,
-            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId, profile.Network), stop);
+            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId, profile.Network), stop, sessionLifetime);
     }
 
     internal async Task<ObservedState> ObserveAsync(MachineJournalState state, CancellationToken stop)
@@ -137,15 +146,19 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             await gate.WaitAsync(stop);
             try
             {
-                var state = journal.Read();
-                if (journal.ReadOverride(Clock()).Active is not null)
+                var grant = await ReconcileProfileOverrideAsync(stop);
+                if (grant is not null)
                 {
-                    using var drainTimeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                    drainTimeout.CancelAfter(TimeSpan.FromSeconds(5));
-                    try { await sessions.DrainAsync(drainTimeout.Token); }
-                    catch (OperationCanceledException) when (!stop.IsCancellationRequested) { audit("override_drain_pending"); }
+                    if (grant.Action == OverrideAction.SuspendConnection)
+                    {
+                        using var drainTimeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                        drainTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                        try { await sessions.DrainAsync(drainTimeout.Token); }
+                        catch (OperationCanceledException) when (!stop.IsCancellationRequested) { audit("override_drain_pending"); }
+                    }
                     continue;
                 }
+                var state = journal.Read();
                 if (L3ActiveMaintenance.IsBlocked() || !Supported(state.Applied) || state.Applied?.Revision != state.Desired?.Revision ||
                     state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
                     continue;
@@ -433,7 +446,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
             var state = journal.Read();
             var config = state.EffectiveApplied();
-            if (L3ActiveMaintenance.IsBlocked() || state.Desired?.Revision != input.Revision || config is null ||
+            if (L3ActiveMaintenance.IsBlocked() || journal.ReadOverride(Clock()).Active?.Action == OverrideAction.UseProvisionedProfile ||
+                state.Desired?.Revision != input.Revision || config is null ||
                 config.Revision != input.Revision || !config.Permissions.ManageProfilesAndAssignments ||
                 state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
                 return "assignment_refused";
@@ -465,6 +479,112 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         finally { gate.Release(); }
     }
 
+    internal void CancelProfileOnCentralRevision() => SignalProfileCancellation(Volatile.Read(ref profileOverride));
+
+    private static void SignalProfileCancellation(ProfileOverrideSession? session)
+    {
+        try { session?.Lifetime.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task<LocalOverrideGrant?> ReconcileProfileOverrideAsync(CancellationToken stop)
+    {
+        var grant = journal.ReadOverride(Clock()).Active;
+        if (profileOverride is { } session && (grant?.Id != session.Grant.Id || session.Lifetime.IsCancellationRequested ||
+            !sessions.Connected(session.Target, session.Grant.Id)))
+        {
+            SignalProfileCancellation(session);
+            await sessions.DisconnectIfPresentAsync(session.Target, session.Grant.Id, stop);
+            if (grant?.Id == session.Grant.Id)
+            {
+                _ = journal.CancelOverride(Clock());
+                grant = null;
+            }
+            Volatile.Write(ref profileOverride, null);
+            session.Lifetime.Dispose();
+        }
+        return grant;
+    }
+
+    private async Task WatchProfileDeadlineAsync(ProfileOverrideSession session, CancellationToken lifetime)
+    {
+        try
+        {
+            while (!lifetime.IsCancellationRequested)
+            {
+                var now = Clock();
+                long ticks = Math.Min((session.Grant.ExpiresAt - now.UtcNow).Ticks, session.Grant.DeadlineTicks - now.ElapsedTicks);
+                if (ticks <= 0)
+                {
+                    SignalProfileCancellation(session);
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromTicks(Math.Min(ticks, TimeSpan.TicksPerSecond)), lifetime);
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+    }
+
+    internal async Task<ManagedOverrideReply> ConnectProfileOverrideAsync(ManagedOverrideVault vault, ManagedOverrideInput input,
+        string windowsSid, CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            if (L3ActiveMaintenance.IsBlocked() || await ReconcileProfileOverrideAsync(stop) is not null)
+                return new("unavailable");
+
+            var state = journal.Read();
+            var config = state.EffectiveApplied();
+            if (config is null || config.Revision != input.Revision || state.Desired?.Revision != config.Revision ||
+                state.Desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.UseProvisionedProfile) != true)
+                return new("unavailable");
+
+            var profile = config.Profiles.SingleOrDefault(item => item.Id == input.ProfileId);
+            if (profile is null || !owned.TryGetValue(profile.AdapterId, out var card) ||
+                Observe(card.Adapter, ReadWindowsAdapters()).Status != AdapterStatus.Present)
+                return new("unavailable");
+
+            var target = new SessionTarget(card.Adapter.Id, card.Adapter.Generation, profile.Id);
+            var attempt = journal.TryStartOverride(OverrideAction.UseProvisionedProfile, input.DurationSeconds, windowsSid,
+                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision);
+            if (attempt.Grant is not { } grant)
+                return new("denied", RetryAt: attempt.RetryAt);
+
+            var temporary = new ProfileOverrideSession(grant, target, new CancellationTokenSource());
+            Volatile.Write(ref profileOverride, temporary);
+            try
+            {
+                if (journal.ReadOverride(Clock()).Active?.Id != grant.Id)
+                {
+                    SignalProfileCancellation(temporary);
+                    return new("restore_pending");
+                }
+                _ = WatchProfileDeadlineAsync(temporary, temporary.Lifetime.Token);
+                await ConnectAsync(state, config, target, grant.Id, stop, temporary.Lifetime.Token);
+                if (temporary.Lifetime.IsCancellationRequested || journal.ReadOverride(Clock()).Active?.Id != grant.Id)
+                {
+                    SignalProfileCancellation(temporary);
+                    return new("restore_pending");
+                }
+                return new("profile_connected", grant.ExpiresAt);
+            }
+            catch
+            {
+                if (journal.ReadOverride(Clock()).Active?.Id == grant.Id)
+                    _ = journal.CancelOverride(Clock());
+                SignalProfileCancellation(temporary);
+                throw;
+            }
+        }
+        catch (Exception error) when (NativeError(error) || error is OperationCanceledException && !stop.IsCancellationRequested)
+        {
+            return new("unavailable");
+        }
+        finally { gate.Release(); }
+    }
+
     internal async Task<ManagedOverrideReply> SuspendAsync(ManagedOverrideVault vault, ManagedOverrideInput input,
         string windowsSid, CancellationToken stop)
     {
@@ -475,7 +595,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             if (L3ActiveMaintenance.IsBlocked())
                 return new("unavailable");
             var clock = Clock();
-            _ = journal.ReadOverride(clock);
+            _ = await ReconcileProfileOverrideAsync(stop);
             var attempt = journal.TryStartOverride(OverrideAction.SuspendConnection, input.DurationSeconds, windowsSid,
                 input.Reason, clock, policy => vault.Verify(policy, input.Secret));
             if (attempt.Grant is not { } grant)
@@ -495,6 +615,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         try
         {
             _ = journal.CancelOverride(Clock());
+            CancelProfileOnCentralRevision();
             suppressedBootRevision = 0;
             nextBootAttempt = default;
             return new("restore_pending");
@@ -513,6 +634,9 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     public void Dispose()
     {
+        var temporary = Interlocked.Exchange(ref profileOverride, null);
+        SignalProfileCancellation(temporary);
+        temporary?.Lifetime.Dispose();
         foreach (var item in owned.Values.Where(item => !sessions.Uses(item.Adapter.Id)))
             item.Device.Dispose();
         owned.Clear();
