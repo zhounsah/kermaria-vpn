@@ -1,4 +1,4 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 
 namespace Kermaria.Agent;
 
@@ -11,12 +11,14 @@ internal sealed class TapWindows6FrameTransport : IAsyncDisposable
     private readonly Func<bool> authorized;
     private readonly SemaphoreSlim reader = new(1, 1);
     private readonly SemaphoreSlim writer = new(1, 1);
+    private readonly bool leaveOpen;
     private int closed;
 
-    internal TapWindows6FrameTransport(Stream device, Func<bool> authorized)
+    internal TapWindows6FrameTransport(Stream device, Func<bool> authorized, bool leaveOpen = false)
     {
         this.device = device ?? throw new ArgumentNullException(nameof(device));
         this.authorized = authorized ?? throw new ArgumentNullException(nameof(authorized));
+        this.leaveOpen = leaveOpen;
         if (!device.CanRead || !device.CanWrite)
             throw new ArgumentException("A bidirectional TAP stream is required.", nameof(device));
     }
@@ -87,6 +89,6 @@ internal sealed class TapWindows6FrameTransport : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref closed, 1) == 0)
-            await device.DisposeAsync().ConfigureAwait(false);
+            if (!leaveOpen) await device.DisposeAsync().ConfigureAwait(false);
     }
 }

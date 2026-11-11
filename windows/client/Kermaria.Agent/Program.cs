@@ -4,6 +4,14 @@ using Kermaria.Client;
 using Kermaria.Agent;
 
 // LAB_ONLY: pilot mode can bind the NDIS miniport and open a QUIC session on explicit IPC connect.
+if (args.Length == 2 && args[0] == "--tap-lab-once")
+{
+    using var stop = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+    try { await TapWindows6LabStart.RunAsync(args[1], stop.Token); }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    return;
+}
 if (args.Length == 4 && args[0] == "--reenrollment-csr" && args[2] == "--organization")
 {
     Console.WriteLine("CSR public : " + MachineEnrollmentLab.RequestReenrollment(args[1], args[3]));
