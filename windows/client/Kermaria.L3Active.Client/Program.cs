@@ -46,7 +46,7 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
@@ -54,7 +54,7 @@ internal static class ActivePipe
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }

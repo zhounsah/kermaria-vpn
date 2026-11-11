@@ -43,6 +43,22 @@ public sealed class ManagedChannelPeer
         }, stop);
     }
 
+    public Task<OverrideMaterialReceipt> SendOverrideMaterialAsync(OverrideMaterial material,
+        DesiredConfiguration desired, CancellationToken stop)
+    {
+        ManagedValidation.Validate(desired, scope);
+        ManagedValidation.Validate(material, desired);
+        return ExchangeAsync(new(ManagedValidation.Version, ManagementRequestKind.OverrideMaterial, null, null, material),
+            reply =>
+            {
+                var receipt = reply.OverrideReceipt;
+                if (receipt is null || receipt.Scope != scope || receipt.ConfigurationRevision != material.ConfigurationRevision ||
+                    receipt.PasswordRevision != material.Password.Revision || receipt.RecoveryRevision != material.Recovery?.Revision)
+                    throw new InvalidDataException("Réception de vérificateurs incohérente.");
+                return receipt;
+            }, stop);
+    }
+
     public Task<ObservedState> ReadObservationAsync(CancellationToken stop) =>
         ExchangeAsync(new(ManagedValidation.Version, ManagementRequestKind.Observe, null, null), reply =>
         {

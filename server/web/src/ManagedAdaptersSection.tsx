@@ -8,14 +8,14 @@ type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "rev
 type Target = { adapterId: string; adapterGeneration: number; profileId: string };
 type Session = { id: string; target: Target; phase: string };
 type Operation = { operationId: string; configurationRevision: number; status: string; errorCode: string | null };
-type Observation = { desiredRevision: number; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null };
+type Observation = { desiredRevision: number; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null };
 type DeviceDetail = {
   online: boolean; configurationDocument: Record<string, unknown> | null;
   snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
     lastObservation: Observation | null; lastObservationReceivedAt: string | null };
 };
 type OperationKind = "apply_configuration" | "connect" | "disconnect";
-type Rights = { csrf: string; organization: string; canConfigure: boolean; canOperate: boolean; canEnroll: boolean };
+type Rights = { csrf: string; organization: string; canConfigure: boolean; canOperate: boolean; canEnroll: boolean; canOverride: boolean };
 
 const base = "/api/v1/managed-adapters";
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -41,7 +41,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return await response.json() as T;
 }
 
-export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOperate, canEnroll }: Rights) {
+export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOperate, canEnroll, canOverride }: Rights) {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [selected, setSelected] = useState("");
   const [detail, setDetail] = useState<DeviceDetail | null>(null);
@@ -51,6 +51,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
   const retry = useRef<{ fingerprint: string; id: string; expiresAt?: string } | null>(null);
   const selectedDevice = devices?.find(device => device.clientId === selected);
 
@@ -83,6 +84,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
 
   function choose(client: string) {
     setSelected(client); setDetail(null); setDocument(""); setDisconnect(false); setError(""); setNotice("");
+    setRecoveryCode("");
     retry.current = null;
   }
 
@@ -192,9 +194,46 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
           return "Enrôlement révoqué.";
         });
       }}>Révoquer l’enrôlement</button></p> : null}
+    {canOverride && window.location.protocol === "https:" ? <details className="panel-note"><summary>Identifiants de dérogation</summary>
+      <form onSubmit={event => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        const version = Number(values.get("revision"));
+        const password = String(values.get("password"));
+        event.currentTarget.reset();
+        void perform(async () => {
+          if (!Number.isSafeInteger(version) || version <= 0) throw new Error("Révision invalide.");
+          await request(base + "/override-password/" + version, { method: "PUT", headers, body: JSON.stringify({ password }) });
+          return "Vérificateur du parc enregistré. Les postes le reçoivent selon leur politique.";
+        });
+      }}>
+        <label>Révision du mot de passe <input name="revision" type="number" min={1} step={1} required /></label>
+        <label>Mot de passe du parc <input name="password" type="password" minLength={12} maxLength={128} pattern="[A-Za-z0-9]{12,128}" autoComplete="new-password" required /></label>
+        <button className="secondary" disabled={busy}>Enregistrer le mot de passe</button>
+      </form>
+      {selectedDevice?.state === "enrolled" ? <form onSubmit={event => {
+        event.preventDefault();
+        const version = Number(new FormData(event.currentTarget).get("revision"));
+        void perform(async () => {
+          if (!Number.isSafeInteger(version) || version <= 0) throw new Error("Révision invalide.");
+          const result = await request<{ revision: number; code: string }>(urlFor(selected) + "/override-recovery/" + version, {
+            method: "POST", headers
+          });
+          if (result.revision !== version || !/^[A-F0-9]{32}$/.test(result.code)) throw new Error("Code de secours incohérent.");
+          setRecoveryCode(result.code);
+          return "Code émis pour ce poste. Il est affiché une seule fois.";
+        });
+      }}>
+        <label>Révision du code de secours <input name="revision" type="number" min={1} step={1} required /></label>
+        <button className="secondary" disabled={busy}>Émettre le code de secours du poste</button>
+      </form> : null}
+      {recoveryCode ? <p><code>{recoveryCode}</code> <button className="secondary" onClick={() => setRecoveryCode("")}>Masquer</button></p> : null}
+    </details> : null}
+
     {snapshot ? <>
       <p className="panel-note">{detail?.online ? "Canal en ligne" : "Canal hors ligne"} · Révision demandée {revision ?? "—"} ·
         Révision appliquée {applied?.revision ?? "—"} · {observed ? label(observed.status) : "Observation indisponible"}</p>
+      {observed?.overrideUntil ? <p className="panel-note">Dérogation relevée jusqu’à {new Date(observed.overrideUntil).toLocaleString("fr-FR")}</p> : null}
       {snapshot.lastObservationReceivedAt ? <p className="panel-note">Dernier relevé reçu {new Date(snapshot.lastObservationReceivedAt).toLocaleString("fr-FR")}</p> : null}
       {desired ? <div className="table-wrap"><table><thead><tr>
         <th>Carte</th><th>État Windows</th><th>Adresses</th><th>Profils et sessions</th>

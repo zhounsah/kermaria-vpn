@@ -4,14 +4,14 @@ using System.Text.Json;
 
 namespace Kermaria.ManagedAdapters;
 
-public enum ManagementRequestKind { Configuration = 1, Operation, Ping, Observe }
-public enum ManagementReplyKind { ConfigurationReceipt = 1, OperationResult, Pong, Observation }
+public enum ManagementRequestKind { Configuration = 1, Operation, Ping, Observe, OverrideMaterial }
+public enum ManagementReplyKind { ConfigurationReceipt = 1, OperationResult, Pong, Observation, OverrideReceipt }
 
 public sealed record ManagementRequest(int Version, ManagementRequestKind Kind,
-    DesiredConfiguration? Configuration, ManagedOperation? Operation);
+    DesiredConfiguration? Configuration, ManagedOperation? Operation, OverrideMaterial? Material = null);
 public sealed record ConfigurationReceipt(MachineScope Scope, long Revision, RevisionDecision Decision);
 public sealed record ManagementReply(int Version, ManagementReplyKind Kind,
-    ConfigurationReceipt? Configuration, OperationResult? Result, ObservedState? Observation = null);
+    ConfigurationReceipt? Configuration, OperationResult? Result, ObservedState? Observation = null, OverrideMaterialReceipt? OverrideReceipt = null);
 
 public static class ManagementChannel
 {
@@ -52,9 +52,10 @@ public static class ManagementChannel
         ArgumentNullException.ThrowIfNull(request);
         var valid = request.Kind switch
         {
-            ManagementRequestKind.Configuration => request.Configuration is not null && request.Operation is null,
-            ManagementRequestKind.Operation => request.Configuration is null && request.Operation is not null,
-            ManagementRequestKind.Ping or ManagementRequestKind.Observe => request.Configuration is null && request.Operation is null,
+            ManagementRequestKind.Configuration => request.Configuration is not null && request.Operation is null && request.Material is null,
+            ManagementRequestKind.Operation => request.Configuration is null && request.Operation is not null && request.Material is null,
+            ManagementRequestKind.Ping or ManagementRequestKind.Observe => request.Configuration is null && request.Operation is null && request.Material is null,
+            ManagementRequestKind.OverrideMaterial => request.Configuration is null && request.Operation is null && request.Material is not null,
             _ => false
         };
         if (request.Version != ManagedValidation.Version || !valid)
@@ -67,10 +68,11 @@ public static class ManagementChannel
         var valid = reply.Kind switch
         {
             ManagementReplyKind.ConfigurationReceipt => reply.Configuration is { Revision: > 0 } receipt &&
-                Enum.IsDefined(receipt.Decision) && reply.Result is null && reply.Observation is null,
-            ManagementReplyKind.OperationResult => reply.Configuration is null && reply.Result is not null && reply.Observation is null,
-            ManagementReplyKind.Pong => reply.Configuration is null && reply.Result is null && reply.Observation is null,
-            ManagementReplyKind.Observation => reply.Configuration is null && reply.Result is null && reply.Observation is not null,
+                Enum.IsDefined(receipt.Decision) && reply.Result is null && reply.Observation is null && reply.OverrideReceipt is null,
+            ManagementReplyKind.OperationResult => reply.Configuration is null && reply.Result is not null && reply.Observation is null && reply.OverrideReceipt is null,
+            ManagementReplyKind.Pong => reply.Configuration is null && reply.Result is null && reply.Observation is null && reply.OverrideReceipt is null,
+            ManagementReplyKind.Observation => reply.Configuration is null && reply.Result is null && reply.Observation is not null && reply.OverrideReceipt is null,
+            ManagementReplyKind.OverrideReceipt => reply.Configuration is null && reply.Result is null && reply.Observation is null && reply.OverrideReceipt is not null,
             _ => false
         };
         if (reply.Version != ManagedValidation.Version || !valid)

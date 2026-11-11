@@ -75,6 +75,20 @@ public static class ManagedValidation
         return RevisionDecision.NewRevision;
     }
 
+    public static void Validate(OverrideMaterial material, DesiredConfiguration desired)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(desired);
+        ValidateScope(material.Version, material.Scope, desired.Scope);
+        var policy = desired.OverridePolicy ?? throw new InvalidDataException("Dérogation non autorisée.");
+        Require(material.ConfigurationRevision == desired.Revision &&
+            material.Password is { Kind: OverrideCredentialKind.Password } password && password.IsWellFormed() &&
+            password.Revision == policy.PasswordRevision &&
+            (material.Recovery is null || material.Recovery.Kind == OverrideCredentialKind.RecoveryCode &&
+                material.Recovery.IsWellFormed() && material.Recovery.Revision == policy.RecoveryCodeRevision),
+            "Vérificateurs incompatibles avec la politique reçue.");
+    }
+
     public static void Validate(Enrollment enrollment, MachineScope expectedScope)
     {
         ArgumentNullException.ThrowIfNull(enrollment);
@@ -92,6 +106,7 @@ public static class ManagedValidation
             (state.Status != ApplicationStatus.Applied || state.AppliedRevision == state.DesiredRevision),
             "Révisions ou état d’application incohérents.");
         ValidateResult(state.Status == ApplicationStatus.Failed, state.ErrorCode);
+        Require(state.OverrideUntil is null || state.OverrideUntil > state.ObservedAt, "Expiration de dérogation observée invalide.");
         ValidateList(state.Adapters, MaxAdapters * 2);
         if (state.Sessions is { } sessions)
         {

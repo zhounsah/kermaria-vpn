@@ -24,6 +24,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
     private readonly ConcurrentDictionary<string, byte> online = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim slots = new(MaxChannels, MaxChannels);
     private readonly object journalGate = new();
+    private readonly ManagedOverrideAuthority overrides = new(root);
 
     internal async Task HandleAsync(HttpContext context, string organization, string client, string certificateSha256,
         Func<CancellationToken, Task<bool>> reauthorize, LabState audit, string correlation, TimeProvider clock)
@@ -98,6 +99,8 @@ internal sealed class ManagedAdapterEndpoint(string root)
         var nextObservation = DateTimeOffset.MinValue;
         var nextAuthorization = DateTimeOffset.MinValue;
         var nextOperationAttempt = DateTimeOffset.MinValue;
+        var nextVerifierCheck = DateTimeOffset.MinValue;
+        (long Configuration, long Password, long? Recovery)? synchronized = null;
         while (!stop.IsCancellationRequested)
         {
             using var exchange = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -124,6 +127,25 @@ internal sealed class ManagedAdapterEndpoint(string root)
             {
                 await peer.SendConfigurationAsync(desired!, token);
                 sentRevision = desired!.Revision;
+            }
+            if (desired?.OverridePolicy is not null && (sendConfiguration || now >= nextVerifierCheck))
+            {
+                var material = overrides.ReadMaterial(directory, desired);
+                if (material is not null)
+                {
+                    var identity = (material.ConfigurationRevision, material.Password.Revision, material.Recovery?.Revision);
+                    if (synchronized != identity)
+                    {
+                        if (!await reauthorize(token))
+                            throw new UnauthorizedAccessException("Identité machine révoquée.");
+                        var receipt = await peer.SendOverrideMaterialAsync(material, desired, token);
+                        if (!audit.Audit(actor, "machine.managed.override-sync", scope.MachineId,
+                            $"password_{receipt.PasswordRevision}_recovery_{receipt.RecoveryRevision?.ToString() ?? "none"}_received", correlation))
+                            throw new IOException("Audit de réception indisponible.");
+                        synchronized = identity;
+                    }
+                }
+                nextVerifierCheck = clock.GetUtcNow().AddSeconds(15);
             }
             if (sendOperation)
             {
@@ -156,6 +178,12 @@ internal sealed class ManagedAdapterEndpoint(string root)
             await Task.Delay(TimeSpan.FromSeconds(3), clock, stop);
         }
     }
+
+    internal bool StoreOverridePassword(string organization, long revision, string password) =>
+        overrides.StorePassword(organization, revision, password);
+
+    internal string IssueOverrideRecovery(string organization, string client, long revision, DateTimeOffset now) =>
+        WithEnrollment(organization, client, now, (_, _) => overrides.IssueRecovery(MachineDirectory(organization, client), revision));
 
     internal ManagedDeviceSummary[] List(string organization, DateTimeOffset now)
     {

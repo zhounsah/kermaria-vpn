@@ -11,7 +11,7 @@ var profile = new MachineProfile(Guid.NewGuid(), "Accès laboratoire", AdapterKi
     [TrafficMode.AllowedNetworks, TrafficMode.FullTunnel], TrafficMode.AllowedNetworks);
 var desired = new DesiredConfiguration(1, scope, 1, [adapter], [profile, profile with { Id = Guid.NewGuid() }],
     profile.Id, new(true, true, false, false, false),
-    new(3600, 7200, [OverrideAction.SuspendConnection], 1, null));
+    new(3600, 7200, [OverrideAction.SuspendConnection], 1, 1));
 
 byte[] document = ManagedJson.WriteConfiguration(desired, scope);
 var received = ManagedJson.ReadConfiguration(document, scope);
@@ -99,6 +99,23 @@ try
     using (var journal = new ManagedMachineJournal(journalPath, scope, CheckDirectory, CheckFile, initialize: true))
     {
         Check(journal.AcceptConfiguration(received) == RevisionDecision.NewRevision);
+        var password = OverrideVerifier.FromPassword("Laboratoire123456", 1);
+        var recovery = OverrideVerifier.NewRecoveryCode(1);
+        var clock = new OverrideClock(now, Guid.NewGuid(), 0);
+        var start = journal.TryStartOverride(OverrideAction.SuspendConnection, null, "S-1-5-21-42", "Essai local",
+            clock, _ => password.Verify("Laboratoire123456"));
+        Check(start.Grant?.ExpiresAt == now.AddHours(1));
+        Check(journal.AcceptConfiguration(received) == RevisionDecision.Duplicate && journal.ReadOverride(clock).Active == start.Grant);
+        var expired = journal.ReadOverride(clock with { ElapsedTicks = TimeSpan.FromHours(1).Ticks });
+        Check(expired.Active is null && expired.ConfigurationToRestore?.Revision == 1);
+        Check(journal.TryStartOverride(OverrideAction.SuspendConnection, null, "S-1-5-21-42", "Secours laboratoire",
+            clock, _ => recovery.Verifier.Verify(recovery.Code)).Grant is not null);
+        Check(journal.ReadOverride(clock with { ServiceEpoch = Guid.NewGuid() }).ConfigurationToRestore?.Revision == 1);
+        Check(journal.TryStartOverride(OverrideAction.SuspendConnection, null, "S-1-5-21-42", "Rejeu laboratoire",
+            clock, _ => recovery.Verifier.Verify(recovery.Code)).RetryAt > now);
+        var later = clock with { UtcNow = now.AddSeconds(4), ElapsedTicks = TimeSpan.FromSeconds(4).Ticks };
+        Check(journal.TryStartOverride(OverrideAction.SuspendConnection, null, "S-1-5-21-42", "Politique laboratoire",
+            later, _ => password.Verify("Laboratoire123456")).Grant is not null);
         Check(journal.SelectTrafficMode(profile.Id, TrafficMode.FullTunnel, 1) == TrafficMode.FullTunnel);
         var receipt = journal.Begin(apply, now);
         Check(receipt.MayStart && receipt.Result.Status == OperationStatus.Pending);
@@ -113,6 +130,7 @@ try
         var pending = reopened.Begin(apply, now.AddMinutes(2));
         Check(!pending.MayStart && pending.Result.Status == OperationStatus.Pending);
         Check(reopened.AcceptConfiguration(renamed) == RevisionDecision.NewRevision);
+        Check(reopened.Read().LocalOverride is { Grant: null, UsedRecoveryRevision: 1 });
         var completed = pending.Result with { Status = OperationStatus.Applied, ReportedAt = now.AddSeconds(15) };
         Check(reopened.Complete(completed) == completed);
         Check(reopened.Complete(completed) == completed);
@@ -173,13 +191,17 @@ static async Task RunChannelAsync(ManagedMachineJournal journal, DesiredConfigur
     using var agent = WebSocket.CreateFromStream(outbound.GetStream(), false, ManagementChannel.Subprotocol, Timeout.InfiniteTimeSpan);
     using var server = WebSocket.CreateFromStream(inbound.GetStream(), true, ManagementChannel.Subprotocol, Timeout.InfiniteTimeSpan);
     var executor = new TestExecutor();
-    var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System);
+    OverrideMaterial? receivedMaterial = null;
+    var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System, storeOverrideMaterial: material => receivedMaterial = material);
     var processing = worker.RunAsync(agent, stop);
     var peer = new ManagedChannelPeer(server, desired.Scope);
     await peer.PingAsync(stop);
     var newer = desired with { Revision = desired.Revision + 1 };
     var receipt = await peer.SendConfigurationAsync(newer, stop);
     Check(receipt.Revision == newer.Revision && receipt.Decision == RevisionDecision.NewRevision);
+    var verifier = OverrideVerifier.FromPassword("Laboratoire123456", newer.OverridePolicy!.PasswordRevision);
+    var materialReceipt = await peer.SendOverrideMaterialAsync(new(1, newer.Scope, newer.Revision, verifier, null), newer, stop);
+    Check(materialReceipt.PasswordRevision == verifier.Revision && receivedMaterial?.Password.Verify("Laboratoire123456") is not null);
     var operation = new ManagedOperation(1, desired.Scope, Guid.NewGuid(), newer.Revision,
         OperationKind.ApplyConfiguration, null, null, false, DateTimeOffset.UtcNow.AddMinutes(1));
     var result = await peer.SendOperationAsync(operation, stop);

@@ -6,12 +6,19 @@ internal sealed record Profile(string Id, string DisplayName, string Protocol = 
 internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
 internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
-internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null);
+internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "CancelManagedOverride")) throw new InvalidDataException("Requête invalide");
+        if (operation == "SuspendManagedConnection")
+        {
+            if (localOverride is null || profileId is not null || protocol is not null)
+                throw new InvalidDataException("Demande de suspension invalide");
+            return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, Override = localOverride });
+        }
+        if (localOverride is not null) throw new InvalidDataException("Dérogation inattendue");
         if (operation == "Connect")
         {
             if (!ValidId(profileId) || (protocol is not null && !VpnProtocols.Known(protocol))) throw new InvalidDataException("Profil invalide");
@@ -40,6 +47,15 @@ internal static class ActiveProtocol
             throw new InvalidDataException("Catalogue des protocoles invalide");
         if (operation == "ManagedAdapters" && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
             throw new InvalidDataException("Inventaire des adaptateurs invalide");
+        if (operation is "SuspendManagedConnection" or "CancelManagedOverride")
+        {
+            var reply = result.Override;
+            if (result.Result != "accepted" || reply is null ||
+                reply.State is not ("suspended" or "denied" or "drain_pending" or "restore_pending" or "unavailable") ||
+                (reply.State is "suspended" or "drain_pending") != (reply.Until is not null) ||
+                reply.RetryAt is not null && reply.State != "denied")
+                throw new InvalidDataException("Résultat de dérogation invalide");
+        }
         return result;
     }
     private static bool ValidInventory(ManagedAdapterInventory? inventory)
@@ -48,7 +64,7 @@ internal static class ActiveProtocol
             inventory.Adapters is null || inventory.Adapters.Length > 32)
             return false;
         if (inventory.State != "available")
-            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null;
+            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null;
         return inventory.ObservedAt is not null && inventory.ObservedAt != default(DateTimeOffset) &&
             (inventory.ErrorCode is null || inventory.ErrorCode is { Length: <= 128 } error &&
                 error.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-')) &&

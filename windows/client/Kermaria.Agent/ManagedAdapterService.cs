@@ -26,6 +26,9 @@ internal static class ManagedAdapterService
 
     private static Func<CancellationToken, Task<ManagedAdapterInventory>>? localInventory;
     private static Func<CancellationToken, Task<bool>>? drainSessions;
+    private static LocalOverrideActions? overrideActions;
+    private sealed record LocalOverrideActions(Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> Suspend,
+        Func<CancellationToken, Task<ManagedOverrideReply>> Cancel);
     private static int nativeLifecycleEnabled;
     internal static bool NativeLifecycleEnabled => Volatile.Read(ref nativeLifecycleEnabled) != 0;
 
@@ -54,11 +57,17 @@ internal static class ManagedAdapterService
             Volatile.Write(ref nativeLifecycleEnabled, native is null ? 0 : 1);
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var restoring = native?.RestoreAsync(audit, lifetime.Token);
+            var vault = new ManagedOverrideVault(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
             IManagedOperationExecutor executor = native is null ? new UnavailableExecutor() : native;
             var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
-                native is null ? null : native.ObserveAsync);
+                native is null ? null : native.ObserveAsync, vault.Store);
             Volatile.Write(ref localInventory, token => ReadInventoryAsync(journal, worker, token));
-            if (native is not null) Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
+            if (native is not null)
+            {
+                Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
+                Volatile.Write(ref overrideActions, new LocalOverrideActions(
+                    (input, sid, token) => native.SuspendAsync(vault, input, sid, token), native.CancelOverrideAsync));
+            }
             try
             {
                 await ConnectUntilStoppedAsync(initial, worker, audit, stop);
@@ -67,6 +76,7 @@ internal static class ManagedAdapterService
             {
                 Volatile.Write(ref localInventory, null);
                 Volatile.Write(ref drainSessions, null);
+                Volatile.Write(ref overrideActions, null);
                 await lifetime.CancelAsync();
                 if (restoring is not null)
                 {
@@ -108,6 +118,12 @@ internal static class ManagedAdapterService
     internal static Task<bool> DrainForMaintenanceAsync(CancellationToken stop) =>
         Volatile.Read(ref drainSessions)?.Invoke(stop) ?? Task.FromResult(!NativeLifecycleEnabled);
 
+    internal static Task<ManagedOverrideReply> SuspendLocallyAsync(ManagedOverrideInput input, string sid, CancellationToken stop) =>
+        Volatile.Read(ref overrideActions)?.Suspend(input, sid, stop) ?? Task.FromResult(new ManagedOverrideReply("unavailable"));
+
+    internal static Task<ManagedOverrideReply> CancelLocallyAsync(CancellationToken stop) =>
+        Volatile.Read(ref overrideActions)?.Cancel(stop) ?? Task.FromResult(new ManagedOverrideReply("unavailable"));
+
     internal static async Task<ManagedAdapterInventory> LocalInventoryAsync(CancellationToken stop)
     {
         var reader = Volatile.Read(ref localInventory);
@@ -134,7 +150,8 @@ internal static class ManagedAdapterService
                 desired.Profiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray(),
                 sessions?.GetValueOrDefault(adapter.Id)?.Phase.ToString());
         }).ToArray();
-        return new("available", observed.ObservedAt, cards, observed.ErrorCode);
+        bool canSuspend = NativeLifecycleEnabled && desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.SuspendConnection) == true;
+        return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

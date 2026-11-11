@@ -334,7 +334,7 @@ export default function App() {
             <ManagedAdaptersSection key={data.organization + ":" + token} csrf={token} organization={data.organization}
               canConfigure={canUse(data.capabilities, "managed.adapter.configuration")}
               canOperate={canUse(data.capabilities, "managed.adapter.operation")}
-              canEnroll={canUse(data.capabilities, "managed.adapter.enrollment")} />}
+              canEnroll={canUse(data.capabilities, "managed.adapter.enrollment")} canOverride={canUse(data.capabilities, "managed.adapter.override")} />}
           {page === "policies" && token && data && <NetworkAccessSection csrf={token} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && token && data && <UpdateSection csrf={token} organization={data.organization} canManage={data.capabilities.role === "admin"} />}
           {page === "updates" && !token && <Panel title={t.updates} icon={<RefreshCw size={21}/>}><div className="empty">{t.unauth}</div></Panel>}

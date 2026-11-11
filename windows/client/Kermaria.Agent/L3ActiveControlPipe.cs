@@ -8,10 +8,12 @@ using System.Text.Json;
 namespace Kermaria.Agent;
 
 internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? Protocol = null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? Protocol = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedOverrideInput? Override = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedOverrideReply? Override=null);
 
 internal static class L3ActiveControlPipe
 {
@@ -38,10 +40,19 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "CancelManagedOverride" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
-        if (request.Operation == "Connect")
+        if (request.Operation == "SuspendManagedConnection")
+        {
+            if (fields != 4 || request.ProfileId is not null || request.Protocol is not null ||
+                request.Override is not { Secret.Length: >= 12 and <= 128, Reason.Length: > 0 and <= 256 } input ||
+                !input.Secret.All(char.IsAsciiLetterOrDigit) || input.Reason.Contains(input.Secret, StringComparison.Ordinal))
+                throw new InvalidDataException("Demande locale de dérogation invalide.");
+        }
+        else if (request.Override is not null)
+            throw new InvalidDataException("Paramètres de dérogation inattendus.");
+        else if (request.Operation == "Connect")
         {
             if (!L3ActiveProfiles.ValidId(request.ProfileId) || fields != (request.Protocol is null ? 4 : 5) ||
                 (request.Protocol is not null && !Kermaria.ServiceProtocol.VpnProtocols.Known(request.Protocol)))
@@ -151,6 +162,16 @@ internal static class L3ActiveControlPipe
                     {
                         Audit(operation, "maintenance", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (operation is "SuspendManagedConnection" or "CancelManagedOverride")
+                    {
+                        var result = operation == "SuspendManagedConnection"
+                            ? await ManagedAdapterService.SuspendLocallyAsync(request.Override!, sid!, deadline.Token)
+                            : await ManagedAdapterService.CancelLocallyAsync(deadline.Token);
+                        Audit(operation, result.State, sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
+                            controller.Status.ToString(), "accepted", Override: result)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "ManagedAdapters")

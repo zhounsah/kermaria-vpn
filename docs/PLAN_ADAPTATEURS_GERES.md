@@ -87,3 +87,11 @@ Les routes supplémentaires, DNS administrés, Tout Internet et DHCP ne sont pas
 ### Console Web des postes
 
 La rubrique Clients affiche l'inventaire des postes enrôlés, la dernière observation, les cartes, profils et résultats d'ordres. La capacité dépend du listener de gestion activé et des droits du rôle. Les actions comprennent l'enrôlement, la révocation, la publication du document JSON, la mise en attente d'une application et les ordres de connexion ou déconnexion. La déconnexion cible l'identifiant de session observé. Le build TypeScript/Vite et l'API Release sont réussis. Le parcours Web n'a pas été essayé avec un service déployé.
+
+### Dérogation locale de suspension
+
+La console HTTPS peut définir le mot de passe du parc et émettre un code de secours par poste. Le serveur conserve des vérificateurs salés et les transmet sur le canal machine selon les révisions de politique. Le service les conserve sous DPAPI dans le compte du service. La fenêtre WPF accepte le mot de passe ou le code pour la suspension. L'agent journalise l'autorisation avec le SID Windows observé, consomme durablement le code avant effet et distingue suspension confirmée et fermeture à confirmer.
+
+La dérogation prend fin à la première échéance UTC ou monotone, au redémarrage du service si son repère monotone est perdu, à l'annulation locale ou à l'acceptation d'une nouvelle révision centrale. Un doublon de révision conserve l'échéance. L'annulation déclenche la reprise du profil Always On déjà appliqué si les conditions le permettent. Une configuration centrale encore en attente nécessite son ordre d'application. Les changements locaux de profil, d'affectation, d'IP, de DNS, de routes et de mode de trafic restent hors de ce parcours.
+
+Le scénario local unique couvre les vérificateurs, la temporisation, le secours à usage unique, l'expiration, la révision centrale prioritaire et l'accusé de réception sur boucle locale. Le parcours natif hors ligne, le coffre DPAPI du service et la restauration de trafic n'ont pas été exercés.

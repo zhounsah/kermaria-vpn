@@ -197,11 +197,11 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
-    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read", "engine.listeners.read", "engine.listeners.write", "managed.adapter.observe", "managed.adapter.configuration", "managed.adapter.operation", "managed.adapter.enrollment"]);
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read", "engine.listeners.read", "engine.listeners.write", "managed.adapter.observe", "managed.adapter.configuration", "managed.adapter.operation", "managed.adapter.enrollment", "managed.adapter.override"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
         ("admin" or "auditor", "observe" or "managed.adapter.observe") => true,
-        ("admin", "managed.adapter.configuration" or "managed.adapter.operation" or "managed.adapter.enrollment") => true,
+        ("admin", "managed.adapter.configuration" or "managed.adapter.operation" or "managed.adapter.enrollment" or "managed.adapter.override") => true,
         ("admin", "simulate.hub.create") => true,
         ("admin", "engine.hub.create") => true,
         ("admin", "engine.hub.delete") => true,

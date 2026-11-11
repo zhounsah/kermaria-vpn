@@ -50,3 +50,9 @@ La création donne à Wintun un nom interne aléatoire, car son traitement d'une
 Le fournisseur peut lancer un profil d'accès machine déjà provisionné et protégé. Le réseau accepté est le /30 IPv4 direct du profil, sans routes supplémentaires ni DNS. Une session emprunte la carte Wintun vérifiée par GUID et conserve le propriétaire de la carte. Le serveur reçoit l'identifiant et la phase de session. Pour déconnecter, l'ordre exige l'identifiant observé. Le code de maintenance interdit les nouvelles connexions et attend la fermeture avant d'accuser réception. Le fournisseur LAB_ONLY écarte le contrôleur de connexion historique sur la VM explicitement configurée.
 
 Le lancement Always On prend le dernier profil machine effectivement appliqué. Une déconnexion explicite suspend son redémarrage pour la révision courante et la durée du service. Les échecs transitoires ont un délai de reprise borné. La prise en charge du profil et la coexistence sont compilées. Aucun essai de démarrage avant ouverture de session, de trafic ni de nettoyage Windows n'est revendiqué.
+
+## Dérogation de suspension
+
+Le mot de passe partagé est associé à une révision de parc. Le code aléatoire de secours est émis une seule fois par poste et révision. Si la réponse d'émission est perdue, l'administrateur crée une nouvelle révision. Le canal transporte les vérificateurs, et l'accusé journalise les révisions reçues. Le code ne figure dans aucune réponse de consultation. La console affiche le code émis dans la session administrative HTTPS.
+
+Le journal local valide la durée, l'action, le SID et la révision du vérificateur. La consommation précède la suspension. La limite monotone est liée à la vie du service et un redémarrage met fin à une dérogation en cours. Une nouvelle révision centrale l'annule dans la même écriture que sa réception. La fermeture des sessions et leur restauration restent des effets distincts des accusés de réception et d'annulation.

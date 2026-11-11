@@ -10,7 +10,7 @@ public interface IManagedOperationExecutor
 
 // A service supplies an already authenticated socket and its native executor.
 public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManagedOperationExecutor executor, TimeProvider clock,
-    Func<MachineJournalState, CancellationToken, Task<ObservedState>>? observe = null)
+    Func<MachineJournalState, CancellationToken, Task<ObservedState>>? observe = null, Action<OverrideMaterial>? storeOverrideMaterial = null)
 {
     public Task RunAsync(WebSocket socket, CancellationToken stop) =>
         journal.RunChannelAsync(() => ProcessAsync(socket, stop));
@@ -27,6 +27,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
                 ManagementRequestKind.Configuration => ReceiveConfiguration(request.Configuration!),
                 ManagementRequestKind.Operation => await ReceiveOperationAsync(request.Operation!, stop),
                 ManagementRequestKind.Observe => await ObserveAsync(stop),
+                ManagementRequestKind.OverrideMaterial => ReceiveOverrideMaterial(request.Material!),
                 ManagementRequestKind.Ping => new(ManagedValidation.Version, ManagementReplyKind.Pong, null, null),
                 _ => throw new InvalidDataException("Type de commande administrée inconnu.")
             };
@@ -66,6 +67,18 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
         if (observation.DesiredRevision != desired.Revision)
             throw new InvalidDataException("Observation liée à une autre révision.");
         return observation;
+    }
+
+    private ManagementReply ReceiveOverrideMaterial(OverrideMaterial material)
+    {
+        var configuration = journal.Read().Desired ?? throw new InvalidDataException("Configuration centrale manquante.");
+        ManagedValidation.Validate(material, configuration);
+        if (storeOverrideMaterial is null)
+            throw new InvalidOperationException("Stockage des vérificateurs indisponible.");
+        storeOverrideMaterial(material);
+        var receipt = new OverrideMaterialReceipt(material.Scope, material.ConfigurationRevision,
+            material.Password.Revision, material.Recovery?.Revision);
+        return new(ManagedValidation.Version, ManagementReplyKind.OverrideReceipt, null, null, OverrideReceipt: receipt);
     }
 
     private ManagementReply ReceiveConfiguration(DesiredConfiguration configuration)

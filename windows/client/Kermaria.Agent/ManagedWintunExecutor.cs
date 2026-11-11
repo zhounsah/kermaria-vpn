@@ -6,6 +6,7 @@ using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text;
 using Kermaria.ManagedAdapters;
+using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
@@ -21,6 +22,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private long bootRevision;
     private DateTimeOffset nextBootAttempt;
     private int bootFailures;
+    private readonly Guid overrideEpoch = Guid.NewGuid();
+    private readonly long overrideStart = TimeProvider.System.GetTimestamp();
 
     public async Task<OperationResult> ExecuteAsync(JournaledOperation entry, CancellationToken stop)
     {
@@ -30,6 +33,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
             var state = journal.Read();
             var operation = entry.Operation;
+            if (operation.Kind == OperationKind.Connect && journal.ReadOverride(Clock()).Active is not null)
+                return Result(entry, "override_active");
             if (L3ActiveMaintenance.IsBlocked() && operation.Kind != OperationKind.Disconnect)
                 return Result(entry, "maintenance");
             if (operation.Kind == OperationKind.ApplyConfiguration)
@@ -109,8 +114,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                     pair.First.WindowsName == pair.Second.Name);
             var status = latest?.Status == OperationStatus.Failed ? ApplicationStatus.Failed :
                 matches ? ApplicationStatus.Applied : ApplicationStatus.Pending;
+            var clock = Clock();
+            var overrideUntil = journal.ReadOverride(clock).Active?.ExpiresAt;
             return new(ManagedValidation.Version, scope, desired.Revision, state.Applied?.Revision, status,
-                DateTimeOffset.UtcNow, observations, latest?.ErrorCode, sessions.Observe());
+                clock.UtcNow, observations, latest?.ErrorCode, sessions.Observe(), OverrideUntil: overrideUntil);
         }
         finally { gate.Release(); }
     }
@@ -124,6 +131,14 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             try
             {
                 var state = journal.Read();
+                if (journal.ReadOverride(Clock()).Active is not null)
+                {
+                    using var drainTimeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    drainTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    try { await sessions.DrainAsync(drainTimeout.Token); }
+                    catch (OperationCanceledException) when (!stop.IsCancellationRequested) { audit("override_drain_pending"); }
+                    continue;
+                }
                 if (L3ActiveMaintenance.IsBlocked() || !Supported(state.Applied) || state.Applied?.Revision != state.Desired?.Revision ||
                     state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
                     continue;
@@ -399,6 +414,46 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private static OperationResult Result(JournaledOperation entry, string? error) =>
         entry.Result with { Status = error is null ? OperationStatus.Applied : OperationStatus.Failed,
             ReportedAt = DateTimeOffset.UtcNow, ErrorCode = error };
+
+    private OverrideClock Clock() => new(DateTimeOffset.UtcNow, overrideEpoch,
+        TimeProvider.System.GetElapsedTime(overrideStart).Ticks);
+
+    internal async Task<ManagedOverrideReply> SuspendAsync(ManagedOverrideVault vault, ManagedOverrideInput input,
+        string windowsSid, CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            if (L3ActiveMaintenance.IsBlocked())
+                return new("unavailable");
+            var clock = Clock();
+            _ = journal.ReadOverride(clock);
+            var attempt = journal.TryStartOverride(OverrideAction.SuspendConnection, input.DurationSeconds, windowsSid,
+                input.Reason, clock, policy => vault.Verify(policy, input.Secret));
+            if (attempt.Grant is not { } grant)
+                return new("denied", RetryAt: attempt.RetryAt);
+            if (!await sessions.DrainAsync(stop))
+                return new("drain_pending", grant.ExpiresAt);
+            return journal.ReadOverride(Clock()).Active?.Id == grant.Id
+                ? new("suspended", grant.ExpiresAt) : new("restore_pending");
+        }
+        catch (Exception error) when (NativeError(error)) { return new("unavailable"); }
+        finally { gate.Release(); }
+    }
+
+    internal async Task<ManagedOverrideReply> CancelOverrideAsync(CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            _ = journal.CancelOverride(Clock());
+            suppressedBootRevision = 0;
+            nextBootAttempt = default;
+            return new("restore_pending");
+        }
+        finally { gate.Release(); }
+    }
 
     internal async Task<bool> DrainSessionsAsync(CancellationToken stop)
     {

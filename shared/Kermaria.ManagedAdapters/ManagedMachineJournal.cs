@@ -10,7 +10,7 @@ public sealed record JournaledOperation(ManagedOperation Operation, OperationRes
 public sealed record MachineJournalState(int Version, MachineScope Scope, DesiredConfiguration? Desired,
     DesiredConfiguration? Applied, ImmutableArray<Guid> RetiredAdapters, ImmutableArray<JournaledOperation> Operations,
     ObservedState? LastObservation = null, DateTimeOffset? LastObservationReceivedAt = null,
-    ImmutableDictionary<Guid, TrafficMode>? UserTrafficModes = null);
+    ImmutableDictionary<Guid, TrafficMode>? UserTrafficModes = null, LocalOverrideState? LocalOverride = null);
 
 public sealed record OperationReceipt(OperationResult Result, bool MayStart);
 
@@ -126,7 +126,18 @@ public sealed class ManagedMachineJournal : IDisposable
                     selected = selected.Where(choice => desired.Profiles.Any(profile => profile.Id == choice.Key &&
                         profile.AllowedTrafficModes.Contains(choice.Value))).ToImmutableDictionary();
             }
-            Save(state with { Desired = desired, RetiredAdapters = [.. retired.Order()], UserTrafficModes = selected });
+            var local = state.LocalOverride;
+            if (desired.OverridePolicy is { } overridePolicy)
+            {
+                local ??= new(null, 0, null, null, 0, 0, 0);
+                if (overridePolicy.PasswordRevision < local.PasswordFloor ||
+                    overridePolicy.RecoveryCodeRevision is long recovery && recovery < local.RecoveryFloor)
+                    throw new InvalidDataException("Révision de vérificateur périmée.");
+                local = local with { PasswordFloor = overridePolicy.PasswordRevision,
+                    RecoveryFloor = overridePolicy.RecoveryCodeRevision ?? local.RecoveryFloor };
+            }
+            Save(state with { Desired = desired, RetiredAdapters = [.. retired.Order()], UserTrafficModes = selected,
+                LocalOverride = local is null ? null : local with { Grant = null } });
             return decision;
         }
     }
@@ -148,6 +159,91 @@ public sealed class ManagedMachineJournal : IDisposable
             return mode;
         }
     }
+
+    public OverrideAttempt TryStartOverride(OverrideAction action, int? durationSeconds, string windowsSid,
+        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify)
+    {
+        ArgumentNullException.ThrowIfNull(verify);
+        ValidateClock(clock);
+        lock (gate)
+        {
+            CheckReady();
+            var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
+            var policy = desired.OverridePolicy ?? throw new UnauthorizedAccessException("Dérogation désactivée.");
+            if (!policy.AllowedActions.Contains(action) || !ValidOverrideIdentity(windowsSid, reason))
+                throw new UnauthorizedAccessException("Action locale non autorisée.");
+            int duration = durationSeconds ?? policy.DefaultDurationSeconds;
+            if (duration <= 0 || duration > policy.MaximumDurationSeconds)
+                throw new InvalidDataException("Durée de dérogation interdite.");
+
+            var local = state.LocalOverride ?? new(null, 0, null, null, 0, 0, 0);
+            if (local.Grant is not null)
+                throw new InvalidOperationException("Terminer la dérogation précédente avant une nouvelle demande.");
+            if (local.LastAttemptAt > clock.UtcNow)
+                throw new InvalidOperationException("Horloge de dérogation incohérente.");
+            if (local.RetryAt > clock.UtcNow)
+                return new(null, local.RetryAt);
+
+            var proof = verify(policy);
+            bool valid = proof switch
+            {
+                { Kind: OverrideCredentialKind.Password } => proof.Revision == policy.PasswordRevision,
+                { Kind: OverrideCredentialKind.RecoveryCode } => proof.Revision == policy.RecoveryCodeRevision &&
+                    proof.Revision > local.UsedRecoveryRevision,
+                _ => false
+            };
+            if (!valid)
+            {
+                int failures = Math.Min(local.FailedAttempts + 1, 12);
+                var retry = clock.UtcNow.AddSeconds(Math.Min(900, 1 << failures));
+                Save(state with { LocalOverride = local with { Grant = null, FailedAttempts = failures,
+                    RetryAt = retry, LastAttemptAt = clock.UtcNow } });
+                return new(null, retry);
+            }
+
+            var grant = new LocalOverrideGrant(Guid.NewGuid(), action, desired.Revision, windowsSid, reason,
+                clock.UtcNow.AddSeconds(duration), clock.ServiceEpoch,
+                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks));
+            long used = proof!.Kind == OverrideCredentialKind.RecoveryCode ? proof.Revision : local.UsedRecoveryRevision;
+            Save(state with { LocalOverride = local with { Grant = grant, FailedAttempts = 0, RetryAt = null,
+                LastAttemptAt = clock.UtcNow, UsedRecoveryRevision = used } });
+            return new(grant, null);
+        }
+    }
+
+    public OverrideTransition ReadOverride(OverrideClock clock) => UpdateOverride(clock, cancel: false);
+
+    public OverrideTransition CancelOverride(OverrideClock clock) => UpdateOverride(clock, cancel: true);
+
+    private OverrideTransition UpdateOverride(OverrideClock clock, bool cancel)
+    {
+        ValidateClock(clock);
+        lock (gate)
+        {
+            CheckReady();
+            if (state.LocalOverride is not { Grant: { } grant } local)
+                return new(null, cancel ? state.Desired : null);
+            if (!cancel && IsLive(grant, clock) && !(local.LastAttemptAt > clock.UtcNow))
+                return new(grant, null);
+
+            Save(state with { LocalOverride = local with { Grant = null } });
+            return new(null, state.Desired);
+        }
+    }
+
+    private static void ValidateClock(OverrideClock clock)
+    {
+        if (clock is null || clock.UtcNow == default || clock.ServiceEpoch == Guid.Empty || clock.ElapsedTicks < 0)
+            throw new InvalidDataException("Horloge de dérogation indisponible.");
+    }
+
+    private static bool IsLive(LocalOverrideGrant grant, OverrideClock clock) =>
+        grant.ServiceEpoch == clock.ServiceEpoch && grant.ExpiresAt > clock.UtcNow && grant.DeadlineTicks > clock.ElapsedTicks;
+
+    private static bool ValidOverrideIdentity(string? sid, string? reason) =>
+        sid is { Length: >= 7 and <= 184 } && sid.StartsWith("S-1-", StringComparison.Ordinal) &&
+        sid.AsSpan(4).IndexOfAnyExcept("0123456789-") < 0 &&
+        reason is { Length: > 0 and <= 256 } && reason == reason.Trim() && !reason.Any(char.IsControl);
 
     public bool RecordObservation(ObservedState observation, DateTimeOffset receivedAt)
     {
@@ -266,6 +362,20 @@ public sealed class ManagedMachineJournal : IDisposable
             modes.Any(choice => !policy.Profiles.Any(profile => profile.Id == choice.Key &&
                 profile.AllowedTrafficModes.Contains(choice.Value)))))
             throw new InvalidDataException("Choix de trafic non autorisé dans le journal.");
+
+        if (candidate.LocalOverride is { } local)
+        {
+            if (local.FailedAttempts is < 0 or > 12 || local.UsedRecoveryRevision < 0 ||
+                local.PasswordFloor < 0 || local.RecoveryFloor < local.UsedRecoveryRevision ||
+                (local.FailedAttempts == 0) != (local.RetryAt is null) ||
+                (local.RetryAt is not null && (local.LastAttemptAt is null || local.RetryAt <= local.LastAttemptAt)))
+                throw new InvalidDataException("Historique de dérogation incohérent.");
+            if (local.Grant is { } grant && (candidate.Desired?.OverridePolicy is not { } activePolicy ||
+                candidate.Desired.Revision != grant.ConfigurationRevision || !activePolicy.AllowedActions.Contains(grant.Action) ||
+                grant.Id == Guid.Empty || grant.ServiceEpoch == Guid.Empty || grant.DeadlineTicks <= 0 ||
+                local.LastAttemptAt is null || grant.ExpiresAt <= local.LastAttemptAt || !ValidOverrideIdentity(grant.WindowsSid, grant.Reason)))
+                throw new InvalidDataException("Dérogation journalisée incohérente.");
+        }
 
         var ids = new HashSet<Guid>();
         var pending = false;

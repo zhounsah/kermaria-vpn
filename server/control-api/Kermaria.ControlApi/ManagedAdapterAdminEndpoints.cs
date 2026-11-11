@@ -8,6 +8,7 @@ internal static class ManagedAdapterAdminEndpoints
     private const string RootPath = "/api/v1/managed-adapters";
     private const string BasePath = RootPath + "/{client}";
 
+    private sealed record PasswordRequest(string Password);
     private sealed record EnrollmentRequest(Guid CertificateRequestId, DateTimeOffset ExpiresAt);
     private static readonly JsonSerializerOptions EnrollmentJson = new()
     {
@@ -50,6 +51,26 @@ internal static class ManagedAdapterAdminEndpoints
                     snapshot,
                     configurationDocument
                 }, OutputJson));
+            }));
+
+        app.MapPut(RootPath + "/override-password/{revision:long}", (HttpContext context, long revision) =>
+            ExecuteAsync(context, null, "managed.adapter.override", audit, async actor =>
+            {
+                if (!context.Request.IsHttps)
+                    throw new UnauthorizedAccessException("HTTPS requis pour le mot de passe de dérogation.");
+                var request = JsonSerializer.Deserialize<PasswordRequest>(await ReadBodyAsync(context, 1024), EnrollmentJson)
+                    ?? throw new InvalidDataException("Mot de passe de dérogation absent.");
+                bool created = authority.StoreOverridePassword(actor.Organization, revision, request.Password);
+                return Results.Json(new { revision, state = created ? "stored" : "replay" });
+            }));
+
+        app.MapPost(BasePath + "/override-recovery/{revision:long}", (HttpContext context, string client, long revision) =>
+            ExecuteAsync(context, client, "managed.adapter.override", audit, actor =>
+            {
+                if (!context.Request.IsHttps)
+                    throw new UnauthorizedAccessException("HTTPS requis pour le code de secours.");
+                string code = authority.IssueOverrideRecovery(actor.Organization, client, revision, clock.GetUtcNow());
+                return Task.FromResult<IResult>(Results.Json(new { revision, code }, statusCode: 201));
             }));
 
         app.MapPut(BasePath + "/enrollment/{enrollmentId:guid}", (HttpContext context, string client, Guid enrollmentId) =>
