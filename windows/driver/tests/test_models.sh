@@ -71,3 +71,6 @@ done
     -I "$root" "$root/identity_policy_lab.c" \
     "$root/tests/identity_policy_test.c" -o "$dir/identity_mac"
 "$dir/identity_mac"
+
+# Persistent MAC policy regression: actual NDIS identity source with fake registry.
+sh "$root/tests/test_ndis_identity_persistence.sh"

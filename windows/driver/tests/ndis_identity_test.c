@@ -13,4 +13,30 @@ NTSTATUS BCryptGenRandom(PVOID p,UCHAR *b,ULONG n,ULONG f) {(void)p; assert(f==B
 static NDIS_STATUS reserve(PVOID c,const UCHAR mac[6]) {(void)c;(void)mac; if(collision) return NDIS_STATUS_FAILURE; ++reservations; return NDIS_STATUS_SUCCESS;}
 static VOID release(PVOID c,const UCHAR mac[6]) {(void)c;(void)mac; --reservations;}
 static NDIS_STATUS run(UCHAR out[6]) {return KvpAcquirePersistentIdentity((void*)3,NULL,reserve,release,out);}
-int main(void) {UCHAR a[6],b[6]; assert(run(a)==NDIS_STATUS_SUCCESS && reservations==1 && writes==1 && (a[0]&3)==2); release(NULL,a); assert(run(b)==NDIS_STATUS_SUCCESS && !memcmp(a,b,6) && writes==1); release(NULL,b); stored.type=1; assert(run(b)!=0 && writes==1); stored.type=REG_BINARY; stored.length=5; assert(run(b)!=0); stored.length=6; stored.data[0]=3; assert(run(b)!=0); stored.data[0]=2; collision=1; assert(run(b)!=0); collision=0; present=0; rng_error=1; assert(run(b)!=0); rng_error=0; read_error=1; assert(run(b)!=0); read_error=0; write_error=1; assert(run(b)!=0 && reservations==0); write_error=0; mismatch=1; assert(run(b)!=0 && reservations==0); assert(!memcmp(b,"\0\0\0\0\0\0",6)); puts("identity WDK adapter stubs LAB_ONLY: OK"); return 0;}
+static void test_selected_persistent_macs(void) {
+    static const UCHAR choices[][6] = {
+        {0x00, 0xff, 0x4b, 0xe5, 0xd8, 0xfc},
+        {0xac, 0x12, 0x34, 0x56, 0x78, 0x9a},
+        {0x02, 0x11, 0x22, 0x33, 0x44, 0x55}
+    };
+    UCHAR out[6];
+    unsigned i;
+    present = 1; read_error = write_error = mismatch = collision = rng_error = 0;
+    reservations = writes = reads = 0;
+    stored.type = REG_BINARY; stored.length = 6;
+    for (i = 0; i < sizeof(choices) / sizeof(choices[0]); ++i) {
+        memcpy(stored.data, choices[i], 6);
+        assert(run(out) == NDIS_STATUS_SUCCESS && memcmp(out, choices[i], 6) == 0);
+        assert(reservations == 1 && writes == 0);
+        release(NULL, out);
+    }
+    memset(stored.data, 0, 6);
+    assert(run(out) != NDIS_STATUS_SUCCESS && reservations == 0);
+    stored.data[0] = 1;
+    assert(run(out) != NDIS_STATUS_SUCCESS && reservations == 0);
+    memset(stored.data, 0xff, 6);
+    assert(run(out) != NDIS_STATUS_SUCCESS && reservations == 0);
+    assert(writes == 0);
+    puts("persistent MAC selections: global/local unicast PASS; zero/multicast rejected");
+}
+int main(void) {UCHAR a[6],b[6]; assert(run(a)==NDIS_STATUS_SUCCESS && reservations==1 && writes==1 && (a[0]&3)==2); release(NULL,a); assert(run(b)==NDIS_STATUS_SUCCESS && !memcmp(a,b,6) && writes==1); release(NULL,b); stored.type=1; assert(run(b)!=0 && writes==1); stored.type=REG_BINARY; stored.length=5; assert(run(b)!=0); stored.length=6; stored.data[0]=3; assert(run(b)!=0); stored.data[0]=2; collision=1; assert(run(b)!=0); collision=0; present=0; rng_error=1; assert(run(b)!=0); rng_error=0; read_error=1; assert(run(b)!=0); read_error=0; write_error=1; assert(run(b)!=0 && reservations==0); write_error=0; mismatch=1; assert(run(b)!=0 && reservations==0); assert(!memcmp(b,"\0\0\0\0\0\0",6)); test_selected_persistent_macs(); puts("identity WDK adapter stubs LAB_ONLY: OK"); return 0;}
