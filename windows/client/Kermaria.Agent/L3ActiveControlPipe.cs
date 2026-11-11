@@ -49,6 +49,7 @@ internal static class L3ActiveControlPipe
             if (fields != 4 || request.ProfileId is not null || request.Protocol is not null || request.Override is not null ||
                 request.Assignment is not { Revision: > 0 } input || input.ProfileId == Guid.Empty ||
                 input.ExpectedAdapterId == Guid.Empty || input.AdapterId == Guid.Empty ||
+                input.ExpectedSessionId == Guid.Empty || input.DisconnectBeforeApply != (input.ExpectedSessionId is not null) ||
                 !json.RootElement.GetProperty("Assignment").TryGetProperty("DisconnectBeforeApply", out _))
                 throw new InvalidDataException("Demande locale d’affectation invalide.");
         }

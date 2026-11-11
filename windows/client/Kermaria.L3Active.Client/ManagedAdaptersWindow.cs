@@ -92,7 +92,7 @@ internal sealed class ManagedAdaptersWindow : Window
                 selector.Items.Add(new ComboBoxItem { Tag = card.AdapterId, Content = card.Present ? card.Name : card.Name + " (indisponible)" });
             selector.SelectedIndex = Array.FindIndex(choices, card => card.AdapterId == profile.AdapterId);
             var label = new Label { Content = profile.Name, Target = selector };
-            var save = new Button { Content = profile.HasSession ? "Déconnecter puis appliquer" : "Appliquer",
+            var save = new Button { Content = profile.SessionId is not null ? "Déconnecter puis appliquer" : "Appliquer",
                 Padding = new Thickness(10, 4, 10, 4), IsEnabled = false };
             selector.SelectionChanged += (_, _) => save.IsEnabled = selector.SelectedItem is ComboBoxItem { Tag: Guid id } &&
                 id != profile.AdapterId;
@@ -104,7 +104,7 @@ internal sealed class ManagedAdaptersWindow : Window
                 try
                 {
                     var result = await ActivePipe.Send("AssignManagedAdapter",
-                        assignment: new(profile.ProfileId, profile.AdapterId, id, revision, profile.HasSession));
+                        assignment: new(profile.ProfileId, profile.AdapterId, id, revision, profile.SessionId is not null, profile.SessionId));
                     if (result.Result == "assigned")
                     {
                         window.Close();
@@ -112,7 +112,7 @@ internal sealed class ManagedAdaptersWindow : Window
                         return;
                     }
                     feedback.Text = result.Result == "disconnect_required"
-                        ? "Une session a démarré. Rouvrez cette fenêtre pour confirmer sa déconnexion."
+                        ? "La session a changé. Actualisez les affectations avant de confirmer sa déconnexion."
                         : "Affectation refusée. Vérifiez la carte, la révision et les droits du poste.";
                 }
                 catch (Exception error) when (ServiceError(error))

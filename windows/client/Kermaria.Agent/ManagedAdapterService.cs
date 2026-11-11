@@ -161,7 +161,7 @@ internal static class ManagedAdapterService
         bool canSuspend = NativeLifecycleEnabled && desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.SuspendConnection) == true;
         var assignments = NativeLifecycleEnabled && effective?.Revision == desired.Revision && desired.Permissions.ManageProfilesAndAssignments
             ? effective!.Profiles.Select(profile => new ManagedProfileAssignment(profile.Id, profile.Name, profile.Kind.ToString(),
-                profile.AdapterId, sessions?.Values.Any(session => session.Target.ProfileId == profile.Id) == true)).ToArray()
+                profile.AdapterId, sessions?.Values.SingleOrDefault(session => session.Target.ProfileId == profile.Id)?.Id)).ToArray()
             : null;
         var assignmentCards = assignments is null ? null : effective!.Adapters.Select(adapter =>
             new ManagedAssignmentChoice(adapter.Id, adapter.Name, adapter.Kind.ToString(),

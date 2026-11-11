@@ -7,8 +7,8 @@ public sealed record ManagedAdapterInventory(string State, DateTimeOffset? Obser
     long? AssignmentRevision = null, ManagedProfileAssignment[]? Assignments = null, ManagedAssignmentChoice[]? AssignmentCards = null);
 
 public sealed record ManagedAssignmentChoice(Guid AdapterId, string Name, string Kind, bool Present);
-public sealed record ManagedProfileAssignment(Guid ProfileId, string Name, string Kind, Guid AdapterId, bool HasSession);
-public sealed record ManagedAssignmentInput(Guid ProfileId, Guid ExpectedAdapterId, Guid AdapterId, long Revision, bool DisconnectBeforeApply);
+public sealed record ManagedProfileAssignment(Guid ProfileId, string Name, string Kind, Guid AdapterId, Guid? SessionId);
+public sealed record ManagedAssignmentInput(Guid ProfileId, Guid ExpectedAdapterId, Guid AdapterId, long Revision, bool DisconnectBeforeApply, Guid? ExpectedSessionId = null);
 
 public sealed record ManagedOverrideInput(string Secret, string Reason, int? DurationSeconds = null);
 public sealed record ManagedOverrideReply(string State, DateTimeOffset? Until = null, DateTimeOffset? RetryAt = null);

@@ -453,7 +453,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             var session = sessions.Reservations.SingleOrDefault(item => item.Target.ProfileId == profile.Id);
             if (session is not null)
             {
-                if (!input.DisconnectBeforeApply)
+                if (!input.DisconnectBeforeApply || input.ExpectedSessionId != session.SessionId)
                     return "disconnect_required";
                 await sessions.DisconnectAsync(session.Target, session.SessionId, stop);
             }

@@ -96,7 +96,7 @@ internal static class ActiveProtocol
             cards.Any(card => card is null || card.AdapterId == Guid.Empty || !ValidText(card.Name, 128) ||
                 card.Kind is not ("L2" or "L3")) || cards.Select(card => card.AdapterId).Distinct().Count() != cards.Length)
             return false;
-        return inventory.Assignments.All(profile => profile is not null && profile.ProfileId != Guid.Empty &&
+        return inventory.Assignments.All(profile => profile is not null && profile.ProfileId != Guid.Empty && profile.SessionId != Guid.Empty &&
             ValidText(profile.Name, 128) && cards.Any(card => card.AdapterId == profile.AdapterId && card.Kind == profile.Kind)) &&
             inventory.Assignments.Select(profile => profile.ProfileId).Distinct().Count() == inventory.Assignments.Length;
     }
