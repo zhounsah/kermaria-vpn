@@ -43,6 +43,14 @@ public sealed class ManagedChannelPeer
         }, stop);
     }
 
+    public Task<ObservedState> ReadObservationAsync(CancellationToken stop) =>
+        ExchangeAsync(new(ManagedValidation.Version, ManagementRequestKind.Observe, null, null), reply =>
+        {
+            var observation = reply.Observation ?? throw new InvalidDataException("Observation machine manquante.");
+            ManagedValidation.Validate(observation, scope);
+            return observation;
+        }, stop);
+
     public Task PingAsync(CancellationToken stop) =>
         ExchangeAsync(new(ManagedValidation.Version, ManagementRequestKind.Ping, null, null),
             reply => reply.Kind == ManagementReplyKind.Pong

@@ -94,6 +94,7 @@ internal sealed class ManagedAdapterEndpoint(string root)
         var scope = initial.Enrollment.Scope;
         long sentRevision = 0;
         var nextPing = DateTimeOffset.MinValue;
+        var nextObservation = DateTimeOffset.MinValue;
         var nextAuthorization = DateTimeOffset.MinValue;
         var nextOperationAttempt = DateTimeOffset.MinValue;
         while (!stop.IsCancellationRequested)
@@ -139,6 +140,13 @@ internal sealed class ManagedAdapterEndpoint(string root)
                 nextOperationAttempt = clock.GetUtcNow().AddSeconds(10);
             }
 
+            if (desired is not null && (sendConfiguration || sendOperation || now >= nextObservation))
+            {
+                var observation = await peer.ReadObservationAsync(token);
+                ReadJournal(directory, scope, journal => journal.RecordObservation(observation, clock.GetUtcNow()));
+                nextObservation = clock.GetUtcNow().AddSeconds(30);
+            }
+
             if (now >= nextPing)
             {
                 await peer.PingAsync(token);
@@ -147,6 +155,8 @@ internal sealed class ManagedAdapterEndpoint(string root)
             await Task.Delay(TimeSpan.FromSeconds(3), clock, stop);
         }
     }
+
+    internal bool IsOnline(string organization, string client) => online.ContainsKey(MachineDirectory(organization, client));
 
     internal T WithEnrollment<T>(string organization, string client, DateTimeOffset now,
         Func<ManagedMachineJournal, MachineScope, T> action)

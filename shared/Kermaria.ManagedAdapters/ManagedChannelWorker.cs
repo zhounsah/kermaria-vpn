@@ -9,7 +9,8 @@ public interface IManagedOperationExecutor
 }
 
 // A service supplies an already authenticated socket and its native executor.
-public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManagedOperationExecutor executor, TimeProvider clock)
+public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManagedOperationExecutor executor, TimeProvider clock,
+    Func<MachineJournalState, CancellationToken, Task<ObservedState>>? observe = null)
 {
     public Task RunAsync(WebSocket socket, CancellationToken stop) =>
         journal.RunChannelAsync(() => ProcessAsync(socket, stop));
@@ -25,6 +26,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
             {
                 ManagementRequestKind.Configuration => ReceiveConfiguration(request.Configuration!),
                 ManagementRequestKind.Operation => await ReceiveOperationAsync(request.Operation!, stop),
+                ManagementRequestKind.Observe => await ObserveAsync(stop),
                 ManagementRequestKind.Ping => new(ManagedValidation.Version, ManagementReplyKind.Pong, null, null),
                 _ => throw new InvalidDataException("Type de commande administrée inconnu.")
             };
@@ -33,6 +35,31 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
 
         if (socket.State == WebSocketState.CloseReceived)
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty, stop);
+    }
+
+    private async Task<ManagementReply> ObserveAsync(CancellationToken stop)
+    {
+        var state = journal.Read();
+        var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
+        ObservedState observation;
+        if (observe is null)
+        {
+            var result = state.Operations.LastOrDefault(entry => entry.Operation.Kind == OperationKind.ApplyConfiguration &&
+                entry.Operation.ConfigurationRevision == desired.Revision)?.Result;
+            var status = result?.Status == OperationStatus.Failed ? ApplicationStatus.Failed : ApplicationStatus.Pending;
+            observation = new(ManagedValidation.Version, state.Scope, desired.Revision, state.Applied?.Revision,
+                status, clock.GetUtcNow(),
+                [.. desired.Adapters.Select(adapter => new AdapterObservation(adapter.Id, adapter.Generation,
+                    AdapterStatus.Unavailable, null, null, []))], result?.ErrorCode);
+        }
+        else
+        {
+            observation = await observe(state, stop);
+        }
+        ManagedValidation.Validate(observation, state.Scope);
+        if (observation.DesiredRevision != desired.Revision)
+            throw new InvalidDataException("Observation liée à une autre révision.");
+        return new(ManagedValidation.Version, ManagementReplyKind.Observation, null, null, observation);
     }
 
     private ManagementReply ReceiveConfiguration(DesiredConfiguration configuration)

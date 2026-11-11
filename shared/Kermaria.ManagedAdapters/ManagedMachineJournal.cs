@@ -8,7 +8,8 @@ public sealed record JournaledOperation(ManagedOperation Operation, OperationRes
     DesiredConfiguration? Configuration);
 
 public sealed record MachineJournalState(int Version, MachineScope Scope, DesiredConfiguration? Desired,
-    DesiredConfiguration? Applied, ImmutableArray<Guid> RetiredAdapters, ImmutableArray<JournaledOperation> Operations);
+    DesiredConfiguration? Applied, ImmutableArray<Guid> RetiredAdapters, ImmutableArray<JournaledOperation> Operations,
+    ObservedState? LastObservation = null, DateTimeOffset? LastObservationReceivedAt = null);
 
 public sealed record OperationReceipt(OperationResult Result, bool MayStart);
 
@@ -120,6 +121,22 @@ public sealed class ManagedMachineJournal : IDisposable
         }
     }
 
+    public bool RecordObservation(ObservedState observation, DateTimeOffset receivedAt)
+    {
+        lock (gate)
+        {
+            CheckReady();
+            ManagedValidation.Validate(observation, scope);
+            if (observation.DesiredRevision != state.Desired?.Revision)
+                return false;
+            if (state.LastObservationReceivedAt > receivedAt || receivedAt == default)
+                throw new InvalidDataException("Date de réception d’observation incohérente.");
+            ValidateObservation(observation, state);
+            Save(state with { LastObservation = observation, LastObservationReceivedAt = receivedAt });
+            return true;
+        }
+    }
+
     public OperationReceipt Begin(ManagedOperation operation, DateTimeOffset now, bool recordExpired = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -172,7 +189,10 @@ public sealed class ManagedMachineJournal : IDisposable
             var applied = result.Status == OperationStatus.Applied && entry.Configuration is not null
                 ? entry.Configuration : state.Applied;
             var updated = entry with { Result = result, Configuration = null };
-            Save(state with { Applied = applied, Operations = state.Operations.Replace(entry, updated) });
+            bool changed = applied?.Revision != state.Applied?.Revision;
+            Save(state with { Applied = applied, Operations = state.Operations.Replace(entry, updated),
+                LastObservation = changed ? null : state.LastObservation,
+                LastObservationReceivedAt = changed ? null : state.LastObservationReceivedAt });
             return result;
         }
     }
@@ -201,6 +221,18 @@ public sealed class ManagedMachineJournal : IDisposable
                 throw new InvalidDataException("Révision appliquée incohérente.");
         }
 
+        if ((candidate.LastObservation is null) != (candidate.LastObservationReceivedAt is null) ||
+            candidate.LastObservationReceivedAt == default(DateTimeOffset))
+            throw new InvalidDataException("Réception d’observation incohérente.");
+        if (candidate.LastObservation is { } observation)
+        {
+            ManagedValidation.Validate(observation, scope);
+            if (observation.DesiredRevision > candidate.Desired?.Revision || candidate.Desired is null)
+                throw new InvalidDataException("Révision observée incohérente.");
+            if (observation.DesiredRevision == candidate.Desired.Revision)
+                ValidateObservation(observation, candidate);
+        }
+
         var ids = new HashSet<Guid>();
         var pending = false;
         foreach (var entry in candidate.Operations)
@@ -225,6 +257,15 @@ public sealed class ManagedMachineJournal : IDisposable
             else if (IsPending(entry) && operation.Kind == OperationKind.ApplyConfiguration)
                 throw new InvalidDataException("Instantané d’application manquant.");
         }
+    }
+
+    private static void ValidateObservation(ObservedState observation, MachineJournalState current)
+    {
+        var desired = current.Desired ?? throw new InvalidDataException("Configuration observée manquante.");
+        var known = desired.Adapters.Concat(current.Applied?.Adapters ?? []);
+        if (observation.Adapters.Any(adapter => !known.Any(item =>
+            item.Id == adapter.AdapterId && item.Generation == adapter.AdapterGeneration)))
+            throw new InvalidDataException("Observation liée à une autre carte ou génération.");
     }
 
     private byte[] ReadBytes()

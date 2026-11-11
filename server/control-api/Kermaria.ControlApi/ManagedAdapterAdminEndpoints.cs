@@ -23,7 +23,7 @@ internal static class ManagedAdapterAdminEndpoints
             {
                 var snapshot = authority.WithEnrollment(actor.Organization, client, clock.GetUtcNow(),
                     (journal, _) => journal.Read());
-                return Task.FromResult<IResult>(Results.Ok(snapshot));
+                return Task.FromResult<IResult>(Results.Ok(new { online = authority.IsOnline(actor.Organization, client), snapshot }));
             }));
 
         app.MapPut(BasePath + "/enrollment/{enrollmentId:guid}", (HttpContext context, string client, Guid enrollmentId) =>

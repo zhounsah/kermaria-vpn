@@ -11,7 +11,7 @@ namespace Kermaria.Agent;
 internal static class ManagedAdapterService
 {
     private sealed record Settings(string Schema, MachineScope Scope, string Endpoint,
-        string ServerCertificateSha256, string ClientCertificateSha256);
+        string ServerCertificateSha256, string ClientCertificateSha256, Guid? LabGuestSmbiosUuid = null);
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -36,31 +36,64 @@ internal static class ManagedAdapterService
     {
         if (!File.Exists(SettingsPath))
             return;
+
+        try
+        {
+            var initial = Load();
+            using var journal = new ManagedMachineJournal(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
+            using var native = initial.LabGuestSmbiosUuid is Guid guestUuid
+                ? new ManagedWintunExecutor(journal, initial.Scope, guestUuid) : null;
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            var restoring = native?.RestoreAsync(audit, lifetime.Token);
+            IManagedOperationExecutor executor = native is null ? new UnavailableExecutor() : native;
+            var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
+                native is null ? null : native.ObserveAsync);
+            try
+            {
+                await ConnectUntilStoppedAsync(initial, worker, audit, stop);
+            }
+            finally
+            {
+                await lifetime.CancelAsync();
+                if (restoring is not null)
+                {
+                    try { await restoring; }
+                    catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception error) when (ChannelError(error)) { audit("channel_unavailable"); }
+    }
+
+    private static async Task ConnectUntilStoppedAsync(Settings initial, ManagedChannelWorker worker,
+        Action<string> audit, CancellationToken stop)
+    {
         while (!stop.IsCancellationRequested)
         {
             try
             {
                 var settings = Load();
-                using var journal = new ManagedMachineJournal(DirectoryPath, settings.Scope, CheckDirectory, CheckFile);
+                if (settings.Scope != initial.Scope || settings.LabGuestSmbiosUuid != initial.LabGuestSmbiosUuid)
+                    throw new InvalidDataException("Périmètre machine modifié depuis le démarrage.");
                 using var certificate = LabServiceCertificates.Find(StoreName.My, Hash(settings.ClientCertificateSha256),
                     requirePrivateKey: true);
-                var worker = new ManagedChannelWorker(journal, new UnavailableExecutor(), TimeProvider.System);
                 var client = new ManagedChannelClient(worker);
                 await client.ConnectAsync(new Uri(settings.Endpoint, UriKind.Absolute), certificate,
                     Hash(settings.ServerCertificateSha256), stop);
                 audit("channel_closed");
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
-            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
-                WebSocketException or HttpRequestException or CryptographicException or JsonException or ArgumentException or
-                FormatException or System.Security.SecurityException or InvalidOperationException)
-            {
-                audit("channel_unavailable");
-            }
-            try { await Task.Delay(TimeSpan.FromSeconds(10), stop); }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+            catch (Exception error) when (ChannelError(error)) { audit("channel_unavailable"); }
+
+            await Task.Delay(TimeSpan.FromSeconds(10), stop);
         }
     }
+
+    private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
+        WebSocketException or HttpRequestException or CryptographicException or JsonException or ArgumentException or
+        FormatException or System.Security.SecurityException or InvalidOperationException or System.Management.ManagementException or
+        System.Net.NetworkInformation.NetworkInformationException or System.ComponentModel.Win32Exception;
 
     private static Settings Load()
     {

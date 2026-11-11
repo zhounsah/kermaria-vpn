@@ -158,6 +158,11 @@ static async Task RunChannelAsync(ManagedMachineJournal journal, DesiredConfigur
     var result = await peer.SendOperationAsync(operation, stop);
     Check(result.Status == OperationStatus.Applied && journal.Read().Applied?.Revision == newer.Revision);
     Check(await peer.SendOperationAsync(operation, stop) == result && executor.Executions == 1);
+    var inventory = await peer.ReadObservationAsync(stop);
+    Check(inventory.DesiredRevision == newer.Revision && inventory.AppliedRevision == newer.Revision &&
+        inventory.Status == ApplicationStatus.Pending);
+    Check(journal.RecordObservation(inventory, DateTimeOffset.UtcNow));
+    Check(journal.Read().LastObservation == inventory);
     await server.CloseAsync(WebSocketCloseStatus.NormalClosure, string.Empty, stop);
     await processing;
 }

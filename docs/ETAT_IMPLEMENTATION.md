@@ -1032,5 +1032,5 @@ Sources 1195b85b et 90a68acb ; relais/wrapper 0.6.2 et API/Web 0.6.3 déployés,
 ### Contrat et rapprochement calculé (AG01 et préparation AG03)
 
 - [Contrats et règles du module](../shared/Kermaria.ManagedAdapters/README.md). Le scénario local unique compile la bibliothèque et vérifie le cycle d'une configuration, d'une commande et d'une observation ainsi que le calcul des actions pour une carte manquante ou active.
-- AG02 reste à réaliser. L'API machine possède déjà une authentification par certificat et un inventaire MSI. Ces mécanismes sont des points d'intégration pour un enrôlement explicite et un canal de gestion des adaptateurs. L'identité du produit installé et le certificat existant ne prouvent pas une délégation de gestion des cartes.
+- AG02 : enrôlement dédié, WebSocket machine, API d’administration, ordres idempotents et accusés raccordés dans le code. API et agent compilés. Le scénario local utilise une boucle WebSocket et un exécuteur simulé. Le handshake mTLS Windows et l’application distante restent à qualifier.
 - AG03 reste à raccorder à un magasin machine protégé, à l'inventaire natif et à un exécuteur sérialisé. AG04–AG08 restent ouverts. Aucun pilote, service, tunnel, carte, route, DNS ni paramètre HOME.BZH n'a été modifié pendant ce lot.

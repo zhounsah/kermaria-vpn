@@ -115,6 +115,19 @@ public sealed class WintunDevice : IDisposable
         }
     }
 
+    internal Guid GetInterfaceGuid()
+    {
+        lock (gate)
+        {
+            ThrowIfDisposed();
+            if (adapter == IntPtr.Zero) throw new InvalidOperationException("Adaptateur Wintun absent.");
+            getAdapterLuid!(adapter, out ulong luid);
+            uint result = ConvertInterfaceLuidToGuid(ref luid, out Guid id);
+            if (result != 0 || id == Guid.Empty) throw new Win32Exception((int)result);
+            return id;
+        }
+    }
+
     /// <summary>Identifie exactement l'interface Windows ouverte par Wintun.</summary>
     public uint GetInterfaceIndex()
     {
@@ -277,6 +290,7 @@ public sealed class WintunDevice : IDisposable
     [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DuplicateHandle(IntPtr sourceProcess, IntPtr source, IntPtr targetProcess, out IntPtr target, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
+    [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToGuid(ref ulong luid, out Guid id);
     [DllImport("iphlpapi.dll", SetLastError = false)] private static extern uint ConvertInterfaceLuidToIndex(ref ulong luid, out uint index);
 }
 

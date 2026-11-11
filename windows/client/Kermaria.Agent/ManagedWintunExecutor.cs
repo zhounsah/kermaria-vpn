@@ -1,0 +1,331 @@
+using System.Collections.Immutable;
+using System.ComponentModel;
+using System.Management;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Security.Cryptography;
+using System.Text;
+using Kermaria.ManagedAdapters;
+
+namespace Kermaria.Agent;
+
+internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, MachineScope scope, Guid guestUuid) :
+    IManagedOperationExecutor, IDisposable
+{
+    private sealed record Owned(ManagedAdapter Adapter, Guid WindowsId, WintunDevice Device);
+    private sealed record WindowsAdapter(Guid Id, string Name);
+    private readonly Dictionary<Guid, Owned> owned = [];
+    private readonly SemaphoreSlim gate = new(1, 1);
+
+    public async Task<OperationResult> ExecuteAsync(JournaledOperation entry, CancellationToken stop)
+    {
+        if (!Supported(entry.Configuration))
+            return Result(entry, "native_provider_unavailable");
+        await gate.WaitAsync(stop);
+        try
+        {
+            L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            var prior = journal.Read().Applied;
+            await ApplyAsync(prior, entry.Configuration!, stop);
+            return Result(entry, null);
+        }
+        catch (Exception error) when (NativeError(error))
+        {
+            return Result(entry, "native_reconciliation_failed");
+        }
+        finally { gate.Release(); }
+    }
+
+    public async Task<OperationResult?> RecoverAsync(JournaledOperation entry, CancellationToken stop)
+    {
+        if (!Supported(entry.Configuration))
+            return null;
+        await gate.WaitAsync(stop);
+        try
+        {
+            L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            var plan = Plan(journal.Read().Applied, entry.Configuration!);
+            return Result(entry, plan.Changes.IsEmpty ? null : "native_state_unconfirmed");
+        }
+        catch (Exception error) when (NativeError(error))
+        {
+            return Result(entry, "native_state_unconfirmed");
+        }
+        finally { gate.Release(); }
+    }
+
+    internal async Task<ObservedState> ObserveAsync(MachineJournalState state, CancellationToken stop)
+    {
+        var desired = state.Desired ?? throw new InvalidDataException("Configuration centrale manquante.");
+        await gate.WaitAsync(stop);
+        try
+        {
+            var windows = ReadWindowsAdapters();
+            var observations = desired.Adapters.Select(adapter => Observe(adapter, windows)).ToImmutableArray();
+            var latest = state.Operations.LastOrDefault(entry => entry.Operation.Kind == OperationKind.ApplyConfiguration &&
+                entry.Operation.ConfigurationRevision == desired.Revision)?.Result;
+            bool matches = Supported(desired) && state.Applied?.Revision == desired.Revision &&
+                observations.Zip(desired.Adapters).All(pair => pair.First.Status == AdapterStatus.Present &&
+                    pair.First.WindowsName == pair.Second.Name);
+            var status = latest?.Status == OperationStatus.Failed ? ApplicationStatus.Failed :
+                matches ? ApplicationStatus.Applied : ApplicationStatus.Pending;
+            return new(ManagedValidation.Version, scope, desired.Revision, state.Applied?.Revision, status,
+                DateTimeOffset.UtcNow, observations, latest?.ErrorCode);
+        }
+        finally { gate.Release(); }
+    }
+
+    internal async Task RestoreAsync(Action<string> audit, CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        while (await timer.WaitForNextTickAsync(stop))
+        {
+            await gate.WaitAsync(stop);
+            try
+            {
+                var state = journal.Read();
+                if (!Supported(state.Applied) || state.Applied?.Revision != state.Desired?.Revision ||
+                    state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
+                    continue;
+                L3ServiceLab.ValidateCurrentGuest(guestUuid);
+                var config = state.Applied!;
+                var plan = Plan(config, config);
+                foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create))
+                {
+                    await CreateAsync(change.Adapter, stop);
+                    audit("adapter_recreated");
+                }
+            }
+            catch (Exception error) when (NativeError(error)) { audit("adapter_inventory_unavailable"); }
+            finally { gate.Release(); }
+        }
+    }
+
+    private static bool Supported(DesiredConfiguration? configuration) =>
+        configuration is { Profiles.IsEmpty: true, AlwaysOnProfileId: null } &&
+        configuration.Adapters.All(adapter => adapter.Kind == AdapterKind.L3);
+
+    private AdapterReconciliationPlan Plan(DesiredConfiguration? prior, DesiredConfiguration desired)
+    {
+        if (prior is not null && !Supported(prior))
+            throw new InvalidOperationException("État antérieur hors du fournisseur Wintun.");
+        var windows = ReadWindowsAdapters();
+        var known = (prior?.Adapters ?? []).Concat(desired.Adapters).DistinctBy(adapter => adapter.Id);
+        var observed = new ObservedState(ManagedValidation.Version, scope, desired.Revision, prior?.Revision,
+            ApplicationStatus.Pending, DateTimeOffset.UtcNow,
+            [.. known.Select(adapter => Observe(adapter, windows))], null);
+        return AdapterReconciliation.Plan(prior, desired, observed, [], false, scope);
+    }
+
+    private async Task ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, CancellationToken stop)
+    {
+        var plan = Plan(prior, desired);
+        var requestedNames = desired.Adapters.Select(adapter => adapter.Name).ToArray();
+        if (requestedNames.Any(name => name.Length > 127 || name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0))
+            throw new InvalidDataException("Nom d’interface Windows invalide.");
+
+        var created = new List<Owned>();
+        try
+        {
+            foreach (var change in plan.Changes)
+            {
+                stop.ThrowIfCancellationRequested();
+                switch (change.Kind)
+                {
+                    case AdapterChangeKind.Create:
+                        created.Add(await CreateAsync(change.Adapter, stop));
+                        break;
+                    case AdapterChangeKind.Rename:
+                        await RenameAsync(change, stop);
+                        break;
+                    case AdapterChangeKind.Remove:
+                        await RemoveAsync(change, stop);
+                        break;
+                }
+            }
+            if (!Plan(prior, desired).Changes.IsEmpty)
+                throw new InvalidOperationException("État natif final non confirmé.");
+        }
+        catch
+        {
+            foreach (var item in created.AsEnumerable().Reverse())
+            {
+                if (owned.Remove(item.Adapter.Id))
+                    item.Device.Dispose();
+            }
+            throw;
+        }
+    }
+
+    private async Task<Owned> CreateAsync(ManagedAdapter adapter, CancellationToken stop)
+    {
+        var before = ReadWindowsAdapters();
+        if (before.Any(item => item.Name.Equals(adapter.Name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Nom Windows déjà utilisé.");
+        if (owned.Remove(adapter.Id, out var stale))
+        {
+            if (before.Any(item => item.Id == stale.WindowsId))
+            {
+                owned.Add(adapter.Id, stale);
+                throw new InvalidOperationException("L’interface est encore présente.");
+            }
+            stale.Device.Dispose();
+        }
+        var requested = RequestedGuid(adapter);
+        if (before.Any(item => item.Id == requested))
+            throw new InvalidOperationException("L’identité Windows demandée est déjà occupée.");
+
+        var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
+        try
+        {
+            // Wintun may rename a foreign alias on a duplicate. Pass a random internal name, never the desired alias.
+            string internalName = "Kermaria-" + Guid.NewGuid().ToString("N");
+            if (before.Any(item => item.Name.Equals(internalName, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Nom interne Windows déjà utilisé.");
+            device.Open(internalName, create: true, tunnelType: "Kermaria Managed", requestedGuid: requested);
+            var actual = device.GetInterfaceGuid();
+            if (before.Any(item => item.Id == actual))
+                throw new InvalidOperationException("L’interface Windows préexistante ne peut pas être adoptée.");
+            await RequireAsync(actual, internalName, stop);
+            await RenameExactAsync(actual, adapter.Name, stop);
+            var result = new Owned(adapter, actual, device);
+            owned.Add(adapter.Id, result);
+            return result;
+        }
+        catch
+        {
+            device.Dispose();
+            throw;
+        }
+    }
+
+    private async Task RenameAsync(AdapterChange change, CancellationToken stop)
+    {
+        var item = RequireOwnership(change);
+        await RenameExactAsync(item.WindowsId, change.Adapter.Name, stop);
+        owned[change.Adapter.Id] = item with { Adapter = change.Adapter };
+    }
+
+    private static async Task RenameExactAsync(Guid windowsId, string name, CancellationToken stop)
+    {
+        var snapshot = ReadWindowsAdapters();
+        if (snapshot.Any(adapter => adapter.Id != windowsId &&
+            adapter.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Nom Windows déjà utilisé.");
+
+        using var search = new ManagementObjectSearcher(@"root\StandardCimv2",
+            $"SELECT * FROM MSFT_NetAdapter WHERE InterfaceGuid = '{windowsId:B}' OR InterfaceGuid = '{windowsId:D}'");
+        using var results = search.Get();
+        var rows = results.Cast<ManagementObject>().ToArray();
+        try
+        {
+            if (rows.Length != 1 || !Guid.TryParse(rows[0]["InterfaceGuid"] as string, out var target) || target != windowsId)
+                throw new InvalidOperationException("Cible de renommage Windows non confirmée.");
+            using var input = rows[0].GetMethodParameters("Rename");
+            input["NewName"] = name;
+            using var output = rows[0].InvokeMethod("Rename", input, null);
+            if (output?["ReturnValue"] is not uint code || code != 0)
+                throw new InvalidOperationException("Renommage Windows refusé.");
+        }
+        finally
+        {
+            foreach (var row in rows)
+                row.Dispose();
+        }
+        await RequireAsync(windowsId, name, stop);
+    }
+
+    private async Task RemoveAsync(AdapterChange change, CancellationToken stop)
+    {
+        var item = RequireOwnership(change);
+        owned.Remove(change.Adapter.Id);
+        item.Device.Dispose();
+        await RequireAsync(item.WindowsId, null, stop);
+    }
+
+    private Owned RequireOwnership(AdapterChange change)
+    {
+        if (!owned.TryGetValue(change.Adapter.Id, out var item) || item.Adapter.Generation != change.Adapter.Generation ||
+            item.WindowsId != change.WindowsInterfaceId || item.Device.GetInterfaceGuid() != item.WindowsId)
+            throw new InvalidOperationException("Propriété de l’interface Windows non confirmée.");
+        return item;
+    }
+
+    private AdapterObservation Observe(ManagedAdapter adapter, WindowsAdapter[] windows)
+    {
+        if (adapter.Kind != AdapterKind.L3)
+            return new(adapter.Id, adapter.Generation, AdapterStatus.Unavailable, null, null, []);
+        if (owned.TryGetValue(adapter.Id, out var own))
+        {
+            if (own.Adapter.Generation != adapter.Generation)
+                throw new InvalidOperationException("Génération de carte observée incohérente.");
+            if (windows.SingleOrDefault(item => item.Id == own.WindowsId) is { } item)
+            {
+                if (own.Device.GetInterfaceGuid() != item.Id)
+                    throw new InvalidOperationException("Identité Windows observée non confirmée.");
+                return new(adapter.Id, adapter.Generation, AdapterStatus.Present, item.Id, item.Name, ReadAddresses(item.Id));
+            }
+        }
+
+        bool collision = windows.Any(item => item.Id == RequestedGuid(adapter) ||
+            item.Name.Equals(adapter.Name, StringComparison.OrdinalIgnoreCase));
+        return new(adapter.Id, adapter.Generation, collision ? AdapterStatus.Unavailable : AdapterStatus.Missing, null, null, []);
+    }
+
+    private static async Task RequireAsync(Guid id, string? name, CancellationToken stop)
+    {
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            var current = ReadWindowsAdapters().SingleOrDefault(adapter => adapter.Id == id);
+            if (name is null ? current is null : current?.Name == name)
+                return;
+            await Task.Delay(TimeSpan.FromMilliseconds(125), stop);
+        }
+        throw new InvalidOperationException("État de l’interface Windows non confirmé.");
+    }
+
+    private static WindowsAdapter[] ReadWindowsAdapters()
+    {
+        using var search = new ManagementObjectSearcher(@"root\StandardCimv2", "SELECT InterfaceGuid, Name FROM MSFT_NetAdapter");
+        using var results = search.Get();
+        var adapters = new List<WindowsAdapter>();
+        foreach (ManagementObject item in results)
+        {
+            using (item)
+                if (Guid.TryParse(item["InterfaceGuid"] as string, out var guid) && guid != Guid.Empty &&
+                    item["Name"] is string name && name.Length != 0)
+                    adapters.Add(new(guid, name));
+        }
+        return [.. adapters];
+    }
+
+    private static ImmutableArray<string> ReadAddresses(Guid id)
+    {
+        var adapter = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(item =>
+            Guid.TryParse(item.Id, out var guid) && guid == id);
+        if (adapter is null)
+            return [];
+        return [.. adapter.GetIPProperties().UnicastAddresses
+            .Where(item => !item.Address.Equals(IPAddress.Any) && !item.Address.Equals(IPAddress.IPv6Any))
+            .Select(item => $"{new IPAddress(item.Address.GetAddressBytes())}/{item.PrefixLength}").Distinct().Take(16)];
+    }
+
+    private Guid RequestedGuid(ManagedAdapter adapter) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes($"Kermaria VPN managed Wintun v1\n{scope.EnrollmentId:D}\n{adapter.Id:D}")).AsSpan(0, 16));
+
+    private static bool NativeError(Exception error) => error is IOException or InvalidDataException or ManagementException or
+        NetworkInformationException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or
+        ArgumentException or System.Security.SecurityException;
+
+    private static OperationResult Result(JournaledOperation entry, string? error) =>
+        entry.Result with { Status = error is null ? OperationStatus.Applied : OperationStatus.Failed,
+            ReportedAt = DateTimeOffset.UtcNow, ErrorCode = error };
+
+    public void Dispose()
+    {
+        foreach (var item in owned.Values)
+            item.Device.Dispose();
+        owned.Clear();
+        gate.Dispose();
+    }
+}
