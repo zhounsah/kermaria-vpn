@@ -30,7 +30,7 @@ public static class AdapterReconciliation
             foreach (var candidate in resourceCandidates)
             {
                 var configured = previous.GetValueOrDefault(candidate.Id) ?? next.GetValueOrDefault(candidate.Id);
-                if (configured is not null && (configured.Kind != candidate.Kind || configured.Generation != candidate.Generation))
+                if (configured is not null && (configured.Kind != candidate.Kind || configured.Generation != candidate.Generation || configured.MacHex != candidate.MacHex))
                     throw new InvalidDataException("Ressource en attente liée à une autre génération ou à un autre type.");
                 previous.TryAdd(candidate.Id, candidate);
             }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ManagedConfigurationEditor } from "./ManagedConfigurationEditor";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
-type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number };
+type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number; mac_hex?: string | null; macHex?: string | null };
 type Profile = { id: string; name: string; adapterId: string; accessProfileId: string; defaultTrafficMode?: string };
 type Policy = { scope: Scope; revision: number; adapters: Adapter[]; profiles: Profile[]; alwaysOnProfileId: string | null };
 type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "revoked" | "expired" | "pending"; online: boolean };
@@ -251,7 +251,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
           const native = observed?.adapters.find(item => item.adapterId === adapter.id);
           const session = observed?.sessions?.find(item => item.target.adapterId === adapter.id);
           const temporary = session?.id === observed?.temporarySessionId ? session : undefined;
-          return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}</td>
+          return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}{(adapter.mac_hex ?? adapter.macHex) ? <div><small>MAC d├®clar├®e : {adapter.mac_hex ?? adapter.macHex}</small></div> : null}</td>
             <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td>
             <td>{temporary ? <div>
               {applied?.profiles.find(profile => profile.id === temporary.target.profileId)?.name ?? "Profil provisionné"}
@@ -278,7 +278,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
         <thead><tr><th>Carte</th><th>État Windows</th><th>Adresses</th></tr></thead><tbody>
           {retiredResources.map(adapter => {
             const native = observed?.adapters.find(current => current.adapterId === adapter.id);
-            return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}</td>
+            return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}{(adapter.mac_hex ?? adapter.macHex) ? <div><small>MAC d├®clar├®e : {adapter.mac_hex ?? adapter.macHex}</small></div> : null}</td>
               <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td></tr>;
           })}
         </tbody></table></div> : null}

@@ -120,7 +120,7 @@ internal sealed class DriverControlLab : IDisposable
         var generation = BinaryPrimitives.ReadUInt64LittleEndian(output.AsSpan(16));
         var instanceId = output.AsSpan(24, 16).ToArray();
         var mac = output.AsSpan(40, 6).ToArray();
-        if (generation == 0 || instanceId.All(b => b == 0) || (mac[0] & 3) != 2)
+        if (generation == 0 || instanceId.All(b => b == 0) || (mac[0] & 1) != 0 || mac.All(b => b == 0))
             throw new InvalidDataException("Identité ou MAC pilote invalide");
         return new DriverIdentityLab(luid, generation, instanceId, mac);
     }

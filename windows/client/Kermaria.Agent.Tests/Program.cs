@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--mac-selection"))
+{
+    MacSelectionTests.Run();
+    return;
+}
 if (args.Contains("--tap-quic"))
 {
     await TapWindows6QuicBridgeLabTests.RunAsync();

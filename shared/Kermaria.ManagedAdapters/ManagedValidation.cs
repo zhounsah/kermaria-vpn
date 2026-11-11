@@ -19,12 +19,15 @@ public static class ManagedValidation
 
         var adapters = new Dictionary<Guid, ManagedAdapter>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var assignedMacs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var adapter in configuration.Adapters)
         {
             Require(adapter is not null && adapter.Id != Guid.Empty &&
                 adapter.Generation > 0 && adapter.Generation <= configuration.Revision &&
                 Enum.IsDefined(adapter.Kind) && ValidName(adapter.Name), "Carte administrée invalide.");
             Require(adapters.TryAdd(adapter.Id, adapter) && names.Add(adapter.Name), "Carte administrée dupliquée.");
+            Require(ValidMac(adapter.MacHex) && (adapter.MacHex is null || assignedMacs.Add(adapter.MacHex)),
+                "Adresse MAC invalide ou dupliquee.");
         }
 
         var profileIds = new HashSet<Guid>();
@@ -52,7 +55,7 @@ public static class ManagedValidation
         foreach (var adapter in adapters)
             Require(adapter is not null && adapter.Id != Guid.Empty && ids.Add(adapter.Id) &&
                 adapter.Generation > 0 && adapter.Generation <= revision && Enum.IsDefined(adapter.Kind) &&
-                ValidName(adapter.Name), "Ressource native en attente invalide.");
+                ValidName(adapter.Name) && ValidMac(adapter.MacHex), "Ressource native en attente invalide.");
     }
 
     public static RevisionDecision CompareRevision(DesiredConfiguration? previous,
@@ -76,7 +79,7 @@ public static class ManagedValidation
         foreach (var adapter in candidate.Adapters)
         {
             if (prior.TryGetValue(adapter.Id, out var old))
-                Require(old.Kind == adapter.Kind && old.Generation == adapter.Generation,
+                Require(old.Kind == adapter.Kind && old.Generation == adapter.Generation && old.MacHex == adapter.MacHex,
                     "Type ou génération d’une carte existante modifiés.");
             else
                 Require(adapter.Generation > previous.Revision, "Génération de nouvelle carte périmée.");
@@ -313,6 +316,16 @@ public static class ManagedValidation
     private static void ValidateList<T>(ImmutableArray<T> items, int maximum) =>
         Require(!items.IsDefault && items.Length <= maximum, "Liste absente ou trop longue.");
 
+    // A chosen MAC is canonical uppercase hex. The U/L bit is not forced.
+    // Only unicast, nonzero values may identify a VPN adapter.
+    private static bool ValidMac(string? value)
+    {
+        if (value is null) return true;
+        if (value.Length != 12 || !value.All(c => char.IsAsciiDigit(c) || c is >= 'A' and <= 'F'))
+            return false;
+        var address = Convert.FromHexString(value);
+        return (address[0] & 1) == 0 && address.Any(b => b != 0);
+    }
     private static bool ValidName(string? name) => name is { Length: > 0 and <= 128 } &&
         name == name.Trim() && !name.Any(char.IsControl);
 

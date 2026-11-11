@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace Kermaria.ManagedAdapters;
 
@@ -15,7 +16,8 @@ public enum OverrideAction { SuspendConnection = 1, UseProvisionedProfile, Assig
 
 public sealed record MachineScope(string OrganizationId, string MachineId, Guid EnrollmentId);
 public sealed record Enrollment(int Version, MachineScope Scope, long Generation, EnrollmentStatus Status);
-public sealed record ManagedAdapter(Guid Id, long Generation, string Name, AdapterKind Kind);
+public sealed record ManagedAdapter(Guid Id, long Generation, string Name, AdapterKind Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MacHex = null);
 public sealed record NetworkSettings(AddressMode AddressMode, ImmutableArray<string> Addresses,
     ImmutableArray<string> Routes, ImmutableArray<string> DnsServers);
 public sealed record MachineProfile(Guid Id, string Name, AdapterKind Kind, Guid AdapterId, string AccessProfileId,

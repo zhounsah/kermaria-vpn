@@ -80,8 +80,8 @@ public sealed class IpOverEthernetAdapter
 
     private static byte[] ValidateMac(ReadOnlySpan<byte> mac, string name)
     {
-        // Locally administered, unicast: synthetic address bound by policy.
-        if (mac.Length != 6 || (mac[0] & 3) != 2)
+        // Unicast nonzero MAC selected by policy: the local-admin 02 prefix is optional.
+        if (mac.Length != 6 || (mac[0] & 1) != 0 || mac.ToArray().All(b => b == 0))
             throw new ArgumentException("MAC synthétique locale unicast invalide", name);
         return mac.ToArray();
     }

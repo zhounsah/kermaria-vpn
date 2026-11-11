@@ -27,7 +27,7 @@ internal sealed class AuthorizedSessionProfileLab
         ArgumentNullException.ThrowIfNull(instanceId);
         ArgumentNullException.ThrowIfNull(mac);
         if (luid == 0 || instanceId.Length != 16 || instanceId.All(b => b == 0) ||
-            mac.Length != 6 || (mac[0] & 3) != 2) throw new ArgumentException("Identité du profil invalide");
+            mac.Length != 6 || (mac[0] & 1) != 0 || mac.All(b => b == 0)) throw new ArgumentException("Identité du profil invalide");
         _ = QuicAdmissionLab.Request(organization, hub);
         // Zero/zero is retained for old codec/model callers only. It cannot
         // match a real admission; SCM provisioning requires explicit values.
@@ -559,7 +559,7 @@ internal static class SessionOrchestratorLab
         Func<CancellationToken, ValueTask>? verifyReadiness = null,
         Action<string, ReadOnlyMemory<byte>>? traceFrame = null)
     {
-        if (mac.Length != 6 || (mac.Span[0] & 3) != 2) throw new InvalidDataException("MAC de pompe invalide");
+        if (mac.Length != 6 || (mac.Span[0] & 1) != 0 || mac.Span.ToArray().All(b => b == 0)) throw new InvalidDataException("MAC de pompe invalide");
         var direction = outgoing ? "tx" : "rx";
         string stage = "admission";
         bool incomplete = false;

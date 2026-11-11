@@ -571,6 +571,15 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             {
                 if (own.Device.GetInterfaceGuid() != item.Id)
                     throw new InvalidOperationException("Identité Windows observée non confirmée.");
+                if (adapter.MacHex is not null)
+                {
+                    var nics = NetworkInterface.GetAllNetworkInterfaces().Where(nic =>
+                        Guid.TryParse(nic.Id, out var id) && id == item.Id).ToArray();
+                    if (nics.Length != 1 || !string.Equals(
+                        Convert.ToHexString(nics[0].GetPhysicalAddress().GetAddressBytes()),
+                        adapter.MacHex, StringComparison.OrdinalIgnoreCase))
+                        return new(adapter.Id, adapter.Generation, AdapterStatus.Unavailable, null, null, []);
+                }
                 return new(adapter.Id, adapter.Generation, AdapterStatus.Present, item.Id, item.Name, ReadAddresses(item.Id));
             }
         }

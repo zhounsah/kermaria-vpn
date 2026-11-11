@@ -118,7 +118,7 @@ public static class NetworkGrantVerifier
     public static byte[] Mac(string value)
     {
         if(value is not {Length:12} || !value.All(Uri.IsHexDigit)) throw new InvalidDataException("MAC invalide");
-        var bytes=Convert.FromHexString(value); if((bytes[0]&3)!=2) throw new InvalidDataException("MAC locale unicast requise"); return bytes;
+        var bytes=Convert.FromHexString(value); if((bytes[0]&1)!=0 || bytes.All(b=>b==0)) throw new InvalidDataException("MAC unicast non nulle requise"); return bytes;
     }
     private static IPAddress PrivateAddress(string value)
     {

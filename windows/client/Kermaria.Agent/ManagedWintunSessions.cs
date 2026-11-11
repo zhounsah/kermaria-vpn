@@ -57,6 +57,10 @@ internal sealed class ManagedWintunSessions
         Prune();
         var profile = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, [.. active.Values.Select(item => item.Lease)]);
         var access = ValidateAccess(profile, configuration.Scope);
+        var adapter = configuration.Adapters.Single(item => item.Id == target.AdapterId);
+        if (adapter.MacHex is not null && !string.Equals(adapter.MacHex,
+            Convert.ToHexString(NetworkGrantVerifier.Mac(access.LocalMac)), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("MAC du profil L3 differente de la MAC selectionnee pour la carte.");
         if (active.Values.Any(item => item.Access.Hub == access.Hub && item.Access.Port == access.Port ||
             CarriesTransport(item.Binding.Network, item.Access, access) || CarriesTransport(binding.Network, access, item.Access)))
             throw new InvalidOperationException("Conflit de port ou de transport entre sessions.");

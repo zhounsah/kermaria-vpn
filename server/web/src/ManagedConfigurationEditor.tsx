@@ -3,6 +3,9 @@ import { useState } from "react";
 type Row = Record<string, unknown>;
 type Draft = Row & { revision: number; adapters: Row[]; profiles: Row[]; permissions: Row; always_on_profile_id: string | null };
 
+function normalizeMac(value: string) {
+  return value.toUpperCase().replace(/[:\s-]/g, "");
+}
 function parse(value: string): Draft | null {
   try {
     const d = JSON.parse(value) as Draft;
@@ -33,6 +36,11 @@ export function ManagedConfigurationEditor({ value, onChange, disabled, currentR
     {draft.adapters.map(card => <fieldset key={String(card.id)}>
       <legend>Carte {String(card.kind).toUpperCase()}</legend>
       <label>Nom <input value={String(card.name)} maxLength={127} onChange={event => changeAdapter(card.id, { name: event.target.value })} /></label>
+      <label>Adresse MAC choisie <input value={String(card.mac_hex ?? "")} maxLength={17}
+        placeholder="00FF4BE5D8FC" disabled={Number(card.generation) <= currentRevision}
+        onChange={event => changeAdapter(card.id, { mac_hex: normalizeMac(event.target.value) || null })} /></label>
+      <p>12 chiffres hexadecimaux, unicast et non nuls. Aucun prefixe 02 impose.
+        Une carte deja publiee doit etre recreee pour changer son identite MAC.</p>
       <p>Identité {String(card.id)} · génération {String(card.generation)}</p>
       <button type="button" className="secondary" disabled={draft.profiles.some(profile => profile.adapter_id === card.id)}
         onClick={() => update({ ...draft, adapters: draft.adapters.filter(row => row.id !== card.id) })}>Retirer la carte</button>

@@ -44,6 +44,8 @@ internal sealed class ManagedEthernetLab
     {
         if (!bindings.TryGetValue(adapter.Id, out var binding))
             return new(adapter.Id, adapter.Generation, AdapterStatus.Unavailable, null, null, []);
+        if (adapter.MacHex is not null && !string.Equals(binding.MacHex, adapter.MacHex, StringComparison.OrdinalIgnoreCase))
+            return new(adapter.Id, adapter.Generation, AdapterStatus.Unavailable, null, null, []);
         var match = Resolve(adapter.Id);
         if (match is null)
         {
