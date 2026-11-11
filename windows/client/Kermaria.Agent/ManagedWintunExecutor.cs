@@ -118,7 +118,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         var adapter = configuration.Adapters.Single(item => item.Id == target.AdapterId);
         var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
         var mode = requestedMode ?? state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
-        _ = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, [.. sessions.Leases, .. ethernet.Leases]);
+        ImmutableArray<ManagedSessionLease> active = [.. sessions.Leases, .. ethernet.Leases];
+        var snapshotId = Guid.NewGuid();
+        var effectiveNetworks = ManagedSessionPolicy.WithObservedDhcp(configuration, active, ethernet.SampleDhcp(snapshotId), snapshotId);
+        _ = ManagedSessionPolicy.RequireCompatible(effectiveNetworks, target, mode, active);
         if (adapter.Kind == AdapterKind.L2)
         {
             await ethernet.ConnectAsync(configuration, adapter, target, sessionId, mode, audit, sessions, stop);
@@ -186,13 +189,29 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     internal async Task RestoreAsync(Action<string> audit, CancellationToken stop)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var nextReconciliation = DateTimeOffset.MinValue;
         while (await timer.WaitForNextTickAsync(stop))
         {
             await gate.WaitAsync(stop);
             try
             {
                 await ethernet.StopIfUnexpectedGatewayAsync(stop);
+                var networkState = journal.Read();
+                if (networkState.EffectiveApplied() is { } appliedNetwork)
+                {
+                    if (profileOverride is { } temporary)
+                        appliedNetwork = appliedNetwork with
+                        {
+                            Profiles = [.. appliedNetwork.Profiles.Select(profile => profile.Id == temporary.Target.ProfileId
+                                ? profile with { AdapterId = temporary.Target.AdapterId, Network = temporary.Grant.Network ?? profile.Network }
+                                : profile)]
+                        };
+                    await ethernet.StopConflictingDhcpAsync(appliedNetwork, [.. sessions.Leases, .. ethernet.Leases], sessions, stop);
+                }
+                if (DateTimeOffset.UtcNow < nextReconciliation)
+                    continue;
+                nextReconciliation = DateTimeOffset.UtcNow.AddSeconds(10);
                 var grant = await ReconcileProfileOverrideAsync(stop);
                 if (grant is not null)
                 {

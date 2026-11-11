@@ -78,6 +78,19 @@ var dhcpProfile = ethernetProfile with { Network = new(AddressMode.Dhcp, [], [],
 var dhcpMixed = mixed with { Profiles = [dhcpProfile, secondProfile] };
 ManagedValidation.Validate(dhcpMixed, scope);
 RejectConflict(() => ManagedSessionPolicy.RequireCompatible(dhcpMixed, secondTarget, TrafficMode.AllowedNetworks, [firstLease]));
+var dhcpSnapshot = Guid.NewGuid();
+var dhcpLease = new ManagedDhcpLease(dhcpSnapshot, firstLease.Id, firstLease.Target, ethernetWindowsId,
+    new(AddressMode.Static, ["10.71.0.2/24"], ["10.71.0.0/24"], ["10.71.0.53"]));
+var withDhcp = ManagedSessionPolicy.WithObservedDhcp(dhcpMixed, [firstLease], [dhcpLease], dhcpSnapshot);
+Check(ManagedSessionPolicy.RequireCompatible(withDhcp, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
+Check(dhcpMixed.Profiles[0].Network.AddressMode == AddressMode.Dhcp && withDhcp.Profiles[0].Network.AddressMode == AddressMode.Static);
+Reject(() => ManagedSessionPolicy.WithObservedDhcp(dhcpMixed, [firstLease], [dhcpLease with { SnapshotId = Guid.NewGuid() }], dhcpSnapshot));
+Reject(() => ManagedSessionPolicy.WithObservedDhcp(dhcpMixed, [firstLease], [dhcpLease with { SessionId = Guid.NewGuid() }], dhcpSnapshot));
+Reject(() => ManagedSessionPolicy.WithObservedDhcp(dhcpMixed, [firstLease], [dhcpLease with
+    { Target = firstLease.Target with { AdapterGeneration = 2 } }], dhcpSnapshot));
+var conflictingDhcp = ManagedSessionPolicy.WithObservedDhcp(dhcpMixed, [firstLease],
+    [dhcpLease with { Network = new(AddressMode.Static, ["203.0.113.80/24"], ["203.0.113.0/24"], []) }], dhcpSnapshot);
+RejectConflict(() => ManagedSessionPolicy.RequireCompatible(conflictingDhcp, secondTarget, TrafficMode.AllowedNetworks, [firstLease]));
 Check(ManagedSessionPolicy.RequireCompatible(twoCards, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
 RejectConflict(() => ManagedSessionPolicy.RequireCompatible(twoCards, secondTarget, TrafficMode.FullTunnel, [firstLease]));
 RejectConflict(() => ManagedSessionPolicy.RequireCompatible(twoCards with

@@ -243,12 +243,78 @@ internal sealed class ManagedEthernetLab
         }
     }
 
+    internal ImmutableArray<ManagedDhcpLease> SampleDhcp(Guid snapshotId) =>
+        [.. sessions.Values.Where(session => session.Managed.Network.AddressMode == AddressMode.Dhcp)
+            .Select(session => ReadDhcp(session, snapshotId))];
+
+    private ManagedDhcpLease ReadDhcp(Active session, Guid snapshotId)
+    {
+        var match = Resolve(session.Adapter.Id);
+        if (match is null || Phase(session) != ManagedSessionPhase.Connected)
+            throw new InvalidOperationException("Bail DHCP actif non confirmé.");
+        var properties = match.Value.Nic.GetIPProperties();
+        var addresses = Addresses(properties).Where(address => address.PrefixOrigin == PrefixOrigin.Dhcp && address.DhcpLeaseLifetime > 0)
+            .Select(address => $"{address.Address}/{address.PrefixLength}").ToImmutableArray();
+        if (addresses.IsEmpty)
+            throw new InvalidOperationException("Bail DHCP préféré absent.");
+
+        var rows = new WindowsRouteApi().List().Where(route => route.InterfaceIndex == (uint)match.Value.Miniport.InterfaceIndex).ToArray();
+        if (rows.Any(route => route.Mask == 0))
+            throw new InvalidOperationException("Route par défaut inattendue sur le miniport DHCP.");
+        var routes = rows.Select(route => new IPNetwork(new IPAddress(BitConverter.GetBytes(route.Destination)),
+                System.Numerics.BitOperations.PopCount(route.Mask)))
+            .Where(prefix => prefix.BaseAddress.GetAddressBytes()[0] < 224)
+            .Select(prefix => prefix.ToString()).Distinct().ToImmutableArray();
+        var dns = properties.DnsAddresses.Where(address => address.AddressFamily == AddressFamily.InterNetwork)
+            .Select(address => address.ToString()).Distinct().ToImmutableArray();
+        return new(snapshotId, session.Lease.Id, session.Lease.Target, match.Value.Miniport.InterfaceGuid,
+            new(AddressMode.Static, addresses, routes, dns));
+    }
+
+    private NetworkSettings CurrentNetwork(Active session) => session.Managed.Network.AddressMode == AddressMode.Dhcp
+        ? ReadDhcp(session, Guid.NewGuid()).Network : session.Managed.Network;
+
     internal bool ConflictsWithTransport(NetworkSettings network, IReadOnlyList<IPAddress> endpoints) =>
-        sessions.Values.Any(session => ManagedSessionPolicy.CoversTransport(session.Managed.Network, endpoints) ||
+        sessions.Values.Any(session => ManagedSessionPolicy.CoversTransport(CurrentNetwork(session), endpoints) ||
             ManagedSessionPolicy.CoversTransport(network, Endpoints(session.Profile.Settings)));
 
     private static IPAddress[] Endpoints(LabServiceSettings settings) =>
         [settings.Local.Address, settings.Remote.Address, .. (settings.TlsEndpoints ?? []).Select(endpoint => endpoint.Address)];
+
+    internal async Task StopConflictingDhcpAsync(DesiredConfiguration configuration, ImmutableArray<ManagedSessionLease> allSessions,
+        ManagedWintunSessions l3, CancellationToken stop)
+    {
+        if (!sessions.Values.Any(session => session.Managed.Network.AddressMode == AddressMode.Dhcp))
+            return;
+        bool valid;
+        try
+        {
+            var snapshotId = Guid.NewGuid();
+            var effective = ManagedSessionPolicy.WithObservedDhcp(configuration, allSessions, SampleDhcp(snapshotId), snapshotId);
+            foreach (var session in sessions.Values.Where(session => session.Managed.Network.AddressMode == AddressMode.Dhcp))
+            {
+                var network = effective.Profiles.Single(profile => profile.Id == session.Managed.Id).Network;
+                var endpoints = Endpoints(session.Profile.Settings);
+                if (ManagedSessionPolicy.CoversTransport(network, endpoints) ||
+                    ConflictsWithTransport(network, endpoints) || l3.ConflictsWithTransport(network, endpoints))
+                    throw new InvalidOperationException("Le bail DHCP recouvre un chemin de contrôle.");
+            }
+            valid = allSessions.All(session =>
+            {
+                _ = ManagedSessionPolicy.RequireCompatible(effective, session.Target, session.Mode,
+                    [.. allSessions.Where(other => other.Id != session.Id)]);
+                return true;
+            });
+        }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException or IOException or NetworkInformationException)
+        {
+            valid = false;
+        }
+
+        if (!valid)
+            foreach (var session in sessions.Values.Where(session => session.Managed.Network.AddressMode == AddressMode.Dhcp).ToArray())
+                await StopAsync(session, stop);
+    }
 
     internal async Task StopIfUnexpectedGatewayAsync(CancellationToken stop)
     {

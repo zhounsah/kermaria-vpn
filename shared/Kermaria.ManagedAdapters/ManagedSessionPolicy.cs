@@ -4,6 +4,8 @@ using System.Net;
 namespace Kermaria.ManagedAdapters;
 
 public sealed record ManagedSessionLease(Guid Id, SessionTarget Target, TrafficMode Mode);
+public sealed record ManagedDhcpLease(Guid SnapshotId, Guid SessionId, SessionTarget Target,
+    Guid WindowsInterfaceId, NetworkSettings Network);
 
 public static class ManagedSessionPolicy
 {
@@ -47,6 +49,37 @@ public static class ManagedSessionPolicy
         }
 
         return profile;
+    }
+
+    public static DesiredConfiguration WithObservedDhcp(DesiredConfiguration configuration,
+        ImmutableArray<ManagedSessionLease> sessions, ImmutableArray<ManagedDhcpLease> observations, Guid snapshotId)
+    {
+        if (snapshotId == Guid.Empty || sessions.IsDefault || observations.IsDefault ||
+            observations.Length > 32 || observations.Any(item => item?.Target is null) ||
+            observations.Select(item => item.Target.AdapterId).Distinct().Count() != observations.Length ||
+            observations.Select(item => item.WindowsInterfaceId).Distinct().Count() != observations.Length)
+            throw new InvalidDataException("Instantané DHCP indisponible ou incohérent.");
+
+        var networks = new Dictionary<Guid, NetworkSettings>();
+        foreach (var observation in observations)
+        {
+            var session = sessions.SingleOrDefault(item => item.Id == observation.SessionId && item.Target == observation.Target);
+            if (session is null || observation.SnapshotId != snapshotId || observation.WindowsInterfaceId == Guid.Empty ||
+                observation.Network is not { AddressMode: AddressMode.Static } network || network.Addresses.IsDefaultOrEmpty)
+                throw new InvalidDataException("Bail DHCP lié à une autre session ou à une autre observation.");
+            var profile = Resolve(configuration, session.Target, session.Mode);
+            if (profile.Kind != AdapterKind.L2 || profile.Network.AddressMode != AddressMode.Dhcp ||
+                !networks.TryAdd(profile.Id, network))
+                throw new InvalidDataException("Observation DHCP inattendue pour ce profil.");
+        }
+
+        var effective = configuration with
+        {
+            Profiles = [.. configuration.Profiles.Select(profile => networks.TryGetValue(profile.Id, out var network)
+                ? profile with { Network = network } : profile)]
+        };
+        ManagedValidation.Validate(effective, configuration.Scope);
+        return effective;
     }
 
     private static MachineProfile Resolve(DesiredConfiguration configuration, SessionTarget target, TrafficMode mode)

@@ -187,3 +187,11 @@ Le service compile et le scénario local couvre la recréation du même identifi
 Le journal conserve désormais les identités et générations des cartes impliquées dans un ordre d’application avant tout effet natif. Un échec conserve cette liste après réouverture. Le rapprochement suivant observe aussi ces ressources et peut demander leur retrait si elles ne sont plus dans la configuration désirée. Seule une application entièrement confirmée efface la liste. La console et le WPF signalent les cartes dont le retrait reste à vérifier.
 
 Le scénario ciblé reproduit un échec d’application, la réouverture du journal et une nouvelle révision supprimant la carte créée par la tentative échouée. Il vérifie le GUID visé et la conservation de la dernière révision réellement appliquée. Le cycle après crash Windows reste à qualifier.
+
+### Coexistence fondée sur un bail DHCP observé
+
+Le contrôle des sessions peut utiliser un instantané DHCP pris sur l’interface Windows et lié à la session, à la génération de carte et à l’identifiant de l’échantillon. Il vérifie les adresses préférées issues de DHCP, les routes et les DNS réellement présents. La configuration centrale reste en mode DHCP. Le contrôle de coexistence utilise uniquement une vue temporaire du réseau observé.
+
+Une session supplémentaire peut être autorisée après acquisition d’un bail vérifiable sur le miniport L2. Avant cette acquisition, la coexistence reste refusée. Le service revérifie périodiquement les réseaux, DNS et chemins de contrôle des sessions actives. Il demande l’arrêt de la session DHCP si son bail devient incompatible ou invérifiable. La fenêtre réelle de détection et le retrait natif restent à mesurer. Une nouvelle session DHCP ne peut donc pas encore être établie en parallèle d’autres sessions sans bail préalable vérifiable.
+
+Le scénario ciblé accepte un réseau DHCP distinct du réseau L3, refuse un relevé d’une autre session ou génération et refuse un bail renouvelé qui recouvre le réseau L3. Le service compile. L’acquisition DHCP, le renouvellement, la continuité L3 et la fermeture native restent à qualifier dans le laboratoire.
