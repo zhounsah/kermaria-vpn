@@ -43,6 +43,11 @@ public sealed class ManagedChannelPeer
         }, stop);
     }
 
+    public Task PingAsync(CancellationToken stop) =>
+        ExchangeAsync(new(ManagedValidation.Version, ManagementRequestKind.Ping, null, null),
+            reply => reply.Kind == ManagementReplyKind.Pong
+                ? true : throw new InvalidDataException("Réponse de maintien du canal invalide."), stop);
+
     private async Task<T> ExchangeAsync<T>(ManagementRequest request, Func<ManagementReply, T> validate, CancellationToken stop)
     {
         await exchange.WaitAsync(stop);

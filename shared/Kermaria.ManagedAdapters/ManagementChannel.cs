@@ -4,8 +4,8 @@ using System.Text.Json;
 
 namespace Kermaria.ManagedAdapters;
 
-public enum ManagementRequestKind { Configuration = 1, Operation }
-public enum ManagementReplyKind { ConfigurationReceipt = 1, OperationResult }
+public enum ManagementRequestKind { Configuration = 1, Operation, Ping }
+public enum ManagementReplyKind { ConfigurationReceipt = 1, OperationResult, Pong }
 
 public sealed record ManagementRequest(int Version, ManagementRequestKind Kind,
     DesiredConfiguration? Configuration, ManagedOperation? Operation);
@@ -54,6 +54,7 @@ public static class ManagementChannel
         {
             ManagementRequestKind.Configuration => request.Configuration is not null && request.Operation is null,
             ManagementRequestKind.Operation => request.Configuration is null && request.Operation is not null,
+            ManagementRequestKind.Ping => request.Configuration is null && request.Operation is null,
             _ => false
         };
         if (request.Version != ManagedValidation.Version || !valid)
@@ -68,6 +69,7 @@ public static class ManagementChannel
             ManagementReplyKind.ConfigurationReceipt => reply.Configuration is { Revision: > 0 } receipt &&
                 Enum.IsDefined(receipt.Decision) && reply.Result is null,
             ManagementReplyKind.OperationResult => reply.Configuration is null && reply.Result is not null,
+            ManagementReplyKind.Pong => reply.Configuration is null && reply.Result is null,
             _ => false
         };
         if (reply.Version != ManagedValidation.Version || !valid)

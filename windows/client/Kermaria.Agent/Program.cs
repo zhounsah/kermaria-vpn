@@ -46,6 +46,12 @@ if (args.SequenceEqual(new[] { "--process-lab" }))
     return;
 }
 if (args.SequenceEqual(new[] { "--service-l3-active" })) { Scm.RunL3Active(); return; }
+if (args.SequenceEqual(new[] { "--initialize-managed-adapters" }))
+{
+    ManagedAdapterService.Initialize();
+    Console.WriteLine("Journal de gestion machine provisionné.");
+    return;
+}
 if (args.SequenceEqual(new[] { "--service-tunnel" })) { Scm.RunL3Active(true); return; }
 if (args.SequenceEqual(new[] { "--service-l3-lab" })) { Scm.RunL3(); return; }
 if (!args.SequenceEqual(new[] { "--service-lab" }) && !args.SequenceEqual(new[] { "--service-lab-pilot" })) throw new ArgumentException("LAB_ONLY mode required");
@@ -135,6 +141,27 @@ static class Scm
         if (control is 1 or 5) { try { Lifecycle.Stop(() => Set(StopPending), Stop.Cancel); } catch { return 1; } }
         return 0;
     }
+    static async Task RunActiveTunnelAsync(CancellationToken stop)
+    {
+        if (!L3ActiveSession.RequirePolicyService)
+        {
+            await L3ActiveControlPipe.RunAsync(WriteEvent, stop);
+            return;
+        }
+
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var management = ManagedAdapterService.RunIfConfiguredAsync(result => Log("managed_adapter_channel", result), lifetime.Token);
+        try
+        {
+            await L3ActiveControlPipe.RunAsync(WriteEvent, stop);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            await management;
+        }
+    }
+
     static void ServiceMainCallback(uint argc, IntPtr argv)
     {
         statusHandle = RegisterServiceCtrlHandlerEx(serviceName, HandlerDelegate, IntPtr.Zero);
@@ -146,7 +173,7 @@ static class Scm
             if (l3Mode)
             {
                 RequireConfiguredStart();
-                var l3Task = l3ActiveMode ? L3ActiveControlPipe.RunAsync(WriteEvent, Stop.Token) : L3ControlPipeLab.RunAsync(WriteEvent, Stop.Token);
+                var l3Task = l3ActiveMode ? RunActiveTunnelAsync(Stop.Token) : L3ControlPipeLab.RunAsync(WriteEvent, Stop.Token);
                 error = Lifecycle.Run(l3Task, () => { Set(Running); Log("l3_service_start", "running"); }, Stop.Token, l3ActiveMode ? TimeSpan.FromSeconds(30) : null);
                 if (error != 0) Log("l3_service_failure", "failed");
                 return;

@@ -120,7 +120,7 @@ public sealed class ManagedMachineJournal : IDisposable
         }
     }
 
-    public OperationReceipt Begin(ManagedOperation operation, DateTimeOffset now)
+    public OperationReceipt Begin(ManagedOperation operation, DateTimeOffset now, bool recordExpired = false)
     {
         ArgumentNullException.ThrowIfNull(operation);
         lock (gate)
@@ -135,18 +135,19 @@ public sealed class ManagedMachineJournal : IDisposable
             }
 
             var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
-            ManagedValidation.Validate(operation, desired, scope, now);
+            bool expired = recordExpired && operation.ExpiresAt <= now && operation.ExpiresAt > DateTimeOffset.MinValue;
+            ManagedValidation.Validate(operation, desired, scope, expired ? operation.ExpiresAt.AddTicks(-1) : now);
             if (state.Operations.Any(IsPending))
                 throw new InvalidOperationException("Un ordre attend encore son résultat.");
             if (operation.Kind != OperationKind.ApplyConfiguration && state.Applied?.Revision != desired.Revision)
                 throw new InvalidOperationException("La configuration de l’ordre reste à appliquer.");
 
             var result = new OperationResult(operation.Version, scope, operation.Id, operation.ConfigurationRevision,
-                OperationStatus.Pending, now, null);
+                expired ? OperationStatus.Failed : OperationStatus.Pending, now, expired ? "order_expired" : null);
             var entry = new JournaledOperation(operation, result,
-                operation.Kind == OperationKind.ApplyConfiguration ? desired : null);
+                !expired && operation.Kind == OperationKind.ApplyConfiguration ? desired : null);
             Save(state with { Operations = state.Operations.Add(entry) });
-            return new(result, true);
+            return new(result, !expired);
         }
     }
 

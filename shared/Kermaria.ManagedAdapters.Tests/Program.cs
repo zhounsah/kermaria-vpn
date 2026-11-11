@@ -149,6 +149,7 @@ static async Task RunChannelAsync(ManagedMachineJournal journal, DesiredConfigur
     var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System);
     var processing = worker.RunAsync(agent, stop);
     var peer = new ManagedChannelPeer(server, desired.Scope);
+    await peer.PingAsync(stop);
     var newer = desired with { Revision = desired.Revision + 1 };
     var receipt = await peer.SendConfigurationAsync(newer, stop);
     Check(receipt.Revision == newer.Revision && receipt.Decision == RevisionDecision.NewRevision);

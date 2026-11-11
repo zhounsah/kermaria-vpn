@@ -61,3 +61,9 @@ Plan et décisions documentés. Aucun contrat nouveau compilé, aucune fonctionn
 ## Avancement du 11 novembre 2026
 
 AG00 vérifié sur le poste de travail. AG01 implémenté dans une bibliothèque commune et validé par un scénario local unique. Le calcul du rapprochement d'AG03 est disponible pour les cartes déjà identifiées par une future source d'inventaire fiable. Le canal authentifié AG02, le stockage et l'exécution d'AG03, puis AG04–AG08 restent à livrer. Voir [l'état d'implémentation](ETAT_IMPLEMENTATION.md#adaptateurs-administrés-l2l3--11-novembre-2026).
+
+### Raccordement du canal de gestion
+
+L'API et le service Tunnel compilent avec un canal WSS facultatif. L'enrôlement administré s'appuie sur un certificat machine déjà approuvé, une identité d'enrôlement propre aux adaptateurs et une date d'expiration. L'API permet d'enrôler, révoquer, publier une configuration et mettre un ordre en attente. Le journal client distingue la réception, le résultat d'exécution et la reprise après interruption. Le scénario local valide le protocole en boucle locale avec un exécuteur simulé. Le déploiement, le handshake mTLS natif et les fournisseurs de cartes n'ont pas été essayés.
+
+Le service refuse les mutations natives tant que le fournisseur est indisponible. Restent l'inventaire Windows, l'exécuteur natif, les affectations et conflits en service, les dérogations et les écrans. Voir [configuration et limites du canal](../shared/Kermaria.ManagedAdapters/README.md#canal-de-gestion).

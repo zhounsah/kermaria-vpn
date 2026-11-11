@@ -28,6 +28,14 @@ public static class ManagedJson
         return configuration;
     }
 
+    public static ManagedOperation ReadOperation(ReadOnlySpan<byte> json)
+    {
+        if (json.IsEmpty || json.Length > 8192)
+            throw new InvalidDataException("Taille d’ordre administré invalide.");
+        return JsonSerializer.Deserialize<ManagedOperation>(json, Options)
+            ?? throw new InvalidDataException("Ordre administré manquant.");
+    }
+
     public static byte[] WriteConfiguration(DesiredConfiguration configuration, MachineScope expectedScope)
     {
         ManagedValidation.Validate(configuration, expectedScope);

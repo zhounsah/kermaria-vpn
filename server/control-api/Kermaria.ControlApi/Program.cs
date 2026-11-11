@@ -197,10 +197,11 @@ public sealed record Principal(string Name, string Role, string Organization);
 // Autorisation fermée par défaut ; l’organisation vient toujours du principal côté serveur.
 public static class LabAuthorization
 {
-    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read", "engine.listeners.read", "engine.listeners.write"]);
+    public static IReadOnlyList<string> Permissions { get; } = Array.AsReadOnly<string>(["observe", "simulate.hub.create", "engine.hub.create", "engine.hub.delete", "engine.session.disconnect", "engine.enrollment.create", "engine.provider.plan", "engine.provider.connect", "engine.provider.runtime.read", "engine.listeners.read", "engine.listeners.write", "managed.adapter.observe", "managed.adapter.configuration", "managed.adapter.operation", "managed.adapter.enrollment"]);
     public static bool Allows(Principal principal, string permission) => (principal.Role, permission) switch
     {
-        ("admin" or "auditor", "observe") => true,
+        ("admin" or "auditor", "observe" or "managed.adapter.observe") => true,
+        ("admin", "managed.adapter.configuration" or "managed.adapter.operation" or "managed.adapter.enrollment") => true,
         ("admin", "simulate.hub.create") => true,
         ("admin", "engine.hub.create") => true,
         ("admin", "engine.hub.delete") => true,
@@ -502,6 +503,7 @@ public static class ControlApi
         });
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         var app = builder.Build();
+        if (machine?.ManagedAdapters is not null) app.UseWebSockets();
         if (adminCertificate is not null) app.Lifetime.ApplicationStopped.Register(adminCertificate.Dispose);
         if (nativeCertificate is not null) app.Lifetime.ApplicationStopped.Register(nativeCertificate.Dispose);
         if (nativeClientRoot is not null) app.Lifetime.ApplicationStopped.Register(nativeClientRoot.Dispose);
@@ -653,6 +655,8 @@ public static class ControlApi
 
         ListenerEndpoints.Map(app, state, engine);
         UpdateAdminEndpoints.Map(app, updateStore, state, clock ?? TimeProvider.System, machineJournal, inventory);
+        if (machine?.ManagedAdapters is { } managedAdapters)
+            ManagedAdapterAdminEndpoints.Map(app, managedAdapters, state, clock ?? TimeProvider.System);
         app.MapGet("/api/v1/native/status", async (HttpContext c) =>
         {
             if (!LabAuthorization.Allows((Principal)c.Items["principal"]!, "observe")) return Results.StatusCode(403);

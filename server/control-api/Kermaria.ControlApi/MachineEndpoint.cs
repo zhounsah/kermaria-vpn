@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Kermaria.ManagedAdapters;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
 public sealed record AdcsEnrollmentSettings(string RequiredTemplateOid,string DomainDnsSuffix)
@@ -12,7 +13,7 @@ public sealed record AdcsEnrollmentSettings(string RequiredTemplateOid,string Do
     internal EnrollmentCertificateIdentityPolicy CreatePolicy()=>new(RequiredTemplateOid,DomainDnsSuffix);
 }
 public sealed record MachineEndpointSettings(string Mode, string Addresses, int Port, string ServerCertificateSha256, string RootCertificateSha256,
-    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null,string? FreshCrlSourceDistributionPoint=null,AdcsEnrollmentSettings? AdcsEnrollment=null)
+    string? FreshCrlUrl = null, string? FreshCrlStateDirectory = null,string? FreshCrlSourceDistributionPoint=null,AdcsEnrollmentSettings? AdcsEnrollment=null, string? ManagedAdaptersRoot = null)
 {
     public static MachineEndpointSettings? FromEnvironment()
     {
@@ -48,6 +49,8 @@ public sealed record MachineEndpointSettings(string Mode, string Addresses, int 
              FreshCrlStateDirectory is null || !Path.IsPathFullyQualified(FreshCrlStateDirectory)))
             throw new InvalidOperationException("Configuration CRL fraîche invalide.");
         if(FreshCrlSourceDistributionPoint is not null&&(FreshCrlUrl is null||!Uri.TryCreate(FreshCrlSourceDistributionPoint,UriKind.Absolute,out var source)||source.Scheme is not ("http" or "ldap")||source.Fragment.Length!=0||source.UserInfo.Length!=0))throw new InvalidOperationException("Point source CRL invalide");
+        if (ManagedAdaptersRoot is not null && !Path.IsPathFullyQualified(ManagedAdaptersRoot))
+            throw new InvalidOperationException("Chemin de gestion machine invalide.");
         _=AdcsEnrollment?.CreatePolicy();
         _ = ParseAddresses();
     }
@@ -61,10 +64,16 @@ public sealed class MachineEndpoint : IDisposable
     private readonly X509Certificate2 root;
     private readonly FreshCrlAdmission? freshCrl;
     private readonly EnrollmentCertificateIdentityPolicy? identityPolicy;
+    internal ManagedAdapterEndpoint? ManagedAdapters { get; }
     private MachineEndpoint(MachineEndpointSettings settings, X509Certificate2 server, X509Certificate2 root)
     {
         this.settings = settings; this.server = server; this.root = root; addresses = settings.ParseAddresses();
         identityPolicy=settings.AdcsEnrollment?.CreatePolicy();
+        if (settings.ManagedAdaptersRoot is { } managedRoot)
+        {
+            UpdateStorageProtection.CheckDirectory(managedRoot);
+            ManagedAdapters = new(managedRoot);
+        }
         if (settings.FreshCrlUrl is not null)
             freshCrl = new(settings, root.RawData, UpdateStorageProtection.CheckDirectory, UpdateStorageProtection.CheckFile,
                 (leaf,issuer,pin,url,state,token)=>Kermaria.Crl.FreshCrlVerifier.VerifyLeafAsync(leaf,issuer,pin,url.AbsoluteUri,state,TimeSpan.FromSeconds(10),token,settings.FreshCrlSourceDistributionPoint));
@@ -198,6 +207,28 @@ public sealed class MachineEndpoint : IDisposable
                 context.Response.StatusCode = 503; return;
             }
             if (!audit.Audit(crlActor, "machine.crl.fresh", "", "verified", correlation)) { context.Response.StatusCode = 503; return; }
+        }
+        if (context.Request.IsHttps && context.Request.Path == ManagementChannel.Path && HttpMethods.IsGet(context.Request.Method))
+        {
+            if (ManagedAdapters is null) { context.Response.StatusCode = 404; return; }
+            var device = await AuthenticateUpdateClient(context, organization, audit);
+            var certificate = await context.Connection.GetClientCertificateAsync(context.RequestAborted);
+            var managedActor = new Principal("managed-device", "machine", organization);
+            if (device is null || certificate is null)
+            {
+                context.Response.StatusCode = audit.Audit(managedActor, "machine.managed.channel", "", "denied", correlation) ? 403 : 503;
+                return;
+            }
+            async Task<bool> Reauthorize(CancellationToken token)
+            {
+                if (freshCrl is not null)
+                    await freshCrl.VerifyAsync(certificate, token);
+                return await AuthenticateUpdateClient(context, organization, audit) == device;
+            }
+            await ManagedAdapters.HandleAsync(context, organization, device,
+                Convert.ToHexStringLower(SHA256.HashData(certificate.RawData)), Reauthorize, audit,
+                correlation, clock ?? TimeProvider.System);
+            return;
         }
         if(context.Request.Path=="/machine/v1/network-access/grant" && context.Request.IsHttps && HttpMethods.IsGet(context.Request.Method)) {
             var networkActor=new Principal("network-client","machine",organization);

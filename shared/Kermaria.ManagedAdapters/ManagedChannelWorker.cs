@@ -25,6 +25,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
             {
                 ManagementRequestKind.Configuration => ReceiveConfiguration(request.Configuration!),
                 ManagementRequestKind.Operation => await ReceiveOperationAsync(request.Operation!, stop),
+                ManagementRequestKind.Ping => new(ManagedValidation.Version, ManagementReplyKind.Pong, null, null),
                 _ => throw new InvalidDataException("Type de commande administrée inconnu.")
             };
             await ManagementChannel.SendReplyAsync(socket, reply, stop);
@@ -43,7 +44,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
 
     private async Task<ManagementReply> ReceiveOperationAsync(ManagedOperation operation, CancellationToken stop)
     {
-        var reservation = journal.Begin(operation, clock.GetUtcNow());
+        var reservation = journal.Begin(operation, clock.GetUtcNow(), recordExpired: true);
         var result = reservation.Result;
         if (result.Status == OperationStatus.Pending)
         {
