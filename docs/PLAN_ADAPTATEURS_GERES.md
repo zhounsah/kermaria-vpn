@@ -195,3 +195,7 @@ Le contrôle des sessions peut utiliser un instantané DHCP pris sur l’interfa
 Une session supplémentaire peut être autorisée après acquisition d’un bail vérifiable sur le miniport L2. Avant cette acquisition, la coexistence reste refusée. Le service revérifie périodiquement les réseaux, DNS et chemins de contrôle des sessions actives. Il demande l’arrêt de la session DHCP si son bail devient incompatible ou invérifiable. La fenêtre réelle de détection et le retrait natif restent à mesurer. Une nouvelle session DHCP ne peut donc pas encore être établie en parallèle d’autres sessions sans bail préalable vérifiable.
 
 Le scénario ciblé accepte un réseau DHCP distinct du réseau L3, refuse un relevé d’une autre session ou génération et refuse un bail renouvelé qui recouvre le réseau L3. Le service compile. L’acquisition DHCP, le renouvellement, la continuité L3 et la fermeture native restent à qualifier dans le laboratoire.
+
+### Validation WDK réelle
+
+Le 11 novembre, la variante gérée a été compilée en Release x64 dans la VM WDK existante. MSBuild, InfVerif et Inf2Cat rendent 0. Le catalogue reste NotSigned. Le [relevé exact](PREUVE_WDK_ADAPTATEURS_GERES_20261111.md) conserve les références de source et empreintes. Le chargement, le trafic et le retour arrière attendent la signature acceptée et l’accès au client de laboratoire.
