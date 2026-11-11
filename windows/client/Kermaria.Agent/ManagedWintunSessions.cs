@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Net.NetworkInformation;
 using Kermaria.ManagedAdapters;
+using Kermaria.NetworkAccess;
 
 namespace Kermaria.Agent;
 
@@ -27,14 +28,15 @@ internal sealed class ManagedWintunSessions
     internal static L3ActiveProfile ValidateAccess(MachineProfile profile, MachineScope scope)
     {
         var access = L3ActiveProfiles.Load().SingleOrDefault(item => item.Id == profile.AccessProfileId);
-        if (access is null || access.Organization != scope.OrganizationId || access.NetworkAccessEndpoint is not null ||
-            access.WindowsAuthenticationEndpoint is not null || access.AutomaticTransportBinding || access.DnsServers is { Length: > 0 } ||
-            profile.Network.AddressMode != AddressMode.Assigned || !profile.Network.Routes.IsEmpty || !profile.Network.DnsServers.IsEmpty ||
+        if (access is null || access.Organization != scope.OrganizationId ||
+            access.WindowsAuthenticationEndpoint is not null || access.AutomaticTransportBinding ||
+            profile.Network.AddressMode != AddressMode.Assigned || access.NetworkAccessEndpoint is null &&
+            (!profile.Network.Routes.IsEmpty || !profile.Network.DnsServers.IsEmpty) ||
             !profile.Network.Addresses.SequenceEqual([access.LocalIp + "/30"]) ||
             !profile.AllowedTrafficModes.SequenceEqual([TrafficMode.AllowedNetworks]))
             throw new InvalidDataException("Profil machine L3 direct absent ou incompatible.");
         WintunIpConfigActive.ValidatePair(IPAddress.Parse(access.LocalIp), IPAddress.Parse(access.PeerIp));
-        if (CarriesTransport(access, access))
+        if (CarriesTransport(profile.Network, access, access))
             throw new InvalidDataException("La route du tunnel recouvre son transport.");
         return access;
     }
@@ -46,7 +48,7 @@ internal sealed class ManagedWintunSessions
         var profile = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, [.. active.Values.Select(item => item.Lease)]);
         var access = ValidateAccess(profile, configuration.Scope);
         if (active.Values.Any(item => item.Access.Hub == access.Hub && item.Access.Port == access.Port ||
-            CarriesTransport(item.Access, access) || CarriesTransport(access, item.Access)))
+            CarriesTransport(item.Binding.Network, item.Access, access) || CarriesTransport(binding.Network, access, item.Access)))
             throw new InvalidOperationException("Conflit de port ou de transport entre sessions.");
 
         var source = new CancellationTokenSource();
@@ -139,25 +141,29 @@ internal sealed class ManagedWintunSessions
             return true;
         var properties = adapter.GetIPProperties();
         var local = IPAddress.Parse(session.Access.LocalIp);
-        var bytes = local.GetAddressBytes();
-        bytes[3] &= 0xfc;
-        uint destination = BitConverter.ToUInt32(bytes);
-        uint mask = BitConverter.ToUInt32(new byte[] { 255, 255, 255, 252 });
         uint index = (uint)(properties.GetIPv4Properties()?.Index ?? 0);
+        var expectedRoutes = Networks(session.Binding.Network, session.Access).ToArray();
         return !properties.UnicastAddresses.Any(item => item.Address.Equals(local)) &&
             !properties.DnsAddresses.Any(item => item.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) &&
             !properties.GatewayAddresses.Any(item => item.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) &&
             (index == 0 || !new WindowsRouteApi().List().Any(route =>
-                route.InterfaceIndex == index && route.Destination == destination && route.Mask == mask));
+                route.InterfaceIndex == index && expectedRoutes.Any(prefix =>
+                    prefix.BaseAddress.Equals(new IPAddress(BitConverter.GetBytes(route.Destination))) &&
+                    prefix.PrefixLength == System.Numerics.BitOperations.PopCount(route.Mask))));
     }
 
-    private static bool CarriesTransport(L3ActiveProfile profile, L3ActiveProfile transport)
+    private static IEnumerable<IPNetwork> Networks(NetworkSettings network, L3ActiveProfile profile)
     {
         var bytes = IPAddress.Parse(profile.LocalIp).GetAddressBytes();
         bytes[3] &= 0xfc;
-        var connected = new IPNetwork(new IPAddress(bytes), 30);
-        return connected.Contains(IPAddress.Parse(transport.TransportRemoteIp)) ||
-            connected.Contains(IPAddress.Parse(transport.TransportLocalIp)) ||
-            (transport.TlsEndpoints ?? []).Any(endpoint => connected.Contains(IPAddress.Parse(endpoint.Address)));
+        return network.Routes.Select(NetworkGrantVerifier.Prefix).Append(new IPNetwork(new IPAddress(bytes), 30));
+    }
+
+    private static bool CarriesTransport(NetworkSettings network, L3ActiveProfile profile, L3ActiveProfile transport)
+    {
+        var paths = Networks(network, profile);
+        var endpoints = (transport.TlsEndpoints ?? []).Select(endpoint => IPAddress.Parse(endpoint.Address))
+            .Append(IPAddress.Parse(transport.TransportRemoteIp)).Append(IPAddress.Parse(transport.TransportLocalIp));
+        return paths.Any(path => endpoints.Any(path.Contains));
     }
 }

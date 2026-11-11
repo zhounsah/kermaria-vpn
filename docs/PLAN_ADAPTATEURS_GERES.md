@@ -95,3 +95,9 @@ La console HTTPS peut définir le mot de passe du parc et émettre un code de se
 La dérogation prend fin à la première échéance UTC ou monotone, au redémarrage du service si son repère monotone est perdu, à l'annulation locale ou à l'acceptation d'une nouvelle révision centrale. Un doublon de révision conserve l'échéance. L'annulation déclenche la reprise du profil Always On déjà appliqué si les conditions le permettent. Une configuration centrale encore en attente nécessite son ordre d'application. Les changements locaux de profil, d'affectation, d'IP, de DNS, de routes et de mode de trafic restent hors de ce parcours.
 
 Le scénario local unique couvre les vérificateurs, la temporisation, le secours à usage unique, l'expiration, la révision centrale prioritaire et l'accusé de réception sur boucle locale. Le parcours natif hors ligne, le coffre DPAPI du service et la restauration de trafic n'ont pas été exercés.
+
+### Routes et DNS L3
+
+Les profils L3 de laboratoire acceptent les routes IPv4 privées et les DNS de leur configuration centrale quand le profil d'accès préprovisionné reçoit un droit réseau signé compatible. Chaque route est vérifiée à chaque renouvellement du droit. Le filtre effectif et le gestionnaire de routes utilisent le sous-ensemble demandé. Le retrait vérifie aussi la disparition des routes de session. Le mode Tout Internet reste indisponible avec le format de droit réseau actuel, qui borne l'accès aux préfixes privés.
+
+Le [scénario natif court](RECETTE_ADAPTATEURS_GERES.md) est prêt pour une VM et une installation explicitement autorisées. Le sélecteur WPF de carte par profil, le cycle produit L2 et DHCP, le mode Tout Internet, les dérogations autres que la suspension et la recette native restent ouverts.

@@ -332,3 +332,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG02–AG08** : [plan et dépendances](../docs/PLAN_ADAPTATEURS_GERES.md). AG02 est le prochain raccordement produit. Le calcul préparé pour AG03 doit être alimenté par un inventaire de propriété vérifié avant toute exécution.
 
 - **AG02–AG03, reprise du 11 novembre** : le journal machine persistant réserve les ordres et reprend leur état sans les redémarrer automatiquement. Une validation locale unique couvre les révisions, le rapprochement, un ordre interrompu et son résultat. L'identité machine authentifiée, le canal, les ACL Windows et l'exécuteur restent à raccorder.
+
+- **Adaptateurs administrés, état au 11 novembre** : canal machine et journal, fournisseur Wintun LAB_ONLY, sessions L3 IPv4 et droits signés, dérogation de suspension, console Web et inventaire WPF compilés. Scénario local unique réussi. Le périmètre produit complet, le fournisseur L2 signé, le mode Tout Internet et la recette native restent ouverts. Voir le [plan](../docs/PLAN_ADAPTATEURS_GERES.md) et la [recette courte](../docs/RECETTE_ADAPTATEURS_GERES.md).

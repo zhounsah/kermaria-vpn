@@ -4,6 +4,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kermaria.ManagedAdapters;
 
 namespace Kermaria.Agent;
 
@@ -29,7 +30,7 @@ internal static class L3ActiveProfiles
     }
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }
-internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId);
+internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId, NetworkSettings Network);
 
 internal static class L3ActiveSession
 {
@@ -54,8 +55,9 @@ internal static class L3ActiveSession
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
         if (managedAdapter is not null)
         {
-            if (p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is not null || p.DnsServers is { Length: > 0 })
-                throw new InvalidDataException("Le fournisseur de laboratoire attend un profil machine L3 direct.");
+            if (p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is null &&
+                (!managedAdapter.Network.Routes.IsEmpty || !managedAdapter.Network.DnsServers.IsEmpty))
+                throw new InvalidDataException("Profil machine L3 incompatible avec les droits de gestion demandés.");
         }
         string interfaceAlias = managedAdapter?.InterfaceAlias ?? p.AdapterName;
         ActiveProtocolSelection.RequireImplemented(p.Protocol);
@@ -70,8 +72,11 @@ internal static class L3ActiveSession
         using X509Certificate2 client = LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         var freshRevocation=CandidateVpnRevocation.Load(p);
-        using var network = p.NetworkAccessEndpoint is null ? null : await BetaNetworkClient.OpenAsync(p,client,root,freshRevocation,stop,windowsIdentity);
-        if(p.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
+        var networkProfile = managedAdapter is null ? p : p with { DnsServers = managedAdapter.Network.DnsServers.ToArray() };
+        using var network = p.NetworkAccessEndpoint is null ? null :
+            await BetaNetworkClient.OpenAsync(networkProfile, client, root, freshRevocation, stop, windowsIdentity,
+                managedAdapter?.Network.Routes.ToArray());
+        if(networkProfile.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
         var tlsEndpoints = p.TlsEndpoints ?? [];
         if (tlsEndpoints.Length > 8 || tlsEndpoints.Any(e => e is null || e.Port == 0) ||
             tlsEndpoints.Select(e => (Ip(e.Address), e.Port)).Distinct().Count() != tlsEndpoints.Length)

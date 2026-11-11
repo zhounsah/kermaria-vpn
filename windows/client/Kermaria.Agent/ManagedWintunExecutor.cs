@@ -96,7 +96,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
         var mode = state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
         await sessions.ConnectAsync(configuration, target, sessionId, mode,
-            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId), stop);
+            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId, profile.Network), stop);
     }
 
     internal async Task<ObservedState> ObserveAsync(MachineJournalState state, CancellationToken stop)
