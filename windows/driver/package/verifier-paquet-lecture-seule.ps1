@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedInfSha256,
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedSysSha256,
     [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedCatSha256,
+    [ValidateSet("Standard","ManagedDataTrial")][string]$Variant = "Standard",
     [string]$SignToolPath,
     [ValidatePattern('^2:10\.0\.[0-9]+$')][string]$TargetVersion
 )
@@ -29,10 +30,12 @@ if (@($items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePo
 if (@($items | Where-Object { -not $_.PSIsContainer -and ($_.Name -match '(?i)DataCandidate' -or $_.Extension -ieq '.obj') }).Count -ne 0) {
     throw 'Un fichier candidat ou objet est présent dans le paquet standard.'
 }
+$baseName = if ($Variant -eq 'ManagedDataTrial') { 'KermariaVpnLabManagedDataTrial' } else { 'KermariaVpnLab' }
+$sysName = if ($Variant -eq 'ManagedDataTrial') { 'KermariaVpnLabManagedDataTrial' } else { 'KermariaVpnLabScaffold' }
 $expected = @(
-    @{ Name = 'KermariaVpnLab.inf'; Hash = $ExpectedInfSha256 },
-    @{ Name = 'KermariaVpnLabScaffold.sys'; Hash = $ExpectedSysSha256 },
-    @{ Name = 'KermariaVpnLab.cat'; Hash = $ExpectedCatSha256 }
+    @{ Name = "$baseName.inf"; Hash = $ExpectedInfSha256 },
+    @{ Name = "$sysName.sys"; Hash = $ExpectedSysSha256 },
+    @{ Name = "$baseName.cat"; Hash = $ExpectedCatSha256 }
 )
 $files = foreach ($entry in $expected) {
     $matches = @($items | Where-Object { -not $_.PSIsContainer -and $_.Name -ieq $entry.Name })
@@ -48,13 +51,14 @@ $unexpected = @($items | Where-Object {
     $_.Name -notin $expected.Name
 })
 if ($unexpected.Count -ne 0) { throw 'Autre INF, SYS ou CAT présent : paquet ambigu.' }
-$inf = $files | Where-Object Name -eq 'KermariaVpnLab.inf'
-$sys = $files | Where-Object Name -eq 'KermariaVpnLabScaffold.sys'
-$cat = $files | Where-Object Name -eq 'KermariaVpnLab.cat'
+$inf = $files | Where-Object Name -eq "$baseName.inf"
+$sys = $files | Where-Object Name -eq "$sysName.sys"
+$cat = $files | Where-Object Name -eq "$baseName.cat"
 $infText = Get-Content -LiteralPath $inf.Path -Raw
-if ($infText -notmatch '(?im)^\s*CatalogFile\s*=\s*KermariaVpnLab\.cat\s*$' -or
-    $infText -notmatch '(?im)^\s*ServiceBinary\s*=\s*%13%\\KermariaVpnLabScaffold\.sys\s*$') {
-    throw 'INF incompatible avec le SYS ou le catalogue standard.'
+$catalogPattern = '(?im)^\s*CatalogFile\s*=\s*' + [regex]::Escape("$baseName.cat") + '\s*$'
+$binaryPattern = '(?im)^\s*ServiceBinary\s*=\s*%13%\\' + [regex]::Escape("$sysName.sys") + '\s*$'
+if ($infText -notmatch $catalogPattern -or $infText -notmatch $binaryPattern) {
+    throw 'INF incompatible avec le SYS ou le catalogue de la variante.'
 }
 $catalogSignature = Get-AuthenticodeSignature -LiteralPath $cat.Path
 $signatureStatus = $catalogSignature.Status.ToString()
@@ -112,6 +116,7 @@ foreach ($file in $files) {
 }
 [pscustomobject]@{
     Mode = 'LAB_ONLY'
+    Variant = $Variant
     Files = @($files | Select-Object Name, SHA256, Length)
     CatalogAuthenticodeStatus = $signatureStatus
     CatalogSignerEkuOids = $ekuOids

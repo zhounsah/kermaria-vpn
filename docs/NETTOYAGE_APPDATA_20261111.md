@@ -23,3 +23,9 @@ Le dossier `%LOCALAPPDATA%/KermariaVPN` existe encore. Le dernier inventaire n'y
 La suppression intégrale de la racine reste donc à confirmer après libération de ce verrou et retrait des entrées reparse. Les mesures de place libre sont des relevés du volume C: et peuvent évoluer avec l'activité du système.
 
 L'inventaire Hyper-V de SRV-01 a été lu. Aucune VM ni ressource distante n'a été supprimée pendant ce nettoyage.
+
+## Clôture du retrait de la racine
+
+La racine AppData a finalement été supprimée après retrait des 16 liens depuis l’environnement Linux qui les reconnaissait. L’interface graphique Kermaria VPN conservait l’ancien dossier RC2 comme répertoire courant. Elle a été relancée depuis le projet. Le PID du service Tunnel est resté 33716, avec l’état Running, avant et après cette intervention.
+
+Le fichier de connexion administrateur du client de laboratoire `windows-admin.secret` n’avait pas été inclus dans l’archivage des identifiants. Cette omission a été constatée lors du prévol natif. Les neuf fichiers DPAPI restent lisibles. Une nouvelle saisie sécurisée locale a été proposée pour rétablir cet accès. Aucun secret ne doit être communiqué dans le chat.
