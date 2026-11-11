@@ -57,6 +57,11 @@ try
     Console.WriteLine(JsonSerializer.Serialize(new { mode = "LAB_ONLY", outcome = "PASS", guest, events,
         scope = "native_adapter_lifecycle_only", vpn_data_qualified = false }));
 }
+catch
+{
+    Console.WriteLine(JsonSerializer.Serialize(new { mode = "LAB_ONLY", outcome = "FAIL", guest, events }));
+    throw;
+}
 finally { await executor.StopSessionsAsync(); }
 
 static (Guid Id, string Name)[] Inventory()

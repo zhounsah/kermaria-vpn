@@ -80,6 +80,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         }
         catch (Exception error) when (NativeError(error))
         {
+            audit($"native_reconciliation_failed:{error.GetType().Name}:{error.HResult:X8}");
             return Result(entry, "native_reconciliation_failed");
         }
         finally { gate.Release(); }
@@ -511,12 +512,20 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     private static async Task RequireAsync(Guid id, string? name, CancellationToken stop)
     {
-        for (int attempt = 0; attempt < 4; attempt++)
+        for (int attempt = 0; attempt < 32; attempt++)
         {
-            var current = ReadWindowsAdapters().SingleOrDefault(adapter => adapter.Id == id);
-            if (name is null ? current is null : current?.Name == name)
-                return;
-            await Task.Delay(TimeSpan.FromMilliseconds(125), stop);
+            try
+            {
+                var current = ReadWindowsAdapters().SingleOrDefault(adapter => adapter.Id == id);
+                if (name is null ? current is null : current?.Name == name)
+                    return;
+            }
+            catch (ManagementException error) when (error.ErrorCode is ManagementStatus.NotFound or ManagementStatus.InvalidObject)
+            {
+                // PnP can invalidate an enumerated WMI row while removing the device.
+                // A failed snapshot is never evidence that the interface is absent.
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(250), stop);
         }
         throw new InvalidOperationException("État de l’interface Windows non confirmé.");
     }
