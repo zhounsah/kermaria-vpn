@@ -33,3 +33,16 @@
 - La possibilite de faire appliquer une nouvelle adresse physique par le pilote Windows reste a qualifier separement.
 - Aucune instruction de changement de MAC sur les VM reessayee apres le refus precedent.
 - Ne pas assimiler le choix de MAC au deploiement, ni a une connexion KVP3 native qualifiee.
+
+## Correction des validations du pilote NDIS - 11 novembre 2026, 19 h (Europe/Paris)
+- identity_policy_lab.c accepte maintenant toute MAC unicast non nulle. La generation automatique conserve une MAC locale commencant par 02 par defaut.
+- kvp_instance_registry_lab.c rejette les MAC nulles et multicast ainsi que les doublons de registre, et accepte les autres unicast.
+- ndis_attributes_lab.c annonce au noyau une MAC explicite valide sans imposer le bit U/L.
+- ndis_oid_lab.c permet la MAC choisie pour les OID CURRENT/PERMANENT_ADDRESS.
+- Les tests C verifient 00FF4BE5D8FC, 0xAC, les refus des MAC nulles/multicast et les collisions.
+- Test automatique : windows/driver/tests/test_models.sh execute avec WSL Ubuntu-26.04 et GCC 15.2, 16 tests PASS, code retour 0.
+- Les compilations et controles precedents des contrats .NET et de la Web UI restent distincts de cette qualification noyau.
+- La lecture du script de compilation dans la VM WDK a ete refusee par les controles de la plateforme. Aucune nouvelle compilation WDK ni signature Microsoft ne sont revendiquees.
+- Le miniport de la VM de qualification est une version deja chargee (0.8.0.0) en TESTSIGNING. Il NA PAS ete reconstruit ni remplace par les fichiers modifies ici.
+- Secure Boot est actuellement desactive sur cette VM de laboratoire, avec une session administrateur active. Aucune modification ou redemarrage effectue.
+- La 0.8 reste NO-GO pour un chargement normal Windows / Secure Boot et pour la recette Ethernet native L2-L3 simultanee.

@@ -2,6 +2,7 @@
 #include "ndis_oid_lab.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 static unsigned calls;
 static int fail_first;
 static int empty_oids;
@@ -17,7 +18,7 @@ NDIS_STATUS NdisMSetMiniportAttributes(NDIS_HANDLE handle, PNDIS_MINIPORT_ADAPTE
     if (fail_first && calls == 1) return NDIS_STATUS_RESOURCES;
     if (header->Type == NDIS_OBJECT_TYPE_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES) {
         NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES *g = (NDIS_MINIPORT_ADAPTER_GENERAL_ATTRIBUTES *)attributes;
-        assert(g->MtuSize == 1500 && g->MacAddressLength == 6 && g->CurrentMacAddress[0] == 2);
+        assert(g->MtuSize == 1500 && g->MacAddressLength == 6 && g->CurrentMacAddress[0] == 0xAC);
         assert(g->MediaConnectState == MediaConnectStateDisconnected && g->SupportedOidListLength != 0);
     }
     return NDIS_STATUS_SUCCESS;
@@ -31,8 +32,11 @@ int main(void) {
     mac[0] = 3;
     assert(!KvpIsValidLabMac(mac, 6));
     mac[0] = 0;
+    assert(KvpIsValidLabMac(mac, 6)); /* global unicast */
+    memset(mac, 0, sizeof(mac));
     assert(!KvpIsValidLabMac(mac, 6));
-    mac[0] = 2;
+    mac[0] = 0xAC; mac[5] = 1;
+    assert(KvpIsValidLabMac(mac, 6));
     assert(KvpSetAdapterAttributes(&handle, &context, mac) == NDIS_STATUS_SUCCESS && calls == 2);
     calls = 0; mac[0] = 1;
     assert(KvpSetAdapterAttributes(&handle, &context, mac) == NDIS_STATUS_INVALID_DATA && calls == 0);

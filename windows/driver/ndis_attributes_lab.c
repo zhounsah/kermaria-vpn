@@ -4,7 +4,11 @@
 
 int KvpIsValidLabMac(const UCHAR *mac, UINT length)
 {
-    return mac != NULL && length == 6 && (mac[0] & 3u) == 2u;
+    UCHAR nonzero = 0;
+    UINT i;
+    if (mac == NULL || length != 6 || (mac[0] & 1u) != 0u) return 0;
+    for (i = 0; i < 6; ++i) nonzero = (UCHAR)(nonzero | mac[i]);
+    return nonzero != 0;
 }
 
 NDIS_STATUS KvpSetAdapterAttributes(NDIS_HANDLE handle, NDIS_HANDLE context, const UCHAR mac[6])

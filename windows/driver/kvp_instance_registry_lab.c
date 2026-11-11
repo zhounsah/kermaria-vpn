@@ -34,13 +34,14 @@ static NDIS_STATUS KvpInstancePublishInternal(KVP_INSTANCE_REGISTRY_LAB *registr
     const UCHAR *instance_id, const UCHAR *mac)
 {
     ULONG i, vacant = KVP_INSTANCE_REGISTRY_CAPACITY;
-    UCHAR id_nonzero = 0;
+    UCHAR id_nonzero = 0, mac_nonzero = 0;
     NDIS_STATUS status = NDIS_STATUS_NOT_ACCEPTED;
     if (!registry || !entry || !luid || !adapter) return NDIS_STATUS_INVALID_DATA;
     if ((instance_id == NULL) != (mac == NULL)) return NDIS_STATUS_INVALID_DATA;
     if (instance_id) {
         for (i = 0; i < 16; ++i) id_nonzero = (UCHAR)(id_nonzero | instance_id[i]);
-        if (!id_nonzero || (mac[0] & 3u) != 2u) return NDIS_STATUS_INVALID_DATA;
+        for (i = 0; i < 6; ++i) mac_nonzero = (UCHAR)(mac_nonzero | mac[i]);
+        if (!id_nonzero || !mac_nonzero || (mac[0] & 1u) != 0u) return NDIS_STATUS_INVALID_DATA;
     }
     NdisAcquireSpinLock(&registry->lock);
     if (entry->published || entry->generation || !registry->next_generation) goto done;

@@ -4,7 +4,7 @@
 #include <string.h>
 
 int main(void) {
-    KVP_OID_STATE a, b;
+    KVP_OID_STATE a, b, c;
     UINT read, needed;
     ULONG filter = NDIS_PACKET_TYPE_DIRECTED | NDIS_PACKET_TYPE_BROADCAST;
     ULONG result = 0;
@@ -16,10 +16,14 @@ int main(void) {
     ULONG bad = 0x80000000u, lookahead = 1501;
     UCHAR multicast[6] = {1, 0, 0, 0, 0, 1};
     UCHAR mac[6] = {2, 0, 0, 0, 0, 1}, broadcast[6] = {255,255,255,255,255,255};
-    UCHAR mac_b[6] = {2, 0, 0, 0, 0, 2}, queried_mac[6] = {0};
-    KvpOidStateInitialize(&a); KvpOidStateInitialize(&b);
+    UCHAR mac_b[6] = {0, 0xFF, 0x4B, 0xE5, 0xD8, 0xFC}, queried_mac[6] = {0};
+    KvpOidStateInitialize(&a); KvpOidStateInitialize(&b); KvpOidStateInitialize(&c);
     assert(KvpOidQuery(&a, OID_GEN_MAXIMUM_TOTAL_SIZE, &result, sizeof(result), &read, &needed) == NDIS_STATUS_INVALID_DATA);
     assert(KvpOidConfigureIdentity(&a, mac, 1500) == NDIS_STATUS_SUCCESS);
+    { UCHAR invalid[6] = {0};
+      assert(KvpOidConfigureIdentity(&c, invalid, 1500) == NDIS_STATUS_INVALID_DATA);
+      invalid[0] = 1;
+      assert(KvpOidConfigureIdentity(&c, invalid, 1500) == NDIS_STATUS_INVALID_DATA); }
     assert(KvpOidConfigureIdentity(&b, mac_b, 1500) == NDIS_STATUS_SUCCESS);
     assert(KvpOidConfigureIdentity(&a, mac_b, 1500) == NDIS_STATUS_INVALID_DATA);
     supported = KvpOidSupportedList(&supported_bytes);
@@ -82,7 +86,7 @@ int main(void) {
     assert(statistics.ifHCOutOctets == 60 && statistics.ifHCInOctets == 60);
     assert(statistics.ifHCOutUcastPkts == 1 && statistics.ifHCInBroadcastPkts == 1 && statistics.ifOutDiscards == 1);
     assert(b.statistics.ifHCOutOctets == 0 && b.tx_ok == 0);
-    KvpOidStateDestroy(&a); KvpOidStateDestroy(&b);
+    KvpOidStateDestroy(&a); KvpOidStateDestroy(&b); KvpOidStateDestroy(&c);
     puts("LAB_ONLY: OID simulés validés");
     return 0;
 }

@@ -98,8 +98,12 @@ VOID KvpOidStateDestroy(KVP_OID_STATE *state)
 NDIS_STATUS KvpOidConfigureIdentity(KVP_OID_STATE *state, const UCHAR mac[6], ULONG mtu)
 {
     NDIS_STATUS result = NDIS_STATUS_INVALID_DATA;
-    if (state == NULL || mac == NULL || (mac[0] & 3u) != 2u || mtu != 1500u)
+    ULONG i;
+    UCHAR nonzero = 0;
+    if (state == NULL || mac == NULL || (mac[0] & 1u) != 0u || mtu != 1500u)
         return result;
+    for (i = 0; i < 6; ++i) nonzero = (UCHAR)(nonzero | mac[i]);
+    if (!nonzero) return result;
     NdisAcquireSpinLock(&state->lock);
     if (!state->identity_ready) {
         NdisMoveMemory(state->mac, mac, KVP_ETHERNET_ADDRESS_LENGTH);
