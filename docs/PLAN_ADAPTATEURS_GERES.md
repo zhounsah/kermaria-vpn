@@ -1,6 +1,6 @@
 # Adaptateurs L2/L3 et administration des postes — plan validé
 
-Date : 10 novembre 2026. Statut : conception confirmée par l'utilisateur ; implémentation non réalisée par ce document.
+Date de conception : 10 novembre 2026. État courant : voir PASSATION_RECETTE_ADAPTATEURS_CHAT.md. Les sections historiques ci-dessous décrivent des jalons successifs ; elles ne remplacent pas la passation actuelle.
 
 ## Base vérifiée et portée
 

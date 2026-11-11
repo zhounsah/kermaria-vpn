@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ManagedConfigurationEditor } from "./ManagedConfigurationEditor";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
 type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number };
@@ -114,7 +115,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
   function createDraft() {
     if (!snapshot) return;
     if (detail?.configurationDocument) {
-      setDocument(JSON.stringify(detail.configurationDocument, null, 2));
+      setDocument(JSON.stringify({ ...detail.configurationDocument, revision: (snapshot.desired?.revision ?? 0) + 1 }, null, 2));
     } else {
       setDocument(JSON.stringify({
         version: 1, scope: wireScope(snapshot.scope), revision: 1, adapters: [], profiles: [], always_on_profile_id: null,
@@ -281,7 +282,8 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
       {canConfigure ? <details className="panel-note"><summary>Configuration du poste</summary>
         <button className="secondary" disabled={busy} onClick={createDraft}>Charger le brouillon</button>
         <form onSubmit={event => { event.preventDefault(); void perform(publish); }}>
-          <label>Document JSON <textarea rows={12} value={document} maxLength={1048576} onChange={event => setDocument(event.target.value)} required /></label>
+          <ManagedConfigurationEditor key={selectedEnrollment} value={document} onChange={setDocument} disabled={busy || pending} currentRevision={revision ?? 0} />
+          <details><summary>Document avancé</summary><label>Document JSON <textarea rows={12} value={document} maxLength={1048576} onChange={event => setDocument(event.target.value)} required /></label></details>
           <button className="primary" disabled={busy || pending || !document.trim()}>Publier la configuration</button>
         </form>
       </details> : null}
