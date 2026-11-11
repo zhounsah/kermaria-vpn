@@ -5,7 +5,7 @@ public sealed record ManagedAdapterRow(string Name, string Kind, string State, s
 public sealed record ManagedAdapterInventory(string State, DateTimeOffset? ObservedAt,
     ManagedAdapterRow[] Adapters, string? ErrorCode = null, bool CanSuspend = false, DateTimeOffset? OverrideUntil = null,
     long? AssignmentRevision = null, ManagedProfileAssignment[]? Assignments = null, ManagedAssignmentChoice[]? AssignmentCards = null,
-    long? OverrideProfileRevision = null, ManagedOverrideProfile[]? OverrideProfiles = null, ManagedAssignmentChoice[]? OverrideCards = null, ManagedTrafficProfile[]? TrafficProfiles = null);
+    long? OverrideProfileRevision = null, ManagedOverrideProfile[]? OverrideProfiles = null, ManagedAssignmentChoice[]? OverrideCards = null, ManagedTrafficProfile[]? TrafficProfiles = null, ManagedAdapterRow[]? PendingRetirement = null);
 public sealed record ManagedTrafficProfile(Guid ProfileId, string Name, long Revision, string Selected, string[] Allowed);
 public sealed record ManagedTrafficModeInput(Guid ProfileId, long Revision, string Mode);
 public sealed record ManagedOverrideProfile(Guid Id, string Name, string Kind, Guid AdapterId, bool CanChooseAlternate, bool CanChangeNetwork, string[]? AllowedOverrideModes = null);

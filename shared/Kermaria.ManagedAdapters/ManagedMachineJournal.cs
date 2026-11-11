@@ -11,8 +11,11 @@ public sealed record MachineJournalState(int Version, MachineScope Scope, Desire
     DesiredConfiguration? Applied, ImmutableArray<Guid> RetiredAdapters, ImmutableArray<JournaledOperation> Operations,
     ObservedState? LastObservation = null, DateTimeOffset? LastObservationReceivedAt = null,
     ImmutableDictionary<Guid, TrafficMode>? UserTrafficModes = null, LocalOverrideState? LocalOverride = null,
-    ImmutableDictionary<Guid, Guid>? SelectedAdapters = null)
+    ImmutableDictionary<Guid, Guid>? SelectedAdapters = null, ImmutableArray<ManagedAdapter>? UnreconciledAdapters = null)
 {
+    public ImmutableArray<ManagedAdapter> KnownAdapters() =>
+        [.. (Applied?.Adapters ?? []).Concat(UnreconciledAdapters ?? []).DistinctBy(adapter => adapter.Id)];
+
     public DesiredConfiguration? EffectiveApplied() => Applied is { } applied ? ApplySelections(applied, SelectedAdapters) : null;
 
     internal static DesiredConfiguration ApplySelections(DesiredConfiguration configuration, ImmutableDictionary<Guid, Guid>? selections) =>
@@ -343,7 +346,13 @@ public sealed class ManagedMachineJournal : IDisposable
                 expired ? OperationStatus.Failed : OperationStatus.Pending, now, expired ? "order_expired" : null);
             var entry = new JournaledOperation(operation, result,
                 !expired && operation.Kind == OperationKind.ApplyConfiguration ? desired : null);
-            Save(state with { Operations = state.Operations.Add(entry) });
+            var candidates = state.UnreconciledAdapters;
+            if (!expired && operation.Kind == OperationKind.ApplyConfiguration)
+            {
+                candidates = [.. state.KnownAdapters().Concat(desired.Adapters).DistinctBy(adapter => adapter.Id)];
+                ManagedValidation.ValidateResourceCandidates(candidates.Value, desired.Revision);
+            }
+            Save(state with { Operations = state.Operations.Add(entry), UnreconciledAdapters = candidates });
             return new(result, !expired);
         }
     }
@@ -370,10 +379,12 @@ public sealed class ManagedMachineJournal : IDisposable
                 ? entry.Configuration : state.Applied;
             var updated = entry with { Result = result, Configuration = null };
             bool changed = applied?.Revision != state.Applied?.Revision;
+            bool reconciled = result.Status == OperationStatus.Applied && entry.Configuration is not null;
             Save(state with { Applied = applied, Operations = state.Operations.Replace(entry, updated),
+                UnreconciledAdapters = reconciled ? null : state.UnreconciledAdapters,
                 SelectedAdapters = changed ? null : state.SelectedAdapters,
-                LastObservation = changed ? null : state.LastObservation,
-                LastObservationReceivedAt = changed ? null : state.LastObservationReceivedAt });
+                LastObservation = changed || reconciled ? null : state.LastObservation,
+                LastObservationReceivedAt = changed || reconciled ? null : state.LastObservationReceivedAt });
             return result;
         }
     }
@@ -415,6 +426,14 @@ public sealed class ManagedMachineJournal : IDisposable
         }
 
         ValidateSelections(candidate.Applied, candidate.SelectedAdapters);
+        if (candidate.UnreconciledAdapters is { } resources)
+        {
+            ManagedValidation.ValidateResourceCandidates(resources, candidate.Desired?.Revision ?? 0);
+            if (resources.Any(resource => (candidate.Applied?.Adapters ?? []).Concat(candidate.Desired?.Adapters ?? [])
+                .Any(adapter => adapter.Id == resource.Id &&
+                    (adapter.Kind != resource.Kind || adapter.Generation != resource.Generation))))
+                throw new InvalidDataException("Identité de ressource native divergente.");
+        }
 
         if (candidate.UserTrafficModes is { Count: > 0 } modes &&
             (candidate.Desired is not { Permissions.UseVpn: true, Permissions.SelectTrafficMode: true } policy ||
@@ -476,7 +495,7 @@ public sealed class ManagedMachineJournal : IDisposable
     private static void ValidateObservation(ObservedState observation, MachineJournalState current)
     {
         var desired = current.Desired ?? throw new InvalidDataException("Configuration observée manquante.");
-        var known = desired.Adapters.Concat(current.Applied?.Adapters ?? []);
+        var known = desired.Adapters.Concat(current.KnownAdapters());
         if (observation.Adapters.Any(adapter => !known.Any(item =>
             item.Id == adapter.AdapterId && item.Generation == adapter.AdapterGeneration)))
             throw new InvalidDataException("Observation liée à une autre carte ou génération.");

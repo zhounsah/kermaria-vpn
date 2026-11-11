@@ -353,7 +353,8 @@ internal sealed class ManagedAdaptersWindow : Window
             inventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters!;
             assignments.Visibility = inventory.Assignments is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             traffic.Visibility = inventory.TrafficProfiles is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-            table.ItemsSource = inventory.Adapters.Select(ToDisplay).ToArray();
+            table.ItemsSource = inventory.Adapters.Select(ToDisplay).Concat((inventory.PendingRetirement ?? []).Select(adapter =>
+                ToDisplay(adapter) with { Name = adapter.Name + " (retrait à vérifier)" })).ToArray();
             bool hasProfiles = inventory.OverrideProfiles is { Length: > 0 };
             overrideProfiles.ItemsSource = inventory.OverrideProfiles;
             if (overrideProfiles.Parent is StackPanel profileField)

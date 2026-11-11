@@ -171,6 +171,13 @@ internal static class ManagedAdapterService
                 displayedProfiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray(),
                 sessions?.GetValueOrDefault(adapter.Id)?.Phase.ToString());
         }).ToArray();
+        var pendingRetirement = state.KnownAdapters().Where(adapter => desired.Adapters.All(current => current.Id != adapter.Id))
+            .Select(adapter =>
+            {
+                indexed.TryGetValue(adapter.Id, out var native);
+                return new ManagedAdapterRow(adapter.Name, adapter.Kind.ToString(), native?.Status.ToString() ?? "Unavailable",
+                    native?.Addresses.ToArray() ?? [], []);
+            }).ToArray();
         bool canSuspend = NativeLifecycleEnabled && desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.SuspendConnection) == true;
         var assignments = NativeLifecycleEnabled && effective?.Revision == desired.Revision && desired.Permissions.ManageProfilesAndAssignments
             ? effective!.Profiles.Select(profile => new ManagedProfileAssignment(profile.Id, profile.Name, profile.Kind.ToString(),
@@ -203,7 +210,7 @@ internal static class ManagedAdapterService
             : null;
         return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil,
             assignments is null ? null : effective!.Revision, assignments, assignmentCards,
-            overrideProfiles is null ? null : effective!.Revision, overrideProfiles, overrideCards, trafficProfiles);
+            overrideProfiles is null ? null : effective!.Revision, overrideProfiles, overrideCards, trafficProfiles, pendingRetirement);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

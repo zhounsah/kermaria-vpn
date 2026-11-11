@@ -12,7 +12,7 @@ type Observation = { desiredRevision: number; appliedRevision: number | null; st
 type DeviceDetail = {
   online: boolean; configurationDocument: Record<string, unknown> | null;
   snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
-    lastObservation: Observation | null; lastObservationReceivedAt: string | null };
+    lastObservation: Observation | null; lastObservationReceivedAt: string | null; unreconciledAdapters?: Adapter[] | null };
 };
 type OperationKind = "apply_configuration" | "connect" | "disconnect";
 type Rights = { csrf: string; organization: string; canConfigure: boolean; canOperate: boolean; canEnroll: boolean; canOverride: boolean };
@@ -101,6 +101,8 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     detail.snapshot.scope.enrollmentId === selectedEnrollment ? detail.snapshot : null;
   const desired = snapshot?.desired ?? null;
   const applied = snapshot?.applied ?? null;
+  const retiredResources = snapshot?.unreconciledAdapters?.filter(adapter =>
+    !desired?.adapters.some(current => current.id === adapter.id)) ?? [];
   const revision = desired?.revision;
   const pending = snapshot?.operations.some(item => item.result.status === "pending") ?? false;
   const observed = snapshot?.lastObservation?.desiredRevision === revision ? snapshot?.lastObservation ?? null : null;
@@ -267,6 +269,15 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
         })}
         {!desired.adapters.length ? <tr><td colSpan={4}>Aucune carte demandée.</td></tr> : null}
       </tbody></table></div> : null}
+      {retiredResources.length ? <div className="table-wrap"><table>
+        <caption>Ressources d’une application incomplète — retrait à vérifier</caption>
+        <thead><tr><th>Carte</th><th>État Windows</th><th>Adresses</th></tr></thead><tbody>
+          {retiredResources.map(adapter => {
+            const native = observed?.adapters.find(current => current.adapterId === adapter.id);
+            return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}</td>
+              <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td></tr>;
+          })}
+        </tbody></table></div> : null}
       {canConfigure ? <details className="panel-note"><summary>Configuration du poste</summary>
         <button className="secondary" disabled={busy} onClick={createDraft}>Charger le brouillon</button>
         <form onSubmit={event => { event.preventDefault(); void perform(publish); }}>

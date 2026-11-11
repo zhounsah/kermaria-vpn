@@ -84,7 +84,7 @@ internal static class ActiveProtocol
             inventory.Adapters is null || inventory.Adapters.Length > 32)
             return false;
         if (inventory.State != "available")
-            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null && ValidAssignments(inventory) && ValidOverrideProfiles(inventory) && ValidTrafficProfiles(inventory);
+            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null && !inventory.CanSuspend && inventory.OverrideUntil is null && ValidAssignments(inventory) && ValidOverrideProfiles(inventory) && ValidTrafficProfiles(inventory) && ValidPendingRetirement(inventory);
         return inventory.ObservedAt is not null && inventory.ObservedAt != default(DateTimeOffset) &&
             (inventory.ErrorCode is null || inventory.ErrorCode is { Length: <= 128 } error &&
                 error.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-')) &&
@@ -94,8 +94,15 @@ internal static class ActiveProtocol
                 (adapter.State == "Present" || adapter.Addresses.Length == 0) &&
                 adapter.Session is null or "Connecting" or "Connected" or "Stopping" or "Faulted" &&
                 adapter.Profiles is { Length: <= 128 } && adapter.Profiles.All(value => ValidText(value, 128))) &&
-            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128 && ValidAssignments(inventory) && ValidOverrideProfiles(inventory) && ValidTrafficProfiles(inventory);
+            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128 && ValidAssignments(inventory) && ValidOverrideProfiles(inventory) && ValidTrafficProfiles(inventory) && ValidPendingRetirement(inventory);
     }
+
+    private static bool ValidPendingRetirement(ManagedAdapterInventory inventory) =>
+        inventory.PendingRetirement is null || inventory.State == "available" && inventory.PendingRetirement.Length <= 64 &&
+        inventory.PendingRetirement.All(adapter => adapter is not null && ValidText(adapter.Name, 128) &&
+            adapter.Kind is "L2" or "L3" && adapter.State is "Present" or "Missing" or "Unavailable" &&
+            adapter.Addresses is { Length: <= 16 } && adapter.Addresses.All(value => ValidText(value, 64)) &&
+            (adapter.State == "Present" || adapter.Addresses.Length == 0) && adapter.Profiles is { Length: 0 } && adapter.Session is null);
 
     private static bool ValidTrafficProfiles(ManagedAdapterInventory inventory) =>
         inventory.TrafficProfiles is null || inventory.State == "available" && inventory.TrafficProfiles.Length <= 128 &&

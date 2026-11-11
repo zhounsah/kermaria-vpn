@@ -160,13 +160,16 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         try
         {
             var windows = ReadWindowsAdapters();
-            var observations = desired.Adapters.Select(adapter => Observe(adapter, windows)).ToImmutableArray();
+            var known = desired.Adapters.Concat(state.KnownAdapters().Where(adapter => desired.Adapters.All(item => item.Id != adapter.Id))).ToArray();
+            var observations = known.Select(adapter => Observe(adapter, windows)).ToImmutableArray();
             var latest = state.Operations.LastOrDefault(entry => entry.Operation.Kind == OperationKind.ApplyConfiguration &&
                 entry.Operation.ConfigurationRevision == desired.Revision)?.Result;
             bool matches = Supported(desired) && state.Applied?.Revision == desired.Revision &&
                 EthernetProfilesReady(desired) &&
-                observations.Zip(desired.Adapters).All(pair => pair.First.Status == AdapterStatus.Present &&
-                    pair.First.WindowsName == pair.Second.Name);
+                desired.Adapters.All(adapter => observations.Any(observation => observation.AdapterId == adapter.Id &&
+                    observation.Status == AdapterStatus.Present && observation.WindowsName == adapter.Name)) &&
+                observations.All(observation => desired.Adapters.Any(adapter => adapter.Id == observation.AdapterId) ||
+                    observation.Status == AdapterStatus.Missing);
             var status = latest?.Status == OperationStatus.Failed ? ApplicationStatus.Failed :
                 matches ? ApplicationStatus.Applied : ApplicationStatus.Pending;
             var clock = Clock();
@@ -268,11 +271,12 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         if (prior is not null && !Supported(prior))
             throw new InvalidOperationException("État antérieur hors du fournisseur Wintun.");
         var windows = ReadWindowsAdapters();
-        var known = (prior?.Adapters ?? []).Concat(desired.Adapters).DistinctBy(adapter => adapter.Id);
+        var candidates = journal.Read().KnownAdapters();
+        var known = (prior?.Adapters ?? []).Concat(candidates).Concat(desired.Adapters).DistinctBy(adapter => adapter.Id);
         var observed = new ObservedState(ManagedValidation.Version, scope, desired.Revision, prior?.Revision,
             ApplicationStatus.Pending, DateTimeOffset.UtcNow,
             [.. known.Select(adapter => Observe(adapter, windows))], null);
-        return AdapterReconciliation.Plan(prior, desired, observed, Reservations, disconnect, scope);
+        return AdapterReconciliation.Plan(prior, desired, observed, Reservations, disconnect, scope, candidates);
     }
 
     private bool EthernetProfilesReady(DesiredConfiguration configuration) =>
@@ -287,7 +291,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     private void ValidateEthernetLifecycle(DesiredConfiguration? prior, DesiredConfiguration desired, AdapterReconciliationPlan plan)
     {
-        foreach (var retired in (prior?.Adapters ?? []).Where(adapter => adapter.Kind == AdapterKind.L2 &&
+        foreach (var retired in (prior?.Adapters ?? []).Concat(journal.Read().KnownAdapters()).DistinctBy(adapter => adapter.Id).Where(adapter => adapter.Kind == AdapterKind.L2 &&
             !desired.Adapters.Any(current => current.Id == adapter.Id)))
             ethernet.RequireRetirement(retired);
         foreach (var change in plan.Changes.Where(change => change.Adapter.Kind == AdapterKind.L2))

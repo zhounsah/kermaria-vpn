@@ -278,6 +278,8 @@ try
             reopened.Read().UserTrafficModes is null or { Count: 0 });
         reopened.CancelOverride(profileClock);
 
+        VerifyPartialApplyReconciliation(journalPath, scope, now);
+
         var signedRights = new NetworkGrant("kermaria-vpn-network-grant-v1", scope.OrganizationId, scope.MachineId,
             new string('a', 64), new string('b', 64), 8, 1, now.AddMinutes(-1), now.AddMinutes(3),
             "10.200.0.1", "10.200.0.2", "020000000001", "020000000002", "hub-lab", 1, 2, 10, ["10.48.0.0/24"]);
@@ -324,6 +326,38 @@ finally
 }
 
 Console.WriteLine("PASS — cycle de gestion du poste, rapprochement et reprise du journal (LAB_ONLY).");
+
+static void VerifyPartialApplyReconciliation(string parent, MachineScope scope, DateTimeOffset now)
+{
+    var path = Directory.CreateDirectory(Path.Combine(parent, "partial-apply")).FullName;
+    var initial = new DesiredConfiguration(1, scope, 1, [], [], null, new(false, false, false, false, false), null);
+    var card = new ManagedAdapter(Guid.NewGuid(), 2, "Carte créée avant échec", AdapterKind.L2);
+    var failed = initial with { Revision = 2, Adapters = [card] };
+    using (var journal = new ManagedMachineJournal(path, scope, CheckDirectory, CheckFile, initialize: true))
+    {
+        journal.AcceptConfiguration(initial);
+        ApplyConfiguration(journal, initial, now);
+        journal.AcceptConfiguration(failed);
+        var receipt = journal.Begin(new(1, scope, Guid.NewGuid(), 2, OperationKind.ApplyConfiguration,
+            null, null, false, now.AddMinutes(1)), now);
+        Check(journal.Read().UnreconciledAdapters is [{ Id: var id }] && id == card.Id);
+        journal.Complete(receipt.Result with { Status = OperationStatus.Failed, ErrorCode = "ethernet_enrollment_required" });
+        Check(journal.Read().Applied?.Revision == 1 && journal.Read().UnreconciledAdapters is [{ Id: var retained }] && retained == card.Id);
+    }
+
+    using var reopened = new ManagedMachineJournal(path, scope, CheckDirectory, CheckFile);
+    var cleanup = initial with { Revision = 3 };
+    reopened.AcceptConfiguration(cleanup);
+    var current = reopened.Read();
+    Guid windowsId = Guid.NewGuid();
+    var observed = new ObservedState(1, scope, 3, 1, ApplicationStatus.Pending, now,
+        [new(card.Id, card.Generation, AdapterStatus.Present, windowsId, card.Name, [])], null);
+    Check(reopened.RecordObservation(observed, now));
+    var plan = AdapterReconciliation.Plan(current.Applied, cleanup, observed, [], false, scope, current.KnownAdapters());
+    Check(plan.Changes is [{ Kind: AdapterChangeKind.Remove }] && plan.Changes[0].WindowsInterfaceId == windowsId);
+    ApplyConfiguration(reopened, cleanup, now);
+    Check(reopened.Read().Applied?.Revision == 3 && reopened.Read().UnreconciledAdapters is null);
+}
 
 static void ApplyConfiguration(ManagedMachineJournal journal, DesiredConfiguration configuration, DateTimeOffset now)
 {

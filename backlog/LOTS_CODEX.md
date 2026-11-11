@@ -350,3 +350,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG04, retrait et renommage L2** : opérations raccordées en source avec identité PnP/GUID protégée et autorisations séparées. Scénario local de rapprochement réussi. Exécution SetupAPI, création et recréation automatiques en attente.
 
 - **AG04, création/recréation L2** : code de sélection du paquet préparé et création par identité logique raccordés. Le réenrôlement reste nécessaire si le LUID a changé. Build .NET et scénario local réussis. Recette PnP réelle avec paquet signé en attente.
+
+- **AG03, effets partiels** : les ressources d’une application échouée restent dans le journal et dans le rapprochement jusqu’à une application confirmée. Scénario de réouverture et retrait ciblé réussi.

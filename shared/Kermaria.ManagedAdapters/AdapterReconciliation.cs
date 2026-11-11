@@ -14,7 +14,7 @@ public static class AdapterReconciliation
     // L'appelant doit sérialiser les opérations et revérifier la cible au moment de l'exécution.
     public static AdapterReconciliationPlan Plan(DesiredConfiguration? applied, DesiredConfiguration desired,
         ObservedState inventory, ImmutableArray<ActiveAdapterSession> activeSessions, bool disconnectBeforeApply,
-        MachineScope expectedScope)
+        MachineScope expectedScope, ImmutableArray<ManagedAdapter> resourceCandidates = default)
     {
         ManagedValidation.CompareRevision(applied, desired, expectedScope);
         ManagedValidation.Validate(inventory, expectedScope);
@@ -24,6 +24,17 @@ public static class AdapterReconciliation
 
         var previous = applied?.Adapters.ToDictionary(adapter => adapter.Id) ?? [];
         var next = desired.Adapters.ToDictionary(adapter => adapter.Id);
+        if (!resourceCandidates.IsDefault)
+        {
+            ManagedValidation.ValidateResourceCandidates(resourceCandidates, desired.Revision);
+            foreach (var candidate in resourceCandidates)
+            {
+                var configured = previous.GetValueOrDefault(candidate.Id) ?? next.GetValueOrDefault(candidate.Id);
+                if (configured is not null && (configured.Kind != candidate.Kind || configured.Generation != candidate.Generation))
+                    throw new InvalidDataException("Ressource en attente liée à une autre génération ou à un autre type.");
+                previous.TryAdd(candidate.Id, candidate);
+            }
+        }
         var known = previous.Values.Concat(next.Values.Where(adapter => !previous.ContainsKey(adapter.Id)))
             .ToDictionary(adapter => adapter.Id);
         var observations = inventory.Adapters.ToDictionary(adapter => adapter.AdapterId);

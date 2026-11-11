@@ -54,10 +54,32 @@ Prouver commande admin et résultat client, application différée, permissions 
 
 Avant toute intervention native autorisée : inventorier identités exactes et paramètres possédés par Kermaria, définir retrait ciblé et récupération locale. Revenir uniquement sur les ressources créées/modifiées par l'opération ; ne pas restaurer silencieusement une politique centrale révoquée. Réseau DHCP réel, signature, HVCI, Windows Server 2025 et performances restent à vérifier sur les cibles prévues.
 
-## État à cette livraison
+## État initial du document
 
 Plan et décisions documentés. Aucun contrat nouveau compilé, aucune fonctionnalité nouvelle testée, aucun pilote compilé/installé, aucune modification HOME.BZH. Prochaine étape : AG00, puis AG01 sur la base de code réellement destinée au produit.
 
+
+## État actuel de l’implémentation
+
+Les contrôles ci-dessous sont locaux. Le dernier scénario ciblé utilise les bibliothèques et des observations construites. Les builds .NET et Web ne démontrent pas le trafic ou le cycle de vie Windows d’une carte.
+
+| Lot | État du code | Preuve actuelle et reste à faire |
+|---|---|---|
+| AG00 | Base du client 0.7 identifiée ; chantier déplacé dans le projet | Commits et chemins recensés ; V0.7 conservée |
+| AG01 | Contrats versionnés et validation implémentés | Compilation et scénario ciblé réussis |
+| AG02 | Enrôlement distinct, canal machine et commandes typées raccordés | Boucle WebSocket locale vérifiée ; authentification TLS native et déploiement à qualifier |
+| AG03 | Journal, reprise des ordres et ressources après échec partiel implémentés | Reprise après réouverture et rapprochement ciblé vérifiés ; résistance native au crash à qualifier |
+| AG04 | Wintun et miniports L2 LAB_ONLY raccordés ; création et retrait source disponibles | Source .NET compilée ; variante pilote gérée sans build WDK, signature ni installation |
+| AG05 | Affectations, réservations, droits réseau signés, Always On et choix IPv4 raccordés | Scénario logiciel réussi ; pré-logon, DHCP/coexistence, NAT et retrait natifs à qualifier |
+| AG06 | Suspension, profil temporaire, autre carte, routes, DNS et mode temporaire raccordés | Vérificateurs, priorité centrale et permissions vérifiés localement ; changement d’adresse encore lié au profil provisionné |
+| AG07 | Fenêtre WPF, propriétés des profils et console Web raccordées | Builds réussis ; parcours avec service déployé à vérifier |
+| AG08 | Recette courte et récupération documentées | Recette native autorisée et qualification finale à réaliser |
+
+La création L2 peut exiger un nouvel enrôlement pour le LUID observé. Le service rapporte cet état et attend la correction avant d’annoncer une configuration appliquée. IPv6 et la coexistence DHCP avec d’autres sessions restent incomplets.
+
+Le nettoyage d’AppData a été préparé avec copies vérifiées des documents, identifiants, sources modifiées et du dernier MSI recensé. Sa suppression a été refusée par la politique d’exécution. Le dossier reste présent à ce relevé. Le compte rendu local est dans `docs/NETTOYAGE_APPDATA_20261111.md` du dépôt principal.
+
+Les sections d’avancement qui suivent conservent les jalons de construction du lot.
 ## Avancement du 11 novembre 2026
 
 AG00 vérifié sur le poste de travail. AG01 implémenté dans une bibliothèque commune et validé par un scénario local unique. Le calcul du rapprochement d'AG03 est disponible pour les cartes déjà identifiées par une future source d'inventaire fiable. Le canal authentifié AG02, le stockage et l'exécution d'AG03, puis AG04–AG08 restent à livrer. Voir [l'état d'implémentation](ETAT_IMPLEMENTATION.md#adaptateurs-administrés-l2l3--11-novembre-2026).
@@ -159,3 +181,9 @@ Un rattachement LAB_ONLY peut autoriser la création via `create_package` avec `
 La recréation vérifie d’abord l’absence du nœud. Un nœud déjà présent ou non présent mais toujours enregistré ne déclenche pas de seconde création. Un profil dont le LUID ne correspond plus reste en attente d’un nouvel enrôlement sur la VM. Une application ordonnée rapporte alors `ethernet_enrollment_required`. Après enrôlement, l’opérateur peut soumettre un nouvel ordre sans recréer le miniport. Si une interruption laisse une inscription PnP incomplète, le service conserve le nœud pour diagnostic. La recette native devra notamment vérifier ce cas et le retour arrière.
 
 Le service compile et le scénario local couvre la recréation du même identifiant logique avec un nouveau GUID Windows et le refus de recréer tant qu’une session reste réservée. Aucun paquet n’a été ajouté, installé ou chargé. La validation WDK, la signature, le cycle natif et le réenrôlement après changement de LUID restent à réaliser dans le laboratoire autorisé.
+
+### Reprise après application partielle
+
+Le journal conserve désormais les identités et générations des cartes impliquées dans un ordre d’application avant tout effet natif. Un échec conserve cette liste après réouverture. Le rapprochement suivant observe aussi ces ressources et peut demander leur retrait si elles ne sont plus dans la configuration désirée. Seule une application entièrement confirmée efface la liste. La console et le WPF signalent les cartes dont le retrait reste à vérifier.
+
+Le scénario ciblé reproduit un échec d’application, la réouverture du journal et une nouvelle révision supprimant la carte créée par la tentative échouée. Il vérifie le GUID visé et la conservation de la dernière révision réellement appliquée. Le cycle après crash Windows reste à qualifier.

@@ -45,6 +45,16 @@ public static class ManagedValidation
             ValidateOverride(policy);
     }
 
+    public static void ValidateResourceCandidates(ImmutableArray<ManagedAdapter> adapters, long revision)
+    {
+        ValidateList(adapters, MaxAdapters * 2);
+        var ids = new HashSet<Guid>();
+        foreach (var adapter in adapters)
+            Require(adapter is not null && adapter.Id != Guid.Empty && ids.Add(adapter.Id) &&
+                adapter.Generation > 0 && adapter.Generation <= revision && Enum.IsDefined(adapter.Kind) &&
+                ValidName(adapter.Name), "Ressource native en attente invalide.");
+    }
+
     public static RevisionDecision CompareRevision(DesiredConfiguration? previous,
         DesiredConfiguration candidate, MachineScope expectedScope)
     {
