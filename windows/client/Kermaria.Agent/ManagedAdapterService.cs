@@ -28,6 +28,7 @@ internal static class ManagedAdapterService
     private static Func<CancellationToken, Task<bool>>? drainSessions;
     private static LocalOverrideActions? overrideActions;
     private static Func<ManagedAssignmentInput, CancellationToken, Task<string>>? assignAdapter;
+    private static Func<ManagedTrafficModeInput, CancellationToken, Task<string>>? selectTrafficMode;
     private sealed record LocalOverrideActions(Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> Suspend,
         Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> ConnectProfile,
         Func<CancellationToken, Task<ManagedOverrideReply>> Cancel);
@@ -68,6 +69,7 @@ internal static class ManagedAdapterService
             {
                 Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
                 Volatile.Write(ref assignAdapter, native.AssignAdapterAsync);
+                Volatile.Write(ref selectTrafficMode, native.SelectTrafficModeAsync);
                 Volatile.Write(ref overrideActions, new LocalOverrideActions(
                     (input, sid, token) => native.SuspendAsync(vault, input, sid, token),
                     (input, sid, token) => native.ConnectProfileOverrideAsync(vault, input, sid, token),
@@ -82,6 +84,7 @@ internal static class ManagedAdapterService
                 Volatile.Write(ref localInventory, null);
                 Volatile.Write(ref drainSessions, null);
                 Volatile.Write(ref assignAdapter, null);
+                Volatile.Write(ref selectTrafficMode, null);
                 Volatile.Write(ref overrideActions, null);
                 await lifetime.CancelAsync();
                 if (restoring is not null)
@@ -123,6 +126,9 @@ internal static class ManagedAdapterService
 
     internal static Task<bool> DrainForMaintenanceAsync(CancellationToken stop) =>
         Volatile.Read(ref drainSessions)?.Invoke(stop) ?? Task.FromResult(!NativeLifecycleEnabled);
+
+    internal static Task<string> SelectTrafficModeLocallyAsync(ManagedTrafficModeInput input, CancellationToken stop) =>
+        Volatile.Read(ref selectTrafficMode)?.Invoke(input, stop) ?? Task.FromResult("mode_refused");
 
     internal static Task<string> AssignLocallyAsync(ManagedAssignmentInput input, CancellationToken stop) =>
         Volatile.Read(ref assignAdapter)?.Invoke(input, stop) ?? Task.FromResult("assignment_refused");
@@ -183,11 +189,20 @@ internal static class ManagedAdapterService
                 sessions?.Values.Any(session => session.Target.ProfileId == profile.Id) != true &&
                 overrideCards.Any(card => card.AdapterId == profile.AdapterId || canChooseAlternate && card.Kind == profile.Kind.ToString()))
             .Select(profile => new ManagedOverrideProfile(profile.Id, profile.Name, profile.Kind.ToString(), profile.AdapterId,
-                canChooseAlternate, desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.ChangeNetworkSettings) == true))
+                canChooseAlternate, desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.ChangeNetworkSettings) == true,
+                desired.OverridePolicy?.AllowedActions.Contains(OverrideAction.ChangeTrafficMode) == true
+                    ? profile.AllowedTrafficModes.Select(mode => mode.ToString()).ToArray() : null))
             .ToArray();
+        var trafficProfiles = NativeLifecycleEnabled && effective?.Revision == desired.Revision &&
+            desired.Permissions.UseVpn && desired.Permissions.SelectTrafficMode
+            ? effective!.Profiles.Where(profile => profile.AllowedTrafficModes.Length > 1).Select(profile =>
+                new ManagedTrafficProfile(profile.Id, profile.Name, desired.Revision,
+                    (state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode).ToString(),
+                    profile.AllowedTrafficModes.Select(mode => mode.ToString()).ToArray())).ToArray()
+            : null;
         return new("available", observed.ObservedAt, cards, observed.ErrorCode, canSuspend, observed.OverrideUntil,
             assignments is null ? null : effective!.Revision, assignments, assignmentCards,
-            overrideProfiles is null ? null : effective!.Revision, overrideProfiles, overrideCards);
+            overrideProfiles is null ? null : effective!.Revision, overrideProfiles, overrideCards, trafficProfiles);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

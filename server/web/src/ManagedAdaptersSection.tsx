@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
 type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number };
-type Profile = { id: string; name: string; adapterId: string; accessProfileId: string };
+type Profile = { id: string; name: string; adapterId: string; accessProfileId: string; defaultTrafficMode?: string };
 type Policy = { scope: Scope; revision: number; adapters: Adapter[]; profiles: Profile[]; alwaysOnProfileId: string | null };
 type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "revoked" | "expired" | "pending"; online: boolean };
 type Target = { adapterId: string; adapterGeneration: number; profileId: string };
-type Session = { id: string; target: Target; phase: string };
+type Session = { id: string; target: Target; phase: string; mode?: string | null };
 type Operation = { operationId: string; configurationRevision: number; status: string; errorCode: string | null };
-type Observation = { desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null; temporarySessionId?: string | null };
+type Observation = { desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null; temporarySessionId?: string | null; selectedTrafficModes?: Record<string, string> | null };
 type DeviceDetail = {
   online: boolean; configurationDocument: Record<string, unknown> | null;
   snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
@@ -24,6 +24,8 @@ const states: Record<string, string> = {
   applied: "Appliqué", failed: "Échec", present: "Présent", missing: "Manquant", unavailable: "Indisponible",
   connecting: "Connexion", connected: "Connectée", stopping: "Déconnexion", faulted: "Échec"
 };
+const trafficLabel = (mode: string | null | undefined) =>
+  mode === "fullTunnel" ? "Tout Internet IPv4" : mode === "allowedNetworks" ? "Réseaux autorisés" : null;
 const label = (state: string) => states[state] ?? "Indisponible";
 const urlFor = (client: string) => base + "/" + encodeURIComponent(client);
 const wireScope = (scope: Scope) => ({
@@ -248,11 +250,15 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
             <td>{temporary ? <div>
               {applied?.profiles.find(profile => profile.id === temporary.target.profileId)?.name ?? "Profil provisionné"}
               {" · Session temporaire · " + label(temporary.phase)}
+              {trafficLabel(temporary.mode) ? " · " + trafficLabel(temporary.mode) : ""}
               {canOperate ? <button className="secondary" disabled={!sessionEnabled}
                 onClick={() => void perform(() => order("disconnect", temporary.target, temporary.id))}>Déconnecter</button> : null}
             </div> : null}{desired.profiles.filter(profile => (assignments?.[profile.id] ?? profile.adapterId) === adapter.id && profile.id !== temporary?.target.profileId).map(profile => <div key={profile.id}>
               {profile.name}{desired.alwaysOnProfileId === profile.id ? " · Always On" : ""}
               {session?.target.profileId === profile.id ? " · " + label(session.phase) : ""}
+              {session?.target.profileId === profile.id && trafficLabel(session.mode) ? " · " + trafficLabel(session.mode) : ""}
+              {trafficLabel(observed?.selectedTrafficModes?.[profile.id] ?? profile.defaultTrafficMode)
+                ? <small> · Prochaine connexion {trafficLabel(observed?.selectedTrafficModes?.[profile.id] ?? profile.defaultTrafficMode)}</small> : null}
               {canOperate ? session?.target.profileId === profile.id ?
                 <button className="secondary" disabled={!sessionEnabled} onClick={() => void perform(() => order("disconnect", session.target, session.id))}>Déconnecter</button> :
                 <button className="secondary" disabled={!sessionEnabled || !!session || !!observed?.sessions?.some(item => item.target.profileId === profile.id)}

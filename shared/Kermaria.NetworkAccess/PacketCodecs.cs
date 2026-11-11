@@ -30,7 +30,7 @@ internal sealed class PacketCodec(NetworkGrant grant, bool gateway)
             (BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(6,2))&0xbfff)!=0 || packet[8]==0) throw new InvalidDataException("IPv4 réseau non pris en charge");
         var source=new IPAddress(packet.Slice(12,4)); var destination=new IPAddress(packet.Slice(16,4));
         var resource=fromClient ? destination : source;
-        bool allowed=false;
+        bool allowed=grant.AllowInternetEgress && InternetIpv4.Allows(resource);
         foreach(var prefix in prefixes)if(prefix.Contains(resource)){allowed=true;break;}
         if(fromClient ? !source.Equals(clientAddress)||!allowed : !destination.Equals(clientAddress)||!allowed)
             throw new InvalidDataException("Accès réseau refusé par la politique");

@@ -107,15 +107,15 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     }
 
     private async Task ConnectAsync(MachineJournalState state, DesiredConfiguration configuration, SessionTarget target,
-        Guid sessionId, CancellationToken stop, CancellationToken sessionLifetime = default)
+        Guid sessionId, CancellationToken stop, CancellationToken sessionLifetime = default, TrafficMode? requestedMode = null)
     {
         if (!owned.TryGetValue(target.AdapterId, out var item) || item.Adapter.Generation != target.AdapterGeneration ||
             item.Device.GetInterfaceGuid() != item.WindowsId)
             throw new InvalidOperationException("Propriété de la carte de session non confirmée.");
         var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
-        var mode = state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
+        var mode = requestedMode ?? state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
         await sessions.ConnectAsync(configuration, target, sessionId, mode,
-            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId, profile.Network), stop, sessionLifetime);
+            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId, profile.Network, mode), stop, sessionLifetime);
     }
 
     internal async Task<ObservedState> ObserveAsync(MachineJournalState state, CancellationToken stop)
@@ -444,6 +444,24 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private OverrideClock Clock() => new(DateTimeOffset.UtcNow, overrideEpoch,
         TimeProvider.System.GetElapsedTime(overrideStart).Ticks);
 
+    internal async Task<string> SelectTrafficModeAsync(ManagedTrafficModeInput input, CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try
+        {
+            L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            var state = journal.Read();
+            if (L3ActiveMaintenance.IsBlocked() || state.Applied?.Revision != input.Revision ||
+                state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending) ||
+                !Enum.TryParse<TrafficMode>(input.Mode, out var mode) || mode.ToString() != input.Mode)
+                return "mode_refused";
+            journal.SelectTrafficMode(input.ProfileId, mode, input.Revision);
+            return "mode_selected";
+        }
+        catch (Exception error) when (NativeError(error)) { return "mode_refused"; }
+        finally { gate.Release(); }
+    }
+
     internal async Task<string> AssignAdapterAsync(ManagedAssignmentInput input, CancellationToken stop)
     {
         await gate.WaitAsync(stop);
@@ -567,8 +585,15 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 } : null;
             var temporaryProfile = profile with { AdapterId = target.AdapterId, Network = requestedNetwork ?? profile.Network };
             ManagedWintunSessions.ValidateAccess(temporaryProfile, scope);
+            TrafficMode? requestedMode = input.Mode switch
+            {
+                null => null,
+                nameof(TrafficMode.AllowedNetworks) => TrafficMode.AllowedNetworks,
+                nameof(TrafficMode.FullTunnel) => TrafficMode.FullTunnel,
+                _ => throw new InvalidDataException("Mode de trafic temporaire inconnu.")
+            };
             var attempt = journal.TryStartOverride(OverrideAction.UseProvisionedProfile, input.DurationSeconds, windowsSid,
-                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision, alternate, requestedNetwork);
+                input.Reason, Clock(), policy => vault.Verify(policy, input.Secret), profile.Id, input.Revision, alternate, requestedNetwork, requestedMode);
             if (attempt.Grant is not { } grant)
                 return new("denied", RetryAt: attempt.RetryAt);
 
@@ -586,7 +611,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 {
                     Profiles = [.. config.Profiles.Select(item => item.Id == profile.Id ? temporaryProfile : item)]
                 };
-                await ConnectAsync(state, temporaryConfig, target, grant.Id, stop, temporary.Lifetime.Token);
+                await ConnectAsync(state, temporaryConfig, target, grant.Id, stop, temporary.Lifetime.Token, grant.Mode);
                 if (temporary.Lifetime.IsCancellationRequested || journal.ReadOverride(Clock()).Active?.Id != grant.Id)
                 {
                     SignalProfileCancellation(temporary);

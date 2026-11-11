@@ -17,9 +17,12 @@ internal sealed class ManagedAdaptersWindow : Window
     };
     private readonly Button assignments = new() { Content = "Affectation des profils", Margin = new Thickness(0, 0, 8, 0),
         Padding = new Thickness(12, 6, 12, 6), Visibility = Visibility.Collapsed };
+    private readonly Button traffic = new() { Content = "Mode de trafic", Margin = new Thickness(0, 0, 8, 0),
+        Padding = new Thickness(12, 6, 12, 6), Visibility = Visibility.Collapsed };
     private ManagedAdapterInventory? inventory;
     private readonly Button refresh = new() { Content = "Actualiser", Padding = new Thickness(14, 6, 14, 6) };
     private readonly StackPanel overridePanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly ComboBox overrideTraffic = new() { MinWidth = 175 };
     private readonly ComboBox overrideCards = new() { DisplayMemberPath = nameof(ManagedAssignmentChoice.Name), MinWidth = 155 };
     private readonly ComboBox overrideProfiles = new() { DisplayMemberPath = nameof(ManagedOverrideProfile.Name), MinWidth = 155 };
     private readonly Button useProfile = new() { Content = "Connecter temporairement", Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) };
@@ -57,6 +60,9 @@ internal sealed class ManagedAdaptersWindow : Window
         DockPanel.SetDock(assignments, Dock.Right);
         header.Children.Add(assignments);
         assignments.Click += (_, _) => ShowAssignments();
+        DockPanel.SetDock(traffic, Dock.Right);
+        header.Children.Add(traffic);
+        traffic.Click += (_, _) => ShowTrafficProfiles();
         header.Children.Add(new TextBlock { Text = Title, FontSize = 23, FontWeight = FontWeights.SemiBold });
         DockPanel.SetDock(state, Dock.Top);
         layout.Children.Add(state);
@@ -74,6 +80,63 @@ internal sealed class ManagedAdaptersWindow : Window
 
         Loaded += async (_, _) => await RefreshAsync();
         refresh.Click += async (_, _) => await RefreshAsync();
+    }
+
+    private void ShowTrafficProfiles()
+    {
+        if (inventory?.TrafficProfiles is not { Length: > 0 } profiles)
+            return;
+        var window = new Window { Title = "Mode de trafic", Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Width = 660, Height = 420,
+            MinWidth = 550, MinHeight = 280, FontFamily = FontFamily };
+        var layout = new DockPanel { Margin = new Thickness(22) };
+        var help = new TextBlock { Text = "Le choix s’applique à la prochaine connexion du profil.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+        DockPanel.SetDock(help, Dock.Top);
+        layout.Children.Add(help);
+        var feedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+        DockPanel.SetDock(feedback, Dock.Bottom);
+        layout.Children.Add(feedback);
+        var rows = new StackPanel();
+        layout.Children.Add(new ScrollViewer { Content = rows });
+        foreach (var profile in profiles)
+        {
+            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var modes = new ComboBox { MinWidth = 170, Margin = new Thickness(8, 0, 8, 0) };
+            foreach (var mode in profile.Allowed)
+                modes.Items.Add(new ComboBoxItem { Tag = mode, Content = mode == "FullTunnel" ? "Tout Internet IPv4" : "Réseaux autorisés" });
+            modes.SelectedIndex = Array.IndexOf(profile.Allowed, profile.Selected);
+            row.Children.Add(new Label { Content = profile.Name, Target = modes });
+            row.Children.Add(modes);
+            var save = new Button { Content = "Enregistrer", Padding = new Thickness(10, 4, 10, 4), IsEnabled = false };
+            modes.SelectionChanged += (_, _) => save.IsEnabled = modes.SelectedItem is ComboBoxItem { Tag: string mode } && mode != profile.Selected;
+            save.Click += async (_, _) =>
+            {
+                if (modes.SelectedItem is not ComboBoxItem { Tag: string mode })
+                    return;
+                rows.IsEnabled = false;
+                try
+                {
+                    var result = await ActivePipe.Send("SelectManagedTrafficMode", traffic: new(profile.ProfileId, profile.Revision, mode));
+                    if (result.Result == "mode_selected")
+                    {
+                        window.Close();
+                        await RefreshAsync();
+                        return;
+                    }
+                    feedback.Text = "Choix refusé. Actualisez le profil et vérifiez ses droits.";
+                }
+                catch (Exception error) when (ServiceError(error))
+                {
+                    feedback.Text = "Le service n’a pas confirmé le choix.";
+                }
+                finally { rows.IsEnabled = true; }
+            };
+            row.Children.Add(save);
+            rows.Children.Add(row);
+        }
+        window.Content = layout;
+        window.ShowDialog();
     }
 
     private void ShowAssignments()
@@ -149,6 +212,7 @@ internal sealed class ManagedAdaptersWindow : Window
         AddField(fields, "Durée en minutes (facultative)", minutes);
         AddField(fields, "Profil provisionné", overrideProfiles);
         AddField(fields, "Carte VPN", overrideCards);
+        AddField(fields, "Mode temporaire", overrideTraffic);
         overridePanel.Children.Add(fields);
         var networkFields = new StackPanel { Margin = new Thickness(0, 4, 0, 8) };
         AddNetworkField(networkFields, changeRoutes, overrideRoutes, "Préfixes CIDR séparés par des virgules");
@@ -173,7 +237,8 @@ internal sealed class ManagedAdaptersWindow : Window
                 {
                     ProfileId = profile.Id, Revision = revision, AdapterId = card.AdapterId,
                     Routes = profile.CanChangeNetwork && changeRoutes.IsChecked == true ? SplitNetworkValues(overrideRoutes.Text) : null,
-                    DnsServers = profile.CanChangeNetwork && changeDns.IsChecked == true ? SplitNetworkValues(overrideDns.Text) : null
+                    DnsServers = profile.CanChangeNetwork && changeDns.IsChecked == true ? SplitNetworkValues(overrideDns.Text) : null,
+                    Mode = (overrideTraffic.SelectedItem as ComboBoxItem)?.Tag as string
                 });
         };
         cancel.Click += async (_, _) => await ExecuteOverrideAsync(actions, "CancelManagedOverride", null);
@@ -200,6 +265,13 @@ internal sealed class ManagedAdaptersWindow : Window
     private void RefreshOverrideCards()
     {
         var selected = overrideProfiles.SelectedItem as ManagedOverrideProfile;
+        if (overrideTraffic.Parent is StackPanel trafficField)
+            trafficField.Visibility = selected?.AllowedOverrideModes is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        overrideTraffic.Items.Clear();
+        overrideTraffic.Items.Add(new ComboBoxItem { Content = "Choix du profil" });
+        foreach (var mode in selected?.AllowedOverrideModes ?? [])
+            overrideTraffic.Items.Add(new ComboBoxItem { Tag = mode, Content = mode == "FullTunnel" ? "Tout Internet IPv4" : "Réseaux autorisés" });
+        overrideTraffic.SelectedIndex = 0;
         overrideNetwork.Visibility = selected?.CanChangeNetwork == true ? Visibility.Visible : Visibility.Collapsed;
         overrideNetwork.IsExpanded = false;
         changeRoutes.IsChecked = false;
@@ -280,6 +352,7 @@ internal sealed class ManagedAdaptersWindow : Window
         {
             inventory = (await ActivePipe.Send("ManagedAdapters")).ManagedAdapters!;
             assignments.Visibility = inventory.Assignments is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+            traffic.Visibility = inventory.TrafficProfiles is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
             table.ItemsSource = inventory.Adapters.Select(ToDisplay).ToArray();
             bool hasProfiles = inventory.OverrideProfiles is { Length: > 0 };
             overrideProfiles.ItemsSource = inventory.OverrideProfiles;
@@ -309,6 +382,7 @@ internal sealed class ManagedAdaptersWindow : Window
         {
             inventory = null;
             assignments.Visibility = Visibility.Collapsed;
+            traffic.Visibility = Visibility.Collapsed;
             table.ItemsSource = null;
             overridePanel.Visibility = Visibility.Collapsed;
             state.Text = "Le service VPN n’a pas fourni d’inventaire des adaptateurs.";

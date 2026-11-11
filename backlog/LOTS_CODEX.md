@@ -342,3 +342,5 @@ Patch de revue et tests isolés dans `ops/production/executor-diagnostic/` ; com
 - **AG06, carte temporaire** : la connexion sous dérogation peut utiliser une carte compatible autorisée. L’affectation ordinaire est conservée et la console cible la session temporaire pour sa fermeture. Scénario local réussi. Validation native en attente.
 
 - **AG06, routes et DNS temporaires** : options WPF et journal de dérogation raccordés. Contrôle de sous-ensemble sur un droit signé exercé par le scénario ciblé. Changement d’adresse et qualification Windows en attente.
+
+- **AG05/AG06, mode de trafic** : choix WPF persistant et choix temporaire séparé. Sortie IPv4 publique soumise au droit signé et à l’opt-in de la passerelle. Compilation et scénario local réussis. Routage/NAT Windows, IPv6 et recette native en attente.

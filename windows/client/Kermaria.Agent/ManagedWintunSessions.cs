@@ -19,7 +19,7 @@ internal sealed class ManagedWintunSessions
         [.. active.Values.Select(item => new ManagedSessionObservation(item.Lease.Id, item.Lease.Target,
             item.Run.IsCompleted ? ManagedSessionPhase.Faulted :
             item.Stop.IsCancellationRequested ? ManagedSessionPhase.Stopping :
-            item.Ready.IsCompletedSuccessfully ? ManagedSessionPhase.Connected : ManagedSessionPhase.Connecting))];
+            item.Ready.IsCompletedSuccessfully ? ManagedSessionPhase.Connected : ManagedSessionPhase.Connecting, item.Lease.Mode))];
 
     internal bool Uses(Guid adapterId) => active.ContainsKey(adapterId);
     internal bool Connected(SessionTarget target, Guid id) => active.TryGetValue(target.AdapterId, out var session) &&
@@ -33,7 +33,7 @@ internal sealed class ManagedWintunSessions
             profile.Network.AddressMode != AddressMode.Assigned || access.NetworkAccessEndpoint is null &&
             (!profile.Network.Routes.IsEmpty || !profile.Network.DnsServers.IsEmpty) ||
             !profile.Network.Addresses.SequenceEqual([access.LocalIp + "/30"]) ||
-            !profile.AllowedTrafficModes.SequenceEqual([TrafficMode.AllowedNetworks]))
+            profile.AllowedTrafficModes.Contains(TrafficMode.FullTunnel) && access.NetworkAccessEndpoint is null)
             throw new InvalidDataException("Profil machine L3 direct absent ou incompatible.");
         WintunIpConfigActive.ValidatePair(IPAddress.Parse(access.LocalIp), IPAddress.Parse(access.PeerIp));
         if (CarriesTransport(profile.Network, access, access))
@@ -146,7 +146,8 @@ internal sealed class ManagedWintunSessions
         var properties = adapter.GetIPProperties();
         var local = IPAddress.Parse(session.Access.LocalIp);
         uint index = (uint)(properties.GetIPv4Properties()?.Index ?? 0);
-        var expectedRoutes = Networks(session.Binding.Network, session.Access).ToArray();
+        var expectedRoutes = Networks(session.Binding.Network, session.Access)
+            .Concat(session.Binding.Mode == TrafficMode.FullTunnel ? InternetIpv4.RoutingPrefixes : []).ToArray();
         return !properties.UnicastAddresses.Any(item => item.Address.Equals(local)) &&
             !properties.DnsAddresses.Any(item => item.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) &&
             !properties.GatewayAddresses.Any(item => item.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) &&

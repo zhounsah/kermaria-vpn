@@ -10,6 +10,7 @@ internal sealed record CandidateVpnTrust(string Schema,string Scope,string Issue
 internal sealed class CandidateVpnRevocation(CandidateVpnTrust settings)
 {
     private readonly SemaphoreSlim gate=new(1,1);
+    internal Uri FetchEndpoint => new(settings.CrlUrl, UriKind.Absolute);
     internal static CandidateVpnRevocation? Load(L3ActiveProfile profile)
     {
         if(profile.DeploymentScope is null) return null;

@@ -10,7 +10,8 @@ namespace Kermaria.Agent;
 internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? Protocol = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedOverrideInput? Override = null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAssignmentInput? Assignment = null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAssignmentInput? Assignment = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedTrafficModeInput? Traffic = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null,
@@ -41,10 +42,20 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
-        if (request.Operation == "AssignManagedAdapter")
+        if (request.Operation == "SelectManagedTrafficMode")
+        {
+            if (fields != 4 || request.ProfileId is not null || request.Protocol is not null ||
+                request.Override is not null || request.Assignment is not null ||
+                request.Traffic is not { Revision: > 0, Mode: "AllowedNetworks" or "FullTunnel" } input ||
+                input.ProfileId == Guid.Empty)
+                throw new InvalidDataException("Choix de trafic invalide.");
+        }
+        else if (request.Traffic is not null)
+            throw new InvalidDataException("Choix de trafic inattendu.");
+        else if (request.Operation == "AssignManagedAdapter")
         {
             if (fields != 4 || request.ProfileId is not null || request.Protocol is not null || request.Override is not null ||
                 request.Assignment is not { Revision: > 0 } input || input.ProfileId == Guid.Empty ||
@@ -62,8 +73,8 @@ internal static class L3ActiveControlPipe
                 !input.Secret.All(char.IsAsciiLetterOrDigit) || input.Reason.Contains(input.Secret, StringComparison.Ordinal) ||
                 (request.Operation == "ConnectManagedOverrideProfile"
                     ? input.ProfileId is null || input.ProfileId == Guid.Empty || input.Revision is not > 0 || input.AdapterId == Guid.Empty ||
-                        !ValidOverrideList(input.Routes, 128) || !ValidOverrideList(input.DnsServers, 16)
-                    : input.ProfileId is not null || input.Revision is not null || input.AdapterId is not null || input.Routes is not null || input.DnsServers is not null))
+                        !ValidOverrideList(input.Routes, 128) || !ValidOverrideList(input.DnsServers, 16) || input.Mode is not (null or "AllowedNetworks" or "FullTunnel")
+                    : input.ProfileId is not null || input.Revision is not null || input.AdapterId is not null || input.Routes is not null || input.DnsServers is not null || input.Mode is not null))
                 throw new InvalidDataException("Demande locale de dérogation invalide.");
         }
         else if (request.Override is not null)
@@ -181,6 +192,15 @@ internal static class L3ActiveControlPipe
                     {
                         Audit(operation, "maintenance", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (operation == "SelectManagedTrafficMode")
+                    {
+                        var input = request.Traffic!;
+                        var result = await ManagedAdapterService.SelectTrafficModeLocallyAsync(input, deadline.Token);
+                        Audit(operation, $"{result}:{input.ProfileId:D}:{input.Mode}", sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
+                            controller.Status.ToString(), result)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "AssignManagedAdapter")

@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Kermaria.GatewayBeta;
 
-public sealed record GatewayPeer(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,string GrantEndpoint);
+public sealed record GatewayPeer(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,string GrantEndpoint,bool AllowInternetEgress=false);
 public sealed record GatewayConfiguration(string Schema,string Organization,Guid MachineUuid,string TransportAddress,
     ushort TransportPort,string ServerName,string RootSha256,string CrlUrl,string MetadataPublicKey,string PoolPrefix,
     string NatName,string WintunPath,GatewayPeer[] Peers,string? SourceDistributionPoint=null);
@@ -74,11 +74,12 @@ internal sealed class GatewayRuntime(ILogger<GatewayRuntime> log) : BackgroundSe
             var result=NetworkGrantVerifier.Verify(envelope,cfg.MetadataPublicKey,peer.ClientId,peer.ClientCertificateSha256,DateTimeOffset.UtcNow);
             if(result.Organization!=cfg.Organization||!result.GatewayCertificateSha256.Equals(peer.GatewayCertificateSha256,StringComparison.OrdinalIgnoreCase))
                 throw new AuthenticationException("Droits d'une autre passerelle");
+
             var pool=NetworkGrantVerifier.Prefix(cfg.PoolPrefix);
             if(!pool.Contains(IPAddress.Parse(result.ClientIp))||!pool.Contains(IPAddress.Parse(result.GatewayIp))||
                 result.AllowedPrefixes.Select(NetworkGrantVerifier.Prefix).Any(p=>p.Contains(pool.BaseAddress)||pool.Contains(p.BaseAddress)))
                 throw new InvalidDataException("Pool et ressources en recouvrement");
-            return result;
+            return NetworkGrantVerifier.SelectInternetEgress(result, result.AllowInternetEgress && peer.AllowInternetEgress);
         }
         GrantSnapshot current=GrantSnapshot.Create(await Fetch());
         await FreshCrlVerifier.VerifyLeafAsync(certificate,root.RawData,cfg.RootSha256,cfg.CrlUrl,Path.Combine(trust,"gateway-client-crl.json"),TimeSpan.FromSeconds(5),stop,cfg.SourceDistributionPoint);

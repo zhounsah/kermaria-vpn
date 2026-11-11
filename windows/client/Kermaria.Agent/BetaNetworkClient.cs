@@ -16,6 +16,8 @@ internal sealed class BetaNetworkClient : IDisposable
     private readonly Uri endpoint;
     private readonly string clientId,key,statePath,quarantinePath;
     private readonly string[]? managedPrefixes;
+    private readonly bool internetEgress;
+    private readonly IPAddress[] controlEndpoints;
     private System.Security.Principal.WindowsIdentity? windowsIdentity;
     private readonly object gate=new();
     private NetworkGrant grant=null!;
@@ -24,14 +26,14 @@ internal sealed class BetaNetworkClient : IDisposable
     private DateTimeOffset nextRefresh;
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true,MaxDepth=8};
     private sealed record State(long Revision,long Sequence,string Hash);
-    private BetaNetworkClient(L3ActiveProfile profile,HttpClient http,Uri endpoint,string clientId,string key,string[]? managedPrefixes)
+    private BetaNetworkClient(L3ActiveProfile profile,HttpClient http,Uri endpoint,string clientId,string key,string[]? managedPrefixes, bool internetEgress, IPAddress[] controlEndpoints)
     {
-        this.profile=profile;this.http=http;this.endpoint=endpoint;this.clientId=clientId;this.key=key;this.managedPrefixes=managedPrefixes;
+        this.profile=profile;this.http=http;this.endpoint=endpoint;this.clientId=clientId;this.key=key;this.managedPrefixes=managedPrefixes;this.internetEgress=internetEgress;this.controlEndpoints=controlEndpoints;
         statePath=Path.Combine(L3ActiveProfiles.DirectoryPath,"network-"+profile.Id+".json");
         quarantinePath=Path.Combine(L3ActiveProfiles.DirectoryPath,"network-"+profile.Id+".quarantine");
         if(File.Exists(quarantinePath))throw new InvalidDataException("Routage en quarantaine ; contrôle manuel requis");
     }
-    internal static async Task<BetaNetworkClient> OpenAsync(L3ActiveProfile profile,X509Certificate2 certificate,X509Certificate2 root,CandidateVpnRevocation? revocation,CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null,string[]? managedPrefixes=null)
+    internal static async Task<BetaNetworkClient> OpenAsync(L3ActiveProfile profile,X509Certificate2 certificate,X509Certificate2 root,CandidateVpnRevocation? revocation,CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null,string[]? managedPrefixes=null, bool internetEgress=false)
     {
         if(profile.DeploymentScope!="PREPRODUCTION_CANDIDATE"||revocation is null)throw new InvalidDataException("Confiance de bêta requise");
         string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"KermariaVPN","ActiveUpdate","update-config.json");
@@ -50,6 +52,8 @@ internal sealed class BetaNetworkClient : IDisposable
             endpoint=new Uri(profile.WindowsAuthenticationEndpoint!);
             if(endpoint.Scheme!="https"||!endpoint.IdnHost.Equals(profile.ServerName,StringComparison.OrdinalIgnoreCase)||endpoint.UserInfo.Length!=0||endpoint.Fragment.Length!=0||endpoint.AbsolutePath!="/api/v1/client/windows-network-grant"||endpoint.Query!="?clientId="+Uri.EscapeDataString(clientId))throw new InvalidDataException("Origine Kerberos invalide");
         }
+        IPAddress[] controlEndpoints = internetEgress
+            ? [.. new[] { endpoint, revocation.FetchEndpoint }.Select(RequireIpv4Endpoint).Distinct()] : [];
         var handler=new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false,CheckCertificateRevocationList=true,ClientCertificateOptions=ClientCertificateOption.Manual};
         if(windows)handler.UseDefaultCredentials=true;else handler.ClientCertificates.Add(certificate);
         handler.ServerCertificateCustomValidationCallback=(_,server,_,errors)=>{
@@ -58,7 +62,7 @@ internal sealed class BetaNetworkClient : IDisposable
             if(!windows)revocation.CheckAsync(certificate,server,root,CancellationToken.None).GetAwaiter().GetResult();return true;
         };
         var http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(15)};
-        var result=new BetaNetworkClient(profile,http,endpoint,clientId,Value("metadataPublicKey"),managedPrefixes);
+        var result=new BetaNetworkClient(profile,http,endpoint,clientId,Value("metadataPublicKey"),managedPrefixes,internetEgress,controlEndpoints);
         result.windowsIdentity=windowsIdentity;
         if(windows)http.DefaultRequestHeaders.Add("X-KVPN-Client","1");
         try {await result.RefreshIfDue(stop);return result;}catch{http.Dispose();throw;}
@@ -81,6 +85,7 @@ internal sealed class BetaNetworkClient : IDisposable
         if(next.Organization!=profile.Organization||next.Hub!=profile.Hub||next.ClientPort!=profile.Port||next.Vlan!=profile.Vlan||
             next.ClientIp!=profile.LocalIp||next.GatewayIp!=profile.PeerIp||!next.ClientMac.Equals(profile.LocalMac,StringComparison.OrdinalIgnoreCase)||!next.GatewayMac.Equals(profile.PeerMac,StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("Droits non liés au profil/admission");
+        next = NetworkGrantVerifier.SelectInternetEgress(next, internetEgress);
         if (managedPrefixes is not null)
             next = NetworkGrantVerifier.RestrictVerifiedPrefixes(next, managedPrefixes);
         _=NetworkGrantVerifier.ValidateDnsServers(next,profile.DnsServers);
@@ -103,7 +108,7 @@ internal sealed class BetaNetworkClient : IDisposable
     internal IDisposable ApplyRoutes(uint index,IPAddress transport)
     {
         lock(gate) {
-            routes=new BetaNetworkRoutes(index,IPAddress.Parse(grant.GatewayIp),transport);
+            routes=new BetaNetworkRoutes(index,IPAddress.Parse(grant.GatewayIp),transport, additionalEndpoints: controlEndpoints);
             try{routes.Apply(grant);return new RouteLease(this);}catch{Quarantine();try{routes.Dispose();}catch{};throw;}
         }
     }
@@ -115,5 +120,9 @@ internal sealed class BetaNetworkClient : IDisposable
     private void Quarantine(){if(!File.Exists(quarantinePath)){using var f=new FileStream(quarantinePath,FileMode.CreateNew,FileAccess.Write,FileShare.Read,4096,FileOptions.WriteThrough);f.Write("network_cleanup_uncertain"u8);f.Flush(true);}}
     public void Dispose(){ReleaseRoutes();http.Dispose();}
     private sealed class RouteLease(BetaNetworkClient owner):IDisposable{public void Dispose()=>owner.ReleaseRoutes();}
+    private static IPAddress RequireIpv4Endpoint(Uri endpoint) =>
+        IPAddress.TryParse(endpoint.Host, out var address) && address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+            ? address : throw new InvalidDataException("Le mode Internet exige une adresse IPv4 fixe pour les points de contrôle.");
+
     private static void CheckFile(string path){var f=new FileInfo(path);PilotProfilesLab.CheckDirectory(f.Directory!);PilotProfilesLab.CheckAcl(f.GetAccessControl());L3ServiceLab.RequireDacl(f.GetAccessControl());if((f.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Fichier redirigé");}
 }

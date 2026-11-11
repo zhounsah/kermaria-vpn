@@ -10,7 +10,8 @@ public sealed record SignedNetworkGrant(string Payload, string Signature);
 public sealed record NetworkGrant(string Schema, string Organization, string ClientId, string ClientCertificateSha256,
     string GatewayCertificateSha256, long ConfigurationRevision, long GrantSequence, DateTimeOffset NotBefore,
     DateTimeOffset ExpiresAt, string ClientIp, string GatewayIp, string ClientMac, string GatewayMac, string Hub,
-    uint ClientPort, uint GatewayPort, ushort Vlan, string[] AllowedPrefixes);
+    uint ClientPort, uint GatewayPort, ushort Vlan, string[] AllowedPrefixes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllowInternetEgress = false);
 
 public static class NetworkGrantVerifier
 {
@@ -84,12 +85,23 @@ public static class NetworkGrantVerifier
         return grant with { AllowedPrefixes = [.. requestedPrefixes] };
     }
 
-    public static bool Allows(NetworkGrant grant, IPAddress address) => grant.AllowedPrefixes.Any(p=>Prefix(p).Contains(address));
+    public static NetworkGrant SelectInternetEgress(NetworkGrant verified, bool requested)
+    {
+        if (requested && !verified.AllowInternetEgress)
+            throw new System.Security.Authentication.AuthenticationException("La sortie Internet n’est pas autorisée par le droit signé.");
+        return verified with { AllowInternetEgress = requested };
+    }
+
+    public static bool Allows(NetworkGrant grant, IPAddress address) =>
+        grant.AllowedPrefixes.Any(p => Prefix(p).Contains(address)) ||
+        grant.AllowInternetEgress && InternetIpv4.Allows(address);
     public static IPAddress[] ValidateDnsServers(NetworkGrant grant, IReadOnlyList<string>? servers)
     {
         if(servers is null)return [];
         if(servers.Count>8)throw new InvalidDataException("Trop de serveurs DNS");
-        var result=servers.Select(PrivateAddress).ToArray();
+        var result = servers.Select(value => IPAddress.TryParse(value, out var address) &&
+            address.AddressFamily == AddressFamily.InterNetwork && address.ToString() == value
+            ? address : throw new InvalidDataException("DNS IPv4 canonique requis.")).ToArray();
         if(result.Distinct().Count()!=result.Length||result.Any(ip=>!Allows(grant,ip)))
             throw new InvalidDataException("Serveur DNS absent des réseaux autorisés ou dupliqué");
         return result;

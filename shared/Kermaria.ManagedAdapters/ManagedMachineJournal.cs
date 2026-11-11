@@ -193,7 +193,7 @@ public sealed class ManagedMachineJournal : IDisposable
     }
 
     public OverrideAttempt TryStartOverride(OverrideAction action, int? durationSeconds, string windowsSid,
-        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null, Guid? adapterId = null, NetworkSettings? network = null)
+        string reason, OverrideClock clock, Func<OverridePolicy, OverrideProof?> verify, Guid? profileId = null, long? expectedRevision = null, Guid? adapterId = null, NetworkSettings? network = null, TrafficMode? mode = null)
     {
         ArgumentNullException.ThrowIfNull(verify);
         ValidateClock(clock);
@@ -219,6 +219,8 @@ public sealed class ManagedMachineJournal : IDisposable
 
             if (network is not null)
                 ValidateOverrideNetwork(state.Applied, profileId, network);
+            if (mode is TrafficMode requestedMode)
+                ValidateOverrideMode(state.Applied, profileId, requestedMode);
             int duration = durationSeconds ?? policy.DefaultDurationSeconds;
             if (duration <= 0 || duration > policy.MaximumDurationSeconds)
                 throw new InvalidDataException("Durée de dérogation interdite.");
@@ -250,7 +252,7 @@ public sealed class ManagedMachineJournal : IDisposable
 
             var grant = new LocalOverrideGrant(Guid.NewGuid(), action, desired.Revision, windowsSid, reason,
                 clock.UtcNow.AddSeconds(duration), clock.ServiceEpoch,
-                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId, adapterId, network);
+                checked(clock.ElapsedTicks + TimeSpan.FromSeconds(duration).Ticks), profileId, adapterId, network, mode);
             long used = proof!.Kind == OverrideCredentialKind.RecoveryCode ? proof.Revision : local.UsedRecoveryRevision;
             Save(state with { LocalOverride = local with { Grant = grant, FailedAttempts = 0, RetryAt = null,
                 LastAttemptAt = clock.UtcNow, UsedRecoveryRevision = used } });
@@ -441,6 +443,8 @@ public sealed class ManagedMachineJournal : IDisposable
                 throw new InvalidDataException("Dérogation journalisée incohérente.");
             if (local.Grant is { Network: { } overrideNetwork } networkGrant)
                 ValidateOverrideNetwork(candidate.Applied, networkGrant.ProfileId, overrideNetwork);
+            if (local.Grant is { Mode: TrafficMode overrideMode } modeGrant)
+                ValidateOverrideMode(candidate.Applied, modeGrant.ProfileId, overrideMode);
         }
 
         var ids = new HashSet<Guid>();
@@ -490,6 +494,13 @@ public sealed class ManagedMachineJournal : IDisposable
         if (observation.SelectedTrafficModes is { } modes && modes.Any(choice =>
             !desired.Profiles.Any(profile => profile.Id == choice.Key && profile.AllowedTrafficModes.Contains(choice.Value))))
             throw new InvalidDataException("Mode de trafic observé incompatible.");
+    }
+
+    private static void ValidateOverrideMode(DesiredConfiguration? configuration, Guid? profileId, TrafficMode mode)
+    {
+        if (configuration?.OverridePolicy?.AllowedActions.Contains(OverrideAction.ChangeTrafficMode) != true ||
+            !configuration.Profiles.Any(profile => profile.Id == profileId && profile.AllowedTrafficModes.Contains(mode)))
+            throw new UnauthorizedAccessException("Mode de trafic temporaire non autorisé.");
     }
 
     private static void ValidateOverrideNetwork(DesiredConfiguration? configuration, Guid? profileId, NetworkSettings network)

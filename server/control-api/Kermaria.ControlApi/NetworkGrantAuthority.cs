@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 using Kermaria.NetworkAccess;
 
 public sealed record NetworkPeerBinding(string ClientId,string ClientCertificateSha256,string GatewayCertificateSha256,
-    string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan,string? ComputerSid=null,string[]? AllowedWindowsUserSids=null);
+    string ClientIp,string GatewayIp,string ClientMac,string GatewayMac,string Hub,uint ClientPort,uint GatewayPort,ushort Vlan,string? ComputerSid=null,string[]? AllowedWindowsUserSids=null, bool AllowInternetEgress=false);
 public sealed record NetworkBindings(string Schema,string Organization,NetworkPeerBinding[] Peers,string? AllowedComputerGroupSid=null);
 internal sealed record NetworkGrantSequence(string ClientId,long Sequence);
 
@@ -71,7 +71,7 @@ public sealed class NetworkGrantAuthority : IDisposable
             long sequence=checked(sequences.GetValueOrDefault(clientId)+1);
             var grant=new NetworkGrant("kermaria-vpn-network-grant-v1",organization,clientId,binding.ClientCertificateSha256,binding.GatewayCertificateSha256,
                 resolved.Revision,sequence,now.AddSeconds(-30),now.AddMinutes(10),binding.ClientIp,binding.GatewayIp,binding.ClientMac,binding.GatewayMac,binding.Hub,
-                binding.ClientPort,binding.GatewayPort,binding.Vlan,resolved.Prefixes);
+                binding.ClientPort,binding.GatewayPort,binding.Vlan,resolved.Prefixes,binding.AllowInternetEgress);
             NetworkGrantVerifier.Validate(grant,now);
             using var key=signer(now);var signed=NetworkGrantVerifier.Sign(grant,key.RenewalKey,now);
             sequences[clientId]=sequence;

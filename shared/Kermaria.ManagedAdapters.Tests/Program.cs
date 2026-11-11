@@ -228,6 +228,20 @@ try
             "Réseau laboratoire", profileClock, Permit, assignedProfile.Id, 8, network: requestedNetwork).Grant;
         Check(networkGrant?.Network == requestedNetwork && reopened.Read().EffectiveApplied()!.Profiles.Single().Network == assignedProfile.Network);
 
+        reopened.CancelOverride(profileClock);
+        RejectUnauthorized(() => reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Mode laboratoire", profileClock, Permit, assignedProfile.Id, 8, mode: TrafficMode.FullTunnel));
+        var modePolicy = networkPolicy with { Revision = 9, OverridePolicy = networkPolicy.OverridePolicy! with
+            { AllowedActions = [OverrideAction.UseProvisionedProfile, OverrideAction.ChangeTrafficMode] } };
+        reopened.AcceptConfiguration(modePolicy);
+        ApplyConfiguration(reopened, modePolicy, now);
+        var temporaryMode = reopened.TryStartOverride(OverrideAction.UseProvisionedProfile, null, "S-1-5-21-42",
+            "Mode laboratoire", profileClock, Permit, assignedProfile.Id, 9, mode: TrafficMode.FullTunnel).Grant;
+        Check(temporaryMode?.Mode == TrafficMode.FullTunnel &&
+            reopened.Read().EffectiveApplied()!.Profiles.Single().DefaultTrafficMode == TrafficMode.AllowedNetworks &&
+            reopened.Read().UserTrafficModes is null or { Count: 0 });
+        reopened.CancelOverride(profileClock);
+
         var signedRights = new NetworkGrant("kermaria-vpn-network-grant-v1", scope.OrganizationId, scope.MachineId,
             new string('a', 64), new string('b', 64), 8, 1, now.AddMinutes(-1), now.AddMinutes(3),
             "10.200.0.1", "10.200.0.2", "020000000001", "020000000002", "hub-lab", 1, 2, 10, ["10.48.0.0/24"]);
@@ -237,6 +251,29 @@ try
         var limited = NetworkGrantVerifier.RestrictVerifiedPrefixes(verified, requestedNetwork.Routes);
         Check(NetworkGrantVerifier.ValidateDnsServers(limited, requestedNetwork.DnsServers).Single().Equals(IPAddress.Parse("10.48.0.53")));
         Reject(() => NetworkGrantVerifier.ValidateDnsServers(limited, ["10.48.0.200"]));
+        try
+        {
+            NetworkGrantVerifier.SelectInternetEgress(verified, true);
+            throw new InvalidOperationException("Une sortie non signée a été autorisée.");
+        }
+        catch (System.Security.Authentication.AuthenticationException) { }
+        var internetSigned = NetworkGrantVerifier.Sign(signedRights with { AllowInternetEgress = true }, authority, now);
+        var internet = NetworkGrantVerifier.Verify(internetSigned,
+            Convert.ToBase64String(authority.ExportSubjectPublicKeyInfo()), scope.MachineId, signedRights.ClientCertificateSha256, now);
+        var publicAddress = IPAddress.Parse("8.8.4.4");
+        var ungrantedPrivate = IPAddress.Parse("10.99.0.20");
+        Check(InternetIpv4.RoutingPrefixes.Count(prefix => prefix.Contains(publicAddress)) == 1);
+        Check(new[] { "10.99.0.20", "127.0.0.1", "100.64.0.1", "198.18.0.1", "224.0.0.1" }
+            .Select(IPAddress.Parse).All(address => !InternetIpv4.Allows(address) &&
+                InternetIpv4.RoutingPrefixes.All(prefix => !prefix.Contains(address))));
+        Check(NetworkGrantVerifier.Allows(NetworkGrantVerifier.SelectInternetEgress(internet, true), publicAddress));
+        Check(!NetworkGrantVerifier.Allows(NetworkGrantVerifier.SelectInternetEgress(internet, false), publicAddress));
+        var publicPacket = TestIpv4(internet.ClientIp, publicAddress.ToString());
+        var internetClient = new ClientPacketCodec(NetworkGrantVerifier.SelectInternetEgress(internet, true));
+        var internetGateway = new GatewayPacketCodec(internet);
+        Check(internetGateway.DecodeClient(internetClient.EncodeOutgoing(publicPacket)).SequenceEqual(publicPacket));
+        Reject(() => new ClientPacketCodec(NetworkGrantVerifier.SelectInternetEgress(internet, false)).EncodeOutgoing(publicPacket));
+        Reject(() => internetClient.EncodeOutgoing(TestIpv4(internet.ClientIp, ungrantedPrivate.ToString())));
         try
         {
             NetworkGrantVerifier.RestrictVerifiedPrefixes(verified, ["10.48.0.0/23"]);
@@ -259,6 +296,20 @@ static void ApplyConfiguration(ManagedMachineJournal journal, DesiredConfigurati
     var receipt = journal.Begin(order, now);
     Check(receipt.MayStart);
     journal.Complete(receipt.Result with { Status = OperationStatus.Applied });
+}
+
+static byte[] TestIpv4(string source, string destination)
+{
+    byte[] packet = [0x45, 0, 0, 20, 0, 0, 0, 0, 64, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    IPAddress.Parse(source).GetAddressBytes().CopyTo(packet, 12);
+    IPAddress.Parse(destination).GetAddressBytes().CopyTo(packet, 16);
+    uint sum = 0;
+    for (int offset = 0; offset < packet.Length; offset += 2)
+        sum += System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(offset, 2));
+    while (sum > ushort.MaxValue)
+        sum = (sum & ushort.MaxValue) + (sum >> 16);
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(10, 2), (ushort)~sum);
+    return packet;
 }
 
 static void CheckDirectory(string path) => Check(Directory.Exists(path));

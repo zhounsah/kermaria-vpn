@@ -125,7 +125,7 @@ public static class ManagedValidation
                 Require(session?.Target is { } target && session.Id != Guid.Empty && ids.Add(session.Id) &&
                     target.ProfileId != Guid.Empty && target.AdapterId != Guid.Empty && adapters.Add(target.AdapterId) &&
                     target.AdapterGeneration is > 0 && target.AdapterGeneration <= state.DesiredRevision &&
-                    Enum.IsDefined(session.Phase), "Observation de session invalide.");
+                    Enum.IsDefined(session.Phase) && (session.Mode is null || Enum.IsDefined(session.Mode.Value)), "Observation de session invalide.");
         }
         if (state.SelectedTrafficModes is { } modes)
             Require(modes.Count <= MaxProfiles && modes.All(choice => choice.Key != Guid.Empty && Enum.IsDefined(choice.Value)),

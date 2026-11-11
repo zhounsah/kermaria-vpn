@@ -30,7 +30,7 @@ internal static class L3ActiveProfiles
     }
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }
-internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId, NetworkSettings Network);
+internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId, NetworkSettings Network, TrafficMode Mode);
 
 internal static class L3ActiveSession
 {
@@ -75,7 +75,7 @@ internal static class L3ActiveSession
         var networkProfile = managedAdapter is null ? p : p with { DnsServers = managedAdapter.Network.DnsServers.ToArray() };
         using var network = p.NetworkAccessEndpoint is null ? null :
             await BetaNetworkClient.OpenAsync(networkProfile, client, root, freshRevocation, stop, windowsIdentity,
-                managedAdapter?.Network.Routes.ToArray());
+                managedAdapter?.Network.Routes.ToArray(), managedAdapter?.Mode == TrafficMode.FullTunnel);
         if(networkProfile.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
         var tlsEndpoints = p.TlsEndpoints ?? [];
         if (tlsEndpoints.Length > 8 || tlsEndpoints.Any(e => e is null || e.Port == 0) ||

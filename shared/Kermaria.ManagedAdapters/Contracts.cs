@@ -37,7 +37,7 @@ public sealed record ObservedState(int Version, MachineScope Scope, long Desired
     DateTimeOffset? OverrideUntil = null, ImmutableDictionary<Guid, Guid>? SelectedAdapters = null, Guid? TemporarySessionId = null);
 
 public sealed record SessionTarget(Guid AdapterId, long AdapterGeneration, Guid ProfileId);
-public sealed record ManagedSessionObservation(Guid Id, SessionTarget Target, ManagedSessionPhase Phase);
+public sealed record ManagedSessionObservation(Guid Id, SessionTarget Target, ManagedSessionPhase Phase, TrafficMode? Mode = null);
 public sealed record ManagedOperation(int Version, MachineScope Scope, Guid Id, long ConfigurationRevision,
     OperationKind Kind, SessionTarget? Target, Guid? ExpectedSessionId, bool DisconnectBeforeApply,
     DateTimeOffset ExpiresAt);
