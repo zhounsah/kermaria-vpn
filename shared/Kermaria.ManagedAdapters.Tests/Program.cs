@@ -46,6 +46,18 @@ var ethernetAdapter = adapter with { Kind = AdapterKind.L2 };
 var ethernetProfile = profile with { Kind = AdapterKind.L2, Network = new(AddressMode.Static, ["10.71.0.2/24"], [], []) };
 var mixed = twoCards with { Adapters = [ethernetAdapter, secondAdapter], Profiles = [ethernetProfile, secondProfile] };
 ManagedValidation.Validate(mixed, scope);
+// The managed Ethernet network configurator only implements IPv4 static settings.
+// Reject impossible profiles before publishing them to a Windows machine.
+Reject(() => ManagedValidation.Validate(mixed with { Profiles =
+    [ethernetProfile with { Network = ethernetProfile.Network with { Addresses = ["2001:db8::2/64"] } }, secondProfile] }, scope));
+Reject(() => ManagedValidation.Validate(mixed with { Profiles =
+    [ethernetProfile with { Network = ethernetProfile.Network with { Addresses = ["10.71.0.2/0"] } }, secondProfile] }, scope));
+Reject(() => ManagedValidation.Validate(mixed with { Profiles =
+    [ethernetProfile with { Network = ethernetProfile.Network with { Routes = ["2001:db8::/64"] } }, secondProfile] }, scope));
+Reject(() => ManagedValidation.Validate(mixed with { Profiles =
+    [ethernetProfile with { Network = ethernetProfile.Network with { DnsServers = ["2001:db8::53"] } }, secondProfile] }, scope));
+ManagedValidation.Validate(mixed with { Profiles =
+    [ethernetProfile with { Network = ethernetProfile.Network with { Addresses = ["10.71.0.2/32"] } }, secondProfile] }, scope);
 Check(ManagedSessionPolicy.RequireCompatible(mixed, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
 var ethernetWindowsId = Guid.NewGuid();
 var mixedWindows = new ObservedState(1, scope, 3, 2, ApplicationStatus.Pending, DateTimeOffset.UtcNow,

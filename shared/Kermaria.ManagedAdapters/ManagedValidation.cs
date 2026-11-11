@@ -233,6 +233,22 @@ public static class ManagedValidation
                     "Le mode DHCP ne reçoit aucun paramètre statique.");
                 break;
             case (AdapterKind.L2, AddressMode.Static):
+                Require(!network.Addresses.IsEmpty, "Au moins une adresse est requise.");
+                Require(network.Addresses.All(value =>
+                {
+                    var parts = value.Split('/');
+                    return parts.Length == 2 && IPAddress.TryParse(parts[0], out var ip) &&
+                        ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                        int.TryParse(parts[1], System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture, out int length) &&
+                        length is >= 1 and <= 32;
+                }) &&
+                    network.Routes.All(value => IPNetwork.Parse(value).BaseAddress.AddressFamily ==
+                        System.Net.Sockets.AddressFamily.InterNetwork) &&
+                    network.DnsServers.All(value => IPAddress.Parse(value).AddressFamily ==
+                        System.Net.Sockets.AddressFamily.InterNetwork),
+                    "Le miniport Ethernet gere prend uniquement en charge IPv4 et un prefixe /1 a /32.");
+                break;
             case (AdapterKind.L3, AddressMode.Assigned):
                 Require(!network.Addresses.IsEmpty, "Au moins une adresse est requise.");
                 break;
