@@ -45,6 +45,7 @@ internal sealed class ManagedAdaptersWindow : Window
         AddColumn("Nom", nameof(AdapterDisplay.Name), 1.4);
         AddColumn("Type", nameof(AdapterDisplay.Kind), 0.5);
         AddColumn("État Windows", nameof(AdapterDisplay.State), 1.0);
+        AddColumn("Session VPN", nameof(AdapterDisplay.Session), 1.0);
         AddColumn("Adresses observées", nameof(AdapterDisplay.Addresses), 1.4);
         AddColumn("Profils affectés", nameof(AdapterDisplay.Profiles), 1.4);
 
@@ -92,7 +93,14 @@ internal sealed class ManagedAdaptersWindow : Window
             "Missing" => "Manquant",
             _ => "Indisponible"
         }, row.Addresses.Length == 0 ? "—" : string.Join(", ", row.Addresses),
-            row.Profiles.Length == 0 ? "—" : string.Join(", ", row.Profiles));
+            row.Profiles.Length == 0 ? "—" : string.Join(", ", row.Profiles), row.Session switch
+            {
+                "Connecting" => "Connexion",
+                "Connected" => "Connectée",
+                "Stopping" => "Déconnexion",
+                "Faulted" => "Échec",
+                _ => "—"
+            });
 
-    private sealed record AdapterDisplay(string Name, string Kind, string State, string Addresses, string Profiles);
+    private sealed record AdapterDisplay(string Name, string Kind, string State, string Addresses, string Profiles, string Session);
 }

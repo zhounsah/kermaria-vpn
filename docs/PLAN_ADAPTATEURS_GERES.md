@@ -77,3 +77,9 @@ Le serveur conserve la dernière observation du poste et sa date de réception. 
 La fenêtre WPF « Adaptateurs réseau VPN » lit par IPC authentifié les noms, types, états Windows, adresses observées et profils affectés. Elle indique explicitement une gestion absente ou un inventaire indisponible. Elle est compilée en lecture seule. Le sélecteur de carte par profil et les actions locales restent à réaliser.
 
 Les règles de coexistence contrôlent les réservations, les recouvrements de préfixes et les DNS. Le choix de trafic autorisé est conservé dans le journal et retiré lorsqu'une nouvelle politique le révoque. Ces règles sont validées dans le scénario local et attendent le raccordement à l'exécuteur de sessions. Le mode DHCP ou Tout Internet exige encore une qualification de coexistence.
+
+### Sessions L3 directes et démarrage machine
+
+Le fournisseur de laboratoire accepte les profils d'accès machine déjà provisionnés, en IPv4 /30 direct. Il conserve la carte entre deux sessions, contrôle l'exclusivité, vérifie les recouvrements d'adresses et de transport et publie la génération de session observée. La déconnexion cible cette génération et vérifie le retrait des paramètres associés. Un profil Always On appliqué peut être lancé depuis le service sans ouvrir la session Windows. Les connexions locales historiques sont écartées quand ce fournisseur LAB_ONLY est explicitement activé afin que les deux contrôleurs ne se concurrencent pas sur le même poste.
+
+Les routes supplémentaires, DNS administrés, Tout Internet et DHCP ne sont pas pris en charge par ce fournisseur. La connexion réelle, le pré-logon, le retrait et la coexistence n'ont pas été qualifiés sur une VM.

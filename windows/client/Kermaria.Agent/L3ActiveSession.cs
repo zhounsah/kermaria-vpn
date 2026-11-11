@@ -29,18 +29,22 @@ internal static class L3ActiveProfiles
     }
     internal static bool ValidId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 }
+internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId);
+
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
-    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null)
+    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null, ManagedWintunBinding? managedAdapter = null)
     {
         var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
+        if (managed is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
         if (managed is not null)
         {
             await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus);
             return;
         }
         var native = NativeClientProfiles.Load().SingleOrDefault(p => p.Id == id);
+        if (native is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
         if (native is not null)
         {
             string sid = windowsIdentity?.User?.Value ?? throw new UnauthorizedAccessException("Identité Windows explicite requise pour le laboratoire natif");
@@ -48,12 +52,18 @@ internal static class L3ActiveSession
             return;
         }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        if (managedAdapter is not null)
+        {
+            if (p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is not null || p.DnsServers is { Length: > 0 })
+                throw new InvalidDataException("Le fournisseur de laboratoire attend un profil machine L3 direct.");
+        }
+        string interfaceAlias = managedAdapter?.InterfaceAlias ?? p.AdapterName;
         ActiveProtocolSelection.RequireImplemented(p.Protocol);
         if(RequirePolicyService)await InstalledPolicy.Require(p,stop);
         static byte[] Hex(string text, int length) => text is not null && text.Length == length * 2 && text.All(Uri.IsHexDigit) ? Convert.FromHexString(text) : throw new InvalidDataException("Identité invalide");
         static IPAddress Ip(string text) => IPAddress.TryParse(text, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork ? ip : throw new InvalidDataException("IPv4 invalide");
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
-        var rip = Ip(p.TransportRemoteIp);var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p,rip):Ip(p.TransportLocalIp);
+        var rip = Ip(p.TransportRemoteIp);var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias },rip):Ip(p.TransportLocalIp);
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
         byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
         using X509Certificate2 root = LabServiceCertificates.Find(StoreName.Root, Hex(p.RootSha256, 32), false);
@@ -79,7 +89,7 @@ internal static class L3ActiveSession
             foreach (var endpoint in tlsEndpoints)
             {
                 var address = Ip(endpoint.Address);
-                var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, address) : lip;
+                var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, address) : lip;
                 try
                 {
                     connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, stop);
@@ -94,7 +104,15 @@ internal static class L3ActiveSession
         void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
         CheckAdmission();
         using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
-        device.Open(p.AdapterName, true, "Kermaria", L3ActiveAdapterIdentity.ForProfile(p.Organization, p.Hub, p.Id)); device.Start();
+        if (managedAdapter is null)
+            device.Open(p.AdapterName, true, "Kermaria", L3ActiveAdapterIdentity.ForProfile(p.Organization, p.Hub, p.Id));
+        else
+        {
+            device.Open(managedAdapter.InternalName, create: false);
+            if (device.GetInterfaceGuid() != managedAdapter.WindowsInterfaceId)
+                throw new InvalidDataException("Identité de carte Wintun administrée incohérente.");
+        }
+        device.Start();
         await using var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
         using var routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
         CheckAdmission(); transport.CheckRevocation();
@@ -123,7 +141,7 @@ internal static class L3ActiveSession
             }
         }
         async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
-        async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,p.AdapterName))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+        async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,interfaceAlias))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
         Task tx = Tx(), rx = Rx(), watch = Watch();
         try { transportStatus?.Invoke(transport.Kind); ready(true); await await Task.WhenAny(tx, rx, watch); }
         finally { ready(false); transportStatus?.Invoke(null); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }

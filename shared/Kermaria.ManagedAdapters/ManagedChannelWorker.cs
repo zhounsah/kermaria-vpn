@@ -61,6 +61,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
         {
             observation = await observe(state, stop);
         }
+        observation = observation with { SelectedTrafficModes = state.UserTrafficModes };
         ManagedValidation.Validate(observation, state.Scope);
         if (observation.DesiredRevision != desired.Revision)
             throw new InvalidDataException("Observation liée à une autre révision.");

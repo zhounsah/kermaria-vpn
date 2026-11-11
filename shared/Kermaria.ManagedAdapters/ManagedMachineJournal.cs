@@ -300,6 +300,14 @@ public sealed class ManagedMachineJournal : IDisposable
         if (observation.Adapters.Any(adapter => !known.Any(item =>
             item.Id == adapter.AdapterId && item.Generation == adapter.AdapterGeneration)))
             throw new InvalidDataException("Observation liée à une autre carte ou génération.");
+        var profiles = desired.Profiles.Concat(current.Applied?.Profiles ?? []);
+        if (observation.Sessions is { } sessions && sessions.Any(session =>
+            !known.Any(adapter => adapter.Id == session.Target.AdapterId && adapter.Generation == session.Target.AdapterGeneration) ||
+            !profiles.Any(profile => profile.Id == session.Target.ProfileId && profile.AdapterId == session.Target.AdapterId)))
+            throw new InvalidDataException("Observation liée à une session inconnue.");
+        if (observation.SelectedTrafficModes is { } modes && modes.Any(choice =>
+            !desired.Profiles.Any(profile => profile.Id == choice.Key && profile.AllowedTrafficModes.Contains(choice.Value))))
+            throw new InvalidDataException("Mode de trafic observé incompatible.");
     }
 
     private byte[] ReadBytes()

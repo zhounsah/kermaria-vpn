@@ -80,7 +80,7 @@ internal static class L3ActiveControlPipe
         }, result => Audit("session", result));
         async Task Reconnect() {
             await Task.Delay(TimeSpan.FromSeconds(3),stop);
-            lock(intentGate)if(runtime.StartupProfileId is not null) {
+            lock(intentGate)if(runtime.StartupProfileId is not null && !ManagedAdapterService.NativeLifecycleEnabled) {
                 var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==runtime.StartupProfileId)??throw new InvalidDataException("Profil automatique absent");
                 if(p.WindowsAuthenticationEndpoint is not null)throw new InvalidDataException("Le démarrage avant session exige une identité machine autonome");
                 selected=p.Id;desired=true;retryable=true;
@@ -128,7 +128,15 @@ internal static class L3ActiveControlPipe
                     if (operation.StartsWith("Maintenance", StringComparison.Ordinal))
                     {
                         if (!system) throw new UnauthorizedAccessException("Maintenance réservée à SYSTEM");
-                        if (operation == "MaintenanceEnter") { lock(intentGate){desired=false;}L3ActiveMaintenance.Enter(); if (controller.Status == L3ControlState.Faulted) throw new InvalidDataException("Fermeture précédente incertaine"); controller.Execute("Disconnect", true); }
+                        if (operation == "MaintenanceEnter")
+                    {
+                        lock (intentGate) { desired = false; }
+                        L3ActiveMaintenance.Enter();
+                        if (controller.Status == L3ControlState.Faulted ||
+                            !await ManagedAdapterService.DrainForMaintenanceAsync(deadline.Token))
+                            throw new InvalidDataException("Fermeture précédente incertaine");
+                        controller.Execute("Disconnect", true);
+                    }
                         if (operation == "MaintenanceExit")
                         {
                             if (controller.Status != L3ControlState.Idle) throw new InvalidDataException("Session encore active");
@@ -167,6 +175,13 @@ internal static class L3ActiveControlPipe
                         var profiles = ClientConnectionProfiles.Load().Select(p => new { p.Id, DisplayName = p.Name, p.Protocol }).ToArray();
                         Audit(operation, "accepted", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", profiles)), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (operation == "Connect" && ManagedAdapterService.NativeLifecycleEnabled)
+                    {
+                        Audit(operation, "managed_adapter_policy", sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
+                            controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "Connect")

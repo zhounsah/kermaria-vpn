@@ -12,21 +12,47 @@ namespace Kermaria.Agent;
 internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, MachineScope scope, Guid guestUuid) :
     IManagedOperationExecutor, IDisposable
 {
-    private sealed record Owned(ManagedAdapter Adapter, Guid WindowsId, WintunDevice Device);
+    private sealed record Owned(ManagedAdapter Adapter, Guid WindowsId, string InternalName, WintunDevice Device);
     private sealed record WindowsAdapter(Guid Id, string Name);
     private readonly Dictionary<Guid, Owned> owned = [];
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly ManagedWintunSessions sessions = new();
+    private long suppressedBootRevision;
+    private long bootRevision;
+    private DateTimeOffset nextBootAttempt;
+    private int bootFailures;
 
     public async Task<OperationResult> ExecuteAsync(JournaledOperation entry, CancellationToken stop)
     {
-        if (!Supported(entry.Configuration))
-            return Result(entry, "native_provider_unavailable");
         await gate.WaitAsync(stop);
         try
         {
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
-            var prior = journal.Read().Applied;
-            await ApplyAsync(prior, entry.Configuration!, stop);
+            var state = journal.Read();
+            var operation = entry.Operation;
+            if (L3ActiveMaintenance.IsBlocked() && operation.Kind != OperationKind.Disconnect)
+                return Result(entry, "maintenance");
+            if (operation.Kind == OperationKind.ApplyConfiguration)
+            {
+                if (!Supported(entry.Configuration))
+                    return Result(entry, "native_provider_unavailable");
+                await ApplyAsync(state.Applied, entry.Configuration!, operation.DisconnectBeforeApply, stop);
+            }
+            else
+            {
+                var configuration = state.Applied;
+                if (!Supported(configuration) || configuration!.Revision != operation.ConfigurationRevision)
+                    return Result(entry, "native_provider_unavailable");
+                var target = operation.Target!;
+                if (operation.Kind == OperationKind.Connect)
+                    await ConnectAsync(state, configuration, target, operation.Id, stop);
+                else
+                {
+                    await sessions.DisconnectAsync(target, operation.ExpectedSessionId!.Value, stop);
+                    if (configuration.AlwaysOnProfileId == target.ProfileId)
+                        suppressedBootRevision = configuration.Revision;
+                }
+            }
             return Result(entry, null);
         }
         catch (Exception error) when (NativeError(error))
@@ -38,20 +64,34 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     public async Task<OperationResult?> RecoverAsync(JournaledOperation entry, CancellationToken stop)
     {
-        if (!Supported(entry.Configuration))
-            return null;
         await gate.WaitAsync(stop);
         try
         {
             L3ServiceLab.ValidateCurrentGuest(guestUuid);
+            if (entry.Operation.Kind == OperationKind.Connect && entry.Operation.Target is { } target)
+                return Result(entry, sessions.Connected(target, entry.Operation.Id) ? null : "native_state_unconfirmed");
+            if (!Supported(entry.Configuration))
+                return Result(entry, "native_state_unconfirmed");
             var plan = Plan(journal.Read().Applied, entry.Configuration!);
-            return Result(entry, plan.Changes.IsEmpty ? null : "native_state_unconfirmed");
+            return Result(entry, plan.Changes.IsEmpty && plan.SessionsToDisconnect.IsEmpty ? null : "native_state_unconfirmed");
         }
         catch (Exception error) when (NativeError(error))
         {
             return Result(entry, "native_state_unconfirmed");
         }
         finally { gate.Release(); }
+    }
+
+    private async Task ConnectAsync(MachineJournalState state, DesiredConfiguration configuration, SessionTarget target,
+        Guid sessionId, CancellationToken stop)
+    {
+        if (!owned.TryGetValue(target.AdapterId, out var item) || item.Adapter.Generation != target.AdapterGeneration ||
+            item.Device.GetInterfaceGuid() != item.WindowsId)
+            throw new InvalidOperationException("Propriété de la carte de session non confirmée.");
+        var profile = configuration.Profiles.Single(candidate => candidate.Id == target.ProfileId);
+        var mode = state.UserTrafficModes?.GetValueOrDefault(profile.Id, profile.DefaultTrafficMode) ?? profile.DefaultTrafficMode;
+        await sessions.ConnectAsync(configuration, target, sessionId, mode,
+            new ManagedWintunBinding(item.InternalName, item.Adapter.Name, item.WindowsId), stop);
     }
 
     internal async Task<ObservedState> ObserveAsync(MachineJournalState state, CancellationToken stop)
@@ -70,7 +110,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             var status = latest?.Status == OperationStatus.Failed ? ApplicationStatus.Failed :
                 matches ? ApplicationStatus.Applied : ApplicationStatus.Pending;
             return new(ManagedValidation.Version, scope, desired.Revision, state.Applied?.Revision, status,
-                DateTimeOffset.UtcNow, observations, latest?.ErrorCode);
+                DateTimeOffset.UtcNow, observations, latest?.ErrorCode, sessions.Observe());
         }
         finally { gate.Release(); }
     }
@@ -84,16 +124,49 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
             try
             {
                 var state = journal.Read();
-                if (!Supported(state.Applied) || state.Applied?.Revision != state.Desired?.Revision ||
+                if (L3ActiveMaintenance.IsBlocked() || !Supported(state.Applied) || state.Applied?.Revision != state.Desired?.Revision ||
                     state.Operations.Any(entry => entry.Result.Status == OperationStatus.Pending))
                     continue;
                 L3ServiceLab.ValidateCurrentGuest(guestUuid);
+                sessions.Prune();
                 var config = state.Applied!;
                 var plan = Plan(config, config);
                 foreach (var change in plan.Changes.Where(change => change.Kind == AdapterChangeKind.Create))
                 {
                     await CreateAsync(change.Adapter, stop);
                     audit("adapter_recreated");
+                }
+                if (config.Revision != bootRevision)
+                {
+                    bootRevision = config.Revision;
+                    bootFailures = 0;
+                    nextBootAttempt = default;
+                }
+                if (config.AlwaysOnProfileId is Guid profileId && suppressedBootRevision != config.Revision &&
+                    DateTimeOffset.UtcNow >= nextBootAttempt)
+                {
+                    var profile = config.Profiles.Single(candidate => candidate.Id == profileId);
+                    var adapter = config.Adapters.Single(candidate => candidate.Id == profile.AdapterId);
+                    if (!sessions.Uses(adapter.Id))
+                    {
+                        try
+                        {
+                            await ConnectAsync(state, config, new(adapter.Id, adapter.Generation, profileId), Guid.NewGuid(), stop);
+                            bootFailures = 0;
+                            audit("always_on_connected");
+                        }
+                        catch (Exception error) when (NativeError(error))
+                        {
+                            if (ActiveConnectionPolicy.Retryable(error))
+                            {
+                                nextBootAttempt = DateTimeOffset.UtcNow + ActiveConnectionPolicy.RetryDelay(bootFailures);
+                                bootFailures = Math.Min(bootFailures + 1, 5);
+                            }
+                            else
+                                suppressedBootRevision = config.Revision;
+                            audit("always_on_unavailable");
+                        }
+                    }
                 }
             }
             catch (Exception error) when (NativeError(error)) { audit("adapter_inventory_unavailable"); }
@@ -102,10 +175,10 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     }
 
     private static bool Supported(DesiredConfiguration? configuration) =>
-        configuration is { Profiles.IsEmpty: true, AlwaysOnProfileId: null } &&
+        configuration is not null &&
         configuration.Adapters.All(adapter => adapter.Kind == AdapterKind.L3);
 
-    private AdapterReconciliationPlan Plan(DesiredConfiguration? prior, DesiredConfiguration desired)
+    private AdapterReconciliationPlan Plan(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect = false)
     {
         if (prior is not null && !Supported(prior))
             throw new InvalidOperationException("État antérieur hors du fournisseur Wintun.");
@@ -114,12 +187,15 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         var observed = new ObservedState(ManagedValidation.Version, scope, desired.Revision, prior?.Revision,
             ApplicationStatus.Pending, DateTimeOffset.UtcNow,
             [.. known.Select(adapter => Observe(adapter, windows))], null);
-        return AdapterReconciliation.Plan(prior, desired, observed, [], false, scope);
+        return AdapterReconciliation.Plan(prior, desired, observed, sessions.Reservations, disconnect, scope);
     }
 
-    private async Task ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, CancellationToken stop)
+    private async Task ApplyAsync(DesiredConfiguration? prior, DesiredConfiguration desired, bool disconnect, CancellationToken stop)
     {
-        var plan = Plan(prior, desired);
+        foreach (var profile in desired.Profiles)
+            ManagedWintunSessions.ValidateAccess(profile, scope);
+        sessions.Prune();
+        var plan = Plan(prior, desired, disconnect);
         var requestedNames = desired.Adapters.Select(adapter => adapter.Name).ToArray();
         if (requestedNames.Any(name => name.Length > 127 || name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0))
             throw new InvalidDataException("Nom d’interface Windows invalide.");
@@ -127,6 +203,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         var created = new List<Owned>();
         try
         {
+            foreach (var session in plan.SessionsToDisconnect)
+                await sessions.DisconnectAsync(session.Target, session.SessionId, stop);
             foreach (var change in plan.Changes)
             {
                 stop.ThrowIfCancellationRequested();
@@ -188,7 +266,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 throw new InvalidOperationException("L’interface Windows préexistante ne peut pas être adoptée.");
             await RequireAsync(actual, internalName, stop);
             await RenameExactAsync(actual, adapter.Name, stop);
-            var result = new Owned(adapter, actual, device);
+            var result = new Owned(adapter, actual, internalName, device);
             owned.Add(adapter.Id, result);
             return result;
         }
@@ -315,15 +393,25 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
 
     private static bool NativeError(Exception error) => error is IOException or InvalidDataException or ManagementException or
         NetworkInformationException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or
-        ArgumentException or System.Security.SecurityException;
+        ArgumentException or System.Security.SecurityException or TimeoutException or AggregateException or
+        System.Security.Authentication.AuthenticationException or System.Security.Cryptography.CryptographicException;
 
     private static OperationResult Result(JournaledOperation entry, string? error) =>
         entry.Result with { Status = error is null ? OperationStatus.Applied : OperationStatus.Failed,
             ReportedAt = DateTimeOffset.UtcNow, ErrorCode = error };
 
+    internal async Task<bool> DrainSessionsAsync(CancellationToken stop)
+    {
+        await gate.WaitAsync(stop);
+        try { return await sessions.DrainAsync(stop); }
+        finally { gate.Release(); }
+    }
+
+    internal Task StopSessionsAsync() => sessions.StopAllAsync();
+
     public void Dispose()
     {
-        foreach (var item in owned.Values)
+        foreach (var item in owned.Values.Where(item => !sessions.Uses(item.Adapter.Id)))
             item.Device.Dispose();
         owned.Clear();
         gate.Dispose();

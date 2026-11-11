@@ -93,6 +93,20 @@ public static class ManagedValidation
             "Révisions ou état d’application incohérents.");
         ValidateResult(state.Status == ApplicationStatus.Failed, state.ErrorCode);
         ValidateList(state.Adapters, MaxAdapters * 2);
+        if (state.Sessions is { } sessions)
+        {
+            ValidateList(sessions, MaxAdapters);
+            var ids = new HashSet<Guid>();
+            var adapters = new HashSet<Guid>();
+            foreach (var session in sessions)
+                Require(session?.Target is { } target && session.Id != Guid.Empty && ids.Add(session.Id) &&
+                    target.ProfileId != Guid.Empty && target.AdapterId != Guid.Empty && adapters.Add(target.AdapterId) &&
+                    target.AdapterGeneration is > 0 && target.AdapterGeneration <= state.DesiredRevision &&
+                    Enum.IsDefined(session.Phase), "Observation de session invalide.");
+        }
+        if (state.SelectedTrafficModes is { } modes)
+            Require(modes.Count <= MaxProfiles && modes.All(choice => choice.Key != Guid.Empty && Enum.IsDefined(choice.Value)),
+                "Choix de trafic observé invalide.");
 
         var adapterIds = new HashSet<Guid>();
         var windowsIds = new HashSet<Guid>();

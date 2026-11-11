@@ -8,6 +8,7 @@ public enum TrafficMode { AllowedNetworks = 1, FullTunnel }
 public enum EnrollmentStatus { Pending = 1, Enrolled, Revoked }
 public enum ApplicationStatus { Requested = 1, Pending, Applied, Failed }
 public enum AdapterStatus { Unavailable = 1, Missing, Present }
+public enum ManagedSessionPhase { Connecting = 1, Connected, Stopping, Faulted }
 public enum OperationKind { ApplyConfiguration = 1, Connect, Disconnect }
 public enum OperationStatus { Requested = 1, Pending, Applied, Failed }
 public enum OverrideAction { SuspendConnection = 1, UseProvisionedProfile, AssignCompatibleAdapter, ChangeNetworkSettings, ChangeTrafficMode }
@@ -31,9 +32,11 @@ public sealed record DesiredConfiguration(int Version, MachineScope Scope, long 
 public sealed record AdapterObservation(Guid AdapterId, long AdapterGeneration, AdapterStatus Status,
     Guid? WindowsInterfaceId, string? WindowsName, ImmutableArray<string> Addresses);
 public sealed record ObservedState(int Version, MachineScope Scope, long DesiredRevision, long? AppliedRevision,
-    ApplicationStatus Status, DateTimeOffset ObservedAt, ImmutableArray<AdapterObservation> Adapters, string? ErrorCode);
+    ApplicationStatus Status, DateTimeOffset ObservedAt, ImmutableArray<AdapterObservation> Adapters, string? ErrorCode,
+    ImmutableArray<ManagedSessionObservation>? Sessions = null, ImmutableDictionary<Guid, TrafficMode>? SelectedTrafficModes = null);
 
 public sealed record SessionTarget(Guid AdapterId, long AdapterGeneration, Guid ProfileId);
+public sealed record ManagedSessionObservation(Guid Id, SessionTarget Target, ManagedSessionPhase Phase);
 public sealed record ManagedOperation(int Version, MachineScope Scope, Guid Id, long ConfigurationRevision,
     OperationKind Kind, SessionTarget? Target, Guid? ExpectedSessionId, bool DisconnectBeforeApply,
     DateTimeOffset ExpiresAt);

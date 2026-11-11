@@ -56,6 +56,7 @@ internal static class ActiveProtocol
                 adapter.Kind is "L2" or "L3" && adapter.State is "Present" or "Missing" or "Unavailable" &&
                 adapter.Addresses is { Length: <= 16 } && adapter.Addresses.All(value => ValidText(value, 64)) &&
                 (adapter.State == "Present" || adapter.Addresses.Length == 0) &&
+                adapter.Session is null or "Connecting" or "Connected" or "Stopping" or "Faulted" &&
                 adapter.Profiles is { Length: <= 128 } && adapter.Profiles.All(value => ValidText(value, 128))) &&
             inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128;
     }

@@ -25,6 +25,9 @@ internal static class ManagedAdapterService
     };
 
     private static Func<CancellationToken, Task<ManagedAdapterInventory>>? localInventory;
+    private static Func<CancellationToken, Task<bool>>? drainSessions;
+    private static int nativeLifecycleEnabled;
+    internal static bool NativeLifecycleEnabled => Volatile.Read(ref nativeLifecycleEnabled) != 0;
 
     private static string DirectoryPath => Path.Combine(L3ActiveProfiles.DirectoryPath, "ManagedAdapters");
     private static string SettingsPath => Path.Combine(DirectoryPath, "managed-channel.json");
@@ -46,12 +49,16 @@ internal static class ManagedAdapterService
             using var journal = new ManagedMachineJournal(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
             using var native = initial.LabGuestSmbiosUuid is Guid guestUuid
                 ? new ManagedWintunExecutor(journal, initial.Scope, guestUuid) : null;
+            if (initial.LabGuestSmbiosUuid is Guid expectedGuest)
+                L3ServiceLab.ValidateCurrentGuest(expectedGuest);
+            Volatile.Write(ref nativeLifecycleEnabled, native is null ? 0 : 1);
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var restoring = native?.RestoreAsync(audit, lifetime.Token);
             IManagedOperationExecutor executor = native is null ? new UnavailableExecutor() : native;
             var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
                 native is null ? null : native.ObserveAsync);
             Volatile.Write(ref localInventory, token => ReadInventoryAsync(journal, worker, token));
+            if (native is not null) Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
             try
             {
                 await ConnectUntilStoppedAsync(initial, worker, audit, stop);
@@ -59,16 +66,19 @@ internal static class ManagedAdapterService
             finally
             {
                 Volatile.Write(ref localInventory, null);
+                Volatile.Write(ref drainSessions, null);
                 await lifetime.CancelAsync();
                 if (restoring is not null)
                 {
                     try { await restoring; }
                     catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+                    finally { await native!.StopSessionsAsync(); }
                 }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception error) when (ChannelError(error)) { audit("channel_unavailable"); }
+        finally { Volatile.Write(ref nativeLifecycleEnabled, 0); }
     }
 
     private static async Task ConnectUntilStoppedAsync(Settings initial, ManagedChannelWorker worker,
@@ -95,6 +105,9 @@ internal static class ManagedAdapterService
         }
     }
 
+    internal static Task<bool> DrainForMaintenanceAsync(CancellationToken stop) =>
+        Volatile.Read(ref drainSessions)?.Invoke(stop) ?? Task.FromResult(!NativeLifecycleEnabled);
+
     internal static async Task<ManagedAdapterInventory> LocalInventoryAsync(CancellationToken stop)
     {
         var reader = Volatile.Read(ref localInventory);
@@ -112,12 +125,14 @@ internal static class ManagedAdapterService
             return new("awaiting_configuration", null, []);
         var observed = await worker.ReadObservationAsync(state, stop);
         var indexed = observed.Adapters.ToDictionary(adapter => adapter.AdapterId);
+        var sessions = observed.Sessions?.ToDictionary(session => session.Target.AdapterId);
         var cards = desired.Adapters.Select(adapter =>
         {
             indexed.TryGetValue(adapter.Id, out var native);
             return new ManagedAdapterRow(adapter.Name, adapter.Kind.ToString(), native?.Status.ToString() ?? "Unavailable",
                 native?.Addresses.ToArray() ?? [],
-                desired.Profiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray());
+                desired.Profiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray(),
+                sessions?.GetValueOrDefault(adapter.Id)?.Phase.ToString());
         }).ToArray();
         return new("available", observed.ObservedAt, cards, observed.ErrorCode);
     }
