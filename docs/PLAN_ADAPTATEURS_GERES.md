@@ -71,3 +71,9 @@ Le service refuse les mutations natives tant que le fournisseur est indisponible
 ### Observations et fournisseur de cartes L3 de laboratoire
 
 Le serveur conserve la dernière observation du poste et sa date de réception. Le statut du canal, l'état d'application et la présence Windows de la carte sont distincts. Le fournisseur Wintun est compilé et désactivé par défaut. Un UUID SMBIOS explicite active son cycle de vie sur la VM Hyper-V de laboratoire correspondante. Son périmètre actuel est la création, le renommage, le retrait et le rapprochement de cartes L3 seules. Les connexions, les profils, les routes, le DNS, le L2 et les dérogations restent à raccorder. Aucun essai Windows natif n'a été exécuté.
+
+### Fenêtre locale et règles de coexistence
+
+La fenêtre WPF « Adaptateurs réseau VPN » lit par IPC authentifié les noms, types, états Windows, adresses observées et profils affectés. Elle indique explicitement une gestion absente ou un inventaire indisponible. Elle est compilée en lecture seule. Le sélecteur de carte par profil et les actions locales restent à réaliser.
+
+Les règles de coexistence contrôlent les réservations, les recouvrements de préfixes et les DNS. Le choix de trafic autorisé est conservé dans le journal et retiré lorsqu'une nouvelle politique le révoque. Ces règles sont validées dans le scénario local et attendent le raccordement à l'exécuteur de sessions. Le mode DHCP ou Tout Internet exige encore une qualification de coexistence.

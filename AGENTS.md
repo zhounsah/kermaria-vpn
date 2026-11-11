@@ -20,3 +20,6 @@ N'expose pas les secrets ni les clés privées. N'invente pas de cryptographie e
 Distingue code compilé, tests simulés, essais natifs et fonctionnement de bout en bout. La preuve d'une connexion repose sur les états effectifs et le trafic observé, pas sur un acquittement ou un service `Running`. Exécute les tests concernés par les changements et corrige les régressions attribuables à ces changements.
 
 Retour final bref : résultat obtenu, commit/worktree, preuves et commandes significatives, éventuel blocage exact, prochaine action décisive. N'actualise les documents d'état que lorsque leur information change réellement.
+
+- Pour les nouveaux travaux locaux, créer les worktrees, builds, caches propres au projet et artefacts temporaires sous le dossier du projet. Mettre les rapports Markdown dans `docs/` et les identifiants locaux dans un dossier exclu de Git avec ACL restreintes. Ne plus utiliser `%LOCALAPPDATA%\KermariaVPN` comme espace de build.
+- En fin de lot, vérifier les sources et preuves à conserver, puis nettoyer les sorties de build temporaires du lot. Pour le dépôt de livraison local, conserver le dernier MSI vérifié. Vérifier les dépendances et l'espace réellement libéré. Sur VM, identifier précisément les ressources du lot et appliquer le périmètre et les autorisations prévus pour leur retrait.

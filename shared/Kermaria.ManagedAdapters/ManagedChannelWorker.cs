@@ -39,7 +39,12 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
 
     private async Task<ManagementReply> ObserveAsync(CancellationToken stop)
     {
-        var state = journal.Read();
+        var observation = await ReadObservationAsync(journal.Read(), stop);
+        return new(ManagedValidation.Version, ManagementReplyKind.Observation, null, null, observation);
+    }
+
+    public async Task<ObservedState> ReadObservationAsync(MachineJournalState state, CancellationToken stop)
+    {
         var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
         ObservedState observation;
         if (observe is null)
@@ -59,7 +64,7 @@ public sealed class ManagedChannelWorker(ManagedMachineJournal journal, IManaged
         ManagedValidation.Validate(observation, state.Scope);
         if (observation.DesiredRevision != desired.Revision)
             throw new InvalidDataException("Observation liée à une autre révision.");
-        return new(ManagedValidation.Version, ManagementReplyKind.Observation, null, null, observation);
+        return observation;
     }
 
     private ManagementReply ReceiveConfiguration(DesiredConfiguration configuration)

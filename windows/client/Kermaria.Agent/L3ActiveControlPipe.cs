@@ -10,7 +10,8 @@ namespace Kermaria.Agent;
 internal sealed record L3ActiveControlRequest(int Version, string Challenge, string Operation, [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? ProfileId = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? Protocol = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null);
 
 internal static class L3ActiveControlPipe
 {
@@ -37,7 +38,7 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("ListProfiles" or "ClientInfo" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
         if (request.Operation == "Connect")
@@ -142,6 +143,16 @@ internal static class L3ActiveControlPipe
                     {
                         Audit(operation, "maintenance", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (operation == "ManagedAdapters")
+                    {
+                        var inventory = await ManagedAdapterService.LocalInventoryAsync(deadline.Token);
+                        var reply = new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted",
+                            ManagedAdapters: inventory);
+                        var options = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+                        Audit(operation, inventory.State, sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(reply, options), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if(operation=="ClientInfo"){

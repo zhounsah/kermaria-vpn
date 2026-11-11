@@ -38,7 +38,7 @@ internal static class ActivePipe
     }
     static async Task<string> ReadLine(Stream stream, CancellationToken token)
     {
-        byte[] buffer = new byte[65537];
+        byte[] buffer = new byte[131073];
         for (int i = 0; i < buffer.Length; i++)
         {
             if (await stream.ReadAsync(buffer.AsMemory(i, 1), token) != 1) throw new EndOfStreamException();
@@ -120,10 +120,20 @@ internal sealed class ActiveWindow : Window
     void Render()
     {
         navigation.Children.Clear();
-        foreach (string name in new[] { "Connexion", "Enrôlement / Identité", "Mises à jour", "Paramètres / Diagnostic" })
+        foreach (string name in new[] { "Connexion", "Adaptateurs réseau VPN", "Enrôlement / Identité", "Mises à jour", "Paramètres / Diagnostic" })
         {
             var nav = new Button { Content = name, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 11, 8, 11), Margin = new Thickness(0, 2, 0, 2), Background = page == name ? Brush("#28555C") : Brushes.Transparent, Foreground = page == name ? Brushes.White : Brush("#C0D7D4"), BorderThickness = new Thickness(0), FontSize = 13, Cursor = System.Windows.Input.Cursors.Hand };
-            nav.Click += (_, _) => { page = name; Render(); }; navigation.Children.Add(nav);
+            nav.Click += (_, _) =>
+            {
+                if (name == "Adaptateurs réseau VPN")
+                    new ManagedAdaptersWindow(this).ShowDialog();
+                else
+                {
+                    page = name;
+                    Render();
+                }
+            };
+            navigation.Children.Add(nav);
         }
         status.Text = currentState == "Unavailable" ? "●  SERVICE INDISPONIBLE" : "●  " + ActiveProtocol.StateLabel(currentState).ToUpperInvariant();
         status.Foreground = currentState == "Connected" ? Accent : Muted; content.Children.Clear();

@@ -9,7 +9,8 @@ public sealed record JournaledOperation(ManagedOperation Operation, OperationRes
 
 public sealed record MachineJournalState(int Version, MachineScope Scope, DesiredConfiguration? Desired,
     DesiredConfiguration? Applied, ImmutableArray<Guid> RetiredAdapters, ImmutableArray<JournaledOperation> Operations,
-    ObservedState? LastObservation = null, DateTimeOffset? LastObservationReceivedAt = null);
+    ObservedState? LastObservation = null, DateTimeOffset? LastObservationReceivedAt = null,
+    ImmutableDictionary<Guid, TrafficMode>? UserTrafficModes = null);
 
 public sealed record OperationReceipt(OperationResult Result, bool MayStart);
 
@@ -116,8 +117,35 @@ public sealed class ManagedMachineJournal : IDisposable
             if (state.Desired is { } previous)
                 retired.UnionWith(previous.Adapters.Where(adapter => !current.Contains(adapter.Id)).Select(adapter => adapter.Id));
 
-            Save(state with { Desired = desired, RetiredAdapters = [.. retired.Order()] });
+            var selected = state.UserTrafficModes;
+            if (selected is not null)
+            {
+                if (!desired.Permissions.UseVpn || !desired.Permissions.SelectTrafficMode)
+                    selected = null;
+                else
+                    selected = selected.Where(choice => desired.Profiles.Any(profile => profile.Id == choice.Key &&
+                        profile.AllowedTrafficModes.Contains(choice.Value))).ToImmutableDictionary();
+            }
+            Save(state with { Desired = desired, RetiredAdapters = [.. retired.Order()], UserTrafficModes = selected });
             return decision;
+        }
+    }
+
+    public TrafficMode SelectTrafficMode(Guid profileId, TrafficMode mode, long revision)
+    {
+        lock (gate)
+        {
+            CheckReady();
+            var desired = state.Desired ?? throw new InvalidOperationException("Configuration centrale manquante.");
+            if (revision != desired.Revision || !desired.Permissions.UseVpn || !desired.Permissions.SelectTrafficMode)
+                throw new UnauthorizedAccessException("Changement de mode de trafic non autorisé.");
+            var profile = desired.Profiles.SingleOrDefault(profile => profile.Id == profileId);
+            if (profile is null || !profile.AllowedTrafficModes.Contains(mode))
+                throw new InvalidDataException("Mode de trafic non autorisé pour ce profil.");
+            var modes = state.UserTrafficModes ?? ImmutableDictionary<Guid, TrafficMode>.Empty;
+            if (!modes.TryGetValue(profileId, out var current) || current != mode)
+                Save(state with { UserTrafficModes = modes.SetItem(profileId, mode) });
+            return mode;
         }
     }
 
@@ -232,6 +260,12 @@ public sealed class ManagedMachineJournal : IDisposable
             if (observation.DesiredRevision == candidate.Desired.Revision)
                 ValidateObservation(observation, candidate);
         }
+
+        if (candidate.UserTrafficModes is { Count: > 0 } modes &&
+            (candidate.Desired is not { Permissions.UseVpn: true, Permissions.SelectTrafficMode: true } policy ||
+            modes.Any(choice => !policy.Profiles.Any(profile => profile.Id == choice.Key &&
+                profile.AllowedTrafficModes.Contains(choice.Value)))))
+            throw new InvalidDataException("Choix de trafic non autorisé dans le journal.");
 
         var ids = new HashSet<Guid>();
         var pending = false;

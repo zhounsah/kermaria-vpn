@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.ManagedAdapters;
+using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
@@ -22,6 +23,8 @@ internal static class ManagedAdapterService
         AllowDuplicateProperties = false,
         MaxDepth = 8
     };
+
+    private static Func<CancellationToken, Task<ManagedAdapterInventory>>? localInventory;
 
     private static string DirectoryPath => Path.Combine(L3ActiveProfiles.DirectoryPath, "ManagedAdapters");
     private static string SettingsPath => Path.Combine(DirectoryPath, "managed-channel.json");
@@ -48,12 +51,14 @@ internal static class ManagedAdapterService
             IManagedOperationExecutor executor = native is null ? new UnavailableExecutor() : native;
             var worker = new ManagedChannelWorker(journal, executor, TimeProvider.System,
                 native is null ? null : native.ObserveAsync);
+            Volatile.Write(ref localInventory, token => ReadInventoryAsync(journal, worker, token));
             try
             {
                 await ConnectUntilStoppedAsync(initial, worker, audit, stop);
             }
             finally
             {
+                Volatile.Write(ref localInventory, null);
                 await lifetime.CancelAsync();
                 if (restoring is not null)
                 {
@@ -88,6 +93,33 @@ internal static class ManagedAdapterService
 
             await Task.Delay(TimeSpan.FromSeconds(10), stop);
         }
+    }
+
+    internal static async Task<ManagedAdapterInventory> LocalInventoryAsync(CancellationToken stop)
+    {
+        var reader = Volatile.Read(ref localInventory);
+        if (reader is null)
+            return new(File.Exists(SettingsPath) ? "unavailable" : "unconfigured", null, []);
+        try { return await reader(stop); }
+        catch (Exception error) when (ChannelError(error)) { return new("unavailable", null, []); }
+    }
+
+    private static async Task<ManagedAdapterInventory> ReadInventoryAsync(ManagedMachineJournal journal,
+        ManagedChannelWorker worker, CancellationToken stop)
+    {
+        var state = journal.Read();
+        if (state.Desired is not { } desired)
+            return new("awaiting_configuration", null, []);
+        var observed = await worker.ReadObservationAsync(state, stop);
+        var indexed = observed.Adapters.ToDictionary(adapter => adapter.AdapterId);
+        var cards = desired.Adapters.Select(adapter =>
+        {
+            indexed.TryGetValue(adapter.Id, out var native);
+            return new ManagedAdapterRow(adapter.Name, adapter.Kind.ToString(), native?.Status.ToString() ?? "Unavailable",
+                native?.Addresses.ToArray() ?? [],
+                desired.Profiles.Where(profile => profile.AdapterId == adapter.Id).Select(profile => profile.Name).ToArray());
+        }).ToArray();
+        return new("available", observed.ObservedAt, cards, observed.ErrorCode);
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or

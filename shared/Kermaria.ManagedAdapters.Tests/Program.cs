@@ -8,9 +8,9 @@ var scope = new MachineScope("org-lab", "poste-lab", Guid.NewGuid());
 var adapter = new ManagedAdapter(Guid.NewGuid(), 1, "Carte VPN", AdapterKind.L3);
 var profile = new MachineProfile(Guid.NewGuid(), "Accès laboratoire", AdapterKind.L3, adapter.Id, "profil-lab",
     new(AddressMode.Assigned, ["192.0.2.5/24"], ["198.51.100.0/24"], ["192.0.2.53"]),
-    [TrafficMode.AllowedNetworks], TrafficMode.AllowedNetworks);
+    [TrafficMode.AllowedNetworks, TrafficMode.FullTunnel], TrafficMode.AllowedNetworks);
 var desired = new DesiredConfiguration(1, scope, 1, [adapter], [profile, profile with { Id = Guid.NewGuid() }],
-    profile.Id, new(true, false, false, false, false),
+    profile.Id, new(true, true, false, false, false),
     new(3600, 7200, [OverrideAction.SuspendConnection], 1, null));
 
 byte[] document = ManagedJson.WriteConfiguration(desired, scope);
@@ -30,6 +30,23 @@ Reject(() => ManagedValidation.CompareRevision(received, renamed with
 {
     Profiles = [], AlwaysOnProfileId = null, Adapters = [adapter with { Kind = AdapterKind.L2 }]
 }, scope));
+
+var secondAdapter = new ManagedAdapter(Guid.NewGuid(), 2, "Carte VPN secondaire", AdapterKind.L3);
+var secondProfile = profile with
+{
+    Id = Guid.NewGuid(), AdapterId = secondAdapter.Id, AccessProfileId = "profil-lab-2",
+    Network = new(AddressMode.Assigned, ["203.0.113.5/24"], [], [])
+};
+var twoCards = renamed with { Adapters = [renamed.Adapters[0], secondAdapter], Profiles = [profile, secondProfile] };
+ManagedValidation.Validate(twoCards, scope);
+var firstLease = new ManagedSessionLease(Guid.NewGuid(), new(adapter.Id, adapter.Generation, profile.Id), TrafficMode.AllowedNetworks);
+var secondTarget = new SessionTarget(secondAdapter.Id, secondAdapter.Generation, secondProfile.Id);
+Check(ManagedSessionPolicy.RequireCompatible(twoCards, secondTarget, TrafficMode.AllowedNetworks, [firstLease]) == secondProfile);
+RejectConflict(() => ManagedSessionPolicy.RequireCompatible(twoCards, secondTarget, TrafficMode.FullTunnel, [firstLease]));
+RejectConflict(() => ManagedSessionPolicy.RequireCompatible(twoCards with
+{
+    Profiles = [profile, secondProfile with { Network = secondProfile.Network with { Routes = ["198.51.100.128/25"] } }]
+}, secondTarget, TrafficMode.AllowedNetworks, [firstLease]));
 
 var now = DateTimeOffset.UtcNow;
 var operation = new ManagedOperation(1, scope, Guid.NewGuid(), 2, OperationKind.Disconnect,
@@ -82,6 +99,7 @@ try
     using (var journal = new ManagedMachineJournal(journalPath, scope, CheckDirectory, CheckFile, initialize: true))
     {
         Check(journal.AcceptConfiguration(received) == RevisionDecision.NewRevision);
+        Check(journal.SelectTrafficMode(profile.Id, TrafficMode.FullTunnel, 1) == TrafficMode.FullTunnel);
         var receipt = journal.Begin(apply, now);
         Check(receipt.MayStart && receipt.Result.Status == OperationStatus.Pending);
         Check(!journal.Begin(apply, now).MayStart);
@@ -91,6 +109,7 @@ try
     using (var reopened = new ManagedMachineJournal(journalPath, scope, CheckDirectory, CheckFile))
     {
         Check(reopened.Read().Applied is null);
+        Check(reopened.Read().UserTrafficModes![profile.Id] == TrafficMode.FullTunnel);
         var pending = reopened.Begin(apply, now.AddMinutes(2));
         Check(!pending.MayStart && pending.Result.Status == OperationStatus.Pending);
         Check(reopened.AcceptConfiguration(renamed) == RevisionDecision.NewRevision);
@@ -101,6 +120,7 @@ try
         Reject(() => reopened.Complete(completed with { Status = OperationStatus.Failed, ErrorCode = "interrupted" }));
         var removed = renamed with { Revision = 3, Adapters = [], Profiles = [], AlwaysOnProfileId = null };
         Check(reopened.AcceptConfiguration(removed) == RevisionDecision.NewRevision);
+        Check(reopened.Read().UserTrafficModes!.Count == 0);
         Reject(() => reopened.AcceptConfiguration(renamed with { Revision = 4, Adapters = [adapter with { Generation = 4 }] }));
         await RunChannelAsync(reopened, removed);
     }
@@ -119,6 +139,13 @@ static void Check(bool condition)
 {
     if (!condition)
         throw new InvalidOperationException("Résultat inattendu dans le scénario AG01.");
+}
+
+static void RejectConflict(Action action)
+{
+    try { action(); }
+    catch (InvalidOperationException) { return; }
+    throw new Exception("Conflit de session non détecté.");
 }
 
 static void Reject(Action action)

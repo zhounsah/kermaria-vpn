@@ -6,12 +6,12 @@ internal sealed record Profile(string Id, string DisplayName, string Protocol = 
 internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
 internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
-internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null);
+internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null);
 internal static class ActiveProtocol
 {
     internal static string Request(string operation, string challenge, string? profileId, string? protocol = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters")) throw new InvalidDataException("Requête invalide");
         if (operation == "Connect")
         {
             if (!ValidId(profileId) || (protocol is not null && !VpnProtocols.Known(protocol))) throw new InvalidDataException("Profil invalide");
@@ -38,8 +38,31 @@ internal static class ActiveProtocol
                 string.IsNullOrWhiteSpace(p.Detail) || p.Detail.Length > 512 || p.Detail.Any(char.IsControl)) ||
                 protocols.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != 4))
             throw new InvalidDataException("Catalogue des protocoles invalide");
+        if (operation == "ManagedAdapters" && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
+            throw new InvalidDataException("Inventaire des adaptateurs invalide");
         return result;
     }
+    private static bool ValidInventory(ManagedAdapterInventory? inventory)
+    {
+        if (inventory is null || inventory.State is not ("available" or "unavailable" or "unconfigured" or "awaiting_configuration") ||
+            inventory.Adapters is null || inventory.Adapters.Length > 32)
+            return false;
+        if (inventory.State != "available")
+            return inventory.ObservedAt is null && inventory.Adapters.Length == 0 && inventory.ErrorCode is null;
+        return inventory.ObservedAt is not null && inventory.ObservedAt != default(DateTimeOffset) &&
+            (inventory.ErrorCode is null || inventory.ErrorCode is { Length: <= 128 } error &&
+                error.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-')) &&
+            inventory.Adapters.All(adapter => adapter is not null && ValidText(adapter.Name, 128) &&
+                adapter.Kind is "L2" or "L3" && adapter.State is "Present" or "Missing" or "Unavailable" &&
+                adapter.Addresses is { Length: <= 16 } && adapter.Addresses.All(value => ValidText(value, 64)) &&
+                (adapter.State == "Present" || adapter.Addresses.Length == 0) &&
+                adapter.Profiles is { Length: <= 128 } && adapter.Profiles.All(value => ValidText(value, 128))) &&
+            inventory.Adapters.Sum(adapter => adapter.Profiles.Length) <= 128;
+    }
+
+    private static bool ValidText(string? value, int limit) =>
+        value is { Length: > 0 } && value.Length <= limit && !value.Any(char.IsControl);
+
     internal static bool CanConnect(ClientInfo? info, string profileId, string protocol) =>
         VpnProtocols.ImplementedInActiveClient(protocol) && info?.Profiles.Any(p => p.Id == profileId && p.Protocol == protocol) == true;
     internal static string ResultLabel(string result) => result switch
