@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--tap-frames"))
+{
+    await TapWindows6FrameTransportTests.RunAsync();
+    return;
+}
 if (args.Contains("--native-grants"))
 {
     NativeGrantTests.Run();
