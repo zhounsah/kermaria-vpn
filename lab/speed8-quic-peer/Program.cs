@@ -110,7 +110,7 @@ try
 }
 catch (OperationCanceledException) { return 0; }
 catch (Exception e) { Log("fatal", new { type = e.GetType().Name, innerType = e.InnerException?.GetType().Name,
-    reason = e is PeerFailure failure ? failure.Code : null }); return 1; }
+    reason = NativeDiagnostic.Reason(e), methods = (new StackTrace(e, true).GetFrames() ?? []).Take(8).Select(f => new { method = f.GetMethod()?.DeclaringType?.FullName + "." + f.GetMethod()?.Name, line = f.GetFileLineNumber() }).ToArray() }); return 1; }
 
 static X509ChainPolicy Chain(X509Certificate2 root, string usage)
 {

@@ -8,10 +8,13 @@ $exe=Join-Path $root 'iperf-3-22\iperf3.exe'
 if((Get-FileHash $exe).Hash -ne 'BCAFBA4AFF825FA94685B6B3D049F8B1338C69E6DC1D06E6A00AC046191E4999' -or
    (Get-FileHash (Join-Path (Split-Path $exe) 'cygwin1.dll')).Hash -ne 'D66788FCE4EF1CE787FC1A83F2DD1E063E58BBF0D48AD93164EE195A983C035E'){throw 'IPERF_BINARY_MISMATCH'}
 $source=Get-NetIPAddress -IPAddress '10.254.88.2' -AddressFamily IPv4 -ErrorAction Stop
-if(@($source).Count -ne 1 -or $source.PrefixLength -ne 30){throw 'TUNNEL_SOURCE_MISSING_OR_AMBIGUOUS'}
+$prefix=if($Backend -eq 'Kermaria'){30}else{32}
+if(@($source).Count -ne 1 -or $source.PrefixLength -ne $prefix){throw 'TUNNEL_SOURCE_MISSING_OR_AMBIGUOUS'}
 $adapter=Get-NetAdapter -InterfaceIndex $source.InterfaceIndex
 if($Backend -eq 'Kermaria' -and $adapter.Name -ne 'Kermaria Speed8 L3'){throw 'NOT_KERMARIA_INTERFACE'}
-if($Backend -eq 'WireGuard' -and $adapter.InterfaceDescription -notlike '*WireGuard*'){throw 'NOT_WIREGUARD_INTERFACE'}
+if($Backend -eq 'WireGuard' -and ($adapter.Name -cnotmatch '^Kermaria VPN [a-f0-9]{32}$' -or
+   [guid]($adapter.Name.Substring('Kermaria VPN '.Length)) -ne [guid]$adapter.InterfaceGuid -or
+   @(Get-Process Speed8WireGuardCompare -ErrorAction SilentlyContinue).Count -ne 1)){throw 'NOT_OWNED_WIREGUARD_BENCH_INTERFACE'}
 if(@(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue).Count -ne 0){throw 'UNEXPECTED_DEFAULT_ROUTE'}
 $out=Join-Path $root ('bench-'+$Backend.ToLowerInvariant()+'-'+(Get-Date -Format yyyyMMdd-HHmmss))
 New-Item -ItemType Directory -Path $out -ErrorAction Stop|Out-Null
@@ -22,7 +25,7 @@ foreach($pass in 1..$Passes){foreach($protocol in @('tcp','udp')){foreach($direc
     if($protocol -eq 'udp'){$arguments+=@('-u','-b','100M','-l','1200')}
     if($direction -eq 'reverse'){$arguments+='-R'}
     $name="$pass-$protocol-$direction"
-    $before=@(Get-Process -Name Kermaria.Agent,Speed8Compare -ErrorAction SilentlyContinue|Select-Object ProcessName,Id,CPU)
+    $before=@(Get-Process -Name Kermaria.Agent,Speed8WireGuardCompare -ErrorAction SilentlyContinue|Select-Object ProcessName,Id,CPU)
     $started=[DateTimeOffset]::UtcNow
     $process=Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput "$out/$name.json" -RedirectStandardError "$out/$name.err"
     $null=$process.Handle
@@ -36,7 +39,7 @@ foreach($pass in 1..$Passes){foreach($protocol in @('tcp','udp')){foreach($direc
     $rx=$data.end.sum_received
     $tx=$data.end.sum_sent
     $udp=if($protocol -eq 'udp'){$data.end.sum}else{$null}
-    $row=[ordered]@{backend=$Backend;pass=$pass;protocol=$protocol;direction=$direction;started=$started.ToString('O');ended=[DateTimeOffset]::UtcNow.ToString('O');mbps=if($rx){$rx.bits_per_second/1e6}else{$udp.bits_per_second/1e6};senderMbps=$tx.bits_per_second/1e6;jitterMs=$udp.jitter_ms;lostPercent=$udp.lost_percent;cpu=$data.end.cpu_utilization_percent;clientProcessesBefore=$before;clientProcessesAfter=@(Get-Process -Name Kermaria.Agent,Speed8Compare -ErrorAction SilentlyContinue|Select-Object ProcessName,Id,CPU);arguments=$arguments;interfaceGuid=$adapter.InterfaceGuid.ToString()}
+    $row=[ordered]@{backend=$Backend;pass=$pass;protocol=$protocol;direction=$direction;started=$started.ToString('O');ended=[DateTimeOffset]::UtcNow.ToString('O');mbps=if($rx){$rx.bits_per_second/1e6}else{$udp.bits_per_second/1e6};senderMbps=$tx.bits_per_second/1e6;jitterMs=$udp.jitter_ms;lostPercent=$udp.lost_percent;cpu=$data.end.cpu_utilization_percent;clientProcessesBefore=$before;clientProcessesAfter=@(Get-Process -Name Kermaria.Agent,Speed8WireGuardCompare -ErrorAction SilentlyContinue|Select-Object ProcessName,Id,CPU);arguments=$arguments;interfaceGuid=$adapter.InterfaceGuid.ToString();nativeExitCode=$nativeExit}
     $summaries+=[pscustomobject]$row
     $summaries|ConvertTo-Json -Depth 8|Set-Content "$out/summary.json" -Encoding UTF8
     [pscustomobject]$row

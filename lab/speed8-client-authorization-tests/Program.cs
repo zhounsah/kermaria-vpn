@@ -5,6 +5,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Agent;
 
+if (args.Length == 1 && args[0] == "--test-mtu-convergence")
+{
+    await MtuConvergenceTests.RunAsync();
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--diagnose-transport")
 {
     string stage = "load_profile";

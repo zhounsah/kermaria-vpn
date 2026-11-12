@@ -55,8 +55,10 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
         try
         {
             lease.mtu = await WintunMtuLease.AcquireAsync(async token => {
-                var owned = await lease.GetOwnedInterface(token).ConfigureAwait(false);
-                return owned.GetIPProperties().GetIPv4Properties()?.Mtu ?? throw new InvalidDataException("MTU IPv4 Wintun indisponible");
+                _ = await lease.GetOwnedInterface(token).ConfigureAwait(false);
+                int value = await ReadIpv4Mtu(index, token).ConfigureAwait(false);
+                _ = await lease.GetOwnedInterface(token).ConfigureAwait(false);
+                return value;
             }, async (value, token) => {
                 _ = await lease.GetOwnedInterface(token).ConfigureAwait(false);
                 await RunMtuNetsh(index, value, token).ConfigureAwait(false);
@@ -153,6 +155,39 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
         await RunNetshProcess(new[] { "interface", "ipv4", "set", "subinterface", $"{index}", $"mtu={value}", "store=active" }, stop).ConfigureAwait(false);
     }
 
+    private static async Task<int> ReadIpv4Mtu(uint index, CancellationToken stop)
+    {
+        if (!OperatingSystem.IsWindows() || index == 0) throw new InvalidOperationException("Lecture MTU IPv4 Windows invalide");
+        // GetIPv4Properties().Mtu can reflect the adapter MTU instead of the
+        // IPv4 interface NlMtu. Read the same IPv4 property configured by netsh.
+        string executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        string script = "$ErrorActionPreference='Stop';$v=@(Get-NetIPInterface -InterfaceIndex " +
+            index.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+            " -AddressFamily IPv4 -ErrorAction Stop);if($v.Count -ne 1){exit 2};[Console]::Out.Write([string]$v[0].NlMtu)";
+        var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script }) info.ArgumentList.Add(arg);
+        using var process = Process.Start(info) ?? throw new IOException("Lecture MTU IPv4 indisponible");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            string result = await output.ConfigureAwait(false); _ = await error.ConfigureAwait(false);
+            if (process.ExitCode != 0 || !int.TryParse(result, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int mtu))
+                throw new InvalidDataException("Lecture MTU IPv4 Wintun non confirmée");
+            return mtu;
+        }
+        catch
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            throw;
+        }
+    }
+
     private static async Task RunDnsNetsh(uint index, string operation, IPAddress? address, int position, CancellationToken stop)
     {
         if (!OperatingSystem.IsWindows() || index == 0 || operation is not ("set" or "add" or "clear"))
@@ -240,15 +275,14 @@ internal sealed class WintunMtuLease
     internal static async Task<WintunMtuLease> AcquireAsync(Func<CancellationToken, Task<int>> read,
         Func<int, CancellationToken, Task> write, CancellationToken stop)
     {
-        int original = await read(stop).ConfigureAwait(false);
-        if (original is < 68 or > 65535) throw new InvalidDataException("MTU IPv4 Wintun initial invalide");
+        int original = await WaitInitialAsync(read, stop).ConfigureAwait(false);
         var lease = new WintunMtuLease(read, write, original);
         if (original == RequiredMtu) return lease;
         lease.changed = true; // A failed or cancelled command may already have applied the change.
         try
         {
             await write(RequiredMtu, stop).ConfigureAwait(false);
-            if (await read(stop).ConfigureAwait(false) != RequiredMtu) throw new InvalidDataException("MTU IPv4 Wintun non confirmé");
+            await WaitForAsync(read, RequiredMtu, original, stop).ConfigureAwait(false);
             return lease;
         }
         catch (Exception error)
@@ -263,13 +297,48 @@ internal sealed class WintunMtuLease
     {
         if (!changed) return;
         int current = await read(CancellationToken.None).ConfigureAwait(false);
-        if (current != original)
-        {
-            if (current != RequiredMtu) throw new InvalidDataException("MTU Wintun modifié ; restauration refusée");
-            await write(original, CancellationToken.None).ConfigureAwait(false);
-            if (await read(CancellationToken.None).ConfigureAwait(false) != original)
-                throw new InvalidDataException("Restauration MTU Wintun non confirmée");
-        }
+        if (current != 0 && current != original && current != RequiredMtu)
+            throw new InvalidDataException("MTU Wintun modifié ; restauration refusée");
+        // Reassert even if the old value is visible: a preceding set might still
+        // be converging, including when its process failed or was cancelled.
+        await write(original, CancellationToken.None).ConfigureAwait(false);
+        await WaitForAsync(read, original, RequiredMtu, CancellationToken.None).ConfigureAwait(false);
         changed = false;
+    }
+
+    private static async Task<int> WaitInitialAsync(Func<CancellationToken, Task<int>> read, CancellationToken stop)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (true)
+            {
+                int value = await read(deadline.Token).ConfigureAwait(false);
+                if (value is >= 68 and <= 65535) return value;
+                if (value != 0) throw new InvalidDataException("MTU IPv4 Wintun initial invalide");
+                await Task.Delay(100, deadline.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        { throw new InvalidDataException("MTU IPv4 Wintun initial indisponible"); }
+    }
+
+    private static async Task WaitForAsync(Func<CancellationToken, Task<int>> read, int expected, int previous, CancellationToken stop)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (true)
+            {
+                int value = await read(deadline.Token).ConfigureAwait(false);
+                if (value == expected) return;
+                if (value != 0 && value != previous) throw new InvalidDataException("MTU Wintun modifié pendant la convergence");
+                await Task.Delay(100, deadline.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        { throw new InvalidDataException("MTU IPv4 Wintun non confirmé"); }
     }
 }
