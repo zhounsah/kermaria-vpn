@@ -179,9 +179,22 @@ internal sealed class ManagedNativeDns : IAsyncDisposable
     private ManagedNativeDns(ManagedNativeInterface iface, string[] dns) { this.iface = iface; desired = dns.Select(IPAddress.Parse).ToArray(); }
     private IPAddress[] Current()
     {
-        var addresses = iface.Check().GetIPProperties().DnsAddresses.ToArray();
-        if (addresses.Any(a => a.AddressFamily != AddressFamily.InterNetwork)) throw new InvalidDataException("DNS IPv6 non transposés par le profil natif IPv4");
-        return addresses;
+        var properties=iface.Check().GetIPProperties();
+        bool routableIpv6=properties.UnicastAddresses.Any(a=>a.Address.AddressFamily==AddressFamily.InterNetworkV6 && !a.Address.IsIPv6LinkLocal);
+        return ConfiguredIpv4(properties.DnsAddresses,routableIpv6);
+    }
+    internal static IPAddress[] ConfiguredIpv4(IEnumerable<IPAddress> observed,bool routableIpv6)
+    {
+        var actual=observed.ToArray();
+        // Windows enumerates these three legacy discovery placeholders when no
+        // IPv6 resolver is configured. Preserve them in raw session telemetry;
+        // they are not an IPv4 DNS configuration or authority. No other IPv6
+        // resolver, or routable IPv6 address on this IPv4-only lease, is accepted.
+        var defaults=new[]{IPAddress.Parse("fec0:0:0:ffff::1"),IPAddress.Parse("fec0:0:0:ffff::2"),IPAddress.Parse("fec0:0:0:ffff::3")};
+        if(routableIpv6 || actual.Any(a=>a.AddressFamily!=AddressFamily.InterNetwork &&
+            (a.AddressFamily!=AddressFamily.InterNetworkV6 || !defaults.Any(d=>d.GetAddressBytes().AsSpan().SequenceEqual(a.GetAddressBytes())))))
+            throw new InvalidDataException("DNS ou adresse IPv6 hors profil natif IPv4");
+        return actual.Where(a=>a.AddressFamily==AddressFamily.InterNetwork).ToArray();
     }
     internal static async Task<ManagedNativeDns> ApplyAsync(ManagedNativeInterface iface, string[] dns, Action grant, CancellationToken stop)
     {

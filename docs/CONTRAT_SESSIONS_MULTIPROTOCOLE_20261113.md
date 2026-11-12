@@ -23,6 +23,8 @@ Réponse : `Version`, `Mode`, `State`, `Result`, `Session`, `Availability`. `Ses
 
 Les routes automatiques de Windows peuvent figurer dans `Routes` sans figurer dans `AuthorizedPrefixes`. Les DNS énumérés peuvent aussi contenir des valeurs automatiques Windows : leur présence ne constitue pas une autorisation. Ne jamais déduire des droits des observations. Ne jamais déduire une adresse ou une interface à partir du profil.
 
+La vérification DNS IPv4 reconnaît uniquement les trois valeurs de découverte Windows `fec0:0:0:ffff::1`, `::2`, `::3` comme des valeurs automatiques distinctes des résolveurs IPv4 configurés. Elles restent dans l'observation brute et ne deviennent jamais des droits. Tout autre DNS IPv6 ou toute adresse IPv6 routable sur la carte du bail IPv4 est refusé. Aucune protection IPv6 Windows n'est désactivée.
+
 `Observation` n'est exposée comme active que si le contrôleur est `Connected`, les preuves ont moins de trois secondes et l'échéance connue n'est pas dépassée. Sinon un contrôleur encore `Connected` est rendu `Unverified` dans ce nouveau contrat. Une fermeture efface les observations actives. Les champs indisponibles restent null. Les tableaux sont copiés à l'entrée et à la sortie pour empêcher une modification concurrente de l'instantané.
 
 Motifs publics bornés : `cancelled`, `authorization_denied_or_revoked`, `configuration_or_evidence_invalid`, `timeout`, `engine_failure`, `cleanup_unconfirmed`, `session_ended`. Aucun message brut d'exception, secret, configuration WireGuard privée ou enveloppe de droit n'est renvoyé.

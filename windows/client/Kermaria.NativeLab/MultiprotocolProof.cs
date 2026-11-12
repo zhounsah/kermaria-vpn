@@ -117,6 +117,16 @@ internal static class MultiprotocolProof
                 Emit("connected",new{cycle,session=status.Read("Connected")});
                 var observation=status.Read("Connected").Observation!;
                 var iface=ManagedNativeInterface.Capture(observation.InterfaceIndex,IPAddress.Parse(profile.LocalIp));
+                if(cycle==1)
+                {
+                    void CheckGrant(){if(task.IsCompleted || status.Read("Connected").Observation?.AuthorizationExpiresAt is not { } expiry || expiry<=DateTimeOffset.UtcNow)throw new UnauthorizedAccessException("Bail du banc inactif");}
+                    await using(var dns=await ManagedNativeDns.ApplyAsync(iface,[profile.PeerIp],CheckGrant,CancellationToken.None))
+                    {
+                        dns.Check();Emit("dns_configuration_applied",new{desired=new[]{profile.PeerIp},observed=iface.Check().GetIPProperties().DnsAddresses.Select(a=>a.ToString()).ToArray()});
+                    }
+                    if(ManagedNativeDns.ConfiguredIpv4(iface.Check().GetIPProperties().DnsAddresses,false).Length!=0)throw new IOException("Retrait DNS non confirmé");
+                    Emit("dns_configuration_removed");
+                }
                 int success=0;for(int i=0;i<3;i++)if(await ManagedNativeNetwork.ProbeAsync(iface,IPAddress.Parse(profile.PeerIp),CancellationToken.None))success++;
                 Emit("client_probe",new{cycle,pingSuccess=success});if(success!=3)throw new IOException("Trafic incomplet");
                 await Task.Delay(5000);

@@ -1,4 +1,5 @@
 using System.Security.Authentication;
+using System.Net;
 using System.Text.Json;
 using Kermaria.Agent;
 using Kermaria.NativeVpn;
@@ -75,6 +76,12 @@ internal static class MultiprotocolSessionTests
             Deny(()=>L3ActiveControlPipe.Parse(JsonSerializer.Serialize(request with {Protocol="wireguard"}),request.Challenge));
         }
         Check(ProtocolAvailability.Read([],null).Where(p=>p.Protocol is "sstp" or "openvpn").All(p=>p.Authorization=="unknown" && p.Gateway=="unknown"));
+        var defaults=new[]{IPAddress.Parse("fec0:0:0:ffff::1"),IPAddress.Parse("fec0:0:0:ffff::2"),IPAddress.Parse("fec0:0:0:ffff::3")};
+        Check(ManagedNativeDns.ConfiguredIpv4(defaults,false).Length==0);
+        Check(ManagedNativeDns.ConfiguredIpv4(defaults.Append(IPAddress.Parse("10.91.0.53")),false).Single().ToString()=="10.91.0.53");
+        Deny(()=>ManagedNativeDns.ConfiguredIpv4(defaults,true));
+        Deny(()=>ManagedNativeDns.ConfiguredIpv4([IPAddress.Parse("2001:db8::53")],false));
+        Deny(()=>ManagedNativeDns.ConfiguredIpv4([IPAddress.Parse("fec0:0:0:ffff::4")],false));
         Console.WriteLine($"PASS : {count} assertions multiprotocoles sur fixtures ; isolation profil/organisation/hub, observation exacte, copies, fermeture, catalogue sans autorisation implicite. Aucun tunnel natif.");
     }
 }
