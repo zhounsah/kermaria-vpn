@@ -35,13 +35,15 @@ internal sealed record ManagedWintunBinding(string InternalName, string Interfac
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
-    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop,System.Security.Principal.WindowsIdentity? windowsIdentity=null, Action<string?>? transportStatus=null, ManagedWintunBinding? managedAdapter = null)
+    internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
+        Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
+        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null)
     {
         var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
         if (managed is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
         if (managed is not null)
         {
-            await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus);
+            await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus, observe);
             return;
         }
         var native = NativeClientProfiles.Load().SingleOrDefault(p => p.Id == id);
@@ -49,7 +51,7 @@ internal static class L3ActiveSession
         if (native is not null)
         {
             string sid = windowsIdentity?.User?.Value ?? throw new UnauthorizedAccessException("Identité Windows explicite requise pour le laboratoire natif");
-            await NativeClientSession.RunAsync(native, sid, ready, stop, transportStatus);
+            await NativeClientSession.RunAsync(native, sid, ready, stop, transportStatus, observe);
             return;
         }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
@@ -147,10 +149,58 @@ internal static class L3ActiveSession
             }
         }
         async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
-        async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { labAuthorization?.CheckTime(DateTimeOffset.UtcNow);CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,interfaceAlias))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
-        async Task CheckLabExpiry() { while (true) { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+         void Publish()
+        {
+            if (observe is null) return;
+            var rights = network?.SessionGrant();
+            observe(ActiveSessionEvidence.Capture(p.Protocol, transport.Kind, p.Id, p.Organization, p.Hub,
+                device.GetInterfaceIndex(), p.LocalIp, rights?.AllowedPrefixes ?? [], p.DeploymentScope ?? "ACTIVE_CANDIDATE",
+                expires: rights?.ExpiresAt, revision: rights?.ConfigurationRevision, certificate: p.ClientSha256,
+                authorizedDns: network?.DnsServers().Select(address => address.ToString()).ToArray() ?? []));
+        }
+        async Task Watch()
+        {
+            await Task.Yield();
+            var nextPolicy = DateTimeOffset.UtcNow.AddSeconds(15);
+            while (true)
+            {
+                labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+                CheckAdmission();
+                if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
+                    throw new IOException("Réseau physique modifié");
+                transport.CheckRevocation();
+                if (RequirePolicyService && DateTimeOffset.UtcNow >= nextPolicy)
+                {
+                    await InstalledPolicy.Require(p, linked.Token);
+                    nextPolicy = DateTimeOffset.UtcNow.AddSeconds(15);
+                }
+                if (network is not null) await network.RefreshIfDue(linked.Token);
+                Publish();
+                await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
+            }
+        }
+        async Task CheckLabExpiry()
+        {
+            while (true)
+            {
+                labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+                await Task.Delay(TimeSpan.FromSeconds(1), linked.Token);
+            }
+        }
         Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
-        try { transportStatus?.Invoke(transport.Kind); ready(true); await await Task.WhenAny(tx, rx, watch, expiry); }
-        finally { ready(false); transportStatus?.Invoke(null); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch, expiry); } catch { } }
+        try
+        {
+            Publish();
+            transportStatus?.Invoke(transport.Kind);
+            ready(true);
+            await await Task.WhenAny(tx, rx, watch, expiry);
+        }
+        finally
+        {
+            ready(false);
+            transportStatus?.Invoke(null);
+            linked.Cancel();
+            try { await Task.WhenAll(tx, rx, watch, expiry); } catch { }
+        }
     }
 }

@@ -12,7 +12,8 @@ namespace Kermaria.Agent;
 internal static class ManagedNativeSession
 {
     internal static async Task RunAsync(ManagedNativeTemplate template, WindowsIdentity identity, Action<bool> ready,
-        CancellationToken stop, Action<string?>? transportStatus)
+        CancellationToken stop, Action<string?>? transportStatus,
+        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null)
     {
         if (File.Exists(Path.Combine(L3ActiveProfiles.DirectoryPath, "managed-native-" + template.Id + ".quarantine")))
             throw new InvalidDataException("Session native en quarantaine ; inspection du nettoyage requise");
@@ -60,12 +61,12 @@ internal static class ManagedNativeSession
             }
             else session = await ManagedNativeRas.StartAsync(stage, reply.SecretMaterial, authorization, stop);
             CryptographicOperations.ZeroMemory(reply.SecretMaterial);
-            long started = Stopwatch.GetTimestamp();
             NativeObservation observation;
             while (true)
             {
                 stop.ThrowIfCancellationRequested(); authorization.Check(); underlay.Check();
                 observation = await session.ObserveAsync(stop);
+                ActiveSessionEvidence.RequireNative(observation, template.Protocol);
                 if (observation.Protocol != template.Protocol || observation.InterfaceIndex == 0 || observation.LocalAddress is null)
                     throw new AuthenticationException("Observation native non liée au protocole");
                 var local = ManagedNativeContract.Address(observation.LocalAddress);
@@ -83,35 +84,42 @@ internal static class ManagedNativeSession
                     if (template.Protocol != "wireguard") routes = new ManagedNativeRasRoutes(iface, stage.AllowedPrefixes, IPAddress.Parse(stage.PeerIp), authorization.Check);
                 }
                 iface.Check();
-                bool probe = await ManagedNativeNetwork.ProbeAsync(iface, IPAddress.Parse(stage.PeerIp), stop);
-                observation = await session.ObserveAsync(stop);
-                if (probe && observation.Negotiated) break;
-                if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(75)) throw new TimeoutException("Trafic natif non confirmé");
-                await Task.Delay(250, stop);
+                // WFP bootstrap permits only mTLS TCP/5093. Requiring ICMP here
+                // deadlocks admission. Confirm itself generates encrypted traffic,
+                // including the initial WireGuard handshake, on the owned interface.
+                break;
             }
-            leaseEnvelope = await control.ConfirmAsync(new(stage.LeaseId, iface.Local.ToString(), reply.Stage), stage.PeerIp, stop);
-            lease = ManagedNativeContract.Verify<ManagedNativeLease>(leaseEnvelope, control.Settings.PublicKey);
-            ManagedNativeTrust.Lease(lease, stage, reply.Stage, iface.Local.ToString());
-            replay.Accept("lease", lease.PolicyRevision, lease.Sequence);
-            authorization.Set(lease.ExpiresAt); authorization.Check(); iface.Check(); routes?.Check(); underlay.Check();
+            observation = await ManagedNativeBootstrap.ConfirmAsync(async () =>
+            {
+                leaseEnvelope = await control.ConfirmAsync(new(stage.LeaseId, iface.Local.ToString(), reply.Stage), stage.PeerIp, iface.Index, stop);
+                lease = ManagedNativeContract.Verify<ManagedNativeLease>(leaseEnvelope, control.Settings.PublicKey);
+                ManagedNativeTrust.Lease(lease, stage, reply.Stage, iface.Local.ToString());
+                replay.Accept("lease", lease.PolicyRevision, lease.Sequence);
+                authorization.Set(lease.ExpiresAt); authorization.Check(); iface.Check(); routes?.Check(); underlay.Check();
+            }, () => session.ObserveAsync(stop), template.Protocol, iface.Index, iface.Local.ToString());
             // Keep the bootstrap mTLS/CRL exchange on the existing resolver path.
             // The signed DNS configuration is applied only after admission is active.
             dns = await ManagedNativeDns.ApplyAsync(iface, stage.DnsServers, authorization.Check, stop);
             dns.Check();
-            ready(true); transportStatus?.Invoke(template.Protocol);
+            void Publish(NativeObservation current) => observe?.Invoke(ActiveSessionEvidence.Capture(template.Protocol,current.Protocol,
+                template.Id,stage.Organization,stage.Hub,iface.Index,iface.Local.ToString(),lease!.AllowedPrefixes,stage.Mode,
+                current,lease.ExpiresAt,lease.PolicyRevision,control.Machine,template.Base.ClientSha256,lease.DnsServers));
+            Publish(observation); transportStatus?.Invoke(template.Protocol); ready(true);
             long renewal = Stopwatch.GetTimestamp();
             while (true)
             {
                 await Task.Delay(500, stop); authorization.Check(); iface.Check(); routes?.Check(); dns.Check(); underlay.Check();
                 observation = await session.ObserveAsync(stop);
+                ActiveSessionEvidence.RequireNative(observation, template.Protocol, iface.Index, iface.Local.ToString());
                 if (!observation.Negotiated || observation.InterfaceIndex != iface.Index || observation.LocalAddress != iface.Local.ToString())
                     throw new IOException("Session native perdue ou remplacée");
+                Publish(observation);
                 if (Stopwatch.GetElapsedTime(renewal) < TimeSpan.FromSeconds(30)) continue;
                 if (L3ActiveSession.RequirePolicyService) await InstalledPolicy.Require(template.Base, stop);
                 request = control.Request(stage.LeaseId); user = await control.AuthorizeAsync(request, stop);
                 replay.Accept("user", user.Value.PolicyRevision, user.Value.Sequence);
                 if (user.Value.PolicyRevision != stage.PolicyRevision) throw new AuthenticationException("Droits révisés ; nouvelle connexion requise");
-                var nextEnvelope = await control.RenewAsync(new(stage.LeaseId, leaseEnvelope, request, user.Envelope), stop);
+                var nextEnvelope = await control.RenewAsync(new(stage.LeaseId, leaseEnvelope!, request, user.Envelope), stop);
                 var next = ManagedNativeContract.Verify<ManagedNativeLease>(nextEnvelope, control.Settings.PublicKey);
                 ManagedNativeTrust.Lease(next, stage, reply.Stage, iface.Local.ToString());
                 replay.Accept("lease", next.PolicyRevision, next.Sequence);

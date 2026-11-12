@@ -92,9 +92,10 @@ internal sealed class ManagedNativeControlClient : IDisposable
         });
     internal Task<ManagedNativeStageReply> StageAsync(ManagedNativeOpenRequest request, CancellationToken stop)
         => Post<ManagedNativeStageReply>(physical!, "native/v1/stage", request, stop);
-    internal async Task<ManagedNativeEnvelope> ConfirmAsync(ManagedNativeConfirmRequest request, string peer, CancellationToken stop)
+    internal async Task<ManagedNativeEnvelope> ConfirmAsync(ManagedNativeConfirmRequest request, string peer, uint interfaceIndex, CancellationToken stop)
     {
-        using var native = NativeHttp(nativeOrigin!, ManagedNativeContract.Address(request.ClientIp), ManagedNativeContract.Address(peer));
+        if(interfaceIndex==0)throw new AuthenticationException("Interface de confirmation native absente");
+        using var native = NativeHttp(nativeOrigin!, ManagedNativeContract.Address(request.ClientIp), ManagedNativeContract.Address(peer),interfaceIndex);
         return await Post<ManagedNativeEnvelope>(native, "native/v1/confirm", request, stop);
     }
     internal Task<ManagedNativeEnvelope> RenewAsync(ManagedNativeLeaseRequest request, CancellationToken stop)
@@ -122,7 +123,7 @@ internal sealed class ManagedNativeControlClient : IDisposable
         if (!current.IsSystem || impersonation is not null)
             throw new AuthenticationException("mTLS natif réservé au processus SYSTEM sans impersonation");
     }
-    private HttpClient NativeHttp(Uri origin, IPAddress source, IPAddress destination)
+    private HttpClient NativeHttp(Uri origin, IPAddress source, IPAddress destination, uint? interfaceIndex = null)
     {
         RequireSystem();
         var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(10),
@@ -136,7 +137,14 @@ internal sealed class ManagedNativeControlClient : IDisposable
             if (!context.DnsEndPoint.Host.Equals(origin.IdnHost, StringComparison.OrdinalIgnoreCase) || context.DnsEndPoint.Port != origin.Port)
                 throw new AuthenticationException("Destination de contrôle native modifiée");
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            try { socket.Bind(new IPEndPoint(source, 0)); await socket.ConnectAsync(new IPEndPoint(destination, origin.Port), token); return new NetworkStream(socket, ownsSocket: true); }
+            try {
+                if(interfaceIndex is { } index) {
+                    if(ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(destination),ManagedNativeNetwork.Number(source),out var route)!=0 || route.InterfaceIndex!=index)
+                        throw new AuthenticationException("Confirmation mTLS dirigée hors interface native");
+                    socket.SetSocketOption(SocketOptionLevel.IP,(SocketOptionName)31 /* IP_UNICAST_IF, ws2ipdef.h */,IPAddress.HostToNetworkOrder(checked((int)index)));
+                }
+                socket.Bind(new IPEndPoint(source, 0)); await socket.ConnectAsync(new IPEndPoint(destination, origin.Port), token); return new NetworkStream(socket, ownsSocket: true);
+            }
             catch { socket.Dispose(); throw; }
         };
         return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 131072 };

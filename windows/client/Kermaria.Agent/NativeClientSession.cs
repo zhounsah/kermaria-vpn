@@ -14,9 +14,10 @@ namespace Kermaria.Agent;
 internal static class NativeClientSession
 {
     internal static async Task RunAsync(NativeClientProfile profile, string sid, Action<bool> ready,
-        CancellationToken stop, Action<string?>? transportStatus)
+        CancellationToken stop, Action<string?>? transportStatus,
+        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? stateDirectory = null)
     {
-        using var authorization = new NativeClientLease(profile, sid);
+        using var authorization = new NativeClientLease(profile, sid, stateDirectory);
         INativeSession? session = null;
         NativeRasRouteSet? routes = null;
         try
@@ -62,6 +63,7 @@ internal static class NativeClientSession
             {
                 stop.ThrowIfCancellationRequested(); authorization.Check();
                 var observation = await session.ObserveAsync(stop);
+                ActiveSessionEvidence.RequireNative(observation, profile.Protocol);
                 if (observation.Protocol != profile.Protocol || observation.LocalAddress != profile.LocalIp || observation.InterfaceIndex == 0)
                     throw new InvalidDataException("Observation native non liée au profil");
                 if (profile.Ras is not null && routes is null)
@@ -71,9 +73,14 @@ internal static class NativeClientSession
                     // Generates a fresh encrypted exchange on this exact interface, including WireGuard's first handshake.
                     bool probe = await Probe(profile, observation.InterfaceIndex, stop);
                     observation = await session.ObserveAsync(stop);
+                    ActiveSessionEvidence.RequireNative(observation, profile.Protocol, local: profile.LocalIp);
                     if (probe && observation.Negotiated)
                     {
-                        authorization.Check(); connected = true; transportStatus?.Invoke(observation.Protocol); ready(true);
+                        authorization.Check();
+                        observe?.Invoke(ActiveSessionEvidence.Capture(profile.Protocol,observation.Protocol,profile.Id,profile.Organization,
+                            profile.Hub,observation.InterfaceIndex,profile.LocalIp,profile.AllowedPrefixes,"LAB_ONLY",observation,
+                            authorization.Grant.ExpiresAt,authorization.Grant.Revision,authorization.Grant.MachineId,authorizedDns:[]));
+                        connected = true; transportStatus?.Invoke(observation.Protocol); ready(true);
                     }
                     else if (System.Diagnostics.Stopwatch.GetElapsedTime(start) > TimeSpan.FromSeconds(90))
                         throw new TimeoutException("Trafic natif non établi dans le délai autorisé");
@@ -81,6 +88,9 @@ internal static class NativeClientSession
                 else if (!observation.Negotiated)
                     throw new IOException("Négociation native perdue");
                 routes?.Check();
+                if (connected) observe?.Invoke(ActiveSessionEvidence.Capture(profile.Protocol,observation.Protocol,profile.Id,profile.Organization,
+                    profile.Hub,observation.InterfaceIndex,profile.LocalIp,profile.AllowedPrefixes,"LAB_ONLY",observation,
+                    authorization.Grant.ExpiresAt,authorization.Grant.Revision,authorization.Grant.MachineId,authorizedDns:[]));
                 await Task.Delay(TimeSpan.FromMilliseconds(250), stop);
             }
         }
@@ -96,7 +106,7 @@ internal static class NativeClientSession
             }
             catch
             {
-                string marker = NativeClientProfiles.PathFor("native-" + profile.Id + ".quarantine");
+                string marker = Path.Combine(stateDirectory ?? L3ActiveProfiles.DirectoryPath, "native-" + profile.Id + ".quarantine");
                 using var file = new FileStream(marker, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough);
                 file.Write("native_cleanup_unconfirmed"u8); file.Flush(true);
                 throw;

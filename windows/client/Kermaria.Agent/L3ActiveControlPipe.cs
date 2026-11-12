@@ -43,7 +43,7 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "SessionStatus" or "ProtocolStatus" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
         if (request.Operation == "EnrollManagedMachine")
@@ -117,7 +117,9 @@ internal static class L3ActiveControlPipe
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stop);stop=lifetime.Token;
         void Audit(string operation, string decision, string? sid = null, string? protocol = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid, protocol }));
         string? selected = null;
+        string? selectedSubject = null;
         string? actualTransport = null;
+        ActiveSessionStatus? sessionStatus = null;
         WindowsIdentity? selectedIdentity=null;
         var intentGate=new object();bool desired=false,retryable=false;int retries=0;DateTimeOffset retryAt=DateTimeOffset.MinValue;
         var runtime=L3ActiveSession.RequirePolicyService?ActiveConnectionPolicy.Load():new ActiveConnectionPolicy("kermaria-service-runtime-v1",Reconnect:false);
@@ -125,8 +127,13 @@ internal static class L3ActiveControlPipe
             WindowsIdentity? caller;string profile;
             lock(intentGate){token.ThrowIfCancellationRequested();caller=selectedIdentity is null?null:new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle());profile=selected??throw new InvalidDataException("Profil absent");}
             using var identity=caller;
-            try{await L3ActiveSession.RunAsync(profile,ready,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); });}
-            catch(Exception e){lock(intentGate){retryable=!token.IsCancellationRequested&&ActiveConnectionPolicy.Retryable(e);retryAt=DateTimeOffset.UtcNow+ActiveConnectionPolicy.RetryDelay(retries);}throw;}
+            var configured=ClientConnectionProfiles.Load().Single(p=>p.Id==profile);
+            var status=new ActiveSessionStatus(configured.Id,configured.Protocol,configured.Organization,configured.Hub,selectedSubject);
+            Volatile.Write(ref sessionStatus,status);
+            Exception? failure=null;
+            try{await L3ActiveSession.RunAsync(profile,ready,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe);}
+            catch(Exception e){failure=e;lock(intentGate){retryable=!token.IsCancellationRequested&&ActiveConnectionPolicy.Retryable(e);retryAt=DateTimeOffset.UtcNow+ActiveConnectionPolicy.RetryDelay(retries);}throw;}
+            finally {status.End(failure,token.IsCancellationRequested);Volatile.Write(ref actualTransport,null);}
         }, result => Audit("session", result));
         async Task Reconnect() {
             await Task.Delay(TimeSpan.FromSeconds(3),stop);
@@ -176,6 +183,16 @@ internal static class L3ActiveControlPipe
                     await WriteLine(pipe, challenge, deadline.Token).ConfigureAwait(false);
                     var request = Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), challenge); operation = request.Operation;
                     L3ControlState state;
+                    if (operation is "SessionStatus" or "ProtocolStatus")
+                    {
+                        var snapshot=Volatile.Read(ref sessionStatus)?.Read(controller.Status.ToString());
+                        // A permitted local caller is not entitled to another user's session facts.
+                        if(snapshot is not null && !system && snapshot.SubjectSid != sid)
+                            throw new UnauthorizedAccessException("Observation réservée au propriétaire de la session");
+                        var availability=operation=="ProtocolStatus" ? ProtocolAvailability.Read(ClientConnectionProfiles.Load(),snapshot) : null;
+                        await WriteLine(pipe,JsonSerializer.Serialize(new {Version=1,Mode="ACTIVE_CANDIDATE",State=controller.Status.ToString(),Result="accepted",Session=snapshot,Availability=availability}),deadline.Token).ConfigureAwait(false);
+                        Audit(operation,"accepted",sid);continue;
+                    }
                     if (operation.StartsWith("Maintenance", StringComparison.Ordinal))
                     {
                         if (!system) throw new UnauthorizedAccessException("Maintenance réservée à SYSTEM");
@@ -297,6 +314,7 @@ internal static class L3ActiveControlPipe
                     if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
                         lock(intentGate) {
                             selected = request.ProfileId;
+                            selectedSubject = sid;
                             selectedIdentity?.Dispose();selectedIdentity=null;
                             if(ManagedNativeTemplates.Load().Any(p=>p.Id==selected) || NativeClientProfiles.Load().Any(p=>p.Id==selected) || L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)
                                 pipe.RunAsClient(()=>selectedIdentity=WindowsIdentity.GetCurrent(true)??throw new UnauthorizedAccessException());

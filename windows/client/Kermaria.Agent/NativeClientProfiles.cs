@@ -97,6 +97,8 @@ internal static class NativeClientProfiles
 internal sealed class NativeClientLease : INativeAuthorization, IDisposable
 {
     private readonly NativeClientProfile profile;
+    private readonly string directory;
+    private string PathFor(string name) => Path.Combine(directory, name);
     private readonly NativeGrant grant;
     private readonly string documentHash, profileHash, trustHash, profilesDocumentHash;
     private readonly FileStream resourceLock;
@@ -105,26 +107,30 @@ internal sealed class NativeClientLease : INativeAuthorization, IDisposable
     private bool disposed;
     internal NativeGrant Grant => grant;
 
-    internal NativeClientLease(NativeClientProfile profile, string sid)
+    internal NativeClientLease(NativeClientProfile profile, string sid, string? stateDirectory = null)
     {
+        directory = stateDirectory ?? L3ActiveProfiles.DirectoryPath;
         NativeClientProfiles.Validate(profile);
         this.profile = profile; profileHash = NativeClientProfiles.Hash(profile);
-        if (File.Exists(NativeClientProfiles.PathFor("native-" + profile.Id + ".quarantine")))
+        if (File.Exists(PathFor("native-" + profile.Id + ".quarantine")))
             throw new InvalidDataException("Fournisseur natif en quarantaine après un nettoyage non confirmé");
-        byte[] profilesBytes = NativeClientProfiles.ReadProtected(NativeClientProfiles.PathFor("native-profiles.json"));
+        byte[] profilesBytes = NativeClientProfiles.ReadProtected(PathFor("native-profiles.json"));
         profilesDocumentHash = Convert.ToHexString(SHA256.HashData(profilesBytes));
         using (var profileJson = JsonDocument.Parse(profilesBytes))
         {
             NativeGrantVerifier.NoDuplicates(profileJson.RootElement);
-            var current = profileJson.Deserialize<NativeProfileDocument>(NativeGrantVerifier.Json)?.Profiles.SingleOrDefault(p => p.Id == profile.Id);
+            var document = profileJson.Deserialize<NativeProfileDocument>(NativeGrantVerifier.Json);
+            if(document is null || document.Schema!="kermaria-native-profiles-v1" || document.Mode!="LAB_ONLY" || document.MachineId!=NativeClientProfiles.MachineId())
+                throw new UnauthorizedAccessException("Magasin natif non lié à cette machine de laboratoire");
+            var current = document.Profiles.SingleOrDefault(p => p.Id == profile.Id);
             if (current is null || NativeClientProfiles.Hash(current) != profileHash)
                 throw new UnauthorizedAccessException("Profil natif modifié avant l’autorisation");
         }
-        var trust = NativeClientProfiles.ReadJson<NativeTrustDocument>(NativeClientProfiles.PathFor("native-trust.json"));
+        var trust = NativeClientProfiles.ReadJson<NativeTrustDocument>(PathFor("native-trust.json"));
         Guid machine = NativeClientProfiles.MachineId();
         if (trust.Schema != "kermaria-native-trust-v1" || trust.Mode != "LAB_ONLY" || trust.MachineId != machine)
             throw new UnauthorizedAccessException("Autorité native non liée à cette machine de laboratoire");
-        trustHash = Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(NativeClientProfiles.PathFor("native-trust.json"))));
+        trustHash = Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(PathFor("native-trust.json"))));
         byte[] envelope = NativeClientProfiles.ReadProtected(GrantPath);
         documentHash = Convert.ToHexString(SHA256.HashData(envelope));
         using var json = JsonDocument.Parse(envelope); NativeGrantVerifier.NoDuplicates(json.RootElement);
@@ -134,7 +140,7 @@ internal sealed class NativeClientLease : INativeAuthorization, IDisposable
             !grant.AllowedPrefixes.SequenceEqual(profile.AllowedPrefixes, StringComparer.Ordinal))
             throw new UnauthorizedAccessException("Droits natifs hors organisation ou réseaux du profil");
         lifetime = grant.ExpiresAt - DateTimeOffset.UtcNow;
-        string lockPath = NativeClientProfiles.PathFor("native-" + profile.Id + ".lock");
+        string lockPath = PathFor("native-" + profile.Id + ".lock");
         if (File.Exists(lockPath)) _ = NativeClientProfiles.ReadProtected(lockPath, 256);
         resourceLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
@@ -146,11 +152,11 @@ internal sealed class NativeClientLease : INativeAuthorization, IDisposable
         catch { resourceLock.Dispose(); throw; }
     }
 
-    private string GrantPath => NativeClientProfiles.PathFor("native-grant-" + profile.Id + ".json");
+    private string GrantPath => PathFor("native-grant-" + profile.Id + ".json");
     private sealed record HighWatermark(Guid MachineId, string ProfileId, long Revision, long Sequence, string DocumentHash);
     private void RecordHighWatermark()
     {
-        string path = NativeClientProfiles.PathFor("native-state-" + profile.Id + ".json");
+        string path = PathFor("native-state-" + profile.Id + ".json");
         if (File.Exists(path))
         {
             var previous = NativeClientProfiles.ReadJson<HighWatermark>(path);
@@ -177,8 +183,8 @@ internal sealed class NativeClientLease : INativeAuthorization, IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         if (DateTimeOffset.UtcNow < grant.NotBefore || DateTimeOffset.UtcNow >= grant.ExpiresAt || Stopwatch.GetElapsedTime(started) >= lifetime ||
             Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(GrantPath))) != documentHash ||
-            Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(NativeClientProfiles.PathFor("native-trust.json")))) != trustHash ||
-            Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(NativeClientProfiles.PathFor("native-profiles.json")))) != profilesDocumentHash)
+            Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(PathFor("native-trust.json")))) != trustHash ||
+            Convert.ToHexString(SHA256.HashData(NativeClientProfiles.ReadProtected(PathFor("native-profiles.json")))) != profilesDocumentHash)
             throw new UnauthorizedAccessException("Droit natif expiré, révoqué ou configuration modifiée");
     }
 

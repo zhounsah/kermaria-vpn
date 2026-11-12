@@ -114,6 +114,7 @@ internal sealed class BetaNetworkClient : IDisposable
     }
     internal void Check(){lock(gate){NetworkGrantVerifier.CheckLifetime(grant,DateTimeOffset.UtcNow);routes?.Check();}}
     internal IPAddress[] DnsServers(){lock(gate){Check();return NetworkGrantVerifier.ValidateDnsServers(grant,profile.DnsServers);}}
+    internal NetworkGrant SessionGrant(){lock(gate){Check();return grant with {AllowedPrefixes=[..grant.AllowedPrefixes]};}}
     internal byte[] Encode(byte[] packet){lock(gate){Check();return codec.EncodeOutgoing(packet);}}
     internal byte[] Decode(byte[] frame){lock(gate){Check();return codec.DecodeIncoming(frame);}}
     private void ReleaseRoutes(){lock(gate){try{routes?.Dispose();routes=null;}catch{Quarantine();throw;}}}
