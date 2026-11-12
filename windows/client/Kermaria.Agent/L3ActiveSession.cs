@@ -10,7 +10,7 @@ namespace Kermaria.Agent;
 
 internal sealed record L3ActiveProfile(string Id, string DisplayName, string LocalMac, string PeerMac, string LocalIp, string PeerIp,
     uint Port, ushort Vlan, ulong Revision, string AdapterName, string TransportLocalIp, string TransportRemoteIp,
-    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria);
+    ushort TransportRemotePort, string ServerName, string Organization, string Hub, string RootSha256, string ClientSha256, string? DeploymentScope = null, string? NetworkAccessEndpoint = null, string[]? DnsServers = null,string? WindowsAuthenticationEndpoint=null,bool AutomaticTransportBinding=false, ActiveTlsEndpoint[]? TlsEndpoints=null, string Protocol=Kermaria.ServiceProtocol.VpnProtocols.Kermaria, string? LabAuthorization=null);
 internal sealed record L3ActiveProfileDocument(string Mode, L3ActiveProfile[] Profiles);
 internal static class L3ActiveProfiles
 {
@@ -53,6 +53,7 @@ internal static class L3ActiveSession
             return;
         }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        var labAuthorization = p.LabAuthorization is null ? null : SignedLabL3Authorization.Validate(p);
         if (managedAdapter is not null)
         {
             if (p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is null &&
@@ -87,7 +88,7 @@ internal static class L3ActiveSession
             QuicTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName);
         }
         IActiveTransport connected;
-        try { connected = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation); }
+        try { connected = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation, allowBenchmarkTransport: labAuthorization is not null); }
         catch (ActiveConnectivityException) when (tlsEndpoints.Length > 0 && !stop.IsCancellationRequested)
         {
             connected = null!;
@@ -106,7 +107,7 @@ internal static class L3ActiveSession
         }
         await using var transport = connected;
         var a = transport.Admission;
-        void CheckAdmission() { if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
+        void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
         CheckAdmission();
         using var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
         if (managedAdapter is null)
@@ -146,9 +147,10 @@ internal static class L3ActiveSession
             }
         }
         async Task Rx() { await Task.Yield(); while (true) { var frame = await transport.ReadAsync(linked.Token) ?? throw new EndOfStreamException(); CheckAdmission(); if (!device.TryWritePacket(network?.Decode(frame) ?? codec.DecodeFrame(frame))) throw new IOException("Anneau Wintun plein"); } }
-        async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,interfaceAlias))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
-        Task tx = Tx(), rx = Rx(), watch = Watch();
-        try { transportStatus?.Invoke(transport.Kind); ready(true); await await Task.WhenAny(tx, rx, watch); }
-        finally { ready(false); transportStatus?.Invoke(null); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch); } catch { } }
+        async Task Watch() { await Task.Yield();var nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);while (true) { labAuthorization?.CheckTime(DateTimeOffset.UtcNow);CheckAdmission();if(p.AutomaticTransportBinding&&!ActiveTransportBinding.IsAssigned(lip,interfaceAlias))throw new IOException("Réseau physique modifié");transport.CheckRevocation(); if(RequirePolicyService&&DateTimeOffset.UtcNow>=nextPolicy){await InstalledPolicy.Require(p,linked.Token);nextPolicy=DateTimeOffset.UtcNow.AddSeconds(15);}if(network is not null)await network.RefreshIfDue(linked.Token); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+        async Task CheckLabExpiry() { while (true) { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); await Task.Delay(TimeSpan.FromSeconds(1), linked.Token); } }
+        Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
+        try { transportStatus?.Invoke(transport.Kind); ready(true); await await Task.WhenAny(tx, rx, watch, expiry); }
+        finally { ready(false); transportStatus?.Invoke(null); linked.Cancel(); try { await Task.WhenAll(tx, rx, watch, expiry); } catch { } }
     }
 }

@@ -36,13 +36,13 @@ internal sealed class QuicTransportActive : IActiveTransport
         if (cert.RawData.AsSpan().SequenceEqual(root.RawData) || !chain.Build(cert)) throw new AuthenticationException("Certificat invalide ou révocation non vérifiable");
     }
     internal void CheckRevocation() { ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2"); ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1"); fresh?.CheckAsync(client,server,root,CancellationToken.None).GetAwaiter().GetResult(); }
-    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name, bool allowHostGateway = false)
+    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name, bool allowHostGateway = false, bool allowBenchmarkTransport = false)
     {
-        static bool ValidAddress(IPAddress address)
+        bool ValidAddress(IPAddress address)
         {
             var b = address.GetAddressBytes();
             return b.Length == 4 && b[0] != 0 && b[0] != 127 && b[0] < 224 &&
-                !(b[0] == 169 && b[1] == 254) && !(b[0] == 198 && b[1] is 18 or 19) &&
+                !(b[0] == 169 && b[1] == 254) && (allowBenchmarkTransport || !(b[0] == 198 && b[1] is 18 or 19)) &&
                 !(b[0] == 255) && !address.Equals(IPAddress.Broadcast);
         }
         if (local is null || remote is null || local.Port != 0 || remote.Port is < 1 or > 65535 ||
@@ -51,9 +51,9 @@ internal sealed class QuicTransportActive : IActiveTransport
             throw new ArgumentException("Paramètres de transport actif invalides");
     }
     internal static async Task<QuicTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
-        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop, CandidateVpnRevocation? fresh = null, bool allowHostGateway = false)
+        X509Certificate2 root, X509Certificate2 client, string org, string hub, CancellationToken stop, CandidateVpnRevocation? fresh = null, bool allowHostGateway = false, bool allowBenchmarkTransport = false)
     {
-        ValidateEndpoint(local, remote, name, allowHostGateway);
+        ValidateEndpoint(local, remote, name, allowHostGateway, allowBenchmarkTransport);
         if (allowHostGateway)
         {
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Passerelle Windows requise");

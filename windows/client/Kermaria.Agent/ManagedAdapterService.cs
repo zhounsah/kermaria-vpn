@@ -133,9 +133,7 @@ internal static class ManagedAdapterService
     private static async Task ConnectUntilStoppedAsync(Settings initial, ManagedChannelWorker worker,
         Action<string> audit, CancellationToken stop)
     {
-        while (!stop.IsCancellationRequested)
-        {
-            try
+        var supervisor = new ManagedChannelSupervisor(async (established, token) =>
             {
                 var settings = Load();
                 if (settings.Scope != initial.Scope || settings.LabGuestSmbiosUuid != initial.LabGuestSmbiosUuid ||
@@ -145,14 +143,9 @@ internal static class ManagedAdapterService
                     requirePrivateKey: true);
                 var client = new ManagedChannelClient(worker);
                 await client.ConnectAsync(new Uri(settings.Endpoint, UriKind.Absolute), certificate,
-                    Hash(settings.ServerCertificateSha256), stop);
-                audit("channel_closed");
-            }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
-            catch (Exception error) when (ChannelError(error)) { audit("channel_unavailable"); }
-
-            await Task.Delay(TimeSpan.FromSeconds(10), stop);
-        }
+                    Hash(settings.ServerCertificateSha256), token, established);
+            }, ChannelError, item => audit($"channel_{item.State} attempt={item.Attempt} failures={item.ConsecutiveFailures} reason={item.Reason} delay_ms={item.DelayMilliseconds}"));
+        await supervisor.RunAsync(stop);
     }
 
     internal static Task<bool> DrainForMaintenanceAsync(CancellationToken stop) =>
@@ -244,7 +237,7 @@ internal static class ManagedAdapterService
     }
 
     private static bool ChannelError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
-        WebSocketException or HttpRequestException or CryptographicException or JsonException or ArgumentException or
+        WebSocketException or HttpRequestException or CryptographicException or System.Security.Authentication.AuthenticationException or TimeoutException or JsonException or ArgumentException or
         FormatException or System.Security.SecurityException or InvalidOperationException or System.Management.ManagementException or
         System.Net.NetworkInformation.NetworkInformationException or System.ComponentModel.Win32Exception;
 

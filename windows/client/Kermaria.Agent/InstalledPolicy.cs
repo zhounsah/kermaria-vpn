@@ -15,12 +15,13 @@ internal static class InstalledPolicy
             var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==id);
             if(p is null)return new(false,null,"unconfigured",now);
             if(!VpnProtocols.ImplementedInActiveClient(p.Protocol))return new(false,null,"unsupported_protocol",now);
+            if(p.LabAuthorization is not null) _=SignedLabL3Authorization.Validate(p);
             using var issuer=LabServiceCertificates.Find(StoreName.Root,Convert.FromHexString(p.RootSha256),false);
             using var client=LabServiceCertificates.Find(StoreName.My,Convert.FromHexString(p.ClientSha256),false);
             QuicTransportActive.ValidateCertificate(client,issuer,"1.3.6.1.5.5.7.3.2");
             _=CandidateVpnRevocation.Load(p);
             return new(true,Hash(p),"validated_installed_identity",now);
-        }catch(Exception e)when(e is IOException or InvalidDataException or UnauthorizedAccessException or CryptographicException or System.Security.Authentication.AuthenticationException or ArgumentException or InvalidOperationException or JsonException) {return new(false,null,"unavailable_or_invalid_identity",now);}
+        }catch(Exception e)when(e is IOException or InvalidDataException or UnauthorizedAccessException or CryptographicException or System.Security.Authentication.AuthenticationException or ArgumentException or InvalidOperationException or JsonException or System.Management.ManagementException or System.Security.SecurityException or FormatException or KeyNotFoundException) {return new(false,null,"unavailable_or_invalid_identity",now);}
     }
     internal static async Task Require(L3ActiveProfile profile,CancellationToken stop)
     {

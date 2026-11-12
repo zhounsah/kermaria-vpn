@@ -90,7 +90,8 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
         }
         catch (Exception error) when (NativeError(error))
         {
-            audit($"native_reconciliation_failed:{error.GetType().Name}:{error.HResult:X8}");
+            audit($"native_reconciliation_failed:{error.GetType().Name}:{error.HResult:X8}" +
+                (error is System.Text.Json.JsonException json ? $":json_path={json.Path}:line={json.LineNumber}:byte={json.BytePositionInLine}" : ""));
             return Result(entry, "native_reconciliation_failed");
         }
         finally { gate.Release(); }
@@ -638,7 +639,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
     private Guid RequestedGuid(ManagedAdapter adapter) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"Kermaria VPN managed Wintun v1\n{scope.EnrollmentId:D}\n{adapter.Id:D}")).AsSpan(0, 16));
 
-    private static bool NativeError(Exception error) => error is IOException or InvalidDataException or ManagementException or
+    private static bool NativeError(Exception error) => error is IOException or InvalidDataException or System.Text.Json.JsonException or ManagementException or
         NetworkInformationException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or
         ArgumentException or System.Security.SecurityException or TimeoutException or AggregateException or
         System.Security.Authentication.AuthenticationException or System.Security.Cryptography.CryptographicException;
