@@ -138,16 +138,21 @@ internal sealed class ManagedNativeControlClient : IDisposable
                 throw new AuthenticationException("Destination de contrôle native modifiée");
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             try {
-                if(interfaceIndex is { } index) {
-                    if(ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(destination),ManagedNativeNetwork.Number(source),out var route)!=0 || route.InterfaceIndex!=index)
-                        throw new AuthenticationException("Confirmation mTLS dirigée hors interface native");
-                    socket.SetSocketOption(SocketOptionLevel.IP,(SocketOptionName)31 /* IP_UNICAST_IF, ws2ipdef.h */,IPAddress.HostToNetworkOrder(checked((int)index)));
-                }
+                if(interfaceIndex is { } index) BindNativeInterface(socket,index,source,destination);
                 socket.Bind(new IPEndPoint(source, 0)); await socket.ConnectAsync(new IPEndPoint(destination, origin.Port), token); return new NetworkStream(socket, ownsSocket: true);
             }
             catch { socket.Dispose(); throw; }
         };
         return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 131072 };
+    }
+    internal static void BindNativeInterface(Socket socket,uint index,IPAddress source,IPAddress destination)
+    {
+        if(index==0 || ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(destination),ManagedNativeNetwork.Number(source),out var route)!=0 || route.InterfaceIndex!=index)
+            throw new AuthenticationException("Confirmation mTLS dirigée hors interface native");
+        socket.SetSocketOption(SocketOptionLevel.IP,(SocketOptionName)31 /* IP_UNICAST_IF, ws2ipdef.h */,IPAddress.HostToNetworkOrder(checked((int)index)));
+        // setsockopt takes network byte order; getsockopt returns host byte order.
+        if(socket.GetSocketOption(SocketOptionLevel.IP,(SocketOptionName)31) is not int actual || actual!=index)
+            throw new AuthenticationException("Liaison Winsock native non confirmée");
     }
     private static async Task<T> Read<T>(HttpResponseMessage response, CancellationToken stop)
     {

@@ -21,6 +21,11 @@ if (args.Contains("--tap-frames"))
     await TapWindows6FrameTransportTests.RunAsync();
     return;
 }
+if (args.Contains("--native-socket-binding"))
+{
+    NativeSocketBindingTests.Run();
+    return;
+}
 if (args.Contains("--multiprotocol"))
 {
     MultiprotocolSessionTests.Run();
