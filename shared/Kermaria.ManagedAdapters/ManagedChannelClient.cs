@@ -9,7 +9,7 @@ namespace Kermaria.ManagedAdapters;
 public sealed class ManagedChannelClient(ManagedChannelWorker worker)
 {
     public async Task ConnectAsync(Uri endpoint, X509Certificate2 certificate, byte[] expectedServerSha256,
-        CancellationToken stop)
+        CancellationToken stop, Action? onEstablished = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(certificate);
@@ -42,7 +42,22 @@ public sealed class ManagedChannelClient(ManagedChannelWorker worker)
         socket.Options.AddSubProtocol(ManagementChannel.Subprotocol);
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
         socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
-        await socket.ConnectAsync(endpoint, invoker, stop);
+        // A stalled TCP/TLS/WebSocket handshake must not prevent the agent's retry loop forever.
+        using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(stop))
+        {
+            handshake.CancelAfter(TimeSpan.FromSeconds(20));
+            try
+            {
+                await socket.ConnectAsync(endpoint, invoker, handshake.Token);
+            }
+            catch (OperationCanceledException error) when (!stop.IsCancellationRequested && handshake.IsCancellationRequested)
+            {
+                throw new TimeoutException("Délai de connexion du canal de gestion dépassé.", error);
+            }
+        }
+        if (socket.State != WebSocketState.Open || socket.SubProtocol != ManagementChannel.Subprotocol)
+            throw new InvalidOperationException("Canal de gestion indisponible.");
+        onEstablished?.Invoke();
         await worker.RunAsync(socket, stop);
     }
 }
