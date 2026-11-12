@@ -1053,3 +1053,7 @@ Ajout de l’acquisition DHCP coordonnée avec interruption explicitement autori
 ## Mission 0.8 Web / WPF — 13 novembre 2026 (en cours)
 
 Travail isolé sur `codex/v08-web-wpf-integration-20261113`, base `beba93cf`. Voir [le suivi et les contrats](INTEGRATION_WEB_WPF_08_20261113.md). Raccordement IPC WPF aux profils administrés en développement, validation du catalogue partagé et fraîcheur des observations Web. Builds locaux agent/WPF/superviseur réussis ; aucune nouvelle connexion native revendiquée à ce stade. Le pair Speed8 historique est LAB_ONLY, l'autorisation du 12 novembre est expirée. Aucune modification des moteurs standards, du pilote NDIS ou de la production.
+
+### Preuves natives intermédiaires 0.8 Web / WPF
+
+Sur le commit `51bca6a2` : vraie commande WPF, quatre services, profil central, ICMP et TCP/UDP bidirectionnels, déconnexion Web et nettoyage Windows vérifiés sur Speed8. Révision 2 du profil appliquée depuis le Web. La première reprise après filtrage UDP a échoué fermée sur AuthenticationException ; règle supprimée, correctif et nouvel essai en cours. Moteur Rust, enrôlement initial depuis WPF et MSI final non qualifiés à ce stade. Voir `INTEGRATION_WEB_WPF_08_20261113.md` et les preuves natives distinctes des tests locaux.

@@ -205,7 +205,7 @@ internal sealed class ActiveWindow : Window
     async Task Command(string operation)
     {
         if (busy) return; busy = true; message = ""; Render();
-        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null); currentState = response.State; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
+        try { var response = await ActivePipe.Send(operation, operation == "Connect" ? selectedId : null, operation == "Connect" && info?.Protocols is not null ? selectedProtocol : null); currentState = response.State; actualTransport=response.Transport; if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result); }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { busy = false; Render(); }
         await Refresh();

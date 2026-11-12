@@ -67,6 +67,11 @@ internal sealed class ManagedWintunSessions
         Prune();
         var profile = ManagedSessionPolicy.RequireCompatible(configuration, target, mode, [.. active.Values.Select(item => item.Lease)]);
         var access = ValidateAccess(profile, configuration.Scope);
+        // Do not start a TLS handshake against a known-down local transport. Windows
+        // can report that local failure as an ambiguous authentication error; that
+        // error must still remain non-retryable when a handshake was actually tried.
+        if (!ActiveTransportBinding.IsAssigned(IPAddress.Parse(access.TransportLocalIp), access.AdapterName))
+            throw new IOException("Interface de transport du profil administré indisponible.");
         var adapter = configuration.Adapters.Single(item => item.Id == target.AdapterId);
         if (adapter.MacHex is not null && !string.Equals(adapter.MacHex,
             Convert.ToHexString(NetworkGrantVerifier.Mac(access.LocalMac)), StringComparison.OrdinalIgnoreCase))

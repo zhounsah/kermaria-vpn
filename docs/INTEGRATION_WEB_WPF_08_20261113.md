@@ -36,3 +36,16 @@ Aucune nouvelle définition de catalogue ni modification du schéma partagé. La
 6. Installation : MSI reproductible sur sources exactes, gestion des services et WPF, désinstallation bornée. Aucune revendication de distribution publique du NDIS.
 
 Statut initial : EN COURS. Les tests de contrats ne sont pas des preuves de trafic natif. Les résultats seront inscrits séparément dans ce document et `ETAT_IMPLEMENTATION.md`.
+
+## Recette native intermédiaire sur `51bca6a2`
+
+- Quatre vrais services Windows installés/déplacés dans le client Speed8 : Tunnel, Policy, Supervisor et TrayManager. Les chemins précédents des deux services déjà présents sont sauvegardés dans le payload de VM. Updater reste absent, ce qui est affiché honnêtement.
+- Bouton WPF Connecter invoqué par UI Automation dans la session interactive existante ; interface Up et `10.254.88.2` observées dans Windows. Ce premier screenshot précède le rafraîchissement des détails de transport et d'adresses ; ces détails ne sont pas inventés.
+- ICMP 3/3 par sens ; TCP 32 768 octets par sens de lancement, écho et empreinte vérifiés ; UDP 8/8 par sens. Mesure fonctionnelle, sans benchmark intensif.
+- Bouton Web Déconnecter : ordre réellement reçu par le service ; adresse `10.254.88.2` et route `/30` absentes, MTU 65535 restauré. La révision 2 modifiée depuis le formulaire Web a été appliquée, puis une nouvelle connexion WPF a réussi.
+- Le navigateur utilise le build React du worktree et le vrai Control API de la VM via un relais HTTP loopback et PowerShell Direct privé. Aucun `page.route`, API fictive ou réponse injectée. Le relais garde le secret de connexion dans `.codex/private-web-qa` sous ACL restreinte ; il n'est pas une configuration de livraison.
+- Premier essai de coupure par règle pare-feu UDP ciblée : perte réelle du tunnel et nettoyage observés, mais reprise automatique NON acquise. Windows a retourné une erreur d'authentification ambiguë ; le code a correctement suspendu les tentatives au lieu d'autoriser un repli. `network-first-recovery-failed.json` conserve cet échec. Règle temporaire retirée.
+- Correctif en cours : avant une tentative de reprise, constater que l'interface de transport locale est Up. Une interface effectivement arrêtée donne une indisponibilité réseau retentable, sans requalifier les erreurs TLS/certificat. La prochaine recette utilise une véritable désactivation/réactivation de la carte de transport du client, accessible par PowerShell Direct.
+- Rupture supplémentaire observée dans le banc de déploiement à plat : le heartbeat TrayManager exige le chemin WPF parent du répertoire host, conforme à l'arborescence du MSI. Le candidat MSI doit servir de déploiement final pour valider ce chemin ; les quatre services Running ne prouvent pas ce heartbeat.
+
+Les preuves intermédiaires sont dans `lab/evidence/v08-web-wpf-20261113`. Le moteur Rust n'est pas configuré dans ce contrôleur : aucune gestion réelle de hubs Rust n'est revendiquée. Le volet historique de hubs simulés est désormais uniquement visible sur demande explicite `?ui_mock=LAB_ONLY`.

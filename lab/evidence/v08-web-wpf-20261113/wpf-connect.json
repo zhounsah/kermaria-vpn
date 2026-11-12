@@ -1,0 +1,55 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "native_wpf_uia",
+  "startedAt": "2026-11-12T23:41:31.0280413+00:00",
+  "completedAt": "2026-11-12T23:41:40.0153892+00:00",
+  "operation": "connect",
+  "passed": true,
+  "failure": null,
+  "texts": [
+    "KERMARIA",
+    "VPN",
+    "Connexion",
+    "Adaptateurs r\u00E9seau VPN",
+    "Enr\u00F4lement / Identit\u00E9",
+    "Mises \u00E0 jour",
+    "Param\u00E8tres / Diagnostic",
+    "Votre espace de connexion",
+    "\u25CF  CONNECT\u00C9",
+    "ESPACE PERSONNEL",
+    "Connexion",
+    "Acc\u00E9dez \u00E0 votre r\u00E9seau depuis ce poste.",
+    "Connect\u00E9",
+    "\u00C9tat communiqu\u00E9 par le service VPN.",
+    "Protocole VPN",
+    "Connexion Kermaria disponible selon les profils et les autorisations de votre organisation.",
+    "Connecter",
+    "D\u00E9connecter",
+    "Profil de connexion",
+    "Protocole du profil",
+    "Kermaria (QUIC / TLS)",
+    "Serveur",
+    "KVP-MCTRL-LAB.lab.home.bzh",
+    "Adresse configur\u00E9e",
+    "10.254.88.2",
+    "Authentification",
+    "Certificat du poste",
+    "Transport utilis\u00E9",
+    "Non communiqu\u00E9 par le service",
+    "Adresses VPN actives du poste",
+    "Non communiqu\u00E9es par le service",
+    "DNS configur\u00E9s",
+    "Non disponible"
+  ],
+  "interfaces": [
+    {
+      "Id": "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+      "Name": "Kermaria Speed8 L3",
+      "status": "Up",
+      "addresses": [
+        "fe80::62ce:a001:7e6:74fc%20",
+        "10.254.88.2"
+      ]
+    }
+  ]
+}

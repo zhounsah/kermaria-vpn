@@ -1,0 +1,103 @@
+{
+  "utc": "2026-11-12T23:43:02.1160387+00:00",
+  "source": "native_windows",
+  "services": [
+    {
+      "Name": "KermariaVpnTunnel",
+      "State": "Running",
+      "ProcessId": 860
+    },
+    {
+      "Name": "KermariaVpnPolicy",
+      "State": "Running",
+      "ProcessId": 3344
+    },
+    {
+      "Name": "KermariaVpnService",
+      "State": "Running",
+      "ProcessId": 7172
+    },
+    {
+      "Name": "KermariaVpnTrayManager",
+      "State": "Running",
+      "ProcessId": 8164
+    }
+  ],
+  "ip": [
+    {
+      "IPAddress": "fe80::62ce:a001:7e6:74fc%20",
+      "PrefixLength": 64,
+      "AddressState": {
+        "value": 4,
+        "Value": "Preferred"
+      }
+    },
+    {
+      "IPAddress": "10.254.88.2",
+      "PrefixLength": 30,
+      "AddressState": {
+        "value": 4,
+        "Value": "Preferred"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "10.254.88.3/32",
+      "NextHop": "0.0.0.0",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "10.254.88.2/32",
+      "NextHop": "0.0.0.0",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "10.254.88.0/30",
+      "NextHop": "0.0.0.0",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "ff00::/8",
+      "NextHop": "::",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "fe80::62ce:a001:7e6:74fc/128",
+      "NextHop": "::",
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "fe80::/64",
+      "NextHop": "::",
+      "RouteMetric": 256
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=2 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 2ms, Moyenne = 1ms"
+  ],
+  "pingExit": 0,
+  "probeServerPid": 4972,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8ac91bb5-952d-4010-a884-09c7e73eae7a"
+}

@@ -1,0 +1,20 @@
+{
+  "utc": "2026-11-12T23:51:03.1606511+00:00",
+  "pid": 860,
+  "ipv4": [],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "PING : échec de la transmission. Défaillance générale. ",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 0, perdus = 3 (perte 100%),"
+  ],
+  "pingExit": 1,
+  "state": "Idle",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "35a7ba66-2318-401d-a9e5-5925a43ea025"
+}

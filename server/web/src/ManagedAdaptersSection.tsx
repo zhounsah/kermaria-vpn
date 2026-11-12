@@ -100,7 +100,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
 
   async function perform(action: () => Promise<string>) {
     setBusy(true); setError(""); setNotice("");
-    try { setNotice(await action()); setRefresh(value => value + 1); }
+    try { setNotice(await action()); setDetail(null); setRefresh(value => value + 1); }
     catch (reason) { setError(message(reason)); }
     finally { setBusy(false); }
   }

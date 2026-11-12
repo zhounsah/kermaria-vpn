@@ -64,11 +64,12 @@ try
         await Until(() =>
         {
             texts = ReadTexts();
-            return texts.Contains(args[0] == "connect" ? "Connecté" : "Déconnecté", StringComparer.Ordinal);
+            return texts.Contains(args[0] == "connect" ? "Connecté" : "Déconnecté", StringComparer.Ordinal) &&
+                (args[0] != "connect" || texts.Contains("QUIC/UDP") && texts.Any(value => value.Contains("10.254.88.2")));
         }, 80);
     }
     else
-        await Until(() => { texts = ReadTexts(); return texts.Contains("Profil de connexion"); }, 20);
+        await Until(() => { texts = ReadTexts(); return texts.Contains("Profil de connexion") && (texts.Contains("Connecté") || texts.Contains("Déconnecté")); }, 20);
     var rectangle = window!.Current.BoundingRectangle;
     using var bitmap = new System.Drawing.Bitmap((int)rectangle.Width, (int)rectangle.Height);
     using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
