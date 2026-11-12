@@ -21,16 +21,37 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "lab/interop/tests/phase10_guest_fixture.py"
-PRIVATE_ROOT = Path(os.environ["LOCALAPPDATA"]) / "KermariaVPN/Phase10PolicySigning"
-TARGET = Path(os.environ.get("TEMP", ".")) / "kvp-sprint11-native-target/release"
+# Racine privee des fixtures. %LOCALAPPDATA%\KermariaVPN n'est plus un espace
+# de travail du projet : la racine vit par defaut sous le dossier du projet, et
+# reste surchargeable pour un emplacement a ACL restreintes.
+# Racine privee des fixtures. La cle de signature Ed25519 est conservee pour ce
+# banc : le generateur exige alors un dossier dedie hors arbre Git, dont les ACL
+# sont verifiees par Phase10-PolicySigning-LAB.ps1. C'est la racine durable
+# KVPN_LAB_SECRETS_ROOT, et plus %LOCALAPPDATA%\KermariaVPN, que les consignes
+# du projet proscrivent comme espace de travail.
+PRIVATE_ROOT = Path(os.environ.get("KVPN_LAB_SECRETS_ROOT", r"C:\LAB_ONLY-KVP\pki"))
+# Le generateur relit cette variable pour verifier que le dossier de campagne
+# est bien un enfant direct de la racine protegee : la lui transmettre evite
+# qu'il retombe sur l'ancien chemin par defaut.
+os.environ["KVPN_LAB_SECRETS_ROOT"] = str(PRIVATE_ROOT)
+TARGET = Path(os.environ.get("KVPN_SPRINT11_TARGET",
+                             ROOT / ".build/cargo-gnu/release"))
 SERVER = Path(os.environ.get("KVPN_SPRINT11_SERVER_BIN", TARGET / "kvp-server-lab.exe"))
 APPROVER = Path(os.environ.get("KVPN_SPRINT11_APPROVER_BIN", TARGET / "kvp-enrollment-approve-lab.exe"))
 PROBE = Path(os.environ.get("KVPN_SPRINT11_PROBE_BIN", TARGET / "kvp-probe-lab.exe"))
 API = Path(os.environ.get("KVPN_SPRINT11_API_DLL", ROOT / "server/control-api/Kermaria.ControlApi/bin/Release/net10.0/Kermaria.ControlApi.dll"))
 
 
-def port():
-    with socket.socket() as sock:
+def port(udp=False):
+    """Port libre sur la boucle locale, en TCP ou en UDP.
+
+    Windows reserve des plages de ports par protocole, notamment pour Hyper-V.
+    Un port libre en TCP peut donc etre interdit en UDP : le moteur echouait
+    alors au bind avec l'erreur 10013. Le port QUIC doit etre reserve sur le
+    protocole qui sera reellement utilise.
+    """
+    kind = socket.SOCK_DGRAM if udp else socket.SOCK_STREAM
+    with socket.socket(socket.AF_INET, kind) as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
 
@@ -98,10 +119,13 @@ def main(first_port=False):
         (base / "policy.sig").write_bytes(signer.sign(policy_bytes))
         (base / "signer-journal").write_bytes(b"")
         (base / "signer-secret").write_bytes(secrets.token_bytes(32))
-        reserved_ports = set()
-        while len(reserved_ports) < 3:
-            reserved_ports.add(port())
-        engine_port, api_port, quic_port = sorted(reserved_ports)
+        http_ports = set()
+        while len(http_ports) < 2:
+            http_ports.add(port())
+        engine_port, api_port = sorted(http_ports)
+        quic_port = port(udp=True)
+        while quic_port in http_ports:
+            quic_port = port(udp=True)
         admin, auditor = (base64.b64encode(secrets.token_bytes(32)).decode("ascii") for _ in range(2))
         engine_token, control = (secrets.token_urlsafe(32) for _ in range(2))
         server_env = os.environ.copy()
