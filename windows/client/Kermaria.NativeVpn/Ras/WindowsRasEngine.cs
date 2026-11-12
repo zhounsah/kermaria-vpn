@@ -6,6 +6,8 @@ namespace Kermaria.NativeVpn.Ras;
 
 public static class WindowsRasEngine
 {
+    internal static bool IsConnectivityLoss(NativeDialStatus status) => status.ConnectionError == 0 &&
+        (status.Error is 6 or 1168 || status.Error == 0 && status.State == 0x2001);
     // En cas de fermeture ambiguë, conserver handle, rappel, verrou et PBK.
     private static readonly ConcurrentBag<object> Quarantined = new();
 
@@ -82,6 +84,10 @@ public static class WindowsRasEngine
     {
         var status = driver.Status(handle);
         bool projected = driver.TryProjection(handle, c.Protocol, out var projection);
+        // A lost established handle/disconnected state is a connectivity failure.
+        // Authentication errors and unproved IPsec remain non-retryable below.
+        if (IsConnectivityLoss(status))
+            throw new IOException("Connexion RAS interrompue");
         if (status.Error != 0 || status.ConnectionError != 0 || status.State != 0x2000 ||
             status.LocalEndpoint is null || status.RemoteEndpoint is null || !projected)
         {

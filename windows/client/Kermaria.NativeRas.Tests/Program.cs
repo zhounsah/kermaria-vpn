@@ -16,6 +16,10 @@ void Check(string description, Func<bool> check)
     try { if (!check()) errors.Add(description); }
     catch (Exception ex) { errors.Add($"{description}: {ex.GetType().Name}"); }
 }
+Check("handle établi perdu : connectivité",()=>WindowsRasEngine.IsConnectivityLoss(new(6,0,0,null,null)));
+Check("publication établie perdue : connectivité",()=>WindowsRasEngine.IsConnectivityLoss(new(1168,0,0,null,null)));
+Check("déconnexion établie : connectivité",()=>WindowsRasEngine.IsConnectivityLoss(new(0,0x2001,0,null,null)));
+Check("erreur d'identité jamais transposée en connectivité",()=>!WindowsRasEngine.IsConnectivityLoss(new(0,0x2001,691,null,null)));
 RasConfiguration Profile(string path = @"C:\lab\client.pbk", string name = "client-lab",
     string server = "vpn.lab.example", string hash = "", Guid? id = null, RasVpnProtocol protocol = RasVpnProtocol.Ikev2, RasAuthentication? authentication = null) => new()
 {
