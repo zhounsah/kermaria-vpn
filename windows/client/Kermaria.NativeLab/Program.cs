@@ -142,6 +142,7 @@ internal static class Program
     }
     static async Task<int> Main(string[] args)
     {
+        if(args.Length==2 && args[0]=="--multiprotocol-lab")return await Kermaria.NativeLab.MultiprotocolProof.Run(args[1]);
         bool prepared = false;
         int result = 1;
         try
