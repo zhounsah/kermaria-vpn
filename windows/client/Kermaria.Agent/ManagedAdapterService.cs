@@ -33,6 +33,13 @@ internal static class ManagedAdapterService
         Func<ManagedOverrideInput, string, CancellationToken, Task<ManagedOverrideReply>> ConnectProfile,
         Func<CancellationToken, Task<ManagedOverrideReply>> Cancel);
     private static int nativeLifecycleEnabled;
+    internal static bool IsConfigured => File.Exists(SettingsPath);
+    private static Func<CancellationToken, Task<ManagedLocalView>>? localView;
+    private static Func<string, string?, string?, CancellationToken, Task<string>>? localCommand;
+    internal static Task<ManagedLocalView> LocalViewAsync(CancellationToken stop) =>
+        Volatile.Read(ref localView)?.Invoke(stop) ?? Task.FromResult(new ManagedLocalView("Faulted", []));
+    internal static Task<string> LocalCommandAsync(string operation, string? profileId, string? protocol, CancellationToken stop) =>
+        Volatile.Read(ref localCommand)?.Invoke(operation, profileId, protocol, stop) ?? Task.FromResult("conflict");
     internal static bool NativeLifecycleEnabled => Volatile.Read(ref nativeLifecycleEnabled) != 0;
 
     private static string DirectoryPath => Path.Combine(L3ActiveProfiles.DirectoryPath, "ManagedAdapters");
@@ -97,6 +104,8 @@ internal static class ManagedAdapterService
             Volatile.Write(ref localInventory, token => ReadInventoryAsync(journal, worker, token));
             if (native is not null)
             {
+                Volatile.Write(ref localView, native.LocalViewAsync);
+                Volatile.Write(ref localCommand, native.LocalCommandAsync);
                 Volatile.Write(ref drainSessions, native.DrainSessionsAsync);
                 Volatile.Write(ref assignAdapter, native.AssignAdapterAsync);
                 Volatile.Write(ref selectTrafficMode, native.SelectTrafficModeAsync);
@@ -111,6 +120,8 @@ internal static class ManagedAdapterService
             }
             finally
             {
+                Volatile.Write(ref localView, null);
+                Volatile.Write(ref localCommand, null);
                 Volatile.Write(ref localInventory, null);
                 Volatile.Write(ref drainSessions, null);
                 Volatile.Write(ref assignAdapter, null);

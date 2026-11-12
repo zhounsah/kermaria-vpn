@@ -48,7 +48,7 @@ internal static class ActivePipe
     }
     internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation == "ConnectManagedOverrideProfile" ? 65 : 10));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
         await pipe.ConnectAsync(timeout.Token);
         await Task.Run(() => VerifyServer(pipe));
@@ -67,6 +67,7 @@ internal sealed class ActiveWindow : Window
     readonly StackPanel navigation = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
     ClientInfo? info;
+    ManagedAdapterInventory? managedInventory;
     string? actualTransport;
     string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP","ikev2"=>"IKEv2","l2tp_ipsec"=>"L2TP/IPsec","wireguard"=>"WireGuard",_=>"Non communiqué par le service"}:"Non applicable";
     string currentState = "Unavailable", page = "Connexion", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
@@ -165,7 +166,9 @@ internal sealed class ActiveWindow : Window
         Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
         Row(details,"Authentification",profile?.Authentication switch { "Kerberos" => "Windows / Kerberos — session Windows actuelle", "Certificate" or "MachineCertificate" => "Certificat du poste", "ProtectedCredentials" => "Compte de laboratoire protégé", "WireGuardKey" => "Clé WireGuard autorisée", _ => "Non disponible" });
         Row(details,"Transport utilisé",TransportLabel);
-        Row(details, "Adresse IP active", "Non communiquée par le service");
+        var activeAddresses = managedInventory?.Adapters.Where(adapter => adapter.Session == "Connected")
+            .SelectMany(adapter => adapter.Addresses).ToArray();
+        Row(details, "Adresses VPN actives du poste", activeAddresses is { Length: > 0 } ? string.Join(", ", activeAddresses) : "Non communiquées par le service");
         Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
     }
     void Identity()
@@ -208,13 +211,13 @@ internal sealed class ActiveWindow : Window
         await Refresh();
     }
     static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
-    void Unavailable() { actualTransport=null; currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }
+    void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; selectedId = ""; message = "Impossible de lire les informations du service local."; }
     async Task Refresh()
     {
         if (busy) return; busy = true;
         try
         {
-            var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State; actualTransport=response.Transport;
+            var response = await ActivePipe.Send("ClientInfo"); info = response.Info!; currentState = response.State; actualTransport=response.Transport; managedInventory=response.ManagedAdapters;
             if(DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15)) {
                 try {using var heartbeat=new CancellationTokenSource(TimeSpan.FromSeconds(2));await LocalServicePipe.Call(ServiceNames.Tray,ServiceNames.TrayPipe,"Heartbeat",null,heartbeat.Token);lastHeartbeat=DateTimeOffset.UtcNow;}catch(Exception e)when(IsServiceError(e)){ }
             }

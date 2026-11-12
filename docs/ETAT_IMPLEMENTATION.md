@@ -1049,3 +1049,7 @@ Sources 1195b85b et 90a68acb ; relais/wrapper 0.6.2 et API/Web 0.6.3 déployés,
 ## Complément ciblé du 11 novembre — code sans exécution
 
 Ajout de l’acquisition DHCP coordonnée avec interruption explicitement autorisée, restauration des sessions et annulation d’un nouveau bail incompatible. Ajout des commandes de réenrôlement L2 avec nouveau CSR, finalisation du manifeste et mise à jour du rattachement Windows. Ajout de l’adressage statique IPv4 L2 avec journal durable, vérification de propriété, retrait et reprise après interruption. Le chemin statique commence sur un miniport propre ; une configuration étrangère n’est pas écrasée. Aucun build ni test exécuté à la demande de l’utilisateur. Voir PASSATION_RECETTE_ADAPTATEURS_CHAT.md pour la recette et les limites exactes. Les preuves antérieures ne couvrent pas ces modifications.
+
+## Mission 0.8 Web / WPF — 13 novembre 2026 (en cours)
+
+Travail isolé sur `codex/v08-web-wpf-integration-20261113`, base `beba93cf`. Voir [le suivi et les contrats](INTEGRATION_WEB_WPF_08_20261113.md). Raccordement IPC WPF aux profils administrés en développement, validation du catalogue partagé et fraîcheur des observations Web. Builds locaux agent/WPF/superviseur réussis ; aucune nouvelle connexion native revendiquée à ce stade. Le pair Speed8 historique est LAB_ONLY, l'autorisation du 12 novembre est expirée. Aucune modification des moteurs standards, du pilote NDIS ou de la production.

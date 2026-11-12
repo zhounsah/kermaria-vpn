@@ -39,7 +39,7 @@ foreach (var protocol in catalog)
 Reject(() => ActiveProtocol.Request("Connect", nonce, "lab-profile", "l2tp"));
 var nativeCatalog = info with { Protocols = catalog };
 Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:nativeCatalog with {Protocols=[catalog[0],catalog[1],catalog[1],catalog[3]]})),"ClientInfo"));
-Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:nativeCatalog with {Protocols=[catalog[0],catalog[1] with { State="implemented" },catalog[2],catalog[3]]})),"ClientInfo"));
+Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","accepted",null,Info:nativeCatalog with {Protocols=[catalog[0],catalog[1] with { State="unsupported" },catalog[2],catalog[3]]})),"ClientInfo"));
 foreach (string decision in new[] { "invalid_protocol", "protocol_mismatch", "unsupported_protocol" })
 {
     var refused = ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle",decision,null)),"Connect");

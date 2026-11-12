@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ManagedConfigurationEditor } from "./ManagedConfigurationEditor";
+import { currentManagedObservation } from "./managedObservation";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
 type Adapter = { id: string; name: string; kind: "l2" | "l3"; generation: number; mac_hex?: string | null; macHex?: string | null };
@@ -9,7 +10,7 @@ type Device = { clientId: string; enrollmentId: string; state: "enrolled" | "rev
 type Target = { adapterId: string; adapterGeneration: number; profileId: string };
 type Session = { id: string; target: Target; phase: string; mode?: string | null };
 type Operation = { operationId: string; configurationRevision: number; status: string; errorCode: string | null };
-type Observation = { desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null; temporarySessionId?: string | null; selectedTrafficModes?: Record<string, string> | null };
+type Observation = { observedAt: string; desiredRevision: number; appliedRevision: number | null; status: string; adapters: { adapterId: string; status: string; addresses: string[] }[]; sessions: Session[] | null; overrideUntil: string | null; selectedAdapters?: Record<string, string> | null; temporarySessionId?: string | null; selectedTrafficModes?: Record<string, string> | null };
 type DeviceDetail = {
   online: boolean; configurationDocument: Record<string, unknown> | null;
   snapshot: { scope: Scope; desired: Policy | null; applied: Policy | null; operations: { result: Operation }[];
@@ -59,13 +60,19 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
   const selectedDevice = devices?.find(device => device.clientId === selected);
 
   useEffect(() => {
+    if (busy) return;
+    const timer = window.setInterval(() => setRefresh(value => value + 1), 5000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+
+  useEffect(() => {
     const stop = new AbortController();
     void request<{ organization: string; devices: Device[] }>(base, { signal: stop.signal }).then(result => {
       if (stop.signal.aborted) return;
       if (result.organization !== organization || !Array.isArray(result.devices) ||
           result.devices.some(device => !idPattern.test(device.clientId))) throw new Error("Inventaire des postes incohérent.");
       setDevices(result.devices);
-    }).catch(reason => { if (!stop.signal.aborted) setError(message(reason)); });
+    }).catch(reason => { if (!stop.signal.aborted) { setDevices(null); setDetail(null); setError(message(reason)); } });
     return () => stop.abort();
   }, [organization, refresh]);
 
@@ -106,10 +113,12 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     !desired?.adapters.some(current => current.id === adapter.id)) ?? [];
   const revision = desired?.revision;
   const pending = snapshot?.operations.some(item => item.result.status === "pending") ?? false;
-  const observed = snapshot?.lastObservation?.desiredRevision === revision ? snapshot?.lastObservation ?? null : null;
+  const candidate = snapshot?.lastObservation;
+  const observed = currentManagedObservation(detail?.online === true, snapshot?.lastObservationReceivedAt ?? null,
+    candidate?.observedAt ?? null, revision, candidate?.desiredRevision) ? candidate : null;
   const assignments = observed?.appliedRevision === revision ? observed?.selectedAdapters : null;
   const operationsEnabled = canOperate && !!snapshot && Number.isSafeInteger(revision) && !pending && !busy;
-  const sessionEnabled = operationsEnabled && applied?.revision === revision;
+  const sessionEnabled = operationsEnabled && applied?.revision === revision && !!observed;
   const headers = { "Content-Type": "application/json", "X-KVPN-CSRF": csrf };
 
   function createDraft() {
@@ -251,7 +260,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
           const native = observed?.adapters.find(item => item.adapterId === adapter.id);
           const session = observed?.sessions?.find(item => item.target.adapterId === adapter.id);
           const temporary = session?.id === observed?.temporarySessionId ? session : undefined;
-          return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}{(adapter.mac_hex ?? adapter.macHex) ? <div><small>MAC d├®clar├®e : {adapter.mac_hex ?? adapter.macHex}</small></div> : null}</td>
+          return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}{(adapter.mac_hex ?? adapter.macHex) ? <div><small>MAC déclarée : {adapter.mac_hex ?? adapter.macHex}</small></div> : null}</td>
             <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td>
             <td>{temporary ? <div>
               {applied?.profiles.find(profile => profile.id === temporary.target.profileId)?.name ?? "Profil provisionné"}
@@ -278,7 +287,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
         <thead><tr><th>Carte</th><th>État Windows</th><th>Adresses</th></tr></thead><tbody>
           {retiredResources.map(adapter => {
             const native = observed?.adapters.find(current => current.adapterId === adapter.id);
-            return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}{(adapter.mac_hex ?? adapter.macHex) ? <div><small>MAC d├®clar├®e : {adapter.mac_hex ?? adapter.macHex}</small></div> : null}</td>
+            return <tr key={adapter.id}><td>{adapter.name} · {adapter.kind.toUpperCase()}{(adapter.mac_hex ?? adapter.macHex) ? <div><small>MAC déclarée : {adapter.mac_hex ?? adapter.macHex}</small></div> : null}</td>
               <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td></tr>;
           })}
         </tbody></table></div> : null}

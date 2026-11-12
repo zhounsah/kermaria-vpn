@@ -239,23 +239,29 @@ internal static class L3ActiveControlPipe
                     }
                     if(operation=="ClientInfo"){
                         Audit(operation,"accepted",sid);
-                        var info = ClientInformation.Read();
-                        var infoState = controller.Status;
-                        await WriteLine(pipe,JsonSerializer.Serialize(new L3ActiveControlResponse(1,"ACTIVE_CANDIDATE",infoState.ToString(),"accepted",Info:info,Transport:infoState == L3ControlState.Connected ? Volatile.Read(ref actualTransport) : null)),deadline.Token).ConfigureAwait(false);
+                        var managed = ManagedAdapterService.IsConfigured ? await ManagedAdapterService.LocalViewAsync(deadline.Token) : null;
+                        var info = ClientInformation.Read(managed?.Profiles);
+                        var infoState = managed?.State ?? controller.Status.ToString();
+                        var inventory = managed is null ? null : await ManagedAdapterService.LocalInventoryAsync(deadline.Token);
+                        await WriteLine(pipe,JsonSerializer.Serialize(new L3ActiveControlResponse(1,"ACTIVE_CANDIDATE",infoState,"accepted",Info:info,Transport:infoState == "Connected" ? managed?.Transport ?? Volatile.Read(ref actualTransport) : null, ManagedAdapters:inventory)),deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "ListProfiles")
                     {
-                        var profiles = ClientConnectionProfiles.Load().Select(p => new { p.Id, DisplayName = p.Name, p.Protocol }).ToArray();
+                        var managed = ManagedAdapterService.IsConfigured ? await ManagedAdapterService.LocalViewAsync(deadline.Token) : null;
+                        var profiles = (managed?.Profiles ?? ClientConnectionProfiles.Load()).Select(p => new { p.Id, DisplayName = p.Name, p.Protocol }).ToArray();
                         Audit(operation, "accepted", sid);
-                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "accepted", profiles)), deadline.Token).ConfigureAwait(false);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", managed?.State ?? controller.Status.ToString(), "accepted", profiles)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
-                    if (operation == "Connect" && ManagedAdapterService.NativeLifecycleEnabled)
+                    if (ManagedAdapterService.IsConfigured && operation is "Connect" or "Disconnect" or "Status")
                     {
-                        Audit(operation, "managed_adapter_policy", sid);
+                        deadline.CancelAfter(TimeSpan.FromSeconds(65));
+                        string result = operation == "Status" ? "accepted" : await ManagedAdapterService.LocalCommandAsync(operation, request.ProfileId, request.Protocol, deadline.Token);
+                        var managed = await ManagedAdapterService.LocalViewAsync(deadline.Token);
+                        Audit(operation, result, sid, request.Protocol);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
-                            controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
+                            managed.State, result, Transport: managed.State == "Connected" ? managed.Transport : null)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "Connect")

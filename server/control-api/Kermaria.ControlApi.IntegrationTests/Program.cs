@@ -841,6 +841,7 @@ using (var engine = new EngineStatusClient(new LabSettings(admin, auditor, "org-
         var postsBeforeWeb = Volatile.Read(ref enginePosts);
         var readsBeforeWeb = Volatile.Read(ref planningReads);
         var node = new System.Diagnostics.ProcessStartInfo("node") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        node.ArgumentList.Add("--experimental-transform-types");
         node.ArgumentList.Add(Path.GetFullPath("server/web/tests/inventory-integration.mjs"));
         node.Environment["KVP_TEST_API"] = linkedClient.BaseAddress!.ToString();
         node.Environment["KVP_TEST_TOKEN"] = admin;

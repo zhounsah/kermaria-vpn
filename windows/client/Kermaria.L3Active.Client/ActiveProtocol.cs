@@ -57,7 +57,7 @@ internal static class ActiveProtocol
             (health.Services is null||health.Services.Length!=5||health.Services.Any(s=>s is null||!Kermaria.ServiceProtocol.ServiceNames.Valid(s.Name)||s.ScmState is not ("Running" or "Stopped" or "Start Pending" or "Stop Pending" or "Paused" or "Pause Pending" or "Continue Pending" or "NotInstalled" or "Unavailable"))||health.Services.Select(s=>s.Name).Distinct(StringComparer.Ordinal).Count()!=5||health.TunnelState!=result.State||health.DataPlaneState!="NotMeasured"))throw new InvalidDataException("État des services incohérent");
         if (result.Info?.Protocols is { } protocols &&
             (protocols.Length != 4 || protocols.Any(p => p is null || !VpnProtocols.Known(p.Id) ||
-                p.Label != VpnProtocols.Label(p.Id) || p.State != (p.Id == VpnProtocols.Kermaria ? "implemented" : "native_lab") ||
+                p.Label != VpnProtocols.Label(p.Id) || p.State != VpnProtocols.Catalog().Single(expected => expected.Id == p.Id).State ||
                 string.IsNullOrWhiteSpace(p.Detail) || p.Detail.Length > 512 || p.Detail.Any(char.IsControl)) ||
                 protocols.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != 4))
             throw new InvalidDataException("Catalogue des protocoles invalide");
@@ -65,7 +65,7 @@ internal static class ActiveProtocol
             throw new InvalidDataException("Résultat d’affectation inattendu.");
         if ((operation == "SelectManagedTrafficMode") != (result.Result is "mode_selected" or "mode_refused"))
             throw new InvalidDataException("Résultat de choix de trafic inattendu.");
-        if (operation == "ManagedAdapters" && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
+        if ((operation == "ManagedAdapters" || result.ManagedAdapters is not null) && (result.Result != "accepted" || !ValidInventory(result.ManagedAdapters)))
             throw new InvalidDataException("Inventaire des adaptateurs invalide");
         if (operation is "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride")
         {

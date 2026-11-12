@@ -9,8 +9,18 @@ namespace Kermaria.Agent;
 internal sealed class ManagedWintunSessions
 {
     private sealed record Active(ManagedSessionLease Lease, L3ActiveProfile Access, ManagedWintunBinding Binding,
-        CancellationTokenSource Stop, Task Ready, Task Run);
+        CancellationTokenSource Stop, Task Ready, Task Run, TransportObservation Transport);
+    private sealed class TransportObservation { internal string? Value; }
     private readonly Dictionary<Guid, Active> active = [];
+    internal string? Transport
+    {
+        get
+        {
+            var running = active.Values.Where(item => item.Ready.IsCompletedSuccessfully && !item.Run.IsCompleted).ToArray();
+            var values = running.Select(item => Volatile.Read(ref item.Transport.Value)).Distinct().ToArray();
+            return values.Length == 1 ? values[0] : null;
+        }
+    }
 
     internal ImmutableArray<ManagedSessionLease> Leases => [.. active.Values.Select(item => item.Lease)];
 
@@ -67,12 +77,13 @@ internal sealed class ManagedWintunSessions
 
         var source = CancellationTokenSource.CreateLinkedTokenSource(sessionLifetime);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new TransportObservation();
         var run = L3ActiveSession.RunAsync(access.Id, running =>
         {
             if (running)
                 ready.TrySetResult();
-        }, source.Token, managedAdapter: binding);
-        var session = new Active(new(id, target, mode), access, binding, source, ready.Task, run);
+        }, source.Token, transportStatus: value => Volatile.Write(ref transport.Value, value), managedAdapter: binding);
+        var session = new Active(new(id, target, mode), access, binding, source, ready.Task, run, transport);
         active.Add(target.AdapterId, session);
         try
         {

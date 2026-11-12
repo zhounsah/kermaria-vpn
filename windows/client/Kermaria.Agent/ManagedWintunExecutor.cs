@@ -10,7 +10,7 @@ using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
-internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, MachineScope scope, Guid guestUuid,
+internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journal, MachineScope scope, Guid guestUuid,
     ManagedEthernetLab ethernet, Action<string> audit) :
     IManagedOperationExecutor, IDisposable
 {
@@ -76,6 +76,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 }
                 else
                 {
+                    localIntents.Remove(target.ProfileId);
                     await DisconnectAsync(target, operation.ExpectedSessionId!.Value, stop);
                     if (profileOverride?.Grant.Id == operation.ExpectedSessionId)
                     {
@@ -314,6 +315,7 @@ internal sealed class ManagedWintunExecutor(ManagedMachineJournal journal, Machi
                 }
                 if (!EthernetProfilesReady(config))
                     continue;
+                await RestoreLocalConnectionsAsync(state, stop);
                 if (config.Revision != bootRevision)
                 {
                     bootRevision = config.Revision;

@@ -1,4 +1,4 @@
-import { isListenerInstanceId } from "./listenerApi";
+import { isListenerInstanceId } from "./listenerApi.ts";
 import { isDeploymentMode, type DeploymentMode } from "./deploymentMode.ts";
 export type Hub = { id: string; name: string; organization: string; state: string };
 export type Audit = { At: string; Actor: string; Action: string; Target: string; Result: string };

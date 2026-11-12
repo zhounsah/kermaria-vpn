@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--managed-local"))
+{
+    ManagedLocalConnectionTests.Run();
+    return;
+}
 if (args.Contains("--mac-selection"))
 {
     MacSelectionTests.Run();
