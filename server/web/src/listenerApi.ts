@@ -72,7 +72,12 @@ export class ListenerRequests {
   private previous: { signature: string; key: string } | null = null;
   private verifiedMode: ListenerMode | null = null;
   private auditUncertain = false;
-  constructor(private readonly csrf: string, private readonly organization: string) {}
+  private readonly csrf: string;
+  private readonly organization: string;
+  // Champs explicites plutot que proprietes de parametre : node --test ne
+  // retire que les annotations de type et refuse cette forme, ce qui rendait
+  // ce module intestable hors Vite.
+  constructor(csrf: string, organization: string) { this.csrf = csrf; this.organization = organization; }
   async status(signal?: AbortSignal) {
     try { const status = parseListenerStatus(await read(base, signal), this.organization); this.verifiedMode = status.mode; this.auditUncertain = typeof status.audit_error === "string"; return status; }
     catch (error) { this.verifiedMode = null; throw error; }
