@@ -1,0 +1,27 @@
+{
+  "fault": "ControllerRestart",
+  "started": "2026-11-12T17:58:35.3037494+00:00",
+  "ended": "2026-11-12T17:59:36.0293656+00:00",
+  "clientPidBefore": 4340,
+  "clientPidAfter": 4340,
+  "online": true,
+  "pass": true,
+  "samples": [
+    {
+      "at": "2026-11-12T17:59:27.6943523+00:00",
+      "online": false,
+      "lastObservation": "2026-11-12T17:58:45.4050932+00:00",
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "47d64e73-c7ae-420e-9b64-54b40443e817"
+    },
+    {
+      "at": "2026-11-12T17:59:33.3234970+00:00",
+      "online": true,
+      "lastObservation": "2026-11-12T17:59:30.8957792+00:00",
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "3dfba07d-4a86-48f4-9645-96e6bbecaa2a"
+    }
+  ]
+}

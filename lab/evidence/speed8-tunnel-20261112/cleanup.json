@@ -1,0 +1,23 @@
+{
+  "at": "2026-11-12T18:15:10.0231579+00:00",
+  "temporaryPublicationDeletion": "rejected_before_execution",
+  "reason": "automatic approval review: blocked by policy",
+  "deletedItems": [],
+  "attributedFreedBytes": 0,
+  "binObjPreviouslyDeniedRetained": true,
+  "guestPayloadDeletion": "not_attempted_after_policy_rejection",
+  "retainedActiveDependencies": [
+    "client-qualified-35542820",
+    "peer-qualified-35542820",
+    "config-v2",
+    "Sync-Speed8SignedCrl.ps1",
+    "official wintun.dll",
+    "protected profiles and signed authorization"
+  ],
+  "retainedReproductionDependencies": [
+    "WireGuard comparison runtime",
+    "iperf3 3.22",
+    "native proof files",
+    "local qualified client and peer builds"
+  ]
+}

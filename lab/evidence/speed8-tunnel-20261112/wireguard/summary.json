@@ -1,0 +1,758 @@
+﻿[
+    {
+        "backend":  "WireGuard",
+        "pass":  1,
+        "protocol":  "tcp",
+        "direction":  "forward",
+        "started":  "2026-11-12T17:53:13.5809012+00:00",
+        "ended":  "2026-11-12T17:53:22.8827740+00:00",
+        "mbps":  2509.03568618535,
+        "senderMbps":  2509.9386590930853,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  38.45250616537372,
+                    "host_user":  1.72969750916906,
+                    "host_system":  36.722808656204656,
+                    "remote_total":  25.500485908649175,
+                    "remote_user":  1.2106066916562543,
+                    "remote_system":  24.289879216992919
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.046875
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.09375
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.375
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  1,
+        "protocol":  "tcp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T17:53:23.9490200+00:00",
+        "ended":  "2026-11-12T17:53:33.2223305+00:00",
+        "mbps":  2492.9700194412155,
+        "senderMbps":  2492.962020959095,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  28.220704531107891,
+                    "host_user":  1.551806219306797,
+                    "host_system":  26.6688983118011,
+                    "remote_total":  39.913682496983988,
+                    "remote_user":  1.3882054290826371,
+                    "remote_system":  38.525477067901349
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.125
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.1875
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.390625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  1,
+        "protocol":  "udp",
+        "direction":  "forward",
+        "started":  "2026-11-12T17:53:34.2585135+00:00",
+        "ended":  "2026-11-12T17:53:43.5200550+00:00",
+        "mbps":  99.9938143425527,
+        "senderMbps":  100.00146208860482,
+        "jitterMs":  0.0378496865051615,
+        "lostPercent":  0.016795230154636083,
+        "cpu":  {
+                    "host_total":  18.532400166392581,
+                    "host_user":  6.0629323510865678,
+                    "host_system":  12.469467815306011,
+                    "remote_total":  6.4107711603140878,
+                    "remote_user":  1.7302427353096845,
+                    "remote_system":  4.680528425004403
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.265625
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.390625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.265625
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.390625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  1,
+        "protocol":  "udp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T17:53:44.5509575+00:00",
+        "ended":  "2026-11-12T17:53:53.8473574+00:00",
+        "mbps":  99.861285421758369,
+        "senderMbps":  99.991971398700953,
+        "jitterMs":  0.0310977130982814,
+        "lostPercent":  0.13327410039982229,
+        "cpu":  {
+                    "host_total":  8.8386599659938927,
+                    "host_user":  3.9812784539420423,
+                    "host_system":  4.85738151205185,
+                    "remote_total":  17.867826691847355,
+                    "remote_user":  7.6354439527894282,
+                    "remote_system":  10.232382739057925
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.3125
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.390625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.328125
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.4375
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  2,
+        "protocol":  "tcp",
+        "direction":  "forward",
+        "started":  "2026-11-12T17:53:54.8770032+00:00",
+        "ended":  "2026-11-12T17:54:04.1374894+00:00",
+        "mbps":  2610.3221918004255,
+        "senderMbps":  2610.7483451937675,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  38.528520173064273,
+                    "host_user":  1.7251576196894449,
+                    "host_system":  36.803362553374832,
+                    "remote_total":  25.848859674446494,
+                    "remote_user":  2.4316581910239612,
+                    "remote_system":  23.417201483422531
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.328125
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.4375
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.453125
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.515625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  2,
+        "protocol":  "tcp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T17:54:05.1738664+00:00",
+        "ended":  "2026-11-12T17:54:14.4169105+00:00",
+        "mbps":  2579.1922357879148,
+        "senderMbps":  2579.69888422377,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  25.972577702403477,
+                    "host_user":  1.208284664772505,
+                    "host_system":  24.764293037630971,
+                    "remote_total":  40.419353008304732,
+                    "remote_user":  1.7322579860702028,
+                    "remote_system":  38.68709502223453
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.453125
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.515625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.484375
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.578125
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  2,
+        "protocol":  "udp",
+        "direction":  "forward",
+        "started":  "2026-11-12T17:54:15.4467508+00:00",
+        "ended":  "2026-11-12T17:54:24.6749632+00:00",
+        "mbps":  99.7880814871492,
+        "senderMbps":  100.01209471019314,
+        "jitterMs":  0.033337312794810323,
+        "lostPercent":  0.20128197448032109,
+        "cpu":  {
+                    "host_total":  13.858223719403121,
+                    "host_user":  3.1153286921218215,
+                    "host_system":  10.7428950272813,
+                    "remote_total":  7.6210245319337568,
+                    "remote_user":  1.7305383216618138,
+                    "remote_system":  5.8904862102719431
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.5
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.578125
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.5625
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.640625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  2,
+        "protocol":  "udp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T17:54:25.7183510+00:00",
+        "ended":  "2026-11-12T17:54:34.9471584+00:00",
+        "mbps":  100.03580174461915,
+        "senderMbps":  100.08114845891085,
+        "jitterMs":  0.017511886025366886,
+        "lostPercent":  0.013194669353581153,
+        "cpu":  {
+                    "host_total":  7.2789579639068,
+                    "host_user":  2.4300179788042513,
+                    "host_system":  4.8489399851025476,
+                    "remote_total":  18.7415743410971,
+                    "remote_user":  6.93926775070242,
+                    "remote_system":  11.802306590394677
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.5625
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.640625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.640625
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.640625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  3,
+        "protocol":  "tcp",
+        "direction":  "forward",
+        "started":  "2026-11-12T17:54:35.9720003+00:00",
+        "ended":  "2026-11-12T17:54:45.2937093+00:00",
+        "mbps":  2688.3808538432379,
+        "senderMbps":  2687.6004525947952,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  37.752793246705856,
+                    "host_user":  0.52095751103792576,
+                    "host_system":  37.231835735667936,
+                    "remote_total":  26.014897442678951,
+                    "remote_user":  1.9097577294668291,
+                    "remote_system":  24.105139713212125
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.640625
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.640625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.6875
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.65625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  3,
+        "protocol":  "tcp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T17:54:46.3313877+00:00",
+        "ended":  "2026-11-12T17:54:55.5852561+00:00",
+        "mbps":  2555.65178416015,
+        "senderMbps":  2555.803974542635,
+        "jitterMs":  null,
+        "lostPercent":  null,
+        "cpu":  {
+                    "host_total":  26.99749622317546,
+                    "host_user":  1.2075203481026366,
+                    "host_system":  25.789975875072823,
+                    "remote_total":  36.228840664892985,
+                    "remote_user":  1.5534571801179229,
+                    "remote_system":  34.675383484775061
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.6875
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.65625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.71875
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.703125
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  3,
+        "protocol":  "udp",
+        "direction":  "forward",
+        "started":  "2026-11-12T17:54:56.6215319+00:00",
+        "ended":  "2026-11-12T17:55:05.8370854+00:00",
+        "mbps":  99.818044712229267,
+        "senderMbps":  100.01143019216479,
+        "jitterMs":  0.028530225451807455,
+        "lostPercent":  0.13564611968069143,
+        "cpu":  {
+                    "host_total":  16.983693768138082,
+                    "host_user":  4.3374423666505484,
+                    "host_system":  12.646251401487532,
+                    "remote_total":  5.7281162923057742,
+                    "remote_user":  1.5652410798742522,
+                    "remote_system":  4.1628752124315227
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.71875
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.703125
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.78125
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.765625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    },
+    {
+        "backend":  "WireGuard",
+        "pass":  3,
+        "protocol":  "udp",
+        "direction":  "reverse",
+        "started":  "2026-11-12T17:55:06.8726257+00:00",
+        "ended":  "2026-11-12T17:55:16.0971825+00:00",
+        "mbps":  99.761470548557773,
+        "senderMbps":  100.04259398492016,
+        "jitterMs":  0.039654778159813678,
+        "lostPercent":  0.17752401971956,
+        "cpu":  {
+                    "host_total":  7.6294940270376852,
+                    "host_user":  2.2511443132102471,
+                    "host_system":  5.3783497138274381,
+                    "remote_total":  14.736394967343571,
+                    "remote_user":  4.6717035250388879,
+                    "remote_system":  10.064691442304683
+                },
+        "clientProcessesBefore":  [
+                                      {
+                                          "ProcessName":  "Kermaria.Agent",
+                                          "Id":  2336,
+                                          "CPU":  6.796875
+                                      },
+                                      {
+                                          "ProcessName":  "Speed8WireGuardCompare",
+                                          "Id":  1780,
+                                          "CPU":  1.765625
+                                      }
+                                  ],
+        "clientProcessesAfter":  [
+                                     {
+                                         "ProcessName":  "Kermaria.Agent",
+                                         "Id":  2336,
+                                         "CPU":  6.828125
+                                     },
+                                     {
+                                         "ProcessName":  "Speed8WireGuardCompare",
+                                         "Id":  1780,
+                                         "CPU":  1.765625
+                                     }
+                                 ],
+        "arguments":  [
+                          "-c",
+                          "10.254.88.1",
+                          "-B",
+                          "10.254.88.2",
+                          "-p",
+                          "18889",
+                          "-t",
+                          "8",
+                          "-O",
+                          "1",
+                          "-J",
+                          "--get-server-output",
+                          "-u",
+                          "-b",
+                          "100M",
+                          "-l",
+                          "1200",
+                          "-R"
+                      ],
+        "interfaceGuid":  "{33B2F21B-77E5-4CB3-B693-6279A975A303}",
+        "nativeExitCode":  0
+    }
+]

@@ -1,0 +1,10 @@
+{
+  "started": "2026-11-12T17:31:45.1281782+00:00",
+  "removed": "2026-11-12T17:32:30.7172708+00:00",
+  "pidBefore": 6004,
+  "pidAfter": 6004,
+  "ruleRemaining": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "dd4dd648-d7fb-4026-b9bc-7a994a6b91a0"
+}

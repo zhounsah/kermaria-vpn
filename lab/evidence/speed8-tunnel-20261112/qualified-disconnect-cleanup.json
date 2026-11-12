@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-12T18:04:57.7266600+00:00",
+  "tunnelAddresses": [],
+  "tunnelRoutes": [],
+  "mtu": 65535,
+  "defaultRoutes": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "797143b7-c1de-4aa4-b2d5-2e9d87d44a5a"
+}

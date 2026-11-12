@@ -1,0 +1,23 @@
+{
+  "at": "2026-11-12T17:58:27.5147389+00:00",
+  "ip": "10.254.88.1",
+  "prefix": 30,
+  "mtu": 1500,
+  "interfaceGuid": "{EEEF7C35-570F-4004-9CC3-54B2C7313AF3}",
+  "processes": [
+    {
+      "ProcessName": "Speed8Peer",
+      "Id": 6172,
+      "CPU": 2.046875
+    }
+  ],
+  "hashes": [
+    {
+      "Path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-qualified-35542820\\Speed8Peer.dll",
+      "Hash": "B469B8C0D069A39694B79D23B84E7B3886EE044F282A5C51517A7AFC405A4621"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "851592b3-8886-44f6-afd4-31b8d5440e40"
+}

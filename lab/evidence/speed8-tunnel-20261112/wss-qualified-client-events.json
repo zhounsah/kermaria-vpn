@@ -1,0 +1,62 @@
+{
+  "pid": 4340,
+  "events": [
+    {
+      "timestamp": "2026-11-12T17:59:30.7367936+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_established attempt=3 failures=0 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:59:15.5182081+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=3 failures=2 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:59:14.4710515+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_failed attempt=2 failures=2 reason=timeout delay_ms=1040"
+    },
+    {
+      "timestamp": "2026-11-12T17:58:54.4560857+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=2 failures=1 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:58:53.4834001+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_disconnected attempt=1 failures=1 reason=websocket_error delay_ms=970"
+    },
+    {
+      "timestamp": "2026-11-12T17:57:32.4016111+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "adapter_recreated"
+    },
+    {
+      "timestamp": "2026-11-12T17:57:31.4390897+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_established attempt=1 failures=0 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:57:30.8653081+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_attempt attempt=1 failures=0 reason=none delay_ms=0"
+    },
+    {
+      "timestamp": "2026-11-12T17:57:23.9334423+00:00",
+      "mode": "ACTIVE_CANDIDATE",
+      "event_name": "managed_adapter_channel",
+      "result": "channel_stopped attempt=1 failures=0 reason=caller_cancelled delay_ms=0"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "72fd9b5b-a81a-4cde-8387-7c0e2834d7fc"
+}

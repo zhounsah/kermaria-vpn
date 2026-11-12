@@ -1,0 +1,159 @@
+{
+  "at": "2026-11-12T18:07:44.2155828+00:00",
+  "computer": "KVP-MCTRL-LAB",
+  "services": [
+    {
+      "Name": "KermariaVpnControlApiLab",
+      "State": "Running",
+      "ProcessId": 5428,
+      "PathName": "\"C:\\Program Files\\KermariaVPN\\ControlApiLab\\Kermaria.ControlApi.exe\" --service-lab"
+    }
+  ],
+  "ips": [
+    {
+      "InterfaceAlias": "KVP Speed8 LAB eeef7c35570f40049cc354b2c7313af3",
+      "IPAddress": "10.254.88.1",
+      "PrefixLength": 30
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "IPAddress": "198.18.10.1",
+      "PrefixLength": 24
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixLength": 8
+    }
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 10
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 10
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "198.18.10.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "198.18.10.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "198.18.10.0/24",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 4
+    },
+    {
+      "DestinationPrefix": "127.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "127.0.0.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "127.0.0.0/8",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 1
+    },
+    {
+      "DestinationPrefix": "10.254.88.3/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 10
+    },
+    {
+      "DestinationPrefix": "10.254.88.1/32",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 10
+    },
+    {
+      "DestinationPrefix": "10.254.88.0/30",
+      "NextHop": "0.0.0.0",
+      "InterfaceIndex": 10
+    }
+  ],
+  "dns": [
+    {
+      "InterfaceAlias": "KVP Speed8 LAB eeef7c35570f40049cc354b2c7313af3",
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceAlias": "Ethernet",
+      "ServerAddresses": []
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "ServerAddresses": []
+    }
+  ],
+  "mtu": [
+    {
+      "InterfaceAlias": "KVP Speed8 LAB eeef7c35570f40049cc354b2c7313af3",
+      "NlMtu": 1500
+    }
+  ],
+  "hashes": [
+    {
+      "Path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\peer-qualified-35542820\\Speed8Peer.dll",
+      "Hash": "B469B8C0D069A39694B79D23B84E7B3886EE044F282A5C51517A7AFC405A4621"
+    }
+  ],
+  "peerLog": [
+    "{\"utc\":\"2026-11-12T18:06:46.4149288+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:06:51.4222657+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:06:56.4298924+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:01.4370466+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:06.4547801+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:11.4571043+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:16.4593213+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:21.4665868+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:26.4689843+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":4}}",
+    "{\"utc\":\"2026-11-12T18:07:31.4854893+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":8}}",
+    "{\"utc\":\"2026-11-12T18:07:36.5128448+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":8}}",
+    "{\"utc\":\"2026-11-12T18:07:41.52631+00:00\",\"event\":\"counters\",\"data\":{\"rxFrames\":97,\"rxBytes\":77560,\"txFrames\":97,\"txBytes\":77560,\"dropped\":8}}"
+  ],
+  "crlSync": {
+    "stampUtc": "2026-11-12T18:06:22.6009265+00:00",
+    "guest": "KVP-MCTRL-LAB",
+    "state": "ok",
+    "reason": "CRL_BASE_AND_DELTA_IMPORTED_CHAIN_ONLINE",
+    "baseSha256": "27EBEFD522701A16CB31BFA91D4A0EC503400B85FCE44CDF030A3A4D2B5726C1",
+    "deltaSha256": "78603270571F4DE816A3A8F18B5EF5455C6AA905DABA3D4CAA78BCE184DFB0F7",
+    "sourceAgeMinutes": 21.25,
+    "chainOnline": true
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "c0af9b09-349d-448e-adb5-9af2f527afce"
+}

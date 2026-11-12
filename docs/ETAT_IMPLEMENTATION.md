@@ -1,3 +1,13 @@
+## Speed8 0.8 — tunnel L3 natif et reconnexion WSS, 12 novembre 2026
+
+Le build `35542820`, dans le worktree `managed-adapters`, établit un tunnel QUIC TLS 1.3/mTLS réel entre KVP-SPEED8-CLI et KVP-MCTRL-LAB sur le vSwitch privé KVP-SPEED8. Le profil L3 est autorisé par signature avec l'identité AD CS existante. WSS transmet la configuration ; le client confirme la révision 1 appliquée, l'adresse 10.254.88.2/30 et la session connectée. ICMP 3/3, TCP avec contenu vérifié et UDP 8/8 réussissent par sens. MTU IPv4 1500 confirmé automatiquement ; retrait IP/route et restauration du MTU initial 65535 éprouvés avant reconnexion. DNS initiaux conservés et aucune route par défaut ajoutée.
+
+Trois passages iperf3 sur le build qualifié : médianes TCP **828,57 / 499,97 Mb/s** aller/retour ; UDP offert à 100 Mb/s reçu autour de 100 Mb/s, pertes maximales 0 / 0,078 %. Comparaison WireGuard sur les mêmes VM : **2610,32 / 2555,65 Mb/s**, avec différences de MTU et de préfixe documentées. Capture native finale : 367 paquets UDP 4438 sur les seules adresses de transport. Les tests sur fixtures restent identifiés séparément.
+
+Le canal WSS reprend automatiquement après coupure TCP 5089 de 45 s et redémarrage du contrôleur, sans redémarrage du service client. Le délai de poignée de main est borné, les tentatives instrumentées et le backoff progressif. Le flux CRL du laboratoire reconnaît les seules cartes Speed8 autorisées ; ses contrôles de signature, fraîcheur et révocation restent actifs.
+
+Le pair est LAB_ONLY, les autorisations sont temporaires et la reconnexion automatique du tunnel de données après expiration n'est pas qualifiée. Les certificats existants expirent le 18 novembre ; renouvellement à préparer avant le 16. La suite générale du journal rencontre un refus intermittent de remplacement de fichier Windows, également reproduit sur le journal inchangé ; aucune qualification générale de cette suite n'est revendiquée. Nettoyage des publications temporaires refusé par le contrôle automatique, fichiers conservés. [Rapport, commandes et limites](RAPPORT_SPEED8_TUNNEL_RECONNEXION_20261112.md).
+
 ## Mise à jour cliente 0.7.0 publiée — 10 novembre 2026
 
 Candidat MSI signé publié dans le catalogue SRV-25, révision 1 / séquence 1 ; approbation et publication enregistrées par l'API. Aucun rollout ni installation sur le poste utilisateur : essai de mise à jour laissé à l'administrateur. **Les trois protocoles ne sont pas déployés sur le serveur Windows** : client natif encore LAB_ONLY, admission et filtrage serveur à intégrer. Les qualifications Windows supplémentaires ont été arrêtées à la demande de limiter le chantier ; VM de travail arrêtées. [Paquet, publication et limites](MISE_A_JOUR_PROTOCOL_NATIVE_CANDIDATE_20261110.md).

@@ -1,0 +1,31 @@
+{
+  "machine": "KVP-MCTRL-LAB",
+  "logicalProcessors": 4,
+  "memoryBytes": 4293853184,
+  "processes": [
+    {
+      "ProcessName": "iperf3",
+      "Id": 1568,
+      "CPU": 17.859375,
+      "WorkingSet64": 8019968
+    },
+    {
+      "ProcessName": "Speed8Peer",
+      "Id": 5336,
+      "CPU": 143.40625,
+      "WorkingSet64": 63324160
+    }
+  ],
+  "certs": [
+    {
+      "subject": "CN=KVP-MCTRL-LAB.lab.home.bzh",
+      "notAfter": "2026-11-18T17:43:41.0000000Z",
+      "keyUsage": [
+        "Signature numérique (80)"
+      ]
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "7d2b69fa-714e-4dcd-bd93-7b2901a303ea"
+}

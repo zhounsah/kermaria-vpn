@@ -1,0 +1,12 @@
+{
+  "at": "2026-11-12T18:15:13.1490872+00:00",
+  "testProcesses": [],
+  "tunnel": {
+    "State": "Running",
+    "ProcessId": 4340
+  },
+  "peer": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "384dd2d4-9d70-4cdb-b9dd-6c7123f4a3e6"
+}

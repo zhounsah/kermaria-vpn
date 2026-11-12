@@ -1,0 +1,23 @@
+{
+  "at": "2026-11-12T17:58:31.7917347+00:00",
+  "ip": "10.254.88.2",
+  "prefix": 30,
+  "mtu": 1500,
+  "interfaceGuid": "{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}",
+  "processes": [
+    {
+      "ProcessName": "Kermaria.Agent",
+      "Id": 4340,
+      "CPU": 5.40625
+    }
+  ],
+  "hashes": [
+    {
+      "Path": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\client-qualified-35542820\\Kermaria.Agent.dll",
+      "Hash": "6982B622D82040C06BDA45D85A5643BAA4CBFA2414E3B1C1E93E88971E0D3DCD"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "85c3dfd2-81f6-4061-a7c6-0a556b27070c"
+}

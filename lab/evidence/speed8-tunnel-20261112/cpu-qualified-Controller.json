@@ -1,0 +1,1322 @@
+[
+  {
+    "utc": "2026-11-12T18:00:29.8438133+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 71,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 3.640625,
+        "WorkingSet64": 11505664
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 30.328125,
+        "WorkingSet64": 83726336
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:41.1645409+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 91,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 3.859375,
+        "WorkingSet64": 11505664
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 35.828125,
+        "WorkingSet64": 82960384
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:43.4763041+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 3.9375,
+        "WorkingSet64": 11362304
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 41.0,
+        "WorkingSet64": 83197952
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:45.7680097+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 1,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.0,
+        "WorkingSet64": 11403264
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 41.09375,
+        "WorkingSet64": 83161088
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:48.0471230+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 7,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.1875,
+        "WorkingSet64": 11403264
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 41.34375,
+        "WorkingSet64": 83116032
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:50.3410726+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.375,
+        "WorkingSet64": 11374592
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 41.53125,
+        "WorkingSet64": 82714624
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:52.6228977+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.453125,
+        "WorkingSet64": 11374592
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 41.75,
+        "WorkingSet64": 82542592
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:54.9017575+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 5,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.5,
+        "WorkingSet64": 11350016
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 41.78125,
+        "WorkingSet64": 82612224
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:57.1927481+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 7,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.640625,
+        "WorkingSet64": 11403264
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 42.84375,
+        "WorkingSet64": 82685952
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:00:59.4868023+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.84375,
+        "WorkingSet64": 11403264
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 44.03125,
+        "WorkingSet64": 82821120
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:01.7681716+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 4.984375,
+        "WorkingSet64": 11403264
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 45.375,
+        "WorkingSet64": 82657280
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:04.0728033+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 50,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 5.25,
+        "WorkingSet64": 11374592
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 46.6875,
+        "WorkingSet64": 81563648
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:06.3525963+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 82,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 5.609375,
+        "WorkingSet64": 11538432
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 48.5625,
+        "WorkingSet64": 81997824
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:08.6602229+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 76,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 6.40625,
+        "WorkingSet64": 11538432
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 53.21875,
+        "WorkingSet64": 82198528
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:10.9572921+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 93,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 7.234375,
+        "WorkingSet64": 11538432
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 58.015625,
+        "WorkingSet64": 82128896
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:13.2395956+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 75,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 8.0,
+        "WorkingSet64": 11538432
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 62.359375,
+        "WorkingSet64": 82141184
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:15.5342697+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 8.4375,
+        "WorkingSet64": 11403264
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 64.625,
+        "WorkingSet64": 82108416
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:17.8121214+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 67,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 8.6875,
+        "WorkingSet64": 11558912
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 69.703125,
+        "WorkingSet64": 82141184
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:20.1055397+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 64,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 8.875,
+        "WorkingSet64": 11542528
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 75.109375,
+        "WorkingSet64": 84504576
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:22.4291023+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 92,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.0,
+        "WorkingSet64": 11542528
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 80.109375,
+        "WorkingSet64": 82530304
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:24.7235900+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 93,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.203125,
+        "WorkingSet64": 11386880
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 84.96875,
+        "WorkingSet64": 82427904
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:27.0108792+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 17,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.265625,
+        "WorkingSet64": 11382784
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 85.0625,
+        "WorkingSet64": 82468864
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:29.2904142+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 6,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.453125,
+        "WorkingSet64": 11382784
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 85.359375,
+        "WorkingSet64": 82513920
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:31.5842647+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 24,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.625,
+        "WorkingSet64": 11382784
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 85.640625,
+        "WorkingSet64": 82485248
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:33.8670924+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.6875,
+        "WorkingSet64": 11382784
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 85.765625,
+        "WorkingSet64": 81543168
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:36.1460917+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 5,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 9.8125,
+        "WorkingSet64": 11395072
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 86.0,
+        "WorkingSet64": 81420288
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:38.4278952+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 10.046875,
+        "WorkingSet64": 11440128
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 86.859375,
+        "WorkingSet64": 81440768
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:40.7078007+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 1,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 10.265625,
+        "WorkingSet64": 11440128
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 88.125,
+        "WorkingSet64": 80613376
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:43.0018659+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 10.46875,
+        "WorkingSet64": 11440128
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 89.359375,
+        "WorkingSet64": 81915904
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:45.2820594+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 12,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 10.625,
+        "WorkingSet64": 11415552
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 90.5,
+        "WorkingSet64": 81788928
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:47.5709185+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 93,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 11.0625,
+        "WorkingSet64": 11579392
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 92.78125,
+        "WorkingSet64": 80551936
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:49.8534126+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 73,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 11.796875,
+        "WorkingSet64": 11530240
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 97.71875,
+        "WorkingSet64": 80367616
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:52.1385562+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 82,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 12.71875,
+        "WorkingSet64": 11530240
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 102.21875,
+        "WorkingSet64": 80330752
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:54.4374846+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 89,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 13.609375,
+        "WorkingSet64": 11530240
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 106.65625,
+        "WorkingSet64": 80130048
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:56.7259286+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 14.046875,
+        "WorkingSet64": 11390976
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 109.046875,
+        "WorkingSet64": 79794176
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:01:58.9987373+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 88,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 14.5,
+        "WorkingSet64": 11546624
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 114.125,
+        "WorkingSet64": 80273408
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:01.3093998+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 78,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 14.703125,
+        "WorkingSet64": 11546624
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 119.40625,
+        "WorkingSet64": 80228352
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:03.6074739+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 81,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 14.84375,
+        "WorkingSet64": 11546624
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 124.4375,
+        "WorkingSet64": 78974976
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:05.8935017+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 72,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.03125,
+        "WorkingSet64": 11419648
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 129.65625,
+        "WorkingSet64": 77942784
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:08.1782911+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.078125,
+        "WorkingSet64": 11448320
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 129.78125,
+        "WorkingSet64": 78581760
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:10.4571264+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.171875,
+        "WorkingSet64": 11448320
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 129.96875,
+        "WorkingSet64": 78704640
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:12.7390247+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.296875,
+        "WorkingSet64": 11448320
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 130.140625,
+        "WorkingSet64": 78553088
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:15.0420168+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.359375,
+        "WorkingSet64": 11448320
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 130.296875,
+        "WorkingSet64": 77127680
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:17.3269470+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 1,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.453125,
+        "WorkingSet64": 11423744
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 130.421875,
+        "WorkingSet64": 76435456
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:19.6173145+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 1,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.5625,
+        "WorkingSet64": 11481088
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 131.34375,
+        "WorkingSet64": 76316672
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:21.9064035+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 51,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.703125,
+        "WorkingSet64": 11481088
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 132.421875,
+        "WorkingSet64": 75984896
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:24.1899645+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 6,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 15.90625,
+        "WorkingSet64": 11481088
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 133.234375,
+        "WorkingSet64": 76029952
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:26.4825048+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 12,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.0625,
+        "WorkingSet64": 11423744
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.28125,
+        "WorkingSet64": 76222464
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:28.7636048+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.0625,
+        "WorkingSet64": 11423744
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.28125,
+        "WorkingSet64": 75313152
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:31.0551896+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.078125,
+        "WorkingSet64": 11423744
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.28125,
+        "WorkingSet64": 74805248
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:33.3455601+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 1,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.078125,
+        "WorkingSet64": 11423744
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.28125,
+        "WorkingSet64": 74297344
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:35.6315040+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.078125,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.28125,
+        "WorkingSet64": 74027008
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:37.9168410+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 34,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.109375,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.3125,
+        "WorkingSet64": 77275136
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:40.2035898+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 7,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.125,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.3125,
+        "WorkingSet64": 77246464
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:42.4963779+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 2,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.140625,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.3125,
+        "WorkingSet64": 73162752
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:44.7816668+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.140625,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.3125,
+        "WorkingSet64": 72904704
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:47.0717007+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.140625,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.3125,
+        "WorkingSet64": 72073216
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:49.3542643+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.140625,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.3125,
+        "WorkingSet64": 71573504
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:51.6445578+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.15625,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.328125,
+        "WorkingSet64": 71200768
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  },
+  {
+    "utc": "2026-11-12T18:02:53.9414351+00:00",
+    "logicalProcessors": 4,
+    "guestCpuPercent": 0,
+    "processes": [
+      {
+        "ProcessName": "iperf3",
+        "Id": 5400,
+        "CPU": 16.15625,
+        "WorkingSet64": 11399168
+      },
+      {
+        "ProcessName": "Speed8Peer",
+        "Id": 6172,
+        "CPU": 134.328125,
+        "WorkingSet64": 70737920
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "de784457-4f42-46ea-a41c-02e97da9e69a"
+  }
+]

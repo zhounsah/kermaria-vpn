@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-12T17:56:17.8384898+00:00",
+  "processRemaining": 0,
+  "ips": [],
+  "routes": [],
+  "log": [
+    "{\"mode\":\"LAB_ONLY\",\"event\":\"observation\",\"data\":{\"Negotiated\":true,\"InterfaceIndex\":21,\"TxBytes\":9307266540,\"RxBytes\":9315293560,\"LastHandshake\":\"2026-11-12T18:55:31.1801883+01:00\"}}",
+    "{\"mode\":\"LAB_ONLY\",\"event\":\"observation\",\"data\":{\"Negotiated\":true,\"InterfaceIndex\":21,\"TxBytes\":9307266540,\"RxBytes\":9315293592,\"LastHandshake\":\"2026-11-12T18:55:31.1801883+01:00\"}}",
+    "{\"mode\":\"LAB_ONLY\",\"event\":\"observation\",\"data\":{\"Negotiated\":true,\"InterfaceIndex\":21,\"TxBytes\":9307266572,\"RxBytes\":9315293624,\"LastHandshake\":\"2026-11-12T18:55:31.1801883+01:00\"}}",
+    "{\"mode\":\"LAB_ONLY\",\"event\":\"stop_requested\",\"data\":{}}",
+    "{\"mode\":\"LAB_ONLY\",\"event\":\"cleaned\",\"data\":{}}"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "fb32a569-387d-4729-84f3-ed8de5e24882"
+}
