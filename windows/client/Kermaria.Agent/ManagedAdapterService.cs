@@ -115,7 +115,15 @@ internal static partial class ManagedAdapterService
             }
             try
             {
-                await ConnectUntilStoppedAsync(initial, worker, audit, stop);
+                var channel = ConnectUntilStoppedAsync(initial, worker, audit, lifetime.Token);
+                if (restoring is not null && await Task.WhenAny(channel, restoring) == restoring && !lifetime.IsCancellationRequested)
+                {
+                    audit("native_restore_stopped");
+                    await lifetime.CancelAsync();
+                    await restoring;
+                    throw new InvalidOperationException("Rapprochement natif arrêté prématurément.");
+                }
+                await channel;
             }
             finally
             {

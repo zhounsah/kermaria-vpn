@@ -320,8 +320,8 @@ internal sealed class WintunMtuLease
                 await Task.Delay(100, deadline.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
-        { throw new InvalidDataException("MTU IPv4 Wintun initial indisponible"); }
+        catch (OperationCanceledException error) when (!stop.IsCancellationRequested)
+        { throw new TimeoutException("MTU IPv4 Wintun initial indisponible ; aucune modification effectuée.", error); }
     }
 
     private static async Task WaitForAsync(Func<CancellationToken, Task<int>> read, int expected, int previous, CancellationToken stop)

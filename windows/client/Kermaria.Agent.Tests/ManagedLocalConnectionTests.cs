@@ -49,6 +49,11 @@ internal static class ManagedLocalConnectionTests
             try { invalid.Validate(DateTimeOffset.UtcNow); throw new Exception("Fichier invalide accepté."); } catch (InvalidDataException) { }
         }
         try { L3ActiveControlPipe.Parse(wire.Replace("EnrollManagedMachine", "Status"), new string('C', 64)); throw new Exception("Champ d’enrôlement sur Status accepté."); } catch (InvalidDataException) { }
+        Check(ManagedWintunExecutor.IsRecoveryFailure(new OperationCanceledException(), CancellationToken.None));
+        using var stopped = new CancellationTokenSource(); stopped.Cancel();
+        Check(!ManagedWintunExecutor.IsRecoveryFailure(new OperationCanceledException(), stopped.Token));
+        Check(!ActiveConnectionPolicy.Retryable(new System.Security.Authentication.AuthenticationException("fixture")));
+        Check(ActiveConnectionPolicy.Retryable(new OperationCanceledException()));
         Console.WriteLine("PASS : profils attribués, permissions, révisions, isolation, protocole et états réels (tests de contrats).");
     }
 }

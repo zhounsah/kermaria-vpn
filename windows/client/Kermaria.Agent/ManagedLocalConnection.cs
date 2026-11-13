@@ -125,7 +125,7 @@ internal sealed partial class ManagedWintunExecutor
                 localIntents[id] = intent with { Failures = 0, RetryAt = default };
                 audit("local_connection_reconnected");
             }
-            catch (Exception error) when (NativeError(error))
+            catch (Exception error) when (IsRecoveryFailure(error, stop))
             {
                 if (!ActiveConnectionPolicy.Retryable(error)) localIntents.Remove(id);
                 else localIntents[id] = intent with { Failures = Math.Min(5, intent.Failures + 1),

@@ -3,6 +3,7 @@ using Kermaria.Agent;
 if (args.Contains("--managed-local"))
 {
     ManagedLocalConnectionTests.Run();
+    await MtuStartupTests.RunAsync();
     return;
 }
 if (args.Contains("--mac-selection"))

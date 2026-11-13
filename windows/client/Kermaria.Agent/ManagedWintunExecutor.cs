@@ -335,7 +335,7 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
                             bootFailures = 0;
                             audit("always_on_connected");
                         }
-                        catch (Exception error) when (NativeError(error))
+                        catch (Exception error) when (IsRecoveryFailure(error, stop))
                         {
                             if (ActiveConnectionPolicy.Retryable(error))
                             {
@@ -344,12 +344,14 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
                             }
                             else
                                 suppressedBootRevision = config.Revision;
-                            audit("always_on_unavailable");
+                            audit($"always_on_unavailable:{error.GetType().Name}:{error.HResult:X8}");
                         }
                     }
                 }
             }
-            catch (Exception error) when (NativeError(error)) { audit("adapter_inventory_unavailable"); }
+            catch (Exception error) when (NativeError(error)) { audit($"adapter_inventory_unavailable:{error.GetType().Name}:{error.HResult:X8}"); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+            catch (Exception error) { audit($"native_restore_fatal:{error.GetType().Name}:{error.HResult:X8}"); throw; }
             finally { gate.Release(); }
         }
     }
@@ -640,6 +642,9 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
 
     private Guid RequestedGuid(ManagedAdapter adapter) =>
         new(SHA256.HashData(Encoding.UTF8.GetBytes($"Kermaria VPN managed Wintun v1\n{scope.EnrollmentId:D}\n{adapter.Id:D}")).AsSpan(0, 16));
+
+    internal static bool IsRecoveryFailure(Exception error, CancellationToken stop) =>
+        NativeError(error) || error is OperationCanceledException && !stop.IsCancellationRequested;
 
     private static bool NativeError(Exception error) => error is IOException or InvalidDataException or System.Text.Json.JsonException or ManagementException or
         NetworkInformationException or Win32Exception or InvalidOperationException or UnauthorizedAccessException or
