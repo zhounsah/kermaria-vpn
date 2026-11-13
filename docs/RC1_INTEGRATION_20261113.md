@@ -33,24 +33,64 @@ Les branches originales, les machines de production et main restent inchanges.
 - Kermaria.Agent.Tests : --managed-local PASS.
 - Kermaria.Agent.Tests : suite par defaut PASS.
 - Kermaria.ControlApi.IntegrationTests : --native-hub-address-plan PASS.
-- server/web : npm test, 50/50 PASS.
+- server/web : npm test, 55/55 PASS apres integration Rust.
 
 Commande reproductible : scripts/Test-RC1-Integration.ps1.
 Les preuves originelles des branches restent dans leurs dossiers respectifs.
 Ces tests ne demontrent pas un VPN natif unifie ni un deploiement sur VM.
 
+## Avancement de convergence Rust / Speed8 (13 novembre 2026)
+
+- Branche source : codex/rc1-rust-speed8-20261113, livraison fdbce94d.
+- Reception : fast-forward local de la branche integration/v08-rc1-20261113
+  de 6ca79fbe a fdbce94d. Pas de conflit, aucune modification de main
+  ou des machines de production.
+- Fonctionnalites recues : rustls-cng 0.7.1 sans export des cles TLS,
+  port Wintun local relie au fabric Rust, controle des generations, intentions
+  durables Web, approbation separee Ed25519, revocation effective du plan de
+  donnees, et protection ACL des archives de staging.
+- Preuves de la campagne source sur les 2 VM Speed8 : hub speed8-l3,
+  port distant 801, port local 800, ICMP 3/3 par sens, TCP 32768 octets
+  verifies, UDP 8/8 par sens ; revocation de politique revision 2,
+  retrait de l'IP cliente et refus de reconnexion, persistance au redemarrage.
+  Le canal WSS demeure actif. Ces preuves ne constituent PAS une execution
+  de toute la campagne native sur le nouveau HEAD d'integration.
+- Revalidation locale sur le HEAD integre : script
+  scripts/Test-RC1-Integration.ps1 -NoRestore, exit 0. Agent, WPF et API
+  Release 0 erreur / 0 avertissement, 105 assertions multiprotocoles,
+  selection, tests locaux geres, Winsock, suite Agent, test d'adressage hub
+  et 55/55 tests Web PASS.
+- Rapport natif original : docs/RC1_RUST_SPEED8_RESULTATS_20261113.md.
+  Manifeste : lab/evidence/rc1-rust-speed8-20261113.
+- Rust source : 108 tests PASS et quatre tests ignores declares dans
+  la campagne originale ; non relances ici.
+- RESTE : ouvrir une session Windows interactive pour exercer les boutons
+  WPF contre Rust ; campagne de reconnexion reseau explicitement FAIL pour
+  automatisation ; edition MAC/ACL native distincte, provisionnement vierge,
+  et qualification MSI integrated non prouves.
+- Staging : acces trop large du groupe Utilisateurs sur une archive de
+  campagne constate et corrige ; runtime tokens remplaces ; pas d'audit
+  retroactif permettant d'exclure une lecture precedente. Nettoyage des
+  payloads non execute car refuse par politique ; ne pas tenter de le
+  contourner sans autorisation appropriee.
 ## Gates RC1 encore ouverts
 
-P0. KVD2 / pilote NDIS 0.8.1.1 : preuve native existante mais cycle PnP FAIL
-     (revoke_unconfirmed apres KVX1 refuse). Ne pas inclure dans un MSI RC1
-     suppose fonctionnel avant correction et nouveau test.
-P0. Administration Rust complete : le parcours Web -> moteur Rust est prouve
-     en loopback sur une campagne separee ; le controleur Speed8 parle encore
-     a un pair QUIC Windows LAB_ONLY, pas au moteur Rust de production.
-P0. Signature CNG non exportable du serveur Speed8 : ne jamais exporter la
-     cle pour contourner l'incompatibilite PKCS#8. Concevoir un fournisseur
-     de signature Windows / une identite serveur distincte approuvee,
-     puis verifier handshake mTLS et revocation de donnees.
+P0. KVD2 / pilote NDIS 0.8.1.2 : kernel et agent corriges, WDK Debug/Release,
+     InfVerif/Inf2Cat et signatures LAB PASS ; nouveau SYS charge sous Verifier
+     sur Windows A. Premier cycle PnP avec nouvelle session et trafic 184 Mb/s
+     observe, mais campagne multi-cycle automatique et test negatif natif
+     non qualifies. Correctif conserve dans codex/rc1-pnp-recovery-20261113,
+     HORS de cette branche RC1. Ne pas commercialiser le pilote.
+P0. Parcours Web / moteur Rust / service Windows 0.8.4 Speed8 :
+     PASS sur une campagne LAB integree distincte avec trafic IP reel
+     bidirectionnel et revocation des donnees signee, avec identite serveur CNG
+     non exportable. Les commits Rust ont ete integres par fast-forward
+     6ca79fbe -> fdbce94d ; la preuve reste celle de la branche source.
+     L'interface WPF visible n'a pas ete exercee sur ce meme banc :
+     la qualification produit de bout en bout demeure PARTIAL.
+P0. Clippy Rust strict : quatre alertes structurelles conservees,
+     dont fonction de proposition de changement de port a dix parametres.
+     fmt passe, mais ne pas annoncer lint strict PASS.
 P1. Premiere installation vierge : certificat machine, profil signe et
      enrôlement doivent pouvoir etre provisionnes sans prereglage manuel.
 P1. Protocoles standards : WireGuard a une preuve native isolee ; IKEv2 et
