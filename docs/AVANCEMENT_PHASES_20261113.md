@@ -61,3 +61,9 @@ obtenues par une voie autorisée distincte du signataire rev3 refusé.
 ## Politique de fusion
 
 La convergence de la RC1 a une couverture de compilation et de contrats ; elle n'est **pas** une release qualifiée. Les rapports de recette peuvent rejoindre la branche principale, sans promouvoir automatiquement le code du pilote KVD2 ni le signataire rev3 actuellement bloqué. Le mode Web de démonstration est accessible uniquement via ui_mock=LAB_ONLY, utilise des données fictives et ne constitue aucune preuve de fonctionnement VPN.
+
+## Prévol de clôture native 11/12 — 13 novembre 2026
+
+Le [rapport de clôture conditionnelle](CLOTURE_PHASES_11_12_20261113.md) documente le contrôle de la topologie KVP-SPEED8 en lecture seule : les trois identités Hyper-V correspondent, le commutateur est Private, mais le serveur Speed8 est Off et aucun checkpoint n'est présent sur les trois VM. Le résultat machine est [NO_GO](../lab/evidence/s11-s12-native-readiness-20261113/hyperv-prerequisites.json). Les certificats/CRL, la politique signée en cours et les tests de restauration restent non vérifiés.
+
+Un correctif de robustesse 12.2 borne l'attente de nettoyage à l'arrêt même lorsque le backend ignore le jeton d'annulation. Test Always On non coopératif PASS ; aucune mise en réseau ni connexion VPN native n'est revendiquée. La phase 10 reste suspendue.

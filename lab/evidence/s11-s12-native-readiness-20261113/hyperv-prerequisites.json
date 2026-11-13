@@ -1,0 +1,82 @@
+{
+  "schema": "kermaria-s11-s12-native-prerequisites-v1",
+  "readOnly": true,
+  "host": "KERMARIA-SRV-01",
+  "checkedAtUtc": "2026-11-13T20:54:34.6631029+00:00",
+  "phase10Suspended": true,
+  "infrastructurePrerequisitesPass": false,
+  "restorationTested": false,
+  "guestAccessVerified": false,
+  "signedPolicyVerified": false,
+  "certificatesAndCrlVerified": false,
+  "nativeReadiness": "NO_GO",
+  "nativeVpnQualified": false,
+  "machines": [
+    {
+      "name": "KVP-MANAGED-CTRL-LAB",
+      "expectedVmId": "0634154f-b832-42cd-8d81-d556349e5a4f",
+      "actualVmId": "0634154f-b832-42cd-8d81-d556349e5a4f",
+      "state": "Running",
+      "checkpoints": 0,
+      "switches": [
+        {
+          "adapter": "Network Adapter",
+          "switchName": "KVP-SPEED8",
+          "switchType": "Private"
+        }
+      ],
+      "issues": [
+        "point_de_reprise_absent"
+      ]
+    },
+    {
+      "name": "KVP-SPEED8-CLIENT-20261110",
+      "expectedVmId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "actualVmId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "state": "Running",
+      "checkpoints": 0,
+      "switches": [
+        {
+          "adapter": "Network Adapter",
+          "switchName": "KVP-SPEED8",
+          "switchType": "Private"
+        }
+      ],
+      "issues": [
+        "point_de_reprise_absent"
+      ]
+    },
+    {
+      "name": "KVP-SPEED8-SERVER-20261110",
+      "expectedVmId": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+      "actualVmId": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+      "state": "Off",
+      "checkpoints": 0,
+      "switches": [
+        {
+          "adapter": "Network Adapter",
+          "switchName": "KVP-SPEED8",
+          "switchType": "Private"
+        }
+      ],
+      "issues": [
+        "vm_arretee",
+        "point_de_reprise_absent"
+      ]
+    }
+  ],
+  "infrastructureIssues": [
+    "KVP-MANAGED-CTRL-LAB: point_de_reprise_absent",
+    "KVP-SPEED8-CLIENT-20261110: point_de_reprise_absent",
+    "KVP-SPEED8-SERVER-20261110: vm_arretee",
+    "KVP-SPEED8-SERVER-20261110: point_de_reprise_absent"
+  ],
+  "remainingGates": [
+    "restauration_checkpoint_non_testee",
+    "acces_invite_independant_non_verifie",
+    "politique_signee_actuelle_non_verifiee",
+    "certificats_et_CRL_non_verifies",
+    "consentement_cible_et_retour_arriere_natif_non_etablis",
+    "trafic_L3_AlwaysOn_multiprotocole_HA_non_prouve"
+  ]
+}
