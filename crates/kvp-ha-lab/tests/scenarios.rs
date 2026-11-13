@@ -100,6 +100,26 @@ fn ownership_returns_only_after_new_fence_and_new_election() {
 }
 
 #[test]
+fn same_owner_recovery_requires_verified_fencing_before_rotating_epoch() {
+    let mut c = LabCluster::new();
+    c.acquire(Node::A).unwrap();
+    let old_epoch = c.term();
+    c.restart(Node::A);
+    c.set_fence(false, true);
+    assert_eq!(c.acquire(Node::A), Err(Error::FenceUnavailable));
+    assert_eq!(c.term(), old_epoch);
+    assert!(!c.active(Node::A));
+    c.set_fence(true, false);
+    assert_eq!(c.acquire(Node::A), Err(Error::FenceUnverified));
+    assert_eq!(c.term(), old_epoch);
+    c.set_fence(true, true);
+    c.acquire(Node::A).unwrap();
+    assert_eq!(c.term(), old_epoch + 1);
+    assert!(!c.access_accepts(Node::A, old_epoch));
+    assert!(c.active(Node::A));
+}
+
+#[test]
 fn all_partition_and_fence_combinations_remain_exclusive() {
     for between in [false, true] {
         for wa in [false, true] {

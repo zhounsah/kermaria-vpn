@@ -142,21 +142,21 @@ impl LabCluster {
             return Err(Error::NoQuorum);
         }
         if let Some(previous) = self.owner {
-            if previous != node {
-                if !self.fence_available {
-                    self.log("fence_unavailable", previous);
-                    return Err(Error::FenceUnavailable);
-                }
-                // An acknowledged command is deliberately insufficient: observe the effect.
-                if self.fence_effective {
-                    self.access.isolated[previous.index()] = true;
-                }
-                if self.access.accepts(previous, self.term) {
-                    self.log("fence_unverified", previous);
-                    return Err(Error::FenceUnverified);
-                }
-                self.log("fence_effect_verified", previous);
+            // A matching node name after restart does not prove the previous
+            // incarnation has stopped. Require the same fence as a failover.
+            if !self.fence_available {
+                self.log("fence_unavailable", previous);
+                return Err(Error::FenceUnavailable);
             }
+            // An acknowledged command is deliberately insufficient: observe the effect.
+            if self.fence_effective {
+                self.access.isolated[previous.index()] = true;
+            }
+            if self.access.accepts(previous, self.term) {
+                self.log("fence_unverified", previous);
+                return Err(Error::FenceUnverified);
+            }
+            self.log("fence_effect_verified", previous);
         }
         self.term = self.term.checked_add(1).expect("LAB_ONLY term exhausted");
         self.owner = Some(node);
