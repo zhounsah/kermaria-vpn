@@ -107,3 +107,50 @@ Ne pas fusionner globalement des branches divergentes. Rapprocher les commits
 par perimetre, restaurer une couverture de test commune, puis lancer une
 qualification native unique sur des binaires dont les empreintes correspondent
 au commit integre. Pas de merge vers main avant gates P0.
+## Convergence UX et lecture des hubs (13 novembre 2026)
+
+Le cahier des charges produit est confirme : un hub est une destination
+logique commune pour les protocoles que la politique autorise, avec une
+identite, des droits et des transports differents. Aucun protocole
+n'est ajoute implicitement depuis le catalogue global.
+
+Commits integres sans conflit :
+- bc69539f : selection WPF hub -> protocole autorise -> profil et
+  diagnostic plus utile ; panneau d'adaptateurs clarifie.
+- 4a5ff57d : nouveau GET Rust /internal/v1/hub-protocols
+  derive de la politique signée, proxy Control API role admin
+  /api/v1/engine/hub-protocols, affichage Web page Hubs, acces visible
+  a l'editeur de cartes L2/L3 de la console Web.
+
+Resultats observes sur la branche integree :
+- scripts/Test-RC1-Integration.ps1 -NoRestore : exit 0,
+  builds Agent/WPF/API sans erreur ni avertissement,
+  controles locaux et multiprotocoles PASS, 61/61 tests Web.
+- Tests WPF supplementaires : PASS, un hub pour QUIC/WireGuard,
+  isolement entre organisations et pas de permission implicite.
+- Cargo test kvp-server --lib : 25/25 PASS, y compris refus
+  d'un jeton incorrect, autre organisation et absence de
+  politique signee ; cargo check kvp-server : PASS.
+- Web TypeScript/Vite build PASS.
+
+Limites reelles (aucun PASS natif revendique pour ce nouveau HEAD) :
+- Pas de nouveaux binaires installes dans les VM Speed8.
+- La politique LAB du client Speed8 est expiree depuis 07:49:58
+  Europe/Paris le 13 novembre, et la revocation de donnee issue de
+  la campagne precedente est persistante en revision 2.
+- Le serveur Rust a ete arrete lors du retour au baseline : il faut
+  une nouvelle campagne autorisee et une revision signee MONOTONE,
+  sans reinstaller la revision 1 ni effacer le journal anti-rejeu.
+- L'endpoint expose une liste d'autorisations effectives en lecture
+  seule, PAS encore un assistant de signature des AllowedProtocols.
+  Le L2TP/IPsec Windows RAS n'utilise pas encore ce contrat Rust.
+- Les commandes reelles de creation de cartes dans la console Web
+  passent par le brouillon central, la publication, l'ordre
+  d'application et les observations du poste. Pas de preuve
+  native d'une nouvelle carte dans ce lot ; pas de creation
+  locale directe lorsque manage_adapters=false.
+- Aucun MSI RC1 integre, aucune recette WPF visible contre ce HEAD.
+- L2 KVD2 PnP 0.8.1.2 reste dans la branche dediee, PARTIAL.
+
+Source technique et resultats :
+docs/RC1_HUB_UX_DIAGNOSTIC_20261113.md
