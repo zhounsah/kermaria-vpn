@@ -1,0 +1,26 @@
+[
+  {
+    "Path": "target/debug/kvp-server-active.exe",
+    "Bytes": 150761492,
+    "Sha256": "B6AC22AA574DAC1A3FD6875A39686B37ECE5B278A9BB3B431CDFE564FE469115",
+    "LastWriteUtc": "2026-11-13T23:22:39.7036266Z"
+  },
+  {
+    "Path": "target/debug/kvp-server-lab.exe",
+    "Bytes": 150592944,
+    "Sha256": "34FA7D97AA6FC85FF90EB1709770D5356E8C54E52A55158478423E4BEE19B2E7",
+    "LastWriteUtc": "2026-11-13T23:20:57.7070581Z"
+  },
+  {
+    "Path": "windows/client/.ssl-tls-primary-build/bin/Kermaria.Agent/release/Kermaria.Agent.exe",
+    "Bytes": 162304,
+    "Sha256": "50FB0F336FCF3E10FA39A93A594BA67872239E55CB843458DEEA1DDC1A2D9E28",
+    "LastWriteUtc": "2026-11-13T23:18:39.2451088Z"
+  },
+  {
+    "Path": "windows/client/.ssl-tls-primary-build/bin/Kermaria.Agent/release/Kermaria.Agent.dll",
+    "Bytes": 1004032,
+    "Sha256": "9BD8B6AF576E37296EA4C60D729A99C0D231C5FDF30CF374A309337D703E0979",
+    "LastWriteUtc": "2026-11-13T23:18:39.2415935Z"
+  }
+]

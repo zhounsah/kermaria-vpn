@@ -33,6 +33,54 @@ pub struct ListenerConfig {
     pub listeners: Vec<ListenerSpec>,
 }
 impl ListenerConfig {
+    /// Bootstrap a new deployment with TLS only. Explicit persisted listener
+    /// configurations are loaded by the caller and never rewritten here.
+    pub fn ssl_tls(addresses: &[SocketAddr]) -> Self {
+        Self {
+            schema_version: 1,
+            revision: 1,
+            listeners: addresses
+                .iter()
+                .enumerate()
+                .map(|(index, address)| ListenerSpec {
+                    id: format!("ssl-tls-{index}"),
+                    enabled: true,
+                    transport: "tls_tcp".into(),
+                    bind: address.ip(),
+                    port: address.port(),
+                    certificate_ref: "configured".into(),
+                })
+                .collect(),
+        }
+    }
+
+    /// An existing document wins, including its revision. create_new prevents
+    /// replacing an administrator's configuration or following a link.
+    pub fn provision_ssl_tls(
+        path: &std::path::Path,
+        addresses: &[SocketAddr],
+        active: bool,
+    ) -> std::io::Result<()> {
+        let config = Self::ssl_tls(addresses);
+        config.validate(active).map_err(std::io::Error::other)?;
+        if !path.is_absolute() {
+            return Err(std::io::Error::other("absolute listener path required"));
+        }
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(mut file) => {
+                serde_json::to_writer(&mut file, &config)?;
+                file.write_all(b"\n")?;
+                file.sync_all()
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn validate(&self, active: bool) -> Result<(), ServerError> {
         if self.schema_version != 1
             || self.revision == 0
@@ -152,14 +200,8 @@ impl ListenerController {
         }
         let config: ListenerConfig = serde_json::from_slice(&std::fs::read(&path)?)?;
         config.validate(identity.active)?;
-        if identity.lab_active_alpn
-            && (identity.active
-                || config
-                    .listeners
-                    .iter()
-                    .any(|x| x.enabled && x.transport != "quic_udp"))
-        {
-            return Err("compatibilité Windows LAB_ONLY exclusivement QUIC".into());
+        if identity.lab_active_alpn && (identity.active || identity.crl.is_none()) {
+            return Err("compatibilité Windows LAB_ONLY : mode isolé et CRL obligatoires".into());
         }
         let live = stage(&config, &identity, &[]).await?;
         let current = Arc::new(Runtime {
@@ -334,7 +376,18 @@ async fn stage(
         }
         let address = SocketAddr::new(spec.bind, spec.port);
         let socket = if spec.transport == "tls_tcp" {
-            Socket::Tls(
+            Socket::Tls(if identity.lab_active_alpn {
+                kvp_transport_quic::tls_tcp::Endpoint::bind_certified_windows_lab(
+                    address,
+                    identity.certificate.clone(),
+                    identity.ca.clone(),
+                    identity
+                        .crl
+                        .clone()
+                        .ok_or(kvp_transport_quic::Error::TlsConfiguration)?,
+                )
+                .await?
+            } else {
                 kvp_transport_quic::tls_tcp::Endpoint::bind_certified(
                     address,
                     identity.certificate.clone(),
@@ -342,8 +395,8 @@ async fn stage(
                     identity.crl.clone(),
                     identity.active,
                 )
-                .await?,
-            )
+                .await?
+            })
         } else {
             Socket::Quic(kvp_transport_quic::server_endpoint_certified(
                 address,

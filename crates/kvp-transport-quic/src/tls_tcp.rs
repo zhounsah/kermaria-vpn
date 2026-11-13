@@ -66,6 +66,28 @@ impl Endpoint {
         crl: Option<CertificateRevocationListDer<'static>>,
         active: bool,
     ) -> Result<Self, Error> {
+        Self::bind_protocol(address, certificate, ca, crl, active, false).await
+    }
+
+    /// Windows KVP3 in an isolated laboratory. This changes the wire ALPN,
+    /// never the permitted addresses or the requirement for a fresh client CRL.
+    pub async fn bind_certified_windows_lab(
+        address: SocketAddr,
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>,
+        crl: CertificateRevocationListDer<'static>,
+    ) -> Result<Self, Error> {
+        Self::bind_protocol(address, certificate, ca, Some(crl), false, true).await
+    }
+
+    async fn bind_protocol(
+        address: SocketAddr,
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>,
+        crl: Option<CertificateRevocationListDer<'static>>,
+        active: bool,
+        windows_lab: bool,
+    ) -> Result<Self, Error> {
         if address.port() == 0
             || !(address.ip().is_loopback()
                 || crate::is_isolated_lab_ip(address.ip())
@@ -75,7 +97,7 @@ impl Endpoint {
         }
         let mut verifier =
             rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?));
-        if active && crl.is_none() {
+        if (active || windows_lab) && crl.is_none() {
             return Err(Error::TlsConfiguration);
         }
         if let Some(crl) = crl {
@@ -86,7 +108,7 @@ impl Endpoint {
             rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
                 .with_client_cert_verifier(verifier)
                 .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
-        tls.alpn_protocols = if active {
+        tls.alpn_protocols = if active || windows_lab {
             vec![crate::ALPN_ACTIVE_V3.to_vec()]
         } else {
             vec![crate::ALPN_V3.to_vec(), crate::ALPN.to_vec()]
@@ -100,7 +122,7 @@ impl Endpoint {
         Ok(Self {
             listener: Arc::new(listener),
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(tls)),
-            active,
+            active: active || windows_lab,
         })
     }
     pub async fn accept(

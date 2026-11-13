@@ -1,0 +1,89 @@
+{
+  "Base": "a01b299e330907735b4c538e26e4c592884cccea",
+  "Branch": "feat/ssl-tls-primary-20261114",
+  "SourceHashes": [
+    {
+      "Path": "crates/kvp-server/src/bin/kvp-server-active.rs",
+      "Sha256": "EF7F16C364E18854D0A322C696FFFD6BE9C9FF2A329E1F2E91FA9F4B7DB29A9A"
+    },
+    {
+      "Path": "crates/kvp-server/src/listeners.rs",
+      "Sha256": "836901E825DEBC9F8A04E38781EFAB5E407DDD8F4979310F604CBD5B1AAD7070"
+    },
+    {
+      "Path": "crates/kvp-server/tests/ssl_tls_defaults.rs",
+      "Sha256": "B4EF9C806A35C3FBE99AAC60E6886BA4E46204A777C7EDD93134C8CE320E5FDF"
+    },
+    {
+      "Path": "crates/kvp-server/tests/ssl_tls_fabric.rs",
+      "Sha256": "E92BA74B6ACE4CCD8436EE285C65B89A0A2F8C5CA6DD61BBB78F370FAD3AD8F3"
+    },
+    {
+      "Path": "crates/kvp-transport-quic/src/tls_tcp.rs",
+      "Sha256": "AE76BC56D0D39BD69B13E30392565427FD89F399C9C4A04CB07684F54D93A44E"
+    },
+    {
+      "Path": "crates/kvp-transport-quic/tests/tls_tcp.rs",
+      "Sha256": "9A78F9A028D7411CFA5530506733EFFB9AD73F8779AD149E1BD8433D52CF3D5C"
+    },
+    {
+      "Path": "lab/ssl-tls/Get-GuestPreflight.ps1",
+      "Sha256": "1E59D67E33053DB8521D161FB4D6C35F6ABF00065F6C35E85E9772EF651A2C5E"
+    },
+    {
+      "Path": "server/web/src/listenerApi.ts",
+      "Sha256": "47F1DCDF4705173A92B95DCB9439C15B8510166A10552541739F8CDB45358332"
+    },
+    {
+      "Path": "server/web/src/ListenersSection.tsx",
+      "Sha256": "4095C888CA1144991BAD3B42E1A333BC02851E2353596582C730329C8A0F51BD"
+    },
+    {
+      "Path": "server/web/tests/listeners.test.mjs",
+      "Sha256": "114DC125A9D14F4B23F6C4F0E1A557469844F029A606A016D44F98C0787445C6"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent.Tests/ActiveTlsSelectionTests.cs",
+      "Sha256": "16FA79125FF8D707246C58195A6ABA1F6AC6F8F3DFD571FECF42F34CEA884C47"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent.Tests/Program.cs",
+      "Sha256": "99D47D4B327B6C3598BF60E02E72FC18F9DE8F07058D600553DE0B733B646E45"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent/ActiveTransport.cs",
+      "Sha256": "9DE4FA409ECDC6AE58F527D43803F0EA584ED59B62599B4CE3B05853118B2CE5"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent/AssemblyInfo.cs",
+      "Sha256": "21177A6F94DF16EEA569F38445032B141AC59EA74ED83A883EBC9B9F97F1C617"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent/L3ActiveSession.cs",
+      "Sha256": "879655A15C52551491690F8580917A0FDC7EEC0CAA032C399ED3FFD49BAB8D7A"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent/QuicTransportLab.cs",
+      "Sha256": "22FA962D4CD17208CC195E2C40A1806117F04359EB2BEFD04BCE14946FD064E6"
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent/TapWindows6QuicBridgeLab.cs",
+      "Sha256": "F6F02F3BD0BD6C27775D4CF49754E54180EB0AAD331346C428DD7A410817BE24"
+    },
+    {
+      "Path": "windows/client/Kermaria.Client.Tests/ServiceIntegration03Tests.cs",
+      "Sha256": "145DBF59755250CD64ED656318C6DBAFF5621756F0499F0E310227557ED54341"
+    },
+    {
+      "Path": "windows/client/L3ActiveTransport.Tests/L3ActiveTransport.Tests.csproj",
+      "Sha256": "09381053D8FBEB0C4776220E3C64C9A0ECA162C8D2DF50EA717F2B05D4C15CEE"
+    },
+    {
+      "Path": "windows/client/L3ActiveTransport.Tests/Program.cs",
+      "Sha256": "91126B6ECCC595C9A1073C1FBA116E69C70B564469DF219A2F489D00259E4730"
+    }
+  ],
+  "NativeE2E": "not_executed",
+  "ProductionApplied": false,
+  "CleanupPerformed": false
+}

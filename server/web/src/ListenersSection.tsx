@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ListenerRequests, sameListenerEntries, type ListenerConfig, type ListenerConfigEntry, type ListenerStatus } from "./listenerApi";
+import { ListenerRequests, newListenerDraft, sameListenerEntries, type ListenerConfig, type ListenerConfigEntry, type ListenerStatus } from "./listenerApi";
 
 export function ListenersSection({ csrf, organization, canRead, canWrite }: { csrf: string; organization: string; canRead: boolean; canWrite: boolean }) {
   const api = useMemo(() => new ListenerRequests(csrf, organization), [csrf, organization]);
@@ -108,6 +108,7 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
     <section className="panel" aria-labelledby="listener-config-title">
       <div className="panel-heading"><h2 id="listener-config-title">Proposition de remplacement intégral</h2></div>
       <p className="panel-note">La proposition est préremplie depuis la configuration lue, y compris les listeners désactivés. Remplacement intégral : les entrées retirées seront supprimées. Entre 1 et 32 listeners dont au moins un actif ; types quic_udp ou tls_tcp ; certificat configured. {status?.mode === "ACTIVE_CANDIDATE" ? "Mode actif : IPv4 unicast explicite, hors loopback, link-local et plage de laboratoire ; aucune adresse générique." : "Laboratoire : IPv4 127.0.0.0/8 ou 198.18.0.0/15, ou IPv6 ::1. La plage 198.18/15 ne prouve pas à elle seule l’isolation réseau."}</p>
+      <p className="panel-note">Transport principal proposé pour un nouveau listener : SSL/TLS sur TCP 443. QUIC sur UDP reste configurable ; ses améliorations sont suspendues. Les configurations existantes restent inchangées.</p>
       {!config && status && canWrite && <p className="panel-note"><button className="secondary" type="button" disabled={busy} onClick={() => setReload(v => v + 1)}>Nouvelle proposition</button></p>}
       {configMessage && <p className="panel-note" role="status">{configMessage}</p>}
       {message && <p className="panel-note" role="status">{message}</p>}
@@ -119,13 +120,13 @@ export function ListenersSection({ csrf, organization, canRead, canWrite }: { cs
             <h3>Listener {i + 1}</h3>
             <label>Identifiant<input required value={item.id} onChange={e => update(i, { id: e.currentTarget.value })}/></label>
             <label className="plan-option"><input type="checkbox" checked={item.enabled} onChange={e => update(i, { enabled: e.currentTarget.checked })}/> Activé dans la configuration</label>
-            <label>Type<select required value={item.type} onChange={e => update(i, { type: e.currentTarget.value })}><option value="">Sélectionner</option><option value="quic_udp">QUIC UDP</option><option value="tls_tcp">TLS TCP</option></select></label>
+            <label>Type<select required value={item.type} onChange={e => update(i, { type: e.currentTarget.value })}><option value="">Sélectionner</option><option value="tls_tcp">SSL/TLS sur TCP — principal</option><option value="quic_udp">QUIC sur UDP — améliorations suspendues</option></select></label>
             <label>Adresse d’écoute<input required value={item.bind} placeholder={status?.mode === "ACTIVE_CANDIDATE" ? "IPv4 unicast explicite" : "127.0.0.1, 198.18.0.1 ou ::1"} onChange={e => update(i, { bind: e.currentTarget.value })}/></label>
             <label>Port<input required type="number" min="1" max="65535" value={Number.isNaN(item.port) ? "" : item.port} onChange={e => update(i, { port: e.currentTarget.valueAsNumber })}/></label>
             <label>Référence du certificat<select required value={item.certificate_ref} onChange={e => update(i, { certificate_ref: e.currentTarget.value })}><option value="">Sélectionner</option><option value="configured">configured</option></select></label>
             <button type="button" className="secondary" onClick={() => { setConfig(c => c && ({ ...c, listeners: c.listeners.filter((_, j) => j !== i) })); setRowKeys(keys => keys.filter((_, j) => j !== i)); setDirty(true); }}>Supprimer</button>
           </div>)}
-          <button type="button" className="secondary" onClick={() => { setConfig(c => c && ({ ...c, listeners: [...c.listeners, { id: "", enabled: false, type: "", bind: "", port: NaN, certificate_ref: "" }] })); setRowKeys(keys => [...keys, `draft:${crypto.randomUUID()}`]); setDirty(true); }}>Ajouter un listener</button>
+          <button type="button" className="secondary" onClick={() => { setConfig(c => c && ({ ...c, listeners: [...c.listeners, newListenerDraft()] })); setRowKeys(keys => [...keys, `draft:${crypto.randomUUID()}`]); setDirty(true); }}>Ajouter un listener</button>
           <label>Motif obligatoire<input required minLength={3} maxLength={200} value={reason} onChange={e => setReason(e.currentTarget.value)}/></label>
           <label className="plan-option"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.currentTarget.checked)}/> Je confirme que tous les listeners absents de cette proposition seront supprimés.</label>
           <div className="actions"><button type="submit" disabled={!confirmed} className="primary" >{busy ? "Enregistrement…" : "Remplacer toute la configuration"}</button><button type="button" className="secondary" onClick={() => setReload(v => v + 1)}>Abandonner les modifications et relire</button></div>

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Authentication;
 using Kermaria.Agent;
 internal static class Tests {
  static void Main() {
@@ -10,6 +11,15 @@ internal static class Tests {
   Refuse(End("10.1.0.1",0), End("10.2.0.1",0), "vpn.example.test");
   Refuse(End("10.1.0.1",0), End("10.2.0.1",443), "invalid name");
   Refuse(End("10.1.0.1",0), End("10.2.0.1",443), "10.2.0.1");
+  var now = DateTimeOffset.UtcNow;
+  var validLab = new VerifiedLabL3Authorization(now.AddMinutes(-1), now.AddMinutes(1));
+  var labLocal = End("198.18.0.1",0); var labRemote = End("198.19.0.2",443);
+  try { TlsTransportActive.ValidateEndpoint(labLocal,labRemote,"vpn.example.test",null); throw new Exception("LAB sans autorisation accepté"); } catch (ArgumentException) { }
+  TlsTransportActive.ValidateEndpoint(labLocal,labRemote,"vpn.example.test",validLab);
+  try { TlsTransportActive.ValidateEndpoint(labLocal,labRemote,"vpn.example.test",new(now.AddMinutes(-2),now.AddMinutes(-1))); throw new Exception("Autorisation expirée acceptée"); } catch (AuthenticationException) { }
+  try { TlsTransportActive.ValidateEndpoint(labLocal,End("127.0.0.1",443),"vpn.example.test",validLab); throw new Exception("Loopback accepté"); } catch (ArgumentException) { }
+  try { TlsTransportActive.ValidateEndpoint(labLocal,labRemote,"invalid name",validLab); throw new Exception("Nom invalide accepté"); } catch (ArgumentException) { }
+  Console.WriteLine("PASS : plage benchmark TLS limitée à une autorisation LAB valide, autres restrictions conservées (validation locale)");
   if (!L3ActiveScmPolicy.ValidStartType(true,2) || L3ActiveScmPolicy.ValidStartType(true,3) || !L3ActiveScmPolicy.ValidStartType(false,3) || L3ActiveScmPolicy.ValidStartType(false,2)) throw new Exception("SCM");
   Console.WriteLine("PASS : validation des adresses, port et nom serveur");
   var adapter = L3ActiveAdapterIdentity.ForProfile("org-a","hub-a","profile-a");

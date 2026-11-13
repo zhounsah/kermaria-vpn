@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "revision": 1,
+  "listeners": [
+    {
+      "id": "example-tls-443",
+      "enabled": true,
+      "type": "tls_tcp",
+      "bind": "198.18.10.2",
+      "port": 443,
+      "certificate_ref": "configured"
+    }
+  ]
+}

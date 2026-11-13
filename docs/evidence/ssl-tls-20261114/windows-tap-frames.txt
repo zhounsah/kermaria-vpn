@@ -1,0 +1,1 @@
+PASS TAP-Windows6 frame transport: 15 checks, memory streams only; no driver opened.

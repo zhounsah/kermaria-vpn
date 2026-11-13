@@ -6,6 +6,10 @@ export type ListenerAttempt = { revision: Counter; listener: ListenerConfigEntry
 export type ListenerStatus = { version: 1; mode: ListenerMode; organization_id: string; revision: Counter; listeners: Listener[]; configuration: ListenerConfig; last_attempts?: ListenerAttempt[]; audit_error?: string | null };
 export type ListenerConfigEntry = { id: string; enabled: boolean; type: string; bind: string; port: number; certificate_ref: string };
 export type ListenerConfig = { schema_version: 1; revision: Counter; listeners: ListenerConfigEntry[] };
+// A draft only: it cannot be saved until the administrator supplies the missing fields.
+export function newListenerDraft(): ListenerConfigEntry {
+  return { id: "", enabled: false, type: "tls_tcp", bind: "", port: 443, certificate_ref: "" };
+}
 const base = "/api/v1/engine/listeners";
 const integer = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const counter = (v: unknown): v is Counter => integer(v) || (typeof v === "string" && /^(0|[1-9][0-9]*)$/.test(v) && BigInt(v) <= 18446744073709551615n);

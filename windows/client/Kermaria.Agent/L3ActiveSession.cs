@@ -83,33 +83,20 @@ internal static class L3ActiveSession
             await BetaNetworkClient.OpenAsync(networkProfile, client, root, freshRevocation, stop, windowsIdentity,
                 managedAdapter?.Network.Routes.ToArray(), managedAdapter?.Mode == TrafficMode.FullTunnel);
         if(networkProfile.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
-        var tlsEndpoints = p.TlsEndpoints ?? [];
-        if (tlsEndpoints.Length > 8 || tlsEndpoints.Any(e => e is null || e.Port == 0) ||
-            tlsEndpoints.Select(e => (Ip(e.Address), e.Port)).Distinct().Count() != tlsEndpoints.Length)
-            throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
+        var tlsEndpoints = ActiveTlsSelection.Endpoints(p.TlsEndpoints, p.TransportRemoteIp);
         foreach (var endpoint in tlsEndpoints)
         {
             var address = Ip(endpoint.Address);
-            QuicTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName);
+            TlsTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, labAuthorization);
         }
-        IActiveTransport connected;
-        try { connected = await QuicTransportActive.ConnectAsync(new IPEndPoint(lip, 0), new IPEndPoint(rip, p.TransportRemotePort), p.ServerName, root, client, p.Organization, p.Hub, stop, freshRevocation, allowBenchmarkTransport: labAuthorization is not null); }
-        catch (ActiveConnectivityException) when (tlsEndpoints.Length > 0 && !stop.IsCancellationRequested)
+        IActiveTransport connected = await ActiveTlsSelection.ConnectAsync<IActiveTransport>(tlsEndpoints, async (endpoint, cancellation) =>
         {
-            connected = null!;
-            foreach (var endpoint in tlsEndpoints)
-            {
-                var address = Ip(endpoint.Address);
-                var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, address) : lip;
-                try
-                {
-                    connected = await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, stop);
-                    lip = binding; rip = address;
-                    break;
-                }
-                catch (ActiveConnectivityException) when (!stop.IsCancellationRequested && endpoint != tlsEndpoints[^1]) { }
-            }
-        }
+            var address = Ip(endpoint.Address);
+            var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, address) : lip;
+            var result = await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), new IPEndPoint(address, endpoint.Port), p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization);
+            lip = binding; rip = address;
+            return result;
+        }, stop);
         await using var transport = connected;
         var a = transport.Admission;
         void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }

@@ -39,6 +39,7 @@ if (args.Contains("--native-grants"))
 if (args.Contains("--protocol-selection"))
 {
     ProtocolSelectionTests.Run();
+    await ActiveTlsSelectionTests.RunAsync();
     return;
 }
 if (args.Contains("--quic-throughput"))

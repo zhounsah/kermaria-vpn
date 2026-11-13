@@ -1,0 +1,4 @@
+Target: worktree target directory only.
+Operation: preserve and hash-check the two Rust server binaries, then remove the verified project-local Rust build directory using native PowerShell Remove-Item.
+Result: exec_command failed before process creation: CreateProcess Rejected; rejected: blocked by policy.
+The response supplied no more precise rule. No copy or deletion in that command ran. No alternate cleanup method was attempted.

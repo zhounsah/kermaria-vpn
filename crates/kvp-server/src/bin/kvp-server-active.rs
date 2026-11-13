@@ -137,7 +137,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.len() != 8 && !(args.len() == 10 && args[8] == "--second-listen") {
         return Err("usage: kvp-server-active LISTEN CERT KEY CA POLICY SIGNATURE PUBLIC [--second-listen ADDR]".into());
     }
-    let address: SocketAddr = args[1].parse()?;
+    let address = ssl_listen_address(&args[1])?;
     let peers: Vec<IpAddr> = var("KVPN_ACTIVE_ALLOWED_PEERS")?
         .split(',')
         .map(str::parse)
@@ -179,12 +179,37 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }) {
         return Err("CRL signature, freshness or client chain invalid".into());
     }
-    let mut server = if let Some(path) = optional_env("KVPN_ACTIVE_LISTENERS_FILE")? {
-        if args.len() != 8 {
+    let legacy_quic = match optional_env("KVPN_ACTIVE_LEGACY_QUIC")?.as_deref() {
+        None => false,
+        Some("ACTIVE") => true,
+        _ => return Err("invalid explicit legacy QUIC mode".into()),
+    };
+    let explicit_listeners = optional_env("KVPN_ACTIVE_LISTENERS_FILE")?;
+    if legacy_quic && explicit_listeners.is_some() {
+        return Err(
+            "legacy QUIC and explicit listener configuration are mutually exclusive".into(),
+        );
+    }
+    let mut server = if !legacy_quic {
+        if explicit_listeners.is_some() && args.len() != 8 {
             return Err("listener JSON and second-listen are mutually exclusive".into());
         }
+        let path = if let Some(path) = explicit_listeners {
+            std::path::PathBuf::from(path)
+        } else {
+            // PolicySource holds the journal open exclusively on Windows.
+            // Resolve its path without opening that journal again.
+            let path = std::path::absolute(var("KVPN_ACTIVE_POLICY_STATE")?)?
+                .with_extension("tls-listeners.json");
+            let mut addresses = vec![address];
+            if args.len() == 10 {
+                addresses.push(args[9].parse()?);
+            }
+            kvp_server::listeners::ListenerConfig::provision_ssl_tls(&path, &addresses, true)?;
+            path
+        };
         Server::with_listener_config(
-            path.into(),
+            path,
             kvp_server::listeners::Identity {
                 certificate: kvp_transport_quic::server_identity::from_pkcs8(
                     vec![cert.clone()],
@@ -288,6 +313,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn ssl_listen_address(value: &str) -> Result<SocketAddr, std::net::AddrParseError> {
+    value
+        .parse()
+        .or_else(|_| value.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 443)))
+}
+
 fn optional_env(key: &str) -> Result<Option<String>, Box<dyn std::error::Error>> {
     match std::env::var(key) {
         Ok(value) => Ok(Some(value)),
@@ -321,6 +352,15 @@ fn active_admin_config(
 #[cfg(test)]
 mod provision_tests {
     use super::*;
+    #[test]
+    fn ssl_listen_defaults_to_443_and_preserves_explicit_ports() {
+        assert_eq!(
+            ssl_listen_address("10.1.0.1").unwrap(),
+            "10.1.0.1:443".parse().unwrap()
+        );
+        assert_eq!(ssl_listen_address("10.1.0.1:8443").unwrap().port(), 8443);
+        assert!(ssl_listen_address("https://vpn.example/").is_err());
+    }
     #[test]
     fn admin_configuration_is_all_or_nothing() {
         assert!(active_admin_config([None, None, None, None])

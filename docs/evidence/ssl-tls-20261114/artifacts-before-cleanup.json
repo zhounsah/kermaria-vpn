@@ -1,0 +1,26 @@
+{
+  "ObservedUtc": "2026-11-13T23:26:43.1979832+00:00",
+  "FreeBytes": 383816777728,
+  "Artifacts": [
+    {
+      "Path": "target",
+      "Bytes": 8314403231
+    },
+    {
+      "Path": "windows/client/.ssl-tls-primary-build",
+      "Bytes": 19713853
+    },
+    {
+      "Path": "server/web/node_modules",
+      "Bytes": 96337640
+    },
+    {
+      "Path": "server/web/.npm-cache",
+      "Bytes": 19291281
+    },
+    {
+      "Path": "server/web/dist",
+      "Bytes": 442959
+    }
+  ]
+}

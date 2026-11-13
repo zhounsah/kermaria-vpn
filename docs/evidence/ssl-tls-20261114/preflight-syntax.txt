@@ -1,0 +1,1 @@
+PowerShell preflight syntax: PASS (not run on guest)

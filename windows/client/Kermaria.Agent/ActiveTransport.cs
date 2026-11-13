@@ -19,6 +19,30 @@ internal interface IActiveTransport : IAsyncDisposable
 
 internal sealed record ActiveTlsEndpoint(string Address, ushort Port);
 
+internal static class ActiveTlsSelection
+{
+    internal static ActiveTlsEndpoint[] Endpoints(ActiveTlsEndpoint[]? configured, string defaultAddress)
+    {
+        var endpoints = configured is { Length: > 0 } ? configured : [new ActiveTlsEndpoint(defaultAddress, 443)];
+        if (endpoints.Length > 8 || endpoints.Any(e => e is null || e.Port == 0 ||
+            !IPAddress.TryParse(e.Address, out var address) || address.AddressFamily != AddressFamily.InterNetwork) ||
+            endpoints.Select(e => (IPAddress.Parse(e.Address), e.Port)).Distinct().Count() != endpoints.Length)
+            throw new InvalidDataException("Endpoints TLS invalides ou dupliqués");
+        return endpoints;
+    }
+
+    internal static async Task<T> ConnectAsync<T>(IReadOnlyList<ActiveTlsEndpoint> endpoints,
+        Func<ActiveTlsEndpoint, CancellationToken, Task<T>> connect, CancellationToken stop)
+    {
+        for (int i = 0; i < endpoints.Count; i++)
+        {
+            try { return await connect(endpoints[i], stop).ConfigureAwait(false); }
+            catch (ActiveConnectivityException) when (!stop.IsCancellationRequested && i + 1 < endpoints.Count) { }
+        }
+        throw new InvalidDataException("Aucun endpoint TLS");
+    }
+}
+
 internal sealed class TlsTransportActive : IActiveTransport
 {
     private readonly QuicFrameLifetimeLab lifetime;
@@ -34,10 +58,17 @@ internal sealed class TlsTransportActive : IActiveTransport
         this.server = server; this.root = root; this.client = client; Admission = admission; this.fresh = fresh;
     }
 
-    internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
-        X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop)
+    internal static void ValidateEndpoint(IPEndPoint local, IPEndPoint remote, string name, VerifiedLabL3Authorization? labAuthorization)
     {
-        QuicTransportActive.ValidateEndpoint(local, remote, name);
+        labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+        QuicTransportActive.ValidateEndpoint(local, remote, name, allowBenchmarkTransport: labAuthorization is not null);
+    }
+
+    internal static async Task<TlsTransportActive> ConnectAsync(IPEndPoint local, IPEndPoint remote, string name,
+        X509Certificate2 root, X509Certificate2 client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
+        VerifiedLabL3Authorization? labAuthorization = null)
+    {
+        ValidateEndpoint(local, remote, name, labAuthorization);
         QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         SslStream? tls = null;
