@@ -95,7 +95,7 @@ Le candidat corrigé conserve un TimeoutException retentable pour cette premièr
 
 ## Clôture native — 13 novembre 2026, reprise après interruption Codex
 
-La reprise du travail à 06 h 50 Paris a constaté l’expiration normale des autorisations de laboratoire et l’arrêt du pair. Le renouvellement borné a réutilisé la clé existante ; aucune émission de certificat ni modification de CA. La dernière autorisation du lot expire le **13 novembre 2026 à 07 h 49 min 58 s, heure de Paris**. Ce laboratoire n’est pas une preuve de renouvellement autonome illimité des droits d’accès.
+La reprise du travail à 06 h 50 Paris a constaté l’expiration normale des autorisations de laboratoire et l’arrêt du pair. Le renouvellement borné a réutilisé la clé existante ; aucune émission de certificat ni modification de CA. L’autorisation alors utilisée expirait le 13 novembre 2026 à 03 h 16 min 57 s, heure de Paris ; celle de la reprise de 06 h 50 est indiquée plus bas. Ce laboratoire n’est pas une preuve de renouvellement autonome illimité des droits d’accès.
 
 La désinstallation 0.8.4 a été exécutée depuis un tunnel actif : code 0, cinq services absents, entrée Run absente, adresse et route `/30` absentes ; les empreintes du profil et du canal sont inchangées. La réinstallation du même MSI retourne 0, restaure quatre services automatiques et l’Updater manuel à l’arrêt, ainsi que l’entrée Run WPF. Le service reprend Always On. Les premières sondes pendant l’acquisition de l’adresse peuvent perdre des paquets ; les probes de clôture effectuées après établissement confirment 3/3 ICMP et TCP/UDP par sens.
 
@@ -113,3 +113,7 @@ Le démarrage automatique des services et le retour du tunnel après reboot sont
 | P3 | MSI client signé reproductible par procédure, installations/mises à niveau, désinstallation active puis réinstallation natives | Distribution publique et signature Microsoft du NDIS Kermaria hors qualification ; Windows Server 2025 non testé pour ce parcours |
 
 Les sources des moteurs standards et du pilote NDIS sont inchangées par rapport à la base `beba93cf`. Aucun VLAN, GPO, service ou serveur de production HOME.BZH n’a été modifié par cette mission. Le worktree principal et les références avec modifications locales ont été préservés. Les contrats à transmettre à l’agent multiprotocole sont documentés dans `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.
+
+Nettoyage final : les suppressions récursives des copies temporaires en VM et des sorties locales ont été rejetées par le contrôle automatique (`blocked by policy`), avant exécution. Elles n’ont pas été contournées ; les fichiers sont conservés et aucun espace libéré par ce nettoyage n’est revendiqué. Le relais Web ponctuel est arrêté ; la copie temporaire du jeton demeure dans son dossier exclu de Git sous DACL restreinte. Voir `NETTOYAGE_WEB_WPF_08_20261113.md` et `cleanup-local.json`.
+
+Précision de provenance : les boutons d’import et de connexion WPF ont été actionnés sur le MSI 0.8.2. Les sources UI WPF sont identiques dans le candidat 0.8.4 (diff Git contrôlé). La recette du reboot, du cycle MSI, du trafic et de la coupure finale porte sur les binaires 0.8.4 installés et vérifiés par manifeste.

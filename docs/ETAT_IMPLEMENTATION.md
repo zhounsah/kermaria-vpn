@@ -1075,3 +1075,5 @@ MSI sur sources propres `c7b9404`, signature, manifeste et tables vérifiés ; i
 Restent ouverts : raccordement de l’autorité moteur Rust (clé serveur CNG non exportable contre clé PKCS#8 attendue), administration native complète des organisations/hubs/ports/politiques et révocation immédiate du plan de données, distribution complète des profils d’accès pour client vierge et intégration centrale des protocoles standards. Aucune qualification publique du NDIS ni de Windows Server 2025. Aucun changement production HOME.BZH.
 
 Procédure : `DEMONSTRATION_WEB_WPF_08.md`. Rapport et preuves : `INTEGRATION_WEB_WPF_08_20261113.md`, `lab/evidence/v08-web-wpf-20261113`. Contrats : `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.
+
+Nettoyage du lot : retrait récursif VM/local refusé avant exécution par le contrôle automatique, motif `blocked by policy`. Sorties antérieures conservées, gain de nettoyage 0 octet ; dossier de jeton temporaire toujours exclu de Git et à ACL restreinte. Rapport `NETTOYAGE_WEB_WPF_08_20261113.md`.

@@ -1,0 +1,25 @@
+{
+  "scope": "LAB_ONLY Speed8 with preprovisioned identity and signed access profile",
+  "source_binary": "c3cecb16384f469410aff72b8bf9d64fcd745741",
+  "client_version": "0.8.4",
+  "native_checks": {
+    "wpf_authenticated_import": true,
+    "wpf_real_connect": true,
+    "wrong_scope_refused": true,
+    "final_reboot": true,
+    "active_uninstall": true,
+    "reinstall_preserves_profiles": true,
+    "network_recovery_same_pid": true,
+    "closeout-client-network.json_icmp": true,
+    "closeout-controller-network.json_icmp": true,
+    "closeout-tcp-client.json_tcp_udp": true,
+    "closeout-controller-network.json_tcp_udp": true,
+    "web_real_healthy": true
+  },
+  "passed": true,
+  "overall_product_scope": "PARTIAL",
+  "production_rust_control": "NOT_QUALIFIED",
+  "cleanup": "REFUSED_BY_POLICY_NO_DELETION",
+  "wpf_button_campaign_version": "0.8.2",
+  "wpf_campaign_note": "Import et bouton Connecter testés sur le MSI 0.8.2 ; sources UI WPF identiques dans le candidat 0.8.4, contrôlées par diff Git. Cycle MSI, trafic final, coupure et reboot testés sur 0.8.4."
+}
