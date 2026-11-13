@@ -114,8 +114,13 @@ internal sealed class HttpsAlwaysOnChallenge(Func<HttpMessageHandler>? createHan
     }
 }
 
-internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit, IAlwaysOnRevisionJournal journal, IAlwaysOnTrustAuthority? trust = null)
+internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit, IAlwaysOnRevisionJournal journal, IAlwaysOnTrustAuthority? trust = null, TimeSpan? shutdownCleanupLimit = null)
 {
+    // The cancellation deadline is not enough if a platform ignores the token.
+    // Bound the supervisor shutdown wait as well; keep state blocked on timeout.
+    private readonly TimeSpan cleanupLimit = shutdownCleanupLimit is { } requested &&
+        requested > TimeSpan.Zero && requested <= TimeSpan.FromSeconds(5)
+        ? requested : TimeSpan.FromSeconds(5);
     private readonly ReconnectBackoff backoff = new();
     private bool blocked;
     private long highestRevision;
@@ -274,10 +279,10 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
             if (managed)
             {
                 blocked = true;
-                using var cleanupDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var cleanupDeadline = new CancellationTokenSource(cleanupLimit);
                 try
                 {
-                    await platform.DisconnectAndReconcileAsync(cleanupDeadline.Token).ConfigureAwait(false);
+                    await platform.DisconnectAndReconcileAsync(cleanupDeadline.Token).WaitAsync(cleanupDeadline.Token).ConfigureAwait(false);
                     managed = false;
                 }
                 catch { Audit("cleanup_unconfirmed"); }

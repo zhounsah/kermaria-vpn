@@ -65,7 +65,28 @@ using (var stop = new CancellationTokenSource())
     Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY arrêt/nettoyage-incertain");
     if (!passed) failures++;
 }
-using (var fixture = new RevalidationFixture())
+using (var fixture = new RevalidationFixture { HangCleanup = true })
+using (var stop = new CancellationTokenSource())
+{
+    // Deliberately non-cooperative backend: cancellation alone must not hang
+    // the service. The test never changes Windows networking or services.
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add,
+        fixture.Journal, fixture, shutdownCleanupLimit: TimeSpan.FromMilliseconds(75));
+    var run = supervisor.RunAsync(stop.Token);
+    await fixture.ConnectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    stop.Cancel();
+    bool ended = false;
+    try { await run.WaitAsync(TimeSpan.FromSeconds(1)); ended = true; }
+    catch (OperationCanceledException) when (stop.IsCancellationRequested) { ended = true; }
+    catch (TimeoutException) { }
+    finally { fixture.CompleteCleanup.TrySetResult(true); }
+    bool passed = ended && fixture.Cleanups == 1 &&
+        fixture.LastCleanupToken.IsCancellationRequested &&
+        fixture.Audit.Contains("cleanup_unconfirmed") &&
+        await supervisor.StepAsync(default) is null && fixture.Connects == 1;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY arrêt/nettoyage-non-cooperatif");
+    if (!passed) failures++;
+}using (var fixture = new RevalidationFixture())
 using (var stop = new CancellationTokenSource())
 {
     stop.Cancel();
@@ -87,7 +108,9 @@ sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, I
     internal AlwaysOnSession State = AlwaysOnSession.Disconnected;
     internal bool AnchorAvailable = true;
     internal int Connects, Cleanups;
-    internal bool HoldConnect, CleanupTokenCancelled, CleanupFails;
+    internal bool HoldConnect, CleanupTokenCancelled, CleanupFails, HangCleanup;
+    internal CancellationToken LastCleanupToken;
+    internal TaskCompletionSource<bool> CompleteCleanup = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource ConnectStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal List<string> Audit = [];
     internal TaskCompletionSource<bool>? PendingChallenge;
@@ -119,11 +142,12 @@ sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, I
         ConnectStarted.TrySetResult();
         if (HoldConnect) await Task.Delay(Timeout.InfiniteTimeSpan, stop);
     }
-    public Task DisconnectAndReconcileAsync(CancellationToken stop)
+    public async Task DisconnectAndReconcileAsync(CancellationToken stop)
     {
         Cleanups++; CleanupTokenCancelled = stop.IsCancellationRequested;
+        LastCleanupToken = stop;
+        if (HangCleanup) await CompleteCleanup.Task.ConfigureAwait(false);
         if (CleanupFails) throw new IOException();
-        return Task.CompletedTask;
     }
     public Task<AlwaysOnTrustMaterial?> VerifySourceAsync(SignedAlwaysOnPolicy snapshot, CancellationToken stop) =>
         Task.FromResult<AlwaysOnTrustMaterial?>(new(pin.ToArray(), 1));
