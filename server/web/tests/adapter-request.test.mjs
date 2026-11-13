@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAdapterRequest, prepareAdapterDraft } from "../src/adapterRequest.ts";
+import { parseAdapterRequest, prepareAdapterDraft, assertAdapterImportContext } from "../src/adapterRequest.ts";
 
 const scope = { organizationId: "org-lab", machineId: "KVP-SPEED8-CLI",
   enrollmentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
@@ -75,4 +75,35 @@ test("reject ambiguous timestamps without UTC offset while accepting WPF 7-digit
   assert.equal(parseAdapterRequest(JSON.stringify({
     ...request(), createdAt: withSevenDigits
   }), scope, now).createdAt, withSevenDigits);
+});
+test("import refuses to discard an existing edited draft", () => {
+  const proposal = parseAdapterRequest(JSON.stringify(request()), scope, now);
+  const edited = JSON.stringify({...current, revision: 5, permissions: {...current.permissions, use_vpn: false}});
+  assert.throws(() => prepareAdapterDraft(current, scope, proposal,
+    "33333333-3333-4333-8333-333333333333", 4, now, edited), /brouillon/i);
+  const untouched = JSON.stringify({...current, revision: 5}, null, 2);
+  assert.equal(prepareAdapterDraft(current, scope, proposal,
+    "33333333-3333-4333-8333-333333333333", 4, now, untouched).adapters.length, 2);
+});
+
+test("delayed import rejects changed enrollment, revision, permission, pending state or draft", () => {
+  const start = {selected: scope.machineId, organization: scope.organizationId, enrollment: scope.enrollmentId, revision: 4,
+    canConfigure: true, pending: false, draft: "draft", configuration: current};
+  assert.doesNotThrow(() => assertAdapterImportContext(start, {...start}));
+  for (const changed of [
+    {selected: "other"}, {organization: "other"}, {enrollment: "other"}, {revision: 5}, {canConfigure: false},
+    {pending: true}, {draft: "operator edit"}, {configuration: {...current, revision: 5}},
+    {configuration: null}
+  ]) assert.throws(() => assertAdapterImportContext(start, {...start, ...changed}), /chang/i);
+});
+
+test("refuse une révision suivante hors de la plage entière exacte JavaScript", () => {
+  const proposal = parseAdapterRequest(JSON.stringify(request()), scope, now);
+  assert.throws(() => prepareAdapterDraft({...current, revision: Number.MAX_SAFE_INTEGER}, scope,
+    proposal, "33333333-3333-4333-8333-333333333333", Number.MAX_SAFE_INTEGER, now));
+  const lastSafe = Number.MAX_SAFE_INTEGER - 1;
+  const draft = prepareAdapterDraft({...current, revision: lastSafe}, scope, proposal,
+    "33333333-3333-4333-8333-333333333333", lastSafe, now);
+  assert.equal(draft.revision, Number.MAX_SAFE_INTEGER);
+  assert.equal(draft.adapters[1].generation, Number.MAX_SAFE_INTEGER);
 });

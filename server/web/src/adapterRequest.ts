@@ -21,6 +21,22 @@ export type AdapterScope = {
   enrollmentId: string;
 };
 
+export type AdapterImportContext = {
+  selected: string;
+  organization: string;
+  enrollment: string;
+  revision: number | undefined;
+  canConfigure: boolean;
+  pending: boolean;
+  draft: string;
+  configuration: Record<string, unknown> | null;
+};
+
+export function assertAdapterImportContext(start: AdapterImportContext, current: AdapterImportContext): void {
+  if (JSON.stringify(start) !== JSON.stringify(current))
+    throw new Error("Le poste, l’enrôlement, la révision ou le brouillon a changé pendant l’import.");
+}
+
 const id = (s: unknown): s is string =>
   typeof s === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s);
 const uuid = (s: unknown): s is string =>
@@ -60,13 +76,14 @@ export function parseAdapterRequest(json: string, scope: AdapterScope, now: numb
 
 export function prepareAdapterDraft(
   current: Record<string, unknown>, scope: AdapterScope,
-  request: AdapterRequest, newAdapterId: string, currentRevision: number, now: number = Date.now()
+  request: AdapterRequest, newAdapterId: string, currentRevision: number, now: number = Date.now(),
+  existingDraft: string = ""
 ): Record<string, unknown> {
   // A typed object is not proof of scope, freshness or authorization.
   // Revalidate at draft creation, even if file import validated earlier.
   const validRequest = parseAdapterRequest(JSON.stringify(request), scope, now);
   const config = current as { revision?: unknown; scope?: unknown; adapters?: unknown };
-  if (!Number.isSafeInteger(currentRevision) || currentRevision < 1 ||
+  if (!Number.isSafeInteger(currentRevision) || currentRevision < 1 || currentRevision >= Number.MAX_SAFE_INTEGER ||
     config.revision !== currentRevision || !config.scope || typeof config.scope !== "object" ||
     !Array.isArray(config.adapters) || config.adapters.length >= 32 || !uuid(newAdapterId)) {
     throw new Error("Configuration centrale courante indisponible.");
@@ -76,6 +93,13 @@ export function prepareAdapterDraft(
     sourceScope.machine_id !== scope.machineId ||
     sourceScope.enrollment_id !== scope.enrollmentId) {
     throw new Error("Enrôlement central différent.");
+  }
+  if (existingDraft.trim()) {
+    let existing: unknown;
+    try { existing = JSON.parse(existingDraft); }
+    catch { throw new Error("Le brouillon contient des modifications ou du JSON invalide."); }
+    if (JSON.stringify(existing) !== JSON.stringify({ ...current, revision: currentRevision + 1 }))
+      throw new Error("Le brouillon contient des modifications : publiez-les ou rechargez-le avant l’import.");
   }
   if (config.adapters.some(a => !!a && typeof a === "object" &&
       String((a as { name?: unknown }).name).toLocaleLowerCase() === validRequest.name.toLocaleLowerCase())) {

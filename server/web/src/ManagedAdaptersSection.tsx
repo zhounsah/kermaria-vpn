@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ManagedConfigurationEditor } from "./ManagedConfigurationEditor";
-import { parseAdapterRequest, prepareAdapterDraft } from "./adapterRequest";
+import { assertAdapterImportContext, parseAdapterRequest, prepareAdapterDraft } from "./adapterRequest";
 import { currentManagedObservation } from "./managedObservation";
 
 type Scope = { organizationId: string; machineId: string; enrollmentId: string };
@@ -114,6 +114,10 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     !desired?.adapters.some(current => current.id === adapter.id)) ?? [];
   const revision = desired?.revision;
   const pending = snapshot?.operations.some(item => item.result.status === "pending") ?? false;
+  const importContext = { selected, organization, enrollment: selectedEnrollment, revision: desired?.revision,
+    canConfigure, pending, draft: document, configuration: detail?.configurationDocument ?? null };
+  const latestImportContext = useRef(importContext);
+  latestImportContext.current = importContext;
   const candidate = snapshot?.lastObservation;
   const observed = currentManagedObservation(detail?.online === true, snapshot?.lastObservationReceivedAt ?? null,
     candidate?.observedAt ?? null, revision, candidate?.desiredRevision) ? candidate : null;
@@ -156,9 +160,11 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     setNotice("");
     try {
       if (file.size > 4096) throw new Error("Fichier de demande trop volumineux.");
-      const request = parseAdapterRequest(await file.text(), snapshot.scope, Date.now());
+      const contents = await file.text();
+      assertAdapterImportContext(importContext, latestImportContext.current);
+      const request = parseAdapterRequest(contents, snapshot.scope, Date.now());
       const draft = prepareAdapterDraft(detail.configurationDocument, snapshot.scope,
-        request, crypto.randomUUID(), desired.revision);
+        request, crypto.randomUUID(), desired.revision, Date.now(), document);
       setDocument(JSON.stringify(draft, null, 2));
       setNotice("Demande non signée importée : " + request.requestId +
         ". Vérifiez l'enrôlement et le nom du poste, puis approuvez la révision avant publication. Aucun adaptateur n'est créé par cet import.");
