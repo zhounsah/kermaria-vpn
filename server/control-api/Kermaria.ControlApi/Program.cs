@@ -787,7 +787,14 @@ public static class ControlApi
             var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
             return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", source = "engine", organization = snapshot.Organization, hubs = snapshot.Hubs });
         });
-        app.MapGet("/api/v1/engine/ports", async (HttpContext c) =>
+        app.MapGet("/api/v1/engine/hub-protocols", async (HttpContext c) =>
+        {
+            var principal = (Principal)c.Items["principal"]!;
+            if (principal.Role != "admin") return Results.StatusCode(403);
+            var evidence = await engine.ReadHubProtocols(principal.Organization, c.RequestAborted);
+            c.Response.Headers.CacheControl = "no-store";
+            return evidence is null ? Results.StatusCode(503) : Results.Ok(evidence);
+        });        app.MapGet("/api/v1/engine/ports", async (HttpContext c) =>
         {
             var snapshot = await engine.Read(((Principal)c.Items["principal"]!).Organization, c.RequestAborted);
             return snapshot is null ? Results.StatusCode(503) : Results.Ok(new { mode = "LAB_ONLY", source = "engine", organization = snapshot.Organization, ports = snapshot.Hubs.SelectMany(h => h.Ports.Select(p => new { hubId = h.Id, p.Id, p.State })) });
@@ -1093,7 +1100,9 @@ public sealed record EffectiveSessions(string Mode, string Organization, string 
 public sealed record EffectiveL3Grant(string Mode, string Organization, string HubId, uint PortId,
     string CertificateSha256, string Revision, string Generation, string PolicySha256,
     string PolicyDocumentBase64, string PolicySignatureBase64, JsonElement[] Routes, JsonElement[] Dns);
-public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions,int? ConnectedClients=null, EngineLocalPort[]? LocalPorts=null);
+public sealed record EngineHubProtocol(string Id, string[] AuthorizedProtocols, bool RuntimeVerified);
+public sealed record EngineHubProtocolInventory(int Version, string Mode, string Organization, string Source,
+    string PolicyRevision, string PolicySha256, EngineHubProtocol[] Hubs);public sealed record EngineSnapshot(int Version, string Mode, string Organization, string EngineState, EngineHub[] Hubs, EngineSession[] Sessions,int? ConnectedClients=null, EngineLocalPort[]? LocalPorts=null);
 public sealed record EngineProvider(string Id, string State, bool? L2, bool? L3);
 public sealed record ProviderInventory(int Version, string Mode, string Organization, string Source, bool? Fallback, int? QuicObservedSessions, EngineProvider[] Providers);
 public sealed record ProviderPlanningEvidence(int Version, string Mode, string Organization, string Source,
@@ -1300,6 +1309,43 @@ public sealed partial class EngineStatusClient : IDisposable
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException or FormatException or OperationCanceledException)
         { return (503, null); }
+    }
+    public async Task<EngineHubProtocolInventory?> ReadHubProtocols(string organization, CancellationToken cancellation)
+    {
+        if (settings.EnginePort is null || settings.EngineToken.Length == 0 || !LabSettings.ValidId(organization)) return null;
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"http://127.0.0.1:{settings.EnginePort}/internal/v1/hub-protocols?organization={Uri.EscapeDataString(organization)}");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.EngineToken);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > 16384) return null;
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
+            if (bytes.Length is 0 or > 16384) return null;
+            using var parsed = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 6 });
+            if (!Unambiguous(parsed.RootElement)) return null;
+            var value = parsed.RootElement.Deserialize<EngineHubProtocolInventory>(JsonOptions);
+            if (value is null || value.Version != 1 || value.Mode != ExpectedMode ||
+                value.Organization != organization || value.Source != "verified_signed_policy" ||
+                !ValidThumbprint(value.PolicySha256) ||
+                !ulong.TryParse(value.PolicyRevision, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var revision) || revision == 0 ||
+                revision.ToString(System.Globalization.CultureInfo.InvariantCulture) != value.PolicyRevision ||
+                value.Hubs is null or { Length: > 256 } ||
+                value.Hubs.Any(h => h is null || !LabSettings.ValidId(h.Id ?? "") || h.RuntimeVerified ||
+                    h.AuthorizedProtocols is null or { Length: > 5 } ||
+                    h.AuthorizedProtocols.Any(protocol => protocol is not ("kermaria" or "wireguard" or "ikev2" or "openvpn" or "sstp")) ||
+                    h.AuthorizedProtocols.Distinct(StringComparer.Ordinal).Count() != h.AuthorizedProtocols.Length) ||
+                value.Hubs.Select(h => h.Id).Distinct(StringComparer.Ordinal).Count() != value.Hubs.Length)
+                return null;
+            return value with { Mode = PublicMode(value.Mode) };
+        }
+        catch (Exception e) when (e is IOException or HttpRequestException or JsonException or OperationCanceledException or ArgumentException)
+        {
+            return null;
+        }
     }
     public async Task<EffectiveSessions?> ReadEffectiveSessions(string organization, CancellationToken cancellation)
     {

@@ -181,6 +181,7 @@ impl StatusService {
             )
             .route("/internal/v1/status", get(status))
             .route("/internal/v1/providers", get(providers))
+            .route("/internal/v1/hub-protocols", get(hub_protocols))
             .route("/internal/v1/session-targets", get(session_targets))
             .route("/internal/v1/effective-sessions", get(effective_sessions))
             .route("/internal/v1/sessions/disconnect", post(disconnect_session));
@@ -724,6 +725,75 @@ fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, S
     Ok(kvp_policy::fingerprint(&engine.policy_document))
 }
 
+// Hub authorizations are derived from the verified signed document.
+// A configured protocol is not automatically an operational transport.
+async fn hub_protocols(
+    AxumState(source): AxumState<Arc<StatusState>>,
+    Query(query): Query<StatusQuery>,
+    headers: HeaderMap,
+) -> Result<(HeaderMap, Json<serde_json::Value>), StatusCode> {
+    listener_read_authorized(&source, &query, &headers)?;
+    let engine = source
+        .engine
+        .lock()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if query.organization != engine.policy.organization_id
+        || super::unix_now()
+            .is_none_or(|now| now < engine.policy.issued_at || now >= engine.policy.expires_at)
+    {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    let policy_sha256 = applied_policy_digest(&engine, &query.organization)?;
+    let verified = engine
+        .verified_policy
+        .as_ref()
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let mut hubs: BTreeMap<&str, std::collections::BTreeSet<&str>> = BTreeMap::new();
+    for binding in &engine.policy.bindings {
+        if binding.organization_id == query.organization
+            && !engine
+                .policy
+                .revoked_subjects
+                .contains(&kvp_policy::fingerprint(&binding.certificate_der))
+        {
+            hubs.entry(&binding.hub_id).or_default().insert("kermaria");
+        }
+    }
+    for grant in verified.provider_grants() {
+        if grant.organization_id != query.organization
+            || engine
+                .policy
+                .revoked_subjects
+                .contains(&grant.certificate_sha256)
+        {
+            continue;
+        }
+        let protocol = match grant.protocol {
+            kvp_policy::ProviderProtocol::Quic => "kermaria",
+            kvp_policy::ProviderProtocol::Wireguard => "wireguard",
+            kvp_policy::ProviderProtocol::Ikev2 => "ikev2",
+            kvp_policy::ProviderProtocol::Openvpn => "openvpn",
+            kvp_policy::ProviderProtocol::Sstp => "sstp",
+        };
+        hubs.entry(&grant.hub_id).or_default().insert(protocol);
+    }
+    let items: Vec<_> = hubs.into_iter().map(|(hub_id, allowed)| {
+        serde_json::json!({"id":hub_id,"authorizedProtocols":allowed,"runtimeVerified":false})
+    }).collect();
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "no-store".parse().expect("static header"),
+    );
+    Ok((
+        response_headers,
+        Json(serde_json::json!({
+            "version":1, "mode":source.mode, "organization":query.organization,
+            "source":"verified_signed_policy", "policyRevision":engine.policy.revision.to_string(),
+            "policySha256":policy_sha256, "hubs":items
+        })),
+    ))
+}
 // The status endpoint authenticates, checks the organization and current policy,
 // and counts admitted sessions. It does not measure listener readiness.
 async fn providers(
@@ -2027,6 +2097,22 @@ mod tests {
             .await
             .starts_with("HTTP/1.1 403"));
         }
+        // The active engine lacks a verified signed document in this fixture.
+        // The hub protocol endpoint must fail closed, not infer permissions.
+        let hub_path = "/internal/v1/hub-protocols?organization=org-a";
+        assert!(get_request(active_address, &"a".repeat(32), hub_path)
+            .await
+            .starts_with("HTTP/1.1 503"));
+        assert!(get_request(active_address, "wrong", hub_path)
+            .await
+            .starts_with("HTTP/1.1 401"));
+        assert!(get_request(
+            active_address,
+            &"a".repeat(32),
+            "/internal/v1/hub-protocols?organization=org-b"
+        )
+        .await
+        .starts_with("HTTP/1.1 403"));
         {
             let mut state = engine.lock().unwrap();
             let mut binding = state.policy.bindings[0].clone();

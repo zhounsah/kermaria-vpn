@@ -134,6 +134,16 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     }
   }
 
+  // Initialize the administration draft from the real signed configuration.
+  // Never submit or apply changes automatically: the operator must approve
+  // the revision and use the authenticated command workflow.
+  useEffect(() => {
+    if (!canConfigure || !snapshot || document || !detail?.configurationDocument) return;
+    setDocument(JSON.stringify({
+      ...detail.configurationDocument,
+      revision: (snapshot.desired?.revision ?? 0) + 1
+    }, null, 2));
+  }, [canConfigure, snapshot, detail, document]);
   async function publish() {
     if (!snapshot || !canConfigure) throw new Error("Publication non autorisée.");
     await request(urlFor(selected) + "/configuration", { method: "PUT", headers, body: document });
@@ -307,7 +317,8 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
               <td>{label(native?.status ?? "unavailable")}</td><td>{native?.addresses.join(", ") || "—"}</td></tr>;
           })}
         </tbody></table></div> : null}
-      {canConfigure ? <details className="panel-note"><summary>Configuration du poste</summary>
+      {canConfigure ? <details className="panel-note" open key={selected}><summary>Ajouter / retirer des cartes VPN L2/L3 et gérer les profils</summary>
+        <p>Depuis la console : préparez une nouvelle révision, choisissez Ajouter une carte L2/L3, publiez, puis demandez son application. Vérifiez ensuite l adaptateur réellement créé sur Windows. Un brouillon non publié ne crée aucune carte.</p>
         <button className="secondary" disabled={busy} onClick={createDraft}>Charger le brouillon</button>
         <form onSubmit={event => { event.preventDefault(); void perform(publish); }}>
           <ManagedConfigurationEditor key={selectedEnrollment} value={document} onChange={setDocument} disabled={busy || pending} currentRevision={revision ?? 0} />

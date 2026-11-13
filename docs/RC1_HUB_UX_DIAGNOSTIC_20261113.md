@@ -73,3 +73,70 @@ configuration actuelle interdit manage_adapters ; ne pas contourner
 ce refus par une installation arbitraire locale.
 
 P1 : nouveau MSI integre uniquement apres tests natifs de bout en bout.
+## Extension moteur et console (meme branche)
+
+Le moteur Rust fournit une nouvelle lecture authentifiee et bornée
+GET /internal/v1/hub-protocols?organization=... . Elle s'appuie sur la
+politique appliquee, son empreinte verifiee et les ProviderGrants signes,
+pas sur le catalogue des moteurs. Les identites revoquees sont exclues
+et une politique expiree, absente ou incoherente est refusee.
+
+Reponse : organisation, revision et SHA-256 de politique, liste des hubs
+avec authorizedProtocols et runtimeVerified=false. Ce dernier champ
+distingue expressement l'autorisation signee d'une preuve de disponibilite
+ou de trafic. Chaque autorisation porte deja sa propre organisation,
+son hub, son port, son identite et son fournisseur.
+
+La Control API expose GET /api/v1/engine/hub-protocols uniquement au
+role admin : verification du jeton moteur, port loopback, schematique
+bornee, revision canonique, empreinte et organisation strictes. Reponse
+503 si le moteur ou la politique ne peut pas etre verifie.
+
+La console Web affiche cette lecture sur la page Hubs, avec un bouton
+Actualiser reel. Le resultat indisponible est affiche comme indisponible,
+jamais comme une liste inventee.
+
+Dans la page Clients -> Adaptateurs, les outils existants de creation
+de carte L2/L3, d'ajout de profils et de publication sont desormais
+visibles immediatement pour un administrateur avec canConfigure.
+L'editeur charge le brouillon de la configuration centrale connue :
+l'action finale demeure publication -> ordre applique -> observation
+effective et la revision doit rester monotone.
+
+## Verification du code de cette extension
+
+- Rust kvp-server : cargo check --offline PASS (avec GCC WinLibs du poste).
+- Rust kvp-server --lib : 25 tests PASS, dont 401/403/503
+  pour le nouveau point de lecture.
+- Control API Release : compilation PASS, zero avertissement/erreur.
+- Console Web : npm ci --offline puis tsc + vite build PASS.
+- Console Web : 61/61 tests PASS.
+- WPF : compilation Release PASS et tests de selection par hub PASS
+  (realises sur la premiere partie de cette branche).
+
+Il s'agit de validations de code. Aucune API/console/agent de ce
+correctif n'est deployee sur les VM Speed8 ; aucun nouveau MSI RC1
+n'est produit. Aucun droit signe et aucune revocation n'ont ete modifies.
+
+## Obstacles produit restants
+
+- Les autorisations provider du moteur Rust ont actuellement les types
+  quic, wireguard, ikev2, openvpn, sstp. Le L2TP/IPsec Windows RAS est
+  sur un contrat distinct : son rattachement a la meme politique hub
+  n'est pas encore implemente ici, et aucune permission ne doit etre
+  deduite par approximation.
+- Ajouter/modifier AllowedProtocols depuis la console exige une vraie
+  intention de politique, signature Ed25519 separee, application
+  monotone et confirmation du moteur. La nouvelle API est seulement
+  une LECTURE de la politique existante : pas une commande de publication.
+- L'action de creation d'adaptateur deja presente dans la console doit
+  encore etre qualifiee sur une nouvelle configuration signee et
+  appliquee nativement. Un simple bouton WPF ne doit pas installer
+  une carte lorsque manage_adapters=false.
+- La campagne Speed8 de reference a expire et le droit data a ete
+  revoque. Le retour a Connected exige nouvelle autorisation LAB,
+  politique de revision plus elevee explicitement signee et moteur Rust
+  redemarre. Ne pas effacer l'anti-rejeu ni contourner la revocation.
+- La recette WPF visible, les deconnexions et les reprises reseau
+  doivent etre confirmees sur les binaires integres, puis un MSI
+  client unique pourra etre qualifie.
