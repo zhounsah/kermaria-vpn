@@ -1,0 +1,47 @@
+[
+  {
+    "path": ".codex/alwayson-c-temp",
+    "files": 23,
+    "bytes": 3826335
+  },
+  {
+    "path": ".codex/s11b-temp",
+    "files": 114,
+    "bytes": 8735473
+  },
+  {
+    "path": ".codex/sol-validation",
+    "files": 672,
+    "bytes": 260253674
+  },
+  {
+    "path": ".codex/tmp-sol",
+    "files": 0,
+    "bytes": 0
+  },
+  {
+    "path": "server/web/.task-cache",
+    "files": 149,
+    "bytes": 19300679
+  },
+  {
+    "path": "server/web/.task-temp",
+    "files": 581,
+    "bytes": 3912676
+  },
+  {
+    "path": "server/web/node_modules",
+    "files": 6002,
+    "bytes": 96337663
+  },
+  {
+    "path": "server/web/dist",
+    "files": 3,
+    "bytes": 442626
+  },
+  {
+    "path": "target/s11-s12-sol",
+    "files": 920,
+    "bytes": 77001585
+  }
+]

@@ -1,0 +1,94 @@
+
+> kermaria-vpn-admin-lab@0.1.0 test
+> node --experimental-transform-types --test tests/api.test.mjs tests/provider-runtime.test.mjs tests/update-api.test.mjs tests/updater-enrollment.test.mjs tests/network-access.test.mjs tests/managed-observation.test.mjs tests/adapter-request.test.mjs tests/mock.test.mjs tests/mock-sections.test.mjs
+
+(node:32828) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ import WPF is an untrusted proposal and never creates OS resource (3.8229ms)
+✔ reject other organization/machine or unenrolled central scope (0.5179ms)
+✔ reject malformed, expired, revised or untrusted documents (1.4367ms)
+✔ reject duplicate name, stale revision and over-capacity (0.2467ms)
+✔ a draft cannot bypass request authentication, scope or expiry (0.3196ms)
+✔ reject ambiguous timestamps without UTC offset while accepting WPF 7-digit UTC offset (0.2366ms)
+✔ import refuses to discard an existing edited draft (0.4346ms)
+✔ delayed import rejects changed enrollment, revision, permission, pending state or draft (0.3759ms)
+✔ refuse une révision suivante hors de la plage entière exacte JavaScript (0.272ms)
+(node:5320) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ base réelle, empreintes, ACL et refus de réponses altérées (41.3833ms)
+✔ ACL directionnelles liées au port et sans doublons (0.6964ms)
+✔ intention et confirmation gardent clé, motif, CSRF et corps identiques (3.0032ms)
+✔ relecture exige organisation, clé et motif d’origine (4.3953ms)
+✔ mode avant connexion : branding neutre, laboratoire et indisponibilité distincts (1.4586ms)
+✔ liste isolée, observation du port et moteur indisponible (2.7638ms)
+✔ contrôle connexion : inventaire et droits obligatoires, aucun fournisseur non pris en charge (3.1381ms)
+✔ contrôle connexion : 503 honnête, idempotence et interaction concurrente (3.1732ms)
+✔ planification : refus réel lié à l'organisation, sans faux candidat (1.2838ms)
+✔ connexion : aucun état connecté ni repli accepté (1.8516ms)
+✔ inventaire moteur lié à l'organisation, sans repli ni état connecté (8.1899ms)
+✔ ACL vide explicitement réservée à la proposition du premier port (1.5771ms)
+✔ session admin : le secret est limité à l'ouverture et les mutations portent le CSRF (2.1419ms)
+✔ lit uniquement un état moteur indisponible et des hubs simulés (1.202ms)
+✔ signale un jeton refusé (0.694ms)
+✔ transmet motif et idempotence sans organisation choisie par le client (0.4861ms)
+✔ affiche seulement les observations du moteur de la même organisation (1.8995ms)
+✔ instantané : métadonnées optionnelles des clients et de la passerelle conservées (1.7592ms)
+✔ transmet une clé de reprise stable pour le hub moteur (0.6339ms)
+✔ suppression : clé stable et confirmation du moteur obligatoires (0.5846ms)
+✔ déconnexion : cible et clé restent liées à la génération (1.1655ms)
+✔ les droits affichés viennent du serveur et restent fermés sans configuration (1.0493ms)
+✔ refuse les sessions et ports moteur incohérents avant affichage (5.3756ms)
+✔ enrôlement : reprise et réponse liée au client et à son organisation (1.0274ms)
+✔ confirmation et manifeste public gardent les données liées à la demande (2.1516ms)
+✔ lecture Web des sessions et droits L3 effectifs liés au moteur (6.3423ms)
+✔ planification : cible relue, idempotence et refus fermés (9.3352ms)
+✔ Speed8 : port Wintun local et session TLS distante sont distincts et cohérents (7.1082ms)
+(node:38236) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ une connexion exige un canal actif et deux horodatages récents de la même révision (2.4226ms)
+✔ UI-MOCK : les quatre rubriques manquantes ont un contenu (272.0066ms)
+(node:37928) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ UI-MOCK: r├┤les et actions sont simul├®s sans aucune requ├¬te HTTP (6.8489ms)
+(node:38288) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ lecture vide réelle et indisponibilité HTTP (39.3539ms)
+✔ PUT exact, CSRF, rejeu stable après erreur réseau et nouvelle clé après modification (4.511ms)
+✔ changement puis retour au formulaire invalide la clé après échec (1.0746ms)
+✔ champs invalides refusés avant fetch (1.8727ms)
+✔ réponse inattendue et conflit explicites (1.6503ms)
+(node:37652) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ runtime : capture fraîche et observation historique, limites temporelles exactes (2.3442ms)
+✔ runtime : refuse cross-org, Connected, repli, ambiguïtés et précision perdue (3.1415ms)
+✔ runtime : conserve Quarantine et ses motifs exacts, sans prétendre un arrêt réussi (0.6563ms)
+✔ runtime : GET sans effets, 401/403/503 exacts, no-store et réponse bornée (34.8714ms)
+(node:23820) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ vue globale : observations disponibles et scope candidat explicites (1.5537ms)
+✔ clôture de groupe : CSRF, reprise et refus serveur (30.9554ms)
+✔ groupes : portée, CSRF et reprise idempotente (2.8791ms)
+✔ publication : CSRF, quarantaine et reprise idempotente (2.0479ms)
+✔ plan : ciblage explicite et refus d'une réponse qui prétend vérifier les cibles (1.0286ms)
+✔ version MSI canonique (0.2107ms)
+✔ politique signée : CSRF, rôle serveur et rejeu identique (1.0428ms)
+✔ approbation Authenticode : réponse historique, quarantaine et idempotence (0.5977ms)
+✔ publication explicite : idempotence sans preuve de remise (0.5638ms)
+✔ politique automatique : état absent, indisponible et validation stricte (0.3ms)
+✔ politique automatique : refus, reprise idempotente et nouvelle décision (2.2861ms)
+(node:24692) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ enrôlement candidat : scope explicite sans accepter une autre organisation (28.6198ms)
+✔ liste : seuls les états du contrat sont affichables (1.1284ms)
+✔ mutations : contrat, CSRF, refus et reprise idempotente (2.7454ms)
+✔ approbation et révocation : les refus serveur restent des erreurs (0.9098ms)
+✔ cibles updater : seuls les clients approuvés sans ambiguïté sont proposés (0.3263ms)
+✔ liste : refuse une autre organisation (0.4777ms)
+ℹ tests 66
+ℹ suites 0
+ℹ pass 66
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 823.6895

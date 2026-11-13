@@ -28,6 +28,30 @@
 
 ## Prochaines étapes prioritaires
 
+### Intégration locale Sol/Terra du 13 novembre
+
+Les trois missions ont été lancées avec les paramètres explicites
+`gpt-6.1-terra` / `high`, acceptés par l'outil multi-agent. Les correctifs relus
+couvrent l'import Web concurrent (11.1), la conservation du journal de rollback
+face à un état backend inconnu (11.2), le protocole figé par intention et la
+liaison exacte des observations natives (12.1/12.4), le nettoyage à l'arrêt
+Always On (12.2), et le fencing d'une reprise sous le même nom de nœud (12.3).
+Les 13 commandes locales ont réussi : 66 tests Web, 112 assertions
+multiprotocoles, matrice des 16 choix, suite Always On et 14 régressions,
+suite réseau sur doubles, 96 contrôles RAS, 79 contrôles RRAS et 20 tests HA.
+Les deux builds .NET contrôlés passent sans avertissement ; le build Web passe.
+Voir le [rapport](RAPPORT_PHASES_11_12_SOL_TERRA_20261113.md) et les
+[sorties brutes](../lab/evidence/s11-s12-sol-terra-20261113/validation.json).
+Les états PARTIAL/Prototype ci-dessus sont conservés : aucun nouvel essai natif,
+aucune politique Rust émise, aucun déploiement ni travail de phase 10.
+
+### Priorités de la mission active
+
+Le point 3 historique ci-dessous concerne la phase 10 et reste **suspendu**.
+Pour ce lot, la prochaine action décisive est une qualification native bornée
+sur une VM KVP exactement identifiée et restaurable, avec identité/politique
+obtenues par une voie autorisée distincte du signataire rev3 refusé.
+
 1. **P0 :** contrôler CRL/CDP et ouvrir un circuit autorisé de réautorisation Rust sans contourner le refus antérieur.
 2. **P0 :** qualifier dans un même essai les binaires Windows, WPF/Web, politique signée, session QUIC/mTLS et trafic natif.
 3. **P0 :** terminer KVR1/Verifier et les tests négatifs NDIS ; comparer les pilotes avec la même configuration iperf3.

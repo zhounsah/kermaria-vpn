@@ -1,0 +1,198 @@
+[
+  {
+    "name": "web-tests",
+    "executable": "npm.cmd",
+    "arguments": [
+      "test"
+    ],
+    "workingDirectory": "server\\web",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:33:56.8533420+00:00",
+    "finishedUtc": "2026-11-13T20:33:58.2420374+00:00"
+  },
+  {
+    "name": "web-build",
+    "executable": "npm.cmd",
+    "arguments": [
+      "run",
+      "build"
+    ],
+    "workingDirectory": "server\\web",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:33:58.2628209+00:00",
+    "finishedUtc": "2026-11-13T20:34:03.8357975+00:00"
+  },
+  {
+    "name": "agent-build",
+    "executable": "dotnet",
+    "arguments": [
+      "build",
+      "windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj",
+      "-c",
+      "Release",
+      "-warnaserror",
+      "-v",
+      "quiet"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:03.8405694+00:00",
+    "finishedUtc": "2026-11-13T20:34:07.4129799+00:00"
+  },
+  {
+    "name": "protocol-selection",
+    "executable": "dotnet",
+    "arguments": [
+      "run",
+      "--no-build",
+      "--project",
+      "windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj",
+      "-c",
+      "Release",
+      "--",
+      "--protocol-selection"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:07.4163609+00:00",
+    "finishedUtc": "2026-11-13T20:34:08.3851588+00:00"
+  },
+  {
+    "name": "multiprotocol",
+    "executable": "dotnet",
+    "arguments": [
+      "run",
+      "--no-build",
+      "--project",
+      "windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj",
+      "-c",
+      "Release",
+      "--",
+      "--multiprotocol"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:08.3888046+00:00",
+    "finishedUtc": "2026-11-13T20:34:09.3185634+00:00"
+  },
+  {
+    "name": "always-on",
+    "executable": "dotnet",
+    "arguments": [
+      "run",
+      "--project",
+      "windows/client/Kermaria.Agent/AlwaysOn.Tests/AlwaysOn.Tests.csproj",
+      "-c",
+      "Release"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:09.3232046+00:00",
+    "finishedUtc": "2026-11-13T20:34:11.6497389+00:00"
+  },
+  {
+    "name": "network-build",
+    "executable": "dotnet",
+    "arguments": [
+      "build",
+      "windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj",
+      "-c",
+      "Release",
+      "--artifacts-path",
+      ".codex/s11b-temp/artifacts",
+      "-warnaserror",
+      "-v",
+      "quiet"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:11.6532710+00:00",
+    "finishedUtc": "2026-11-13T20:34:14.0984359+00:00"
+  },
+  {
+    "name": "network-rollback",
+    "executable": "dotnet",
+    "arguments": [
+      ".codex/s11b-temp/artifacts/bin/Kermaria.Client.Tests/release/Kermaria.Client.Tests.dll",
+      "--sprint11-2-network"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:14.1157463+00:00",
+    "finishedUtc": "2026-11-13T20:34:14.3382382+00:00"
+  },
+  {
+    "name": "ras-contracts",
+    "executable": "dotnet",
+    "arguments": [
+      "run",
+      "--project",
+      "windows/client/Kermaria.NativeRas.Tests/Kermaria.NativeRas.Tests.csproj",
+      "-c",
+      "Release"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:14.3417942+00:00",
+    "finishedUtc": "2026-11-13T20:34:17.3847655+00:00"
+  },
+  {
+    "name": "rras-contracts",
+    "executable": "dotnet",
+    "arguments": [
+      "run",
+      "--project",
+      "windows/server/Kermaria.NativeGateway.Transport/Tests/Transport.Tests.csproj",
+      "-c",
+      "Release"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:17.3878285+00:00",
+    "finishedUtc": "2026-11-13T20:34:20.3933836+00:00"
+  },
+  {
+    "name": "ha-tests",
+    "executable": "cargo.exe",
+    "arguments": [
+      "+stable-x86_64-pc-windows-gnu",
+      "test",
+      "-p",
+      "kvp-ha-lab",
+      "--offline",
+      "--locked"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:20.3966969+00:00",
+    "finishedUtc": "2026-11-13T20:34:21.1023327+00:00"
+  },
+  {
+    "name": "ha-format",
+    "executable": "cargo.exe",
+    "arguments": [
+      "+stable-x86_64-pc-windows-gnu",
+      "fmt",
+      "-p",
+      "kvp-ha-lab",
+      "--",
+      "--check"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:21.1061247+00:00",
+    "finishedUtc": "2026-11-13T20:34:21.3024292+00:00"
+  },
+  {
+    "name": "diff-check",
+    "executable": "git",
+    "arguments": [
+      "diff",
+      "--check"
+    ],
+    "workingDirectory": ".",
+    "exitCode": 0,
+    "startedUtc": "2026-11-13T20:34:21.3055169+00:00",
+    "finishedUtc": "2026-11-13T20:34:21.3998968+00:00"
+  }
+]

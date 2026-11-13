@@ -1,0 +1,16 @@
+Sprint 12.2 : signature, identités et superviseur sur doubles OK
+PASS LAB_ONLY Connecting/source
+PASS LAB_ONLY Connecting/anchor
+PASS LAB_ONLY Connecting/identity
+PASS LAB_ONLY Connecting/session
+PASS LAB_ONLY Connecting/none
+PASS LAB_ONLY Connected/source
+PASS LAB_ONLY Connected/anchor
+PASS LAB_ONLY Connected/identity
+PASS LAB_ONLY Connected/session
+PASS LAB_ONLY Connected/none
+PASS LAB_ONLY arrêt/connexion-en-attente=False
+PASS LAB_ONLY arrêt/connexion-en-attente=True
+PASS LAB_ONLY arrêt/nettoyage-incertain
+PASS LAB_ONLY arrêt/sans-ressource-gérée
+Échecs de régression : 0

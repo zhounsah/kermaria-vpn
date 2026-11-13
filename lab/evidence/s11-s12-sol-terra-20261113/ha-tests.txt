@@ -1,0 +1,50 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src\lib.rs (target\s11-s12-sol\debug\deps\kvp_ha_lab-468f42c0f0956958.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\ha-lab-worker.rs (target\s11-s12-sol\debug\deps\ha_lab_worker-de4f2fb633dd9f29.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\multiprocess.rs (target\s11-s12-sol\debug\deps\multiprocess-749519c4cb90d60a.exe)
+
+running 13 tests
+test witness_fails_closed_on_missing_or_incomplete_journal ... ok
+test access_rejects_missing_empty_and_invalid_journals ... ok
+test access_restart_stays_closed_and_rejects_old_epoch_and_unfenced_owner ... ok
+test witness_does_not_acknowledge_vote_that_would_overflow_journal ... ok
+test independent_processes_fence_stale_epoch_after_failure_partition_and_restart ... ok
+test access_rejects_noncanonical_and_oversized_journals_without_rewriting ... ok
+test durable_witness_and_external_access_reject_conflicts_after_restart ... ok
+test access_rejects_single_file_snapshot_rollback_and_incomplete_state ... ok
+test witness_exclusive_owner_preserves_votes_through_stop_and_crash ... ok
+test witness_rejects_ambiguous_and_oversized_journals_without_rewriting_them ... ok
+test partition_and_crashes_recover_witness_and_fencing_without_old_owner_access ... ok
+test durable_journals_reject_concurrent_owners_and_release_after_exit ... ok
+test access_does_not_acknowledge_or_partially_append_when_journal_is_full ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running tests\scenarios.rs (target\s11-s12-sol\debug\deps\scenarios-cf65753d12120c27.exe)
+
+running 7 tests
+test quorum_loss_stops_responsive_owner_and_minorities_cannot_acquire ... ok
+test all_partition_and_fence_combinations_remain_exclusive ... ok
+test ownership_returns_only_after_new_fence_and_new_election ... ok
+test partition_frozen_owner_requires_external_effect ... ok
+test failure_fence_failover_address_and_old_restart ... ok
+test same_owner_recovery_requires_verified_fencing_before_rotating_epoch ... ok
+test witness_loss_and_total_quorum_loss ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests kvp_ha_lab
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

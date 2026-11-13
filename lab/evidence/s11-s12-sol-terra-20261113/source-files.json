@@ -1,0 +1,74 @@
+{
+  "baseCommit": "d8206e14a1c28941594019ff63c74188ffdd9de5",
+  "codeHead": "4ceb3952d1295fe31cd535e4add2ea0e4eaad6a3",
+  "files": [
+    {
+      "path": "crates/kvp-ha-lab/src/lib.rs",
+      "sha256": "c1d3f2f9ddf47a155511e47860695f1b87878e74872ec2121d30c320eb3e0849"
+    },
+    {
+      "path": "crates/kvp-ha-lab/tests/scenarios.rs",
+      "sha256": "8b2d9cc0470a23c1b3aee9929aadd735f3947e7dd41e5d7b233ab8214b2b4475"
+    },
+    {
+      "path": "lab/s11-s12-sol-terra/Validate-Local.ps1",
+      "sha256": "b9fe4baf2abd0c56202c9b8789f15805a1cd054efe29fb6c6e1a9ea0986b4eee"
+    },
+    {
+      "path": "server/web/.gitignore",
+      "sha256": "ccd67b5be382f6b5fe95fc5f8e2d43e5d43bcc4c012929bb931fdbb693dc2cb9"
+    },
+    {
+      "path": "server/web/src/adapterRequest.ts",
+      "sha256": "5a4ed159181c28a5b916c5bf0df1bb7c7448ad2b91c2a7d2ed78b6448a8125e7"
+    },
+    {
+      "path": "server/web/src/ManagedAdaptersSection.tsx",
+      "sha256": "d270ef07d6ea5ffd8766ebc163ae82d396fe1baa077be5d637e30acb6b8f1091"
+    },
+    {
+      "path": "server/web/tests/adapter-request.test.mjs",
+      "sha256": "3fc68abfa5cd352b06b86fe64471f708f487da183ab5ceea84106b5335aeab6a"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/MultiprotocolSessionTests.cs",
+      "sha256": "a6fabffbf35cb76632d17e6db6fc41fed54b8e5c84cbf154cb4c4adc5e030d91"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent.Tests/ProtocolSelectionTests.cs",
+      "sha256": "3c63ea69b8e4322582ed6e65cb68914b59910a4e0afa2a51ceb7d6ff98e3adc6"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveProtocolSelection.cs",
+      "sha256": "c109d01933efe654bf72371e593e5751e3b8b66345ecf22c7b8696977f3bfcf7"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/ActiveSessionStatus.cs",
+      "sha256": "798bcab97294ee0a3f05f41cb81a1a848480849341db82d7db9ab0fd78f1114b"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/AlwaysOn.Tests/Program.cs",
+      "sha256": "7cb1257c018935bfddeb729576ab4a66b739a0ae38bdfa2f844d7d0409261e34"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/AlwaysOnSupervisor.cs",
+      "sha256": "230cee03089d753cc51d8a6f17fc1f547f8af3aacb9159a185813d0abc1fcdf0"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveControlPipe.cs",
+      "sha256": "d8078cd2a3a86ec6287a6e0072b1c8132c8bbc73e9c3d30c32b4acc3d3064bb8"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/L3ActiveSession.cs",
+      "sha256": "86b50d55a3094a11076d3bcc9ff7b3a8b7d38680426b8d5eb60b3922ff3b2469"
+    },
+    {
+      "path": "windows/client/Kermaria.Agent/NetworkChangeSet.cs",
+      "sha256": "ba03e979ea0d2028012f9263c36e41a23c73a78ea743ee852dc967e73b99b717"
+    },
+    {
+      "path": "windows/client/Kermaria.Client.Tests/NetworkChangeSetTests.cs",
+      "sha256": "b32ab75f384c41a17e2dbd1d40367bcdf308a4d9337e03dc7ca586b7ff1ddf9a"
+    }
+  ]
+}
