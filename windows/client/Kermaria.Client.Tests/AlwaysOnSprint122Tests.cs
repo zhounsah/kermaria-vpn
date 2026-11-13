@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Kermaria.Agent;
@@ -71,7 +72,14 @@ internal static class AlwaysOnSprint122Tests
     private static void Check(bool value) { if (!value) throw new Exception("Test superviseur 12.2 échoué"); }
     internal static async Task RunAsync()
     {
-        using var signing = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        // Production policy must not silently fall back to TLS 1.2.
+        // Injected test handlers are only used for local cryptographic tests.
+        using (var handler = HttpsAlwaysOnChallenge.CreateProductionHandler())
+        {
+            Check(handler.SslProtocols == SslProtocols.Tls13 &&
+                handler.CheckCertificateRevocationList &&
+                !handler.AllowAutoRedirect && !handler.UseProxy && !handler.UseCookies);
+        }        using var signing = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var now = DateTimeOffset.UtcNow;
         var policy = new AlwaysOnPolicy(1, 2, "machine", "machine-1", "profile-1", "https://vpn.example:8443/", now.AddMinutes(-1), now.AddMinutes(5));
         SignedAlwaysOnPolicy Sign(AlwaysOnPolicy p, long floor = 1)

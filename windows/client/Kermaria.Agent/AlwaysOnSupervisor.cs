@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net.Http;
 using System.Net;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -79,6 +80,16 @@ internal static class AlwaysOnPolicyVerifier
 // signed nonce binds this challenge to the exact signed endpoint and fresh request.
 internal sealed class HttpsAlwaysOnChallenge(Func<HttpMessageHandler>? createHandler = null) : IAlwaysOnChallenge
 {
+    // 12.2 production boundary: do not silently negotiate TLS 1.2.
+    // Keep OS chain, hostname and online certificate revocation checks.
+    internal static HttpClientHandler CreateProductionHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        UseCookies = false,
+        CheckCertificateRevocationList = true,
+        SslProtocols = SslProtocols.Tls13
+    };
     internal static byte[] Transcript(string endpoint, string nonce) => Encoding.UTF8.GetBytes("KERMARIA-ALWAYSON-CHALLENGE-1\n" + endpoint + "\n" + nonce);
     public async Task<bool> VerifyAsync(AlwaysOnPolicy policy, byte[] trustedSpki, CancellationToken stop)
     {
@@ -86,8 +97,7 @@ internal sealed class HttpsAlwaysOnChallenge(Func<HttpMessageHandler>? createHan
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         var token = deadline.Token;
         string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        using var handler = createHandler?.Invoke() ?? new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false,
-            CheckCertificateRevocationList = true };
+        using var handler = createHandler?.Invoke() ?? CreateProductionHandler();
         using var client = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(5) };
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(policy.Endpoint), "always-on/v1/challenge"));
         request.Content = new StringContent(nonce, Encoding.ASCII, "text/plain");
