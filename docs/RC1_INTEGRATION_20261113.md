@@ -155,3 +155,83 @@ de profil de connexion et d'accès au réseau restent vérifiés.
 
 Rapport de correction :
 docs/RC1_HUB_UX_DIAGNOSTIC_20261113.md
+## Qualification native L3 et demande WPF — 13 novembre 2026
+
+### Administration centrale -> adaptateur Windows
+
+- Sur KVP-MANAGED-CTRL-LAB, Control API LAB du client Speed8
+  enrolled, online, révision désirée/appliquée 3, sans opération
+  en attente au début de la recette.
+- Configuration centrale rev4 publiée HTTP 202 : ajout de
+  Kermaria RC1 L3 Test, ID
+  72602872-cfbc-480d-a619-51635aaad1d8,
+  génération 4. L'adaptateur et le profil initiaux sont conservés.
+- Ordre idempotent 49d7deb5-b98c-4526-abef-4fcec303b4dc :
+  HTTP 202 pending puis APPLIED. L'API rapporte desired/applied 4
+  et deux adaptateurs present.
+- Vérification indépendante dans Windows (KVP-SPEED8-CLI),
+  Get-NetAdapter : Kermaria RC1 L3 Test, interface Wintun
+  {93DC21EF-2525-AED6-B57C-73F9F45A0EBB}, ifIndex 21,
+  Disconnected ; Kermaria Speed8 L3 original maintenu ifIndex 6.
+- Verdict création L3 : PASS natif pour le provisionnement.
+  Aucune connexion ou trafic sur la nouvelle interface n'est
+  revendiqué.
+- Pas de pilote NDIS Kermaria présent dans Speed8 : L2 NON
+  qualifié ici. Le correctif KVD2 reste dans sa branche partielle.
+
+### Demande client WPF et approbation par Web
+
+- eed41034 + e7cfa46e intégrés : WPF Demander une carte L2/L3,
+  export JSON temporaire untrusted_request_only ; console Web
+  peut importer un brouillon borné pour organisation/poste/enrôlement,
+  sans commande automatique. Signature/identité de la demande
+  non attestée : il appartient à l'administrateur d'approuver.
+- Build WPF Release PASS, tests WPF PASS, console Web 59/59 PASS
+  et Vite/tsc PASS.
+- UI WPF self-contained de test publiée sur Speed8 après échec
+  framework-dependent (.NET global absent). Exe de test SHA256
+  C16ABC92824D10D95E9778693BCA5EFA2FD4619BC72BCDECCAE9BF35F5C801D3.
+- UI Automation a observé la fenêtre Kermaria VPN et le menu
+  Adaptateurs dans la session graphique 1 ; le contenu des
+  fenêtres est resté blanc dans les captures natives.
+  Verdict du clic et export : PARTIAL / NON QUALIFIÉ.
+- L'exécutable officiel WPF 0.8.4
+  C:\Program Files\Kermaria VPN\Kermaria.L3Active.Client.exe
+  a été restauré en session 1 (PID 4544 au contrôle), sans
+  modifier le MSI, les services ni les deux cartes Wintun.
+  Tâches temporaires UIA supprimées ; les captures restent
+  dans les dossiers LAB de recette.
+
+### Réactivation de Rust
+
+- La politique signée Rust rev2 est expirée depuis 11:01:02
+  Europe/Paris le 13 novembre et révoque encore le certificat
+  client SHA256
+  f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0.
+  Son hash historique est
+  79FF4E4B0895AFC9F334487B47062898340B6F2A9D5220AD77C542C64A3E5444.
+  Le moteur Rust est arrêté après restauration du baseline.
+- Les outils de signature existants refusent une proposition
+  depuis une base expirée. Aucun rétablissement de session
+  QUIC/mTLS, ni émission de politique rev3, n'a été exécuté.
+- Prototype isolé e6891b4e sur feat/rc1-signed-recovery-20261113
+  : outil de reprise LAB avec signature Ed25519 et ancre HMAC.
+  Tests de code PASS, mais émission réelle NON validée et non
+  intégrée ici. Le vrai signer-journal reste à rev2, aucune
+  politique rev3 n'existe.
+- Interdiction de rejouer rev1, d'effacer l'anti-rejeu, de
+  recopier la clé TLS ou de forcer une approbation qui n'a pas
+  été établie. Il faut qualifier le nouveau circuit de
+  ré-autorisation et son checkpoint externe avant la recette
+  WPF Connect/Disconnect avec trafic réel.
+
+### Bilan
+
+PASS : administration Web/Control API -> création L3 native.
+PASS code : demande WPF/publication Web, isolation et validation.
+PARTIAL : rendu et clics WPF, demande pleinement authentifiée.
+BLOCKED : reconnexion Rust QUIC/mTLS tant que rev3 signée/validée
+et moteur ne sont pas en place.
+NON QUALIFIÉ : carte L2 native et MSI RC1 unifié.
+
+Détail : docs/RC1_ADAPTATEURS_DEMANDE_WPF_20261113.md.
