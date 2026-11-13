@@ -70,7 +70,7 @@ internal sealed class ActiveWindow : Window
     ManagedAdapterInventory? managedInventory;
     string? actualTransport;
     string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP","ikev2"=>"IKEv2","l2tp_ipsec"=>"L2TP/IPsec","wireguard"=>"WireGuard",_=>"Non communiqué par le service"}:"Non applicable";
-    string currentState = "Unavailable", page = "Connexion", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
+    string currentState = "Unavailable", page = "Connexion", selectedHub = "", selectedId = "", selectedProtocol = VpnProtocols.Kermaria, message = "";
     bool busy;
     readonly System.Windows.Forms.NotifyIcon trayIcon=new(){Icon=System.Drawing.SystemIcons.Application,Text="Kermaria VPN",Visible=true};
     bool exitRequested;
@@ -142,34 +142,114 @@ internal sealed class ActiveWindow : Window
     }
     void Connection()
     {
-        Heading("Connexion", "Accédez à votre réseau depuis ce poste.");
-        var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState), currentState == "Connected" ? "État communiqué par le service VPN." : "Sélectionnez un profil pour établir votre connexion.");
-        summary.Children.Add(Text("Protocole VPN", 13, Muted));
-        var protocolItems = VpnProtocols.Catalog();
-        var protocolChoices = new ComboBox { DisplayMemberPath = "Label", ItemsSource = protocolItems, MinHeight = 34, Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted" };
-        protocolChoices.SelectedItem = protocolItems.First(p => p.Id == selectedProtocol);
-        protocolChoices.SelectionChanged += (_, _) => { selectedProtocol = (protocolChoices.SelectedItem as VpnProtocolInfo)?.Id ?? VpnProtocols.Kermaria; selectedId = ""; message = ""; Render(); };
+        Heading("Connexion", "Choisissez un hub et l'un des protocoles réellement autorisés pour ce poste.");
+        var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState),
+            currentState == "Connected" ? "État communiqué par le service VPN." : "La liste des hubs et protocoles provient des profils autorisés.");
+
+        summary.Children.Add(Text("Hub VPN", 13, Muted));
+        var hubs = HubSelection.Hubs(info);
+        var hubChoices = new ComboBox
+        {
+            DisplayMemberPath = nameof(HubChoice.Name), ItemsSource = hubs, MinHeight = 34,
+            Margin = new Thickness(0, 5, 0, 12), IsEnabled = !busy && currentState is "Idle" or "Faulted"
+        };
+        hubChoices.SelectedItem = hubs.FirstOrDefault(hub => hub.Key == selectedHub);
+        hubChoices.SelectionChanged += (_, _) =>
+        {
+            selectedHub = (hubChoices.SelectedItem as HubChoice)?.Key ?? "";
+            selectedId = "";
+            selectedProtocol = "";
+            message = "";
+            Render();
+        };
+        summary.Children.Add(hubChoices);
+
+        var hubProfiles = HubSelection.Profiles(info, selectedHub);
+        var allowedProtocols = HubSelection.Protocols(info, selectedHub);
+        if (hubs.Length == 0)
+            summary.Children.Add(Text("Aucun hub n'a été fourni par le service. Actualisez la configuration signée depuis la console Web.", 13, Muted));
+        else if (string.IsNullOrEmpty(selectedHub))
+            summary.Children.Add(Text("Sélectionnez le hub auquel vous souhaitez accéder.", 13, Muted));
+
+        summary.Children.Add(Text("Protocole autorisé sur ce hub", 13, Muted));
+        var protocolChoices = new ComboBox
+        {
+            DisplayMemberPath = "Label", ItemsSource = allowedProtocols, MinHeight = 34,
+            Margin = new Thickness(0, 5, 0, 12),
+            IsEnabled = !busy && !string.IsNullOrEmpty(selectedHub) && currentState is "Idle" or "Faulted"
+        };
+        protocolChoices.SelectedItem = allowedProtocols.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
+        protocolChoices.SelectionChanged += (_, _) =>
+        {
+            selectedProtocol = (protocolChoices.SelectedItem as VpnProtocolInfo)?.Id ?? "";
+            selectedId = "";
+            message = "";
+            Render();
+        };
         summary.Children.Add(protocolChoices);
-        var advertised = info?.Protocols?.FirstOrDefault(p => p.Id == selectedProtocol);
-        summary.Children.Add(Text(advertised?.Detail ?? "Disponibilité de ce protocole non communiquée par le service.", 13, Muted));
-        var matchingProfiles = info?.Profiles.Where(p => p.Protocol == selectedProtocol).ToArray();
-        if (matchingProfiles is not { Length: > 0 }) summary.Children.Add(Text("Aucun profil autorisé pour ce protocole.", 13, Muted));
-        var choices = new ComboBox { DisplayMemberPath = "Name", ItemsSource = matchingProfiles, MinHeight = 34, IsEnabled = !busy && currentState is "Idle" or "Faulted" };
-        choices.SelectedItem = info?.Profiles.FirstOrDefault(p => p.Id == selectedId); choices.SelectionChanged += (_, _) => { selectedId = (choices.SelectedItem as ClientProfile)?.Id ?? ""; Render(); }; summary.Children.Add(choices);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal }; summary.Children.Add(buttons);
-        var connect = Button("Connecter", true); connect.IsEnabled = !busy && ActiveProtocol.CanConnect(info, selectedId, selectedProtocol) && currentState is "Idle" or "Faulted"; connect.Click += async (_, _) => await Command("Connect"); buttons.Children.Add(connect);
-        var disconnect = Button("Déconnecter"); disconnect.IsEnabled = !busy && currentState is "Connecting" or "Connected"; disconnect.Click += async (_, _) => await Command("Disconnect"); buttons.Children.Add(disconnect);
-        if (!string.IsNullOrEmpty(message)) { var note = Text(message, 13, Muted); note.Margin = new Thickness(0, 14, 0, 0); summary.Children.Add(note); }
-        var profile = info?.Profiles.FirstOrDefault(p => p.Id == selectedId);
+        if (selectedHub.Length > 0 && allowedProtocols.Length == 0)
+            summary.Children.Add(Text("Aucun protocole autorisé sur ce hub pour cette machine.", 13, Muted));
+
+        var advertised = info?.Protocols?.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
+        if (advertised is not null)
+            summary.Children.Add(Text(advertised.Detail, 13, Muted));
+
+        var available = hubProfiles.Where(profile => profile.Protocol == selectedProtocol).ToArray();
+        summary.Children.Add(Text("Profil d'accès autorisé", 13, Muted));
+        var choices = new ComboBox
+        {
+            DisplayMemberPath = "Name", ItemsSource = available, MinHeight = 34,
+            IsEnabled = !busy && available.Length > 0 && currentState is "Idle" or "Faulted"
+        };
+        choices.SelectedItem = available.FirstOrDefault(profile => profile.Id == selectedId);
+        choices.SelectionChanged += (_, _) =>
+        {
+            selectedId = (choices.SelectedItem as ClientProfile)?.Id ?? "";
+            message = "";
+            Render();
+        };
+        summary.Children.Add(choices);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        summary.Children.Add(buttons);
+        var connect = Button("Connecter", true);
+        connect.IsEnabled = !busy && HubSelection.CanConnect(info, selectedHub, selectedId, selectedProtocol) &&
+            currentState is "Idle" or "Faulted";
+        connect.Click += async (_, _) => await Command("Connect");
+        buttons.Children.Add(connect);
+        var disconnect = Button("Déconnecter");
+        disconnect.IsEnabled = !busy && currentState is "Connecting" or "Connected";
+        disconnect.Click += async (_, _) => await Command("Disconnect");
+        buttons.Children.Add(disconnect);
+
+        if (!string.IsNullOrEmpty(message))
+        {
+            var note = Text(message, 13, Muted);
+            note.Margin = new Thickness(0, 14, 0, 0);
+            summary.Children.Add(note);
+        }
+
+        var profile = available.FirstOrDefault(p => p.Id == selectedId);
         var details = AddCard("Profil de connexion");
+        Row(details, "Hub", profile is null ? "Non sélectionné" : Value(profile.Hub));
         Row(details, "Protocole du profil", profile is null ? "Non disponible" : VpnProtocols.Label(profile.Protocol));
-        Row(details, "Serveur", Value(profile?.Server)); Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
-        Row(details,"Authentification",profile?.Authentication switch { "Kerberos" => "Windows / Kerberos — session Windows actuelle", "Certificate" or "MachineCertificate" => "Certificat du poste", "ProtectedCredentials" => "Compte de laboratoire protégé", "WireGuardKey" => "Clé WireGuard autorisée", _ => "Non disponible" });
-        Row(details,"Transport utilisé",TransportLabel);
+        Row(details, "Serveur", Value(profile?.Server));
+        Row(details, "Adresse configurée", Value(profile?.ConfiguredAddress));
+        Row(details, "Authentification", profile?.Authentication switch
+        {
+            "Kerberos" => "Windows / Kerberos - session Windows actuelle",
+            "Certificate" or "MachineCertificate" => "Certificat du poste",
+            "ProtectedCredentials" => "Compte de laboratoire protégé",
+            "WireGuardKey" => "Clé WireGuard autorisée",
+            _ => "Non disponible"
+        });
+        Row(details, "Transport utilisé", TransportLabel);
         var activeAddresses = managedInventory?.Adapters.Where(adapter => adapter.Session == "Connected")
             .SelectMany(adapter => adapter.Addresses).ToArray();
-        Row(details, "Adresses VPN actives du poste", activeAddresses is { Length: > 0 } ? string.Join(", ", activeAddresses) : "Non communiquées par le service");
-        Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns ? string.Join(", ", dns) : "Non disponible");
+        Row(details, "Adresses VPN actives du poste",
+            activeAddresses is { Length: > 0 } ? string.Join(", ", activeAddresses) : "Non communiquées par le service");
+        Row(details, "DNS configurés", profile?.DnsServers is { Length: > 0 } dns
+            ? string.Join(", ", dns) : "Non disponible");
     }
     void Identity()
     {
@@ -247,7 +327,16 @@ internal sealed class ActiveWindow : Window
             if(DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15)) {
                 try {using var heartbeat=new CancellationTokenSource(TimeSpan.FromSeconds(2));await LocalServicePipe.Call(ServiceNames.Tray,ServiceNames.TrayPipe,"Heartbeat",null,heartbeat.Token);lastHeartbeat=DateTimeOffset.UtcNow;}catch(Exception e)when(IsServiceError(e)){ }
             }
-            if (!info.Profiles.Any(p => p.Id == selectedId && p.Protocol == selectedProtocol)) { var matching = info.Profiles.Where(p => p.Protocol == selectedProtocol).ToArray(); selectedId = matching.Length == 1 ? matching[0].Id : ""; }
+            var hubs = HubSelection.Hubs(info);
+            if (!hubs.Any(hub => hub.Key == selectedHub))
+                selectedHub = hubs.Length == 1 ? hubs[0].Key : "";
+            var protocols = HubSelection.Protocols(info, selectedHub);
+            if (!protocols.Any(protocol => protocol.Id == selectedProtocol))
+                selectedProtocol = protocols.Length == 1 ? protocols[0].Id : "";
+            var matching = HubSelection.Profiles(info, selectedHub)
+                .Where(profile => profile.Protocol == selectedProtocol).ToArray();
+            if (!matching.Any(profile => profile.Id == selectedId))
+                selectedId = matching.Length == 1 ? matching[0].Id : "";
             if (message == "Impossible de lire les informations du service local.") message = "";
         }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }

@@ -3,7 +3,7 @@ using System.Text.Json;
 using Kermaria.ServiceProtocol;
 namespace Kermaria.L3Active.Client;
 internal sealed record Profile(string Id, string DisplayName, string Protocol = VpnProtocols.Kermaria);
-internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria);
+internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria, string? Hub=null);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
 internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
 internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null);
@@ -160,7 +160,8 @@ internal static class ActiveProtocol
         "protocol_mismatch" => "Le protocole demandé ne correspond pas au profil autorisé. Actualisez les profils.",
         "unsupported_protocol" => "Le moteur de ce protocole n’est pas disponible dans le client actif.",
         "invalid_protocol" => "Le protocole demandé est invalide ou le profil a été retiré.",
-        _ => "Le service a refusé la commande dans son état actuel."
+        "conflict" => "Connexion refusée : vérifiez les autorisations du profil, la politique du hub et la disponibilité du serveur.",
+        _ => "Le service a refusé la commande. Consultez les diagnostics du service."
     };
     internal static string StateLabel(string state) => state switch { "Idle" => "Déconnecté", "Connecting" => "Connexion en cours", "Connected" => "Connecté", "Disconnecting" => "Déconnexion en cours", "Faulted" => "Échec de la session", _ => throw new InvalidDataException("État inconnu") };
 }

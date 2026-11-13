@@ -66,6 +66,17 @@ internal sealed class ManagedAdaptersWindow : Window
         header.Children.Add(new TextBlock { Text = Title, FontSize = 23, FontWeight = FontWeights.SemiBold });
         DockPanel.SetDock(state, Dock.Top);
         layout.Children.Add(state);
+        var managementHint = new TextBlock
+        {
+            Text = "Les adaptateurs sont gérés depuis la console Web par configuration signée. " +
+                   "Pour en ajouter un, l'administrateur doit autoriser sa création et son attribution à ce poste. " +
+                   "Ce client n'installe pas de carte non autorisée.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brushes.DarkSlateGray,
+            Margin = new Thickness(0, 0, 0, 14)
+        };
+        DockPanel.SetDock(managementHint, Dock.Top);
+        layout.Children.Add(managementHint);
         DockPanel.SetDock(overridePanel, Dock.Top);
         layout.Children.Add(overridePanel);
         layout.Children.Add(table);

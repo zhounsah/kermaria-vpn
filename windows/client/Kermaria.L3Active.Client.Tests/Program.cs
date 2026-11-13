@@ -59,3 +59,29 @@ Reject(()=>ActiveProtocol.Request("EnrollManagedMachine",nonce,null,enrollment:e
 Check(ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","already_configured",null)),"EnrollManagedMachine").Result=="already_configured");
 Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","already_configured",null)),"Connect"));
 Console.WriteLine("PASS : fichier d’enrôlement public borné, opération dédiée, expiration et état déjà configuré distinct (contrats).");
+
+// A hub is a logical destination: all protocols authorized for it may be selected,
+// but a catalog entry alone cannot authorize a missing protocol or another hub.
+var hubInfo = info with { Profiles =
+[
+    new ClientProfile("q", "QUIC hub A", "vpn.lab", "org", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.Kermaria, Hub: "shared"),
+    new ClientProfile("w", "WireGuard hub A", "vpn.lab", "org", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.WireGuard, Hub: "shared"),
+    new ClientProfile("i", "IKEv2 hub B", "vpn.lab", "org", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.Ikev2, Hub: "other"),
+    new ClientProfile("foreign", "Foreign hub A", "vpn.lab", "another", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.Ikev2, Hub: "shared"),
+    new ClientProfile("unknown", "No hub", "vpn.lab", "org", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.Kermaria)
+] };
+var hubs = HubSelection.Hubs(hubInfo);
+Check(hubs.Length == 3);
+Check(HubSelection.Profiles(hubInfo, "org/shared").Length == 2);
+Check(HubSelection.Protocols(hubInfo, "org/shared").Select(protocol => protocol.Id)
+    .SequenceEqual(new[] { Kermaria.ServiceProtocol.VpnProtocols.Kermaria, Kermaria.ServiceProtocol.VpnProtocols.WireGuard }));
+Check(HubSelection.Protocols(hubInfo, "org/other").Length == 1);
+Check(HubSelection.Protocols(hubInfo, "org/not-authorized").Length == 0);
+Check(HubSelection.CanConnect(hubInfo, "org/shared", "q", Kermaria.ServiceProtocol.VpnProtocols.Kermaria));
+Check(HubSelection.CanConnect(hubInfo, "org/shared", "w", Kermaria.ServiceProtocol.VpnProtocols.WireGuard));
+Check(!HubSelection.CanConnect(hubInfo, "org/shared", "i", Kermaria.ServiceProtocol.VpnProtocols.Ikev2));
+Check(!HubSelection.CanConnect(hubInfo, "org/shared", "foreign", Kermaria.ServiceProtocol.VpnProtocols.Ikev2));
+Check(!HubSelection.CanConnect(hubInfo, "org/shared", "unknown", Kermaria.ServiceProtocol.VpnProtocols.Kermaria));
+Check(HubSelection.Hubs(info).Length == 0);
+Check(ActiveProtocol.ResultLabel("conflict").Contains("autorisation", StringComparison.OrdinalIgnoreCase));
+Console.WriteLine("PASS : hub logique unique avec plusieurs protocoles autorisés, isolation organisation, aucune permission implicite.");
