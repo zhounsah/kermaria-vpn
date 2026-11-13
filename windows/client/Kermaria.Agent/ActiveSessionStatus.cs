@@ -67,7 +67,8 @@ internal static class ActiveSessionEvidence
 {
     internal static void RequireNative(NativeObservation value, string protocol, uint? index = null, string? local = null)
     {
-        if (value.Protocol != protocol || value.InterfaceIndex == 0 || value.LocalAddress is null ||
+        if (protocol is not (VpnProtocols.Ikev2 or VpnProtocols.L2tpIpsec or VpnProtocols.WireGuard) ||
+            value.Protocol != protocol || value.InterfaceIndex == 0 || value.LocalAddress is null ||
             index is not null && value.InterfaceIndex != index || local is not null && value.LocalAddress != local)
             throw new AuthenticationException("Protocole ou interface native différent de la session autorisée");
     }
@@ -77,7 +78,13 @@ internal static class ActiveSessionEvidence
         NativeObservation? native = null, DateTimeOffset? expires = null, long? revision = null,
         Guid? machine = null, string? certificate = null, string[]? authorizedDns = null)
     {
-        if (native is not null && !native.Negotiated) throw new AuthenticationException("Négociation native non établie");
+        if (!VpnProtocols.TransportMatches(protocol, transport) || protocol != VpnProtocols.Kermaria && native is null)
+            throw new AuthenticationException("Preuve du transport sélectionné absente ou incohérente");
+        if (native is not null)
+        {
+            RequireNative(native, protocol, index, local);
+            if (!native.Negotiated) throw new AuthenticationException("Négociation native non établie");
+        }
         var nic = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n => n.Supports(NetworkInterfaceComponent.IPv4) &&
             n.GetIPProperties().GetIPv4Properties()?.Index == index && n.GetIPProperties().UnicastAddresses.Any(a => a.Address.ToString() == local))
             ?? throw new InvalidDataException("Interface de session non observée");

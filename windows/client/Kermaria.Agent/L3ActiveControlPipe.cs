@@ -117,6 +117,7 @@ internal static class L3ActiveControlPipe
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(stop);stop=lifetime.Token;
         void Audit(string operation, string decision, string? sid = null, string? protocol = null) => writeAudit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "ACTIVE_CANDIDATE", event_name = "l3_control", operation, decision, sid, protocol }));
         string? selected = null;
+        string selectedProtocol = Kermaria.ServiceProtocol.VpnProtocols.Kermaria;
         string? selectedSubject = null;
         string? actualTransport = null;
         ActiveSessionStatus? sessionStatus = null;
@@ -124,14 +125,14 @@ internal static class L3ActiveControlPipe
         var intentGate=new object();bool desired=false,retryable=false;int retries=0;DateTimeOffset retryAt=DateTimeOffset.MinValue;
         var runtime=L3ActiveSession.RequirePolicyService?ActiveConnectionPolicy.Load():new ActiveConnectionPolicy("kermaria-service-runtime-v1",Reconnect:false);
         var controller = new L3ControllerLab(async (ready, token) => {
-            WindowsIdentity? caller;string profile;
-            lock(intentGate){token.ThrowIfCancellationRequested();caller=selectedIdentity is null?null:new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle());profile=selected??throw new InvalidDataException("Profil absent");}
+            WindowsIdentity? caller;string profile, protocol;
+            lock(intentGate){token.ThrowIfCancellationRequested();caller=selectedIdentity is null?null:new WindowsIdentity(selectedIdentity.AccessToken.DangerousGetHandle());profile=selected??throw new InvalidDataException("Profil absent");protocol=selectedProtocol;}
             using var identity=caller;
             var configured=ClientConnectionProfiles.Load().Single(p=>p.Id==profile);
-            var status=new ActiveSessionStatus(configured.Id,configured.Protocol,configured.Organization,configured.Hub,selectedSubject);
+            var status=new ActiveSessionStatus(configured.Id,protocol,configured.Organization,configured.Hub,selectedSubject);
             Volatile.Write(ref sessionStatus,status);
             Exception? failure=null;
-            try{await L3ActiveSession.RunAsync(profile,ready,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe);}
+            try{ActiveProtocolSelection.RequireSelected(configured.Protocol,protocol);await L3ActiveSession.RunAsync(profile,ready,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe,selectedProtocol:protocol);}
             catch(Exception e){failure=e;lock(intentGate){retryable=!token.IsCancellationRequested&&ActiveConnectionPolicy.Retryable(e);retryAt=DateTimeOffset.UtcNow+ActiveConnectionPolicy.RetryDelay(retries);}throw;}
             finally {status.End(failure,token.IsCancellationRequested);Volatile.Write(ref actualTransport,null);}
         }, result => Audit("session", result));
@@ -140,7 +141,7 @@ internal static class L3ActiveControlPipe
             lock(intentGate)if(runtime.StartupProfileId is not null && !ManagedAdapterService.NativeLifecycleEnabled) {
                 var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==runtime.StartupProfileId)??throw new InvalidDataException("Profil automatique absent");
                 if(p.WindowsAuthenticationEndpoint is not null)throw new InvalidDataException("Le démarrage avant session exige une identité machine autonome");
-                selected=p.Id;desired=true;retryable=true;
+                selected=p.Id;selectedProtocol=p.Protocol;desired=true;retryable=true;
             }
             while(!stop.IsCancellationRequested) {
                 lock(intentGate) {
@@ -314,6 +315,7 @@ internal static class L3ActiveControlPipe
                     if (operation == "Connect" && controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
                         lock(intentGate) {
                             selected = request.ProfileId;
+                            selectedProtocol = request.Protocol ?? Kermaria.ServiceProtocol.VpnProtocols.Kermaria;
                             selectedSubject = sid;
                             selectedIdentity?.Dispose();selectedIdentity=null;
                             if(ManagedNativeTemplates.Load().Any(p=>p.Id==selected) || NativeClientProfiles.Load().Any(p=>p.Id==selected) || L3ActiveProfiles.Load().Single(p=>p.Id==selected).WindowsAuthenticationEndpoint is not null)

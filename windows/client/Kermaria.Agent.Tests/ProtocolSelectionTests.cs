@@ -22,6 +22,8 @@ internal static class ProtocolSelectionTests
                 string decision = ActiveProtocolSelection.Decide(configured, requested);
                 Check(decision == (configured != requested ? "protocol_mismatch" :
                     "accepted"));
+                if (configured == requested) ActiveProtocolSelection.RequireSelected(configured, requested);
+                else Reject(() => ActiveProtocolSelection.RequireSelected(configured, requested));
             }
             var request = new L3ActiveControlRequest(1, nonce, "Connect", "lab-profile", configured);
             Check(L3ActiveControlPipe.Parse(JsonSerializer.Serialize(request), nonce).Protocol == configured);
@@ -39,6 +41,12 @@ internal static class ProtocolSelectionTests
         Check(ActiveProtocolSelection.Decide(VpnProtocols.Kermaria, null) == "accepted");
         ActiveProtocolSelection.RequireImplemented(VpnProtocols.Kermaria);
         Check(ActiveProtocolSelection.Decide(null, VpnProtocols.Ikev2) == "invalid_protocol");
+        // A profile keeps its id but changes provider between IPC acceptance,
+        // actual execution or reconnect: the original selection stays binding.
+        string selected = VpnProtocols.Ikev2;
+        foreach (string reloaded in new[] { VpnProtocols.Kermaria, VpnProtocols.WireGuard, VpnProtocols.L2tpIpsec, "auto" })
+            Reject(() => ActiveProtocolSelection.RequireSelected(reloaded, selected));
+        ActiveProtocolSelection.RequireSelected(VpnProtocols.Ikev2, selected);
         foreach (string unknown in new[] { "", "IKEv2", "l2tp", "pptp", "auto", "wireguard ", "../wg" })
         {
             Check(ActiveProtocolSelection.Decide(VpnProtocols.Kermaria, unknown) == "invalid_protocol");

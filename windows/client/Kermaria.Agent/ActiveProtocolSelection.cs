@@ -19,4 +19,12 @@ internal static class ActiveProtocolSelection
         if (protocol != VpnProtocols.Kermaria)
             throw new InvalidDataException("Fournisseur VPN non disponible dans le client actif");
     }
+
+    // Re-reading a profile must not select a different provider for an already
+    // accepted intent, including an automatic retry of that same intent.
+    internal static void RequireSelected(string configured, string selected)
+    {
+        if (Decide(configured, selected) != "accepted")
+            throw new InvalidDataException("Le protocole du profil a changé ; nouvelle demande de connexion requise");
+    }
 }

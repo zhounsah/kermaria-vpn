@@ -54,6 +54,28 @@ internal static class MultiprotocolSessionTests
         Deny(()=>ActiveSessionEvidence.RequireNative(native with {Protocol="ikev2"},"wireguard",12,"10.90.0.2"));
         Deny(()=>ActiveSessionEvidence.RequireNative(native with {InterfaceIndex=13},"wireguard",12,"10.90.0.2"));
         Deny(()=>ActiveSessionEvidence.RequireNative(native with {LocalAddress="10.90.0.3"},"wireguard",12,"10.90.0.2"));
+        // Reject a mismatched native proof before querying any OS interface.
+        // In particular IKEv2 must never publish counters/proof from WireGuard.
+        foreach (var mismatched in new[] { native, native with { Protocol="ikev2", InterfaceIndex=13 },
+            native with { Protocol="ikev2", LocalAddress="10.90.0.3" }, native with { Protocol="ikev2", Negotiated=false } })
+        {
+            try
+            {
+                ActiveSessionEvidence.Capture("ikev2","ikev2","profile","org","hub",12,"10.90.0.2",[],"LAB_ONLY",mismatched);
+                throw new Exception("Preuve d'un autre transport publiée");
+            }
+            catch (AuthenticationException) { count++; }
+        }
+        foreach (var missing in new[] { (Protocol:"ikev2", Transport:"ikev2"), (Protocol:"ikev2", Transport:"wireguard"),
+            (Protocol:"auto", Transport:"auto") })
+        {
+            try
+            {
+                ActiveSessionEvidence.Capture(missing.Protocol,missing.Transport,"profile","org","hub",12,"10.90.0.2",[],"LAB_ONLY");
+                throw new Exception("Preuve native absente ou protocole inconnu accepté");
+            }
+            catch (AuthenticationException) { count++; }
+        }
         foreach(string protocol in new[]{"ikev2","l2tp_ipsec","wireguard"})
         {
             var order=new List<string>();

@@ -37,12 +37,13 @@ internal static class L3ActiveSession
     internal static bool RequirePolicyService;
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
-        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null)
+        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null)
     {
         var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
         if (managed is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
         if (managed is not null)
         {
+            if (selectedProtocol is not null) ActiveProtocolSelection.RequireSelected(managed.Protocol, selectedProtocol);
             await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus, observe);
             return;
         }
@@ -50,11 +51,13 @@ internal static class L3ActiveSession
         if (native is not null && managedAdapter is not null) throw new InvalidDataException("Profil natif incompatible avec la carte Wintun administrée.");
         if (native is not null)
         {
+            if (selectedProtocol is not null) ActiveProtocolSelection.RequireSelected(native.Protocol, selectedProtocol);
             string sid = windowsIdentity?.User?.Value ?? throw new UnauthorizedAccessException("Identité Windows explicite requise pour le laboratoire natif");
             await NativeClientSession.RunAsync(native, sid, ready, stop, transportStatus, observe);
             return;
         }
         var p = L3ActiveProfiles.Load().SingleOrDefault(x => x.Id == id) ?? throw new InvalidDataException("Profil inconnu");
+        if (selectedProtocol is not null) ActiveProtocolSelection.RequireSelected(p.Protocol, selectedProtocol);
         var labAuthorization = p.LabAuthorization is null ? null : SignedLabL3Authorization.Validate(p);
         if (managedAdapter is not null)
         {
