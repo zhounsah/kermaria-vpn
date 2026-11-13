@@ -44,6 +44,10 @@ export function parseAdapterRequest(json: string, scope: AdapterScope, now: numb
     typeof value.createdAt !== "string" || typeof value.expiresAt !== "string") {
     throw new Error("Demande incorrecte ou concernant un autre poste.");
   }
+  // WPF timestamps must carry an explicit timezone; local dates are ambiguous.
+  const zonedTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/;
+  if (!zonedTimestamp.test(value.createdAt) || !zonedTimestamp.test(value.expiresAt))
+    throw new Error("Horodatage de demande incorrect.");
   const created = Date.parse(value.createdAt);
   const expires = Date.parse(value.expiresAt);
   if (!Number.isFinite(created) || !Number.isFinite(expires) ||
@@ -56,8 +60,11 @@ export function parseAdapterRequest(json: string, scope: AdapterScope, now: numb
 
 export function prepareAdapterDraft(
   current: Record<string, unknown>, scope: AdapterScope,
-  request: AdapterRequest, newAdapterId: string, currentRevision: number
+  request: AdapterRequest, newAdapterId: string, currentRevision: number, now: number = Date.now()
 ): Record<string, unknown> {
+  // A typed object is not proof of scope, freshness or authorization.
+  // Revalidate at draft creation, even if file import validated earlier.
+  const validRequest = parseAdapterRequest(JSON.stringify(request), scope, now);
   const config = current as { revision?: unknown; scope?: unknown; adapters?: unknown };
   if (!Number.isSafeInteger(currentRevision) || currentRevision < 1 ||
     config.revision !== currentRevision || !config.scope || typeof config.scope !== "object" ||
@@ -71,7 +78,7 @@ export function prepareAdapterDraft(
     throw new Error("Enrôlement central différent.");
   }
   if (config.adapters.some(a => !!a && typeof a === "object" &&
-      String((a as { name?: unknown }).name).toLocaleLowerCase() === request.name.toLocaleLowerCase())) {
+      String((a as { name?: unknown }).name).toLocaleLowerCase() === validRequest.name.toLocaleLowerCase())) {
     throw new Error("Une carte porte déjà ce nom.");
   }
   return {
@@ -80,8 +87,8 @@ export function prepareAdapterDraft(
     adapters: [...config.adapters, {
       id: newAdapterId,
       generation: currentRevision + 1,
-      name: request.name,
-      kind: request.kind
+      name: validRequest.name,
+      kind: validRequest.kind
     }]
   };
 }

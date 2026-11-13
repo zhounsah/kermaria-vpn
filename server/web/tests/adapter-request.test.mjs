@@ -10,13 +10,13 @@ const current = {version: 1, revision: 4, scope: {
   organization_id: scope.organizationId, machine_id: scope.machineId,
   enrollment_id: scope.enrollmentId}, adapters: [adapter], profiles: [],
   permissions: {use_vpn: true, manage_adapters: false}, always_on_profile_id: null};
-const now = Date.parse("2026-11-13T11:00:00Z");
+const now = Date.now();
 const request = () => ({
   version: 1, schema: "kermaria-adapter-request-v1", mode: "LAB_ONLY",
   organizationId: scope.organizationId, machineId: scope.machineId,
   requestId: "22222222-2222-4222-8222-222222222222",
   kind: "l3", name: "Carte RC1 WPF",
-  createdAt: "2026-11-13T10:59:00Z", expiresAt: "2026-11-13T11:59:00Z",
+  createdAt: new Date(now - 60_000).toISOString(), expiresAt: new Date(now + 3_000_000).toISOString(),
   attestation: "untrusted_request_only"
 });
 test("import WPF is an untrusted proposal and never creates OS resource", () => {
@@ -51,4 +51,28 @@ test("reject duplicate name, stale revision and over-capacity", () => {
     proposal, "33333333-3333-4333-8333-333333333333", 4));
   assert.throws(() => prepareAdapterDraft({...current, adapters:Array(32).fill(adapter)}, scope,
     proposal, "33333333-3333-4333-8333-333333333333", 4));
+});
+
+test("a draft cannot bypass request authentication, scope or expiry", () => {
+  const id = "33333333-3333-4333-8333-333333333333";
+  const valid = parseAdapterRequest(JSON.stringify(request()), scope, now);
+  assert.throws(() => prepareAdapterDraft(current, scope, {...valid, machineId: "other"}, id, 4, now));
+  assert.throws(() => prepareAdapterDraft(current, scope, {...valid, organizationId: "another"}, id, 4, now));
+  assert.throws(() => prepareAdapterDraft(current, scope, {...valid, kind: "pptp"}, id, 4, now));
+  assert.throws(() => prepareAdapterDraft(current, scope, {...valid, attestation: "signed_approval"}, id, 4, now));
+  assert.throws(() => prepareAdapterDraft(current, scope, valid, id, 4, now + 4_000_000));
+  assert.throws(() => prepareAdapterDraft(current, scope, {...valid, name: "../foreign"}, id, 4, now));
+});
+test("reject ambiguous timestamps without UTC offset while accepting WPF 7-digit UTC offset", () => {
+  assert.throws(() => parseAdapterRequest(JSON.stringify({
+    ...request(), createdAt: "2026-11-13T10:59:00"
+  }), scope, now));
+  assert.throws(() => parseAdapterRequest(JSON.stringify({
+    ...request(), expiresAt: "2026-11-13T11:59:00"
+  }), scope, now));
+  const base = new Date(now - 60_000).toISOString();
+  const withSevenDigits = base.replace(/\.\d{3}Z$/, ".0000000+00:00");
+  assert.equal(parseAdapterRequest(JSON.stringify({
+    ...request(), createdAt: withSevenDigits
+  }), scope, now).createdAt, withSevenDigits);
 });
