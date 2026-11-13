@@ -63,7 +63,8 @@ try
         process.Refresh();
         if (process.HasExited) throw new IOException("WPF arrêté");
         window = AutomationElement.RootElement.FindFirst(TreeScope.Children,
-            new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id));
+            new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id),
+                new PropertyCondition(AutomationElement.NameProperty, "Kermaria VPN")));
         return window is not null;
     }, 20);
     string[] ReadTexts() => window!.FindAll(TreeScope.Descendants,
@@ -84,8 +85,8 @@ try
         stage = "waiting_for_file_picker";
         AutomationElement? picker = null;
         await Until(() => {
-            picker = AutomationElement.RootElement.FindFirst(TreeScope.Children, new AndCondition(
-                new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id),
+            picker = AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new AndCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window),
                 new PropertyCondition(AutomationElement.NameProperty, "Fichier d’enrôlement Kermaria VPN")));
             return picker is not null;
         }, 15);
