@@ -1,0 +1,13 @@
+{
+  "organization": "org-lab",
+  "hubId": "speed8-l3",
+  "portId": 801,
+  "certificateThumbprint": "f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0",
+  "baseRevision": 1,
+  "baseSha256": "ee1cedebf101b919c872d51f940bda15ef47a4716a27148ba2a4d76670fd4a0a",
+  "idempotencyKey": "fa53cd94-266c-4641-93c7-3e88074e7842",
+  "reasonHash": "9439a6a8a7664002380b4f14b728c22f5e306136a056b31c5b15104299048bdd",
+  "change": {
+    "operation": "revoke_certificate"
+  }
+}

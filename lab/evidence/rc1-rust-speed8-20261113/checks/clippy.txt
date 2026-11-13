@@ -1,0 +1,74 @@
+    Checking time v0.3.55
+    Checking kvp-policy v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\rc1-rust-speed8\crates\kvp-policy)
+    Checking kvp-transport-quic v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\worktrees\rc1-rust-speed8\crates\kvp-transport-quic)
+    Checking yasna v0.5.2
+error: this function has too many arguments (10/7)
+   --> crates\kvp-policy\src\lib.rs:243:1
+    |
+243 | / pub fn propose_port_change(
+244 | |     effective: &VerifiedPolicy,
+245 | |     organization: &str,
+246 | |     hub_id: &str,
+...   |
+253 | |     expires_at: u64,
+254 | | ) -> Result<Policy, Error> {
+    | |__________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+    = note: `-D clippy::too-many-arguments` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::too_many_arguments)]`
+
+error: large size difference between variants
+  --> crates\kvp-transport-quic\src\transport.rs:58:1
+   |
+58 | / pub enum Session {
+59 | |     Quic(crate::Session, Arc<Metrics>),
+   | |     ---------------------------------- the second-largest variant contains at least 168 bytes
+60 | |     Tls(crate::tls_tcp::TlsSession, Arc<Metrics>),
+   | |     --------------------------------------------- the largest variant contains at least 1240 bytes
+61 | | }
+   | |_^ the entire enum is at least 1240 bytes
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#large_enum_variant
+   = note: `-D clippy::large-enum-variant` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::large_enum_variant)]`
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+   |
+60 -     Tls(crate::tls_tcp::TlsSession, Arc<Metrics>),
+60 +     Tls(Box<crate::tls_tcp::TlsSession>, Arc<Metrics>),
+   |
+
+error: this function has too many arguments (8/7)
+   --> crates\kvp-transport-quic\src\lib.rs:360:1
+    |
+360 | / fn build_server_endpoint(
+361 | |     addr: SocketAddr,
+362 | |     server_chain: Vec<CertificateDer<'static>>,
+363 | |     server_key: PrivateKeyDer<'static>,
+...   |
+368 | |     client_crl: Option<CertificateRevocationListDer<'static>>,
+369 | | ) -> Result<Endpoint, Error> {
+    | |____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+    = note: `-D clippy::too-many-arguments` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::too_many_arguments)]`
+
+error: this function has too many arguments (8/7)
+    --> crates\kvp-policy\src\lib.rs:1459:5
+     |
+1459 | /     fn verify_and_commit_for_mode(
+1460 | |         document: &[u8],
+1461 | |         signature: &[u8],
+1462 | |         key: &[u8],
+...    |
+1467 | |         prepare: impl FnOnce(&Policy) -> Result<(), Error>,
+1468 | |     ) -> Result<Self, Error> {
+     | |____________________________^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+
+error: could not compile `kvp-policy` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `kvp-transport-quic` (lib) due to 2 previous errors
+error: could not compile `kvp-policy` (lib test) due to 2 previous errors

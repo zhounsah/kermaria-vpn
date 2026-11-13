@@ -1,0 +1,2 @@
+# Conserver les octets des preuves, politiques et signatures sans conversion CRLF.
+lab/evidence/rc1-rust-speed8-20261113/** -text whitespace=-blank-at-eof,cr-at-eol

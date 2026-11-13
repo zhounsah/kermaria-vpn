@@ -373,7 +373,11 @@ fn build_server_endpoint(
         certificate,
         client_ca,
         lab_mtu,
-        ServerProtocol { policy_v3, active, lab_active_alpn: false },
+        ServerProtocol {
+            policy_v3,
+            active,
+            lab_active_alpn: false,
+        },
         client_crl,
     )
 }
@@ -406,13 +410,21 @@ pub fn server_endpoint_certified(
         certificate,
         client_ca,
         None,
-        ServerProtocol { policy_v3: true, active, lab_active_alpn },
+        ServerProtocol {
+            policy_v3: true,
+            active,
+            lab_active_alpn,
+        },
         client_crl,
     )
 }
 
 #[derive(Clone, Copy)]
-struct ServerProtocol { policy_v3: bool, active: bool, lab_active_alpn: bool }
+struct ServerProtocol {
+    policy_v3: bool,
+    active: bool,
+    lab_active_alpn: bool,
+}
 
 fn build_server_endpoint_certified(
     addr: SocketAddr,
@@ -422,7 +434,11 @@ fn build_server_endpoint_certified(
     protocol: ServerProtocol,
     client_crl: Option<CertificateRevocationListDer<'static>>,
 ) -> Result<Endpoint, Error> {
-    let ServerProtocol { policy_v3, active, lab_active_alpn } = protocol;
+    let ServerProtocol {
+        policy_v3,
+        active,
+        lab_active_alpn,
+    } = protocol;
     let mut builder = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?));
     if let Some(crl) = client_crl {
         if crl.as_ref().is_empty() {

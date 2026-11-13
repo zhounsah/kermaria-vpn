@@ -1,0 +1,13 @@
+{
+  "mode": "LAB_ONLY",
+  "reply": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:20:51.4225109+00:00\",\"operation\":\"Connect\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Idle\",\"Result\":\"conflict\",\"Profiles\":null,\"Info\":null,\"Transport\":null,\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "exit": 1,
+  "vpnAddressCount": 0,
+  "dataRoutes": [],
+  "physicalIpCount": 1,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "78b46f20-3a18-4a8f-a2c0-7d99f600876e"
+}

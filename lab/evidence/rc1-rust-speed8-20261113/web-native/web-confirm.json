@@ -1,0 +1,71 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "native_browser_real_speed8_api",
+  "phase": "confirm",
+  "utc": "2026-11-13T09:12:47.777Z",
+  "url": "http://127.0.0.1:5088/",
+  "title": "Kermaria VPN — Administration",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "errors": [],
+  "requests": [
+    {
+      "url": "/api/v1/engine/port-changes/base",
+      "status": 200
+    },
+    {
+      "url": "/api/v1/engine/port-changes/pending/fa53cd94-266c-4641-93c7-3e88074e7842",
+      "status": 200
+    },
+    {
+      "url": "/api/v1/engine/port-changes/confirm",
+      "status": 200
+    },
+    {
+      "url": "/api/v1/engine/port-changes/base",
+      "status": 200
+    }
+  ],
+  "displayed": "Modification des ports — politique effective\nActualiser la base\n\nLa base provient du moteur. Une demande ne change pas la politique : exportez l’intention publique, faites-la signer et publier hors de cette console, puis vérifiez son application.\n\nApplication confirmée par le moteur : révision 2, empreinte 79ff4e4b0895afc9f334487b47062898340b6f2a9d5220ad77c542c64a3e5444.\n\nRévision 2 · SHA-256 79ff4e4b0895afc9f334487b47062898340b6f2a9d5220ad77c542c64a3e5444\n\nHub\tPort\tMAC\tCertificat SHA-256\tÉtat dans la politique\tAction\nspeed8-l3\t800\t02:88:00:00:00:01\t0c8bacc480a5a45c9dbcf52f6335456beb4947038c45ba7ec9900bceda99d37b\tNon révoqué\tChoisir\nspeed8-l3\t801\t02:88:00:00:00:02\tf2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0\tRévoqué\tChoisir\nReprendre une intention existante\nClé d’idempotence\nMotif initial\nRechercher",
+  "engine": {
+    "version": 2,
+    "mode": "LAB_ONLY",
+    "organization": "org-lab",
+    "engineState": "available",
+    "hubs": [
+      {
+        "id": "speed8-l3",
+        "ports": [
+          {
+            "id": 800,
+            "state": "connected"
+          },
+          {
+            "id": 801,
+            "state": "disconnected"
+          }
+        ],
+        "counters": {
+          "received": "0",
+          "receivedBytes": "0",
+          "forwarded": "0",
+          "forwardedBytes": "0",
+          "dropped": "0",
+          "rateLimited": "0",
+          "macFlaps": "0"
+        }
+      }
+    ],
+    "sessions": [],
+    "connectedClients": null,
+    "localPorts": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 800,
+        "type": "local_wintun"
+      }
+    ]
+  }
+}

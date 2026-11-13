@@ -1,0 +1,77 @@
+{
+  "mode": "LAB_ONLY",
+  "source": "native_browser_real_speed8_api",
+  "phase": "prepare",
+  "utc": "2026-11-13T09:10:31.089Z",
+  "url": "http://127.0.0.1:5088/",
+  "title": "Kermaria VPN — Administration",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "errors": [],
+  "requests": [
+    {
+      "url": "/api/v1/engine/port-changes/base",
+      "status": 200
+    },
+    {
+      "url": "/api/v1/engine/port-changes",
+      "status": 201
+    },
+    {
+      "url": "/api/v1/engine/port-changes/pending/fa53cd94-266c-4641-93c7-3e88074e7842",
+      "status": 200
+    }
+  ],
+  "displayed": "Modification des ports — politique effective\nActualiser la base\n\nLa base provient du moteur. Une demande ne change pas la politique : exportez l’intention publique, faites-la signer et publier hors de cette console, puis vérifiez son application.\n\nIntention enregistrée, en attente de signature et de publication externes. Aucune modification appliquée par cette demande.\n\nRévision 1 · SHA-256 ee1cedebf101b919c872d51f940bda15ef47a4716a27148ba2a4d76670fd4a0a\n\nHub\tPort\tMAC\tCertificat SHA-256\tÉtat dans la politique\tAction\nspeed8-l3\t800\t02:88:00:00:00:01\t0c8bacc480a5a45c9dbcf52f6335456beb4947038c45ba7ec9900bceda99d37b\tNon révoqué\tChoisir\nspeed8-l3\t801\t02:88:00:00:00:02\tf2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0\tNon révoqué\tChoisir\nPort speed8-l3 / 801\nOpération\nModifier MAC et ACL\nRévoquer le certificat\nMotif obligatoire\nRéessayer la même demande\nIntention en cours\n\nClé : fa53cd94-266c-4641-93c7-3e88074e7842\n\nConservez cette clé et le motif pour reprendre après fermeture de page.\n\nBase : révision 1 · ee1cedebf101b919c872d51f940bda15ef47a4716a27148ba2a4d76670fd4a0a\n\nPort : speed8-l3 / 801 · Certificat : f2bbbd5b73e5d6ce53411ac313b0f373fd34187bc91b0d94b19ce5f76668dcd0\n\nOpération : révocation du certificat\n\nTélécharger l’intention publique\n\n La politique signée a été publiée hors de cette console ; je souhaite vérifier son application.\n\nVérifier la politique appliquée\n\nAbandonner la reprise dans cette page\n\nReprendre une intention existante\nClé d’idempotence\nMotif initial\nRechercher",
+  "engine": {
+    "version": 2,
+    "mode": "LAB_ONLY",
+    "organization": "org-lab",
+    "engineState": "available",
+    "hubs": [
+      {
+        "id": "speed8-l3",
+        "ports": [
+          {
+            "id": 800,
+            "state": "connected"
+          },
+          {
+            "id": 801,
+            "state": "connected"
+          }
+        ],
+        "counters": {
+          "received": "192",
+          "receivedBytes": "158040",
+          "forwarded": "192",
+          "forwardedBytes": "158040",
+          "dropped": "0",
+          "rateLimited": "0",
+          "macFlaps": "0"
+        }
+      }
+    ],
+    "sessions": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 801,
+        "state": "connected",
+        "clientId": null,
+        "role": null,
+        "transport": "quic_udp",
+        "listenerId": "speed8-quic-dcced38d6c679b5a-r1"
+      }
+    ],
+    "connectedClients": null,
+    "localPorts": [
+      {
+        "hubId": "speed8-l3",
+        "portId": 800,
+        "type": "local_wintun"
+      }
+    ]
+  }
+}

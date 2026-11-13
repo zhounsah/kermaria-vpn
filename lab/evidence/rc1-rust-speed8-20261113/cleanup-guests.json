@@ -1,0 +1,13 @@
+{
+  "mode": "LAB_ONLY",
+  "status": "NOT_EXECUTED_POLICY_DENIED",
+  "scope": [
+    "Controller: rc1-rust-patch-a2..a6, rc1-api-a1, failed initial binary and owned archives",
+    "Client: rc1-service-probe-a1 and owned archive"
+  ],
+  "deletedPayloads": [],
+  "verifiedBytesFreed": 0,
+  "reason": "exec_command CreateProcess rejected before launch: blocked by policy",
+  "retryAttempted": false,
+  "runtimeRollback": "PASS recorded separately"
+}

@@ -1,3 +1,9 @@
+## RC1 Rust / Speed8 — 13 novembre 2026
+
+**PARTIAL produit ; moteur intégré réellement qualifié avec le service Windows.** Le client 0.8.4 existant utilise maintenant Rust QUIC/mTLS sur le laboratoire privé, avec les mêmes identités CNG non exportables et CRL conservées. ICMP 3/3, TCP 32 Kio avec empreinte et UDP 8/8 dans les deux sens ; révocation demandée par la console, signée séparément, appliquée en révision 2 et confirmée par le moteur. Retrait IP, reconnexion refusée, WSS encore actif et persistance anti-rejeu observés. Port local Wintun distingué des sessions distantes. Retour au baseline API/client vérifié.
+
+WPF compilé mais pas exercé visiblement dans cette campagne, faute de session Windows ouverte. Édition MAC/ACL testée sur contrats, mutation native distincte non qualifiée ; machine vierge préparée seulement. Aucun nouveau MSI intégré, aucun travail NDIS080 ni production. Clippy strict non propre, détail explicite dans le [rapport et les preuves RC1](RC1_RUST_SPEED8_RESULTATS_20261113.md).
+
 ## Speed8 0.8 — tunnel L3 natif et reconnexion WSS, 12 novembre 2026
 
 Le build `35542820`, dans le worktree `managed-adapters`, établit un tunnel QUIC TLS 1.3/mTLS réel entre KVP-SPEED8-CLI et KVP-MCTRL-LAB sur le vSwitch privé KVP-SPEED8. Le profil L3 est autorisé par signature avec l'identité AD CS existante. WSS transmet la configuration ; le client confirme la révision 1 appliquée, l'adresse 10.254.88.2/30 et la session connectée. ICMP 3/3, TCP avec contenu vérifié et UDP 8/8 réussissent par sens. MTU IPv4 1500 confirmé automatiquement ; retrait IP/route et restauration du MTU initial 65535 éprouvés avant reconnexion. DNS initiaux conservés et aucune route par défaut ajoutée.

@@ -1,0 +1,17 @@
+{
+  "mode": "LAB_ONLY",
+  "before": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:13:22.8490127+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Idle\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":null,\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "reconnect": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:13:23.7534855+00:00\",\"operation\":\"Connect\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Idle\",\"Result\":\"conflict\",\"Profiles\":null,\"Info\":null,\"Transport\":null,\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "reconnectExit": 1,
+  "after": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T09:13:24.3025288+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Idle\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":null,\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "vpnAddresses": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "04cc3481-2901-453f-bff1-d45e96aa938c"
+}

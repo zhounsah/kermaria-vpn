@@ -1,0 +1,9 @@
+{
+  "mode": "LAB_ONLY",
+  "engineSha256": "828DD7E6CADC33836B0DB14CF9EBCB8AB97A940AC0563EA3977365AD09205162",
+  "policyJournalLength": 273,
+  "patch": "rc1-rust-patch-a4",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "25668486-a11c-49bc-bf97-65446d799e40"
+}

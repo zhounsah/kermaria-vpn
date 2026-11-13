@@ -1,3 +1,7 @@
+## RC1 Rust / Speed8 — 13 novembre 2026
+
+Moteur Rust/CNG raccordé au Web et au service Windows 0.8.4 : trafic IP bidirectionnel et révocation signée persistante qualifiés sur le banc privé. Verdict global PARTIAL : WPF visible, édition native MAC/ACL et machine vierge restent non qualifiés. Baseline restauré. Voir `docs/RC1_RUST_SPEED8_RESULTATS_20261113.md` pour commits, preuves, incident de permissions de staging corrigé et nettoyages refusés par le contrôle automatique.
+
 # Backlog de réalisation — lots autonomes pour Codex
 
 ## SpeedTest SRV-01 — 8 vCPU / 4 Gio par VM : validé

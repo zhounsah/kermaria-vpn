@@ -1,0 +1,14 @@
+{
+  "mode": "LAB_ONLY",
+  "oldPolicyRefusal": [
+    "{\"event\":\"startup_failed\",\"mode\":\"LAB_ONLY\",\"reason\":\"politique pÃ©rimÃ©e ou rejouÃ©e\"}"
+  ],
+  "antiReplayJournalUnchanged": true,
+  "journalSha256": "A190F0B53583F6D269EC4C20C6AF41073EF6723BEF165398421B75E221A680CD",
+  "restoredPolicySha256": "79FF4E4B0895AFC9F334487B47062898340B6F2A9D5220AD77C542C64A3E5444",
+  "remainingUdpAfterRefusal": 0,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "823328e7-84ce-4185-b003-98cdb39d0131",
+  "measurementNote": "The recorded UDP count was sampled immediately after requesting the revision-2 restart; not used to assert its later listener state."
+}

@@ -1,0 +1,10 @@
+{
+  "mode": "LAB_ONLY",
+  "apiSha256": "7B0F098614B7A4280027A70B03287FFF2EF3ECAC0463DD424BB0536EEA5D7528",
+  "files": 350,
+  "backup": "C:\\LAB_ONLY\\speed8-tunnel-20261112\\rc1-rust-20261113-a1\\api-binary-before",
+  "crlPreserved": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0a7a329e-9a66-49cb-bc87-8c17be2ef335"
+}

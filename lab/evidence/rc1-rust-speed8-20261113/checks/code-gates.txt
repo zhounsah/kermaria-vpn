@@ -1,0 +1,135 @@
+GATE_START restore-Kermaria.Agent.Tests.csproj
+GATE_PASS restore-Kermaria.Agent.Tests.csproj
+GATE_START restore-Kermaria.L3Active.Client.csproj
+GATE_PASS restore-Kermaria.L3Active.Client.csproj
+GATE_START restore-Kermaria.ControlApi.IntegrationTests.csproj
+GATE_PASS restore-Kermaria.ControlApi.IntegrationTests.csproj
+GATE_START build-Kermaria.Agent.csproj
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:05.64
+GATE_PASS build-Kermaria.Agent.csproj
+GATE_START build-Kermaria.L3Active.Client.csproj
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:02.73
+GATE_PASS build-Kermaria.L3Active.Client.csproj
+GATE_START build-Kermaria.ControlApi.csproj
+
+La génération a réussi.
+    0 Avertissement(s)
+    0 Erreur(s)
+
+Temps écoulé 00:00:05.91
+GATE_PASS build-Kermaria.ControlApi.csproj
+GATE_START agent---multiprotocol
+PASS : 105 assertions multiprotocoles sur fixtures ; isolation profil/organisation/hub, observation exacte, copies, fermeture, catalogue sans autorisation implicite. Aucun tunnel natif.
+GATE_PASS agent---multiprotocol
+GATE_START agent---native-socket-binding
+PASS : Winsock Windows réel, IP_UNICAST_IF relu sur loopback et deux index divergents refusés ; aucun Connect/Send, aucun paquet ni route créée.
+GATE_PASS agent---native-socket-binding
+GATE_START agent---protocol-selection
+PASS : matrice des 16 choix, profil faisant autorité, conservation IPC, refus inconnus/doublons/null, compatibilité historique et absence de repli (tests locaux, aucun tunnel natif).
+GATE_PASS agent---protocol-selection
+GATE_START agent---managed-local
+PASS : profils attribués, permissions, révisions, isolation, protocole et états réels (tests de contrats).
+PASS : lecture MTU initiale lente, absence de mutation, reprise autorisée, arrêt et valeur invalide distincts (doubles).
+GATE_PASS agent---managed-local
+GATE_START agent-full
+PASS architecture : cinq rôles, messages bornés, politique liée/fraîche, refus sans politique, reprises bornées sans repli d’authentification (fixtures ; aucun service installé).
+OK: 6 ports virtuels uint service → client, 36 entrées invalides refusées, sans session ni réseau (LAB_ONLY).
+OK: huit profils v2 et réponse IPC supérieure à 8192 octets (doubles, sans connexion)
+PASS contrôle local : compte explicitement autorisé, UUID, refus réseau/anonyme/autre compte sur fixtures.
+OK: le service LAB_ONLY exige une admission structurée et refuse un ACK diagnostique ou expiré (doubles, sans NDIS).
+GATE_PASS agent-full
+GATE_START api-native-hub-address-plan
+PASS : plan IPv4 par hub, reservations existantes, pools RAS partages et refus des conflits ; aucune adresse attribuee
+GATE_PASS api-native-hub-address-plan
+GATE_START web-contract-tests
+
+> kermaria-vpn-admin-lab@0.1.0 test
+> node --experimental-transform-types --test tests/api.test.mjs tests/provider-runtime.test.mjs tests/update-api.test.mjs tests/updater-enrollment.test.mjs tests/network-access.test.mjs tests/managed-observation.test.mjs
+
+(node:14204) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ base réelle, empreintes, ACL et refus de réponses altérées (28.7407ms)
+✔ ACL directionnelles liées au port et sans doublons (0.6764ms)
+✔ intention et confirmation gardent clé, motif, CSRF et corps identiques (1.3597ms)
+✔ relecture exige organisation, clé et motif d’origine (1.973ms)
+✔ mode avant connexion : branding neutre, laboratoire et indisponibilité distincts (1.3543ms)
+✔ liste isolée, observation du port et moteur indisponible (1.3996ms)
+✔ contrôle connexion : inventaire et droits obligatoires, aucun fournisseur non pris en charge (1.5163ms)
+✔ contrôle connexion : 503 honnête, idempotence et interaction concurrente (1.0258ms)
+✔ planification : refus réel lié à l'organisation, sans faux candidat (0.6873ms)
+✔ connexion : aucun état connecté ni repli accepté (0.6643ms)
+✔ inventaire moteur lié à l'organisation, sans repli ni état connecté (2.8256ms)
+✔ ACL vide explicitement réservée à la proposition du premier port (0.7632ms)
+✔ session admin : le secret est limité à l'ouverture et les mutations portent le CSRF (0.8158ms)
+✔ lit uniquement un état moteur indisponible et des hubs simulés (0.8917ms)
+✔ signale un jeton refusé (0.4097ms)
+✔ transmet motif et idempotence sans organisation choisie par le client (0.4507ms)
+✔ affiche seulement les observations du moteur de la même organisation (1.3191ms)
+✔ instantané : métadonnées optionnelles des clients et de la passerelle conservées (1.2131ms)
+✔ transmet une clé de reprise stable pour le hub moteur (0.5042ms)
+✔ suppression : clé stable et confirmation du moteur obligatoires (0.5064ms)
+✔ déconnexion : cible et clé restent liées à la génération (0.7888ms)
+✔ les droits affichés viennent du serveur et restent fermés sans configuration (0.4403ms)
+✔ refuse les sessions et ports moteur incohérents avant affichage (3.7924ms)
+✔ enrôlement : reprise et réponse liée au client et à son organisation (0.6078ms)
+✔ confirmation et manifeste public gardent les données liées à la demande (1.2848ms)
+✔ lecture Web des sessions et droits L3 effectifs liés au moteur (5.1857ms)
+✔ planification : cible relue, idempotence et refus fermés (6.5805ms)
+✔ Speed8 : port Wintun local et session TLS distante sont distincts et cohérents (5.3795ms)
+(node:60060) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ une connexion exige un canal actif et deux horodatages récents de la même révision (2.2699ms)
+(node:18564) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ lecture vide réelle et indisponibilité HTTP (26.6303ms)
+✔ PUT exact, CSRF, rejeu stable après erreur réseau et nouvelle clé après modification (2.9219ms)
+✔ changement puis retour au formulaire invalide la clé après échec (0.5054ms)
+✔ champs invalides refusés avant fetch (0.791ms)
+✔ réponse inattendue et conflit explicites (0.7491ms)
+(node:64688) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ runtime : capture fraîche et observation historique, limites temporelles exactes (2.4137ms)
+✔ runtime : refuse cross-org, Connected, repli, ambiguïtés et précision perdue (1.6471ms)
+✔ runtime : conserve Quarantine et ses motifs exacts, sans prétendre un arrêt réussi (0.3997ms)
+✔ runtime : GET sans effets, 401/403/503 exacts, no-store et réponse bornée (25.4144ms)
+(node:39784) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ vue globale : observations disponibles et scope candidat explicites (0.9938ms)
+✔ clôture de groupe : CSRF, reprise et refus serveur (24.4025ms)
+✔ groupes : portée, CSRF et reprise idempotente (2.5133ms)
+✔ publication : CSRF, quarantaine et reprise idempotente (1.4737ms)
+✔ plan : ciblage explicite et refus d'une réponse qui prétend vérifier les cibles (0.5587ms)
+✔ version MSI canonique (0.1805ms)
+✔ politique signée : CSRF, rôle serveur et rejeu identique (0.6313ms)
+✔ approbation Authenticode : réponse historique, quarantaine et idempotence (0.5334ms)
+✔ publication explicite : idempotence sans preuve de remise (0.5133ms)
+✔ politique automatique : état absent, indisponible et validation stricte (0.2719ms)
+✔ politique automatique : refus, reprise idempotente et nouvelle décision (2.0311ms)
+(node:64624) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ enrôlement candidat : scope explicite sans accepter une autre organisation (21.4087ms)
+✔ liste : seuls les états du contrat sont affichables (1.1731ms)
+✔ mutations : contrat, CSRF, refus et reprise idempotente (2.6608ms)
+✔ approbation et révocation : les refus serveur restent des erreurs (1.0648ms)
+✔ cibles updater : seuls les clients approuvés sans ambiguïté sont proposés (0.3964ms)
+✔ liste : refuse une autre organisation (0.7595ms)
+ℹ tests 55
+ℹ suites 0
+ℹ pass 55
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 361.3879
+GATE_PASS web-contract-tests
+RC1_CODE_GATE_PASS; native KVD2, Rust integration, PnP, installer qualification NOT asserted

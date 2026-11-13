@@ -1,0 +1,20 @@
+{
+  "mode": "LAB_ONLY",
+  "nicGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+  "before": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T08:54:34.6472757+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Connected\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":\"quic_udp\",\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "during": [
+    "{\"mode\":\"LAB_ONLY\",\"source\":\"native_service_ipc_not_wpf\",\"utc\":\"2026-11-13T08:54:43.3947344+00:00\",\"operation\":\"Status\",\"result\":{\"Version\":1,\"Mode\":\"ACTIVE_CANDIDATE\",\"State\":\"Connected\",\"Result\":\"accepted\",\"Profiles\":null,\"Info\":null,\"Transport\":\"quic_udp\",\"ManagedAdapters\":null,\"Override\":null}}"
+  ],
+  "addressesWhileDown": [
+    {
+      "IPAddress": "10.254.88.2",
+      "InterfaceAlias": "Kermaria Speed8 L3"
+    }
+  ],
+  "restoredNicState": "Up",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "af823613-6426-4eaf-8dc6-8a1f63097c6d"
+}

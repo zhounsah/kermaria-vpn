@@ -1,0 +1,30 @@
+{
+  "mode": "LAB_ONLY",
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.2 avec 32 octets de données :",
+    "Réponse de 10.254.88.2 : octets=32 temps=5 ms TTL=128",
+    "Réponse de 10.254.88.2 : octets=32 temps=5 ms TTL=128",
+    "Réponse de 10.254.88.2 : octets=32 temps=4 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.2:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 4ms, Maximum = 5ms, Moyenne = 4ms"
+  ],
+  "pingExit": 0,
+  "probe": [
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T09:09:06.5256862+00:00\",\"event\":\"tcp_pass\",\"data\":{\"local\":\"10.254.88.1:61390\",\"remote\":\"10.254.88.2:18888\",\"bytesEachWay\":32768,\"elapsedMs\":55.617,\"sha256\":\"C2CF1C42CDF90670B14DA6D475E567DBCC7BA09BA2468D22A28EB6118DD8E47B\"}}",
+    "{\"mode\":\"LAB_ONLY_FUNCTIONAL_NOT_BENCHMARK\",\"utc\":\"2026-11-13T09:09:07.4771739+00:00\",\"event\":\"udp_functional\",\"data\":{\"sent\":8,\"received\":8,\"lossPercent\":0,\"rttMs\":[7.0711,5.1361,5.4047,5.1522,4.728,5.2051,3.4671,4.4236]}}"
+  ],
+  "probeExit": 0,
+  "engineSha256": "0B1FE181171C3AD952DEDB87735EEA95E50FF01F815CE873BDC979FEDCCD00F3",
+  "logs": [
+    "{\"drop_rx\":69,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794560933274,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":69,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":0,\"rx_packets\":0,\"timestamp_unix_ms\":1794560938299,\"tx_bytes\":0,\"tx_packets\":0}",
+    "{\"drop_rx\":69,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":38720,\"rx_packets\":47,\"timestamp_unix_ms\":1794560943318,\"tx_bytes\":38800,\"tx_packets\":49}"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "13a57f0e-b0b7-4f67-83b6-6abc93aafb5b"
+}

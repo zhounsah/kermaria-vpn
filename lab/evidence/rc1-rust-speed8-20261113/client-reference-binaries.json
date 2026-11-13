@@ -1,0 +1,20 @@
+{
+  "mode": "LAB_ONLY",
+  "version": "0.8.4",
+  "newMsiInstalled": false,
+  "files": [
+    {
+      "path": "C:\\Program Files\\Kermaria VPN\\Kermaria.L3Active.Client.exe",
+      "sha256": "B394E895D9EB155FCCB8826E66A06078F7037F3B2EED972A7267D1DCB9E9C7CE",
+      "version": "1.0.8.4"
+    },
+    {
+      "path": "C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe",
+      "sha256": "1769D93ABB053A7676FF26962ED0E707C640D95EE16FB66E417809DAC7234192",
+      "version": "1.0.8.4"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "f5e11bbf-af7e-4587-b51f-706a156ea4e0"
+}

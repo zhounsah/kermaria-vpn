@@ -1,0 +1,17 @@
+{
+  "mode": "LAB_ONLY",
+  "pid": 5448,
+  "exited": true,
+  "remainingAddressCount": 0,
+  "remainingUdpCount": 0,
+  "policyJournalSha256": "3E0247F77AEA2D840A3B988B14248FBB1142D8E36A34843FB62911A54680408E",
+  "lastLogs": [
+    "{\"drop_rx\":76,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":77880,\"rx_packets\":102,\"timestamp_unix_ms\":1794560408081,\"tx_bytes\":77880,\"tx_packets\":102}",
+    "{\"drop_rx\":76,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":77880,\"rx_packets\":102,\"timestamp_unix_ms\":1794560413100,\"tx_bytes\":77880,\"tx_packets\":102}",
+    "{\"drop_rx\":76,\"drop_tx\":0,\"event\":\"windows_host_port_counters\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":77880,\"rx_packets\":102,\"timestamp_unix_ms\":1794560418121,\"tx_bytes\":77880,\"tx_packets\":102}",
+    "{\"drop_rx\":76,\"drop_tx\":0,\"event\":\"windows_host_port_counters_final\",\"hub_id\":\"speed8-l3\",\"mode\":\"LAB_ONLY\",\"port_id\":800,\"rx_bytes\":77880,\"rx_packets\":102,\"timestamp_unix_ms\":1794560421324,\"tx_bytes\":77880,\"tx_packets\":102}"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a9dd8f8c-43f1-45f4-9668-a2547b04de76"
+}

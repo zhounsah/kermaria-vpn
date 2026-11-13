@@ -1,0 +1,9 @@
+{
+  "task": "KVP-RC1-Rust-20261113",
+  "priorConfigurationSha256": "24141AF7AA72E985CB9E09B5D5484E50B0B760323536C8B9A9ADF06785347A12",
+  "privateKeyExported": false,
+  "mode": "LAB_ONLY",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e48494e5-609b-4b9b-8eb8-324c6a1a42ac"
+}

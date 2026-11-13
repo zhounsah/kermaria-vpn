@@ -1,0 +1,12 @@
+{
+  "mode": "LAB_ONLY",
+  "integratedRustServiceTraffic": "PASS",
+  "signedPolicyRevocation": "PASS",
+  "rollback": "PASS",
+  "overall": "PARTIAL",
+  "limits": [
+    "WPF non exerce dans cette campagne: aucune session Windows ouverte",
+    "Edition MAC/ACL: contrats verifies, mutation native distincte non qualifiee",
+    "Machine vierge: procedure preparee, parcours non qualifie"
+  ]
+}
