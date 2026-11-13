@@ -5,6 +5,9 @@
 pub mod datagram;
 pub mod tls_tcp;
 pub mod transport;
+pub mod server_identity;
+#[cfg(windows)]
+pub mod windows_chain;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -364,6 +367,40 @@ fn build_server_endpoint(
     active: bool,
     client_crl: Option<CertificateRevocationListDer<'static>>,
 ) -> Result<Endpoint, Error> {
+    let certificate = server_identity::from_pkcs8(server_chain, server_key)?;
+    build_server_endpoint_certified(addr, certificate, client_ca, lab_mtu, policy_v3, active, client_crl, false)
+}
+
+/// Identité opaque utilisable avec CNG; mêmes frontières IP et mTLS. La voie
+/// administrée exige une CRL et ne permet pas la reprise TLS sans certificat.
+pub fn server_endpoint_certified(
+    addr: SocketAddr,
+    certificate: Arc<rustls::sign::CertifiedKey>,
+    client_ca: CertificateDer<'static>,
+    client_crl: Option<CertificateRevocationListDer<'static>>,
+    active: bool,
+    lab_active_alpn: bool,
+) -> Result<Endpoint, Error> {
+    if (active || lab_active_alpn) && client_crl.is_none() { return Err(Error::TlsConfiguration); }
+    if active && lab_active_alpn { return Err(Error::TlsConfiguration); }
+    if active {
+        if !is_active_candidate_ip(addr.ip()) || addr.port() == 0 { return Err(Error::LabAddressDenied); }
+    } else if !addr.ip().is_loopback() {
+        check_lab_addr(addr)?;
+    }
+    build_server_endpoint_certified(addr, certificate, client_ca, None, true, active, client_crl, lab_active_alpn)
+}
+
+fn build_server_endpoint_certified(
+    addr: SocketAddr,
+    certificate: Arc<rustls::sign::CertifiedKey>,
+    client_ca: CertificateDer<'static>,
+    lab_mtu: Option<LabPathMtu>,
+    policy_v3: bool,
+    active: bool,
+    client_crl: Option<CertificateRevocationListDer<'static>>,
+    lab_active_alpn: bool,
+) -> Result<Endpoint, Error> {
     let mut builder = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots(client_ca)?));
     if let Some(crl) = client_crl {
         if crl.as_ref().is_empty() {
@@ -374,9 +411,8 @@ fn build_server_endpoint(
     let verifier = builder.build().map_err(|_| Error::TlsConfiguration)?;
     let mut tls = rustls::ServerConfig::builder()
         .with_client_cert_verifier(verifier)
-        .with_single_cert(server_chain, server_key)
-        .map_err(|_| Error::TlsConfiguration)?;
-    tls.alpn_protocols = if active {
+        .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
+    tls.alpn_protocols = if active || lab_active_alpn {
         vec![ALPN_ACTIVE_V3.to_vec()]
     } else if policy_v3 {
         vec![ALPN_V3.to_vec(), ALPN.to_vec()]
@@ -384,6 +420,8 @@ fn build_server_endpoint(
         vec![ALPN.to_vec()]
     };
     tls.max_early_data_size = 0;
+    tls.send_tls13_tickets = 0;
+    tls.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     let crypto = QuicServerConfig::try_from(tls).map_err(|_| Error::TlsConfiguration)?;
     let mut config = quinn::ServerConfig::with_crypto(Arc::new(crypto));
     let mut transport = quinn::TransportConfig::default();
@@ -413,7 +451,7 @@ pub async fn accept_with_identity(
     endpoint: &Endpoint,
     grants: &[Grant],
 ) -> Result<AuthenticatedSession, Error> {
-    accept_with_identity_allowed(endpoint, grants, None, false, false).await
+    accept_with_identity_allowed(endpoint, grants, None, false, false, false).await
 }
 
 /// Refuse toute source non explicitement listée, même avec un certificat valide.
@@ -428,7 +466,7 @@ pub async fn accept_with_identity_isolated_lab(
     {
         return Err(Error::LabAddressDenied);
     }
-    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers), false, false).await
+    accept_with_identity_allowed(endpoint, grants, Some(allowed_peers), false, false, false).await
 }
 
 /// Exclusivement pour un serveur qui applique ensuite la politique et envoie
@@ -443,7 +481,7 @@ pub async fn accept_policy_with_identity(
             return Err(Error::LabAddressDenied);
         }
     }
-    accept_with_identity_allowed(endpoint, grants, allowed_peers, true, false).await
+    accept_with_identity_allowed(endpoint, grants, allowed_peers, true, false, false).await
 }
 
 pub async fn accept_active_candidate_policy_with_identity(
@@ -454,7 +492,23 @@ pub async fn accept_active_candidate_policy_with_identity(
     if peers.is_empty() || peers.len() > 32 || !peers.iter().all(|ip| is_active_candidate_ip(*ip)) {
         return Err(Error::LabAddressDenied);
     }
-    accept_with_identity_allowed(endpoint, grants, Some(peers), true, true).await
+    accept_with_identity_allowed(endpoint, grants, Some(peers), true, true, false).await
+}
+
+/// Client Windows existant, ALPN produit, uniquement avec pairs du laboratoire.
+pub async fn accept_policy_windows_isolated_lab(
+    endpoint: &Endpoint, grants: &[Grant], peers: &[IpAddr],
+) -> Result<AuthenticatedSession, Error> {
+    if peers.is_empty() || peers.len() > 32 || !peers.iter().all(|ip| is_isolated_lab_ip(*ip)) {
+        return Err(Error::LabAddressDenied);
+    }
+    let authenticated = accept_with_identity_allowed(endpoint, grants, Some(peers), true, false, true).await?;
+    #[cfg(windows)]
+    if windows_chain::verify(&authenticated.certificate).is_err() {
+        authenticated.session.close();
+        return Err(Error::Unauthorized);
+    }
+    Ok(authenticated)
 }
 
 async fn accept_with_identity_allowed(
@@ -463,6 +517,7 @@ async fn accept_with_identity_allowed(
     allowed_peers: Option<&[IpAddr]>,
     policy_v3: bool,
     active: bool,
+    lab_active_alpn: bool,
 ) -> Result<AuthenticatedSession, Error> {
     let incoming = tokio::time::timeout(DEADLINE, endpoint.accept())
         .await
@@ -478,12 +533,12 @@ async fn accept_with_identity_allowed(
         .and_then(|data| data.protocol.clone())
         .ok_or(Error::Protocol)?;
     let is_v3 = policy_v3
-        && if active {
+        && if active || lab_active_alpn {
             negotiated == ALPN_ACTIVE_V3
         } else {
             negotiated == ALPN_V3
         };
-    if !is_v3 && (active || negotiated != ALPN) {
+    if !is_v3 && (active || lab_active_alpn || negotiated != ALPN) {
         connection.close(1u8.into(), b"ALPN denied");
         return Err(Error::Protocol);
     }

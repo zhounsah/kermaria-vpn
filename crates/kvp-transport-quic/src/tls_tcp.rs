@@ -50,6 +50,15 @@ impl Endpoint {
         crl: Option<CertificateRevocationListDer<'static>>,
         active: bool,
     ) -> Result<Self, Error> {
+        Self::bind_certified(address, crate::server_identity::from_pkcs8(chain, key)?, ca, crl, active).await
+    }
+    pub async fn bind_certified(
+        address: SocketAddr,
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        ca: CertificateDer<'static>,
+        crl: Option<CertificateRevocationListDer<'static>>,
+        active: bool,
+    ) -> Result<Self, Error> {
         if address.port() == 0
             || !(address.ip().is_loopback()
                 || crate::is_isolated_lab_ip(address.ip())
@@ -69,8 +78,7 @@ impl Endpoint {
         let mut tls =
             rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
                 .with_client_cert_verifier(verifier)
-                .with_single_cert(chain, key)
-                .map_err(|_| Error::TlsConfiguration)?;
+                .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
         tls.alpn_protocols = if active {
             vec![crate::ALPN_ACTIVE_V3.to_vec()]
         } else {
