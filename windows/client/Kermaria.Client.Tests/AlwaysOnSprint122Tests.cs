@@ -44,11 +44,13 @@ internal static class AlwaysOnSprint122Tests
         internal AlwaysOnSession Session = AlwaysOnSession.Disconnected;
         internal int Connects, Cleanups;
         internal bool CleanupFails, SessionFails;
+        internal TaskCompletionSource? CleanupGate;
+        internal CancellationToken CleanupToken;
         public Task<SignedAlwaysOnPolicy?> ReadPolicyAsync(CancellationToken stop) => Task.FromResult(Policy);
         public Task<AlwaysOnIdentity?> ReadIdentityAsync(CancellationToken stop) => Task.FromResult(Identity);
         public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => SessionFails ? throw new TimeoutException("sensitive-test-data") : Task.FromResult(Session);
         public Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop) { Connects++; return Task.CompletedTask; }
-        public Task DisconnectAndReconcileAsync(CancellationToken stop) { Cleanups++; if (CleanupFails) throw new IOException(); return Task.CompletedTask; }
+        public Task DisconnectAndReconcileAsync(CancellationToken stop) { Cleanups++; CleanupToken = stop; if (CleanupFails) throw new IOException(); return CleanupGate?.Task ?? Task.CompletedTask; }
     }
     private sealed class Challenge : IAlwaysOnChallenge
     {
@@ -264,6 +266,41 @@ internal static class AlwaysOnSprint122Tests
         using var cancel = new CancellationTokenSource(); cancel.Cancel();
         try { await new AlwaysOnSupervisor(new UnavailableAlwaysOnPlatform(), new Challenge(), _ => { }, new VolatileJournal(), trust).RunAsync(cancel.Token); }
         catch (OperationCanceledException) { }
+        // A non-cooperative cleanup must not hold the retry or hard-failure
+        // path indefinitely, and no second cleanup or connection may race it.
+        foreach (bool transient in new[] { true, false })
+        {
+            var hanging = new Platform { Policy = good, CleanupGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+            var failingChallenge = new Challenge();
+            var events = new List<string>();
+            var bounded = new AlwaysOnSupervisor(hanging, failingChallenge, events.Add, new VolatileJournal(), trust, TimeSpan.FromMilliseconds(75));
+            Check(await bounded.StepAsync(default) != null && hanging.Connects == 1);
+            if (transient) failingChallenge.Offline = true; else failingChallenge.Result = false;
+            Check(await bounded.StepAsync(default).WaitAsync(TimeSpan.FromSeconds(2)) is null);
+            Check(hanging.CleanupToken.IsCancellationRequested && hanging.Cleanups == 1 && events.Contains("cleanup_unconfirmed"));
+            hanging.CleanupGate.SetResult();
+            Check(await bounded.StepAsync(default) is null && hanging.Connects == 1 && hanging.Cleanups == 1);
+        }
+        // Cancellation during teardown must not initiate a concurrent teardown
+        // in the RunAsync finally block, even if the provider ignores its token.
+        {
+            var hanging = new Platform { Policy = good, CleanupGate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+            var failingChallenge = new Challenge();
+            var events = new List<string>();
+            var bounded = new AlwaysOnSupervisor(hanging, failingChallenge, events.Add, new VolatileJournal(), trust, TimeSpan.FromSeconds(1));
+            Check(await bounded.StepAsync(default) != null);
+            failingChallenge.Offline = true;
+            using var stopping = new CancellationTokenSource();
+            var pending = bounded.StepAsync(stopping.Token);
+            Check(hanging.Cleanups == 1);
+            stopping.Cancel();
+            try { await pending.WaitAsync(TimeSpan.FromSeconds(2)); throw new Exception("Annulation ignorée"); }
+            catch (OperationCanceledException) { }
+            await bounded.RunAsync(stopping.Token);
+            Check(hanging.Cleanups == 1 && hanging.Connects == 1 && events.Contains("cleanup_unconfirmed"));
+            hanging.CleanupGate.SetResult();
+            Check(await bounded.StepAsync(default) is null);
+        }
         var dir = Path.Combine(Path.GetTempPath(), "kvp-always-on-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
