@@ -39,7 +39,42 @@ foreach (var loss in new[] { "source", "anchor", "identity", "session", "none" }
     Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY {state}/{loss}");
     if (!passed) failures++;
 }
-Console.WriteLine($"Régressions après attente : {10 - failures}/10 réussies");
+foreach (bool pendingConnect in new[] { false, true })
+{
+    using var fixture = new RevalidationFixture { HoldConnect = pendingConnect };
+    using var stop = new CancellationTokenSource();
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture);
+    var run = supervisor.RunAsync(stop.Token);
+    await fixture.ConnectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    stop.Cancel();
+    try { await run; } catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    bool passed = fixture.Connects == 1 && fixture.Cleanups == 1 && !fixture.CleanupTokenCancelled;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY arrêt/connexion-en-attente={pendingConnect}");
+    if (!passed) failures++;
+}
+using (var fixture = new RevalidationFixture { CleanupFails = true })
+using (var stop = new CancellationTokenSource())
+{
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture);
+    var run = supervisor.RunAsync(stop.Token);
+    await fixture.ConnectStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    stop.Cancel();
+    try { await run; } catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    bool passed = fixture.Cleanups == 1 && fixture.Audit.Contains("cleanup_unconfirmed") &&
+        await supervisor.StepAsync(default) is null && fixture.Connects == 1;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY arrêt/nettoyage-incertain");
+    if (!passed) failures++;
+}
+using (var fixture = new RevalidationFixture())
+using (var stop = new CancellationTokenSource())
+{
+    stop.Cancel();
+    await new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture).RunAsync(stop.Token);
+    bool passed = fixture.Connects == 0 && fixture.Cleanups == 0;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY arrêt/sans-ressource-gérée");
+    if (!passed) failures++;
+}
+Console.WriteLine($"Échecs de régression : {failures}");
 return failures == 0 ? 0 : 1;
 
 sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, IAlwaysOnChallenge, IDisposable
@@ -52,6 +87,8 @@ sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, I
     internal AlwaysOnSession State = AlwaysOnSession.Disconnected;
     internal bool AnchorAvailable = true;
     internal int Connects, Cleanups;
+    internal bool HoldConnect, CleanupTokenCancelled, CleanupFails;
+    internal TaskCompletionSource ConnectStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal List<string> Audit = [];
     internal TaskCompletionSource<bool>? PendingChallenge;
 
@@ -76,8 +113,18 @@ sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, I
         File.Exists(PolicyPath) ? JsonSerializer.Deserialize<SignedAlwaysOnPolicy>(File.ReadAllBytes(PolicyPath)) : null);
     public Task<AlwaysOnIdentity?> ReadIdentityAsync(CancellationToken stop) => Task.FromResult<AlwaysOnIdentity?>(Identity);
     public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => Task.FromResult(State);
-    public Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop) { Connects++; return Task.CompletedTask; }
-    public Task DisconnectAndReconcileAsync(CancellationToken stop) { Cleanups++; return Task.CompletedTask; }
+    public async Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop)
+    {
+        Connects++;
+        ConnectStarted.TrySetResult();
+        if (HoldConnect) await Task.Delay(Timeout.InfiniteTimeSpan, stop);
+    }
+    public Task DisconnectAndReconcileAsync(CancellationToken stop)
+    {
+        Cleanups++; CleanupTokenCancelled = stop.IsCancellationRequested;
+        if (CleanupFails) throw new IOException();
+        return Task.CompletedTask;
+    }
     public Task<AlwaysOnTrustMaterial?> VerifySourceAsync(SignedAlwaysOnPolicy snapshot, CancellationToken stop) =>
         Task.FromResult<AlwaysOnTrustMaterial?>(new(pin.ToArray(), 1));
     public Task<bool> AcceptRevisionAsync(long revision, byte[] documentHash, byte[] keyHash, CancellationToken stop) => Task.FromResult(AnchorAvailable);

@@ -259,10 +259,29 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
     };
     internal async Task RunAsync(CancellationToken stop)
     {
-        while (!stop.IsCancellationRequested)
+        try
         {
-            var delay = await StepAsync(stop).ConfigureAwait(false);
-            await Task.Delay(delay ?? Timeout.InfiniteTimeSpan, stop).ConfigureAwait(false);
+            while (!stop.IsCancellationRequested)
+            {
+                var delay = await StepAsync(stop).ConfigureAwait(false);
+                await Task.Delay(delay ?? Timeout.InfiniteTimeSpan, stop).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            // The service token is already cancelled on shutdown. A request may
+            // have taken effect even if its acknowledgement was interrupted.
+            if (managed)
+            {
+                blocked = true;
+                using var cleanupDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try
+                {
+                    await platform.DisconnectAndReconcileAsync(cleanupDeadline.Token).ConfigureAwait(false);
+                    managed = false;
+                }
+                catch { Audit("cleanup_unconfirmed"); }
+            }
         }
     }
 }
