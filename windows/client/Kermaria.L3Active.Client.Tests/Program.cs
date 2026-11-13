@@ -60,9 +60,10 @@ Check(ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDI
 Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","already_configured",null)),"Connect"));
 Console.WriteLine("PASS : fichier d’enrôlement public borné, opération dédiée, expiration et état déjà configuré distinct (contrats).");
 
-// A hub is a logical destination: all protocols authorized for it may be selected,
-// but a catalog entry alone cannot authorize a missing protocol or another hub.
-var hubInfo = info with { Profiles =
+// All hubs share the SAME global protocol catalog. No hub-specific protocol
+// list exists. A connection chooses ONE protocol and requires its access
+// profile, which is distinct from the hub capabilities.
+var hubInfo = info with { Protocols = catalog, Profiles =
 [
     new ClientProfile("q", "QUIC hub A", "vpn.lab", "org", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.Kermaria, Hub: "shared"),
     new ClientProfile("w", "WireGuard hub A", "vpn.lab", "org", null, [], Protocol: Kermaria.ServiceProtocol.VpnProtocols.WireGuard, Hub: "shared"),
@@ -73,15 +74,26 @@ var hubInfo = info with { Profiles =
 var hubs = HubSelection.Hubs(hubInfo);
 Check(hubs.Length == 3);
 Check(HubSelection.Profiles(hubInfo, "org/shared").Length == 2);
-Check(HubSelection.Protocols(hubInfo, "org/shared").Select(protocol => protocol.Id)
-    .SequenceEqual(new[] { Kermaria.ServiceProtocol.VpnProtocols.Kermaria, Kermaria.ServiceProtocol.VpnProtocols.WireGuard }));
-Check(HubSelection.Protocols(hubInfo, "org/other").Length == 1);
-Check(HubSelection.Protocols(hubInfo, "org/not-authorized").Length == 0);
+var globalProtocolIds = HubSelection.Protocols(hubInfo).Select(protocol => protocol.Id).ToArray();
+Check(globalProtocolIds.SequenceEqual(catalog.Select(protocol => protocol.Id)));
+// Removing or switching a hub never removes a globally supported protocol.
+Check(HubSelection.Protocols(hubInfo with { Profiles = [hubInfo.Profiles[2]] })
+    .Select(protocol => protocol.Id).SequenceEqual(globalProtocolIds));
+Check(HubSelection.Protocols(hubInfo with { Profiles = [] })
+    .Select(protocol => protocol.Id).SequenceEqual(globalProtocolIds));
+Check(HubSelection.Protocols(info).Length == 0); // No advertised capabilities, no invented ones.
 Check(HubSelection.CanConnect(hubInfo, "org/shared", "q", Kermaria.ServiceProtocol.VpnProtocols.Kermaria));
 Check(HubSelection.CanConnect(hubInfo, "org/shared", "w", Kermaria.ServiceProtocol.VpnProtocols.WireGuard));
+Check(!HubSelection.CanConnect(hubInfo, "org/shared", "q", Kermaria.ServiceProtocol.VpnProtocols.WireGuard));
 Check(!HubSelection.CanConnect(hubInfo, "org/shared", "i", Kermaria.ServiceProtocol.VpnProtocols.Ikev2));
 Check(!HubSelection.CanConnect(hubInfo, "org/shared", "foreign", Kermaria.ServiceProtocol.VpnProtocols.Ikev2));
 Check(!HubSelection.CanConnect(hubInfo, "org/shared", "unknown", Kermaria.ServiceProtocol.VpnProtocols.Kermaria));
 Check(HubSelection.Hubs(info).Length == 0);
+using (var request = JsonDocument.Parse(ActiveProtocol.Request("Connect", nonce, "q", Kermaria.ServiceProtocol.VpnProtocols.Kermaria)))
+{
+    Check(request.RootElement.GetProperty("Protocol").ValueKind == JsonValueKind.String);
+    Check(request.RootElement.GetProperty("Protocol").GetString() == Kermaria.ServiceProtocol.VpnProtocols.Kermaria);
+}
+Reject(() => ActiveProtocol.Request("Connect", nonce, "q", "kermaria,wireguard"));
 Check(ActiveProtocol.ResultLabel("conflict").Contains("autorisation", StringComparison.OrdinalIgnoreCase));
-Console.WriteLine("PASS : hub logique unique avec plusieurs protocoles autorisés, isolation organisation, aucune permission implicite.");
+Console.WriteLine("PASS : protocoles globaux sur tous les hubs, un seul par connexion, droits de profil et isolation organisation.");

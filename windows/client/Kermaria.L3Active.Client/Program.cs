@@ -142,9 +142,9 @@ internal sealed class ActiveWindow : Window
     }
     void Connection()
     {
-        Heading("Connexion", "Choisissez un hub et l'un des protocoles réellement autorisés pour ce poste.");
+        Heading("Connexion", "Choisissez le hub et UN protocole pour cette connexion. Tous les hubs acceptent les mêmes protocoles.");
         var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState),
-            currentState == "Connected" ? "État communiqué par le service VPN." : "La liste des hubs et protocoles provient des profils autorisés.");
+            currentState == "Connected" ? "État communiqué par le service VPN." : "Les protocoles sont globaux. Une seule connexion utilise un seul protocole, sous réserve du profil client.");
 
         summary.Children.Add(Text("Hub VPN", 13, Muted));
         var hubs = HubSelection.Hubs(info);
@@ -158,27 +158,26 @@ internal sealed class ActiveWindow : Window
         {
             selectedHub = (hubChoices.SelectedItem as HubChoice)?.Key ?? "";
             selectedId = "";
-            selectedProtocol = "";
             message = "";
             Render();
         };
         summary.Children.Add(hubChoices);
 
         var hubProfiles = HubSelection.Profiles(info, selectedHub);
-        var allowedProtocols = HubSelection.Protocols(info, selectedHub);
+        var globalProtocols = HubSelection.Protocols(info);
         if (hubs.Length == 0)
             summary.Children.Add(Text("Aucun hub n'a été fourni par le service. Actualisez la configuration signée depuis la console Web.", 13, Muted));
         else if (string.IsNullOrEmpty(selectedHub))
             summary.Children.Add(Text("Sélectionnez le hub auquel vous souhaitez accéder.", 13, Muted));
 
-        summary.Children.Add(Text("Protocole autorisé sur ce hub", 13, Muted));
+        summary.Children.Add(Text("Protocole de cette connexion (global)", 13, Muted));
         var protocolChoices = new ComboBox
         {
-            DisplayMemberPath = "Label", ItemsSource = allowedProtocols, MinHeight = 34,
+            DisplayMemberPath = "Label", ItemsSource = globalProtocols, MinHeight = 34,
             Margin = new Thickness(0, 5, 0, 12),
-            IsEnabled = !busy && !string.IsNullOrEmpty(selectedHub) && currentState is "Idle" or "Faulted"
+            IsEnabled = !busy && currentState is "Idle" or "Faulted"
         };
-        protocolChoices.SelectedItem = allowedProtocols.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
+        protocolChoices.SelectedItem = globalProtocols.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
         protocolChoices.SelectionChanged += (_, _) =>
         {
             selectedProtocol = (protocolChoices.SelectedItem as VpnProtocolInfo)?.Id ?? "";
@@ -187,8 +186,8 @@ internal sealed class ActiveWindow : Window
             Render();
         };
         summary.Children.Add(protocolChoices);
-        if (selectedHub.Length > 0 && allowedProtocols.Length == 0)
-            summary.Children.Add(Text("Aucun protocole autorisé sur ce hub pour cette machine.", 13, Muted));
+        if (globalProtocols.Length == 0)
+            summary.Children.Add(Text("Aucun protocole disponible dans le client. Vérifiez les moteurs installés.", 13, Muted));
 
         var advertised = info?.Protocols?.FirstOrDefault(protocol => protocol.Id == selectedProtocol);
         if (advertised is not null)
@@ -209,6 +208,8 @@ internal sealed class ActiveWindow : Window
             Render();
         };
         summary.Children.Add(choices);
+        if (!string.IsNullOrEmpty(selectedHub) && !string.IsNullOrEmpty(selectedProtocol) && available.Length == 0)
+            summary.Children.Add(Text("Aucun profil installé pour ce protocole et ce hub sur ce poste. Cela ne signifie pas que le hub refuse le protocole : configurez un profil client.", 13, Muted));
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         summary.Children.Add(buttons);
@@ -330,7 +331,7 @@ internal sealed class ActiveWindow : Window
             var hubs = HubSelection.Hubs(info);
             if (!hubs.Any(hub => hub.Key == selectedHub))
                 selectedHub = hubs.Length == 1 ? hubs[0].Key : "";
-            var protocols = HubSelection.Protocols(info, selectedHub);
+            var protocols = HubSelection.Protocols(info);
             if (!protocols.Any(protocol => protocol.Id == selectedProtocol))
                 selectedProtocol = protocols.Length == 1 ? protocols[0].Id : "";
             var matching = HubSelection.Profiles(info, selectedHub)

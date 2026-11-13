@@ -107,50 +107,51 @@ Ne pas fusionner globalement des branches divergentes. Rapprocher les commits
 par perimetre, restaurer une couverture de test commune, puis lancer une
 qualification native unique sur des binaires dont les empreintes correspondent
 au commit integre. Pas de merge vers main avant gates P0.
-## Convergence UX et lecture des hubs (13 novembre 2026)
+## Modèle de protocoles global et correction de l'UX (13 novembre 2026)
 
-Le cahier des charges produit est confirme : un hub est une destination
-logique commune pour les protocoles que la politique autorise, avec une
-identite, des droits et des transports differents. Aucun protocole
-n'est ajoute implicitement depuis le catalogue global.
+### Décision d'architecture de référence
 
-Commits integres sans conflit :
-- bc69539f : selection WPF hub -> protocole autorise -> profil et
-  diagnostic plus utile ; panneau d'adaptateurs clarifie.
-- 4a5ff57d : nouveau GET Rust /internal/v1/hub-protocols
-  derive de la politique signée, proxy Control API role admin
-  /api/v1/engine/hub-protocols, affichage Web page Hubs, acces visible
-  a l'editeur de cartes L2/L3 de la console Web.
+TOUS les hubs utilisent le même catalogue global de protocoles
+implémentés ; aucun protocole n'est activé, interdit ni choisi
+PAR LE HUB. Le client choisit UN protocole par connexion.
+Des sessions distinctes de protocoles différents peuvent rejoindre
+simultanément le même hub. Les droits d'organisation, d'identité,
+de profil de connexion et d'accès au réseau restent vérifiés.
 
-Resultats observes sur la branche integree :
-- scripts/Test-RC1-Integration.ps1 -NoRestore : exit 0,
-  builds Agent/WPF/API sans erreur ni avertissement,
-  controles locaux et multiprotocoles PASS, 61/61 tests Web.
-- Tests WPF supplementaires : PASS, un hub pour QUIC/WireGuard,
-  isolement entre organisations et pas de permission implicite.
-- Cargo test kvp-server --lib : 25/25 PASS, y compris refus
-  d'un jeton incorrect, autre organisation et absence de
-  politique signee ; cargo check kvp-server : PASS.
-- Web TypeScript/Vite build PASS.
+### Rectification de l'implémentation
 
-Limites reelles (aucun PASS natif revendique pour ce nouveau HEAD) :
-- Pas de nouveaux binaires installes dans les VM Speed8.
-- La politique LAB du client Speed8 est expiree depuis 07:49:58
-  Europe/Paris le 13 novembre, et la revocation de donnee issue de
-  la campagne precedente est persistante en revision 2.
-- Le serveur Rust a ete arrete lors du retour au baseline : il faut
-  une nouvelle campagne autorisee et une revision signee MONOTONE,
-  sans reinstaller la revision 1 ni effacer le journal anti-rejeu.
-- L'endpoint expose une liste d'autorisations effectives en lecture
-  seule, PAS encore un assistant de signature des AllowedProtocols.
-  Le L2TP/IPsec Windows RAS n'utilise pas encore ce contrat Rust.
-- Les commandes reelles de creation de cartes dans la console Web
-  passent par le brouillon central, la publication, l'ordre
-  d'application et les observations du poste. Pas de preuve
-  native d'une nouvelle carte dans ce lot ; pas de creation
-  locale directe lorsque manage_adapters=false.
-- Aucun MSI RC1 integre, aucune recette WPF visible contre ce HEAD.
-- L2 KVD2 PnP 0.8.1.2 reste dans la branche dediee, PARTIAL.
+- Le filtre HubSelection.Protocols(info, hub) était faux :
+  le catalogue est maintenant obtenu globalement depuis le service.
+  Le hub choisi ne modifie pas la liste globale.
+- Les endpoints Rust et Control API « hub-protocols », la page de
+  « protocoles autorisés par hub » et leurs tests ont été supprimés.
+  Ils interprétaient à tort des droits de session individuels
+  comme une permission de protocole configurable sur le hub.
+- WPF : hub de destination + UN protocole global + profil client
+  compatible. Pas de connexion sans authentification/profil,
+  mais absence de profil n'est PAS un refus au niveau du hub.
+- Console Web : message d'architecture globale sur la page Hubs ;
+  accès plus visible à la configuration existante des cartes L2/L3.
+- Les permissions cryptographiquement signées d'accès aux sessions,
+  la révocation, l'isolation des organisations, le routage et les
+  ACL ne sont ni supprimés ni affaiblis.
 
-Source technique et resultats :
+### Limites ouvertes
+
+- La disponibilité réelle de chaque moteur (QUIC, WireGuard,
+  IKEv2, L2TP/IPsec) doit être mesurée globalement par le service ;
+  un protocole implémenté dans le catalogue n'est pas nécessairement
+  installé, joignable ou doté d'un profil client valide.
+- Les protocoles L3 natifs doivent être attachés au réseau du hub
+  sans inventer une sémantique L2 pour les routeurs standard.
+- Speed8 reste soumis à expiration d'autorisation LAB,
+  révocation signée persistante et serveur Rust arrêté après
+  la campagne précédente. Aucun clic WPF sur ce nouveau HEAD
+  n'est qualifié.
+- Les cartes réseau ne sont pas créées arbitrairement depuis WPF
+  quand manage_adapters=false ; publication centrale et
+  vérification Windows nécessaires.
+- Aucun MSI intégré ni déploiement de production dans cette étape.
+
+Rapport de correction :
 docs/RC1_HUB_UX_DIAGNOSTIC_20261113.md
