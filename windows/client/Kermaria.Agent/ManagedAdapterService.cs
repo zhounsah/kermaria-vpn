@@ -9,7 +9,7 @@ using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
-internal static class ManagedAdapterService
+internal static partial class ManagedAdapterService
 {
     private sealed record Settings(string Schema, MachineScope Scope, string Endpoint,
         string ServerCertificateSha256, string ClientCertificateSha256, Guid? LabGuestSmbiosUuid = null, ManagedEthernetBinding[]? LabEthernetBindings = null);
@@ -83,11 +83,10 @@ internal static class ManagedAdapterService
 
     internal static async Task RunIfConfiguredAsync(Action<string> audit, CancellationToken stop)
     {
-        if (!File.Exists(SettingsPath))
-            return;
-
         try
         {
+            while (!File.Exists(SettingsPath))
+                await Task.Delay(TimeSpan.FromSeconds(1), stop);
             var initial = Load();
             using var journal = new ManagedMachineJournal(DirectoryPath, initial.Scope, CheckDirectory, CheckFile);
             using var native = initial.LabGuestSmbiosUuid is Guid guestUuid

@@ -1057,3 +1057,7 @@ Travail isolé sur `codex/v08-web-wpf-integration-20261113`, base `beba93cf`. Vo
 ### Preuves natives intermédiaires 0.8 Web / WPF
 
 Sur le commit `51bca6a2` : vraie commande WPF, quatre services, profil central, ICMP et TCP/UDP bidirectionnels, déconnexion Web et nettoyage Windows vérifiés sur Speed8. Révision 2 du profil appliquée depuis le Web. La première reprise après filtrage UDP a échoué fermée sur AuthenticationException ; règle supprimée, correctif et nouvel essai en cours. Moteur Rust, enrôlement initial depuis WPF et MSI final non qualifiés à ce stade. Voir `INTEGRATION_WEB_WPF_08_20261113.md` et les preuves natives distinctes des tests locaux.
+
+### MSI 0.8.0 et reprise après arrêt de l’interface
+
+MSI sur sources propres `c7b9404`, signature, manifeste et tables vérifiés ; installation native code 0, profils conservés. WPF installé connecté et reprise sans changement de PID après désactivation/réactivation réelle de l’interface Speed8, avec retour ICMP 3/3. Preuves dans `lab/evidence/v08-web-wpf-20261113`. Le raccordement initial par fichier public Web/WPF est en cours de qualification ; ses contrats et dépendances sont dans `CONTRAT_INTEGRATION_ADMINISTREE_08.md`.

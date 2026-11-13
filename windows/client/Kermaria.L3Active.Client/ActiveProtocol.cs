@@ -9,9 +9,17 @@ internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, st
 internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null);
 internal static class ActiveProtocol
 {
-    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null)
+    internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (operation == "EnrollManagedMachine")
+        {
+            if (enrollment is null || profileId is not null || protocol is not null || localOverride is not null || assignment is not null || traffic is not null)
+                throw new InvalidDataException("Demande d’enrôlement invalide.");
+            enrollment.Validate(DateTimeOffset.UtcNow);
+            return JsonSerializer.Serialize(new { Version = 1, Challenge = challenge, Operation = operation, Enrollment = enrollment });
+        }
+        if (enrollment is not null) throw new InvalidDataException("Enrôlement inattendu.");
         if (operation == "SelectManagedTrafficMode")
         {
             if (traffic is null || assignment is not null || localOverride is not null || profileId is not null || protocol is not null)
@@ -49,7 +57,8 @@ internal static class ActiveProtocol
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
-        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("accepted" or "conflict" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("already_configured" or "accepted" or "conflict" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        if (result.Result == "already_configured" && operation != "EnrollManagedMachine") throw new InvalidDataException("Résultat d’enrôlement inattendu.");
         if(result.Transport is not null&&(result.State!="Connected"||result.Transport is not ("quic_udp" or "tls_tcp" or "ikev2" or "l2tp_ipsec" or "wireguard")))throw new InvalidDataException("Transport observé invalide");
         if (operation == "ListProfiles" && (result.Profiles is null || result.Profiles.Length > 128 || result.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.DisplayName) || p.DisplayName.Length > 100 || p.DisplayName.Any(char.IsControl)) || result.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != result.Profiles.Length)) throw new InvalidDataException("Liste de profils invalide");
         if (operation == "ClientInfo" && (result.Result != "accepted" || result.Info is not { Profiles: not null, AuthenticationMethods: not null } info || info.EnrollmentState is not ("configured" or "unconfigured" or "unavailable") || info.UpdaterState is not ("Running" or "Stopped" or "NotInstalled" or "Unavailable") || info.Profiles.Length > 128 || info.Profiles.Any(p => p is null || !ValidId(p.Id) || !VpnProtocols.Known(p.Protocol) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 100 || p.Name.Any(char.IsControl) || p.DnsServers is null) || info.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != info.Profiles.Length || info.AuthenticationMethods.Length > 128 || info.AuthenticationMethods.Any(m => m is null || string.IsNullOrWhiteSpace(m.Method)))) throw new InvalidDataException("Informations client invalides");

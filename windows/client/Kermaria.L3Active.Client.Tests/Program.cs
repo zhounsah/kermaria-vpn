@@ -47,3 +47,15 @@ foreach (string decision in new[] { "invalid_protocol", "protocol_mismatch", "un
 }
 Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Connected","accepted",null,Transport:"pptp")),"Status"));
 Console.WriteLine("PASS : sélection explicite des quatre protocoles, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).");
+
+var enrollmentBundle = new Kermaria.ManagedAdapters.ManagedEnrollmentBundle("kermaria-managed-enrollment-v1", "LAB_ONLY",
+    new("org-lab", "client", Guid.NewGuid()), "wss://127.0.0.1:5089" + Kermaria.ManagedAdapters.ManagementChannel.Path,
+    new string('A',64),new string('B',64),DateTimeOffset.UtcNow.AddHours(1));
+using(var enrollmentRequest=JsonDocument.Parse(ActiveProtocol.Request("EnrollManagedMachine",nonce,null,enrollment:enrollmentBundle)))
+    Check(enrollmentRequest.RootElement.GetProperty("Enrollment").GetProperty("Scope").GetProperty("MachineId").GetString()=="client");
+Reject(()=>ActiveProtocol.Request("Status",nonce,null,enrollment:enrollmentBundle));
+Reject(()=>ActiveProtocol.Request("EnrollManagedMachine",nonce,"unexpected",enrollment:enrollmentBundle));
+Reject(()=>ActiveProtocol.Request("EnrollManagedMachine",nonce,null,enrollment:enrollmentBundle with{ExpiresAt=DateTimeOffset.UtcNow.AddMinutes(-1)}));
+Check(ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","already_configured",null)),"EnrollManagedMachine").Result=="already_configured");
+Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Idle","already_configured",null)),"Connect"));
+Console.WriteLine("PASS : fichier d’enrôlement public borné, opération dédiée, expiration et état déjà configuré distinct (contrats).");

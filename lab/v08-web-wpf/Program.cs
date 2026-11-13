@@ -20,7 +20,8 @@ using (var rows = query.Get())
 var executable = Path.GetFullPath(args[1]);
 var evidence = Path.GetFullPath(args[2]);
 const string labRoot = @"C:\LAB_ONLY\speed8-tunnel-20261112\";
-if (!executable.StartsWith(labRoot, StringComparison.OrdinalIgnoreCase) ||
+if (!(executable.StartsWith(labRoot, StringComparison.OrdinalIgnoreCase) ||
+      string.Equals(executable, @"C:\Program Files\Kermaria VPN\Kermaria.L3Active.Client.exe", StringComparison.OrdinalIgnoreCase)) ||
     !evidence.StartsWith(labRoot, StringComparison.OrdinalIgnoreCase) ||
     Path.GetFileName(executable) != "Kermaria.L3Active.Client.exe")
     throw new UnauthorizedAccessException("Chemins de laboratoire explicites requis.");
@@ -65,7 +66,7 @@ try
         {
             texts = ReadTexts();
             return texts.Contains(args[0] == "connect" ? "Connecté" : "Déconnecté", StringComparer.Ordinal) &&
-                (args[0] != "connect" || texts.Contains("QUIC/UDP") && texts.Any(value => value.Contains("10.254.88.2")));
+                (args[0] != "connect" || texts.Contains("QUIC/UDP") && Array.IndexOf(texts, "Adresses VPN actives du poste") is int index && index >= 0 && index + 1 < texts.Length && texts[index + 1].Contains("10.254.88.2"));
         }, 80);
     }
     else

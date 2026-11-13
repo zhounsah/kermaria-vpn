@@ -11,7 +11,8 @@ internal sealed record L3ActiveControlRequest(int Version, string Challenge, str
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? Protocol = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedOverrideInput? Override = null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAssignmentInput? Assignment = null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedTrafficModeInput? Traffic = null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedTrafficModeInput? Traffic = null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ManagedAdapters.ManagedEnrollmentBundle? Enrollment = null);
 internal sealed record L3ActiveControlResponse(int Version, string Mode, string State, string Result, object? Profiles = null,object? Info=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Transport=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.ManagedAdapterInventory? ManagedAdapters=null,
@@ -42,10 +43,18 @@ internal static class L3ActiveControlPipe
             throw new InvalidDataException("Requête invalide");
         var request = json.Deserialize<L3ActiveControlRequest>(new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow }) ?? throw new InvalidDataException("Requête absente");
         if (request.Version != 1 || request.Challenge != challenge ||
-            request.Operation is not ("ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
+            request.Operation is not ("EnrollManagedMachine" or "ListProfiles" or "ClientInfo" or "ManagedAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "Connect" or "Disconnect" or "Status" or "MaintenanceEnter" or "MaintenanceStatus" or "MaintenanceExit"))
             throw new InvalidDataException("Requête refusée");
         int fields = json.RootElement.EnumerateObject().Count();
-        if (request.Operation == "SelectManagedTrafficMode")
+        if (request.Operation == "EnrollManagedMachine")
+        {
+            if (fields != 4 || request.Enrollment is null || request.ProfileId is not null || request.Protocol is not null ||
+                request.Override is not null || request.Assignment is not null || request.Traffic is not null)
+                throw new InvalidDataException("Demande d’enrôlement invalide.");
+            request.Enrollment.Validate(DateTimeOffset.UtcNow);
+        }
+        else if (request.Enrollment is not null) throw new InvalidDataException("Enrôlement inattendu.");
+        else if (request.Operation == "SelectManagedTrafficMode")
         {
             if (fields != 4 || request.ProfileId is not null || request.Protocol is not null ||
                 request.Override is not null || request.Assignment is not null ||
@@ -150,13 +159,14 @@ internal static class L3ActiveControlPipe
                 string? sid = null; string operation = "handshake";
                 try
                 {
-                    bool allowed = false, system = false;
+                    bool allowed = false, system = false, administrator = false;
                     pipe.RunAsClient(() => {
                         using var id = WindowsIdentity.GetCurrent(true);
                         if (id?.User is null) return;
                         sid = id.User.Value;
                         system = id.User.IsWellKnown(WellKnownSidType.LocalSystemSid);
                         var principal = new WindowsPrincipal(id);
+                        administrator = principal.IsInRole(WindowsBuiltInRole.Administrator);
                         bool network=principal.IsInRole(new SecurityIdentifier(WellKnownSidType.NetworkSid,null));
                         allowed = ClientControlAccess.Allows(system,principal.IsInRole(WindowsBuiltInRole.Administrator),network,id.IsAuthenticated,sid,allowedUsers);
                     });
@@ -192,6 +202,15 @@ internal static class L3ActiveControlPipe
                     {
                         Audit(operation, "maintenance", sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (operation == "EnrollManagedMachine")
+                    {
+                        if (!system && !administrator) throw new UnauthorizedAccessException("Administrateur local élevé requis pour l’enrôlement.");
+                        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+                        string result = await ManagedAdapterService.EnrollAsync(request.Enrollment!, writeAudit, deadline.Token);
+                        Audit(operation, result, sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", "Idle", result)), deadline.Token);
                         continue;
                     }
                     if (operation == "SelectManagedTrafficMode")

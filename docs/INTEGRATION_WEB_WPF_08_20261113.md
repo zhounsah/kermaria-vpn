@@ -49,3 +49,11 @@ Statut initial : EN COURS. Les tests de contrats ne sont pas des preuves de traf
 - Rupture supplémentaire observée dans le banc de déploiement à plat : le heartbeat TrayManager exige le chemin WPF parent du répertoire host, conforme à l'arborescence du MSI. Le candidat MSI doit servir de déploiement final pour valider ce chemin ; les quatre services Running ne prouvent pas ce heartbeat.
 
 Les preuves intermédiaires sont dans `lab/evidence/v08-web-wpf-20261113`. Le moteur Rust n'est pas configuré dans ce contrôleur : aucune gestion réelle de hubs Rust n'est revendiquée. Le volet historique de hubs simulés est désormais uniquement visible sur demande explicite `?ui_mock=LAB_ONLY`.
+
+## MSI et reprise physique sur `c7b940479f22ca8cb8caa12db7e9ec138bb3d1f8`
+
+MSI signé `Kermaria-VPN-0.8.0.msi`, SHA-256 `F86E3B9ACDFFBC57D71A18A374ACA73B8117F85D560CAA889234E4C29A92B886`, signataire local `77931DA59EA5084AA8538C084B816C2CBFEEA034`. Sources propres, manifeste et 1324 fichiers vérifiés, tables MSI vérifiées pour la version 0.8.0. Les bibliothèques Wintun 0.14.1 et WireGuardNT 1.1 sont les dépendances officielles épinglées déjà prévues par le build. Aucun NDIS Kermaria n’est inclus ni présenté comme distribuable publiquement.
+
+Installation native Speed8 : `msiExit=0`, quatre services automatiques Running, Updater installé manuel Stopped, empreinte du profil d’accès inchangée. WPF installé sous Program Files a réellement connecté le tunnel. L’arrêt puis la réactivation de la carte Ethernet du client ont été effectués dans l’invité uniquement. Le PID Tunnel reste `6672` ; l’adresse est retirée pendant la coupure, puis réinstallée automatiquement. `physical-recovery.json` contient l’événement `local_connection_reconnected`, l’état Connected et ICMP 3/3. Ceci qualifie cette coupure physique bornée ; le filtrage UDP ambigu précédent reste un échec distinct.
+
+Le lot suivant ajoute l’export/import de rattachement public, documenté dans [le contrat partagé](CONTRAT_INTEGRATION_ADMINISTREE_08.md). Il attend sa recette native avant d’être déclaré fonctionnel. Les limites de provisionnement du certificat et du profil d’accès, et la dépendance Rust/CNG du contrôleur, sont explicites dans ce contrat.

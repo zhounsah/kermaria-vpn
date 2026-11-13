@@ -1,0 +1,48 @@
+{
+  "utc": "2026-11-13T00:04:43.4236143+00:00",
+  "pid": 6672,
+  "addresses": [
+    {
+      "IPAddress": "10.254.88.2",
+      "AddressState": {
+        "value": 4,
+        "Value": "Preferred"
+      }
+    }
+  ],
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  10.254.88.1 avec 32 octets de données :",
+    "Réponse de 10.254.88.1 : octets=32 temps=5 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "Réponse de 10.254.88.1 : octets=32 temps=1 ms TTL=128",
+    "",
+    "Statistiques Ping pour 10.254.88.1:",
+    "    Paquets : envoyés = 3, reçus = 3, perdus = 0 (perte 0%),",
+    "Durée approximative des boucles en millisecondes :",
+    "    Minimum = 1ms, Maximum = 5ms, Moyenne = 2ms"
+  ],
+  "pingExit": 0,
+  "state": "Connected",
+  "events": [
+    {
+      "TimeCreated": "2026-11-13T01:04:25.7077642+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T00:04:25.7075373+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"local_connection_reconnected\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T01:03:57.9441384+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T00:03:57.9438888+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"local_reconnect_unavailable:IOException\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T01:03:46.9466174+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T00:03:46.946442+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"local_reconnect_unavailable:IOException\"}"
+    },
+    {
+      "TimeCreated": "2026-11-13T01:03:36.9441797+01:00",
+      "data": "{\"timestamp\":\"2026-11-13T00:03:36.9439806+00:00\",\"mode\":\"ACTIVE_CANDIDATE\",\"event_name\":\"managed_adapter_channel\",\"result\":\"local_reconnect_unavailable:IOException\"}"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "90e9287a-862e-4050-9190-f9966880416f"
+}

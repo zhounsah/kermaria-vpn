@@ -11,6 +11,16 @@ internal sealed record ManagedAdapterBinding(Enrollment Enrollment, string Certi
 
 internal sealed class ManagedAdapterEndpoint(string root)
 {
+    internal ManagedAdapterBinding ExportBinding(string organization, string client, DateTimeOffset now)
+    {
+        lock (journalGate)
+        {
+            var binding = ReadBinding(MachineDirectory(organization, client), organization, client);
+            if (binding.Enrollment.Status != EnrollmentStatus.Enrolled || binding.ExpiresAt <= now)
+                throw new UnauthorizedAccessException("Enrôlement approuvé actif requis.");
+            return binding;
+        }
+    }
     private const int MaxChannels = 64;
     private static readonly JsonSerializerOptions Json = new()
     {

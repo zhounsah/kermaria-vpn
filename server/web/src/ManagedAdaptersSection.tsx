@@ -140,6 +140,20 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     return "Configuration enregistrée. L’application attend un ordre.";
   }
 
+  async function downloadEnrollment() {
+    if (!snapshot || !canEnroll) throw new Error("Export de l’enrôlement non autorisé.");
+    const bundle = await request<{ schema: string; mode: string; scope: Scope; expiresAt: string }>(urlFor(selected) + "/enrollment-file");
+    if (bundle.schema !== "kermaria-managed-enrollment-v1" || bundle.mode !== "LAB_ONLY" ||
+        bundle.scope.organizationId !== organization || bundle.scope.machineId !== selected ||
+        bundle.scope.enrollmentId !== selectedEnrollment || !Number.isFinite(Date.parse(bundle.expiresAt)) || Date.parse(bundle.expiresAt) <= Date.now())
+      throw new Error("Fichier d’enrôlement incohérent.");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" }));
+    const link = window.document.createElement("a");
+    link.href = url; link.download = "kermaria-enrollment-" + selected + ".json"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return "Fichier public d’enrôlement téléchargé. Importez-le dans WPF sur ce poste avec un administrateur local élevé.";
+  }
+
   async function order(kind: OperationKind, target: Target | null, expected: string | null) {
     if (!snapshot || !operationsEnabled || (kind !== "apply_configuration" && !sessionEnabled))
       throw new Error("Ordre indisponible pour cette révision.");
@@ -204,6 +218,8 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
         <button className="secondary" disabled={busy}>Enrôler</button>
       </form>
     </details> : null}
+    {snapshot && canEnroll ? <p className="panel-note"><button className="secondary" disabled={busy}
+      onClick={() => void perform(downloadEnrollment)}>Télécharger le fichier d’enrôlement</button></p> : null}
     {selectedDevice?.state === "enrolled" && canEnroll ? <p className="panel-note"><button className="secondary" disabled={busy}
       onClick={() => {
         if (window.confirm("Révoquer l’enrôlement de " + selected + " ?")) void perform(async () => {

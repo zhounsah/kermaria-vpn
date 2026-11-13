@@ -46,15 +46,15 @@ internal static class ActivePipe
         }
         throw new InvalidDataException("Réponse trop longue");
     }
-    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null)
+    internal static async Task<Response> Send(string operation, string? profileId = null, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(operation is "EnrollManagedMachine" or "ConnectManagedOverrideProfile" or "Connect" or "Disconnect" ? 75 : 10));
         await using var pipe = new NamedPipeClientStream(".", ServiceNames.ControlPipe, Rights, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation, HandleInheritability.None);
         await pipe.ConnectAsync(timeout.Token);
         await Task.Run(() => VerifyServer(pipe));
         string challenge = await ReadLine(pipe, timeout.Token);
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit)) throw new InvalidDataException("Défi invalide");
-        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic) + "\n"), timeout.Token);
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes(ActiveProtocol.Request(operation, challenge, profileId, protocol, localOverride, assignment, traffic, enrollment) + "\n"), timeout.Token);
         return ActiveProtocol.Parse(await ReadLine(pipe, timeout.Token), operation);
     }
 }
@@ -178,6 +178,12 @@ internal sealed class ActiveWindow : Window
         Row(identity, "Poste", Value(info?.DeviceName)); Row(identity, "Enrôlement", info?.EnrollmentState switch { "configured" => "Configuré", "unconfigured" => "Non configuré", _ => "Non disponible" });
         Row(identity, "Certificat", Value(info?.CertificateSubject)); Row(identity, "Expiration", info?.CertificateExpiresAt?.ToLocalTime().ToString("g") ?? "Non disponible");
         Row(identity, "Autorité de certification", Value(info?.CertificateIssuer));
+        var attach = Button("Rattacher ce poste à la console", true);
+        attach.IsEnabled = !busy;
+        attach.Click += async (_, _) => await Enroll();
+        identity.Children.Add(attach);
+        identity.Children.Add(Text("Importez le fichier d’enrôlement exporté après approbation dans la console. Administrateur local élevé et certificat machine déjà provisionné requis.", 13, Muted));
+        if (!string.IsNullOrEmpty(message)) identity.Children.Add(Text(message, 13, Muted));
         var auth = AddCard("Méthodes d’authentification", "Disponibilité déclarée par le service. L’interface ne lance aucune méthode non prise en charge.");
         if (info?.AuthenticationMethods is not { Length: > 0 }) auth.Children.Add(Text("Aucune méthode communiquée.", 13, Muted));
         else foreach (var method in info.AuthenticationMethods) Row(auth, method.Method switch { "Certificate" => "Certificat", "Windows" => "Windows / Kerberos", "Account" => "Compte utilisateur", "Sso" => "SSO par navigateur", _ => method.Method }, (method.Available ? "Disponible" : "Indisponible") + (string.IsNullOrWhiteSpace(method.Detail) ? "" : " — " + method.Detail));
@@ -201,6 +207,26 @@ internal sealed class ActiveWindow : Window
         }else services.Children.Add(Text("État des services non disponible.",13,Muted));
         var refresh = Button("Actualiser"); refresh.IsEnabled = !busy; refresh.Click += async (_, _) => await Refresh(); diag.Children.Add(refresh);
         var settings = AddCard("Paramètres"); settings.Children.Add(Text("Aucun paramètre modifiable n’est exposé par le service.", 13, Muted));
+    }
+    async Task Enroll()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Fichier d’enrôlement Kermaria VPN", Filter = "Enrôlement JSON (*.json)|*.json", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true) return;
+        busy = true; message = ""; Render();
+        try
+        {
+            var file = new FileInfo(dialog.FileName);
+            if (file.Length is <= 0 or > 4096) throw new InvalidDataException("Fichier d’enrôlement trop volumineux.");
+            var bundle = JsonSerializer.Deserialize<Kermaria.ManagedAdapters.ManagedEnrollmentBundle>(await File.ReadAllBytesAsync(file.FullName),
+                new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow })
+                ?? throw new InvalidDataException("Fichier d’enrôlement absent.");
+            bundle.Validate(DateTimeOffset.UtcNow);
+            var response = await ActivePipe.Send("EnrollManagedMachine", enrollment: bundle);
+            message = response.Result == "accepted" ? "Enrôlement authentifié enregistré. Les profils autorisés sont en cours de réception." : response.Result == "already_configured" ? "Ce rattachement est déjà configuré. Consultez l’état actuel du canal et des profils." : "Enrôlement refusé. Vérifiez l’approbation, le certificat et les droits administrateur.";
+        }
+        catch (Exception error) when (IsServiceError(error)) { message = "Enrôlement indisponible ou fichier invalide. Vérifiez le service, l’approbation et le certificat machine."; }
+        finally { busy = false; Render(); }
+        await Refresh();
     }
     async Task Command(string operation)
     {

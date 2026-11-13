@@ -23,8 +23,23 @@ internal static class ManagedAdapterAdminEndpoints
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
     };
 
-    internal static void Map(WebApplication app, ManagedAdapterEndpoint authority, LabState audit, TimeProvider clock)
+    internal static void Map(WebApplication app, ManagedAdapterEndpoint authority, LabState audit, TimeProvider clock,
+        MachineEndpointSettings? machineSettings = null)
     {
+        app.MapGet(BasePath + "/enrollment-file", (HttpContext context, string client) =>
+            ExecuteAsync(context, client, "managed.adapter.enrollment", audit, actor =>
+            {
+                if (machineSettings is not { Mode: "LAB_ONLY" } settings ||
+                    !System.Net.IPAddress.TryParse(settings.Addresses, out var address))
+                    return Task.FromResult<IResult>(Results.StatusCode(503));
+                var binding = authority.ExportBinding(actor.Organization, client, clock.GetUtcNow());
+                var endpoint = new UriBuilder("wss", address.ToString(), settings.Port, ManagementChannel.Path).Uri.AbsoluteUri;
+                var bundle = new ManagedEnrollmentBundle("kermaria-managed-enrollment-v1", "LAB_ONLY", binding.Enrollment.Scope,
+                    endpoint, settings.ServerCertificateSha256, binding.CertificateSha256,
+                    binding.ExpiresAt < clock.GetUtcNow().AddHours(24) ? binding.ExpiresAt : clock.GetUtcNow().AddHours(24));
+                bundle.Validate(clock.GetUtcNow());
+                return Task.FromResult<IResult>(Results.Json(bundle, OutputJson));
+            }));
         Func<HttpContext, Task<IResult>> list = context =>
             ExecuteAsync(context, null, "managed.adapter.observe", audit, actor =>
                 Task.FromResult<IResult>(Results.Json(new

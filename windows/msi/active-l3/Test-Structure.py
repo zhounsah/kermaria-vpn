@@ -86,7 +86,7 @@ try:
     assert int(actions['InstallServices']) < int(actions['ConfigureKermariaRecovery']) < int(actions['StartServices'])
     files = rows('SELECT `FileName` FROM `File`', 1)
     names = [row[0].split('|')[-1].lower() for row in files]
-    if props['ProductVersion'] == '0.7.0':
+    if tuple(map(int, props['ProductVersion'].split('.'))) >= (0, 7, 0):
         for name in ('wireguard.dll', 'wireguardnt-license.txt', 'kermaria.nativevpn.dll', 'wintun.dll', 'kermaria.l3active.client.exe'):
             assert name in names, name
         assert not any('nativelab' in name or name.endswith(('.pfx', '.p12')) for name in names)

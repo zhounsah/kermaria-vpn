@@ -37,6 +37,18 @@ internal static class ManagedLocalConnectionTests
         Check(ManagedLocalConnection.State([session with { Phase = ManagedSessionPhase.Faulted }]) == "Faulted");
         Check(ManagedLocalConnection.State([session with { Phase = ManagedSessionPhase.Connected }]) == "Connected");
         Check(ManagedLocalConnection.State([session with { Phase = ManagedSessionPhase.Connected }, session with { Phase = ManagedSessionPhase.Stopping }]) == "Disconnecting");
+        var bundle = new ManagedEnrollmentBundle("kermaria-managed-enrollment-v1", "LAB_ONLY", scope,
+            "wss://127.0.0.1:5089" + ManagementChannel.Path, new string('A', 64), new string('B', 64), DateTimeOffset.UtcNow.AddHours(1));
+        bundle.Validate(DateTimeOffset.UtcNow);
+        var wire = System.Text.Json.JsonSerializer.Serialize(new { Version = 1, Challenge = new string('C', 64), Operation = "EnrollManagedMachine", Enrollment = bundle });
+        Check(L3ActiveControlPipe.Parse(wire, new string('C', 64)).Enrollment == bundle);
+        foreach (var invalid in new[] { bundle with { Mode = "PRODUCTION" }, bundle with { Endpoint = "ws://localhost" + ManagementChannel.Path },
+            bundle with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1) }, bundle with { Endpoint = "wss://localhost" + ManagementChannel.Path + "?secret=x" },
+            bundle with { ClientCertificateSha256 = "incorrect" } })
+        {
+            try { invalid.Validate(DateTimeOffset.UtcNow); throw new Exception("Fichier invalide accepté."); } catch (InvalidDataException) { }
+        }
+        try { L3ActiveControlPipe.Parse(wire.Replace("EnrollManagedMachine", "Status"), new string('C', 64)); throw new Exception("Champ d’enrôlement sur Status accepté."); } catch (InvalidDataException) { }
         Console.WriteLine("PASS : profils attribués, permissions, révisions, isolation, protocole et états réels (tests de contrats).");
     }
 }

@@ -6,10 +6,12 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace Kermaria.ManagedAdapters;
 
-public sealed class ManagedChannelClient(ManagedChannelWorker worker)
+public sealed class ManagedChannelClient(ManagedChannelWorker? worker)
 {
+    public static Task ProbeAsync(Uri endpoint, X509Certificate2 certificate, byte[] expectedServerSha256, CancellationToken stop) =>
+        new ManagedChannelClient(null).ConnectAsync(endpoint, certificate, expectedServerSha256, stop, probeOnly: true);
     public async Task ConnectAsync(Uri endpoint, X509Certificate2 certificate, byte[] expectedServerSha256,
-        CancellationToken stop, Action? onEstablished = null)
+        CancellationToken stop, Action? onEstablished = null, bool probeOnly = false)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(certificate);
@@ -58,6 +60,11 @@ public sealed class ManagedChannelClient(ManagedChannelWorker worker)
         if (socket.State != WebSocketState.Open || socket.SubProtocol != ManagementChannel.Subprotocol)
             throw new InvalidOperationException("Canal de gestion indisponible.");
         onEstablished?.Invoke();
-        await worker.RunAsync(socket, stop);
+        if (probeOnly)
+        {
+            await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", stop);
+            return;
+        }
+        await (worker ?? throw new InvalidOperationException("Worker de gestion absent.")).RunAsync(socket, stop);
     }
 }
