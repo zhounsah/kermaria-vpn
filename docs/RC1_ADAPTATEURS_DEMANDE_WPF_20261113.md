@@ -91,5 +91,47 @@ autorisée aura été établie.
 - npm test : 59/59 PASS.
 - tsc + Vite build : PASS.
 
-Aucun MSI unifié construit et aucun nouvel exécutable de cette
-fonction de demande n'a encore été installé dans le client Speed8.
+Aucun MSI unifié construit. La livraison eed41034 est une version
+de développement indépendante du paquet 0.8.4.
+
+## Recette native de l'interface WPF — PARTIAL
+
+Première publication en mode framework-dependent : échec natif du
+démarrage dans Speed8 (.NET runtime global absent, Event 1023).
+Deuxième publication self-contained, single-file, runtime embarqué.
+
+EXE autonome SHA-256 :
+C16ABC92824D10D95E9778693BCA5EFA2FD4619BC72BCDECCAE9BF35F5C801D3.
+Archive copiée via PowerShell Direct, SHA-256 :
+DD9EF9A8E162A4FAADA08E2C2190D7B7C81F4DBFD1BD076132DF445936853E6C.
+
+Le WPF autonome a été lancé dans la session graphique Administrateur
+ID 1, PID 2664, puis PID 6852 après relance à froid. Le contrôle
+UI Automation a vu Kermaria VPN et Adaptateurs réseau VPN.
+
+Mais la navigation a produit des fenêtres WPF BLANCHES persistantes
+au-delà de 12 secondes, preuve :
+C:\LAB_ONLY\speed8-tunnel-20261112\rc1-wpf-request-20261113-r01\
+ui-screenshot-after.png. La fenêtre de demande et l'export depuis
+la vraie UI ne sont PAS qualifiés. Les tests locaux de contrats ne
+remplacent pas une preuve graphique/native.
+
+Pour ne pas dégrader Speed8, l'interface d'origine 0.8.4 a été relancée
+dans la session 1, PID 4544 au contrôle, depuis :
+C:\Program Files\Kermaria VPN\Kermaria.L3Active.Client.exe
+ProductVersion 0.8.4+c3cecb16384f469410aff72b8bf9d64fcd745741.
+Le MSI original n'a pas été modifié, les services VPN restent Running,
+les deux adaptateurs Wintun restent présents.
+
+## Poursuite de la recette
+
+P0 : diagnostiquer le problème de rendu de la version WPF autonome,
+réussir les boutons et l'export de demande sur le poste réel.
+P1 : transformer l'export public en requête WSS authentifiée et
+approuvée, sans attribuer de droit implicite à la machine.
+P1 : qualifier une carte L2 seulement après validation PnP NDIS080
+multicycle et installation du paquet LAB sur Speed8.
+P0 : réhabiliter la connexion Rust uniquement par une révision
+nouvelle, signée et auditée ; les outils actuels interdisent
+délibérément une proposition basée sur la politique révoquée
+qui a expiré. Ne pas effacer le journal ni rejouer la révision 1.
