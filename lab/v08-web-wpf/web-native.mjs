@@ -63,7 +63,7 @@ try {
     else {
       const advanced = managed.getByText("Document avancé", { exact: true });
       await advanced.click();
-      const input = managed.getByLabel("Document JSON", { exact: true });
+      const input = managed.locator("textarea[rows=\"12\"]");
       const document = JSON.parse(await input.inputValue());
       assert.equal(document.profiles.length, 1);
       document.always_on_profile_id = document.profiles[0].id;
