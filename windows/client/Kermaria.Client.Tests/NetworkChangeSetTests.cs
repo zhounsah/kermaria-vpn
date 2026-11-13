@@ -52,11 +52,13 @@ internal static class NetworkChangeSetTests
     {
         internal readonly Dictionary<string, Guid> Objects = new();
         internal bool AdapterValid = true, ThrowAfterCreate, FailDelete;
+        internal string? UnknownStateKey;
         internal int Creates;
         private static string Key(NetworkOperation op) => op.Kind + ":" + op.Key;
         public void VerifyAdapter(string identity, int index)
         { if (!AdapterValid || identity != "pnp-lab" || index != 42) throw new InvalidOperationException("adaptateur"); }
         public NetworkObjectState Inspect(NetworkChangeSet c, NetworkOperation op) =>
+            Key(op) == UnknownStateKey ? (NetworkObjectState)999 :
             !Objects.TryGetValue(Key(op), out var owner) ? NetworkObjectState.Absent :
             owner == op.Id ? NetworkObjectState.Owned : NetworkObjectState.Conflict;
         public void Create(NetworkChangeSet c, NetworkOperation op)
@@ -130,6 +132,14 @@ internal static class NetworkChangeSetTests
         Reject(() => manager.ApplyConnected(set));
         Check(backend.Objects.Count == 1 && journal.Entry is not null, "route externe préservée");
         backend.Objects.Clear(); manager.ReconcileAndRollback();
+        manager.ApplyConnected(set);
+        backend.UnknownStateKey = "dns:lab.example";
+        Reject(manager.ReconcileAndRollback);
+        Check(journal.Entry is not null && backend.Objects.ContainsKey("dns:lab.example"),
+            "état inconnu : conserver le journal et l'objet non confirmé");
+        backend.UnknownStateKey = null;
+        manager.ReconcileAndRollback();
+        Check(journal.Entry is null && backend.Objects.Count == 0, "reprise après état inconnu");
         var api = new RouteApi();
         var windows = new WindowsIpv4RouteBackend(api, (identity, index) => { });
         var route = new NetworkOperation(Guid.NewGuid(), "route", "10.20.1.0/24", "10.20.1.1");

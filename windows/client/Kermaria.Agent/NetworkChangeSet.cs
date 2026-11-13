@@ -109,12 +109,13 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
             {
                 backend.VerifyAdapter(entry.ChangeSet.AdapterIdentity, entry.ChangeSet.InterfaceIndex);
                 var state = backend.Inspect(entry.ChangeSet, operation);
-                if (state is NetworkObjectState.Conflict or NetworkObjectState.Ambiguous) { failed = true; continue; }
+                if (state == NetworkObjectState.Absent) continue;
                 if (state == NetworkObjectState.Owned)
                 {
                     backend.DeleteOwned(entry.ChangeSet, operation);
                     if (backend.Inspect(entry.ChangeSet, operation) != NetworkObjectState.Absent) failed = true;
                 }
+                else failed = true;
             }
             catch { failed = true; }
         }
