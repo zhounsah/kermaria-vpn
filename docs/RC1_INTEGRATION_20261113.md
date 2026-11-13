@@ -75,12 +75,18 @@ Ces tests ne demontrent pas un VPN natif unifie ni un deploiement sur VM.
   contourner sans autorisation appropriee.
 ## Gates RC1 encore ouverts
 
-P0. KVD2 / pilote NDIS 0.8.1.2 : kernel et agent corriges, WDK Debug/Release,
-     InfVerif/Inf2Cat et signatures LAB PASS ; nouveau SYS charge sous Verifier
-     sur Windows A. Premier cycle PnP avec nouvelle session et trafic 184 Mb/s
-     observe, mais campagne multi-cycle automatique et test negatif natif
-     non qualifies. Correctif conserve dans codex/rc1-pnp-recovery-20261113,
-     HORS de cette branche RC1. Ne pas commercialiser le pilote.
+P0. KVD2 / pilote NDIS 0.8.1.2 : noyau et agent corriges, WDK
+     Debug/Release, InfVerif/Inf2Cat et signature LAB PASS.
+     Qualification sur Windows A sous Driver Verifier : 3/3 cycles
+     PnP complets (reconnexion 1,46 a 1,54 s), 15/15 pings,
+     six TCP post-reprise positifs au premier essai, PID 8076 stable.
+     Debit TCP descendant 60 s : 62,18 puis 60,35 Mb/s sur la
+     meme campagne, sous la reference historique ~95,60 Mb/s ;
+     non-regression de performance PAS demontree. Correlation KVR1
+     cote pair et sonde negative native sous SID restent ouvertes.
+     Preuves et code du banc sur fix/rc1-pnp-multicycle-20261113,
+     commit b683a8b9. Le correctif pilote reste HORS de cette
+     branche de produit RC1. Pas de distribution publique NDIS.
 P0. Parcours Web / moteur Rust / service Windows 0.8.4 Speed8 :
      PASS sur une campagne LAB integree distincte avec trafic IP reel
      bidirectionnel et revocation des donnees signee, avec identite serveur CNG
