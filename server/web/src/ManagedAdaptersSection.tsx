@@ -118,7 +118,7 @@ export function ManagedAdaptersSection({ csrf, organization, canConfigure, canOp
     candidate?.observedAt ?? null, revision, candidate?.desiredRevision) ? candidate : null;
   const assignments = observed?.appliedRevision === revision ? observed?.selectedAdapters : null;
   const operationsEnabled = canOperate && !!snapshot && Number.isSafeInteger(revision) && !pending && !busy;
-  const sessionEnabled = operationsEnabled && applied?.revision === revision && !!observed;
+  const sessionEnabled = operationsEnabled && applied?.revision === revision && observed?.appliedRevision === revision && observed?.status === "applied";
   const headers = { "Content-Type": "application/json", "X-KVPN-CSRF": csrf };
 
   function createDraft() {

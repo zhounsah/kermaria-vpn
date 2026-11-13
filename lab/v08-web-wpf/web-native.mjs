@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const { chromium } = await import(pathToFileURL(process.env.KVP_PLAYWRIGHT_MODULE).href);
 const phase = process.argv[2] ?? "state";
-assert(["state", "disconnect", "configure", "always-on", "apply"].includes(phase));
+assert(["state", "disconnect", "configure", "always-on", "apply", "export"].includes(phase));
 const evidence = resolve(process.env.KVP_EVIDENCE_DIRECTORY);
 await mkdir(evidence, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.KVP_BROWSER_EXE });
@@ -29,6 +29,17 @@ try {
   const managed = page.getByRole("region", { name: "Postes et adaptateurs administrés", exact: true });
   await managed.locator("select").first().selectOption("KVP-SPEED8-CLI");
   await managed.getByText(/Révision demandée \d+/).waitFor();
+  if (phase === "export") {
+    const downloading = page.waitForEvent("download");
+    await managed.getByRole("button", { name: "Télécharger le fichier d’enrôlement", exact: true }).click();
+    const download = await downloading;
+    await download.saveAs(resolve(evidence, "enrollment.json"));
+    const bundle = JSON.parse(await readFile(resolve(evidence, "enrollment.json"), "utf8"));
+    assert.equal(bundle.scope.machineId, "KVP-SPEED8-CLI");
+    assert.equal(bundle.schema, "kermaria-managed-enrollment-v1");
+    actions.push("Export Web réel du fichier public de rattachement");
+    await managed.getByText(/Révision demandée \d+/).waitFor();
+  }
   if (phase === "disconnect") {
     const button = managed.getByRole("button", { name: "Déconnecter", exact: true }).last();
     await until(async () => await button.isEnabled(), 75);
@@ -40,7 +51,7 @@ try {
     await managed.getByRole("button", { name: "Mettre l’application en attente", exact: true }).click();
     await page.waitForTimeout(2000);
     console.log(await managed.innerText());
-    await until(async () => { const value = await detail(); return value.snapshot.applied?.revision === value.snapshot.desired?.revision; }, 60);
+    await until(async () => { const value = await detail(); return value.snapshot.applied?.revision === value.snapshot.desired?.revision && value.snapshot.lastObservation?.appliedRevision === value.snapshot.desired?.revision && value.snapshot.lastObservation?.status === "applied"; }, 60);
     actions.push("Application réelle de la révision déjà publiée");
   }
   if (phase === "configure" || phase === "always-on") {

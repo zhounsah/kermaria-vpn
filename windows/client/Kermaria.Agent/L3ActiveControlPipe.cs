@@ -208,7 +208,7 @@ internal static class L3ActiveControlPipe
                     {
                         if (!system && !administrator) throw new UnauthorizedAccessException("Administrateur local élevé requis pour l’enrôlement.");
                         deadline.CancelAfter(TimeSpan.FromSeconds(30));
-                        string result = await ManagedAdapterService.EnrollAsync(request.Enrollment!, writeAudit, deadline.Token);
+                        string result = await ManagedAdapterService.EnrollAsync(request.Enrollment!, value => Audit(operation, value, sid), deadline.Token);
                         Audit(operation, result, sid);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", "Idle", result)), deadline.Token);
                         continue;

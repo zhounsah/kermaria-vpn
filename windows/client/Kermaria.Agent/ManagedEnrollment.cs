@@ -39,7 +39,7 @@ internal static partial class ManagedAdapterService
             // This probes the real server's mTLS and enrollment authorization. It never
             // executes a central operation before the local registration is durable.
             await ManagedChannelClient.ProbeAsync(new Uri(bundle.Endpoint), certificate,
-                Hash(bundle.ServerCertificateSha256), stop);
+                Hash(bundle.ServerCertificateSha256), bundle.Scope, stop);
             using (var journal = new ManagedMachineJournal(DirectoryPath, bundle.Scope, CheckDirectory, CheckFile, initialize: true)) { }
             var settings = new Settings("kermaria-managed-adapters-v1", bundle.Scope, bundle.Endpoint,
                 bundle.ServerCertificateSha256, bundle.ClientCertificateSha256, uuid);

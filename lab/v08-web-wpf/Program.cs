@@ -8,7 +8,7 @@ using System.Windows.Automation;
 
 // Native UI test. No fake service, injected response, UI mock or direct Connect IPC.
 // Run in the existing interactive lab session via an Interactive scheduled task.
-if (args.Length != 3 || args[0] is not ("inspect" or "connect" or "disconnect"))
+if (args.Length is < 3 or > 4 || args[0] is not ("inspect" or "connect" or "disconnect" or "enroll" or "enroll-service"))
     throw new ArgumentException("inspect|connect|disconnect <client.exe> <evidence-directory>");
 using (var query = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct"))
 using (var rows = query.Get())
@@ -26,8 +26,26 @@ if (!(executable.StartsWith(labRoot, StringComparison.OrdinalIgnoreCase) ||
     Path.GetFileName(executable) != "Kermaria.L3Active.Client.exe")
     throw new UnauthorizedAccessException("Chemins de laboratoire explicites requis.");
 Directory.CreateDirectory(evidence);
+if (args[0] == "enroll-service")
+{
+    if (args.Length != 4 || !Path.GetFullPath(args[3]).StartsWith(labRoot, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Fichier de laboratoire requis.");
+    var bundle = JsonSerializer.Deserialize<Kermaria.ManagedAdapters.ManagedEnrollmentBundle>(File.ReadAllBytes(args[3]), new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? throw new InvalidDataException();
+    bundle.Validate(DateTimeOffset.UtcNow);
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(75));
+    string json = await Kermaria.ServiceProtocol.LocalServicePipe.Exchange(Kermaria.ServiceProtocol.ServiceNames.Supervisor,
+        Kermaria.ServiceProtocol.ServiceNames.ControlPipe,
+        challenge => Kermaria.L3Active.Client.ActiveProtocol.Request("EnrollManagedMachine", challenge, null, enrollment: bundle), timeout.Token);
+    var response = Kermaria.L3Active.Client.ActiveProtocol.Parse(json, "EnrollManagedMachine");
+    File.WriteAllText(Path.Combine(evidence, "enroll-service.json"), JsonSerializer.Serialize(new {
+        source = "native_supervisor_mtls_bootstrap", mode = "LAB_ONLY", utc = DateTimeOffset.UtcNow,
+        response.Result, response.State, passed = response.Result == "accepted", wpfButtonTested = false
+    }, new JsonSerializerOptions { WriteIndented = true }));
+    Environment.ExitCode = response.Result == "accepted" ? 0 : 1;
+    return;
+}
 var started = DateTimeOffset.UtcNow;
 string? failure = null;
+string stage = "starting";
 string[] texts = [];
 try
 {
@@ -37,6 +55,8 @@ try
         : throw new InvalidOperationException("Plusieurs instances WPF");
     if (!string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException("Processus WPF d'une autre livraison.");
+    if (candidates.Length == 1) { using var activate = Process.Start(new ProcessStartInfo(executable) { UseShellExecute = false }); }
+    stage = "waiting_for_window";
     AutomationElement? window = null;
     await Until(() =>
     {
@@ -49,7 +69,43 @@ try
     string[] ReadTexts() => window!.FindAll(TreeScope.Descendants,
         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))
         .Cast<AutomationElement>().Select(item => item.Current.Name).Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
-    if (args[0] != "inspect")
+    if (args[0] == "enroll")
+    {
+        if (args.Length != 4 || !Path.GetFullPath(args[3]).StartsWith(labRoot, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Fichier de rattachement de laboratoire requis.");
+        AutomationElement Button(string name) => window!.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty, name))) ?? throw new InvalidOperationException("Bouton absent : " + name);
+        stage = "opening_identity";
+        ((InvokePattern)Button("Enrôlement / Identité").GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        AutomationElement? attach = null;
+        await Until(() => { attach = Button("Rattacher ce poste à la console"); return attach.Current.IsEnabled; }, 20);
+        ((InvokePattern)attach!.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        stage = "waiting_for_file_picker";
+        AutomationElement? picker = null;
+        await Until(() => {
+            picker = AutomationElement.RootElement.FindFirst(TreeScope.Children, new AndCondition(
+                new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id),
+                new PropertyCondition(AutomationElement.NameProperty, "Fichier d’enrôlement Kermaria VPN")));
+            return picker is not null;
+        }, 15);
+        stage = "selecting_enrollment_file";
+        var fileBox = picker!.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "1148"));
+        var edit = fileBox?.Current.ControlType == ControlType.Edit ? fileBox : fileBox?.FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+        edit ??= picker.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+            new PropertyCondition(AutomationElement.NameProperty, "Nom du fichier :")));
+        if (edit is null) throw new InvalidOperationException("Champ de fichier du dialogue absent.");
+        ((ValuePattern)edit.GetCurrentPattern(ValuePattern.Pattern)).SetValue(Path.GetFullPath(args[3]));
+        var open = picker.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.AutomationIdProperty, "1"))) ?? throw new InvalidOperationException("Bouton Ouvrir absent.");
+        ((InvokePattern)open.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+        stage = "waiting_for_authenticated_enrollment";
+        await Until(() => { texts = ReadTexts(); return texts.Any(text => text.StartsWith("Enrôlement authentifié enregistré.", StringComparison.Ordinal)); }, 50);
+    }
+    else if (args[0] != "inspect")
     {
         AutomationElement? button = null;
         string label = args[0] == "connect" ? "Connecter" : "Déconnecter";
@@ -81,7 +137,7 @@ catch (Exception error) { failure = error.GetType().Name + ": " + error.Message;
 var result = new
 {
     mode = "LAB_ONLY", source = "native_wpf_uia", startedAt = started, completedAt = DateTimeOffset.UtcNow,
-    operation = args[0], passed = failure is null, failure, texts,
+    operation = args[0], passed = failure is null, failure, stage, texts,
     interfaces = NetworkInterface.GetAllNetworkInterfaces().Where(item => item.Name.Contains("Kermaria Speed8", StringComparison.Ordinal))
         .Select(item => new { item.Id, item.Name, status = item.OperationalStatus.ToString(),
             addresses = item.GetIPProperties().UnicastAddresses.Select(address => address.Address.ToString()).ToArray() }).ToArray()

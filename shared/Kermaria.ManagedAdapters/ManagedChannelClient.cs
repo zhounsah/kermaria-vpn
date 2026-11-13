@@ -8,10 +8,12 @@ namespace Kermaria.ManagedAdapters;
 
 public sealed class ManagedChannelClient(ManagedChannelWorker? worker)
 {
-    public static Task ProbeAsync(Uri endpoint, X509Certificate2 certificate, byte[] expectedServerSha256, CancellationToken stop) =>
-        new ManagedChannelClient(null).ConnectAsync(endpoint, certificate, expectedServerSha256, stop, probeOnly: true);
+    public static Task ProbeAsync(Uri endpoint, X509Certificate2 certificate, byte[] expectedServerSha256,
+        MachineScope expectedScope, CancellationToken stop) =>
+        new ManagedChannelClient(null).ConnectAsync(endpoint, certificate, expectedServerSha256, stop,
+            probeOnly: true, expectedScope: expectedScope);
     public async Task ConnectAsync(Uri endpoint, X509Certificate2 certificate, byte[] expectedServerSha256,
-        CancellationToken stop, Action? onEstablished = null, bool probeOnly = false)
+        CancellationToken stop, Action? onEstablished = null, bool probeOnly = false, MachineScope? expectedScope = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(certificate);
@@ -62,6 +64,11 @@ public sealed class ManagedChannelClient(ManagedChannelWorker? worker)
         onEstablished?.Invoke();
         if (probeOnly)
         {
+            if (expectedScope is null) throw new InvalidDataException("Périmètre d’enrôlement absent.");
+            var request = await ManagementChannel.ReceiveRequestAsync(socket, stop);
+            if (request?.Kind != ManagementRequestKind.Configuration || request.Configuration is null)
+                throw new UnauthorizedAccessException("Configuration approuvée absente du contrôleur.");
+            ManagedValidation.Validate(request.Configuration, expectedScope);
             await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", stop);
             return;
         }

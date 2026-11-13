@@ -18,6 +18,8 @@ internal sealed class ManagedAdapterEndpoint(string root)
             var binding = ReadBinding(MachineDirectory(organization, client), organization, client);
             if (binding.Enrollment.Status != EnrollmentStatus.Enrolled || binding.ExpiresAt <= now)
                 throw new UnauthorizedAccessException("Enrôlement approuvé actif requis.");
+            if (ReadJournal(MachineDirectory(organization, client), binding.Enrollment.Scope, journal => journal.Read()).Desired is null)
+                throw new InvalidDataException("Publier une configuration du poste avant d’exporter son rattachement.");
             return binding;
         }
     }
